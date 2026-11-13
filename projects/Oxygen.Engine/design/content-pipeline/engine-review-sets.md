@@ -2,7 +2,7 @@
 
 Status: proposal
 
-Last updated: 2026-11-04
+Last updated: 2026-11-13
 
 The portable-references plan ends its engine work with S6f. From S7 on, the
 editor is the content pipeline's main consumer: it reads cooked formats in
@@ -174,7 +174,7 @@ come first.
 | R12 | Geometry, buffers and materials          | 9 700  | Cooked meshes and materials                           |
 | R13 | Scenes and physics                       | 11 400 | Scene and physics sidecar cooks                       |
 | R14 | Scripting, input and audio               | 5 700  | Script and input cooks                                |
-| R10 | Textures                                 | 13 200 | Texture import and cooks                              |
+| R10 | Textures                                 | 14 000 | Texture import and cooks                              |
 | R17 | Test kits                                | 6 200  | The trust placed in every test above                  |
 
 ## R1. Serio IO
@@ -572,6 +572,7 @@ order, and produce the same output whatever the concurrency.
 
 **Files.** `Cooker/Import/Texture*`, `Cooker/Import/ScratchImage.*`,
 `Cooker/Import/Internal/TextureCooker.*`, `Cooker/Import/Internal/Image*`,
+`Cooker/Import/Internal/DdsDecode.*`,
 `Cooker/Import/Internal/TextureSourceAssembly_internal.h`,
 `Cooker/Import/Internal/Pipelines/TexturePipeline.*`,
 `Cooker/Import/Internal/Jobs/Texture*`, `Cooker/Import/Internal/bc7/Bc7Encoder.*`;
@@ -583,21 +584,17 @@ the cooked bytes match what the GPU upload path expects.
 **Critical points.**
 
 - Decode of untrusted images (`ImageDecode.cpp`): dimensions, channel
-  counts and sizes are bounded before allocation; the six `NOLINT`s and the
-  `reinterpret_cast`s in `ImageDecode.cpp` and `ImageProcessing.cpp` (18) are
-  safe for odd widths and unaligned rows.
+  counts and sizes are bounded before allocation; its six `NOLINT`s and three
+  `reinterpret_cast`s are safe for odd widths and unaligned rows. The same
+  holds for DDS headers and payloads in `DdsDecode.cpp`.
 - Color space: sRGB and linear are tracked from source to format; mip
   filtering is done in linear space; normal maps are renormalized.
-- `ImageProcessing.cpp:654`: 3D textures get no depth-downsampled mip chain.
-  Confirm whether volume textures are importable; if they are, this is a
-  defect.
 - Cube maps, arrays and packed channels (`TexturePackingPolicy`) produce the
   layouts the loader and Vortex upload expect, including row pitch and the
   512-byte staging placement.
 - BC7 and other block formats: block alignment for non-multiple-of-4 sizes.
 - The `.otex` sidecar and the texture row's digest are computed from the
   stored bytes.
-- `TextureCooker.cpp:615`: an unused descriptor parameter; remove or use.
 
 ## R11. Model adapters and node identity
 
