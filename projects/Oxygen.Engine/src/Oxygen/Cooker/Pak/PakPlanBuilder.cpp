@@ -2255,17 +2255,17 @@ auto ReportDroppedResources(
   auto& diagnostics = state.output.diagnostics;
   auto counts = std::map<std::pair<size_t, std::string>, uint64_t> {};
   for (const auto& resource : dropped) {
-    if (resource.resource_kind == "buffer" && resource.source_local_index) {
+    if (resource.resource_kind == "buffer"
+      && resource.source_local_index.has_value()) {
+      const auto local_index = *resource.source_local_index;
       const auto sidecars = state.buffer_sidecars.find(resource.source_order);
       if (sidecars != state.buffer_sidecars.end()) {
-        if (const auto named
-          = sidecars->second.find(*resource.source_local_index);
+        if (const auto named = sidecars->second.find(local_index);
           named != sidecars->second.end()) {
           for (const auto& sidecar : named->second) {
             AddDiagnostic(diagnostics, PakDiagnosticSeverity::kWarning,
               PakBuildPhase::kPlanning, "pak.plan.sidecar_buffer_dropped",
-              "No packed asset binds buffer "
-                + std::to_string(*resource.source_local_index)
+              "No packed asset binds buffer " + std::to_string(local_index)
                 + ", which the sidecar '" + sidecar
                 + "' still names; the pak drops it.",
               ToCanonicalSourcePath(
@@ -2741,9 +2741,11 @@ auto PlanFileLayout(PlanningState& state) -> void
     cursor += *browse_payload_size;
   }
 
-  // A pak whose mount could not be named, which `NameMount` reported, has
-  // no catalog; validation then refuses the plan.
-  if (state.mount.has_value()) {
+  // A pak whose mount could not be named, which `NameMount` reported, or whose
+  // planning reported any other error has no catalog: a refused request may
+  // not encode at all, such as a base with the output's identity. Validation
+  // then refuses the plan with the errors already reported.
+  if (state.mount.has_value() && !HasPlanningErrors(state)) {
     state.output.output_catalog
       = BuildOutputCatalog(*state.request, *state.mount, state.requirements,
         state.assets, state.data_plan.patch_actions,
