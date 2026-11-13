@@ -4,6 +4,7 @@
 
 using AwesomeAssertions;
 using Oxygen.Editor.ContentPipeline.TestSupport;
+using Oxygen.Editor.Projects.Mounts;
 using Oxygen.Editor.World.Serialization;
 using Oxygen.Managed.Core;
 using Oxygen.Managed.Core.Compatibility;
@@ -82,22 +83,22 @@ public sealed class IncrementalCookTests
         var compatibility = EditorNativeCompatibilityService.ForCooking();
         var api = CreateRecordingApi(compatibility);
         await PrepareIncrementalSceneAsync(workspace, api).ConfigureAwait(false);
-        using var library = new CookWorkspace(engineContent: EngineContentPak.Installed());
+        using var library = new CookWorkspace([new("Content", MountKind.Source, "Content"), new("Scripts", MountKind.Source, "Scripts")], EngineContentPak.Installed());
         const string orbitScript = """
             local Script = oxygen.script {}
 
             return Script
             """;
-        library.WriteText("Content/Scripts/Orbit.lua", orbitScript);
+        library.WriteText("Scripts/Orbit.lua", orbitScript);
 
         // A script cooks with the scene that references it.
-        library.Scene.SetReferences(new SceneReferencesData { Scripts = [AssetPath.Parse("/Content/Scripts/Orbit.oscript")] });
+        library.Scene.SetReferences(new SceneReferencesData { Scripts = [AssetPath.Parse("/Scripts/Orbit.oscript")] });
         await library.WriteSceneAsync("Content/Scenes/Main.oscene.json").ConfigureAwait(false);
         var libraryCompatibility = EditorNativeCompatibilityService.ForCooking();
         var producer = CreateIncrementalService(library, CreateRecordingApi(libraryCompatibility), libraryCompatibility);
         AssertCookSucceeded(await producer.CookCurrentSceneAsync(AssetPath.Parse("/Content/Scenes/Main.oscene"), this.TestContext.CancellationToken).ConfigureAwait(false));
 
-        var libraryRoot = await library.ExportRootAsync("Content", this.TestContext.CancellationToken).ConfigureAwait(false);
+        var libraryRoot = await library.ExportRootAsync("Scripts", this.TestContext.CancellationToken).ConfigureAwait(false);
         var context = workspace.ProjectContext.WithCookedLibraries(("Scripts", libraryRoot)) with
         {
             CookedContentOrder = [new(Oxygen.Editor.Projects.CookedContentSourceKind.ProjectOutput), new(Oxygen.Editor.Projects.CookedContentSourceKind.Cooked, "Scripts")],
@@ -105,7 +106,7 @@ public sealed class IncrementalCookTests
         workspace.Activate(context);
         workspace.Scene.SetReferences(new SceneReferencesData
         {
-            Scripts = [AssetPath.Parse("/Content/Scripts/Orbit.oscript")],
+            Scripts = [AssetPath.Parse("/Scripts/Orbit.oscript")],
         });
         await workspace.WriteSceneAsync("Content/Scenes/Main.oscene.json").ConfigureAwait(false);
         var pipeline = CreateIncrementalService(workspace, api, compatibility);
@@ -116,7 +117,7 @@ public sealed class IncrementalCookTests
 
         AssertCookSucceeded(result);
         _ = result.InputSnapshot!.CookedDependencies.Should().ContainSingle(dependency =>
-            dependency.AssetUri == AssetPath.Parse("/Content/Scripts/Orbit.oscript")
+            dependency.AssetUri == AssetPath.Parse("/Scripts/Orbit.oscript")
             && string.Equals(dependency.SourceName, "Scripts", StringComparison.Ordinal));
         _ = result.CookedAssets.Should().Contain(asset =>
             asset.SourceAssetUri == AssetPath.Parse("/Content/Scenes/Main.oscene"));

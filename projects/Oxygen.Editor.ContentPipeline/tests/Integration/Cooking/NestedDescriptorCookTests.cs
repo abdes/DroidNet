@@ -2,7 +2,6 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
-using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Oxygen.Editor.ContentPipeline.Status;
 using Oxygen.Editor.ContentPipeline.TestSupport;
@@ -32,12 +31,7 @@ public sealed class NestedDescriptorCookTests
         const string scene = "Content/Scenes/Levels/Main.oscene.json";
         workspace.WriteMaterial(first, "Shared");
         workspace.WriteMaterial(second, "Shared");
-        WriteAuthoredGeometry(workspace, withBuffer: false);
-        var original = Path.Combine(workspace.Root, "Content/Geometry/AuthoredCube.ogeo.json");
-        var descriptor = JsonNode.Parse(await File.ReadAllTextAsync(original, this.TestContext.CancellationToken).ConfigureAwait(false))!;
-        descriptor["lods"]![0]!["submeshes"]![0]!["material_ref"] = "/" + first[..^5];
-        workspace.WriteText(geometry, descriptor.ToJsonString());
-        File.Delete(original);
+        WriteAuthoredGeometry(workspace, withBuffer: false, material: "/" + first[..^5], identity: "/" + geometry[..^5]);
         var cook = NativeCook.Create(workspace);
         var service = cook.Service;
         var geometryUri = AssetPath.Parse("/" + geometry[..^5]);

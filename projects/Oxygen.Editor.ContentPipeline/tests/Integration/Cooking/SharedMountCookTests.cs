@@ -111,7 +111,7 @@ internal sealed partial class SharedMountCookTests
             this.Studio = Path.Combine(this.folder, "Studio", "Shared");
             _ = Directory.CreateDirectory(this.Studio);
             _ = Directory.CreateDirectory(this.Root);
-            File.WriteAllText(Path.Combine(this.Root, ProjectMounts.FileName), $$$"""{"schema_version":{{{ProjectMounts.SchemaVersion}}},"mounts":{"Studio":"{{{this.Studio.Replace('\\', '/')}}}"}}""");
+            _ = TestProject.BindMounts(new RealFileSystem(), FileSystemPath.From(this.Root), ("Studio", this.Studio));
             var project = TestProject.Create(new RealFileSystem(), this.Root, [new ProjectMount(TestProject.ContentMount, MountKind.Source, "Content"), new ProjectMount("Studio")]).Context;
             _ = TestProject.SaveProjectFile(project);
             this.Session = new TestSession(project);

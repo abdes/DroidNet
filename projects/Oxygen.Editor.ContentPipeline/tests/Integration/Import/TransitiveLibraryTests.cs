@@ -2,7 +2,6 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
-using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Oxygen.Editor.ContentPipeline.Status;
@@ -19,70 +18,47 @@ namespace Oxygen.Editor.ContentPipeline.Integration.Tests.Import;
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1515:Consider making public types internal", Justification = "MSTest discovers public test classes with the repository discovery configuration.")]
 public sealed class TransitiveLibraryTests
 {
+    private const string Material = "/Art/Materials/Shared.omat";
+    private const string Geometry = "/Meshes/Geometry/AuthoredCube.ogeo";
+    private const string MaterialFile = "Art/Materials/Shared.omat.json";
+
     public TestContext TestContext { get; set; } = null!;
 
-    /// <summary>A library geometry's material resolves through the project's saved source priority.</summary>
-    /// <param name="projectWins">Whether project output has higher priority than the material library.</param>
-    /// <param name="materialLibraryMounted">Whether a library index can name the dependent material.</param>
-    /// <returns>The asynchronous native priority regression.</returns>
+    /// <summary>
+    /// A library geometry whose material no library holds takes it from the project's source, cooked with the scene, and
+    /// the scene follows that source rather than the library's copy.
+    /// </summary>
+    /// <returns>The asynchronous native resolution regression.</returns>
     [TestMethod]
-    [DataRow(true, true)]
-    [DataRow(false, true)]
-    [DataRow(true, false)]
     [TestCategory("NativeContent")]
-    public async Task CookedGeometryDiscoversProjectMaterialOverride(bool projectWins, bool materialLibraryMounted)
+    public async Task LibraryGeometryTakesItsMaterialFromTheProject()
     {
-        using var library = new CookWorkspace([new("Content", MountKind.Source, "Content"), new("Art", MountKind.Source, "Art")], EngineContentPak.Installed());
+        using var library = CreateLibrary();
         using var consumer = new CookWorkspace([new("Content", MountKind.Source, "Content"), new("Art", MountKind.Source, "Art")], EngineContentPak.Installed());
-        const string material = "Art/Materials/Shared.omat.json";
-        library.WriteMaterial(material, "Shared");
-        consumer.WriteMaterial(material, "Project shared");
-        WriteAuthoredGeometry(library, withBuffer: false);
-        var geometry = AssetPath.Parse("/Content/Geometry/AuthoredCube.ogeo");
-        var descriptor = JsonNode.Parse(library.ReadText("Content/Geometry/AuthoredCube.ogeo.json"))!;
-        descriptor["lods"]![0]!["submeshes"]![0]!["material_ref"] = "/" + material[..^5];
-        library.WriteText("Content/Geometry/AuthoredCube.ogeo.json", descriptor.ToJsonString());
+        consumer.WriteMaterial(MaterialFile, "Project shared");
         var compatibility = EditorNativeCompatibilityService.ForCooking();
-        var runner = new CountingSourceRunner();
-        var api = new ImportToolContentPipelineApi(new EngineContentPipelineToolLocator(), runner, NullLogger<ImportToolContentPipelineApi>.Instance, compatibility);
+        var api = new ImportToolContentPipelineApi(new EngineContentPipelineToolLocator(), new CountingSourceRunner(), NullLogger<ImportToolContentPipelineApi>.Instance, compatibility);
         var producer = CreateService(library, api, compatibility: compatibility);
-        _ = (await producer.CookAssetAsync(geometry, this.TestContext.CancellationToken).ConfigureAwait(false)).IsPublished.Should().BeTrue();
-        var libraries = materialLibraryMounted
-            ? new[] { ("Materials", await library.ExportRootAsync("Art", this.TestContext.CancellationToken).ConfigureAwait(false)), ("Meshes", library.CookedRoot("Content")) }
-            : [("Meshes", library.CookedRoot("Content"))];
-        var context = consumer.ProjectContext.WithCookedLibraries(libraries) with
-        {
-            CookedContentOrder = projectWins ? [] : [new(Oxygen.Editor.Projects.CookedContentSourceKind.ProjectOutput), new(Oxygen.Editor.Projects.CookedContentSourceKind.Cooked, "Materials"), new(Oxygen.Editor.Projects.CookedContentSourceKind.Cooked, "Meshes")],
-        };
+        _ = (await producer.CookAssetAsync(AssetPath.Parse(Geometry), this.TestContext.CancellationToken).ConfigureAwait(false)).IsPublished.Should().BeTrue();
+        var context = consumer.ProjectContext.WithCookedLibraries(("Meshes", library.CookedRoot("Meshes")));
         consumer.Activate(context);
-        AddGeometryNode(consumer, AssetPath.Parse("/Content/Geometry/AuthoredCube.ogeo"), "Library mesh");
+        AddGeometryNode(consumer, AssetPath.Parse(Geometry), "Library mesh");
         await consumer.WriteSceneAsync("Content/Scenes/Main.oscene.json").ConfigureAwait(false);
         var service = CreateService(consumer, api, compatibility: compatibility);
         var scene = AssetPath.Parse("/Content/Scenes/Main.oscene");
-        var cooked = await service.CookCurrentSceneAsync(scene, this.TestContext.CancellationToken).ConfigureAwait(false);
-        _ = cooked.IsPublished.Should().BeTrue(string.Join(Environment.NewLine, cooked.Diagnostics.Select(static issue => issue.TechnicalMessage ?? issue.Message)));
-        var materialUri = AssetPath.Parse("/" + material[..^5]);
-        if (projectWins)
-        {
-            _ = cooked.CookedAssets.Should().Contain(asset => asset.SourceAssetUri == materialUri);
-            _ = cooked.InputSnapshot!.CookedDependencies.Should().NotContain(input => input.AssetUri == materialUri);
-        }
-        else
-        {
-            _ = cooked.InputSnapshot!.CookedDependencies.Should().Contain(input => input.AssetUri == materialUri && input.SourceName == "Materials");
-            _ = cooked.CookedAssets.Should().NotContain(asset => asset.SourceAssetUri == materialUri);
-        }
 
+        var cooked = await service.CookCurrentSceneAsync(scene, this.TestContext.CancellationToken).ConfigureAwait(false);
+
+        _ = cooked.IsPublished.Should().BeTrue(string.Join(Environment.NewLine, cooked.Diagnostics.Select(static issue => issue.TechnicalMessage ?? issue.Message)));
+        var material = AssetPath.Parse(Material);
+        _ = cooked.CookedAssets.Should().Contain(asset => asset.SourceAssetUri == material);
+        _ = cooked.InputSnapshot!.CookedDependencies.Should().NotContain(input => input.AssetUri == material);
         _ = (await service.ReadAsync(context, [scene], this.TestContext.CancellationToken).ConfigureAwait(false)).Single().Freshness.Should().Be(AssetCookFreshness.Current);
-        WriteMaterialRoughness(library, material, 0.93);
-        _ = (await producer.CookAssetAsync(AssetPath.Parse("/" + material[..^5]), this.TestContext.CancellationToken).ConfigureAwait(false)).IsPublished.Should().BeTrue();
-        _ = await library.ExportRootAsync("Art", this.TestContext.CancellationToken).ConfigureAwait(false);
-        var status = (await service.ReadAsync(context, [scene], this.TestContext.CancellationToken).ConfigureAwait(false)).Single();
-        _ = status.Freshness.Should().Be(projectWins ? AssetCookFreshness.Current : AssetCookFreshness.OutOfDate);
-        _ = (await service.CookCurrentSceneAsync(scene, this.TestContext.CancellationToken).ConfigureAwait(false)).Status.Should().Be(Oxygen.Managed.Core.Diagnostics.OperationStatus.Succeeded);
-        WriteMaterialRoughness(consumer, material, 0.13);
-        status = (await service.ReadAsync(context, [scene], this.TestContext.CancellationToken).ConfigureAwait(false)).Single();
-        _ = status.Freshness.Should().Be(projectWins ? AssetCookFreshness.OutOfDate : AssetCookFreshness.Current);
+        WriteMaterialRoughness(library, MaterialFile, 0.93);
+        _ = (await producer.CookAssetAsync(material, this.TestContext.CancellationToken).ConfigureAwait(false)).IsPublished.Should().BeTrue();
+        _ = (await service.ReadAsync(context, [scene], this.TestContext.CancellationToken).ConfigureAwait(false)).Single().Freshness.Should().Be(AssetCookFreshness.Current);
+        WriteMaterialRoughness(consumer, MaterialFile, 0.13);
+        _ = (await service.ReadAsync(context, [scene], this.TestContext.CancellationToken).ConfigureAwait(false)).Single().Freshness.Should().Be(AssetCookFreshness.OutOfDate);
     }
 
     /// <summary>A consuming scene tracks the material library even though its authored reference names only geometry.</summary>
@@ -91,43 +67,43 @@ public sealed class TransitiveLibraryTests
     [TestCategory("NativeContent")]
     public async Task CookedGeometryTracksItsSeparateMaterialLibrary()
     {
-        using var library = new CookWorkspace([new("Content", MountKind.Source, "Content"), new("Art", MountKind.Source, "Art")], EngineContentPak.Installed());
+        using var library = CreateLibrary();
         using var consumer = new CookWorkspace(engineContent: EngineContentPak.Installed());
-        const string material = "Art/Materials/Shared.omat.json";
-        library.WriteMaterial(material, "Shared");
-        WriteAuthoredGeometry(library, withBuffer: false);
-        var geometry = AssetPath.Parse("/Content/Geometry/AuthoredCube.ogeo");
-        var descriptor = JsonNode.Parse(library.ReadText("Content/Geometry/AuthoredCube.ogeo.json"))!;
-        descriptor["lods"]![0]!["submeshes"]![0]!["material_ref"] = "/" + material[..^5];
-        library.WriteText("Content/Geometry/AuthoredCube.ogeo.json", descriptor.ToJsonString());
         var compatibility = EditorNativeCompatibilityService.ForCooking();
         var runner = new CountingSourceRunner();
         var api = new ImportToolContentPipelineApi(new EngineContentPipelineToolLocator(), runner, NullLogger<ImportToolContentPipelineApi>.Instance, compatibility);
         var producer = CreateService(library, api, compatibility: compatibility);
-        var exported = await producer.CookAssetAsync(geometry, this.TestContext.CancellationToken).ConfigureAwait(false);
+        var exported = await producer.CookAssetAsync(AssetPath.Parse(Geometry), this.TestContext.CancellationToken).ConfigureAwait(false);
         _ = exported.IsPublished.Should().BeTrue();
         var context = consumer.ProjectContext.WithCookedLibraries(
-            ("Materials", await library.ExportRootAsync("Art", this.TestContext.CancellationToken).ConfigureAwait(false)),
-            ("Meshes", library.CookedRoot("Content")));
+            ("Art", await library.ExportRootAsync("Art", this.TestContext.CancellationToken).ConfigureAwait(false)),
+            ("Meshes", library.CookedRoot("Meshes")));
         consumer.Activate(context);
-        AddGeometryNode(consumer, AssetPath.Parse("/Content/Geometry/AuthoredCube.ogeo"), "Library mesh");
+        AddGeometryNode(consumer, AssetPath.Parse(Geometry), "Library mesh");
         await consumer.WriteSceneAsync("Content/Scenes/Main.oscene.json").ConfigureAwait(false);
         var service = CreateService(consumer, api, compatibility: compatibility);
         var scene = AssetPath.Parse("/Content/Scenes/Main.oscene");
         var cooked = await service.CookCurrentSceneAsync(scene, this.TestContext.CancellationToken).ConfigureAwait(false);
         _ = cooked.IsPublished.Should().BeTrue(string.Join(Environment.NewLine, cooked.Diagnostics.Select(static issue => issue.TechnicalMessage ?? issue.Message)));
 
-        var source = JsonNode.Parse(library.ReadText(material))!;
-        source["parameters"]!["roughness"] = 0.9;
-        library.WriteText(material, source.ToJsonString());
-        _ = (await producer.CookAssetAsync(AssetPath.Parse("/" + material[..^5]), this.TestContext.CancellationToken).ConfigureAwait(false)).IsPublished.Should().BeTrue();
+        WriteMaterialRoughness(library, MaterialFile, 0.9);
+        _ = (await producer.CookAssetAsync(AssetPath.Parse(Material), this.TestContext.CancellationToken).ConfigureAwait(false)).IsPublished.Should().BeTrue();
         _ = await library.ExportRootAsync("Art", this.TestContext.CancellationToken).ConfigureAwait(false);
         var workers = runner.Count;
         var status = await service.ReadAsync(context, [scene], this.TestContext.CancellationToken).ConfigureAwait(false);
         _ = runner.Count.Should().Be(workers, "ordinary status reads must not start native inspection");
         _ = status.Single().Freshness.Should().NotBe(AssetCookFreshness.Current);
-        _ = cooked.InputSnapshot!.CookedDependencies.Select(static input => input.SourceName).Should().Contain("Materials");
+        _ = cooked.InputSnapshot!.CookedDependencies.Select(static input => input.SourceName).Should().Contain("Art");
         _ = (await service.CookCurrentSceneAsync(scene, this.TestContext.CancellationToken).ConfigureAwait(false)).IsPublished.Should().BeTrue();
         _ = (await service.ReadAsync(context, [scene], this.TestContext.CancellationToken).ConfigureAwait(false)).Single().Freshness.Should().Be(AssetCookFreshness.Current);
+    }
+
+    // A library project: a geometry in its Meshes mount whose submesh uses a material in its Art mount.
+    private static CookWorkspace CreateLibrary()
+    {
+        var library = new CookWorkspace([new("Content", MountKind.Source, "Content"), new("Meshes", MountKind.Source, "Meshes"), new("Art", MountKind.Source, "Art")], EngineContentPak.Installed());
+        library.WriteMaterial(MaterialFile, "Shared");
+        WriteAuthoredGeometry(library, withBuffer: false, material: Material, identity: Geometry);
+        return library;
     }
 }

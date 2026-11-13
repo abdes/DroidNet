@@ -5,6 +5,7 @@
 using AwesomeAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Oxygen.Editor.ContentPipeline.TestSupport;
+using Oxygen.Editor.Projects.Mounts;
 using Oxygen.Editor.Scripting;
 using Oxygen.Editor.World;
 using Oxygen.Editor.World.Components;
@@ -109,19 +110,20 @@ public sealed class ScriptCookTests
     [TestCategory("NativeContent")]
     public async Task ALibraryScriptReportsItsCookedDeclarations()
     {
-        using var library = new CookWorkspace(engineContent: EngineContentPak.Installed());
+        var libraryScript = AssetPath.Parse("/Scripts/Player/move.oscript");
+        using var library = new CookWorkspace([new("Content", MountKind.Source, "Content"), new("Scripts", MountKind.Source, "Scripts")], EngineContentPak.Installed());
         using var consumer = new CookWorkspace(engineContent: EngineContentPak.Installed());
-        await this.WriteSceneAsync(library, AddScriptedNodes(library, out _)).ConfigureAwait(false);
+        await this.WriteSceneAsync(library, AddScriptedNodes(library, out _, libraryScript)).ConfigureAwait(false);
         var producer = CreateNativeService(library);
         _ = (await producer.CookCurrentSceneAsync(SceneUri, this.TestContext.CancellationToken).ConfigureAwait(false)).IsPublished.Should().BeTrue();
 
-        var root = await library.ExportRootAsync("Content", this.TestContext.CancellationToken).ConfigureAwait(false);
-        var context = consumer.ProjectContext.WithCookedLibraries(("ScriptLibrary", root));
+        var root = await library.ExportRootAsync("Scripts", this.TestContext.CancellationToken).ConfigureAwait(false);
+        var context = consumer.ProjectContext.WithCookedLibraries(("Scripts", root));
         consumer.Activate(context);
         consumer.WriteText("Content/Local/own.lua", Move);
         IScriptLibrary service = CreateNativeService(consumer);
 
-        var script = await service.ReadAsync(context, MoveScript, this.TestContext.CancellationToken).ConfigureAwait(false);
+        var script = await service.ReadAsync(context, libraryScript, this.TestContext.CancellationToken).ConfigureAwait(false);
         var own = await service.ReadAsync(context, AssetPath.Parse("/Content/Local/own.oscript"), this.TestContext.CancellationToken).ConfigureAwait(false);
 
         _ = script.Should().NotBeNull();
@@ -139,12 +141,14 @@ public sealed class ScriptCookTests
         return CreateService(workspace, api, compatibility: compatibility);
     }
 
-    private static ScriptSlot AddScriptedNodes(CookWorkspace workspace, out SceneNode target)
+    // Writes the Lua source of the script, beside the identity it cooks to, and the node a slot targets.
+    private static ScriptSlot AddScriptedNodes(CookWorkspace workspace, out SceneNode target, AssetPath? script = null)
     {
-        workspace.WriteText("Content/Player/move.lua", Move);
+        script ??= MoveScript;
+        workspace.WriteText(Path.ChangeExtension(script.VirtualPath[1..], ".lua"), Move);
         target = new SceneNode(workspace.Scene, "Target");
         workspace.Scene.RootNodes.Add(target);
-        return new ScriptSlot { Script = MoveScript, ExecutionOrder = 3 };
+        return new ScriptSlot { Script = script, ExecutionOrder = 3 };
     }
 
     private async Task WriteSceneAsync(CookWorkspace workspace, ScriptSlot slot)

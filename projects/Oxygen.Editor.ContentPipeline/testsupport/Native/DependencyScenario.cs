@@ -2,14 +2,22 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
+using System.Text.Json.Nodes;
 using Oxygen.Editor.World;
 using Oxygen.Editor.World.Components;
+using Oxygen.Managed.Assets.Testing;
 using Oxygen.Managed.Core;
 
 namespace Oxygen.Editor.ContentPipeline.TestSupport;
 
 internal static class DependencyScenario
 {
+    /// <summary>The identity of the geometry <see cref="WriteAuthoredGeometry"/> writes.</summary>
+    internal const string AuthoredGeometry = "/Content/Geometry/AuthoredCube.ogeo";
+
+    /// <summary>The material the authored geometry's one submesh uses.</summary>
+    internal const string AuthoredGeometryMaterial = "/Content/Materials/Red.omat";
+
     internal static void AddGeometryNode(CookWorkspace workspace, AssetPath asset, string name)
     {
         var node = new SceneNode(workspace.Scene, name);
@@ -17,18 +25,21 @@ internal static class DependencyScenario
         workspace.Scene.RootNodes.Add(node);
     }
 
-    internal static void WriteAuthoredGeometry(CookWorkspace workspace, bool withBuffer)
+    /// <summary>Writes a procedural geometry authored in the project, whose one submesh uses <see cref="AuthoredGeometryMaterial"/>.</summary>
+    /// <param name="workspace">The workspace.</param>
+    /// <param name="withBuffer">Whether the geometry also names a buffer beside it.</param>
+    /// <param name="material">The submesh's material; <see cref="AuthoredGeometryMaterial"/> when omitted.</param>
+    /// <param name="identity">The geometry's identity, in a mount kept in a folder of the same name; <see cref="AuthoredGeometry"/> when omitted.</param>
+    internal static void WriteAuthoredGeometry(CookWorkspace workspace, bool withBuffer, string material = AuthoredGeometryMaterial, string identity = AuthoredGeometry)
     {
-        // A procedural cube authored in the project, with one surface.
-        var buffers = withBuffer ? ""","buffers":[{"source":"mesh.bin","virtual_path":"/Content/Buffers/Mesh.obuf"}]""" : string.Empty;
+        var document = AuthoredFiles.Geometry(identity).SubmeshMaterial(0, 0, material);
         if (withBuffer)
         {
-            workspace.WriteText("Content/Geometry/mesh.bin", "saved buffer bytes");
+            var folder = document.Identity.Parent!;
+            workspace.WriteText(folder.VirtualPath[1..] + "/mesh.bin", "saved buffer bytes");
+            _ = document.Append("/buffers", new JsonObject { ["source"] = "mesh.bin", ["virtual_path"] = document.Spell("/" + folder.Mount + "/Buffers/Mesh.obuf") });
         }
 
-        var descriptor = """
-            {"$schema":"oxygen.geometry-descriptor.v1","name":"AuthoredCube","lods":[{"name":"LOD0","mesh_type":"procedural","procedural":{"generator":"Cube","mesh_name":"Cube","params":{}},"submeshes":[{"name":"Main","material_ref":"/Content/Materials/Red.omat","surface_id":"146b1397-c3e0-bc20-fce3-c55e470b4086","views":[{"view_ref":"__all__"}]}]}]
-            """ + buffers + "}";
-        workspace.WriteText("Content/Geometry/AuthoredCube.ogeo.json", descriptor);
+        workspace.Write(document);
     }
 }

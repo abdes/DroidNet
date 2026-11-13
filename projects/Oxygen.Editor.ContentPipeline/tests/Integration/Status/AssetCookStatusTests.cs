@@ -16,6 +16,7 @@ using Oxygen.Editor.ContentPipeline.TestSupport;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Projects.Testing;
 using Oxygen.Managed.Assets.Authoring.Materials;
+using Oxygen.Managed.Assets.Testing;
 using Oxygen.Managed.Core;
 using Oxygen.Managed.Core.Compatibility;
 using Oxygen.Managed.Core.Diagnostics;
@@ -138,7 +139,7 @@ internal sealed partial class AssetCookStatusTests
     public async Task AProductReadsItsContainersStatus()
     {
         using var project = new StatusProject();
-        await File.WriteAllTextAsync(Path.Combine(project.Root, "Content", "Player.input.json"), """{ "actions": [ { "name": "Jump", "type": "bool" } ] }""", this.TestContext.CancellationToken).ConfigureAwait(false);
+        await File.WriteAllBytesAsync(Path.Combine(project.Root, "Content", "Player.input.json"), AuthoredFiles.Input("/Content/Player.input").Action("Jump", "bool").Bytes, this.TestContext.CancellationToken).ConfigureAwait(false);
         var jump = AssetPath.Parse("/Content/Player.input/Jump.oiact");
 
         var status = (await project.CreateReader().ReadAsync(project.Project, [jump], this.TestContext.CancellationToken).ConfigureAwait(false)).Single();
@@ -178,11 +179,9 @@ internal sealed partial class AssetCookStatusTests
     public async Task DependencyChangesAffectConsumerStatus(bool damageOutput)
     {
         using var project = new StatusProject();
-        const string geometry = """
-            {"$schema":"oxygen.geometry-descriptor.v1","name":"Geometry","lods":[{"name":"LOD0","mesh_type":"procedural","procedural":{"generator":"Cube","mesh_name":"Cube","params":{}},"submeshes":[{"name":"Main","material_ref":"/Content/Material.omat","surface_id":"146b1397-c3e0-bc20-fce3-c55e470b4086","views":[{"view_ref":"__all__"}]}]}]}
-            """;
         var uri = AssetPath.Parse("/Content/Geometry.ogeo");
-        await File.WriteAllTextAsync(Path.Combine(project.Root, "Content", "Geometry.ogeo.json"), geometry, this.TestContext.CancellationToken).ConfigureAwait(false);
+        var geometry = AuthoredFiles.Geometry(uri.VirtualPath).SubmeshMaterial(0, 0, "/Content/Material.omat");
+        await File.WriteAllBytesAsync(Path.Combine(project.Root, "Content", "Geometry.ogeo.json"), geometry.Bytes, this.TestContext.CancellationToken).ConfigureAwait(false);
         await project.PublishAsync(this.TestContext.CancellationToken, uri, [StatusProject.SourceUri]).ConfigureAwait(false);
         var reader = project.CreateReader();
         var before = (await reader.ReadAsync(project.Project, [uri], this.TestContext.CancellationToken).ConfigureAwait(false)).Single();
@@ -238,17 +237,18 @@ internal sealed partial class AssetCookStatusTests
 
         public ProjectContext Project { get; }
 
-        public IPublishedDiagnostics Publication => this.publication;
+        public CookPublicationService Publication => this.publication;
 
         public static string CreateMaterialJson(float roughness)
         {
             using var buffer = new MemoryStream();
-            MaterialSourceWriter.Write(buffer, new MaterialSource(
+            var source = new MaterialSource(
                 "Material",
                 new MaterialPbrMetallicRoughness(1, 1, 1, 1, 0, roughness),
                 MaterialAlphaMode.Opaque,
                 0.5f,
-                doubleSided: false), SourceUri);
+                doubleSided: false);
+            MaterialSourceWriter.Write(buffer, source, SourceUri);
             return Encoding.UTF8.GetString(buffer.ToArray());
         }
 

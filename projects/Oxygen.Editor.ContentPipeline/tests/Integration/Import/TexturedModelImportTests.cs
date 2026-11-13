@@ -8,6 +8,7 @@ using Oxygen.Editor.ContentPipeline.Import;
 using Oxygen.Editor.ContentPipeline.TestSupport;
 using Oxygen.Editor.Models;
 using Oxygen.Editor.Projects;
+using Oxygen.Managed.Assets.Testing;
 using Oxygen.Managed.Core;
 using static Oxygen.Editor.ContentPipeline.TestSupport.CookScenario;
 using static Oxygen.Editor.ContentPipeline.TestSupport.IncrementalCookScenario;
@@ -78,7 +79,7 @@ public sealed class TexturedModelImportTests
         _ = record.Settings.Settings.GetProperty("tangents_policy").GetString().Should().Be("generate");
         _ = record.Settings.SourceIdentity.Should().Be(request.SourceIdentity);
         _ = record.RecordPath.Should().Be(retained + ModelImportSettings.RecordSuffix);
-        _ = record.Settings.SurfaceProvenance.GetProperty("schema_version").GetInt32().Should().Be(2);
+        _ = record.Settings.SurfaceProvenance.GetProperty("schema_version").GetInt32().Should().Be(EngineSchemaVersions.SurfaceProvenance);
         _ = record.Settings.SurfaceProvenance.TryGetProperty("source_identity", out _).Should().BeFalse("the record's identity is the provenance's");
         _ = record.Settings.SourceFingerprint.Should().NotBeNull("the import established what it read");
 

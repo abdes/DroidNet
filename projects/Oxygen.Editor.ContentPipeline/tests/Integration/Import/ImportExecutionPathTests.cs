@@ -2,7 +2,6 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
-using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Oxygen.Editor.ContentPipeline.TestSupport;
@@ -31,14 +30,7 @@ public sealed class ImportExecutionPathTests
         var source = manifest.Jobs.Single().AttributedSource;
         var capturedPath = Path.Combine(inputRoot, source);
         Directory.CreateDirectory(Path.GetDirectoryName(capturedPath)!);
-        var descriptor = JsonNode.Parse("""
-            {
-              "name": "Red",
-              "alpha_mode": "opaque",
-              "parameters": { "base_color": [1, 0, 0, 1], "metalness": 0, "roughness": 0.5, "double_sided": false }
-            }
-            """)!;
-        var savedJson = descriptor.ToJsonString();
+        var savedJson = CookWorkspace.RedMaterial("/Content/Materials/Red.omat", "Red").Text;
         await File.WriteAllTextAsync(capturedPath, savedJson, this.TestContext.CancellationToken).ConfigureAwait(false);
 
         // A mutable source at the old inferred project location must not be read.

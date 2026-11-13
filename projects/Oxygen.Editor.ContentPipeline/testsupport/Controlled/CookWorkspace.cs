@@ -11,6 +11,7 @@ using Oxygen.Editor.Projects.Mounts;
 using Oxygen.Editor.Projects.Testing;
 using Oxygen.Editor.World;
 using Oxygen.Editor.World.Serialization;
+using Oxygen.Managed.Assets.Testing;
 using Oxygen.Managed.Core;
 
 namespace Oxygen.Editor.ContentPipeline.TestSupport;
@@ -57,6 +58,22 @@ internal sealed partial class CookWorkspace : IDisposable
 
     public Oxygen.Managed.Core.Testing.TemporaryNativeArtifacts Compatibility { get; }
 
+    /// <summary>Gets an opaque red material, the material the workspace's scenarios cook.</summary>
+    /// <param name="identity">The material's identity.</param>
+    /// <param name="name">The material's name.</param>
+    /// <returns>The document.</returns>
+    public static MaterialDocument RedMaterial(string identity, string name)
+        => AuthoredFiles.Material(identity)
+            .Set("/name", name)
+            .Set("/alpha_mode", "opaque")
+            .Set("/parameters", new System.Text.Json.Nodes.JsonObject
+            {
+                ["base_color"] = new System.Text.Json.Nodes.JsonArray(1, 0, 0, 1),
+                ["metalness"] = 0,
+                ["roughness"] = 0.5,
+                ["double_sided"] = false,
+            });
+
     public async Task SeedEmptyPublicationAsync(string mount, CancellationToken token)
     {
         var key = Guid.CreateVersion7();
@@ -100,11 +117,19 @@ internal sealed partial class CookWorkspace : IDisposable
         return document.Roots.Single(root => root.Owner == CookPublicationRootOwner.Project && string.Equals(root.Name, mount, StringComparison.Ordinal)).ResolvePath(this.Root);
     }
 
+    /// <summary>Gets the cooked descriptor at a virtual path, where its root's index places it.</summary>
+    /// <param name="virtualPath">The virtual path, with or without its leading slash.</param>
+    /// <returns>The descriptor's path: an asset's, or a named file's such as a texture's; a path that does not exist
+    /// when the root indexes nothing there.</returns>
     public string CookedPath(string virtualPath)
     {
-        var path = virtualPath.TrimStart('/');
-        var separator = path.IndexOf('/', StringComparison.Ordinal);
-        return Path.Combine(this.CookedRoot(path[..separator]), path[(separator + 1)..]);
+        var asset = AssetPath.Parse("/" + virtualPath.TrimStart('/'));
+        var root = this.CookedRoot(asset.Mount);
+        using var stream = File.OpenRead(Path.Combine(root, "container.index.bin"));
+        var index = Oxygen.Managed.Assets.Persistence.LooseCooked.LooseCookedIndex.Read(stream);
+        var relative = index.Assets.SingleOrDefault(entry => string.Equals(entry.VirtualPath, asset.VirtualPath, StringComparison.Ordinal))?.DescriptorRelativePath
+            ?? index.Files.SingleOrDefault(file => string.Equals(file.VirtualPath, asset.VirtualPath, StringComparison.Ordinal))?.RelativePath;
+        return Path.Combine(root, relative ?? Path.Combine("unindexed", asset.RelativePath));
     }
 
     public async Task<string> ExportRootAsync(string mount, CancellationToken token)
@@ -137,26 +162,23 @@ internal sealed partial class CookWorkspace : IDisposable
         File.WriteAllText(path, content);
     }
 
+    /// <summary>Writes an opaque red material at a path below the project root.</summary>
+    /// <param name="relativePath">The descriptor's path below the project root, in a mount of the same name.</param>
+    /// <param name="name">The material's name.</param>
     public void WriteMaterial(string relativePath, string name)
+        => this.WriteText(relativePath, RedMaterial("/" + relativePath[..^".json".Length], name).Text);
+
+    /// <summary>Writes an authored document at its identity, in the folder its mount binds.</summary>
+    /// <typeparam name="TSelf">The document's type.</typeparam>
+    /// <param name="document">The document.</param>
+    public void Write<TSelf>(AuthoredDocument<TSelf> document)
+        where TSelf : AuthoredDocument<TSelf>
     {
-        var source = $$"""
-                {
-                  "name": "{{name}}",
-                  "alpha_mode": "opaque",
-                  "parameters": {
-                    "base_color": [
-                      1,
-                      0,
-                      0,
-                      1
-                    ],
-                    "metalness": 0,
-                    "roughness": 0.5,
-                    "double_sided": false
-                  }
-                }
-                """;
-        this.WriteText(relativePath, source);
+        ArgumentNullException.ThrowIfNull(document);
+        var mount = this.Session.Context.Mounts.Single(mount => string.Equals(mount.Name, document.Identity.Mount, StringComparison.Ordinal));
+        var path = Path.Combine(mount.Location!.FullPath, document.Identity.RelativePath.Replace('/', Path.DirectorySeparatorChar) + ".json");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, document.Bytes);
     }
 
     public string ReadText(string relativePath)

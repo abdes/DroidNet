@@ -3,8 +3,6 @@
 // SPDX-License-Identifier: MIT
 
 using System.Collections.Immutable;
-using System.Security.Cryptography;
-using System.Text.Json;
 using AwesomeAssertions;
 using Oxygen.Editor.ContentPipeline.Incremental;
 using Oxygen.Editor.ContentPipeline.Publication;
@@ -12,7 +10,7 @@ using Oxygen.Editor.ContentPipeline.Snapshots;
 using Oxygen.Editor.ContentPipeline.Testing;
 using Oxygen.Editor.ContentPipeline.TestSupport;
 using Oxygen.Editor.Models;
-using Oxygen.Managed.Assets.Testing;
+using Oxygen.Editor.Models.Testing;
 using Oxygen.Managed.Core;
 using static Oxygen.Editor.ContentPipeline.TestSupport.PublicationScenario;
 
@@ -69,8 +67,8 @@ public sealed class ProducedSourceMetadataTests
             producedSourceFiles: [update]).ConfigureAwait(false);
         using var accepted = await transaction.PublishAsync(preview: null, project.Baseline, static () => { }, this.TestContext.CancellationToken).ConfigureAwait(false);
         _ = (await File.ReadAllBytesAsync(Path.Combine(project.Root, update.RelativePath), this.TestContext.CancellationToken).ConfigureAwait(false)).Should().Equal(update.After);
-        _ = Directory.EnumerateFiles(published, "*", SearchOption.AllDirectories).Select(Path.GetFileName).Should().Equal("model.gltf");
-        _ = Directory.EnumerateFiles(captured, "*", SearchOption.AllDirectories).Select(Path.GetFileName).Should().Equal("model.gltf");
+        _ = Directory.EnumerateFiles(published, "*", SearchOption.AllDirectories).Select(Path.GetFileName).Should().BeEquivalentTo(["model.gltf", "model.gltf" + ModelImportSettings.RecordSuffix], "the record lies beside its model and is committed as a produced file, not with the replacement");
+        _ = Directory.EnumerateFiles(captured, "*", SearchOption.AllDirectories).Select(Path.GetFileName).Should().BeEquivalentTo(["model.gltf", "model.gltf" + ModelImportSettings.RecordSuffix], "the replacement captures the bundle folder as it was, and the record installed after it holds the update");
         project.AssertNew();
     }
 
@@ -240,37 +238,13 @@ public sealed class ProducedSourceMetadataTests
 
     private async Task<CookProducedSourceFile> CreateSourceUpdateAsync(PublicationProject project, string bundle, bool projectOwned = false)
     {
-        var primary = projectOwned ? bundle + ".gltf" : "model.gltf";
-        var folder = projectOwned ? "Content/Models" : "Content/Models/" + bundle;
-        var recordPath = Path.Combine(project.Root, folder, primary + ModelImportSettings.RecordSuffix);
-        var record = ModelImportSettings.Create(AssetPath.Parse("/" + folder + "/" + primary), primary, ModelImportSettings.DefaultSettings(bundle));
-        var established = JsonSerializer.SerializeToElement(new
-        {
-            surface_provenance = new
-            {
-                schema_version = EngineSchemaVersions.SurfaceProvenance,
-                geometries = new[]
-                {
-                    new
-                    {
-                        geometry_asset_key = "10000000-0000-0000-0000-000000000001", source_geometry_anchor = "mesh0",
-                        layout_revision = new string('b', 64),
-                        surfaces = new[]
-                        {
-                            new
-                            {
-                                surface_id = "20000000-0000-0000-0000-000000000001",
-                                display_name = "Surface",
-                                bindings = new[] { new { lod_index = 0, submesh_index = 0, default_material_key = "30000000-0000-0000-0000-000000000001", triangle_count = 12 } },
-                            },
-                        },
-                        allocations = new[] { new { declaration_key = "Surface", surface_id = "20000000-0000-0000-0000-000000000001" } },
-                    },
-                },
-            },
-            published_nodes = new[] { new { anchor = "Body", node_id = "40000000-0000-0000-0000-000000000001" } },
-            source_fingerprint = new { size = 6, sha256 = Convert.ToHexStringLower(SHA256.HashData("source"u8)), files = Array.Empty<object>() },
-        });
+        var identity = projectOwned ? "/Content/Models/" + bundle + ".gltf" : "/Content/Models/" + bundle + "/model.gltf";
+        var record = ModelRecords.Create(identity, identity, ModelImportSettings.DefaultSettings(bundle));
+        var established = new ModelImportUpdate("source"u8.ToArray())
+            .Geometry(Guid.Parse("10000000-0000-0000-0000-000000000001"), "mesh0", (Guid.Parse("20000000-0000-0000-0000-000000000001"), "Surface", Guid.Parse("30000000-0000-0000-0000-000000000001")))
+            .Node("Body", Guid.Parse("40000000-0000-0000-0000-000000000001"))
+            .Element;
+        var recordPath = ModelRecords.PathOf(project.Context, identity);
         var relative = Path.GetRelativePath(project.Root, recordPath).Replace('\\', '/');
         var update = new CookProducedSourceFile(relative, record.ToBytes(), record.WithImportUpdate(established).ToBytes());
         _ = Directory.CreateDirectory(Path.GetDirectoryName(recordPath)!);

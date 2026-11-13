@@ -67,15 +67,15 @@ public sealed partial class CookedContentMountTests
         _ = mounts.Roots.Should().Equal(fixture.Second, fixture.ProjectOutput);
     }
 
-    /// <summary>Explicit overrides and repeated aliases use the final occurrence of a physical root.</summary>
+    /// <summary>An explicit order mounts the sources in that order, so a library can override project output.</summary>
     /// <returns>The asynchronous source-order regression.</returns>
     [TestMethod]
-    public async Task ExplicitOrderKeepsAnOverrideAboveProjectOutputAndDeduplicatesAliases()
+    public async Task ExplicitOrderKeepsAnOverrideAboveProjectOutput()
     {
         using var fixture = new MountFixture();
-        var project = fixture.Project.WithCookedLibraries(("Alias", fixture.First)) with
+        var project = fixture.Project with
         {
-            CookedContentOrder = [new(CookedContentSourceKind.Cooked, "First"), new(CookedContentSourceKind.Cooked, "Second"), new(CookedContentSourceKind.ProjectOutput), new(CookedContentSourceKind.Cooked, "Alias")],
+            CookedContentOrder = [new(CookedContentSourceKind.Cooked, "Second"), new(CookedContentSourceKind.ProjectOutput), new(CookedContentSourceKind.Cooked, "First")],
         };
         using var reader = await fixture.CaptureAsync(project, this.TestContext.CancellationToken).ConfigureAwait(false);
         using var mounts = await CookedContentMountService.PrepareAsync(project, reader, this.TestContext.CancellationToken).ConfigureAwait(false);
@@ -214,10 +214,10 @@ public sealed partial class CookedContentMountTests
 
         public MountFixture()
         {
-            this.ProjectOutput = this.WriteRoot(Path.GetRelativePath(this.directory.FullName, CookPublicationPaths.Generation(this.directory.FullName, this.sourceKey)), 1, this.sourceKey);
+            this.ProjectOutput = this.WriteRoot(Path.GetRelativePath(this.directory.FullName, CookPublicationPaths.Generation(this.directory.FullName, this.sourceKey)), "Content", 1, this.sourceKey);
             File.WriteAllBytes(Path.Combine(this.ProjectOutput, CookedGeneration.MarkerFileName), []);
-            this.First = this.WriteRoot("First", 2);
-            this.Second = this.WriteRoot("Second", 3);
+            this.First = this.WriteRoot("First", "First", 2);
+            this.Second = this.WriteRoot("Second", "Second", 3);
             this.Project = TestProject.Create(new RealFileSystem(), this.directory.FullName).Context.WithCookedLibraries(("First", this.First), ("Second", this.Second)) with { Name = "Mounts" };
         }
 
@@ -275,7 +275,7 @@ public sealed partial class CookedContentMountTests
             return await CookPublicationReadLease.OpenUnderGateAsync(project, this.files, gate, token, upgradeOutdated).ConfigureAwait(false);
         }
 
-        public void RecookFirst() => _ = this.WriteRoot("First", 4);
+        public void RecookFirst() => _ = this.WriteRoot("First", "First", 4);
 
         public (string Path, PakDocument Document) WritePak(string name, Guid identity, byte digestByte)
         {
@@ -288,14 +288,15 @@ public sealed partial class CookedContentMountTests
 
         public void Dispose() => this.directory.Delete(recursive: true);
 
-        private string WriteRoot(string relative, byte value, Guid? sourceKey = null)
+        // Writes a loose root whose index names its assets under its mount, as a cook of that mount does.
+        private string WriteRoot(string relative, string mount, byte value, Guid? sourceKey = null)
         {
             var root = Path.GetFullPath(Path.Combine(this.directory.FullName, relative));
             _ = Directory.CreateDirectory(Path.Combine(root, "Materials"));
             byte[] bytes = [value, value, value];
             File.WriteAllBytes(Path.Combine(root, "Materials", "Shared.omat"), bytes);
             using var index = File.Create(Path.Combine(root, "container.index.bin"));
-            Oxygen.Managed.Assets.Testing.LooseCookedIndexFixture.Write(index, new Document(1, IndexFeatures.HasVirtualPaths, sourceKey ?? Guid.CreateVersion7(), [new(new AssetKey(1, 2), "Materials/Shared.omat", "/Content/Materials/Shared.omat", 1, (ulong)bytes.Length, SHA256.HashData(bytes))], []));
+            Oxygen.Managed.Assets.Testing.LooseCookedIndexFixture.Write(index, new Document(1, IndexFeatures.HasVirtualPaths, sourceKey ?? Guid.CreateVersion7(), [new(new AssetKey(1, 2), "Materials/Shared.omat", "/" + mount + "/Materials/Shared.omat", 1, (ulong)bytes.Length, SHA256.HashData(bytes))], []));
             return root;
         }
     }

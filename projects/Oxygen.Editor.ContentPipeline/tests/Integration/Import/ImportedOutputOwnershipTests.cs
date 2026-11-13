@@ -9,6 +9,7 @@ using Oxygen.Editor.ContentPipeline.Import;
 using Oxygen.Editor.ContentPipeline.Publication;
 using Oxygen.Editor.ContentPipeline.Status;
 using Oxygen.Editor.ContentPipeline.TestSupport;
+using Oxygen.Editor.Models;
 using Oxygen.Managed.Core;
 using Oxygen.Managed.Core.Compatibility;
 using Oxygen.Managed.Core.Diagnostics;
@@ -128,7 +129,7 @@ public sealed class ImportedOutputOwnershipTests
         _ = result.IsPublished.Should().BeTrue(string.Join(Environment.NewLine, result.Diagnostics.Select(static issue => issue.TechnicalMessage ?? issue.Message)));
         _ = result.CookedAssets.Should().Contain(asset => asset.CookedAssetUri == geometry.CookedAssetUri && asset.SourceAssetUri == source);
         _ = result.InputsAreCurrent.Should().BeTrue();
-        _ = result.InputSnapshot!.Inputs.Should().Contain(input => input.CookPath.StartsWith("Imports/", StringComparison.Ordinal) && input.CookPath.EndsWith(".import.json", StringComparison.Ordinal));
+        _ = result.InputSnapshot!.Inputs.Should().Contain(input => input.CookPath == source.VirtualPath + ModelImportSettings.RecordSuffix, "the model cooks from its record, at its identity");
     }
 
     /// <summary>A requested name must actually exist in native output; being named under the model is insufficient.</summary>

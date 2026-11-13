@@ -9,6 +9,7 @@ using Oxygen.Editor.Input;
 using Oxygen.Editor.World;
 using Oxygen.Editor.World.Components;
 using Oxygen.Editor.World.Serialization;
+using Oxygen.Managed.Assets.Testing;
 using Oxygen.Managed.Core;
 using Oxygen.Managed.Core.Diagnostics;
 
@@ -17,16 +18,6 @@ namespace Oxygen.Editor.ContentPipeline.Integration.Tests.Descriptors;
 /// <summary>Checks that a scene's start state cooks as the player reads it.</summary>
 internal sealed partial class SceneDescriptorGeneratorTests
 {
-    private const string InputFile = """
-        {
-          "actions": [ { "name": "Jump", "type": "bool" } ],
-          "contexts": [
-            { "name": "Gameplay", "priority": 3, "mappings": [] },
-            { "name": "Menu", "mappings": [] }
-          ]
-        }
-        """;
-
     /// <summary>An authored starting camera cooks as its node index.</summary>
     /// <returns>The asynchronous test operation.</returns>
     [TestMethod]
@@ -108,9 +99,9 @@ internal sealed partial class SceneDescriptorGeneratorTests
             new StartingInputContextData(AssetPath.Parse("/Content/Input/Controls.input/Gameplay.oimap")),
             new StartingInputContextData(AssetPath.Parse("/Content/Input/Overlay.input/Overlay.oimap"), Priority: 7),
         ]);
-        await File.WriteAllTextAsync(
+        await File.WriteAllBytesAsync(
             Path.Combine(workspace.Root, "Content", "Input", "Overlay.input.json"),
-            """{ "contexts": [ { "name": "Overlay", "priority": 1, "mappings": [] } ] }""",
+            AuthoredFiles.Input("/Content/Input/Overlay.input").Context("Overlay", priority: 1).Bytes,
             this.TestContext.CancellationToken).ConfigureAwait(false);
 
         using var descriptor = await this.GenerateDescriptorAsync(workspace, scene).ConfigureAwait(false);
@@ -161,7 +152,7 @@ internal sealed partial class SceneDescriptorGeneratorTests
     {
         var folder = Path.Combine(workspace.Root, "Content", "Input");
         _ = Directory.CreateDirectory(folder);
-        File.WriteAllText(Path.Combine(folder, "Controls.input.json"), InputFile);
+        File.WriteAllBytes(Path.Combine(folder, "Controls.input.json"), AuthoredFiles.Input("/Content/Input/Controls.input").Action("Jump", "bool").Context("Gameplay", priority: 3).Context("Menu").Bytes);
     }
 
     private async Task<JsonDocument> GenerateDescriptorAsync(DescriptorWorkspace workspace, Scene scene)

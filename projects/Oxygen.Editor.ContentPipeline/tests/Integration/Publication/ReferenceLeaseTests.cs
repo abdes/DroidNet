@@ -45,7 +45,7 @@ public sealed class ReferenceLeaseTests
         var consumer = foreignLibrary ? foreignConsumer : workspace;
         if (foreignLibrary)
         {
-            consumer.Activate(consumer.ProjectContext.WithCookedLibraries(("Library", workspace.CookedRoot("Art"))));
+            consumer.Activate(consumer.ProjectContext.WithCookedLibraries(("Art", workspace.CookedRoot("Art"))));
             service = CreateService(consumer, api, compatibility: compatibility);
         }
 

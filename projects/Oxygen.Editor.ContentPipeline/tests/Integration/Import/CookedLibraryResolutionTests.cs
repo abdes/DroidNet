@@ -9,6 +9,7 @@ using Oxygen.Editor.ContentPipeline.TestSupport;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Projects.Mounts;
 using Oxygen.Managed.Assets.Authoring.Materials;
+using Oxygen.Managed.Assets.Testing;
 using Oxygen.Managed.Core;
 using Oxygen.Managed.Core.Compatibility;
 using static Oxygen.Editor.ContentPipeline.TestSupport.CookScenario;
@@ -37,7 +38,7 @@ public sealed class CookedLibraryResolutionTests
         _ = imported.IsPublished.Should().BeTrue();
         var geometry = imported.CookedAssets.First(static output => output.Kind == ContentCookAssetKind.Geometry).CookedAssetUri;
         var root = await library.ExportRootAsync("Art", this.TestContext.CancellationToken).ConfigureAwait(false);
-        var context = consumer.ProjectContext.WithCookedLibraries(("ArtLibrary", root));
+        var context = consumer.ProjectContext.WithCookedLibraries(("Art", root));
         consumer.Activate(context);
         AddGeometryNode(consumer, geometry, "Library mesh");
         await consumer.WriteSceneAsync("Content/Scenes/Main.oscene.json").ConfigureAwait(false);
@@ -80,29 +81,29 @@ public sealed class CookedLibraryResolutionTests
         using var consumer = new CookWorkspace(engineContent: EngineContentPak.Installed());
         _ = Directory.CreateDirectory(Path.Combine(library.Root, "Art/Textures"));
         await File.WriteAllBytesAsync(Path.Combine(library.Root, "Art/Textures/Surface.tga"), [0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 32, 8, 255, 0, 0, 255], this.TestContext.CancellationToken).ConfigureAwait(false);
-        const string textureDescriptor = """
-            { "source": "Surface.tga", "intent": "albedo", "virtual_path": "/Art/Textures/Surface.otex",
-              "decode": { "color_space": "srgb" }, "output": { "format": "rgba8_srgb" } }
-            """;
-        library.WriteText("Art/Textures/Surface.otex.json", textureDescriptor);
+        library.Write(AuthoredFiles.Texture("/Art/Textures/Surface.otex", "Surface.tga")
+            .Set("/intent", "albedo")
+            .Set("/decode", new System.Text.Json.Nodes.JsonObject { ["color_space"] = "srgb" })
+            .Set("/output", new System.Text.Json.Nodes.JsonObject { ["format"] = "rgba8_srgb" }));
         var compatibility = EditorNativeCompatibilityService.ForCooking();
         var api = new ImportToolContentPipelineApi(new EngineContentPipelineToolLocator(), new ContentPipelineProcessRunner(), NullLogger<ImportToolContentPipelineApi>.Instance, compatibility);
         var texture = await CreateService(library, api, compatibility: compatibility).CookAssetAsync(AssetPath.Parse("/Art/Textures/Surface.otex"), this.TestContext.CancellationToken).ConfigureAwait(false);
         _ = texture.IsPublished.Should().BeTrue(string.Join(Environment.NewLine, texture.Diagnostics.Select(static issue => issue.TechnicalMessage ?? issue.Message)));
         var root = await library.ExportRootAsync("Art", this.TestContext.CancellationToken).ConfigureAwait(false);
-        var context = consumer.ProjectContext.WithCookedLibraries(("ArtLibrary", root));
+        var context = consumer.ProjectContext.WithCookedLibraries(("Art", root));
         consumer.Activate(context);
         var materialPath = Path.Combine(consumer.Root, "Content/Materials/Tiled.omat.json");
         _ = Directory.CreateDirectory(Path.GetDirectoryName(materialPath)!);
         var material = File.Create(materialPath);
         await using (material.ConfigureAwait(false))
         {
-            MaterialSourceWriter.Write(material, new MaterialSource(
+            var source = new MaterialSource(
                 name: "Tiled",
                 pbrMetallicRoughness: new MaterialPbrMetallicRoughness(baseColorR: 1, baseColorG: 1, baseColorB: 1, baseColorA: 1, metallicFactor: 0, roughnessFactor: 0.5f),
                 alphaMode: MaterialAlphaMode.Opaque,
                 alphaCutoff: 0.5f,
-                doubleSided: false).WithTextureReference("base_color", AssetPath.Parse("/Art/Textures/Surface.otex")), AssetPath.Parse("/Content/Materials/Tiled.omat"));
+                doubleSided: false).WithTextureReference("base_color", AssetPath.Parse("/Art/Textures/Surface.otex"));
+            MaterialSourceWriter.Write(material, source, AssetPath.Parse("/Content/Materials/Tiled.omat"));
         }
 
         var service = CreateService(consumer, api, compatibility: compatibility);
@@ -114,46 +115,6 @@ public sealed class CookedLibraryResolutionTests
         _ = result.IsPublished.Should().BeTrue(string.Join(Environment.NewLine, result.Diagnostics.Select(static issue => issue.TechnicalMessage ?? issue.Message)));
         _ = result.CookedAssets.Should().NotContain(static asset => asset.Kind == ContentCookAssetKind.Texture);
         _ = result.InputSnapshot!.CookedDependencies.Should().ContainSingle(static dependency => dependency.AssetUri == AssetPath.Parse("/Art/Textures/Surface.otex"));
-    }
-
-    /// <summary>The saved library order selects the captured native dependency and invalidates its consumer.</summary>
-    /// <returns>The asynchronous library-priority regression.</returns>
-    [TestMethod]
-    [TestCategory("NativeContent")]
-    public async Task SceneCookFollowsSavedLibraryPriority()
-    {
-        using var older = new CookWorkspace([new("Content", MountKind.Source, "Content"), new("Art", MountKind.Source, "Art")], EngineContentPak.Installed());
-        using var newer = new CookWorkspace([new("Content", MountKind.Source, "Content"), new("Art", MountKind.Source, "Art")], EngineContentPak.Installed());
-        using var consumer = new CookWorkspace(engineContent: EngineContentPak.Installed());
-        var compatibility = EditorNativeCompatibilityService.ForCooking();
-        var runner = new CountingSourceRunner();
-        var api = new ImportToolContentPipelineApi(new EngineContentPipelineToolLocator(), runner, NullLogger<ImportToolContentPipelineApi>.Instance, compatibility);
-        AssetPath? geometry = null;
-        foreach (var library in new[] { older, newer })
-        {
-            var source = await WriteCrossMountModelAsync(library, this.TestContext.CancellationToken).ConfigureAwait(false);
-            var result = await CreateService(library, api, compatibility: compatibility).CookAssetAsync(source, this.TestContext.CancellationToken).ConfigureAwait(false);
-            _ = result.IsPublished.Should().BeTrue();
-            geometry = result.CookedAssets.First(static output => output.Kind == ContentCookAssetKind.Geometry).CookedAssetUri;
-        }
-
-        var context = consumer.ProjectContext.WithCookedLibraries(("Older", older.CookedRoot("Art")), ("Newer", newer.CookedRoot("Art")));
-        consumer.Activate(context);
-        AddGeometryNode(consumer, geometry!, "Library mesh");
-        await consumer.WriteSceneAsync("Content/Scenes/Main.oscene.json").ConfigureAwait(false);
-        var scene = AssetPath.Parse("/Content/Scenes/Main.oscene");
-        var service = CreateService(consumer, api, compatibility: compatibility);
-        var first = await service.CookCurrentSceneAsync(scene, this.TestContext.CancellationToken).ConfigureAwait(false);
-        _ = first.IsPublished.Should().BeTrue();
-        _ = first.InputSnapshot!.CookedDependencies.Select(static dependency => dependency.SourceName).Distinct(StringComparer.Ordinal).Should().ContainSingle().Which.Should().Be("Newer");
-        var changed = context with { CookedContentOrder = [new(CookedContentSourceKind.Cooked, "Newer"), new(CookedContentSourceKind.Cooked, "Older"), new(CookedContentSourceKind.ProjectOutput)] };
-        consumer.Activate(changed);
-        var workers = runner.Count;
-        _ = (await service.ReadAsync(changed, [scene], this.TestContext.CancellationToken).ConfigureAwait(false)).Single().Freshness.Should().Be(AssetCookFreshness.OutOfDate);
-        _ = runner.Count.Should().Be(workers, "status checks must not start a native process");
-        var second = await service.CookCurrentSceneAsync(scene, this.TestContext.CancellationToken).ConfigureAwait(false);
-        _ = second.IsPublished.Should().BeTrue();
-        _ = second.InputSnapshot!.CookedDependencies.Select(static dependency => dependency.SourceName).Distinct(StringComparer.Ordinal).Should().ContainSingle().Which.Should().Be("Older");
     }
 
     private async Task AssertDamagedDescriptorIsRejectedAsync(CookWorkspace consumer, ContentPipelineService service, ContentCookResult imported, AssetPath geometry, string root, AssetPath scene)
@@ -176,7 +137,7 @@ public sealed class CookedLibraryResolutionTests
     {
         var index = Path.Combine(consumer.CookedRoot("Content"), "container.index.bin");
         var before = await File.ReadAllBytesAsync(index, this.TestContext.CancellationToken).ConfigureAwait(false);
-        var unavailable = context.WithCookedLibraries(("ArtLibrary", Path.Combine(libraryProject, "Offline")));
+        var unavailable = context.WithCookedLibraries(("Art", Path.Combine(libraryProject, "Offline")));
         consumer.Activate(unavailable);
         _ = (await service.ReadAsync(unavailable, [scene], this.TestContext.CancellationToken).ConfigureAwait(false)).Single().Freshness.Should().Be(AssetCookFreshness.InvalidSource);
         var missing = await service.CookCurrentSceneAsync(scene, this.TestContext.CancellationToken).ConfigureAwait(false);

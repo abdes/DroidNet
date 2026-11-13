@@ -5,6 +5,7 @@
 using AwesomeAssertions;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Projects.Testing;
+using Oxygen.Managed.Assets.Testing;
 using Oxygen.Managed.Core;
 using Testably.Abstractions;
 
@@ -17,20 +18,6 @@ namespace Oxygen.Editor.ContentPipeline.Integration.Tests.Import;
 [TestClass]
 internal sealed partial class InputFileCookingTests : IDisposable
 {
-    private const string Player = """
-        {
-          "actions": [ { "name": "Jump", "type": "bool" }, { "name": "Dash", "type": "bool" } ],
-          "contexts": [
-            { "name": "Gameplay", "priority": 3, "mappings": [
-              { "action": "Jump", "slot": "Space", "trigger": "pressed" },
-              { "action": "/Content/Common/Common.input/Fire.oiact", "slot": "F" },
-              { "action": "/Content/Common/Common.input/Missing.oiact", "slot": "G" },
-              { "action": "/Engine/Input/Engine.input/Pause.oiact", "slot": "Escape" }
-            ] }
-          ]
-        }
-        """;
-
     private readonly string root = Path.Combine(Path.GetTempPath(), "oxygen-input-cooking-tests", Guid.NewGuid().ToString("N"));
 
     public InputFileCookingTests()
@@ -73,7 +60,7 @@ internal sealed partial class InputFileCookingTests : IDisposable
     public void AProductResolvesToTheContainerItIsNamedUnder()
     {
         var project = this.CreateProject();
-        _ = this.Write("Gameplay/Player.input.json", Player);
+        _ = this.Write("Gameplay/Player.input.json", PlayerSource().Text);
         _ = this.Write("Gameplay/Ship.glb", "model");
 
         var source = CookInputResolver.ResolveContainer(project, AssetPath.Parse("/Content/Gameplay/Player.input/Jump.oiact"), ContentCookInputRole.Dependency);
@@ -87,6 +74,17 @@ internal sealed partial class InputFileCookingTests : IDisposable
             .Should().BeNull("a model produces nothing until it is imported");
         _ = CookInputResolver.ResolveContainer(project, AssetPath.Parse("/Content/Gameplay/Player.input"), ContentCookInputRole.Dependency)
             .Should().BeNull("a container is not its own product");
+    }
+
+    // A source with two actions and a context mapping its own action, another source's, a missing one and the engine's.
+    private static InputDocument PlayerSource()
+    {
+        var document = AuthoredFiles.Input("/Content/Gameplay/Player.input").Action("Jump", "bool").Action("Dash", "bool").Context("Gameplay", priority: 3);
+        return document
+            .Mapping(0, "Jump", "Space", "pressed")
+            .Mapping(0, document.ActionReference("/Content/Common/Common.input/Fire.oiact"), "F")
+            .Mapping(0, document.ActionReference("/Content/Common/Common.input/Missing.oiact"), "G")
+            .Mapping(0, document.ActionReference("/Engine/Input/Engine.input/Pause.oiact"), "Escape");
     }
 
     private string Write(string relativePath, string text)

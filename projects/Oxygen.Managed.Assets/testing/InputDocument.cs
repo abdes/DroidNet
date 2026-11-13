@@ -2,6 +2,7 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Oxygen.Managed.Core;
 
@@ -30,6 +31,23 @@ public sealed class InputDocument : AuthoredDocument<InputDocument>
     /// <returns>This document.</returns>
     public InputDocument Context(string name, int priority = 0)
         => this.Append("/contexts", new JsonObject { ["name"] = name, ["priority"] = priority, ["mappings"] = new JsonArray() });
+
+    /// <summary>Adds a mapping to a context.</summary>
+    /// <param name="context">The context's index.</param>
+    /// <param name="action">The action: the name of one this source declares, or <see cref="ActionReference"/> of another's.</param>
+    /// <param name="slot">The input slot, such as <c>Space</c>.</param>
+    /// <param name="trigger">The trigger, such as <c>pressed</c>; none when omitted.</param>
+    /// <returns>This document.</returns>
+    public InputDocument Mapping(int context, string action, string slot, string? trigger = null)
+    {
+        var mapping = new JsonObject { ["action"] = action, ["slot"] = slot };
+        if (trigger is not null)
+        {
+            mapping["trigger"] = trigger;
+        }
+
+        return this.Append(string.Create(CultureInfo.InvariantCulture, $"/contexts/{context}/mappings"), mapping);
+    }
 
     /// <summary>Gets the text a mapping of this source writes to use the action <paramref name="target"/> of another source.</summary>
     /// <param name="target">The action's identity.</param>

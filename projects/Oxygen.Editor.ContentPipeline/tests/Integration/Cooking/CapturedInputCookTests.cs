@@ -8,6 +8,7 @@ using AwesomeAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Oxygen.Editor.ContentPipeline.TestSupport;
 using Oxygen.Editor.Projects.Mounts;
+using Oxygen.Managed.Assets.Testing;
 using Oxygen.Managed.Core;
 using Oxygen.Managed.Core.Diagnostics;
 using static Oxygen.Editor.ContentPipeline.TestSupport.CookScenario;
@@ -102,15 +103,17 @@ public sealed class CapturedInputCookTests
     }
 
     /// <summary>
-    /// A descriptor that names its file by an absolute path is refused before anything cooks, as the engine refuses
-    /// every absolute committed path; the descriptor is left as authored.
+    /// A descriptor that names its file by an absolute path is refused before anything cooks, with the engine's code,
+    /// and is left as authored. A texture's image is a reference, which its schema refuses; a geometry's buffer is a
+    /// file the mount table locates, which refuses an absolute committed path.
     /// </summary>
     /// <param name="geometry">Whether the descriptor is a geometry's buffer rather than a texture's image.</param>
+    /// <param name="code">The engine's code for the refusal.</param>
     /// <returns>The asynchronous snapshot test.</returns>
     [TestMethod]
-    [DataRow(true, DisplayName = "A geometry's buffer")]
-    [DataRow(false, DisplayName = "A texture's image")]
-    public async Task DescriptorsNamingAnAbsolutePathAreRefused(bool geometry)
+    [DataRow(true, "path.absolute_committed", DisplayName = "A geometry's buffer")]
+    [DataRow(false, "texture.descriptor.schema_validation_failed", DisplayName = "A texture's image")]
+    public async Task DescriptorsNamingAnAbsolutePathAreRefused(bool geometry, string code)
     {
         using var workspace = new CookWorkspace();
         string source;
@@ -127,7 +130,7 @@ public sealed class CapturedInputCookTests
         {
             source = "Content/Textures/Meter.otex.json";
             workspace.WriteText("Content/Textures/meter.png", "saved mask image bytes");
-            workspace.WriteText(source, JsonSerializer.Serialize(new { source = Path.Combine(workspace.Root, "Content", "Textures", "meter.png") }));
+            workspace.Write(AuthoredFiles.Texture("/Content/Textures/Meter.otex", Path.Combine(workspace.Root, "Content", "Textures", "meter.png")));
         }
 
         var authored = workspace.ReadText(source);
@@ -140,7 +143,7 @@ public sealed class CapturedInputCookTests
         var result = await service.CookAssetAsync(AssetPath.Parse("/" + source[..^5]), this.TestContext.CancellationToken).ConfigureAwait(false);
 
         _ = result.Status.Should().Be(OperationStatus.Failed);
-        _ = result.Diagnostics.Should().Contain(issue => issue.Code == "path.absolute_committed" && issue.Severity == DiagnosticSeverity.Error);
+        _ = result.Diagnostics.Should().Contain(issue => issue.Code == code && issue.Severity == DiagnosticSeverity.Error);
         _ = workspace.ReadText(source).Should().Be(authored);
     }
 
@@ -153,7 +156,7 @@ public sealed class CapturedInputCookTests
         const string source = "Content/Textures/Meter.otex.json";
         const string image = "Content/Textures/meter.png";
         workspace.WriteText(image, "saved mask image bytes");
-        workspace.WriteText(source, JsonSerializer.Serialize(new { source = "meter.png" }));
+        workspace.Write(AuthoredFiles.Texture("/Content/Textures/Meter.otex", "meter.png"));
 
         var authored = workspace.ReadText(source);
         var inspection = SucceededInspection(workspace) with

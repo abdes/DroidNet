@@ -165,13 +165,11 @@ public sealed class CookedOutputInspectionTests
         using var workspace = new CookWorkspace();
         var root = Path.Combine(workspace.Root, "ExternalLibrary");
         Directory.CreateDirectory(root);
-        var project = workspace.ProjectContext.WithCookedLibraries(("Library", root));
-        workspace.Activate(project);
         var api = new Mock<IEngineContentPipelineApi>();
         CookedAssetEntry[] entries =
         [
-            new("/Foreign/Mesh.ogeo", ContentCookAssetKind.Geometry) { DescriptorRelativePath = "Geometry/Mesh.ogeo" },
-            new("/Foreign/Blue.omat", ContentCookAssetKind.Material) { DescriptorRelativePath = "Materials/Blue.omat" },
+            new("/Library/Mesh.ogeo", ContentCookAssetKind.Geometry) { DescriptorRelativePath = "Geometry/Mesh.ogeo" },
+            new("/Library/Blue.omat", ContentCookAssetKind.Material) { DescriptorRelativePath = "Materials/Blue.omat" },
         ];
         foreach (var entry in entries)
         {
@@ -181,6 +179,8 @@ public sealed class CookedOutputInspectionTests
         }
 
         NativeInventoryFixture.WriteIndex(root, entries);
+        var project = workspace.ProjectContext.WithCookedLibraries(("Library", root));
+        workspace.Activate(project);
         using var accepted = await workspace.Publication.AcquireForMountAsync(project, this.TestContext.CancellationToken).ConfigureAwait(false);
         _ = api.Setup(value => value.ReadInventoryAsync(root, It.IsAny<NativeArtifactLease?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => NativeInventoryFixture.Read(root));

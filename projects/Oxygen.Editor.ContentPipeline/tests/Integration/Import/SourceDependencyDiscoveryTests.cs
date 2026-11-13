@@ -9,6 +9,7 @@ using Oxygen.Editor.ContentPipeline.Snapshots;
 using Oxygen.Editor.ContentPipeline.TestSupport;
 using Oxygen.Editor.World.Serialization;
 using Oxygen.Managed.Assets;
+using Oxygen.Managed.Assets.Testing;
 using Oxygen.Managed.Core;
 using Oxygen.Managed.Core.Diagnostics;
 using static Oxygen.Editor.ContentPipeline.TestSupport.CookScenario;
@@ -73,9 +74,7 @@ public sealed class SourceDependencyDiscoveryTests
         var controls = AssetPath.Parse("/Content/Input/Controls.input");
         workspace.Scene.SetReferences(new SceneReferencesData { InputActions = [AssetPath.Parse("/Content/Input/Controls.input/Jump.oiact")] });
         workspace.Scene.SetStartingInputContexts([new StartingInputContextData(AssetPath.Parse("/Content/Input/Controls.input/Gameplay.oimap"))]);
-        workspace.WriteText(
-            "Content/Input/Controls.input.json",
-            """{ "actions": [ { "name": "Jump", "type": "bool" } ], "contexts": [ { "name": "Gameplay", "priority": 3, "mappings": [] } ] }""");
+        workspace.Write(AuthoredFiles.Input(controls.VirtualPath).Action("Jump", "bool").Context("Gameplay", priority: 3));
         await workspace.WriteSceneAsync("Content/Scenes/Main.oscene.json").ConfigureAwait(false);
         var discovery = NativeSourceFactsFixture.CreateDiscovery(workspace);
 
@@ -199,7 +198,7 @@ public sealed class SourceDependencyDiscoveryTests
         _ = result.CookedAssets.Should().Contain(asset => asset.SourceAssetUri == AssetPath.Parse("/Content/Geometry/AuthoredCube.ogeo"));
     }
 
-    /// <summary>A descriptor path that leaves its mount names a file the source cannot be retained with, so discovery refuses the source.</summary>
+    /// <summary>A descriptor path that leaves its mount is a reference the engine refuses, so discovery refuses the source.</summary>
     /// <returns>The asynchronous test operation.</returns>
     [TestMethod]
     public async Task GeometryMediaOutsideProjectFailsDiscovery()
@@ -218,7 +217,7 @@ public sealed class SourceDependencyDiscoveryTests
 
             var graph = await NativeSourceFactsFixture.CreateDiscovery(workspace).DiscoverAsync(workspace.ProjectContext, [geometry], this.TestContext.CancellationToken).ConfigureAwait(false);
 
-            _ = graph.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == "import.source_outside_mount"
+            _ = graph.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == "import.reference_invalid"
                 && diagnostic.Severity == DiagnosticSeverity.Error
                 && diagnostic.AffectedVirtualPath == geometry.AssetUri.VirtualPath);
         }
@@ -256,24 +255,20 @@ public sealed class SourceDependencyDiscoveryTests
     public async Task MaterialDiscoveryIncludesIndependentTexturesImagesAndLibraryReferences()
     {
         using var workspace = new CookWorkspace(engineContent: EngineContentPak.Installed());
-        const string source = "Content/Materials/Channels.omat.json";
-        const string channels = """
-            { "name":"Channels", "textures": {
-                "base_color":{"virtual_path":"/Content/Textures/Shared.otex"},
-                "normal":{"virtual_path":"/Content/Textures/Shared.otex","uv_set":1},
-                "metallic":{"virtual_path":"/Content/Textures/Metal.otex"},
-                "roughness":{"virtual_path":"/Content/Textures/Rough.otex"},
-                "emissive":{"virtual_path":"/Library/Textures/Emit.otex"}
-            } }
-            """;
-        workspace.WriteText(source, channels);
+        var materialUri = AssetPath.Parse("/Content/Materials/Channels.omat");
+        workspace.Write(AuthoredFiles.Material(materialUri.VirtualPath)
+            .Texture("base_color", "/Content/Textures/Shared.otex")
+            .Texture("normal", "/Content/Textures/Shared.otex")
+            .Set("/textures/normal/uv_set", 1)
+            .Texture("metallic", "/Content/Textures/Metal.otex")
+            .Texture("roughness", "/Content/Textures/Rough.otex")
+            .Texture("emissive", "/Library/Textures/Emit.otex"));
         foreach (var name in new[] { "Shared", "Metal", "Rough" })
         {
-            workspace.WriteText($"Content/Textures/{name}.otex.json", $$"""{"source":"{{name}}.png"}""");
+            workspace.Write(AuthoredFiles.Texture($"/Content/Textures/{name}.otex", $"{name}.png"));
             workspace.WriteText($"Content/Textures/{name}.png", "saved image bytes");
         }
 
-        var materialUri = AssetPath.Parse("/" + source[..^5]);
         var input = CookInputResolver.Resolve(workspace.ProjectContext, materialUri, ContentCookInputRole.Primary);
         var graph = await NativeSourceFactsFixture.CreateDiscovery(workspace).DiscoverAsync(workspace.ProjectContext, [input], this.TestContext.CancellationToken).ConfigureAwait(false);
         _ = graph.Diagnostics.Should().BeEmpty();
@@ -303,23 +298,21 @@ public sealed class SourceDependencyDiscoveryTests
     {
         using var workspace = new CookWorkspace(engineContent: EngineContentPak.Installed());
         const string source = "Content/Materials/Red.omat.json";
-        workspace.WriteMaterial(source, "Red");
-        var material = JsonNode.Parse(workspace.ReadText(source))!;
-        material["textures"] = JsonNode.Parse("""{"base_color":{"virtual_path":"/Content/Textures/Red.otex"}}""");
-        workspace.WriteText(source, material.ToJsonString());
+        var material = CookWorkspace.RedMaterial("/Content/Materials/Red.omat", "Red").Texture("base_color", "/Content/Textures/Red.otex");
+        workspace.Write(material);
         var api = CreateSuccessfulApi(workspace, NativeSourceFactsFixture.AnalyzeAsync);
         var service = CreateService(workspace, api, new CapturingSceneDescriptorGenerator([]));
 
-        var result = await service.CookAssetAsync(AssetPath.Parse("/" + source[..^5]), this.TestContext.CancellationToken).ConfigureAwait(false);
+        var result = await service.CookAssetAsync(material.Identity, this.TestContext.CancellationToken).ConfigureAwait(false);
 
         _ = result.Status.Should().Be(OperationStatus.Failed);
         var diagnostic = result.Diagnostics.Should().ContainSingle(diagnostic =>
             diagnostic.Code == "material.texture_reference_invalid"
             && diagnostic.AffectedVirtualPath == "/Content/Materials/Red.omat"
             && diagnostic.AffectedPath == Path.Combine(workspace.Root, "Content", "Textures", "Red.otex.json")).Which;
-        _ = diagnostic.Message.Should().Contain("texture channel 'base_color' texture descriptor is missing");
+        _ = diagnostic.Message.Should().Contain("'base_color'").And.Contain("texture descriptor is missing");
         _ = api.ImportedManifest.Should().BeNull();
-        _ = workspace.ReadText(source).Should().Be(material.ToJsonString());
+        _ = workspace.ReadText(source).Should().Be(material.Text);
     }
 
     /// <summary>A texture that adds images through <c>sources</c> needs each of them, not only its primary image.</summary>
@@ -328,17 +321,14 @@ public sealed class SourceDependencyDiscoveryTests
     public async Task MissingImageOfAMultiSourceTextureFailsBeforeNativeImport()
     {
         using var workspace = new CookWorkspace(engineContent: EngineContentPak.Installed());
-        const string source = "Content/Materials/Red.omat.json";
-        workspace.WriteMaterial(source, "Red");
-        var material = JsonNode.Parse(workspace.ReadText(source))!;
-        material["textures"] = JsonNode.Parse("""{"base_color":{"virtual_path":"/Content/Textures/Red.otex"}}""");
-        workspace.WriteText(source, material.ToJsonString());
-        workspace.WriteText("Content/Textures/Red.otex.json", """{ "virtual_path": "/Content/Textures/Red.otex", "source": "Red.png", "sources": [ { "file": "Red_1.png", "layer": 1 } ] }""");
+        var material = CookWorkspace.RedMaterial("/Content/Materials/Red.omat", "Red").Texture("base_color", "/Content/Textures/Red.otex");
+        workspace.Write(material);
+        workspace.Write(AuthoredFiles.Texture("/Content/Textures/Red.otex", "Red.png").Append("/sources", new JsonObject { ["file"] = "Red_1.png", ["layer"] = 1 }));
         workspace.WriteText("Content/Textures/Red.png", "image");
         var api = CreateSuccessfulApi(workspace, NativeSourceFactsFixture.AnalyzeAsync);
         var service = CreateService(workspace, api, new CapturingSceneDescriptorGenerator([]));
 
-        var result = await service.CookAssetAsync(AssetPath.Parse("/" + source[..^5]), this.TestContext.CancellationToken).ConfigureAwait(false);
+        var result = await service.CookAssetAsync(material.Identity, this.TestContext.CancellationToken).ConfigureAwait(false);
 
         _ = result.Status.Should().Be(OperationStatus.Failed);
         _ = result.Diagnostics.Should().ContainSingle(diagnostic =>

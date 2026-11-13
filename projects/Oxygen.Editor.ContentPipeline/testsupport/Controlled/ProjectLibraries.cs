@@ -2,9 +2,9 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
-using System.Text.Json;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Projects.Mounts;
+using Oxygen.Editor.Projects.Testing;
 
 namespace Oxygen.Editor.ContentPipeline.TestSupport;
 
@@ -32,9 +32,8 @@ internal static class ProjectLibraries
             .Concat(libraries.Select(library => new ProjectMount(library.Name, kind))).ToArray();
         var bindings = context.CookedMounts.Where(mount => mount.BoundTo is not null && mount.DeclaredPath is null && !names.Contains(mount.Name)).Select(static mount => (mount.Name, Location: mount.Location!.FullPath))
             .Concat(libraries)
-            .ToDictionary(static binding => binding.Name, static binding => binding.Location.Replace('\\', '/'), StringComparer.Ordinal);
-        var mountsFile = context.ProjectRoot.Combine(ProjectMounts.FileName).FullPath;
-        context.FileSystem.File.WriteAllText(mountsFile, JsonSerializer.Serialize(new { schema_version = ProjectMounts.SchemaVersion, mounts = bindings }));
+            .ToArray();
+        _ = TestProject.BindMounts(context.FileSystem, context.ProjectRoot, bindings);
         var table = ProjectMounts.Resolve(context.FileSystem, context.ProjectRoot, declared);
         return context with { Mounts = table.Mounts, MountFindings = table.Findings };
     }

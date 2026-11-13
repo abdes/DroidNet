@@ -9,6 +9,7 @@ using AwesomeAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Oxygen.Editor.ContentPipeline.Import;
 using Oxygen.Editor.ContentPipeline.TestSupport;
+using Oxygen.Managed.Assets.Persistence.LooseCooked;
 using Oxygen.Managed.Assets.Testing;
 using Oxygen.Managed.Core.Compatibility;
 using Oxygen.Managed.Core.Diagnostics;
@@ -29,13 +30,14 @@ public sealed class SourceAnalysisAdapterTests
     public async Task SourceAnalysis_InstalledToolCooksItsCapturedInputs()
     {
         using var workspace = new ImportAdapterWorkspace();
-        await File.WriteAllTextAsync(Path.Combine(workspace.Root, "first.json"), "{\"name\":\"First\"}", this.TestContext.CancellationToken).ConfigureAwait(false);
-        await File.WriteAllTextAsync(Path.Combine(workspace.Root, "second.json"), "{\"name\":\"Second\"}", this.TestContext.CancellationToken).ConfigureAwait(false);
+        await File.WriteAllBytesAsync(Path.Combine(workspace.Root, "first.json"), AuthoredFiles.Material("/Content/First.omat").Bytes, this.TestContext.CancellationToken).ConfigureAwait(false);
+        await File.WriteAllBytesAsync(Path.Combine(workspace.Root, "second.json"), AuthoredFiles.Material("/Content/Second.omat").Bytes, this.TestContext.CancellationToken).ConfigureAwait(false);
         var compatibility = EditorNativeCompatibilityService.ForCooking();
         var verified = await compatibility.VerifyAsync(Guid.NewGuid(), this.TestContext.CancellationToken).ConfigureAwait(false);
         var artifacts = verified.Artifacts!;
         await using var lifetime = artifacts.ConfigureAwait(false);
         var api = new ImportToolContentPipelineApi(new EngineContentPipelineToolLocator(), new ContentPipelineProcessRunner(), NullLogger<ImportToolContentPipelineApi>.Instance, compatibility);
+
         // The sources lie directly under the root, which the one mount covers.
         IReadOnlyList<ContentImportMount> mounts = [new("Content", ".")];
         var execution = AnalysisExecution(workspace) with { Artifacts = artifacts, Mounts = mounts };
@@ -54,9 +56,17 @@ public sealed class SourceAnalysisAdapterTests
         var imported = await api.ImportAsync(import, this.TestContext.CancellationToken).ConfigureAwait(false);
         _ = imported.Succeeded.Should().BeTrue();
         _ = imported.OutputsBySource.Should().HaveCount(2);
+        Document index;
+        var stream = File.OpenRead(Path.Combine(manifest.Output, "container.index.bin"));
+        await using (stream.ConfigureAwait(false))
+        {
+            index = LooseCookedIndex.Read(stream);
+        }
+
         foreach (var output in analysis.Jobs.SelectMany(static job => job.Outputs))
         {
-            _ = File.Exists(Path.Combine(manifest.Output, output.VirtualPath["/Content/".Length..])).Should().BeTrue();
+            var entry = index.Assets.Should().ContainSingle(asset => string.Equals(asset.VirtualPath, output.VirtualPath, StringComparison.Ordinal)).Subject;
+            _ = File.Exists(Path.Combine(manifest.Output, entry.DescriptorRelativePath)).Should().BeTrue();
         }
     }
 

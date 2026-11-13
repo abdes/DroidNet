@@ -5,6 +5,7 @@
 using AwesomeAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Oxygen.Editor.ContentPipeline.TestSupport;
+using Oxygen.Managed.Assets.Testing;
 using Oxygen.Managed.Core;
 using Oxygen.Managed.Core.Compatibility;
 using static Oxygen.Editor.ContentPipeline.TestSupport.CookScenario;
@@ -18,18 +19,7 @@ namespace Oxygen.Editor.ContentPipeline.Integration.Tests.Cooking;
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1515:Consider making public types internal", Justification = "MSTest discovers public test classes with the repository discovery configuration.")]
 public sealed class InputFileCookTests
 {
-    private const string Player = """
-        {
-          "actions": [ { "name": "Jump", "type": "bool" } ],
-          "contexts": [ { "name": "Gameplay", "mappings": [ { "action": "Jump", "slot": "Space", "trigger": "pressed" } ] } ]
-        }
-        """;
-
-    private const string UsesCommonFire = """
-        {
-          "contexts": [ { "name": "Gameplay", "mappings": [ { "action": "/Content/Common/Common.input/Fire.oiact", "slot": "F" } ] } ]
-        }
-        """;
+    private const string CommonFire = "/Content/Common/Common.input/Fire.oiact";
 
     public TestContext TestContext { get; set; } = null!;
 
@@ -40,7 +30,7 @@ public sealed class InputFileCookTests
     public async Task CookFolderPublishesInputActionsAndContextsUnderTheirSource()
     {
         using var workspace = new CookWorkspace(engineContent: EngineContentPak.Installed());
-        workspace.WriteText("Content/Gameplay/Player.input.json", Player);
+        workspace.Write(Player("/Content/Gameplay/Player.input"));
         var compatibility = EditorNativeCompatibilityService.ForCooking();
         var service = CreateInputService(workspace, compatibility);
 
@@ -62,7 +52,7 @@ public sealed class InputFileCookTests
     public async Task AnInputSourceCooksByItsIdentity()
     {
         using var workspace = new CookWorkspace(engineContent: EngineContentPak.Installed());
-        workspace.WriteText("Content/Gameplay/Player.input.json", Player);
+        workspace.Write(Player("/Content/Gameplay/Player.input"));
         var compatibility = EditorNativeCompatibilityService.ForCooking();
         var service = CreateInputService(workspace, compatibility);
 
@@ -80,8 +70,8 @@ public sealed class InputFileCookTests
     public async Task SourcesInOneFolderDeclaringOneNameKeepTheirProductsApart()
     {
         using var workspace = new CookWorkspace(engineContent: EngineContentPak.Installed());
-        workspace.WriteText("Content/Gameplay/Player.input.json", Player);
-        workspace.WriteText("Content/Gameplay/Vehicle.input.json", Player);
+        workspace.Write(Player("/Content/Gameplay/Player.input"));
+        workspace.Write(Player("/Content/Gameplay/Vehicle.input"));
         var compatibility = EditorNativeCompatibilityService.ForCooking();
         var service = CreateInputService(workspace, compatibility);
 
@@ -104,8 +94,8 @@ public sealed class InputFileCookTests
     public async Task AMappingUsesAnotherSourcesActionByPath()
     {
         using var workspace = new CookWorkspace(engineContent: EngineContentPak.Installed());
-        workspace.WriteText("Content/Common/Common.input.json", """{ "actions": [ { "name": "Fire", "type": "bool" } ] }""");
-        workspace.WriteText("Content/Gameplay/Player.input.json", UsesCommonFire);
+        workspace.Write(AuthoredFiles.Input("/Content/Common/Common.input").Action("Fire", "bool"));
+        workspace.Write(UsesCommonFire());
         var compatibility = EditorNativeCompatibilityService.ForCooking();
         var service = CreateInputService(workspace, compatibility);
 
@@ -124,7 +114,7 @@ public sealed class InputFileCookTests
     public async Task AMappingToAMissingActionFails()
     {
         using var workspace = new CookWorkspace(engineContent: EngineContentPak.Installed());
-        workspace.WriteText("Content/Gameplay/Player.input.json", UsesCommonFire);
+        workspace.Write(UsesCommonFire());
         var compatibility = EditorNativeCompatibilityService.ForCooking();
         var service = CreateInputService(workspace, compatibility);
 
@@ -132,6 +122,17 @@ public sealed class InputFileCookTests
 
         _ = result.IsPublished.Should().BeFalse();
         _ = result.Diagnostics.Should().Contain(static diagnostic => diagnostic.Code == "asset_cook.library_reference_missing");
+    }
+
+    // A source declaring the action Jump and the context Gameplay, which maps Space to it.
+    private static InputDocument Player(string identity)
+        => AuthoredFiles.Input(identity).Action("Jump", "bool").Context("Gameplay").Mapping(0, "Jump", "Space", "pressed");
+
+    // The Player source with one context, which maps F to the action Fire of the Common source.
+    private static InputDocument UsesCommonFire()
+    {
+        var document = AuthoredFiles.Input("/Content/Gameplay/Player.input").Context("Gameplay");
+        return document.Mapping(0, document.ActionReference(CommonFire), "F");
     }
 
     private static string Describe(ContentCookResult result)

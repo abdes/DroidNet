@@ -9,6 +9,7 @@ using Oxygen.Editor.Projects.Mounts;
 using Oxygen.Editor.Projects.Testing;
 using Oxygen.Managed.Assets.Authoring.Materials;
 using Oxygen.Managed.Assets.Persistence.LooseCooked;
+using Oxygen.Managed.Assets.Testing;
 using Oxygen.Managed.Core;
 using Testably.Abstractions;
 
@@ -44,7 +45,7 @@ internal sealed partial class MaterialCookTests
         _ = workspace.CookCoordinator.Runs.Should().ContainSingle();
         _ = result.OperationId.Should().Be(workspace.CookCoordinator.Runs.Single().OperationId);
         _ = result.CookedMaterialUri.Should().Be(AssetPath.Parse("/Content/Materials/Wood.omat"));
-        _ = File.Exists(Path.Combine(workspace.CookedRoot, "Materials", "Wood.omat")).Should().BeTrue();
+        _ = File.Exists(workspace.CookedDescriptor("/Content/Materials/Wood.omat")).Should().BeTrue();
 
         var indexPath = Path.Combine(workspace.CookedRoot, "container.index.bin");
         _ = File.Exists(indexPath).Should().BeTrue();
@@ -53,7 +54,7 @@ internal sealed partial class MaterialCookTests
         var document = LooseCookedIndex.Read(index);
         _ = document.Assets.Should().ContainSingle(asset => string.Equals(asset.VirtualPath, "/Content/Materials/Wood.omat", StringComparison.Ordinal));
         var asset = document.Assets.Single(asset => string.Equals(asset.VirtualPath, "/Content/Materials/Wood.omat", StringComparison.Ordinal));
-        var cookedPath = Path.Combine(workspace.CookedRoot, "Materials", "Wood.omat");
+        var cookedPath = workspace.CookedDescriptor("/Content/Materials/Wood.omat");
         _ = asset.DescriptorSize.Should().Be((ulong)new FileInfo(cookedPath).Length);
     }
 
@@ -73,7 +74,7 @@ internal sealed partial class MaterialCookTests
             FileSystemPath.From(Path.Combine(workspace.Root, "Content", "Materials", "Wood.omat.json")));
 
         var first = await service.CookMaterialAsync(request, CancellationToken.None).ConfigureAwait(false);
-        var descriptorPath = Path.Combine(workspace.CookedRoot, "Materials", "Wood.omat");
+        var descriptorPath = workspace.CookedDescriptor("/Content/Materials/Wood.omat");
         var originalBytes = await File.ReadAllBytesAsync(descriptorPath, CancellationToken.None).ConfigureAwait(false);
         await WriteMaterialAsync(source, CreateMaterial("Wood", metallicFactor: 0.8f, roughnessFactor: 0.2f)).ConfigureAwait(false);
         var second = await service.CookMaterialAsync(request, CancellationToken.None).ConfigureAwait(false);
@@ -90,7 +91,7 @@ internal sealed partial class MaterialCookTests
             .Should()
             .ContainSingle();
 
-        var cookedBytes = await File.ReadAllBytesAsync(Path.Combine(workspace.CookedRoot, "Materials", "Wood.omat"), CancellationToken.None).ConfigureAwait(false);
+        var cookedBytes = await File.ReadAllBytesAsync(workspace.CookedDescriptor("/Content/Materials/Wood.omat"), CancellationToken.None).ConfigureAwait(false);
         _ = cookedBytes.Should().NotEqual(originalBytes);
         _ = document.Assets.Single().DescriptorSha256.Span.ToArray().Should().Equal(System.Security.Cryptography.SHA256.HashData(cookedBytes));
     }
@@ -114,7 +115,7 @@ internal sealed partial class MaterialCookTests
 
         _ = result.State.Should().Be(MaterialCookState.Cooked);
         _ = result.CookedMaterialUri.Should().Be(AssetPath.Parse("/Content/Materials/Gold.omat"));
-        _ = File.Exists(Path.Combine(workspace.CookedRoot, "Materials", "Gold.omat")).Should().BeTrue();
+        _ = File.Exists(workspace.CookedDescriptor("/Content/Materials/Gold.omat")).Should().BeTrue();
         _ = workspace.CookedRoot.Should().Contain(Path.Combine(".cooked", "generations"));
     }
 
@@ -133,11 +134,7 @@ internal sealed partial class MaterialCookTests
         Directory.CreateDirectory(textureDirectory);
         byte[] image = [0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 32, 8, 255, 0, 0, 255];
         await File.WriteAllBytesAsync(Path.Combine(textureDirectory, "Surface.tga"), image, this.TestContext.CancellationToken).ConfigureAwait(false);
-        const string Descriptor = """
-            { "source": "Surface.tga", "intent": "albedo",
-              "decode": { "color_space": "srgb" }, "output": { "format": "rgba8_srgb" } }
-            """;
-        await File.WriteAllTextAsync(Path.Combine(textureDirectory, "Surface.otex.json"), Descriptor, this.TestContext.CancellationToken).ConfigureAwait(false);
+        await File.WriteAllBytesAsync(Path.Combine(textureDirectory, "Surface.otex.json"), SurfaceTexture().Bytes, this.TestContext.CancellationToken).ConfigureAwait(false);
         var surface = AssetPath.Parse("/Content/Textures/Surface.otex");
         var material = CreateMaterial("Sampled", metallicFactor: 0.0f, roughnessFactor: 0.6f)
             .WithTextureBinding("base_color", new MaterialTextureBinding(surface)
@@ -154,8 +151,7 @@ internal sealed partial class MaterialCookTests
 
         _ = result.State.Should().Be(MaterialCookState.Cooked, result.ToString());
 
-        // A cooked descriptor's file name carries its content hash.
-        var cookedPath = Directory.GetFiles(Path.Combine(workspace.CookedRoot, "Materials"), "Sampled.*.omat").Single();
+        var cookedPath = workspace.CookedDescriptor("/Content/Materials/Sampled.omat");
         var cooked = await File.ReadAllBytesAsync(cookedPath, this.TestContext.CancellationToken).ConfigureAwait(false);
         _ = BitConverter.ToSingle(cooked, SamplingOffset).Should().Be(4.0f);
         _ = BitConverter.ToSingle(cooked, SamplingOffset + sizeof(float)).Should().Be(2.0f);
@@ -174,11 +170,7 @@ internal sealed partial class MaterialCookTests
         var imagePath = Path.Combine(textureDirectory, "Surface.tga");
         byte[] firstImage = [0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 32, 8, 255, 0, 0, 255];
         await File.WriteAllBytesAsync(imagePath, firstImage, this.TestContext.CancellationToken).ConfigureAwait(false);
-        const string Contents = """
-            { "source": "Surface.tga", "intent": "albedo", "virtual_path": "/Content/Textures/Surface.otex",
-              "decode": { "color_space": "srgb" }, "output": { "format": "rgba8_srgb" } }
-            """;
-        await File.WriteAllTextAsync(Path.Combine(textureDirectory, "Surface.otex.json"), Contents, this.TestContext.CancellationToken).ConfigureAwait(false);
+        await File.WriteAllBytesAsync(Path.Combine(textureDirectory, "Surface.otex.json"), SurfaceTexture().Bytes, this.TestContext.CancellationToken).ConfigureAwait(false);
         var materialPath = Path.Combine(workspace.Root, "Content", "Materials", "Textured.omat.json");
         await WriteMaterialAsync(materialPath, CreateMaterial("Textured", metallicFactor: 0.0f, roughnessFactor: 0.6f)
             .WithTextureReference("base_color", AssetPath.Parse("/Content/Textures/Surface.otex"))).ConfigureAwait(false);
@@ -276,6 +268,13 @@ internal sealed partial class MaterialCookTests
         }
     }
 
+    // An sRGB albedo texture of the image Surface.tga beside it.
+    private static TextureDocument SurfaceTexture()
+        => AuthoredFiles.Texture("/Content/Textures/Surface.otex", "Surface.tga")
+            .Set("/intent", "albedo")
+            .Set("/decode", new System.Text.Json.Nodes.JsonObject { ["color_space"] = "srgb" })
+            .Set("/output", new System.Text.Json.Nodes.JsonObject { ["format"] = "rgba8_srgb" });
+
     private static MaterialSource CreateMaterial(string name, float metallicFactor, float roughnessFactor)
         => new(
             name: name,
@@ -320,6 +319,14 @@ internal sealed partial class MaterialCookTests
         public ContentCookCoordinator CookCoordinator { get; }
 
         public Oxygen.Editor.ContentPipeline.Testing.NativeContentPipelineFixture NativePipeline => this.nativePipeline ??= new(this.Session, this.CookCoordinator);
+
+        // The cooked descriptor of an asset of the Content root, where the root's index places it.
+        public string CookedDescriptor(string virtualPath)
+        {
+            var root = this.CookedRoot;
+            using var index = File.OpenRead(Path.Combine(root, "container.index.bin"));
+            return Path.Combine(root, LooseCookedIndex.Read(index).Assets.Single(asset => string.Equals(asset.VirtualPath, virtualPath, StringComparison.Ordinal)).DescriptorRelativePath);
+        }
 
         public void Dispose()
         {

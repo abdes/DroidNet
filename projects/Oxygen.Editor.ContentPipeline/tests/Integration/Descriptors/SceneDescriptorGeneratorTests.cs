@@ -943,7 +943,7 @@ internal sealed partial class SceneDescriptorGeneratorTests
         _ = sphere.GetProperty("tint_rgb").EnumerateArray().Select(static value => value.GetSingle()).Should().Equal(0.9f, 0.8f, 0.7f);
         var sky = environment.GetProperty("sky_light");
         _ = sky.GetProperty("source").GetInt32().Should().Be(1);
-        _ = sky.GetProperty("cubemap_ref").GetString().Should().Be("/Content/Textures/Light.otex");
+        _ = sky.GetProperty("cubemap_ref").GetString().Should().Be("../Textures/Light.otex");
         _ = sky.GetProperty("illuminance_lux").GetSingle().Should().Be(8000f);
         _ = sky.GetProperty("specular_intensity").GetSingle().Should().Be(0.25f);
         _ = sky.GetProperty("source_cubemap_angle_radians").GetSingle().Should().Be(-1f);

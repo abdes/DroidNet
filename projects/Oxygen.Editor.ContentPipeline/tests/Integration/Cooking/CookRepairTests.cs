@@ -149,7 +149,7 @@ public sealed class CookRepairTests
         var api = CreateRecordingApi(compatibility);
         var pipeline = CreateIncrementalService(workspace, api, compatibility);
         AssertCookSucceeded(await pipeline.CookProjectAsync(this.TestContext.CancellationToken).ConfigureAwait(false));
-        var red = ReadDescriptorBytes(workspace, "Red.omat");
+        var red = await File.ReadAllBytesAsync(workspace.CookedPath("/Content/Materials/Red.omat"), this.TestContext.CancellationToken).ConfigureAwait(false);
         File.Delete(Path.Combine(workspace.Root, "Content/Materials/Blue.omat.json"));
         api.Imported.Clear();
 
@@ -162,8 +162,9 @@ public sealed class CookRepairTests
         var paths = (await api.ReadInventoryAsync(workspace.CookedRoot("Content"), artifacts: null, this.TestContext.CancellationToken).ConfigureAwait(false))
             .Assets.Select(static asset => asset.VirtualPath).ToArray();
         _ = paths.Should().NotContain("/Content/Materials/Blue.omat").And.Contain("/Content/Materials/Red.omat");
-        _ = ReadDescriptorBytes(workspace, "Red.omat").Should().Equal(red);
-        _ = Directory.EnumerateFiles(workspace.CookedRoot("Content"), "Blue.omat", SearchOption.AllDirectories).Should().BeEmpty();
+        _ = (await File.ReadAllBytesAsync(workspace.CookedPath("/Content/Materials/Red.omat"), this.TestContext.CancellationToken).ConfigureAwait(false)).Should().Equal(red);
+        _ = File.Exists(workspace.CookedPath("/Content/Materials/Blue.omat")).Should().BeFalse("the index no longer lists the deleted source's output");
+        _ = Directory.EnumerateFiles(workspace.CookedRoot("Content"), "Blue.*.omat", SearchOption.AllDirectories).Should().BeEmpty("its content-named descriptor is removed with it");
 
         _ = (await pipeline.CookProjectAsync(this.TestContext.CancellationToken).ConfigureAwait(false)).IsUpToDate.Should().BeTrue();
     }
@@ -500,9 +501,6 @@ public sealed class CookRepairTests
     }
 
     // The bytes of a cooked descriptor in the current Content root.
-    private static byte[] ReadDescriptorBytes(CookWorkspace workspace, string fileName)
-        => File.ReadAllBytes(Directory.EnumerateFiles(workspace.CookedRoot("Content"), fileName, SearchOption.AllDirectories).Single());
-
     // The project mounts the current publication holds a root for.
     private static string[] ReadProjectRoots(string projectRoot)
     {

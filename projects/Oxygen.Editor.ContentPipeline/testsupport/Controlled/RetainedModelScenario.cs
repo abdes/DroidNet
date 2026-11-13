@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using Oxygen.Editor.Models;
+using Oxygen.Editor.Models.Testing;
 using Oxygen.Managed.Core;
 
 namespace Oxygen.Editor.ContentPipeline.TestSupport;
@@ -28,8 +29,7 @@ internal static class RetainedModelScenario
         // The model is imported when its record names it; the record keeps the source's identity, and the first cook fills
         // in what the import establishes.
         var identity = AssetPath.Parse("/" + relative + "/" + filename);
-        var record = ModelImportSettings.Create(identity, filename, ModelImportSettings.DefaultSettings(name));
-        await File.WriteAllBytesAsync(Path.Combine(directory, filename + ModelImportSettings.RecordSuffix), record.ToBytes(), cancellationToken).ConfigureAwait(false);
+        _ = ModelRecords.Write(workspace.ProjectContext, identity.VirtualPath, identity.VirtualPath, ModelImportSettings.DefaultSettings(name));
         return identity;
     }
 }

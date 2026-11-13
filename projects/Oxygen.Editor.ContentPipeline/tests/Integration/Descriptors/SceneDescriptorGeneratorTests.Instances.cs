@@ -55,7 +55,7 @@ internal sealed partial class SceneDescriptorGeneratorTests
         _ = part["kind"]!.GetValue<string>().Should().Be(SceneSchema.Geometry.Surface.Kind);
         _ = part["id"]!.GetValue<Guid>().Should().Be(surface);
         _ = part["layout_revision"]!.GetValue<string>().Should().Be(WitnessedLayout);
-        _ = part["values"]!["/material"]!.GetValue<string>().Should().Be("/Content/Paint/Red.omat");
+        _ = part["values"]!["/material"]!.GetValue<string>().Should().Be("../Paint/Red.omat");
     }
 
     /// <summary>An instance of an authored scene cooks as that scene, and one without changes writes none.</summary>
