@@ -40,7 +40,7 @@ anything.
 | Step | Work                                     | Why it is here                                                                                  | Estimated sessions | State       | Sessions used | Proof                                                                                                                                                                                                                               |
 | ---- | ---------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------ | ----------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1    | Prove S14 and S15                        | Nothing more is built on unproven work.                                                         | 1                  | Done        | 1             | 7ab45e4fb: ContentExplorer UI 60/60, LivePreview Unit.UI 6/6, CookedInspector Unit.UI 3/3, Problems 18/18; owner checked Add library and Retarget                                                                                   |
-| 2    | S20a: the 60 integration failures        | They may hide product defects in S7 to S15. Once green, the editor lanes gate every later step. | 2 to 3             | Not started | -             | -                                                                                                                                                                                                                                   |
+| 2    | S20a: the 60 integration failures        | They may hide product defects in S7 to S15. Once green, the editor lanes gate every later step. | 2 to 3             | Done        | 1             | e0685781b, 5051a1947, 56f44d0cc, c729529f2: ContentPipeline Integration 574/576 (2 script-library tests to step 4), Unit 275/275, Models 86/86, Managed.Assets 245/245, analyzers clean; Cooker Release and Debug all pass          |
 | 3    | R15 review and remediation               | S16 builds on the pak tools.                                                                    | 4 to 6             | Done        | 1             | ab9771afe, 6842e6cbb, 4dbd5f3ef (Release): PakTool 25/25 + 42/42, Cooker Pak 15/15 + 109/109, Cooker Testing 87/87, AssetLoader 115/115, Inspector 35/35, PakDump 2/2; Showcase recook 220/220, pak 346 assets, 22/22 scenes played |
 | 4    | S16 pak build                            | Follows R15 while it is fresh.                                                                  | 1                  | Not started | -             | -                                                                                                                                                                                                                                   |
 | 5    | R13 review and remediation               | S19 cooks scenes and physics.                                                                   | 3 to 5             | Done        | 1             | 43c5aadeb, a64cf7359, b929df861, 8941aa806, dc8060cbe (Release): Cooker and Data 26/26 lanes; ContentPipeline Unit 275/275; Showcase recook 232/232, pak 0 warnings, 22/22 scenes played; deferred #132 to #137                     |
@@ -124,7 +124,9 @@ Assigned to these steps:
 ### 4. S16 pak build
 
 As the plan states: `PakBuildService`, the mount pre-check, the cook before packing,
-the dialog and the Cook button's command.
+the dialog and the Cook button's command. It also makes the two ContentPipeline
+integration tests of the script library pass; that library is a pak, so S20a
+handed them here on the owner's decision.
 
 ### 9. S17 asset packages
 
