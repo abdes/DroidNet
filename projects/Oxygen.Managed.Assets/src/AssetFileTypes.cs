@@ -403,7 +403,7 @@ public static class AssetFileTypes
             new("bindings/*/*/source_mesh_ref"),
             new("bindings/*/*/collision_mesh_ref"),
         ],
-        CollisionShape => [new("material_ref")],
+        CollisionShape => [new("material_ref"), new("geometry_ref"), new("children/*/geometry_ref")],
         _ => [],
     };
 }
