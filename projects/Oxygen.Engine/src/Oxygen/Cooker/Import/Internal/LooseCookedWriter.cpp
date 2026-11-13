@@ -870,14 +870,13 @@ private:
     writer_lease_ = std::move(lease).value();
   }
 
-  //! Publishes `bytes` as the content-named file `relpath`, unless a file the
-  //! root holds already has that name, and so those bytes.
+  //! Publishes `bytes` as the content-named file `relpath`, unless the root
+  //! already holds that file with those bytes.
   auto WriteContentFile_(const std::string& relpath,
     const std::span<const std::byte> bytes) const -> void
   {
     const auto path = cooked_root_ / std::filesystem::path(relpath);
-    if (const auto size = storage_->SizeOf(path);
-      size.has_value() && size->get() == bytes.size()) {
+    if (cooked::HoldsWholeFile(*storage_, path, bytes)) {
       return;
     }
     WriteBinaryFile(*storage_, path, bytes);

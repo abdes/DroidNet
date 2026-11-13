@@ -115,8 +115,7 @@ auto ResourceDescriptorEmitter::WriteDescriptor(const std::string relpath,
 {
   const auto full_path = cooked_root_ / std::filesystem::path(relpath);
   // A file of this content name already holds these bytes.
-  if (const auto size = storage_->SizeOf(full_path);
-    size.has_value() && size->get() == bytes.size()) {
+  if (cooked::HoldsWholeFile(*storage_, full_path, bytes)) {
     co_return Result<void> {};
   }
   const auto written = co_await storage_->PublishAsync(

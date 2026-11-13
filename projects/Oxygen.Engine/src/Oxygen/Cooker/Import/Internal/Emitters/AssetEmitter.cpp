@@ -250,8 +250,7 @@ auto AssetEmitter::WriteDescriptor(const std::string content_relpath,
 {
   const auto path = cooked_root_ / std::filesystem::path(content_relpath);
   // A file of this content name already holds these bytes.
-  if (const auto size = storage_->SizeOf(path);
-    size.has_value() && size->get() == bytes.size()) {
+  if (cooked::HoldsWholeFile(*storage_, path, bytes)) {
     co_return Result<void> {};
   }
   const auto written = co_await storage_->PublishAsync(

@@ -4,9 +4,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-// Covers: Cooked/CookerStorage.cpp (ReadWholeFile)
+// Covers: Cooked/CookerStorage.cpp (ReadWholeFile, HoldsWholeFile)
 
+#include <cstddef>
+#include <span>
 #include <string>
+#include <string_view>
 
 #include <Oxygen/Cooker/Cooked/CookerStorage.h>
 #include <Oxygen/Cooker/testing/MemoryFileSystem.h>
@@ -20,6 +23,12 @@ namespace cooked = oxygen::content::cooked;
 namespace serio = oxygen::serio;
 
 constexpr auto kLimit = serio::ByteCount { 64 };
+
+//! The bytes of `text`.
+auto BytesOf(const std::string_view text) -> std::span<const std::byte>
+{
+  return std::as_bytes(std::span(text));
+}
 
 //! A file exactly at the limit is read whole.
 NOLINT_TEST(CookerStorageTest, ReadWholeFileReadsAFileAtTheLimit)
@@ -43,6 +52,24 @@ NOLINT_TEST(CookerStorageTest, ReadWholeFileRefusesAFilePastTheLimit)
 
   ASSERT_FALSE(bytes);
   EXPECT_EQ(bytes.error(), serio::Error::kTooLarge);
+}
+
+//! A file holds bytes only when it has them all: one of the same size with
+//! other bytes, as a damaged file has, does not, nor does a missing file.
+NOLINT_TEST(CookerStorageTest, HoldsWholeFileComparesTheBytes)
+{
+  auto storage = oxygen::cooker::testing::MemoryFileSystem {};
+  storage.AddFile("root/intact.bin", "content");
+  storage.AddFile("root/damaged.bin", "contenu");
+
+  EXPECT_TRUE(
+    cooked::HoldsWholeFile(storage, "root/intact.bin", BytesOf("content")));
+  EXPECT_FALSE(
+    cooked::HoldsWholeFile(storage, "root/damaged.bin", BytesOf("content")));
+  EXPECT_FALSE(
+    cooked::HoldsWholeFile(storage, "root/intact.bin", BytesOf("contents")));
+  EXPECT_FALSE(
+    cooked::HoldsWholeFile(storage, "root/missing.bin", BytesOf("content")));
 }
 
 } // namespace

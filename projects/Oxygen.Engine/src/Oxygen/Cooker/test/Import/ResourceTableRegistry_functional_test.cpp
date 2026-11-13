@@ -311,6 +311,35 @@ NOLINT_TEST(ResourceTableRegistryTest, ReservedRangesWrittenThroughOneDataFile)
   EXPECT_EQ(bytes[6], std::byte { 5U });
 }
 
+//! A row that only the reserved row duplicates is added as a row of its own,
+//! which later requests of that row reuse: a texture of the fallback's payload
+//! is never named by the fallback's row, whose index also means no texture.
+NOLINT_TEST(ResourceTableRegistryTest, AcquireExceptNeverReusesTheReservedRow)
+{
+  // Arrange
+  imp::ImportEventLoop loop;
+  auto storage = oxygen::cooker::testing::MemoryFileSystem {};
+  const auto root = oxygen::content::testing::MemoryRoot() / "reserved";
+  imp::ResourceTableRegistry tables(
+    loop.Driver(), oxygen::make_observer(&storage));
+  auto& aggregator = tables.TextureAggregator(root);
+  auto row = oxygen::data::pak::core::TextureResourceDesc {};
+  row.size_bytes = 4U;
+  row.content_hash.at(0) = 1U;
+  const auto reserved = aggregator.Acquire(row, 1U);
+  ASSERT_EQ(reserved.index, 0U);
+
+  // Act
+  const auto own = aggregator.AcquireExcept(row, 1U, reserved.index);
+  const auto again = aggregator.AcquireExcept(row, 1U, reserved.index);
+
+  // Assert
+  EXPECT_TRUE(own.is_new);
+  EXPECT_NE(own.index, reserved.index);
+  EXPECT_FALSE(again.is_new);
+  EXPECT_EQ(again.index, own.index);
+}
+
 //! A table that cannot be published fails the session that finalizes it, and
 //! the failure is the storage's error.
 NOLINT_TEST(ResourceTableRegistryTest, TableThatCannotBePublishedFailsTheEnd)

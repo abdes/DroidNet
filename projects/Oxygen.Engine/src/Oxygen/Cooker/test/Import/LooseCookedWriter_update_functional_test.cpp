@@ -173,6 +173,40 @@ namespace {
       cooker::test::HasCookedFile(cooked_root, "Materials/Red.omat", storage));
   }
 
+  //! A recook writes again a descriptor whose file was damaged: its content
+  //! name records the bytes it was written with, and a file of that name and
+  //! size that holds other bytes is not them.
+  NOLINT_TEST(LooseCookedWriterUpdateTest, ARecookRewritesADamagedDescriptor)
+  {
+    // Arrange
+    auto storage = MemoryFileSystem {};
+    const auto cooked_root = MemoryRoot() / "damaged";
+    const auto key = MakeFirstByteAssetKey(0x11);
+    const auto bytes = fixtures::MaterialBuilder { "intact" }.Bytes();
+    const auto write = [&] -> void {
+      LooseCookedWriter writer(cooked_root, storage);
+      writer.WriteAssetDescriptor(key, AssetType::kMaterial, kRed,
+        "Materials/Red.omat", bytes, {}, FromSource(std::string(kRedSource)));
+      (void)writer.Finish();
+    };
+    write();
+    const auto stored
+      = Inspect(storage, cooked_root).DescriptorStored(key).file;
+    auto damaged = bytes;
+    damaged.back() ^= std::byte { 0x01 };
+    const auto published = cooked::PublishWholeFile(storage, stored, damaged);
+    ASSERT_HAS_VALUE(published);
+
+    // Act
+    write();
+
+    // Assert
+    const auto held
+      = cooked::ReadWholeFile(storage, stored, cooked::kMaxMetadataBytes);
+    ASSERT_HAS_VALUE(held);
+    EXPECT_EQ(*held, bytes);
+  }
+
   //! A source's recook under another key replaces its entry at the identity.
   NOLINT_TEST(
     LooseCookedWriterUpdateTest, ASourceRecookingUnderAnotherKeyReplacesIt)

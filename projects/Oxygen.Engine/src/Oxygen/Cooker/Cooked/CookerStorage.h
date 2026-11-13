@@ -233,6 +233,15 @@ OXGN_COOK_NDAPI auto ReadWholeFile(const CookerStorageReader& storage,
   const std::filesystem::path& path, serio::ByteCount limit)
   -> Result<std::vector<std::byte>>;
 
+//! Whether the file `path` holds exactly `bytes`.
+/*!
+ A content-named file is written again unless this holds: its name records
+ the bytes it was written with, not the bytes on disk, so a file of that name
+ and size that holds other bytes is damaged.
+*/
+OXGN_COOK_NDAPI auto HoldsWholeFile(const CookerStorage& storage,
+  const std::filesystem::path& path, std::span<const std::byte> bytes) -> bool;
+
 //! Publishes `bytes` as the file `path` through `storage`.
 OXGN_COOK_NDAPI auto PublishWholeFile(CookerStorage& storage,
   const std::filesystem::path& path, std::span<const std::byte> bytes)

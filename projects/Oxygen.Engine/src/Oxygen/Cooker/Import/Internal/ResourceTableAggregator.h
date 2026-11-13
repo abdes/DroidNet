@@ -252,36 +252,22 @@ public:
   */
   auto Acquire(Descriptor row, const uint64_t alignment) -> AcquireResult
   {
-    const auto signature = Traits::SignatureForDescriptor(row);
-    std::scoped_lock lock(mutex_);
-    if (finalize_started_.load(std::memory_order_acquire)) {
-      throw std::logic_error("a resource row is acquired after finalization");
-    }
+    return AcquireRow_(std::move(row), alignment, std::nullopt);
+  }
 
-    requests_.fetch_add(1, std::memory_order_acq_rel);
+  //! As `Acquire`, but never reuses the row `reserved`.
+  /*!
+   A reserved row stands for more than its payload: the texture table's row
+   `kFallbackResourceIndex` is the fallback texture, and that index also means
+   "no resource". A texture whose payload only that row duplicates is added
+   as a row of its own, so whatever names it names a resource.
 
-    if (const auto it = index_by_signature_.find(signature);
-      it != index_by_signature_.end()
-      && IsAligned(table_.at(it->second).data_offset, alignment)) {
-      return AcquireResult { .index = it->second, .is_new = false };
-    }
-
-    const auto reservation = ReserveDataRange({
-      .alignment = alignment,
-      .payload_size = row.size_bytes,
-    });
-    row.data_offset = reservation.aligned_offset;
-    const uint32_t index = next_index_++;
-    table_.push_back(row);
-    index_by_signature_.insert_or_assign(signature, index);
-
-    new_entries_this_run_.fetch_add(1, std::memory_order_acq_rel);
-
-    return AcquireResult {
-      .index = index,
-      .is_new = true,
-      .reservation = reservation,
-    };
+   @throw std::logic_error When `Finalize` has started.
+  */
+  auto AcquireExcept(Descriptor row, const uint64_t alignment,
+    const uint32_t reserved) -> AcquireResult
+  {
+    return AcquireRow_(std::move(row), alignment, reserved);
   }
 
   auto Finalize() -> co::Co<bool>
@@ -341,8 +327,7 @@ public:
     DLOG_F(INFO, "ResourceTableAggregator: writing {} entries to '{}'",
       snapshot.size(), table_path.string());
     // A table of the same rows is already there under the same name.
-    if (const auto size = storage_->SizeOf(table_path);
-      !size.has_value() || size->get() != digest.size) {
+    if (!cooked::HoldsWholeFile(*storage_, table_path, stream.Data())) {
       const auto published = co_await storage_->PublishAsync(
         *driver_, table_path, std::span<const std::byte>(stream.Data()));
       if (!published) {
@@ -414,6 +399,43 @@ public:
   }
 
 private:
+  //! Finds the row that `row` duplicates, other than `reserved`, or adds
+  //! `row` with its data range reserved.
+  auto AcquireRow_(Descriptor row, const uint64_t alignment,
+    const std::optional<uint32_t> reserved) -> AcquireResult
+  {
+    const auto signature = Traits::SignatureForDescriptor(row);
+    std::scoped_lock lock(mutex_);
+    if (finalize_started_.load(std::memory_order_acquire)) {
+      throw std::logic_error("a resource row is acquired after finalization");
+    }
+
+    requests_.fetch_add(1, std::memory_order_acq_rel);
+
+    if (const auto it = index_by_signature_.find(signature);
+      it != index_by_signature_.end() && it->second != reserved
+      && IsAligned(table_.at(it->second).data_offset, alignment)) {
+      return AcquireResult { .index = it->second, .is_new = false };
+    }
+
+    const auto reservation = ReserveDataRange({
+      .alignment = alignment,
+      .payload_size = row.size_bytes,
+    });
+    row.data_offset = reservation.aligned_offset;
+    const uint32_t index = next_index_++;
+    table_.push_back(row);
+    index_by_signature_.insert_or_assign(signature, index);
+
+    new_entries_this_run_.fetch_add(1, std::memory_order_acq_rel);
+
+    return AcquireResult {
+      .index = index,
+      .is_new = true,
+      .reservation = reservation,
+    };
+  }
+
   //! Reserves the next aligned range of the data file. Requires `mutex_`.
   auto ReserveDataRange(const WriteRangeRequest request) -> WriteReservation
   {
@@ -489,8 +511,11 @@ private:
     index_by_signature_.reserve(table_.size());
     for (uint32_t i = 0; i < table_.size(); ++i) {
       const auto signature = Traits::SignatureForDescriptor(table_.at(i));
+      // The latest row of a signature serves later requests, as `Acquire`
+      // leaves it: the fallback texture and a texture of its payload keep
+      // their two rows.
       if (!signature.empty()) {
-        index_by_signature_.emplace(signature, i);
+        index_by_signature_.insert_or_assign(signature, i);
       }
     }
 

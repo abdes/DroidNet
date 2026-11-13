@@ -213,8 +213,10 @@ auto TextureEmitter::Emit(CookedTexturePayload cooked) -> uint32_t
 
   EnsureFallbackTexture();
 
-  const auto acquire = table_aggregator_.Acquire(
-    ToPakDescriptor(cooked), config_.data_alignment);
+  // A texture of the fallback's payload is a texture of its own: the fallback
+  // row's index also means no texture.
+  const auto acquire = table_aggregator_.AcquireExcept(ToPakDescriptor(cooked),
+    config_.data_alignment, data::pak::core::kFallbackResourceIndex.get());
 
   RecordEmission(acquire.index);
 

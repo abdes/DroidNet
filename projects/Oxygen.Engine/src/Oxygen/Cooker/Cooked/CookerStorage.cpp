@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <algorithm>
 #include <cstddef>
 #include <filesystem>
 #include <memory>
@@ -313,6 +314,17 @@ auto ReadWholeFile(const CookerStorageReader& storage, const fs::path& path,
   auto bytes = std::vector<std::byte>(static_cast<size_t>(size->get()));
   CHECK_RESULT(serio::ReadExactlyAt(*device, serio::ByteOffset { 0 }, bytes));
   return ::oxygen::Ok(std::move(bytes));
+}
+
+auto HoldsWholeFile(const CookerStorage& storage, const fs::path& path,
+  const std::span<const std::byte> bytes) -> bool
+{
+  const auto size = storage.SizeOf(path);
+  if (!size.has_value() || size->get() != bytes.size()) {
+    return false;
+  }
+  const auto held = ReadWholeFile(storage, path, *size);
+  return held.has_value() && std::ranges::equal(*held, bytes);
 }
 
 auto PublishWholeFile(CookerStorage& storage, const fs::path& path,
