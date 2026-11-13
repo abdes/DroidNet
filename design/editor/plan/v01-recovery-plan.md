@@ -117,9 +117,10 @@ Assigned to these steps:
 
 - Step 3: `--non-deterministic` changes nothing beyond the report, and PakDump has no
   tests. Both are checked if the report does not raise them.
-- Step 6: the dark rectangular patches in Sponza's FBX that its glTF lacks. The cause
-  is unknown, and one instrumented run comes first. If it is not a texture defect, it
-  goes to the module that owns it, in this step.
+- Step 6, fixed without waiting for the report: volume textures import but
+  `GenerateChain3D` copies mip 0 instead of downsampling depth, and
+  `ConvertToWorkingFormat` keeps a stale unused-parameter TODO. Sponza's FBX patches
+  were fixed in step 5 (dc8060cbe).
 
 ### 4. S16 pak build
 
