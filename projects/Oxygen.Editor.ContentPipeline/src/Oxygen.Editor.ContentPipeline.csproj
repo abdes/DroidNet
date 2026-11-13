@@ -27,6 +27,8 @@
                           LogicalName="oxygen.cooked-inventory.schema.json" />
         <EmbeddedResource Include="$(OxygenSdkSchemasDir)\oxygen.cooked-dependencies.schema.json"
                           LogicalName="oxygen.cooked-dependencies.schema.json" />
+        <EmbeddedResource Include="$(OxygenSdkSchemasDir)\oxygen.pak-build-report.schema.json"
+                          LogicalName="oxygen.pak-build-report.schema.json" />
         <PackageReference Include="DryIoc.dll" />
         <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
         <InternalsVisibleTo Include="Oxygen.Editor.ContentPipeline.Unit.Tests" />

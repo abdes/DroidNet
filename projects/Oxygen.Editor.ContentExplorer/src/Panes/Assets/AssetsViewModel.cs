@@ -21,6 +21,7 @@ using Oxygen.Editor.ContentExplorer.Panes.ContentFolders;
 using Oxygen.Editor.ContentPipeline;
 using Oxygen.Editor.ContentPipeline.Cooking;
 using Oxygen.Editor.ContentPipeline.Import;
+using Oxygen.Editor.ContentPipeline.Packing;
 using Oxygen.Editor.Models;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Scenes.Views;
@@ -61,6 +62,7 @@ namespace Oxygen.Editor.ContentExplorer;
 /// <param name="assetReveal">Shows the source of an imported asset; without it Show Source reports it unavailable.</param>
 /// <param name="cookedInspections">Inspects cooked output; without it Inspect and Validate report it unavailable.</param>
 /// <param name="sceneViews">Places instances in the open scene; without it Add to scene is unavailable.</param>
+/// <param name="pakBuild">Build pak; without it Build pak is unavailable.</param>
 [RetainedViewModel]
 public partial class AssetsViewModel(
     Oxygen.Editor.ContentPipeline.Cooking.IAutomaticCookService automaticCooking,
@@ -86,7 +88,8 @@ public partial class AssetsViewModel(
     IUnsavedCookInputs? unsavedInputs = null,
     IAssetReveal? assetReveal = null,
     ICookedInspections? cookedInspections = null,
-    ISceneViews? sceneViews = null) : AbstractOutletContainer, IRoutingAware
+    ISceneViews? sceneViews = null,
+    Packing.IBuildPakWorkflow? pakBuild = null) : AbstractOutletContainer, IRoutingAware
 {
     private const string OutdatedPublicationTitle = "Cooked content needs upgrading";
 
@@ -671,6 +674,35 @@ public partial class AssetsViewModel(
                     () => contentPipelineService.CookProjectAsync(CancellationToken.None))
                 .ConfigureAwait(true);
         }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanBuildPak))]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The view owns this operation boundary and reports failures.")]
+    private async Task BuildPakAsync()
+    {
+        this.IsOperationResultVisible = false;
+        try
+        {
+            if (await pakBuild!.BuildAsync().ConfigureAwait(true) is { } result)
+            {
+                this.PublishPakResult(result);
+            }
+        }
+        catch (Exception ex)
+        {
+            this.PublishFailure(ContentPipelineOperationKinds.PakBuild, "Build pak", ex.Message, PakBuildDiagnosticCodes.ToolFailed, scopeUri: null, ex, showInBrowser: false);
+        }
+    }
+
+    private bool CanBuildPak() => pakBuild is not null && !this.disposed;
+
+    // The cook and the pak are runs of the Cooking panel; this result says how the whole build ended.
+    private void PublishPakResult(PakBuildResult result)
+    {
+        var message = result.Pak is { } pak
+            ? $"Built {pak.FullPath}."
+            : BuildOperationMessage("The pak was not built.", result.Diagnostics);
+        this.PublishOperation(result.OperationId, ContentPipelineOperationKinds.PakBuild, result.Status, "Build pak", message, result.Diagnostics, scopeUri: null, showInBrowser: !result.IsPublished);
     }
 
     [RelayCommand(CanExecute = nameof(CanInspectCookedOutput))]

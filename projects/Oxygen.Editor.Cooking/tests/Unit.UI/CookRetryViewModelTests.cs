@@ -10,6 +10,7 @@ using Moq;
 using Oxygen.Editor.ContentPipeline;
 using Oxygen.Editor.ContentPipeline.Cooking;
 using Oxygen.Editor.ContentPipeline.Import;
+using Oxygen.Editor.ContentPipeline.Packing;
 using Oxygen.Editor.Projects.Testing;
 using Oxygen.Managed.Core;
 using Oxygen.Managed.Core.Diagnostics;
@@ -111,10 +112,69 @@ internal sealed class CookRetryViewModelTests : DroidNet.Tests.VisualUserInterfa
         pipeline.Verify(value => value.CookCurrentSceneAsync(scope, It.IsAny<CancellationToken>()), Times.Once());
     });
 
+    /// <summary>Retry of a pak run builds the same pak, with its output and content version, through the pak build.</summary>
+    /// <returns>The asynchronous Cooking recovery command test.</returns>
+    [TestMethod]
+    public Task CookingRetryOfAPakRunBuildsTheSamePak() => EnqueueAsync(async () =>
+    {
+        var pak = new PakBuildRequest(@"C:\Racer\.build\paks\Racer.pak", 7);
+        var actions = new Mock<ICookRecovery>();
+        _ = actions.Setup(value => value.RetryPakAsync(It.IsAny<CookRunSnapshot>()))
+            .ReturnsAsync(new PakBuildResult(Guid.NewGuid(), OperationStatus.Succeeded, []) { Pak = FileSystemPath.From(pak.OutputPath) });
+        var pipeline = new Mock<IContentPipelineService>(MockBehavior.Strict);
+        using var session = CreateSession();
+        using var model = CreateModel(session, "Racer.pak", new(CookTargetKind.Pak, ScopeUri: null) { Pak = pak }, actions.Object, pipeline.Object);
+        _ = model.SelectedRun!.Kind.Should().Be("Pak");
+        await model.RetryCommand.ExecuteAsync(parameter: null).ConfigureAwait(true);
+        _ = model.ActionError.Should().BeEmpty();
+        actions.Verify(value => value.RetryPakAsync(It.Is<CookRunSnapshot>(run => run.Request.Pak == pak)), Times.Once());
+        pipeline.VerifyNoOtherCalls();
+    });
+
+    /// <summary>A retried pak build that the mount table refuses starts no run, so the refusal shows with the retried run.</summary>
+    /// <returns>The asynchronous Cooking recovery command test.</returns>
+    [TestMethod]
+    public Task ARefusedPakRetryShowsTheRefusal() => EnqueueAsync(async () =>
+    {
+        var operation = Guid.NewGuid();
+        var refusal = new DiagnosticRecord
+        {
+            OperationId = operation,
+            Domain = FailureDomain.AssetMount,
+            Severity = DiagnosticSeverity.Error,
+            Code = PakBuildDiagnosticCodes.DependencyNotPak,
+            Message = "Library 'Interiors' is bound to a loose cooked root; a shipped pak depends only on library paks.",
+        };
+        var actions = new Mock<ICookRecovery>();
+        _ = actions.Setup(value => value.RetryPakAsync(It.IsAny<CookRunSnapshot>())).ReturnsAsync(new PakBuildResult(operation, OperationStatus.Failed, [refusal]));
+        using var session = CreateSession();
+        using var model = CreateModel(session, "Racer.pak", new(CookTargetKind.Pak, ScopeUri: null) { Pak = new(@"C:\Racer.pak", 1) }, actions.Object, Mock.Of<IContentPipelineService>());
+        await model.RetryCommand.ExecuteAsync(parameter: null).ConfigureAwait(true);
+        _ = model.ActionError.Should().Be(refusal.Message);
+    });
+
+    /// <summary>A successful pak run offers its pak in File Explorer, and says so when the pak is gone.</summary>
+    /// <returns>The asynchronous Cooking command test.</returns>
+    [TestMethod]
+    public Task ASuccessfulPakRunShowsItsPak() => EnqueueAsync(() =>
+    {
+        var actions = new Mock<ICookRecovery>();
+        _ = actions.SetupSequence(value => value.ShowPak(It.IsAny<CookRunSnapshot>())).Returns(value: true).Returns(value: false);
+        using var session = CreateSession();
+        using var model = CreateModel(session, "Racer.pak", new(CookTargetKind.Pak, ScopeUri: null) { Pak = new(@"C:\Racer.pak", 1) }, actions.Object, Mock.Of<IContentPipelineService>(), CookRunState.Succeeded);
+        _ = model.SelectedRun!.ShowPakVisibility.Should().Be(Visibility.Visible);
+        _ = model.SelectedRun.InspectVisibility.Should().Be(Visibility.Collapsed);
+        model.ShowPakCommand.Execute(parameter: null);
+        _ = model.ActionError.Should().BeEmpty();
+        model.ShowPakCommand.Execute(parameter: null);
+        _ = model.ActionError.Should().Contain(@"C:\Racer.pak");
+        return Task.CompletedTask;
+    });
+
     private static TestSession CreateSession()
         => new(TestProject.Create(new MockFileSystem(), Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).Context with { Name = "Retry" });
 
-    private static CookingPanelViewModel CreateModel(TestSession session, string displayName, CookRunRequest request, ICookRecovery actions, IContentPipelineService pipeline)
+    private static CookingPanelViewModel CreateModel(TestSession session, string displayName, CookRunRequest request, ICookRecovery actions, IContentPipelineService pipeline, CookRunState state = CookRunState.Failed)
     {
         var project = session.Context;
         var snapshot = new CookRunSnapshot
@@ -123,7 +183,7 @@ internal sealed class CookRetryViewModelTests : DroidNet.Tests.VisualUserInterfa
             ProjectId = project.ProjectId,
             ProjectRoot = project.ProjectRoot,
             DisplayName = displayName,
-            State = CookRunState.Failed,
+            State = state,
             CompletedAt = DateTimeOffset.UtcNow,
             Request = request,
         };

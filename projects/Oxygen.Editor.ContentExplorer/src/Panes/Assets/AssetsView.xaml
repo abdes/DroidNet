@@ -164,6 +164,14 @@
                                         <FontIcon Glyph="&#xE8F1;" />
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
+                                <MenuFlyoutItem
+                                    Command="{x:Bind ViewModel.BuildPakCommand}"
+                                    Text="Build pak…"
+                                    ToolTipService.ToolTip="Cook what changed, then pack the project's cooked content into a pak with PakTool.">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE7B8;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
                                 <MenuFlyoutSeparator />
                                 <MenuFlyoutItem
                                     Command="{x:Bind ViewModel.InspectCookedOutputCommand}"

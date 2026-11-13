@@ -13,6 +13,7 @@ using Oxygen.Editor.World.Serialization;
 using Oxygen.Managed.Assets.Persistence.LooseCooked;
 using Oxygen.Managed.Core;
 using Oxygen.Managed.Core.Compatibility;
+using Oxygen.Managed.Core.Diagnostics;
 using static Oxygen.Editor.ContentPipeline.TestSupport.CookScenario;
 
 namespace Oxygen.Editor.ContentPipeline.Integration.Tests.Cooking;
@@ -104,21 +105,35 @@ public sealed class ScriptCookTests
         _ = stale.SuggestedAction!.Payload["PropertyPath"].Should().Be(new ScriptFieldAddress(slot.Id, "jump_height").ToString());
     }
 
-    /// <summary>A script from a mounted cooked library reports the parameters its cooked descriptor records.</summary>
-    /// <returns>The asynchronous cook and inspection.</returns>
+    /// <summary>
+    /// A script from a library pak reports the parameters its cooked descriptor records. A library of scripts is a pak:
+    /// a loose library may not hold external scripts, and PakTool seals them.
+    /// </summary>
+    /// <returns>The asynchronous cook, pak build and inspection.</returns>
     [TestMethod]
     [TestCategory("NativeContent")]
     public async Task ALibraryScriptReportsItsCookedDeclarations()
     {
         var libraryScript = AssetPath.Parse("/Scripts/Player/move.oscript");
-        using var library = new CookWorkspace([new("Content", MountKind.Source, "Content"), new("Scripts", MountKind.Source, "Scripts")], EngineContentPak.Installed());
+        using var library = new CookWorkspace([new("Scripts", MountKind.Source, "Scripts")], EngineContentPak.Installed());
         using var consumer = new CookWorkspace(engineContent: EngineContentPak.Installed());
-        await this.WriteSceneAsync(library, AddScriptedNodes(library, out _, libraryScript)).ConfigureAwait(false);
-        var producer = CreateNativeService(library);
-        _ = (await producer.CookCurrentSceneAsync(SceneUri, this.TestContext.CancellationToken).ConfigureAwait(false)).IsPublished.Should().BeTrue();
 
-        var root = await library.ExportRootAsync("Scripts", this.TestContext.CancellationToken).ConfigureAwait(false);
-        var context = consumer.ProjectContext.WithCookedLibraries(("Scripts", root));
+        // The library's scene uses the script, so the library's cook cooks it.
+        library.WriteText("Scripts/Player/move.lua", Move);
+        var player = new SceneNode(library.Scene, "Player");
+        _ = player.AddComponent(new ScriptingComponent { Name = ScriptingComponent.DefaultName, Slots = [new ScriptSlot { Script = libraryScript, ExecutionOrder = 3 }] });
+        library.Scene.RootNodes.Add(player);
+        library.Scene.SetEnvironment(new SceneEnvironmentData { PostProcess = new PostProcessEnvironmentData { ExposureMode = ExposureMode.Auto } });
+        await library.WriteSceneAsync("Scripts/Scenes/Main.oscene.json").ConfigureAwait(false);
+
+        var pak = await library.BuildPakAsync(CreateNativeService(library), this.TestContext.CancellationToken).ConfigureAwait(false);
+
+        _ = pak.Status.Should().Be(OperationStatus.Succeeded, string.Join(" | ", pak.Diagnostics.Select(static issue => $"{issue.Code}: {issue.Message}")));
+        var run = library.CookCoordinator.Runs.Should().ContainSingle(static run => run.Request.TargetKind == CookTargetKind.Pak).Subject;
+        _ = run.DisplayName.Should().Be(Path.GetFileName(pak.Pak!.FullPath));
+        _ = run.State.Should().Be(Oxygen.Editor.ContentPipeline.Cooking.CookRunState.Succeeded);
+        _ = run.Messages.Select(static message => message.Text).Should().Contain("Pak built.");
+        var context = consumer.ProjectContext.WithPakLibraries(("Scripts", pak.Pak.FullPath));
         consumer.Activate(context);
         consumer.WriteText("Content/Local/own.lua", Move);
         IScriptLibrary service = CreateNativeService(consumer);
@@ -142,13 +157,12 @@ public sealed class ScriptCookTests
     }
 
     // Writes the Lua source of the script, beside the identity it cooks to, and the node a slot targets.
-    private static ScriptSlot AddScriptedNodes(CookWorkspace workspace, out SceneNode target, AssetPath? script = null)
+    private static ScriptSlot AddScriptedNodes(CookWorkspace workspace, out SceneNode target)
     {
-        script ??= MoveScript;
-        workspace.WriteText(Path.ChangeExtension(script.VirtualPath[1..], ".lua"), Move);
+        workspace.WriteText(Path.ChangeExtension(MoveScript.VirtualPath[1..], ".lua"), Move);
         target = new SceneNode(workspace.Scene, "Target");
         workspace.Scene.RootNodes.Add(target);
-        return new ScriptSlot { Script = script, ExecutionOrder = 3 };
+        return new ScriptSlot { Script = MoveScript, ExecutionOrder = 3 };
     }
 
     private async Task WriteSceneAsync(CookWorkspace workspace, ScriptSlot slot)

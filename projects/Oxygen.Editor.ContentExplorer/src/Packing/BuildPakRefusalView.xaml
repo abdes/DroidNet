@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="Oxygen.Editor.ContentExplorer.Packing.BuildPakRefusalView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Oxygen.Editor.ContentExplorer.Packing">
+    <StackPanel
+        MinWidth="420"
+        MaxWidth="600"
+        Spacing="12">
+        <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind ViewModel.ProjectName}" />
+        <ItemsControl AutomationProperties.Name="Libraries that refuse the build" ItemsSource="{x:Bind ViewModel.Libraries}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:BuildPakRefusalItem">
+                    <Grid Padding="0,6" ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon
+                            VerticalAlignment="Top"
+                            FontSize="16"
+                            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                            Glyph="&#xEA39;" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock FontWeight="SemiBold" Text="{x:Bind Library}" />
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                IsTextSelectionEnabled="True"
+                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                Text="{x:Bind Location}"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                FontFamily="Consolas"
+                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                Text="{x:Bind Code}" />
+                            <TextBlock
+                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                Text="{x:Bind Reason}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="Pack each library in its own project, then bind it here to the pak." TextWrapping="Wrap" />
+    </StackPanel>
+</UserControl>

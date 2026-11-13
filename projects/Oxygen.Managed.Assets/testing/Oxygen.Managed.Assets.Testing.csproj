@@ -27,6 +27,7 @@
         <EmbeddedResource Include="$(OxygenSdkSchemasDir)\oxygen.asset-key-map.schema.json" LogicalName="oxygen.asset-key-map.schema.json" />
         <EmbeddedResource Include="$(OxygenSdkSchemasDir)\oxygen.script-diagnostic.schema.json" LogicalName="oxygen.script-diagnostic.schema.json" />
         <EmbeddedResource Include="$(OxygenSdkSchemasDir)\oxygen.surface-provenance.schema.json" LogicalName="oxygen.surface-provenance.schema.json" />
+        <EmbeddedResource Include="$(OxygenSdkSchemasDir)\oxygen.pak-build-report.schema.json" LogicalName="oxygen.pak-build-report.schema.json" />
     </ItemGroup>
 
 </Project>

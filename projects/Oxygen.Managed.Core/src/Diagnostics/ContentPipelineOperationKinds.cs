@@ -63,4 +63,9 @@ public static class ContentPipelineOperationKinds
     /// Change of the project's Cook on change setting.
     /// </summary>
     public const string CookOnChangeSet = "Content.Cook.OnChange.Set";
+
+    /// <summary>
+    /// Build of the project's pak with PakTool.
+    /// </summary>
+    public const string PakBuild = "Content.Pak.Build";
 }

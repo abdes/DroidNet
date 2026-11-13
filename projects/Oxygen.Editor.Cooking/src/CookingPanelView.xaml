@@ -229,6 +229,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <TextBlock
@@ -273,8 +274,17 @@
                     ToolTipService.ToolTip="Inspect the currently published output for this cook's scope"
                     Visibility="{x:Bind ViewModel.SelectedRun.InspectVisibility, Mode=OneWay}" />
                 <Button
-                    x:Name="ShowImportedAssetsButton"
+                    x:Name="ShowPakButton"
                     Grid.Column="5"
+                    MinHeight="28"
+                    Padding="8,3"
+                    Command="{x:Bind ViewModel.ShowPakCommand}"
+                    Content="Show in folder"
+                    ToolTipService.ToolTip="Show the pak in File Explorer"
+                    Visibility="{x:Bind ViewModel.SelectedRun.ShowPakVisibility, Mode=OneWay}" />
+                <Button
+                    x:Name="ShowImportedAssetsButton"
+                    Grid.Column="6"
                     MinWidth="28"
                     MinHeight="28"
                     Padding="5,3"

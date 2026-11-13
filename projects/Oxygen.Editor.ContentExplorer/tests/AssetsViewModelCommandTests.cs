@@ -5,9 +5,11 @@
 using AwesomeAssertions;
 using Moq;
 using Oxygen.Editor.Assets;
+using Oxygen.Editor.ContentExplorer.Packing;
 using Oxygen.Editor.ContentExplorer.Panes.ContentFolders;
 using Oxygen.Editor.ContentExplorer.Relocation;
 using Oxygen.Editor.ContentPipeline;
+using Oxygen.Editor.ContentPipeline.Packing;
 using Oxygen.Editor.ContentPipeline.Relocation;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Projects.Testing;
@@ -234,11 +236,60 @@ public sealed class AssetsViewModelCommandTests
         }
     }
 
+    /// <summary>Build pak is unavailable without the workflow.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [TestMethod]
+    public async Task BuildPakNeedsTheWorkflow()
+    {
+        var (browser, _, _, session) = await CreateExplorerAsync().ConfigureAwait(false);
+        using (session)
+        using (browser)
+        {
+            _ = browser.BuildPakCommand.CanExecute(parameter: null).Should().BeFalse();
+        }
+    }
+
+    /// <summary>A build that ends without a pak is published with its codes; a build that did not start publishes nothing.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [TestMethod]
+    public async Task BuildPakPublishesHowTheBuildEnded()
+    {
+        var finding = new DiagnosticRecord
+        {
+            OperationId = Guid.NewGuid(),
+            Domain = FailureDomain.ContentPipeline,
+            Severity = DiagnosticSeverity.Error,
+            Code = "pak.plan.root_multiple",
+            Message = "The pak's content lies under more than one root.",
+        };
+        var failed = new PakBuildResult(Guid.NewGuid(), OperationStatus.Failed, [finding]);
+        var workflow = new Mock<IBuildPakWorkflow>();
+        _ = workflow.SetupSequence(value => value.BuildAsync()).ReturnsAsync(failed).ReturnsAsync((PakBuildResult?)null);
+        var results = new Mock<IOperationResultPublisher>();
+        var (browser, _, _, session) = await CreateExplorerAsync(pakBuild: workflow.Object, results: results.Object).ConfigureAwait(false);
+        using (session)
+        using (browser)
+        {
+            await browser.BuildPakCommand.ExecuteAsync(parameter: null).ConfigureAwait(false);
+            await browser.BuildPakCommand.ExecuteAsync(parameter: null).ConfigureAwait(false);
+        }
+
+        results.Verify(
+            value => value.Publish(It.Is<OperationResult>(result => result.OperationId == failed.OperationId
+                && string.Equals(result.OperationKind, ContentPipelineOperationKinds.PakBuild, StringComparison.Ordinal)
+                && result.Status == OperationStatus.Failed
+                && string.Equals(result.Diagnostics.Single().Code, finding.Code, StringComparison.Ordinal))),
+            Times.Once());
+        results.Verify(value => value.Publish(It.IsAny<OperationResult>()), Times.Once());
+    }
+
     private static async Task<(AssetsViewModel Browser, ContentExplorerState State, Mock<IContentFoldersPane> Folders, TestSession Session)> CreateExplorerAsync(
         string? root = null,
         IAssetRelocationWorkflow? relocation = null,
         TestDocumentArea? documents = null,
-        ISceneViews? sceneViews = null)
+        ISceneViews? sceneViews = null,
+        IBuildPakWorkflow? pakBuild = null,
+        IOperationResultPublisher? results = null)
     {
         // A test that names a folder works on the disk; the others in memory.
         var session = new TestSession(TestProject.Create(root is null ? new MockFileSystem() : new RealFileSystem(), root).Context with
@@ -255,7 +306,7 @@ public sealed class AssetsViewModelCommandTests
             session,
             Mock.Of<IContentPipelineService>(),
             Mock.Of<IAssetFeed>(),
-            Mock.Of<IOperationResultPublisher>(),
+            results ?? Mock.Of<IOperationResultPublisher>(),
             Mock.Of<IStatusReducer>(),
             Mock.Of<DroidNet.Storage.IStorageProvider>(),
             folders.Object,
@@ -266,7 +317,8 @@ public sealed class AssetsViewModelCommandTests
             Mock.Of<Oxygen.Editor.Models.IModelImportPrompt>(),
             relocation,
             documents: documents,
-            sceneViews: sceneViews);
+            sceneViews: sceneViews,
+            pakBuild: pakBuild);
         await browser.OnNavigatedToAsync(null!, null!).ConfigureAwait(false);
         return (browser, state, folders, session);
     }

@@ -19,4 +19,8 @@ public interface IContentFoldersPane
     /// <param name="parentFolder">The folder to create it in.</param>
     /// <returns>A task that completes once the folder is created and its name editor opened, or the failure shown.</returns>
     public Task CreateFolderAsync(AssetPath parentFolder);
+
+    /// <summary>Opens the content mounts dialog, where a library's binding changes.</summary>
+    /// <returns>A task that completes once the dialog is closed and its changes applied.</returns>
+    public Task ManageMountsAsync();
 }

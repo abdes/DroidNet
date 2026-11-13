@@ -7,6 +7,7 @@ using AwesomeAssertions;
 using Moq;
 using Oxygen.Editor.ContentPipeline;
 using Oxygen.Editor.ContentPipeline.Cooking;
+using Oxygen.Editor.ContentPipeline.Packing;
 using Oxygen.Editor.Documents;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Projects.Testing;
@@ -14,6 +15,7 @@ using Oxygen.Editor.Scenes.Documents;
 using Oxygen.Editor.Scenes.Selection;
 using Oxygen.Editor.Scenes.Testing;
 using Oxygen.Editor.Schemas;
+using Oxygen.Editor.Shell.Desktop;
 using Oxygen.Editor.Shell.Documents;
 using Oxygen.Editor.Shell.Windows;
 using Oxygen.Editor.World;
@@ -26,10 +28,14 @@ namespace Oxygen.Editor.Cooking.Unit.Tests;
 
 /// <summary>What the Cooking panel does around a cook: saving its inputs, going to an issue, inspecting and showing outputs.</summary>
 [TestClass]
-public sealed class CookRecoveryTests
+public sealed class CookRecoveryTests : IDisposable
 {
     private const string SceneName = "Main";
     private const string ProjectFolder = @"C:\CookingTests";
+
+    // The panels a property issue shows, and those an issue elsewhere shows.
+    private static readonly string[] PropertyPanels = ["props", "cook"];
+    private static readonly string[] InspectorPanel = ["props"];
 
     private readonly Mock<IAssetCatalog> catalog = new();
     private readonly Mock<IDocumentArea> documents = new();
@@ -38,6 +44,8 @@ public sealed class CookRecoveryTests
     private readonly SceneSelectionService selection = new();
     private readonly Mock<IAssetReveal> reveal = new();
     private readonly Mock<ICookedInspections> inspections = new();
+    private readonly Mock<IPakBuildService> paks = new();
+    private readonly Mock<IDesktopIntegration> shell = new();
 
     private TestSession? session;
 
@@ -45,8 +53,7 @@ public sealed class CookRecoveryTests
     public TestContext TestContext { get; set; } = null!;
 
     /// <summary>Closes the test session of the project the test activated.</summary>
-    [TestCleanup]
-    public void CloseSession() => this.session?.Dispose();
+    public void Dispose() => this.session?.Dispose();
 
     /// <summary>Saving asks the document service before a cook and returns its answer.</summary>
     /// <param name="saved">Whether the document service lets the cook run.</param>
@@ -67,6 +74,62 @@ public sealed class CookRecoveryTests
         this.documents.Verify(
             service => service.SaveBeforeAsync(SaveBeforeOperation.Cook, It.IsAny<Func<CancellationToken, Task<IReadOnlyList<UnsavedDocument>>>>(), It.IsAny<CancellationToken>()),
             Times.Once);
+    }
+
+    /// <summary>Retry of a pak run saves what its cook reads, then builds the same pak.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [TestMethod]
+    public async Task RetryOfAPakRunSavesThenBuildsTheSamePakAsync()
+    {
+        var request = new PakBuildRequest(@"C:\CookingTests\.build\paks\Racer.pak", 4);
+        var built = new PakBuildResult(Guid.NewGuid(), OperationStatus.Succeeded, []);
+        _ = this.documents
+            .Setup(service => service.SaveBeforeAsync(SaveBeforeOperation.Cook, It.IsAny<Func<CancellationToken, Task<IReadOnlyList<UnsavedDocument>>>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(value: true);
+        _ = this.paks.Setup(service => service.BuildAsync(request, It.IsAny<CancellationToken>())).ReturnsAsync(built);
+        var recovery = this.CreateRecovery();
+
+        var result = await recovery.RetryPakAsync(this.PakRun(request)).ConfigureAwait(false);
+
+        _ = result.Should().BeSameAs(built);
+    }
+
+    /// <summary>Retry of a pak run builds nothing when the documents its cook reads are not saved.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [TestMethod]
+    public async Task RetryOfAPakRunBuildsNothingWhenASaveIsDeclinedAsync()
+    {
+        _ = this.documents
+            .Setup(service => service.SaveBeforeAsync(SaveBeforeOperation.Cook, It.IsAny<Func<CancellationToken, Task<IReadOnlyList<UnsavedDocument>>>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(value: false);
+        var recovery = this.CreateRecovery();
+
+        var result = await recovery.RetryPakAsync(this.PakRun(new PakBuildRequest(@"C:\CookingTests\Racer.pak", 1))).ConfigureAwait(false);
+
+        _ = result.Should().BeNull();
+        this.paks.Verify(service => service.BuildAsync(It.IsAny<PakBuildRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>Show in folder shows a pak that exists, and reports one that is gone.</summary>
+    [TestMethod]
+    public void ShowPakShowsOnlyAPakThatExists()
+    {
+        var folder = Directory.CreateTempSubdirectory("oxygen-cook-recovery-");
+        try
+        {
+            var pak = Path.Combine(folder.FullName, "Racer.pak");
+            File.WriteAllBytes(pak, [1]);
+            _ = this.shell.Setup(service => service.ShowInFileExplorer(pak)).Returns(value: true);
+            var recovery = this.CreateRecovery();
+
+            _ = recovery.ShowPak(this.PakRun(new PakBuildRequest(pak, 1))).Should().BeTrue();
+            _ = recovery.ShowPak(this.PakRun(new PakBuildRequest(Path.Combine(folder.FullName, "Gone.pak"), 1))).Should().BeFalse();
+            this.shell.Verify(service => service.ShowInFileExplorer(It.IsAny<string>()), Times.Once);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 
     /// <summary>A project run inspects everything, with no asset.</summary>
@@ -217,7 +280,7 @@ public sealed class CookRecoveryTests
         _ = request.DocumentId.Should().Be(document.Id);
         _ = request.PropertyPath.Should().Be(property);
         this.placement.Verify(service => service.OpenDocumentAsync(scenes.FileOf(SceneName).Asset, It.IsAny<WindowPlacement>(), It.IsAny<CancellationToken>()), Times.Once);
-        this.placement.Verify(service => service.ShowPanelsAsync(It.Is<IReadOnlyList<string>>(panels => panels.SequenceEqual(new[] { "props", "cook" })), It.IsAny<WindowPlacement>()), Times.Once);
+        this.placement.Verify(service => service.ShowPanelsAsync(It.Is<IReadOnlyList<string>>(panels => panels.SequenceEqual(PropertyPanels)), It.IsAny<WindowPlacement>()), Times.Once);
     }
 
     /// <summary>A script slot issue selects its node and asks for no property focus.</summary>
@@ -241,7 +304,7 @@ public sealed class CookRecoveryTests
         _ = result.Should().BeTrue();
         _ = this.selection.GetContext(document.Id).OwnedNodeIds.Should().ContainSingle().Which.Should().Be(node.Id);
         _ = focused.Should().BeEmpty();
-        this.placement.Verify(service => service.ShowPanelsAsync(It.Is<IReadOnlyList<string>>(panels => panels.SequenceEqual(new[] { "props", "cook" })), It.IsAny<WindowPlacement>()), Times.Once);
+        this.placement.Verify(service => service.ShowPanelsAsync(It.Is<IReadOnlyList<string>>(panels => panels.SequenceEqual(PropertyPanels)), It.IsAny<WindowPlacement>()), Times.Once);
     }
 
     [TestMethod]
@@ -262,7 +325,7 @@ public sealed class CookRecoveryTests
         _ = result.Should().BeTrue();
         _ = this.selection.GetContext(document.Id).OwnedNodeIds.Should().ContainSingle().Which.Should().Be(node.Id);
         _ = focused.Should().ContainSingle().Which.PropertyPath.Should().Be(KeptChangeDiagnostics.PropertyPath);
-        this.placement.Verify(service => service.ShowPanelsAsync(It.Is<IReadOnlyList<string>>(panels => panels.SequenceEqual(new[] { "props" })), It.IsAny<WindowPlacement>()), Times.Once);
+        this.placement.Verify(service => service.ShowPanelsAsync(It.Is<IReadOnlyList<string>>(panels => panels.SequenceEqual(InspectorPanel)), It.IsAny<WindowPlacement>()), Times.Once);
     }
 
     /// <summary>A model's import problem opens the model in its editor and selects the node it names.</summary>
@@ -387,6 +450,22 @@ public sealed class CookRecoveryTests
     {
         _ = this.inspections.Setup(service => service.InspectAsync(It.IsAny<CookedInspectionRequest>())).ReturnsAsync(value: true);
         this.session ??= new TestSession(TestProject.Create(new MockFileSystem(), ProjectFolder).Context);
-        return new(this.session, this.catalog.Object, this.documents.Object, this.unsaved.Object, this.placement.Object, this.selection, this.reveal.Object, this.inspections.Object);
+        return new(this.session, this.catalog.Object, this.documents.Object, this.unsaved.Object, this.placement.Object, this.selection, this.reveal.Object, this.inspections.Object, this.paks.Object, this.shell.Object);
+    }
+
+    // A failed pak run of the test's project.
+    private CookRunSnapshot PakRun(PakBuildRequest request)
+    {
+        var project = this.session!.Context;
+        return new CookRunSnapshot
+        {
+            OperationId = Guid.NewGuid(),
+            ProjectId = project.ProjectId,
+            ProjectRoot = project.ProjectRoot,
+            DisplayName = Path.GetFileName(request.OutputPath),
+            Request = new CookRunRequest(CookTargetKind.Pak, ScopeUri: null) { Pak = request },
+            State = CookRunState.Failed,
+            CompletedAt = DateTimeOffset.UtcNow,
+        };
     }
 }

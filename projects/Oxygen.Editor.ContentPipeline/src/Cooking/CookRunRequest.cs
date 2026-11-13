@@ -18,6 +18,9 @@ public sealed record CookRunRequest(CookTargetKind TargetKind, AssetPath? ScopeU
     /// <summary>Gets an initial or partially retained import request used by Retry.</summary>
     public Import.SceneImportRequest? Import { get; init; }
 
+    /// <summary>Gets the pak a <see cref="CookTargetKind.Pak"/> request builds, which Retry builds again.</summary>
+    public Packing.PakBuildRequest? Pak { get; init; }
+
     /// <summary>Gets a value indicating whether the request explicitly reimports retained source.</summary>
     public bool IsReimport { get; init; }
 

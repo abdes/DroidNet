@@ -14,4 +14,10 @@ public interface IEngineContentPipelineToolLocator
     /// </summary>
     /// <returns>The import tool path.</returns>
     public string GetImportToolPath();
+
+    /// <summary>
+    /// Gets the Oxygen pak tool executable path.
+    /// </summary>
+    /// <returns>The pak tool path.</returns>
+    public string GetPakToolPath();
 }

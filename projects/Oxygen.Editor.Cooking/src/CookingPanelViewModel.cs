@@ -228,7 +228,17 @@ public sealed partial class CookingPanelViewModel : ObservableObject, IDisposabl
     private Task RetryAsync()
         => this.SelectedRun is { RetryVisibility: Microsoft.UI.Xaml.Visibility.Visible } selected
             && selected.Snapshot.ProjectId == this.session.Context.ProjectId
-            ? this.ExecuteCookAsync(selected.Snapshot.Request with { IsAutomatic = false }) : Task.CompletedTask;
+            ? selected.Snapshot.Request.TargetKind == CookTargetKind.Pak ? this.RetryPakAsync(selected.Snapshot)
+            : this.ExecuteCookAsync(selected.Snapshot.Request with { IsAutomatic = false }) : Task.CompletedTask;
+
+    [RelayCommand]
+    private void ShowPak()
+    {
+        if (this.SelectedRun is { ShowPakVisibility: Microsoft.UI.Xaml.Visibility.Visible } selected)
+        {
+            this.ActionError = this.recovery.ShowPak(selected.Snapshot) ? string.Empty : $"The pak is no longer at '{selected.Snapshot.Request.Pak?.OutputPath}'.";
+        }
+    }
 
     [RelayCommand]
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "A failed report-opening action stays with the selected cook and does not change its outcome.")]
@@ -301,6 +311,30 @@ public sealed partial class CookingPanelViewModel : ObservableObject, IDisposabl
             && !await this.recovery.GoToPropertyAsync(selected.Snapshot, issue.Diagnostic).ConfigureAwait(true))
         {
             this.ActionError = "The affected property is no longer available.";
+        }
+    }
+
+    // A build the mount table refuses starts no run, so its refusal shows with the run that was retried.
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The UI command boundary displays recovery failures while the coordinator retains the original pak outcome.")]
+    private async Task RetryPakAsync(CookRunSnapshot run)
+    {
+        this.ActionError = string.Empty;
+        try
+        {
+            if (await this.recovery.RetryPakAsync(run).ConfigureAwait(true) is { IsPublished: false } result
+                && !this.runs.Runs.Any(existing => existing.OperationId == result.OperationId)
+                && result.Diagnostics is [var refusal, ..])
+            {
+                this.ActionError = refusal.Message;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The pak run already records cancellation after PakTool stops.
+        }
+        catch (Exception ex)
+        {
+            this.ActionError = ex.Message;
         }
     }
 

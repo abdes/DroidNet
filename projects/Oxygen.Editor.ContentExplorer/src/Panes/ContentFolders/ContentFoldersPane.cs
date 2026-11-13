@@ -21,6 +21,10 @@ public sealed class ContentFoldersPane : IContentFoldersPane
     public Task CreateFolderAsync(AssetPath parentFolder)
         => this.pane is { } current ? current.CreateFolderAsync(parentFolder) : Task.CompletedTask;
 
+    /// <inheritdoc />
+    public Task ManageMountsAsync()
+        => this.pane is { } current && current.ManageMountsCommand.CanExecute(parameter: null) ? current.ManageMountsCommand.ExecuteAsync(parameter: null) : Task.CompletedTask;
+
     /// <summary>Makes a pane the one that takes the requests.</summary>
     /// <param name="model">The pane, which the explorer's router created.</param>
     internal void Attach(ContentFoldersViewModel model) => this.pane = model;

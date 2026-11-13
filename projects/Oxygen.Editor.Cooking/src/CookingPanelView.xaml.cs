@@ -31,6 +31,7 @@ public sealed partial class CookingPanelView : UserControl
         this.RetryButton.SizeChanged += (_, _) => this.UpdateHeaderWidth();
         this.CancelButton.SizeChanged += (_, _) => this.UpdateHeaderWidth();
         this.InspectButton.SizeChanged += (_, _) => this.UpdateHeaderWidth();
+        this.ShowPakButton.SizeChanged += (_, _) => this.UpdateHeaderWidth();
         this.ShowImportedAssetsButton.SizeChanged += (_, _) => this.UpdateHeaderWidth();
     }
 
@@ -81,6 +82,7 @@ public sealed partial class CookingPanelView : UserControl
         var actionsWidth = (this.RetryButton.Visibility == Visibility.Visible ? this.RetryButton.DesiredSize.Width : 0)
             + (this.CancelButton.Visibility == Visibility.Visible ? this.CancelButton.DesiredSize.Width : 0)
             + (this.InspectButton.Visibility == Visibility.Visible ? this.InspectButton.DesiredSize.Width : 0)
+            + (this.ShowPakButton.Visibility == Visibility.Visible ? this.ShowPakButton.DesiredSize.Width : 0)
             + (this.ShowImportedAssetsButton.Visibility == Visibility.Visible ? this.ShowImportedAssetsButton.DesiredSize.Width : 0);
         this.RunTitle.MaxWidth = Math.Max(48, this.RunHeader.ActualWidth - this.RunStatus.DesiredSize.Width - actionsWidth - 48);
     }

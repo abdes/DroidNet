@@ -120,6 +120,11 @@ public sealed partial class ContentCookCoordinator
             return DescribeAssets(request);
         }
 
+        if (request is { TargetKind: CookTargetKind.Pak, Pak: { } pak })
+        {
+            return Path.GetFileName(pak.OutputPath);
+        }
+
         if (request.TargetKind == CookTargetKind.Project || request.ScopeUri is null)
         {
             return operation.Project.Name;
@@ -141,6 +146,15 @@ public sealed partial class ContentCookCoordinator
             CookRunState.UpToDate => "Already up to date.",
             CookRunState.Cancelled => "Cook cancelled. Owned work has stopped.",
             _ => "Cook failed.",
+        };
+
+    private static string PakFinishMessage(CookRunState state)
+        => state switch
+        {
+            CookRunState.Succeeded => "Pak built.",
+            CookRunState.SucceededWithWarnings => "Pak built with warnings.",
+            CookRunState.Cancelled => "Pak build cancelled. PakTool has stopped.",
+            _ => "Pak build failed.",
         };
 
     private bool IsPreempted(Guid operationId)
@@ -175,7 +189,8 @@ public sealed partial class ContentCookCoordinator
         }
 
         snapshot = Append(snapshot, new(Message: request.IsDemand ? "Queued for the active preview."
-            : request.IsAutomatic ? "Queued after saving." : "Cook queued."));
+            : request.IsAutomatic ? "Queued after saving."
+            : request.TargetKind == CookTargetKind.Pak ? "Pak build queued." : "Cook queued."));
         lock (this.stateLock)
         {
             snapshot = snapshot with { Request = shared?.Request ?? request };
@@ -227,6 +242,17 @@ public sealed partial class ContentCookCoordinator
         else if (result is MaterialCookResult material)
         {
             state = material.State == MaterialCookState.Cooked ? CookRunState.Succeeded : CookRunState.Failed;
+        }
+        else if (result is Packing.PakBuildResult pak)
+        {
+            state = pak.Status switch
+            {
+                OperationStatus.Succeeded => CookRunState.Succeeded,
+                OperationStatus.SucceededWithWarnings => CookRunState.SucceededWithWarnings,
+                OperationStatus.Cancelled => CookRunState.Cancelled,
+                _ => CookRunState.Failed,
+            };
+            diagnostics = pak.Diagnostics;
         }
 
         if (result is ContentCookResult completed)
@@ -305,7 +331,7 @@ public sealed partial class ContentCookCoordinator
                 }));
             }
 
-            snapshot = Append(snapshot, new(FinishMessage(state, stopped, stoppedFor)));
+            snapshot = Append(snapshot, new(snapshot.Request.TargetKind == CookTargetKind.Pak ? PakFinishMessage(state) : FinishMessage(state, stopped, stoppedFor)));
             run.Snapshot = snapshot = snapshot with { State = state, CompletedAt = DateTimeOffset.UtcNow };
             queueOutcome = this.TakeCompletedQueueOutcome();
         }

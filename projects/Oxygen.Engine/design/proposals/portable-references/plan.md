@@ -47,7 +47,7 @@ ledger: every old form found in the code, with the slice that removes it.
 | S13   | Done, committed                                                |
 | S14   | Done, committed                                                |
 | S15   | Done, committed                                                |
-| S16   | Not started                                                    |
+| S16   | Done, committed                                                |
 | S17   | Not started                                                    |
 | S18   | Done, committed                                                |
 | S19   | Script written, `Oxygen Projects` migrated; rest not started   |
@@ -801,6 +801,18 @@ and the Cook button's command. Functional
 tests: the pre-check over resolved tables; the PakTool command line built from
 a project, with a fake process port. Docs: `content-pipeline.md` publication
 and packing.
+
+Beyond this text: the project keeps its pak's identity in its settings
+(`PakIdentity`: the source key its first build created and the last content
+version), and the output on this machine. The pak is a Pak run of the Cooking
+panel, with Retry and Show in folder, after the ordinary Cook project run.
+PakTool's report is read through the SDK's schema, and a preparation failure
+from its exit code and standard error. The pak packs the project's own source
+mounts only; PakTool gets a mounts file of the source mounts, since it would
+otherwise read the project's `.mounts.json`, whose library bindings are no
+source mounts. The two ContentPipeline integration
+tests of a script library, which S20a handed here, build the library as a pak
+with this service: a loose library may not hold external scripts.
 
 ### S17. Asset packages
 

@@ -23,18 +23,6 @@ public sealed class ContentExplorerPanelModule : IScopeModule<IPanelLayer>
     /// <inheritdoc />
     public IReadOnlyList<Type> Activation => [];
 
-    /// <summary>Registers layouts owned and disposed by their router outlet; session state is shared separately.</summary>
-    /// <param name="scope">The explorer's scope.</param>
-    internal static void RegisterAssetLayouts(IRegistrator scope)
-    {
-        scope.Register<ListLayoutViewModel>(Reuse.Transient, setup: Setup.With(preventDisposal: true));
-        scope.Register<ListLayoutView>(Reuse.Transient);
-        scope.Register<TilesLayoutViewModel>(Reuse.Transient, setup: Setup.With(preventDisposal: true));
-        scope.Register<TilesLayoutView>(Reuse.Transient);
-        scope.Register<DetailsLayoutViewModel>(Reuse.Transient, setup: Setup.With(preventDisposal: true));
-        scope.Register<DetailsLayoutView>(Reuse.Transient);
-    }
-
     /// <inheritdoc />
     public void Register(IRegistrator scope)
     {
@@ -42,6 +30,7 @@ public sealed class ContentExplorerPanelModule : IScopeModule<IPanelLayer>
         scope.Register<Relocation.IAssetRelocationWorkflow, Relocation.AssetRelocationWorkflow>(Reuse.Singleton);
         scope.Register<AssetDetailsViewModel>(Reuse.Singleton);
         scope.Register<Authoring.AuthoredAssetCreation>(Reuse.Singleton);
+        scope.Register<Packing.IBuildPakWorkflow, Packing.BuildPakWorkflow>(Reuse.Singleton);
 
         scope.Register<ContentFoldersPane>(Reuse.Singleton);
         scope.RegisterMapping<IContentFoldersPane, ContentFoldersPane>();
@@ -54,5 +43,17 @@ public sealed class ContentExplorerPanelModule : IScopeModule<IPanelLayer>
         scope.Register<AssetsViewModel>(Reuse.Singleton);
         scope.Register<AssetsView>(Reuse.Transient);
         RegisterAssetLayouts(scope);
+    }
+
+    /// <summary>Registers layouts owned and disposed by their router outlet; session state is shared separately.</summary>
+    /// <param name="scope">The explorer's scope.</param>
+    internal static void RegisterAssetLayouts(IRegistrator scope)
+    {
+        scope.Register<ListLayoutViewModel>(Reuse.Transient, setup: Setup.With(preventDisposal: true));
+        scope.Register<ListLayoutView>(Reuse.Transient);
+        scope.Register<TilesLayoutViewModel>(Reuse.Transient, setup: Setup.With(preventDisposal: true));
+        scope.Register<TilesLayoutView>(Reuse.Transient);
+        scope.Register<DetailsLayoutViewModel>(Reuse.Transient, setup: Setup.With(preventDisposal: true));
+        scope.Register<DetailsLayoutView>(Reuse.Transient);
     }
 }

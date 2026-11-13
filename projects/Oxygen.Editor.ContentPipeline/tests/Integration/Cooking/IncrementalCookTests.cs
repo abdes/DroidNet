@@ -73,7 +73,7 @@ public sealed class IncrementalCookTests
         _ = run.IsCompleted.Should().BeTrue();
     }
 
-    /// <summary>A scene cook resolves an authored typed reference against an indexed cooked library.</summary>
+    /// <summary>A scene cook resolves an authored typed reference against a library pak of scripts.</summary>
     /// <returns>The asynchronous editor-to-native publication regression.</returns>
     [TestMethod]
     [TestCategory("NativeContent")]
@@ -83,7 +83,7 @@ public sealed class IncrementalCookTests
         var compatibility = EditorNativeCompatibilityService.ForCooking();
         var api = CreateRecordingApi(compatibility);
         await PrepareIncrementalSceneAsync(workspace, api).ConfigureAwait(false);
-        using var library = new CookWorkspace([new("Content", MountKind.Source, "Content"), new("Scripts", MountKind.Source, "Scripts")], EngineContentPak.Installed());
+        using var library = new CookWorkspace([new("Scripts", MountKind.Source, "Scripts")], EngineContentPak.Installed());
         const string orbitScript = """
             local Script = oxygen.script {}
 
@@ -91,15 +91,16 @@ public sealed class IncrementalCookTests
             """;
         library.WriteText("Scripts/Orbit.lua", orbitScript);
 
-        // A script cooks with the scene that references it.
+        // A script cooks with the scene that references it; a library of scripts is a pak, since a loose library may
+        // not hold external scripts.
         library.Scene.SetReferences(new SceneReferencesData { Scripts = [AssetPath.Parse("/Scripts/Orbit.oscript")] });
-        await library.WriteSceneAsync("Content/Scenes/Main.oscene.json").ConfigureAwait(false);
+        await library.WriteSceneAsync("Scripts/Scenes/Main.oscene.json").ConfigureAwait(false);
         var libraryCompatibility = EditorNativeCompatibilityService.ForCooking();
         var producer = CreateIncrementalService(library, CreateRecordingApi(libraryCompatibility), libraryCompatibility);
-        AssertCookSucceeded(await producer.CookCurrentSceneAsync(AssetPath.Parse("/Content/Scenes/Main.oscene"), this.TestContext.CancellationToken).ConfigureAwait(false));
+        var pak = await library.BuildPakAsync(producer, this.TestContext.CancellationToken).ConfigureAwait(false);
+        _ = pak.Status.Should().Be(OperationStatus.Succeeded, string.Join(" | ", pak.Diagnostics.Select(static issue => $"{issue.Code}: {issue.Message}")));
 
-        var libraryRoot = await library.ExportRootAsync("Scripts", this.TestContext.CancellationToken).ConfigureAwait(false);
-        var context = workspace.ProjectContext.WithCookedLibraries(("Scripts", libraryRoot)) with
+        var context = workspace.ProjectContext.WithPakLibraries(("Scripts", pak.Pak!.FullPath)) with
         {
             CookedContentOrder = [new(Oxygen.Editor.Projects.CookedContentSourceKind.ProjectOutput), new(Oxygen.Editor.Projects.CookedContentSourceKind.Cooked, "Scripts")],
         };

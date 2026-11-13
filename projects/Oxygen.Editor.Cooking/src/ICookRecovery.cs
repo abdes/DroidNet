@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using Oxygen.Editor.ContentPipeline.Cooking;
+using Oxygen.Editor.ContentPipeline.Packing;
 using Oxygen.Managed.Core.Diagnostics;
 
 namespace Oxygen.Editor.Cooking;
@@ -30,4 +31,14 @@ public interface ICookRecovery
     /// <param name="run">The successful run and its actual output identities.</param>
     /// <returns>Whether available output assets were revealed.</returns>
     public Task<bool> ShowImportedAssetsAsync(CookRunSnapshot run);
+
+    /// <summary>Builds a pak run's pak again with the same output and content version, after saving what its cook reads.</summary>
+    /// <param name="run">The failed or cancelled pak run.</param>
+    /// <returns>How the build ended, or <see langword="null"/> when it did not start: another project is open or a save was declined.</returns>
+    public Task<PakBuildResult?> RetryPakAsync(CookRunSnapshot run);
+
+    /// <summary>Shows a built pak in File Explorer.</summary>
+    /// <param name="run">The successful pak run.</param>
+    /// <returns>Whether the pak exists and was shown.</returns>
+    public bool ShowPak(CookRunSnapshot run);
 }

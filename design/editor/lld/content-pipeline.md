@@ -3,7 +3,7 @@
 Status:
 `Canonical V0.1 contract; implementation and qualification tracked by ED-M08`
 
-Last Updated: 2026-11-06
+Last Updated: 2026-11-13
 
 **Navigation:** [purpose](#1-purpose),
 [surface identity and reimport](#20-canonical-surface-identity-and-reimport),
@@ -584,16 +584,60 @@ asset's source, or the source of the container that produces it; one into a
 cooked mount, when the library is valid and holds the asset. References to the
 engine's content resolve through its catalog, not here.
 
+### 8.7 Pak Build
+
+`IPakBuildService` (`PakBuildService`, a session service) builds the open
+project's pak with PakTool. Build pak sits on Content Explorer's Cook button
+([mockup](mockups/build-pak.svg)); the Cooking panel's Retry builds a failed
+pak run again.
+
+1. **Check.** `PakDependencyCheck` reads the resolved mount table. A shipped
+   pak depends only on library paks, so a library bound to a loose root or a
+   library project's `.cooked` folder refuses the build with
+   `pak.dependency_not_pak`, and an unbound, missing or invalid library with
+   its own mount finding. PakTool cannot tell a loose library from a missing
+   one, so the editor names them before anything runs. The refusal lists every
+   such library, with Open mounts.
+2. **Choose.** The dialog asks for the output and the content version. The
+   output defaults to `.build/paks/<project>.pak` and is remembered on this
+   machine; the version starts one above the last build.
+3. **Cook.** The project cooks first, as the ordinary Cook project run, since
+   a pak of a stale cook would ship old content. A failed or cancelled cook
+   packs nothing (`pak.build.cook_failed`).
+4. **Pack.** A Pak run of the Cooking panel holds the cook publication while
+   PakTool reads it, and runs `build` with the published root of each of the
+   project's own source mounts as `--loose-source`, `engine.pak` and each library pak as `--dependency-pak`,
+   lowest first, a mounts file of the bound source mounts as `--mounts` for
+   script sealing, the catalog sidecar beside the pak, and a report in the
+   run's folder below `.build/paks`. The mounts file is the whole table
+   (`"root": true`), so PakTool reads no `.mounts.json` of the project, whose
+   library bindings are no source mounts.
+5. **Report.** The report (`oxygen.pak-build-report.schema.json`, embedded
+   from the SDK) must describe this build. Its diagnostics, `error` and
+   `publication_issues` become the run's issues with PakTool's codes, and its
+   summary the run's output. Exit codes 1 and 2 write no report: the run
+   reports `pak.build.tool_failed` with PakTool's standard error.
+6. **Keep.** A published build saves `PakIdentity` in the project settings:
+   the source key its first build created, as a pak's identity outlives its
+   versions, and the content version it built.
+
+A shared source mount is another library's content, so it is not packed: a
+reference into it is PakTool's `pak.plan.asset_reference_missing`, naming that
+library, whose own pak provides it. The editor re-derives nothing PakTool
+decides: a pak holds one root, so a project whose own content spans several
+mounts is refused by PakTool (`pak.plan.root_multiple`). Patches stay a
+PakTool command.
+
 ## 9. UI Surfaces
 
 Use the existing UI surfaces:
 
-| Surface                               | Actions                                                                             |
-| ------------------------------------- | ----------------------------------------------------------------------------------- |
-| Content Explorer toolbar/context menu | `Cook`, `Cook Folder`, `Inspect Cooked Output`, `Validate Cooked Output`, `Refresh` |
-| Scene document/header/menu            | `Cook Current Scene`                                                                |
-| Material editor                       | continues to expose `Cook` for one material                                         |
-| Output/log panel                      | correlated cook phase summaries and diagnostics                                     |
+| Surface                               | Actions                                                                                          |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Content Explorer toolbar/context menu | `Cook`, `Cook Folder`, `Build pak`, `Inspect Cooked Output`, `Validate Cooked Output`, `Refresh` |
+| Scene document/header/menu            | `Cook Current Scene`                                                                             |
+| Material editor                       | continues to expose `Cook` for one material                                                      |
+| Output/log panel                      | correlated cook phase summaries and diagnostics                                                  |
 
 Illustrative result summary:
 

@@ -113,5 +113,6 @@ public sealed class ContentPipelineSessionModule : IScopeModule<ISessionLayer>
         scope.Register<IMaterialCookService, MaterialCookService>(Reuse.Singleton);
         scope.Register<IUnsavedCookInputs, UnsavedCookInputs>(Reuse.Singleton);
         scope.Register<IAutomaticCookService, AutomaticCookService>(Reuse.Singleton);
+        scope.Register<Packing.IPakBuildService, Packing.PakBuildService>(Reuse.Singleton);
     }
 }

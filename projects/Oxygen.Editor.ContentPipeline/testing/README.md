@@ -26,6 +26,9 @@ test projects reference it.
 - `ImporterRevisionsFixture` holds every importer at revision 1, as
   `ImporterRevisions` and as the ImportTool's `versions --json` output, for
   tests that run no native tool.
+- `PakToolReports` writes a PakTool build report in the installed schema's
+  version, from a `PakToolReport` that states the outcome, diagnostics,
+  command error and publication issues, for tests that fake PakTool.
 - `NativeContentPipelineFixture` composes the production `ContentPipelineService`
   and `CookPublicationService` over a project and its cook coordinator, with the
   installed import tool and cooking compatibility checks, for integration tests

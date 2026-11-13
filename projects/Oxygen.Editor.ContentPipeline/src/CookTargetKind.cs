@@ -33,4 +33,9 @@ public enum CookTargetKind
     /// Several named assets, such as the sources that changed together.
     /// </summary>
     Changes,
+
+    /// <summary>
+    /// The project's pak, packed by PakTool from its published cooked content.
+    /// </summary>
+    Pak,
 }

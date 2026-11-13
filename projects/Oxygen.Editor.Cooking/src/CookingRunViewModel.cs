@@ -54,6 +54,7 @@ public sealed partial class CookingRunViewModel : ObservableObject
         CookTargetKind.Folder => "Folder",
         CookTargetKind.CurrentScene => "Scene",
         CookTargetKind.Changes => "Changes",
+        CookTargetKind.Pak => "Pak",
         _ => (this.snapshot.Request.ScopeUri is { } asset ? AssetKinds.FromFileName(AssetFileTypes.ToIdentity(asset).Name) : AssetKind.Material) switch
         {
             AssetKind.Scene => "Scene",
@@ -95,6 +96,10 @@ public sealed partial class CookingRunViewModel : ObservableObject
     /// <summary>Gets visibility of published-output inspection after the selected operation has finished.</summary>
     public Visibility InspectVisibility => this.snapshot.IsCompleted && (this.snapshot.Request.TargetKind == CookTargetKind.Project
         || this.snapshot.Request.ScopeUri is not null) ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>Gets visibility of showing a successful pak run's pak in File Explorer.</summary>
+    public Visibility ShowPakVisibility => this.snapshot is { IsCompleted: true, Request.TargetKind: CookTargetKind.Pak, State: CookRunState.Succeeded or CookRunState.SucceededWithWarnings }
+        ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>Gets visibility of explicit navigation to the successful run's imported assets.</summary>
     public Visibility ShowImportedAssetsVisibility => this.snapshot.ImportedOutputs.IsEmpty ? Visibility.Collapsed : Visibility.Visible;

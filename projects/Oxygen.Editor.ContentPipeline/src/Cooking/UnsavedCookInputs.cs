@@ -24,9 +24,9 @@ public sealed class UnsavedCookInputs(IProjectSession session, IUnsavedDocuments
         ArgumentNullException.ThrowIfNull(request);
         var project = session.Context;
 
-        // Most cooks meet no unsaved document, and need not read the references.
+        // Most cooks meet no unsaved document, and need not read the references. A pak build cooks the whole project.
         var unsaved = documents.Find(project.AuthoredFolders);
-        if (unsaved.Count == 0 || request.TargetKind == CookTargetKind.Project)
+        if (unsaved.Count == 0 || request.TargetKind is CookTargetKind.Project or CookTargetKind.Pak)
         {
             return unsaved;
         }

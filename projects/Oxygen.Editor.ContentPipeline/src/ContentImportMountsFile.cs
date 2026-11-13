@@ -45,6 +45,26 @@ public sealed record ContentImportMountsFile(
             StringComparer.Ordinal));
     }
 
+    /// <summary>
+    /// Creates the mounts file a pak build passes to PakTool with <c>--mounts</c>: the project's bound source mounts only.
+    /// PakTool seals external scripts from source mounts and takes libraries only as dependency paks, so a library's
+    /// binding has no place here; with <c>"root": true</c>, PakTool reads no <c>.mounts.json</c> of the project.
+    /// </summary>
+    /// <param name="project">The project.</param>
+    /// <returns>The file binding every bound source mount.</returns>
+    public static ContentImportMountsFile OfSourceMounts(ProjectContext project)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        return new(project.SourceMounts.ToImmutableSortedDictionary(
+            static mount => mount.Name,
+            static mount => mount.Location!.FullPath.Replace('\\', '/'),
+            StringComparer.Ordinal));
+    }
+
+    /// <summary>Gets the file's text, as <see cref="WriteAsync"/> writes it.</summary>
+    /// <returns>The JSON document.</returns>
+    public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);
+
     /// <summary>Resolves a job's source as the tool does: a mount path through the bound folders, any other path below
     /// the input root.</summary>
     /// <param name="inputRoot">The project root the tool runs with.</param>

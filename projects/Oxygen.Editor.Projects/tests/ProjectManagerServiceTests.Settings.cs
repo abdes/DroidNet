@@ -24,6 +24,19 @@ public partial class ProjectManagerServiceTests
         _ = info.Settings.CookOnChange.Should().BeTrue();
     }
 
+    /// <summary>The pak identity a build keeps reads back from the manifest as it was written.</summary>
+    [TestMethod]
+    public void ThePakIdentityRoundTripsThroughTheManifest()
+    {
+        var identity = new PakIdentity(Guid.CreateVersion7(), 7);
+        var info = new ProjectInfo("Settings", Category.Games) { Settings = new ProjectSettings { Pak = identity } };
+
+        var read = ProjectInfo.FromJson(ProjectInfo.ToJson(info));
+
+        _ = read.Settings.Pak.Should().Be(identity);
+        _ = ProjectInfo.FromJson(ProjectInfo.ToJson(new ProjectInfo("Settings", Category.Games))).Settings.Pak.Should().BeNull("a project keeps no identity before its first build");
+    }
+
     /// <summary>Saving the settings changes only the settings and keeps an outside edit of the rest of the manifest.</summary>
     /// <returns>The asynchronous settings-save regression.</returns>
     [TestMethod]

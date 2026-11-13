@@ -67,15 +67,18 @@ public sealed class UnsavedCookInputsTests
         _ = found.Should().Equal(b);
     }
 
-    /// <summary>A cook of the project reads every unsaved document in it.</summary>
+    /// <summary>A cook of the project, and a pak build that cooks it, read every unsaved document in it.</summary>
+    /// <param name="kind">The kind of run.</param>
     /// <returns>The asynchronous test.</returns>
     [TestMethod]
-    public async Task FindAsync_Project_ReturnsEveryUnsavedDocument()
+    [DataRow(CookTargetKind.Project)]
+    [DataRow(CookTargetKind.Pak)]
+    public async Task FindAsync_Project_ReturnsEveryUnsavedDocument(CookTargetKind kind)
     {
         using var workspace = await CreateProjectAsync(this.TestContext.CancellationToken).ConfigureAwait(false);
         var (a, b) = MarkUnsaved(workspace, workspace.FileOf(MaterialA), "/Content/Materials/A.omat", workspace.FileOf(MaterialB), "/Content/Other/B.omat");
 
-        var found = await CreateInputs(workspace).FindAsync(new(CookTargetKind.Project, ScopeUri: null), this.TestContext.CancellationToken).ConfigureAwait(false);
+        var found = await CreateInputs(workspace).FindAsync(new(kind, ScopeUri: null), this.TestContext.CancellationToken).ConfigureAwait(false);
 
         _ = found.Should().BeEquivalentTo([a, b]);
     }

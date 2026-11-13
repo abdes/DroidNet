@@ -39,6 +39,9 @@ public static class EngineSchemaVersions
     /// <summary>Gets the version of surface provenance.</summary>
     public static int SurfaceProvenance => Of("oxygen.surface-provenance.schema.json");
 
+    /// <summary>Gets the version of PakTool's build report.</summary>
+    public static int PakBuildReport => Of("oxygen.pak-build-report.schema.json");
+
     private static int Of(string schema)
     {
         using var stream = typeof(EngineSchemaVersions).Assembly.GetManifestResourceStream(schema)
