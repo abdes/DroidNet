@@ -6,13 +6,17 @@
 
 #pragma once
 
+#include <chrono>
+#include <condition_variable>
 #include <cstddef>
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <utility>
+#include <vector>
 
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
@@ -36,7 +40,8 @@ namespace oxygen::cooker::testing {
  joins it only after `Release`. Every other operation, and the publications
  `Holds` refuses, go to the storage it wraps. Tests use it to put a write in
  flight while the job that started it is cancelled or its tables are
- finalized.
+ finalized, or to keep an import, and so the cohort of its cooked root, open
+ while other imports of the root run (`ReleaseAfter`).
 
  ```cpp
  HoldingStorage storage(RealCookerStorage());
@@ -75,6 +80,28 @@ public:
     released_.Trigger();
   }
 
+  //! Releases the held publications once `count` publications `trigger`
+  //! matches have started, in the loop that runs them.
+  /*!
+   Arm it before the imports it counts are submitted. `Release` runs only in
+   the loop of the imports: a test on another thread releases with this, or
+   through `RunInImportLoop`.
+  */
+  auto ReleaseAfter(Filter trigger, const size_t count) -> void
+  {
+    release_trigger_ = std::move(trigger);
+    release_count_ = count;
+  }
+
+  //! Blocks the calling thread, which may be any, until a publication is
+  //! held or `timeout` passes. Returns whether one is held.
+  auto WaitUntilHeld(const std::chrono::seconds timeout) -> bool
+  {
+    std::unique_lock lock(held_mutex_);
+    return held_changed_.wait_for(
+      lock, timeout, [this] -> bool { return held_once_; });
+  }
+
   [[nodiscard]] auto KindOf(const std::filesystem::path& path) const
     -> content::cooked::PathKind override
   {
@@ -105,7 +132,19 @@ public:
   {
     ++in_flight_;
     const auto ended = ScopeGuard([this] noexcept -> void { --in_flight_; });
+    const auto counts = release_count_ > 0U && release_trigger_(path);
+    if (counts) {
+      --release_count_;
+      if (release_count_ == 0U) {
+        Release();
+      }
+    }
     if (hold_ && (!filter_ || filter_(path))) {
+      {
+        const std::scoped_lock lock(held_mutex_);
+        held_once_ = true;
+      }
+      held_changed_.notify_all();
       publication_held.Trigger();
       co_await co::NonCancellable([this] -> co::Co<> { co_await released_; });
     }
@@ -158,7 +197,12 @@ public:
 private:
   observer_ptr<content::cooked::ImportStorage> inner_;
   Filter filter_;
+  Filter release_trigger_;
+  size_t release_count_ = 0;
   co::Event released_;
+  std::mutex held_mutex_;
+  std::condition_variable held_changed_;
+  bool held_once_ = false;
   size_t in_flight_ = 0;
   bool hold_ = true;
 };

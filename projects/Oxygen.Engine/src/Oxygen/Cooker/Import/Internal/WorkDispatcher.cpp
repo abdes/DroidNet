@@ -1376,6 +1376,12 @@ auto WorkDispatcher::Run(PlanContext context, co::Nursery& nursery)
         const float output_queue_load) -> co::Co<bool> {
     AccumulateTelemetry(session_, result.telemetry);
     const auto item_id = resolve_scene_item(result);
+    // The scene keeps the scripts of the scene it replaces
+    // (`EmitScenePayload`), read under the scene's lock until the scene is
+    // registered, so a sidecar of the cohort is not lost.
+    if (result.success && result.cooked.has_value()) {
+      co_await session_.LockDescriptor(result.cooked->scene_key);
+    }
     if (!EmitScenePayload(std::move(result))) {
       if (item_id.has_value()) {
         const auto& item = context.planner->Item(*item_id);

@@ -1243,7 +1243,9 @@ auto SceneDescriptorImportJob::ExecuteAsync() -> co::Co<ImportReport>
 
   auto& cooked = *result.cooked;
   // The scene keeps the scripts its scripting sidecars gave the scene it
-  // replaces.
+  // replaces, read under the scene's lock until the scene is registered, so
+  // a sidecar of the cohort is not lost.
+  co_await session.LockDescriptor(cooked.scene_key);
   if (!internal::KeepListedSceneScripts(session, cooked.scene_key,
         Request().source_path.string(), cooked.descriptor_bytes,
         cooked.references)) {

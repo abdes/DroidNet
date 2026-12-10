@@ -23,9 +23,6 @@
 
 #include <Oxygen/Cooker/Import/ImportCodes.h>
 #include <Oxygen/Cooker/Import/ImportReport.h>
-#include <Oxygen/Cooker/Import/ImportRequest.h>
-#include <Oxygen/Cooker/Import/Internal/SceneSource.h>
-#include <Oxygen/Cooker/test/Support/TestPaths.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/PakFormat.h>
 #include <Oxygen/Data/SceneAsset.h>
@@ -60,13 +57,6 @@ namespace {
     "return Script\n",
   };
 
-  //! A node of a scene: its ID and name; the first node is the root of the
-  //! others.
-  struct NodeSpec final {
-    std::string_view id;
-    std::string_view name;
-  };
-
   //! The script parameter `key` of a slot, if the slot sets it.
   auto FindParam(const data::SceneAsset& scene,
     const script::ScriptSlotRecord& slot, const std::string_view key)
@@ -93,45 +83,14 @@ namespace {
     //! Cooks the scene `name` with `nodes`; `extra` adds members to a node,
     //! by index.
     auto CookScene(const std::string_view name,
-      const std::vector<NodeSpec>& nodes,
+      const std::vector<SceneNodeSpec>& nodes,
       const std::vector<std::pair<size_t, nlohmann::json>>& extra = {})
       -> ImportReport
     {
-      auto node_list = nlohmann::json::array();
-      for (size_t index = 0; index < nodes.size(); ++index) {
-        auto node = nlohmann::json {
-          { "id", nodes.at(index).id },
-          { "name", nodes.at(index).name },
-        };
-        if (index != 0U) {
-          node["parent"] = 0;
-        }
-        for (const auto& [at, members] : extra) {
-          if (at == index) {
-            node.update(members);
-          }
-        }
-        node_list.push_back(std::move(node));
-      }
-      auto request = ImportRequest {};
-      request.source_path
-        = root_ / "input" / (std::string(name) + ".oscene.json");
-      request.asset_virtual_path = CanonicalSceneVirtualPath(name);
-      request.source_mount_path
-        = oxygen::cooker::test::SourceMountPath(request.source_path);
-      request.cooked_root = root_;
-      request.scene_descriptor = ImportRequest::SceneDescriptorPayload {
-        .descriptor_json = nlohmann::json {
-          { "schema_version", internal::kSceneDescriptorSchemaVersion },
-          { "name", name },
-          { "nodes", std::move(node_list) },
-        }
-                             .dump(),
-      };
-      return Submit(std::move(request));
+      return Submit(MakeAuthoredSceneRequest(root_, name, nodes, extra));
     }
 
-    auto CookHall(const std::vector<NodeSpec>& nodes) -> ImportReport
+    auto CookHall(const std::vector<SceneNodeSpec>& nodes) -> ImportReport
     {
       return CookScene("Hall", nodes);
     }
@@ -154,18 +113,11 @@ namespace {
       const nlohmann::json& instance_bindings = nlohmann::json::array())
       -> ImportReport
     {
-      const auto source
-        = root_ / "input" / (std::string(scene) + ".sidescript.json");
-      WriteText(source,
-        nlohmann::json {
-          { "bindings", bindings },
-          { "instance_bindings", instance_bindings },
-        }
-          .dump(2));
-      return Submit(MakeSidecarRequest({
-        .source_path = source,
+      return Submit(WriteSidecarRequest({
         .cooked_root = root_,
-        .scene_virtual_path = CanonicalSceneVirtualPath(scene),
+        .scene = scene,
+        .bindings = bindings,
+        .instance_bindings = instance_bindings,
       }));
     }
 

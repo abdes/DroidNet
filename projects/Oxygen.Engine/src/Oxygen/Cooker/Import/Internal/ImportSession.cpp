@@ -52,6 +52,7 @@
 #include <Oxygen/Cooker/Import/SurfaceProvenance.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/AssetType.h>
+#include <Oxygen/Data/CookedFormatError.h>
 #include <Oxygen/Data/LooseCookedIndexEncoder.h>
 #include <Oxygen/Data/LooseCookedIndexFormat.h>
 #include <Oxygen/Data/PakFormat.h>
@@ -265,6 +266,7 @@ auto ImportSession::DrainAndRetire() -> co::Co<>
     finalize_duration_ += std::chrono::duration_cast<std::chrono::microseconds>(
       std::chrono::steady_clock::now() - started);
   });
+  ReleaseDescriptorLocks();
   std::exception_ptr failure;
   try {
     if (index_participation_ && index_participation_->IsActive()) {
@@ -315,6 +317,52 @@ auto ImportSession::Storage() const noexcept
   -> observer_ptr<cooked::ImportStorage>
 {
   return storage_;
+}
+
+auto ImportSession::LockDescriptor(const data::AssetKey& key) -> co::Co<>
+{
+  if (descriptor_locks_.contains(key)) {
+    co_return;
+  }
+  // A session that waits for a lock holds none, so no two sessions wait on
+  // each other.
+  CHECK_F(descriptor_locks_.empty(),
+    "a session holds the descriptor lock of one asset at most");
+  auto guard = co_await index_registry_->LockDescriptor(cooked_root_, key);
+  descriptor_locks_.emplace(key, std::move(guard));
+}
+
+auto ImportSession::FindCohortAsset(const data::AssetKey& key) const
+  -> std::optional<LooseCookedAssetRecord>
+{
+  return index_registry_->FindCohortAsset(cooked_root_, key);
+}
+
+auto ImportSession::ReadCohortDescriptor(
+  const LooseCookedAssetRecord& asset) const -> std::vector<std::byte>
+{
+  const auto path
+    = cooked_root_ / std::filesystem::path(asset.descriptor_relpath);
+  auto bytes
+    = cooked::ReadWholeFile(*storage_, path, cooked::kMaxMetadataBytes);
+  if (!bytes) {
+    throw data::CookedFormatError(data::CookedDefect::kTruncated,
+      "'" + path.generic_string()
+        + "': cannot be read: " + bytes.error().message());
+  }
+  const auto size_is_listed = bytes->size() == asset.descriptor_size;
+  if (!size_is_listed) {
+    throw data::CookedFormatError(data::CookedDefect::kSizeMismatch,
+      "'" + path.generic_string() + "': has " + std::to_string(bytes->size())
+        + " bytes, but the index records its size as "
+        + std::to_string(asset.descriptor_size));
+  }
+  return std::move(*bytes);
+}
+
+auto ImportSession::ReleaseDescriptorLocks() noexcept -> void
+{
+  descriptor_locks_.clear();
 }
 
 auto ImportSession::ThreadPool() const noexcept -> observer_ptr<co::ThreadPool>
@@ -753,6 +801,7 @@ auto ImportSession::Finalize() -> co::Co<ImportReport>
 
   // Rows a participant bound are in no table, so no participant may publish.
   if (!tables.ok) {
+    ReleaseDescriptorLocks();
     if (index_participation.IsActive()) {
       index_registry_->AbortSession(index_participation);
     }
@@ -1025,8 +1074,10 @@ auto ImportSession::Finalize() -> co::Co<ImportReport>
             cooked_root_, files.table, table->relpath, table->digest);
         }
       }
+      ReleaseDescriptorLocks();
       index_registry_->LeaveSession(index_participation);
     } catch (...) {
+      ReleaseDescriptorLocks();
       describe_failure(std::current_exception());
       if (index_participation.IsActive()) {
         index_registry_->AbortSession(index_participation);
@@ -1092,6 +1143,7 @@ auto ImportSession::Finalize() -> co::Co<ImportReport>
         });
     }
   } catch (...) {
+    ReleaseDescriptorLocks();
     describe_failure(std::current_exception());
     if (index_participation.IsActive()) {
       index_registry_->AbortSession(index_participation);
@@ -1099,6 +1151,9 @@ auto ImportSession::Finalize() -> co::Co<ImportReport>
     co_return failed_report();
   }
 
+  // The session's records are in the shared writer: the next editor of a
+  // descriptor it holds reads them there, and no cohort waits on its locks.
+  ReleaseDescriptorLocks();
   auto publication = LooseCookedIndexRegistry::Publication {};
   try {
     publication = co_await co::NonCancellable(

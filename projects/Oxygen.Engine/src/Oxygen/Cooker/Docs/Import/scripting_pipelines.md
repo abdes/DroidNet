@@ -104,9 +104,11 @@ node and slot are refused while the document is read.
 
 1. Read and validate the document.
 2. Mount the request's cooked root and its context roots, and lock the target
-   scene's descriptor.
-3. Find the target scene: an in-flight scene of the same import first, then
-   the mounted roots.
+   scene's descriptor until the patched scene is registered (see
+   [Edits of one descriptor](async_import_pipeline_v2.md#edits-of-one-descriptor)).
+3. Find the target scene: an in-flight scene of the same import first, then a
+   mounted context root, then the scene the cohort of the cooked root would
+   commit, which holds the edits of the cohort's other jobs.
 4. Read the declarations of every script the rows bind, and of the scripts of
    the slots of every instanced scene, through the runtime script loader.
 5. Build the scripts, row by row:
@@ -158,7 +160,9 @@ Everything the sidecar gives lives in the scene descriptor:
 
 A scene that is cooked again replaces the descriptor its cooked root lists.
 Before it is emitted, `KeepListedSceneScripts` carries the listed scene's
-scripts into the new descriptor:
+scripts into the new descriptor. The listed scene is the one the cohort would
+commit, read under the scene's descriptor lock, so a sidecar of the same cohort
+is kept:
 
 - Nodes match by node ID, not by index. A node the new scene scripts itself
   keeps its own slots.

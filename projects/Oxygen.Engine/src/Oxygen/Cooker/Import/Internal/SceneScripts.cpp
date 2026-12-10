@@ -10,7 +10,6 @@
 #include <cstring>
 #include <exception>
 #include <expected>
-#include <filesystem>
 #include <limits>
 #include <optional>
 #include <span>
@@ -22,9 +21,8 @@
 #include <utility>
 #include <vector>
 
+#include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
-#include <Oxygen/Cooker/Cooked/CookedContent.h>
-#include <Oxygen/Cooker/Cooked/CookerStorage.h>
 #include <Oxygen/Cooker/Import/ImportCodes.h>
 #include <Oxygen/Cooker/Import/ImportDiagnostics.h>
 #include <Oxygen/Cooker/Import/Internal/AssetReferenceBuilder.h>
@@ -36,7 +34,6 @@
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/ComponentType.h>
-#include <Oxygen/Data/CookedFormatError.h>
 #include <Oxygen/Data/DescriptorStrings.h>
 #include <Oxygen/Data/PakFormat.h>
 #include <Oxygen/Data/SceneAsset.h>
@@ -445,30 +442,19 @@ namespace {
     internal::NodePathTable node_paths_;
   };
 
-  //! The descriptor of the scene `key` the cooked root `root` lists, if it
-  //! lists one.
+  //! The descriptor of the scene `key` the session's cooked root lists, as
+  //! its cohort would commit it, if it lists one.
   /*!
-   @throw data::CookedFormatError When the root exists and cannot be read.
+   @throw data::CookedFormatError When the listed descriptor cannot be read.
   */
-  auto ListedSceneDescriptor(const cooked::CookerStorageReader& storage,
-    const std::filesystem::path& root, const data::AssetKey& key)
-    -> std::optional<std::vector<std::byte>>
+  auto ListedSceneDescriptor(const ImportSession& session,
+    const data::AssetKey& key) -> std::optional<std::vector<std::byte>>
   {
-    auto content = std::optional<cooked::CookedContent> {};
-    try {
-      content.emplace(cooked::CookedContent::Open(storage, root));
-    } catch (const data::CookedFormatError& error) {
-      // A root nothing was cooked into yet lists nothing.
-      if (error.Defect() == data::CookedDefect::kAbsent) {
-        return std::nullopt;
-      }
-      throw;
-    }
-    const auto* asset = content->FindAsset(key);
-    if (asset == nullptr || asset->type != data::AssetType::kScene) {
+    const auto asset = session.FindCohortAsset(key);
+    if (!asset.has_value() || asset->asset_type != data::AssetType::kScene) {
       return std::nullopt;
     }
-    return content->Descriptor(key);
+    return session.ReadCohortDescriptor(*asset);
   }
 
   //! The index of each node of `scene`, by ID.
@@ -863,6 +849,8 @@ auto KeepListedSceneScripts(ImportSession& session,
   const data::AssetKey& scene_key, const std::string_view source_id,
   std::vector<std::byte>& descriptor, data::AssetReferences& references) -> bool
 {
+  CHECK_F(session.HoldsDescriptorLock(scene_key),
+    "the scene's descriptor lock is held before its listed scripts are read");
   const auto fail = [&session, source_id](const std::string_view why) -> bool {
     session.AddDiagnostic({
       .severity = ImportSeverity::kError,
@@ -875,8 +863,7 @@ auto KeepListedSceneScripts(ImportSession& session,
     return false;
   };
   try {
-    const auto listed_descriptor = ListedSceneDescriptor(
-      *session.Storage(), session.CookedRoot(), scene_key);
+    const auto listed_descriptor = ListedSceneDescriptor(session, scene_key);
     if (!listed_descriptor.has_value()) {
       return true;
     }

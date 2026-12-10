@@ -34,6 +34,7 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Content/LoaderContext.h>
 #include <Oxygen/Content/Loaders/ScriptLoader.h>
+#include <Oxygen/Content/VirtualPath.h>
 #include <Oxygen/Cooker/Cooked/CookedContent.h>
 #include <Oxygen/Cooker/Cooked/CookerStorage.h>
 #include <Oxygen/Cooker/Import/ImportCodes.h>
@@ -1302,8 +1303,14 @@ auto ScriptingSidecarImportPipeline::Process(WorkItem& item) -> co::Co<bool>
     co_return false;
   }
 
-  auto descriptor_edit = co_await item.index_registry->LockDescriptor(
-    session->CookedRoot(), req.options.scripting.target_scene_virtual_path);
+  // The scene is read to be written again: the session holds its lock until
+  // the patched scene is in the cohort's writer, and reads the cohort's
+  // scene, so no edit of the cohort is lost. A path that is not one is
+  // reported by the resolution.
+  const auto& target = req.options.scripting.target_scene_virtual_path;
+  if (content::IsCanonicalVirtualPath(target)) {
+    co_await session->LockDescriptor(data::AssetKey::FromVirtualPath(target));
+  }
 
   const auto resolved_scene_state = detail::ResolveTargetSceneState(*session,
     req, cooked_contexts, req.options.scripting.target_scene_virtual_path,

@@ -347,6 +347,25 @@ Jobs on one cooked root form a cohort and publish one index commit.
   them.
 - A model record job (see below) has its own registries for its generation.
 
+### Edits of one descriptor
+
+A job that reads a descriptor of its cooked root to write it again edits it
+under the descriptor's lock (`ImportSession::LockDescriptor`, keyed by asset).
+A scripting sidecar patching its scene does, and so does a re-cooked scene
+keeping the scripts of the scene it replaces.
+
+- It takes the lock before it reads, and holds it until its records are
+  registered (step 5 above). It releases it before it ends its participation,
+  and when it leaves or aborts, so no cohort waits on a lock.
+- It reads the descriptor its cohort would commit
+  (`ImportSession::FindCohortAsset`). The index on disk is written only when
+  the cohort ends, so it misses the edits and retirements of the other jobs of
+  the cohort.
+- A session holds one lock at most, so no two jobs wait on each other.
+
+Two sidecars of one scene, or a re-cook of a scene and a sidecar of it, keep
+both edits in one cohort, in either order.
+
 ### Order of rows
 
 Output is valid at any concurrency. Row order follows completion order, so two

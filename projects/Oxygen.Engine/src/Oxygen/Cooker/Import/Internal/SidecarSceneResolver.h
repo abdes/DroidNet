@@ -60,12 +60,18 @@ OXGN_COOK_NDAPI auto ReadCookedDescriptor(
   -> std::optional<std::vector<std::byte>>;
 
 //! Resolve the target scene of a sidecar, its identity: a scene the same
-//! batch imports, else the scene a mounted cooked root lists.
+//! batch imports, else the scene a mounted cooked context root lists, else the
+//! scene the session's cooked root lists.
 /*!
  The identity is a canonical virtual path, refused with
- `target_scene_virtual_path_invalid_code` otherwise. It is found the way any
- reference is (`internal::LookupReference`), so a sidecar and the jobs it
- completes read the same cooked roots.
+ `target_scene_virtual_path_invalid_code` otherwise. A context root takes
+ precedence over the cooked root, as for any reference
+ (`internal::LookupReference`), so a sidecar and the jobs it completes read
+ the same cooked roots. The scene of the cooked root is the one its cohort
+ would commit (`ImportSession::FindCohortAsset`), not the mounted one, so an
+ edit or a retirement of a session of the cohort is read with it; a sidecar
+ that writes the scene again holds its lock first
+ (`ImportSession::LockDescriptor`).
 */
 OXGN_COOK_NDAPI auto ResolveTargetSceneState(ImportSession& session,
   const ImportRequest& request,

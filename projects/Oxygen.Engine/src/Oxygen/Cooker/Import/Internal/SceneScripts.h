@@ -150,8 +150,12 @@ OXGN_COOK_NDAPI auto CarrySceneScripts(const data::SceneAsset& listed,
 //! `references`, the scripts of the scene its cooked root lists at that key
 //! (`CarrySceneScripts`).
 /*!
- A root that lists no such scene leaves the scene as it is. Diagnostics go
- to `session`, attributed to `source_id`.
+ The listed scene is the one the session's cohort would commit
+ (`ImportSession::FindCohortAsset`), so the session holds the scene's
+ descriptor lock (`ImportSession::LockDescriptor`) first: an edit of the
+ cohort is kept, and none comes after the read. A root that lists no such
+ scene leaves the scene as it is. Diagnostics go to `session`, attributed to
+ `source_id`.
 
  @return False, with an error in `session`
    (`scene.scripts.carry_failed`), when the listed scene cannot be read or
