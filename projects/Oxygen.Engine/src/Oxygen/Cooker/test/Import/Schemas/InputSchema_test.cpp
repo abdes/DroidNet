@@ -47,6 +47,20 @@ auto GameplayMapping(const std::string_view slot) -> InputSource
       json::parse(R"({ "slot": ")" + std::string { slot } + R"(" })"));
 }
 
+//! A source declaring `Jump`, whose one mapping binds it to `Space` with the
+//! one trigger `trigger`.
+auto JumpTrigger(const std::string_view trigger) -> std::string
+{
+  return GameplayMapping("Space")
+    .Action("Jump", "bool")
+    .Set("/contexts/0/mappings/0/action", "Jump")
+    .Append("/contexts/0/mappings/0/triggers", json::parse(trigger))
+    .Text();
+}
+
+constexpr auto kJumpTriggerPointer
+  = std::string_view { "/contexts/0/mappings/0/triggers/0" };
+
 class InputSchemaCaseTest : public ::testing::TestWithParam<SchemaCase> { };
 
 //! The platform owns slot names: the schema admits exactly the slots it
@@ -126,11 +140,88 @@ INSTANTIATE_TEST_SUITE_P(Cases, InputSchemaCaseTest,
           "/Content/Input/Common.input/Jump.oiact")
         .Append("/contexts/0/mappings/0/triggers",
           json::parse(R"({ "type": "chord" })"))
-        .Reference("/contexts/0/mappings/0/triggers/0/chord_action",
+        .Reference("/contexts/0/mappings/0/triggers/0/linked_action",
           "/Content/Input/Common.input/Modifier.oiact")
         .Text(),
       true,
       "",
+    },
+    SchemaCase {
+      "AcceptsTheOptionsOfAnActionChain",
+      JumpTrigger(R"({
+          "type": "action_chain",
+          "linked_action": "Jump",
+          "max_delay": 0.5,
+          "require_prerequisite_held": true
+        })"),
+      true,
+      "",
+    },
+    SchemaCase {
+      "AcceptsTheLongestPressOfATap",
+      JumpTrigger(R"({ "type": "tap", "hold_time": 0.2 })"),
+      true,
+      "",
+    },
+    SchemaCase {
+      "RejectsShorthandOfATriggerThatNeedsFields",
+      GameplayMapping("Space")
+        .Action("Jump", "bool")
+        .Set("/contexts/0/mappings/0/action", "Jump")
+        .Set("/contexts/0/mappings/0/trigger", "hold")
+        .Text(),
+      false,
+      "/contexts/0/mappings/0/trigger",
+    },
+    SchemaCase {
+      "RejectsAChainWithoutItsLinkedAction",
+      JumpTrigger(R"({ "type": "action_chain" })"),
+      false,
+      kJumpTriggerPointer,
+    },
+    SchemaCase {
+      "RejectsALinkedActionOnAnotherTriggerType",
+      JumpTrigger(R"({ "type": "pressed", "linked_action": "Jump" })"),
+      false,
+      kJumpTriggerPointer,
+    },
+    SchemaCase {
+      "RejectsAComboWithoutSteps",
+      JumpTrigger(R"({ "type": "combo", "combo_actions": [] })"),
+      false,
+      "/contexts/0/mappings/0/triggers/0/combo_actions",
+    },
+    SchemaCase {
+      "RejectsComboStepsOnAnotherTriggerType",
+      JumpTrigger(
+        R"({ "type": "pressed", "combo_actions": [ { "action": "Jump" } ] })"),
+      false,
+      kJumpTriggerPointer,
+    },
+    SchemaCase {
+      "RejectsChainOptionsOnAnotherTriggerType",
+      JumpTrigger(
+        R"({ "type": "chord", "linked_action": "Jump", "max_delay": 1 })"),
+      false,
+      kJumpTriggerPointer,
+    },
+    SchemaCase {
+      "RejectsAHoldTimeOnAnotherTriggerType",
+      JumpTrigger(R"({ "type": "pressed", "hold_time": 1 })"),
+      false,
+      kJumpTriggerPointer,
+    },
+    SchemaCase {
+      "RejectsAnIntervalOnAnotherTriggerType",
+      JumpTrigger(R"({ "type": "hold", "hold_time": 1, "interval": 1 })"),
+      false,
+      kJumpTriggerPointer,
+    },
+    SchemaCase {
+      "RejectsAuxAsAnotherNameOfComboSteps",
+      JumpTrigger(R"({ "type": "combo", "aux": [ { "action": "Jump" } ] })"),
+      false,
+      "'aux'",
     },
     SchemaCase {
       "AcceptsLocalActionName",

@@ -40,10 +40,10 @@ stateDiagram-v2
   "slot": "RightMouseButton",
   "triggers": [
     { "type": "down", "behavior": "explicit" },
-    { "type": "chord", "behavior": "implicit", "chord_action": "MouseLook" }
+    { "type": "chord", "behavior": "implicit", "linked_action": "MouseLook" }
   ]
 }
 ```
 
-`chord_action` names an action of the same input source or another source's
+`linked_action` names an action of the same input source or another source's
 action by virtual path; it is cooked as the trigger's linked action.

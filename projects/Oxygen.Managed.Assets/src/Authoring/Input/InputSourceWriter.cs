@@ -90,8 +90,8 @@ public static class InputSourceWriter
             yield return (mapping, "action");
             foreach (var trigger in Items(mapping, "triggers"))
             {
-                yield return (trigger, "chord_action");
-                foreach (var step in Items(trigger, "combo_actions").Concat(Items(trigger, "aux")))
+                yield return (trigger, "linked_action");
+                foreach (var step in Items(trigger, "combo_actions"))
                 {
                     yield return (step, "action");
                 }

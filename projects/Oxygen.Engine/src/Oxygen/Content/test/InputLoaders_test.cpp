@@ -23,6 +23,7 @@
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/CookedFormatError.h>
+#include <Oxygen/Data/InputTriggerDuration.h>
 #include <Oxygen/Data/PakFormat_input.h>
 #include <Oxygen/Data/SourceOrigin.h>
 #include <Oxygen/Serio/MemoryStream.h>
@@ -152,6 +153,21 @@ auto NilLinkedContext(const input::InputTriggerType type)
   context.Mapping(Jump(), "Space", { trigger });
   auto bytes = context.Bytes();
   trigger.linked_action_asset_key = {};
+  DescriptorDefects::SetInputTrigger(bytes, 0U, trigger);
+  return bytes;
+}
+
+//! A context that maps Jump to Space through a sound trigger of the type and
+//! link of `trigger`; then writes `trigger` in its place.
+auto ContextWithTrigger(const input::InputTriggerRecord& trigger)
+  -> std::vector<std::byte>
+{
+  auto sound = input::InputTriggerRecord {};
+  sound.type = trigger.type;
+  sound.linked_action_asset_key = trigger.linked_action_asset_key;
+  auto context = InputContextBuilder { "Gameplay" };
+  context.Mapping(Jump(), "Space", { sound });
+  auto bytes = context.Bytes();
   DescriptorDefects::SetInputTrigger(bytes, 0U, trigger);
   return bytes;
 }
@@ -455,6 +471,56 @@ NOLINT_TEST(
   EXPECT_EQ(
     ContextFailure(NilLinkedContext(input::InputTriggerType::kActionChain)),
     ContentLoadFailure::kContentInvalid);
+}
+
+//! A hold longer than the runtime converts is a defect of the cook.
+NOLINT_TEST(
+  InputLoadersTest, LoadInputMappingContextAssetHoldOutOfRangeIsADefect)
+{
+  auto trigger = input::InputTriggerRecord {};
+  trigger.type = input::InputTriggerType::kHold;
+  trigger.fparams[0] = 2.0F * data::kMaxInputTriggerDurationSeconds;
+
+  EXPECT_EQ(
+    ContextDefect(ContextWithTrigger(trigger)), CookedDefect::kInvalidValue);
+}
+
+//! An action chain delay that is not a duration is a defect of the cook.
+NOLINT_TEST(
+  InputLoadersTest, LoadInputMappingContextAssetNegativeChainDelayIsADefect)
+{
+  auto trigger = input::InputTriggerRecord {};
+  trigger.type = input::InputTriggerType::kActionChain;
+  trigger.linked_action_asset_key = Crouch();
+  trigger.fparams[2] = -1.0F;
+
+  EXPECT_EQ(
+    ContextDefect(ContextWithTrigger(trigger)), CookedDefect::kInvalidValue);
+}
+
+//! An action chain's held-prerequisite switch is 0 or 1.
+NOLINT_TEST(InputLoadersTest,
+  LoadInputMappingContextAssetChainPrerequisiteSwitchIsADefect)
+{
+  auto trigger = input::InputTriggerRecord {};
+  trigger.type = input::InputTriggerType::kActionChain;
+  trigger.linked_action_asset_key = Crouch();
+  trigger.uparams[0] = 2U;
+
+  EXPECT_EQ(
+    ContextDefect(ContextWithTrigger(trigger)), CookedDefect::kInvalidValue);
+}
+
+//! A combo step longer than the runtime converts is a defect of the cook.
+NOLINT_TEST(InputLoadersTest,
+  LoadInputMappingContextAssetComboStepTimeOutOfRangeIsADefect)
+{
+  auto bytes = ComboContext();
+  auto step = DescriptorDefects::InputTriggerAuxAt(bytes, 0U);
+  step.time_to_complete_ns = data::kMaxInputTriggerDurationNs + 1U;
+  DescriptorDefects::SetInputTriggerAux(bytes, 0U, step);
+
+  EXPECT_EQ(ContextDefect(bytes), CookedDefect::kInvalidValue);
 }
 
 //! A combo step that names no action breaks an engine rule.

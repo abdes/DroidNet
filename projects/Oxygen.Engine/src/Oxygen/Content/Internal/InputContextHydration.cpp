@@ -227,6 +227,8 @@ namespace {
         }
         auto chain = std::make_shared<input::ActionTriggerChain>();
         chain->SetLinkedAction(std::move(linked));
+        chain->SetMaxDelaySeconds(record.fparams[2]);
+        chain->RequirePrerequisiteHeld(record.uparams[0] != 0U);
         return chain;
       }
       case InputTriggerType::kCombo:

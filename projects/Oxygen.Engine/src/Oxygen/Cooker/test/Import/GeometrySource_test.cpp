@@ -359,6 +359,20 @@ namespace {
       HasCode(diagnostics, import_codes::kGeometryDescriptorLodPolicyInvalid));
   }
 
+  //! A LOD threshold beyond the range of a float is refused, not narrowed.
+  NOLINT_TEST_F(GeometrySourceTest, RejectsLodThresholdBeyondTheFloatRange)
+  {
+    auto document = MakeDescriptor();
+    document.Set("/lod_policy",
+      nlohmann::json::parse(
+        R"({"type":"distance","thresholds":[0.5,1e39],"hysteresis_ratio":0.1})"));
+    auto diagnostics = std::vector<ImportDiagnostic> {};
+    EXPECT_FALSE(GeometrySource::FromDescriptor(document.Text(),
+      "geometry.json", document.Identity(), Mounts(), diagnostics));
+    EXPECT_TRUE(
+      HasCode(diagnostics, import_codes::kGeometryDescriptorLodPolicyInvalid));
+  }
+
   NOLINT_TEST_F(GeometrySourceTest, RejectsIncreasingScreenSpaceErrors)
   {
     auto document = MakeDescriptor();

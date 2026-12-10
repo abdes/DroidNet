@@ -258,8 +258,27 @@ namespace {
     soft_body["edge_compliance"] = 1.0e39;
     const auto text = Sidecar().AppendBinding("soft_bodies", soft_body).Text();
 
-    ExpectRefusal(Prepare(text), import_codes::kPhysicsSidecarValueOutOfRange,
-      "/bindings/soft_bodies/0/edge_compliance");
+    // No float holds the number, so it is refused when read.
+    ExpectRefusal(Prepare(text),
+      import_codes::kPhysicsSidecarSchemaContractMismatch,
+      "/bindings/soft_bodies/0");
+  }
+
+  NOLINT_TEST(PhysicsSidecarPreparationTest, RefusesOptionalBeyondTheFloatRange)
+  {
+    const auto text = Sidecar()
+                        .AppendBinding("rigid_bodies",
+                          json {
+                            { "node_index", 0 },
+                            { "shape_ref", kShape },
+                            { "material_ref", kMaterial },
+                            { "mass", 1.0e39 },
+                          })
+                        .Text();
+
+    ExpectRefusal(Prepare(text),
+      import_codes::kPhysicsSidecarSchemaContractMismatch,
+      "/bindings/rigid_bodies/0");
   }
 
   NOLINT_TEST(PhysicsSidecarPreparationTest, RefusesSoftBodyPressureOutOfRange)
@@ -268,8 +287,9 @@ namespace {
     soft_body["pressure_coefficient"] = -1.0e39;
     const auto text = Sidecar().AppendBinding("soft_bodies", soft_body).Text();
 
-    ExpectRefusal(Prepare(text), import_codes::kPhysicsSidecarValueOutOfRange,
-      "/bindings/soft_bodies/0/pressure_coefficient");
+    ExpectRefusal(Prepare(text),
+      import_codes::kPhysicsSidecarSchemaContractMismatch,
+      "/bindings/soft_bodies/0");
   }
 
   NOLINT_TEST(PhysicsSidecarPreparationTest, RefusesSoftBodyWithoutIterations)
@@ -345,6 +365,18 @@ namespace {
   auto Axes(const float tx, const float rx) -> json
   {
     return json::array({ tx, 0.0F, 0.0F, rx, 0.0F, 0.0F });
+  }
+
+  //! A joint frame value no float holds is refused, not narrowed.
+  NOLINT_TEST(PhysicsSidecarPreparationTest, RefusesAJointFrameBeyondFloat)
+  {
+    auto hinge = Joint("hinge");
+    hinge["local_frame_a_position"] = { 1.0e39, 0.0, 0.0 };
+    const auto text = Sidecar().AppendBinding("joints", hinge).Text();
+
+    ExpectRefusal(Prepare(text),
+      import_codes::kPhysicsSidecarSchemaContractMismatch,
+      "/bindings/joints/0");
   }
 
   NOLINT_TEST(PhysicsSidecarPreparationTest, ReadsJointSettings)

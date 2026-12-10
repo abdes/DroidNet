@@ -60,6 +60,7 @@ set(
   "HalfFloat.h"
   "InputActionAsset.h"
   "InputMappingContextAsset.h"
+  "InputTriggerDuration.h"
   "CookedSource.h"
   "DescriptorHash.h"
   "DescriptorStrings.h"

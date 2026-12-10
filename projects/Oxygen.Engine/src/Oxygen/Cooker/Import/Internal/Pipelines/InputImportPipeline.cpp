@@ -341,10 +341,15 @@ namespace {
           if (source_trigger.has_interval) {
             trigger.fparams[1] = source_trigger.interval;
           }
+          if (source_trigger.type == InputTriggerType::kActionChain) {
+            trigger.fparams[2] = source_trigger.max_delay;
+            trigger.uparams[0]
+              = source_trigger.require_prerequisite_held ? 1U : 0U;
+          }
           if (source_trigger.linked_action_name.has_value()) {
             const auto linked
               = resolve_action_key(*source_trigger.linked_action_name,
-                trigger_path / "chord_action");
+                trigger_path / "linked_action");
             if (!linked.has_value()) {
               build_ok = false;
               break;
@@ -356,18 +361,18 @@ namespace {
             trigger.aux_start_index
               = static_cast<uint32_t>(context.trigger_aux.size());
             trigger.aux_count
-              = static_cast<uint32_t>(source_trigger.aux.size());
-            for (const auto& source_aux : source_trigger.aux) {
-              const auto aux_key = resolve_action_key(source_aux.action_name,
-                json::json_pointer { source_aux.json_pointer } / "action");
-              if (!aux_key.has_value()) {
+              = static_cast<uint32_t>(source_trigger.combo_steps.size());
+            for (const auto& step : source_trigger.combo_steps) {
+              const auto step_key = resolve_action_key(step.action_name,
+                json::json_pointer { step.json_pointer } / "action");
+              if (!step_key.has_value()) {
                 build_ok = false;
                 break;
               }
               context.trigger_aux.push_back(InputTriggerAuxRecord {
-                .action_asset_key = *aux_key,
-                .completion_states = source_aux.completion_states,
-                .time_to_complete_ns = source_aux.time_to_complete_ns,
+                .action_asset_key = *step_key,
+                .completion_states = step.completion_states,
+                .time_to_complete_ns = step.time_to_complete_ns,
                 .flags = 0,
               });
             }

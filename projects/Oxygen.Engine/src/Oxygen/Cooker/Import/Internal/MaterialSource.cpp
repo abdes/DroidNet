@@ -25,6 +25,7 @@
 #include <Oxygen/Cooker/Import/ImportDiagnostics.h>
 #include <Oxygen/Cooker/Import/Internal/ImportManifest_schema.h>
 #include <Oxygen/Cooker/Import/Internal/MaterialSource.h>
+#include <Oxygen/Cooker/Import/Internal/Utils/CookedNumbers.h>
 #include <Oxygen/Cooker/Import/Internal/Utils/JsonSchemaValidation.h>
 #include <Oxygen/Core/Types/ShaderRequestRules.h>
 #include <Oxygen/Core/Types/ShaderType.h>
@@ -247,6 +248,21 @@ namespace {
     return std::nullopt;
   }
 
+  //! Reads `value` into `out`; false when it is not a number a float can hold.
+  [[nodiscard]] auto ReadCookedFloat(const nlohmann::json& value, float& out)
+    -> bool
+  {
+    if (!value.is_number()) {
+      return false;
+    }
+    const auto cooked = internal::ToCookedFloat(value.get<double>());
+    if (!cooked.has_value()) {
+      return false;
+    }
+    out = *cooked;
+    return true;
+  }
+
   template <size_t N>
   auto ParseFloatArray(const nlohmann::json& value, std::array<float, N>& out)
     -> bool
@@ -255,12 +271,19 @@ namespace {
       return false;
     }
     for (size_t i = 0; i < N; ++i) {
-      if (!value.at(i).is_number()) {
+      if (!ReadCookedFloat(value.at(i), out[i])) {
         return false;
       }
-      out[i] = value.at(i).get<float>();
     }
     return true;
+  }
+
+  //! Reads the number `key` of `doc` into `out` when `doc` has it; false when
+  //! it is not a number a float can hold.
+  [[nodiscard]] auto ReadOptionalCookedFloat(
+    const nlohmann::json& doc, const char* key, float& out) -> bool
+  {
+    return !doc.contains(key) || ReadCookedFloat(doc.at(key), out);
   }
 
   auto ApplyMaterialInputsFromJson(
@@ -274,61 +297,56 @@ namespace {
       && !ParseFloatArray(doc.at("base_color"), inputs.base_color)) {
       return false;
     }
-    if (doc.contains("normal_scale")) {
-      inputs.normal_scale = doc.at("normal_scale").get<float>();
-    }
-    if (doc.contains("metalness")) {
-      inputs.metalness = doc.at("metalness").get<float>();
-    }
-    if (doc.contains("roughness")) {
-      inputs.roughness = doc.at("roughness").get<float>();
-    }
-    if (doc.contains("ambient_occlusion")) {
-      inputs.ambient_occlusion = doc.at("ambient_occlusion").get<float>();
+    if (!ReadOptionalCookedFloat(doc, "normal_scale", inputs.normal_scale)
+      || !ReadOptionalCookedFloat(doc, "metalness", inputs.metalness)
+      || !ReadOptionalCookedFloat(doc, "roughness", inputs.roughness)
+      || !ReadOptionalCookedFloat(
+        doc, "ambient_occlusion", inputs.ambient_occlusion)) {
+      return false;
     }
     std::array emissive_color { 1.0F, 1.0F, 1.0F };
     if (doc.contains("emissive_color")
       && !ParseFloatArray(doc.at("emissive_color"), emissive_color)) {
       return false;
     }
-    const auto emissive_intensity = doc.value("emissive_intensity", 0.0F);
+    auto emissive_intensity = 0.0F;
+    if (!ReadOptionalCookedFloat(
+          doc, "emissive_intensity", emissive_intensity)) {
+      return false;
+    }
     for (size_t channel = 0; channel < std::size(emissive_color); ++channel) {
       inputs.emissive_factor[channel]
         = emissive_color[channel] * emissive_intensity;
     }
-    if (doc.contains("alpha_cutoff")) {
-      inputs.alpha_cutoff = doc.at("alpha_cutoff").get<float>();
-    }
-    if (doc.contains("ior")) {
-      inputs.ior = doc.at("ior").get<float>();
-    }
-    if (doc.contains("specular_factor")) {
-      inputs.specular_factor = doc.at("specular_factor").get<float>();
+    if (!ReadOptionalCookedFloat(doc, "alpha_cutoff", inputs.alpha_cutoff)
+      || !ReadOptionalCookedFloat(doc, "ior", inputs.ior)
+      || !ReadOptionalCookedFloat(
+        doc, "specular_factor", inputs.specular_factor)) {
+      return false;
     }
     if (doc.contains("sheen_color_factor")
       && !ParseFloatArray(
         doc.at("sheen_color_factor"), inputs.sheen_color_factor)) {
       return false;
     }
-    if (doc.contains("clearcoat_factor")) {
-      inputs.clearcoat_factor = doc.at("clearcoat_factor").get<float>();
-    }
-    if (doc.contains("clearcoat_roughness")) {
-      inputs.clearcoat_roughness = doc.at("clearcoat_roughness").get<float>();
-    }
-    if (doc.contains("transmission_factor")) {
-      inputs.transmission_factor = doc.at("transmission_factor").get<float>();
-    }
-    if (doc.contains("thickness_factor")) {
-      inputs.thickness_factor = doc.at("thickness_factor").get<float>();
+    if (!ReadOptionalCookedFloat(
+          doc, "clearcoat_factor", inputs.clearcoat_factor)
+      || !ReadOptionalCookedFloat(
+        doc, "clearcoat_roughness", inputs.clearcoat_roughness)
+      || !ReadOptionalCookedFloat(
+        doc, "transmission_factor", inputs.transmission_factor)
+      || !ReadOptionalCookedFloat(
+        doc, "thickness_factor", inputs.thickness_factor)) {
+      return false;
     }
     if (doc.contains("attenuation_color")
       && !ParseFloatArray(
         doc.at("attenuation_color"), inputs.attenuation_color)) {
       return false;
     }
-    if (doc.contains("attenuation_distance")) {
-      inputs.attenuation_distance = doc.at("attenuation_distance").get<float>();
+    if (!ReadOptionalCookedFloat(
+          doc, "attenuation_distance", inputs.attenuation_distance)) {
+      return false;
     }
     if (doc.contains("double_sided")) {
       inputs.double_sided = doc.at("double_sided").get<bool>();
@@ -364,11 +382,13 @@ namespace {
       return std::nullopt;
     }
     grid.major_every = doc.value("major_every", grid.major_every);
-    grid.line_thickness = doc.value("line_thickness", grid.line_thickness);
-    grid.major_thickness = doc.value("major_thickness", grid.major_thickness);
-    grid.axis_thickness = doc.value("axis_thickness", grid.axis_thickness);
-    grid.fade_start = doc.value("fade_start", grid.fade_start);
-    grid.fade_end = doc.value("fade_end", grid.fade_end);
+    if (!ReadOptionalCookedFloat(doc, "line_thickness", grid.line_thickness)
+      || !ReadOptionalCookedFloat(doc, "major_thickness", grid.major_thickness)
+      || !ReadOptionalCookedFloat(doc, "axis_thickness", grid.axis_thickness)
+      || !ReadOptionalCookedFloat(doc, "fade_start", grid.fade_start)
+      || !ReadOptionalCookedFloat(doc, "fade_end", grid.fade_end)) {
+      return std::nullopt;
+    }
     return grid;
   }
 
@@ -763,7 +783,8 @@ auto MaterialSource::FromDescriptor(const std::string_view bytes,
     if (!material.procedural_grid.has_value()) {
       AddError(diagnostics, source_path.string(),
         std::string(import_codes::kMaterialDescriptorParametersInvalid),
-        "Material procedural grid has an invalid shape");
+        "Material procedural grid has an invalid shape or a number outside the "
+        "range of a float");
       return std::nullopt;
     }
   }
@@ -772,7 +793,8 @@ auto MaterialSource::FromDescriptor(const std::string_view bytes,
       document.at("parameters"), material.inputs)) {
     AddError(diagnostics, source_path.string(),
       std::string(import_codes::kMaterialDescriptorParametersInvalid),
-      "Material parameters payload has invalid shape");
+      "Material parameters payload has invalid shape or a number outside the "
+      "range of a float");
     return std::nullopt;
   }
   if (document.contains("textures")) {
@@ -793,18 +815,19 @@ auto MaterialSource::FromDescriptor(const std::string_view bytes,
                 transform.at("scale"), binding.uv_transform.scale))
           || (transform.contains("offset")
             && !ParseFloatArray(
-              transform.at("offset"), binding.uv_transform.offset))) {
+              transform.at("offset"), binding.uv_transform.offset))
+          || !ReadOptionalCookedFloat(transform, "rotation_radians",
+            binding.uv_transform.rotation_radians)) {
           AddError(diagnostics, source_path.string(),
             std::string(import_codes::kMaterialDescriptorTextureUvInvalid),
-            "Texture UV transform must contain two-component scale and offset",
+            "Texture UV transform must contain two-component scale and offset "
+            "and a rotation, all within the range of a float",
             {},
             (nlohmann::json::json_pointer {} / "textures"
               / std::string(slot.name))
               .to_string());
           return std::nullopt;
         }
-        binding.uv_transform.rotation_radians
-          = transform.value("rotation_radians", 0.0F);
       }
       if (source.contains("sampler")) {
         const auto sampler = ParseTextureSampler(source.at("sampler"));

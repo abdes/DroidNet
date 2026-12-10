@@ -138,12 +138,25 @@ namespace {
     return true;
   }
 
+  //! Reads the number `value` of `field` into `out`; sets `error` and returns
+  //! false when a float cannot hold it.
+  auto ReadCookedFloat(const nlohmann::json& value, const char* field,
+    float& out, std::string& error) -> bool
+  {
+    const auto cooked = internal::ToCookedFloat(value.get<double>());
+    if (!cooked.has_value()) {
+      error
+        = std::string("Field '") + field + "' is outside the range of a float";
+      return false;
+    }
+    out = *cooked;
+    return true;
+  }
+
   auto ReadRequiredFloat(const nlohmann::json& obj, const char* field,
     float& out, std::string& error) -> bool
   {
-    (void)error;
-    out = obj.at(field).get<float>();
-    return true;
+    return ReadCookedFloat(obj.at(field), field, out, error);
   }
 
   auto ReadRequiredUInt32Array(const nlohmann::json& obj, const char* field,
@@ -229,12 +242,8 @@ namespace {
   auto ReadOptionalFloat(const nlohmann::json& obj, const char* field,
     float& out, std::string& error) -> bool
   {
-    (void)error;
-    if (!obj.contains(field)) {
-      return true;
-    }
-    out = obj.at(field).get<float>();
-    return true;
+    return !obj.contains(field)
+      || ReadCookedFloat(obj.at(field), field, out, error);
   }
 
   auto ReadOptionalBool(const nlohmann::json& obj, const char* field, bool& out,
@@ -262,14 +271,19 @@ namespace {
   auto ReadOptionalFloat3(const nlohmann::json& obj, const char* field,
     std::span<float, 3> out, uint32_t& has_override, std::string& error) -> bool
   {
-    (void)error;
     if (!obj.contains(field)) {
       return true;
     }
-    const auto values = obj.at(field).get<std::array<float, 3>>();
-    out[0] = values.at(0);
-    out[1] = values.at(1);
-    out[2] = values.at(2);
+    const auto& values = obj.at(field);
+    auto cooked = std::array<float, 3> {};
+    for (size_t axis = 0; axis < cooked.size(); ++axis) {
+      if (!ReadCookedFloat(values.at(axis), field, cooked.at(axis), error)) {
+        return false;
+      }
+    }
+    out[0] = cooked[0];
+    out[1] = cooked[1];
+    out[2] = cooked[2];
     has_override = 1U;
     return true;
   }
@@ -801,26 +815,50 @@ namespace {
     return found->second;
   }
 
-  [[nodiscard]] auto ReadJointFrame(const nlohmann::json& binding,
-    const char* position_field, const char* rotation_field) -> JointFrameSource
+  //! Reads the array `field` of `binding` into `out`; sets `error` and returns
+  //! false when an element is a number no float holds.
+  template <size_t N>
+  [[nodiscard]] auto ReadCookedFloatArray(const nlohmann::json& binding,
+    const char* field, std::array<float, N>& out, std::string& error) -> bool
   {
-    auto frame = JointFrameSource {};
-    if (binding.contains(position_field)) {
-      frame.position = binding.at(position_field).get<std::array<float, 3>>();
+    const auto& values = binding.at(field);
+    auto cooked = std::array<float, N> {};
+    for (size_t i = 0; i < N; ++i) {
+      if (!ReadCookedFloat(values.at(i), field, cooked.at(i), error)) {
+        return false;
+      }
     }
-    if (binding.contains(rotation_field)) {
-      frame.rotation = binding.at(rotation_field).get<std::array<float, 4>>();
-    }
-    return frame;
+    out = cooked;
+    return true;
+  }
+
+  [[nodiscard]] auto ReadJointFrame(const nlohmann::json& binding,
+    const char* position_field, const char* rotation_field,
+    JointFrameSource& frame, std::string& error) -> bool
+  {
+    frame = JointFrameSource {};
+    return (!binding.contains(position_field)
+             || ReadCookedFloatArray(
+               binding, position_field, frame.position, error))
+      && (!binding.contains(rotation_field)
+        || ReadCookedFloatArray(
+          binding, rotation_field, frame.rotation, error));
   }
 
   [[nodiscard]] auto ReadOptionalAxes(const nlohmann::json& binding,
-    const char* field) -> std::optional<JointAxisValues>
+    const char* field, std::optional<JointAxisValues>& out, std::string& error)
+    -> bool
   {
+    out.reset();
     if (!binding.contains(field)) {
-      return std::nullopt;
+      return true;
     }
-    return binding.at(field).get<JointAxisValues>();
+    auto values = JointAxisValues {};
+    if (!ReadCookedFloatArray(binding, field, values, error)) {
+      return false;
+    }
+    out = values;
+    return true;
   }
 
   [[nodiscard]] auto ReadAxisModes(const nlohmann::json& binding)
@@ -869,23 +907,26 @@ namespace {
       = binding.value("constraint_space", std::string("world")) == "local"
       ? JointConstraintSpace::kLocal
       : JointConstraintSpace::kWorld;
-    settings.frame_a = ReadJointFrame(
-      binding, "local_frame_a_position", "local_frame_a_rotation");
-    settings.frame_b = ReadJointFrame(
-      binding, "local_frame_b_position", "local_frame_b_rotation");
     settings.axis_modes = ReadAxisModes(binding);
-    settings.limits_lower = ReadOptionalAxes(binding, "limits_lower");
-    settings.limits_upper = ReadOptionalAxes(binding, "limits_upper");
-    settings.spring_stiffnesses
-      = ReadOptionalAxes(binding, "spring_stiffnesses");
-    settings.spring_dampings = ReadOptionalAxes(binding, "spring_dampings");
-    settings.motor_max_forces = ReadOptionalAxes(binding, "motor_max_forces");
-    settings.motor_max_torques = ReadOptionalAxes(binding, "motor_max_torques");
-    settings.motor_drive_frequencies
-      = ReadOptionalAxes(binding, "motor_drive_frequencies");
-    settings.motor_damping_ratios
-      = ReadOptionalAxes(binding, "motor_damping_ratios");
-    return ReadOptionalUInt32(binding, "priority", settings.priority, error);
+    return ReadJointFrame(binding, "local_frame_a_position",
+             "local_frame_a_rotation", settings.frame_a, error)
+      && ReadJointFrame(binding, "local_frame_b_position",
+        "local_frame_b_rotation", settings.frame_b, error)
+      && ReadOptionalAxes(binding, "limits_lower", settings.limits_lower, error)
+      && ReadOptionalAxes(binding, "limits_upper", settings.limits_upper, error)
+      && ReadOptionalAxes(
+        binding, "spring_stiffnesses", settings.spring_stiffnesses, error)
+      && ReadOptionalAxes(
+        binding, "spring_dampings", settings.spring_dampings, error)
+      && ReadOptionalAxes(
+        binding, "motor_max_forces", settings.motor_max_forces, error)
+      && ReadOptionalAxes(
+        binding, "motor_max_torques", settings.motor_max_torques, error)
+      && ReadOptionalAxes(binding, "motor_drive_frequencies",
+        settings.motor_drive_frequencies, error)
+      && ReadOptionalAxes(
+        binding, "motor_damping_ratios", settings.motor_damping_ratios, error)
+      && ReadOptionalUInt32(binding, "priority", settings.priority, error);
   }
 
   auto ParseVehicleBinding(const nlohmann::json& binding,

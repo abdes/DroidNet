@@ -34,8 +34,8 @@ struct ActionSource final {
   data::AssetKey key;
 };
 
-//! An action a combo trigger completes, as authored.
-struct TriggerAuxSource final {
+//! A step of a combo trigger, as authored.
+struct ComboStepSource final {
   std::string action_name;
   uint32_t completion_states = 0;
   uint64_t time_to_complete_ns = 0;
@@ -54,8 +54,13 @@ struct TriggerSource final {
   bool has_hold_time = false;
   float interval = 0.0F;
   bool has_interval = false;
+  //! The action a chord waits on or an action chain follows.
   std::optional<std::string> linked_action_name;
-  std::vector<TriggerAuxSource> aux;
+  //! Seconds an action chain waits for its input; 0 waits without limit.
+  float max_delay = 0.0F;
+  //! Whether an action chain needs its linked action ongoing at its press.
+  bool require_prerequisite_held = false;
+  std::vector<ComboStepSource> combo_steps;
   //! Where the trigger is in the input document; the shorthand `trigger` of
   //! a mapping has none and is located at the mapping.
   std::string json_pointer;
@@ -100,13 +105,13 @@ struct InputSourceDocument final {
  `input.schema.validator_failure`), and then, reporting every fault found:
  an action or a context whose name gives a virtual path the engine refuses (a
  `vpath.*` code), a type, accumulation, trigger shorthand or behavior outside
- the contract (`input.schema.contract_mismatch`), a duplicate action
+ the contract, or a scale or bias a float cannot hold
+ (`input.schema.contract_mismatch`), a duplicate action
  (`input.asset.action_conflict`), a duplicate context
- (`input.context.name_duplicate`), a time out of range
- (`input.context.trigger_invalid`) and a mapping, chord or combo that names a
- local action the document does not declare (`input.context.action_unresolved`).
- It warns of aux records on a trigger that is not a combo
- (`input.context.trigger_aux_ignored`) and drops them.
+ (`input.context.name_duplicate`), a trigger number a float cannot hold or a
+ time out of range (`input.context.trigger_invalid`) and a mapping, linked
+ action or combo step that names a local action the document does not declare
+ (`input.context.action_unresolved`).
 
  A name ending in `.oiact` is a reference to an action: resolving it is left to
  the caller, which reads cooked roots. The string table and trigger count

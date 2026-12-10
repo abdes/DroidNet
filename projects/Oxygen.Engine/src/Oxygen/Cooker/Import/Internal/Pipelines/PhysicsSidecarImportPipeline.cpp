@@ -81,6 +81,7 @@
 #include <Oxygen/Cooker/Import/Internal/Pipelines/PhysicsSidecarImportPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/SidecarSceneResolver.h>
 #include <Oxygen/Cooker/Import/Internal/Utils/CookedMeshSurface.h>
+#include <Oxygen/Cooker/Import/Internal/Utils/CookedNumbers.h>
 #include <Oxygen/Cooker/Import/Internal/Utils/MountedCookedSources.h>
 #include <Oxygen/Cooker/Import/Internal/Utils/VirtualPathResolution.h>
 #include <Oxygen/Core/Constants.h>
@@ -604,13 +605,20 @@ namespace {
     return request.options.physics.backend;
   }
 
-  [[nodiscard]] auto JsonFloatOr(
-    const nlohmann::json& obj, const char* key, const float fallback) -> float
+  //! The number `key` of `obj` as a float, or `fallback` when `obj` has none.
+  //! Clears `valid` and returns `fallback` for a number no float holds.
+  [[nodiscard]] auto JsonFloatOr(const nlohmann::json& obj, const char* key,
+    const float fallback, bool& valid) -> float
   {
     if (!obj.contains(key)) {
       return fallback;
     }
-    return obj.at(key).get<float>();
+    const auto cooked = internal::ToCookedFloat(obj.at(key).get<double>());
+    if (!cooked.has_value()) {
+      valid = false;
+      return fallback;
+    }
+    return *cooked;
   }
 
   auto ApplyCurve2DToLinearCurve(
@@ -625,7 +633,12 @@ namespace {
       if (!point.is_array() || point.size() != 2U) {
         return false;
       }
-      out_curve.AddPoint(point.at(0).get<float>(), point.at(1).get<float>());
+      const auto x = internal::ToCookedFloat(point.at(0).get<double>());
+      const auto y = internal::ToCookedFloat(point.at(1).get<double>());
+      if (!x.has_value() || !y.has_value()) {
+        return false;
+      }
+      out_curve.AddPoint(*x, *y);
     }
     out_curve.Sort();
     return true;
@@ -1293,13 +1306,34 @@ namespace {
       return true;
     }
     const auto& engine = authored.at("engine");
-    out.mMaxTorque = JsonFloatOr(engine, "max_torque", out.mMaxTorque);
-    out.mMinRPM = JsonFloatOr(engine, "rpm_min", out.mMinRPM);
-    out.mMaxRPM = JsonFloatOr(engine, "rpm_max", out.mMaxRPM);
-    out.mInertia = JsonFloatOr(engine, "inertia", out.mInertia);
+    auto valid = true;
+    out.mMaxTorque = JsonFloatOr(engine, "max_torque", out.mMaxTorque, valid);
+    out.mMinRPM = JsonFloatOr(engine, "rpm_min", out.mMinRPM, valid);
+    out.mMaxRPM = JsonFloatOr(engine, "rpm_max", out.mMaxRPM, valid);
+    out.mInertia = JsonFloatOr(engine, "inertia", out.mInertia, valid);
+    if (!valid) {
+      return false;
+    }
     if (engine.contains("torque_curve")) {
       return ApplyCurve2DToLinearCurve(
         engine.at("torque_curve"), out.mNormalizedTorque);
+    }
+    return true;
+  }
+
+  //! Reads the gear ratios `key` of `transmission` into `out`; false when one
+  //! is a number no float holds.
+  template <typename Ratios>
+  auto ApplyGearRatios(
+    const nlohmann::json& transmission, const char* key, Ratios& out) -> bool
+  {
+    out.clear();
+    for (const auto& ratio : transmission.at(key)) {
+      const auto cooked = internal::ToCookedFloat(ratio.get<double>());
+      if (!cooked.has_value()) {
+        return false;
+      }
+      out.push_back(*cooked);
     }
     return true;
   }
@@ -1316,27 +1350,26 @@ namespace {
       out.mMode = mode == "manual" ? JPH::ETransmissionMode::Manual
                                    : JPH::ETransmissionMode::Auto;
     }
-    if (transmission.contains("forward_gear_ratios")) {
-      out.mGearRatios.clear();
-      for (const auto& ratio : transmission.at("forward_gear_ratios")) {
-        out.mGearRatios.push_back(ratio.get<float>());
-      }
+    if (transmission.contains("forward_gear_ratios")
+      && !ApplyGearRatios(
+        transmission, "forward_gear_ratios", out.mGearRatios)) {
+      return false;
     }
-    if (transmission.contains("reverse_gear_ratios")) {
-      out.mReverseGearRatios.clear();
-      for (const auto& ratio : transmission.at("reverse_gear_ratios")) {
-        out.mReverseGearRatios.push_back(ratio.get<float>());
-      }
+    if (transmission.contains("reverse_gear_ratios")
+      && !ApplyGearRatios(
+        transmission, "reverse_gear_ratios", out.mReverseGearRatios)) {
+      return false;
     }
-    out.mClutchStrength
-      = JsonFloatOr(transmission, "clutch_strength", out.mClutchStrength);
+    auto valid = true;
+    out.mClutchStrength = JsonFloatOr(
+      transmission, "clutch_strength", out.mClutchStrength, valid);
     out.mShiftUpRPM
-      = JsonFloatOr(transmission, "shift_up_rpm", out.mShiftUpRPM);
+      = JsonFloatOr(transmission, "shift_up_rpm", out.mShiftUpRPM, valid);
     out.mShiftDownRPM
-      = JsonFloatOr(transmission, "shift_down_rpm", out.mShiftDownRPM);
+      = JsonFloatOr(transmission, "shift_down_rpm", out.mShiftDownRPM, valid);
     out.mClutchReleaseTime = JsonFloatOr(
-      transmission, "clutch_engagement_time", out.mClutchReleaseTime);
-    return true;
+      transmission, "clutch_engagement_time", out.mClutchReleaseTime, valid);
+    return valid;
   }
 
   auto CookJoltVehicleBlob(const VehicleBindingSource& source,
@@ -1365,28 +1398,33 @@ namespace {
 
     const auto tracked
       = source.record.controller_type == phys::VehicleControllerType::kTracked;
+    auto valid = true;
     for (size_t i = 0; i < wheel_count; ++i) {
       const auto& authored_wheel = authored_wheels.at(i);
       if (tracked) {
         auto wheel
           = JPH::Ref<JPH::WheelSettingsTV> { new JPH::WheelSettingsTV() };
-        wheel->mRadius = JsonFloatOr(authored_wheel, "radius", wheel->mRadius);
-        wheel->mWidth = JsonFloatOr(authored_wheel, "width", wheel->mWidth);
+        wheel->mRadius
+          = JsonFloatOr(authored_wheel, "radius", wheel->mRadius, valid);
+        wheel->mWidth
+          = JsonFloatOr(authored_wheel, "width", wheel->mWidth, valid);
         settings.mWheels.push_back(
           JPH::Ref<JPH::WheelSettings> { wheel.GetPtr() });
       } else {
         auto wheel
           = JPH::Ref<JPH::WheelSettingsWV> { new JPH::WheelSettingsWV() };
-        wheel->mRadius = JsonFloatOr(authored_wheel, "radius", wheel->mRadius);
-        wheel->mWidth = JsonFloatOr(authored_wheel, "width", wheel->mWidth);
-        wheel->mInertia
-          = JsonFloatOr(authored_wheel, "rotational_inertia", wheel->mInertia);
+        wheel->mRadius
+          = JsonFloatOr(authored_wheel, "radius", wheel->mRadius, valid);
+        wheel->mWidth
+          = JsonFloatOr(authored_wheel, "width", wheel->mWidth, valid);
+        wheel->mInertia = JsonFloatOr(
+          authored_wheel, "rotational_inertia", wheel->mInertia, valid);
         wheel->mMaxSteerAngle = JsonFloatOr(
-          authored_wheel, "max_steering_angle", wheel->mMaxSteerAngle);
+          authored_wheel, "max_steering_angle", wheel->mMaxSteerAngle, valid);
         wheel->mMaxBrakeTorque = JsonFloatOr(
-          authored_wheel, "max_brake_torque", wheel->mMaxBrakeTorque);
-        wheel->mMaxHandBrakeTorque = JsonFloatOr(
-          authored_wheel, "max_hand_brake_torque", wheel->mMaxHandBrakeTorque);
+          authored_wheel, "max_brake_torque", wheel->mMaxBrakeTorque, valid);
+        wheel->mMaxHandBrakeTorque = JsonFloatOr(authored_wheel,
+          "max_hand_brake_torque", wheel->mMaxHandBrakeTorque, valid);
         if (authored_wheel.contains("longitudinal_friction_curve")
           && !ApplyCurve2DToLinearCurve(
             authored_wheel.at("longitudinal_friction_curve"),
@@ -1404,6 +1442,11 @@ namespace {
         settings.mWheels.push_back(
           JPH::Ref<JPH::WheelSettings> { wheel.GetPtr() });
       }
+    }
+
+    if (!valid) {
+      error = "a wheel setting is outside the range of a float";
+      return false;
     }
 
     if (tracked) {
@@ -1467,14 +1510,18 @@ namespace {
           out.mLeftWheel = differential.at("left_wheel_index").get<int>();
           out.mRightWheel = differential.at("right_wheel_index").get<int>();
           out.mDifferentialRatio = JsonFloatOr(
-            differential, "differential_ratio", out.mDifferentialRatio);
-          out.mLeftRightSplit
-            = JsonFloatOr(differential, "torque_split", out.mLeftRightSplit);
+            differential, "differential_ratio", out.mDifferentialRatio, valid);
+          out.mLeftRightSplit = JsonFloatOr(
+            differential, "torque_split", out.mLeftRightSplit, valid);
           out.mLimitedSlipRatio = JsonFloatOr(
-            differential, "limited_slip_ratio", out.mLimitedSlipRatio);
+            differential, "limited_slip_ratio", out.mLimitedSlipRatio, valid);
           out.mEngineTorqueRatio = JsonFloatOr(
-            differential, "engine_torque_ratio", out.mEngineTorqueRatio);
+            differential, "engine_torque_ratio", out.mEngineTorqueRatio, valid);
           controller->mDifferentials.push_back(out);
+        }
+        if (!valid) {
+          error = "a differential setting is outside the range of a float";
+          return false;
         }
       } else if (wheel_count >= 2U) {
         auto differential = JPH::VehicleDifferentialSettings {};
@@ -1493,8 +1540,13 @@ namespace {
         auto out = JPH::VehicleAntiRollBar {};
         out.mLeftWheel = anti_roll.at("left_wheel_index").get<int>();
         out.mRightWheel = anti_roll.at("right_wheel_index").get<int>();
-        out.mStiffness = JsonFloatOr(anti_roll, "stiffness", out.mStiffness);
+        out.mStiffness
+          = JsonFloatOr(anti_roll, "stiffness", out.mStiffness, valid);
         settings.mAntiRollBars.push_back(out);
+      }
+      if (!valid) {
+        error = "an anti-roll bar setting is outside the range of a float";
+        return false;
       }
     }
 

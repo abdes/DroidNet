@@ -475,9 +475,9 @@ namespace {
         for (const auto& trigger : mapping.triggers) {
           if (trigger.linked_action_name.has_value()) {
             reference(*trigger.linked_action_name,
-              trigger.json_pointer + "/chord_action");
+              trigger.json_pointer + "/linked_action");
           }
-          for (const auto& step : trigger.aux) {
+          for (const auto& step : trigger.combo_steps) {
             reference(step.action_name, step.json_pointer + "/action");
           }
         }

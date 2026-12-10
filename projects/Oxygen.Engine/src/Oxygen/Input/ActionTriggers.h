@@ -580,8 +580,17 @@ public:
   //! 0 seconds disables the window (default disabled).
   OXGN_NPUT_API void SetMaxDelaySeconds(float seconds);
 
+  //! The window after arming; zero when disabled.
+  [[nodiscard]] auto GetMaxDelay() const { return max_delay_; }
+
   //! Require prerequisite to be Ongoing at the instant of local press.
   OXGN_NPUT_API void RequirePrerequisiteHeld(bool enable = true);
+
+  //! Whether the prerequisite must be Ongoing at the instant of local press.
+  [[nodiscard]] auto RequiresPrerequisiteHeld() const
+  {
+    return require_prereq_held_;
+  }
 
   void Reset() noexcept override
   {

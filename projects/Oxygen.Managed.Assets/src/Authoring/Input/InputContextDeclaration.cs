@@ -16,7 +16,7 @@ public sealed record InputContextDeclaration(string Name)
 
     /// <summary>
     /// Gets every action the context's mappings name, in document order: each mapping's <c>action</c>, then its
-    /// triggers' <c>chord_action</c>, <c>combo_actions</c> and <c>aux</c> actions.
+    /// triggers' <c>linked_action</c> and <c>combo_actions</c> actions.
     /// </summary>
     public IReadOnlyList<InputActionReference> ActionReferences { get; init; } = [];
 }

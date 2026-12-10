@@ -15,6 +15,7 @@
 #include <nlohmann/json.hpp>
 
 #include <Oxygen/Cooker/Import/Internal/GeometryDefaults.h>
+#include <Oxygen/Cooker/Import/Internal/Utils/CookedNumbers.h>
 #include <Oxygen/Data/LodPolicyValidation.h>
 #include <Oxygen/Data/PakFormat_geometry.h>
 #include <Oxygen/Data/Schema/Generated.SceneComponents.h>
@@ -27,12 +28,18 @@ namespace {
   using nlohmann::json;
   namespace surface_schema = data::schema::geometry::surface;
 
-  //! Copies a schema-valid threshold list into `out`; returns its length.
-  auto ReadBoundaries(const json& values, std::span<float> out) -> std::size_t
+  //! Copies a schema-valid threshold list into `out`; returns its length, or
+  //! nothing when a value is a number a float cannot hold.
+  auto ReadBoundaries(const json& values, std::span<float> out)
+    -> std::optional<std::size_t>
   {
     const auto count = std::min(values.size(), out.size());
     for (std::size_t i = 0; i < count; ++i) {
-      out[i] = values.at(i).get<float>();
+      const auto value = ToCookedFloat(values.at(i).get<double>());
+      if (!value.has_value()) {
+        return std::nullopt;
+      }
+      out[i] = *value;
     }
     return values.size();
   }
@@ -133,21 +140,25 @@ auto ReadLodPolicy(const json& document) -> std::optional<LodPolicyRecord>
     record.type = LodPolicyType::kDistance;
     const auto count = ReadBoundaries(
       document.at("thresholds"), std::span<float> { record.thresholds });
-    if (count > data::pak::geometry::kMaxLodBoundaryCount) {
+    const auto hysteresis
+      = ToCookedFloat(document.at("hysteresis_ratio").get<double>());
+    if (!count.has_value() || !hysteresis.has_value()
+      || *count > data::pak::geometry::kMaxLodBoundaryCount) {
       return std::nullopt;
     }
-    record.boundary_count = static_cast<uint8_t>(count);
-    record.hysteresis_ratio = document.at("hysteresis_ratio").get<float>();
+    record.boundary_count = static_cast<uint8_t>(*count);
+    record.hysteresis_ratio = *hysteresis;
   } else if (type == "screen_space_error") {
     record.type = LodPolicyType::kScreenSpaceError;
     const auto enter = ReadBoundaries(document.at("enter_finer_sse"),
       std::span<float> { record.enter_finer_sse });
     const auto exit = ReadBoundaries(document.at("exit_coarser_sse"),
       std::span<float> { record.exit_coarser_sse });
-    if (enter != exit || enter > data::pak::geometry::kMaxLodBoundaryCount) {
+    if (!enter.has_value() || !exit.has_value() || *enter != *exit
+      || *enter > data::pak::geometry::kMaxLodBoundaryCount) {
       return std::nullopt;
     }
-    record.boundary_count = static_cast<uint8_t>(enter);
+    record.boundary_count = static_cast<uint8_t>(*enter);
   } else {
     return std::nullopt;
   }

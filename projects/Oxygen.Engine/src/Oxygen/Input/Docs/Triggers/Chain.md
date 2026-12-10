@@ -114,6 +114,27 @@ enabled:
 The gated binding contributes no value while the Chain rejects it; see
 [Actions](../Actions.md#only-accepted-input-counts).
 
+## Authoring
+
+```json
+{
+  "action": "Fire",
+  "slot": "Space",
+  "triggers": [
+    {
+      "type": "action_chain",
+      "linked_action": "Aim",
+      "max_delay": 0.3,
+      "require_prerequisite_held": true
+    }
+  ]
+}
+```
+
+`linked_action` names the prerequisite: an action of the same input source, or
+another source's action by virtual path. `max_delay` (seconds, default 0, no
+window) and `require_prerequisite_held` (default false) are optional.
+
 ## Configuration (C++)
 
 ```cpp

@@ -27,6 +27,7 @@
 #include <Oxygen/Cooker/Import/ImportSourceDocument.h>
 #include <Oxygen/Cooker/Import/Internal/ImportManifest_schema.h>
 #include <Oxygen/Cooker/Import/Internal/TextureImportRequestBuilder.h>
+#include <Oxygen/Cooker/Import/Internal/Utils/CookedNumbers.h>
 #include <Oxygen/Cooker/Import/Internal/Utils/ImportSettingsUtils.h>
 #include <Oxygen/Cooker/Import/Internal/Utils/JsonSchemaValidation.h>
 #include <Oxygen/Cooker/Import/SourceMounts.h>
@@ -93,7 +94,7 @@ namespace {
   }
 
   //! Applies the descriptor over `settings`; false when a file it references
-  //! cannot be located.
+  //! cannot be located or a number is outside the range of a float.
   auto ApplyDescriptorSettings(const json& descriptor_doc,
     const std::filesystem::path& descriptor_path, const MountTable& mounts,
     TextureImportSettings& settings, std::vector<ImportDiagnostic>& diagnostics)
@@ -198,7 +199,21 @@ namespace {
         settings.hdr_handling = hdr.at("handling").get<std::string>();
       }
       if (hdr.contains("exposure_ev")) {
-        settings.exposure_ev = hdr.at("exposure_ev").get<float>();
+        const auto exposure
+          = internal::ToCookedFloat(hdr.at("exposure_ev").get<double>());
+        if (!exposure.has_value()) {
+          diagnostics.push_back(ImportDiagnostic {
+            .severity = ImportSeverity::kError,
+            .code = std::string(
+              import_codes::kTextureDescriptorSchemaValidationFailed),
+            .message = "Texture descriptor validation failed: exposure_ev is "
+                       "outside the range of a float",
+            .source_path = descriptor_path.string(),
+            .json_pointer = "/hdr/exposure_ev",
+          });
+          return false;
+        }
+        settings.exposure_ev = *exposure;
       }
       if (hdr.contains("bake_hdr")) {
         settings.bake_hdr_to_ldr = hdr.at("bake_hdr").get<bool>();

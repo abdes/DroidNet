@@ -22,6 +22,7 @@
 #include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/CookedFormatError.h>
 #include <Oxygen/Data/InputMappingContextAsset.h>
+#include <Oxygen/Data/InputTriggerDuration.h>
 #include <Oxygen/Data/PakFormat.h>
 #include <Oxygen/Platform/Input.h>
 #include <Oxygen/Serio/ByteReader.h>
@@ -30,27 +31,53 @@ namespace oxygen::content::loaders {
 
 namespace detail {
 
-  //! Refuses a trigger of an unknown type or behavior, or a chord or chain
-  //! trigger that names no linked action.
+  //! Refuses a trigger duration the runtime cannot convert.
+  inline auto ValidateTriggerDuration(const float seconds) -> void
+  {
+    if (!data::IsInputTriggerDuration(seconds)) {
+      throw data::CookedFormatError(data::CookedDefect::kInvalidValue,
+        "input trigger duration out of range");
+    }
+  }
+
+  //! Refuses a trigger of an unknown type or behavior, a chord or chain
+  //! trigger that names no linked action, a duration out of range, or an
+  //! action chain whose held-prerequisite switch is neither 0 nor 1.
+  /*!
+   The parameters of a trigger by type: `fparams[0]` the hold of a hold and
+   of a hold and release, the longest press of a tap; `fparams[1]` the
+   interval of a pulse; `fparams[2]` the delay of an action chain, and
+   `uparams[0]` whether it needs its linked action held.
+  */
   inline auto ValidateTrigger(
     const data::pak::input::InputTriggerRecord& trigger) -> void
   {
     using Type = data::pak::input::InputTriggerType;
     switch (trigger.type) {
-    case Type::kChord:
     case Type::kActionChain:
+      ValidateTriggerDuration(trigger.fparams[2]);
+      if (trigger.uparams[0] > 1U) {
+        throw data::CookedFormatError(data::CookedDefect::kInvalidValue,
+          "input action chain prerequisite switch is neither 0 nor 1");
+      }
+      [[fallthrough]];
+    case Type::kChord:
       if (trigger.linked_action_asset_key.IsNil()) {
         throw ContentLoadError(ContentLoadFailure::kContentInvalid,
           "input chord or chain trigger names no linked action");
       }
       break;
+    case Type::kHold:
+    case Type::kHoldAndRelease:
+    case Type::kTap:
+      ValidateTriggerDuration(trigger.fparams[0]);
+      break;
+    case Type::kPulse:
+      ValidateTriggerDuration(trigger.fparams[1]);
+      break;
     case Type::kPressed:
     case Type::kReleased:
     case Type::kDown:
-    case Type::kHold:
-    case Type::kHoldAndRelease:
-    case Type::kPulse:
-    case Type::kTap:
     case Type::kCombo:
       break;
     default:
@@ -198,6 +225,11 @@ inline auto LoadInputMappingContextAsset(const LoaderContext& context)
     if (trigger_aux.at(i).action_asset_key.IsNil()) {
       throw ContentLoadError(ContentLoadFailure::kContentInvalid,
         "input combo step names no action");
+    }
+    if (trigger_aux.at(i).time_to_complete_ns
+      > data::kMaxInputTriggerDurationNs) {
+      throw data::CookedFormatError(data::CookedDefect::kInvalidValue,
+        "input combo step time to complete out of range");
     }
   }
 

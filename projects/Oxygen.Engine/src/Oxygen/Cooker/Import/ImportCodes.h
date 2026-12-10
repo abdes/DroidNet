@@ -201,7 +201,6 @@ namespace oxygen::content::import::import_codes {
   inline constexpr std::string_view kInputContextNameDuplicate = "input.context.name_duplicate";
   inline constexpr std::string_view kInputContextSerializeFailed = "input.context.serialize_failed";
   inline constexpr std::string_view kInputContextStringTableOverflow = "input.context.string_table_overflow";
-  inline constexpr std::string_view kInputContextTriggerAuxIgnored = "input.context.trigger_aux_ignored";
   inline constexpr std::string_view kInputContextTriggerCountOverflow = "input.context.trigger_count_overflow";
   inline constexpr std::string_view kInputContextTriggerInvalid = "input.context.trigger_invalid";
   inline constexpr std::string_view kInputImportParseFailed = "input.import.parse_failed";

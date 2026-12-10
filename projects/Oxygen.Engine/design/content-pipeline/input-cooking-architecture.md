@@ -2,7 +2,7 @@
 
 **Date:** 2026-03-02 **Status:** Design / Specification
 
-**Last updated:** 2026-11-03
+**Last updated:** 2026-12-10
 
 ## 0. Status Tracking
 
@@ -673,9 +673,9 @@ Each `mappings[]` item:
    the virtual path of an action (Section 7.4.0).
 2. `slot`: required string — input slot name. Must match a registered
    `InputSlot` name (see Section 7.4.4).
-3. `trigger`: optional string — shorthand for a single trigger with default
-   parameters. Mutually exclusive with `triggers`. Accepted values: any trigger
-   type enum (Section 7.4.5).
+3. `trigger`: optional string — shorthand for a single trigger that needs no
+   other field: `pressed`, `released`, `down` or `tap`. Mutually exclusive with
+   `triggers`. Any other trigger is authored in `triggers`.
 4. `triggers`: optional array — full trigger specification for multiple or
    parameterized triggers. Mutually exclusive with `trigger`. Default `[]`.
 5. `scale`: optional `[float, float]`, default `[1.0, 1.0]`.
@@ -694,7 +694,8 @@ Validation rules:
 
 1. `action` must be present and non-empty.
 2. `slot` must be present and non-empty.
-3. `scale` and `bias` must each contain exactly 2 numeric values.
+3. `scale` and `bias` must each contain exactly 2 numeric values, each one a
+   float holds.
 4. unknown mapping fields are rejected.
 
 Binary mapping:
@@ -770,33 +771,47 @@ Each `triggers[]` item (or the expanded form of a `trigger` shorthand):
 2. `behavior`: optional enum (`explicit`, `implicit`, `blocker`), default
    `implicit`.
 3. `actuation_threshold`: optional float, default `0.5`.
-4. `hold_time`: optional float (seconds). Used by `hold`, `hold_and_release`.
-5. `interval`: optional float (seconds). Used by `pulse`.
-6. `chord_action`: optional action reference (local name or virtual path). Used
-   by `chord`.
-7. `combo_actions`: optional array of combo step objects. Used by `combo`.
-8. `aux`: optional array of aux records (Section 7.4.6), default `[]`.
+4. `hold_time`: float (seconds). Required by `hold` and `hold_and_release`;
+   optional for `tap`, its longest press.
+5. `interval`: float (seconds). Required by `pulse`.
+6. `linked_action`: action reference (local name or virtual path). Required by
+   `chord` (the action it waits on) and `action_chain` (the action it follows).
+7. `combo_actions`: array of at least one combo step (Section 7.4.6). Required
+   by `combo`.
+8. `max_delay`: optional float (seconds), default `0` (no window). Used by
+   `action_chain`.
+9. `require_prerequisite_held`: optional bool, default `false`. Used by
+   `action_chain`.
 
 Validation rules:
 
 1. unknown trigger fields are rejected.
 2. `type` must be a valid trigger type enum.
-3. `aux` is required for `combo` if combo steps are authored.
+3. a trigger takes only the fields of its type: a field another type uses is
+   rejected.
+4. a number must fit a float, and a duration (`hold_time`, `interval`,
+   `max_delay`) must lie in `[0, 4e9]` seconds, the longest the runtime turns
+   into nanoseconds (`data::kMaxInputTriggerDurationSeconds`);
+   `input.context.trigger_invalid` otherwise.
 
 Binary mapping:
 
-| JSON field              | Binary field (`InputTriggerRecord`) | Mapping                                       |
-| ----------------------- | ----------------------------------- | --------------------------------------------- |
-| `type`                  | `type`                              | enum ordinal                                  |
-| `behavior`              | `behavior`                          | `"explicit"`→0, `"implicit"`→1, `"blocker"`→2 |
-| `actuation_threshold`   | `actuation_threshold`               | direct float                                  |
-| `hold_time`, `interval` | `fparams[0..4]`                     | trigger-type-specific packing                 |
-| `chord_action`          | `linked_action_asset_key`           | resolved to `AssetKey`                        |
-| `combo_actions`         | `aux_start_index` + `aux_count`     | references aux record table                   |
+| JSON field                  | Binary field (`InputTriggerRecord`) | Mapping                                       |
+| --------------------------- | ----------------------------------- | --------------------------------------------- |
+| `type`                      | `type`                              | enum ordinal                                  |
+| `behavior`                  | `behavior`                          | `"explicit"`→0, `"implicit"`→1, `"blocker"`→2 |
+| `actuation_threshold`       | `actuation_threshold`               | direct float                                  |
+| `hold_time`                 | `fparams[0]`                        | direct float                                  |
+| `interval`                  | `fparams[1]`                        | direct float                                  |
+| `max_delay`                 | `fparams[2]`                        | direct float                                  |
+| `require_prerequisite_held` | `uparams[0]`                        | `false`→0, `true`→1                           |
+| `linked_action`             | `linked_action_asset_key`           | resolved to `AssetKey`                        |
+| `combo_actions`             | `aux_start_index` + `aux_count`     | references aux record table                   |
 
-#### 7.4.6 Trigger Aux Contract
+#### 7.4.6 Combo Step Contract
 
-Each `aux[]` item (used for combo step definitions):
+Each `combo_actions[]` item, a step of a combo, cooked as a trigger aux
+record:
 
 1. `action`: required action reference (local name or virtual path).
 2. `completion_states`: optional uint32, default `0`.
@@ -804,8 +819,10 @@ Each `aux[]` item (used for combo step definitions):
 
 Validation rules:
 
-1. unknown aux fields are rejected.
-2. the referenced action must resolve (Section 7.4.0).
+1. unknown step fields are rejected.
+2. `time_to_complete` must lie in `[0, 4e9]` seconds, as a trigger duration;
+   `input.context.trigger_invalid` otherwise.
+3. the referenced action must resolve (Section 7.4.0).
 
 Binary mapping:
 
