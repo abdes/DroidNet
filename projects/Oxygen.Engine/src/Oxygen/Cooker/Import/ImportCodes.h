@@ -517,7 +517,6 @@ namespace oxygen::content::import::import_codes {
   inline constexpr std::string_view kScriptSidecarTargetSceneVirtualPathInvalid = "script.sidecar.target_scene_virtual_path_invalid";
   //! What texture imports found.
   inline constexpr std::string_view kTextureCookFailed = "texture.cook_failed";
-  inline constexpr std::string_view kTextureCubemapFaceSizeInvalid = "texture.cubemap_face_size_invalid";
   inline constexpr std::string_view kTextureCubemapFaceSizeMissing = "texture.cubemap_face_size_missing";
   inline constexpr std::string_view kTextureCubemapFacesMissing = "texture.cubemap_faces_missing";
   inline constexpr std::string_view kTextureDescInvalid = "texture.desc_invalid";

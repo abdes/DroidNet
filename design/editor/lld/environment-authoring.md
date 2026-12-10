@@ -3,7 +3,7 @@
 Status: **Final V0.1 contract**. Delivery and rendered evidence are recorded in
 [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md).
 
-Last Updated: 2026-10-20 01:32
+Last Updated: 2026-12-10
 
 ## 1. Purpose and ownership
 
@@ -250,7 +250,7 @@ stay linear because they balance shares of one light.
 Cubemap fields list the project's cube textures: texture descriptors whose cube
 settings produce a cube texture. Texture import offers a Cube shape. Its layout
 is detected from the image (2:1 panorama, 6:1 or 1:6 strip, 4:3 or 3:4 cross) or
-chosen, and a panorama takes a face size that is a multiple of 256. Six separate
+chosen, and a panorama takes a positive face size. Six separate
 face files are detected from the selected file's name (`_px`/`_nx`,
 `_posx`/`_negx` or `_right`/`_left` suffixes, as the cooker names them); they
 must be square and the same size, and import copies them as `<name>_px` to
@@ -481,8 +481,6 @@ slot means priority, brightness or an intrinsic celestial body type.
 | Two suns         | SunOne→Primary; SunTwo→Secondary | Both contribute at once with independent direction, colour, lux, source angle and shadows |
 | Sun and moon     | Sun→Primary; Moon→Secondary      | Both contribute at twilight; disabling the sun leaves the moon in Secondary               |
 | Directional fill | Fill→None                        | Ordinary illumination and shadows without atmospheric disk or scattering                  |
-
-<a id="84-per-light-atmosphere-assignment"></a>
 
 ### Assignment rules
 

@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -18,6 +19,7 @@
 #include <Oxygen/Cooker/Import/TextureImportPresets.h>
 #include <Oxygen/Cooker/Import/TextureImportSettings.h>
 #include <Oxygen/Cooker/Import/TextureImportTypes.h>
+#include <Oxygen/Cooker/Import/TexturePackingPolicy.h>
 #include <Oxygen/Cooker/Import/TextureSourceAssembly.h>
 #include <Oxygen/Core/Types/ColorSpace.h>
 #include <Oxygen/Core/Types/Format.h>
@@ -247,6 +249,16 @@ auto ParseHdrHandling(std::string_view value) -> std::optional<HdrHandling>
   return std::nullopt;
 }
 
+auto ParsePackingPolicy(std::string_view value)
+  -> std::optional<std::string_view>
+{
+  const auto policy = FindPackingPolicy(value);
+  if (policy == nullptr) {
+    return std::nullopt;
+  }
+  return policy->Id();
+}
+
 auto ParseCubeLayout(std::string_view value)
   -> std::optional<CubeMapImageLayout>
 {
@@ -447,7 +459,12 @@ auto MapSettingsToTuning(const TextureImportSettings& settings,
   }
 
   if (!settings.packing_policy.empty()) {
-    tuning.packing_policy_id = settings.packing_policy;
+    const auto parsed = ParseOption("packing_policy", settings.packing_policy,
+      ParsePackingPolicy, diagnostics);
+    if (!parsed.has_value()) {
+      return false;
+    }
+    tuning.packing_policy_id = std::string(*parsed);
   }
 
   if (!settings.hdr_handling.empty()) {

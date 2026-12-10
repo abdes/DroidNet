@@ -5,7 +5,6 @@
 //===----------------------------------------------------------------------===//
 
 #include <algorithm>
-#include <array>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
@@ -14,7 +13,6 @@
 #include <limits>
 #include <optional>
 #include <span>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -205,180 +203,6 @@ namespace {
     return info.kind == graphics::detail::FormatKind::kFloat;
   }
 
-  [[nodiscard]] auto ToPackingPolicyId(const std::string_view id)
-    -> std::optional<data::pak::render::TexturePackingPolicyId>
-  {
-    if (id == D3D12PackingPolicy::Instance().Id()) {
-      return data::pak::render::TexturePackingPolicyId::kD3D12;
-    }
-    if (id == TightPackedPolicy::Instance().Id()) {
-      return data::pak::render::TexturePackingPolicyId::kTightPacked;
-    }
-    return std::nullopt;
-  }
-
-  struct DecodedSource {
-    ScratchImage image;
-    SubresourceId subresource;
-  };
-
-  /*!
-   Assemble a non-cube array texture from pre-decoded subresources.
-
-  Each source must provide exactly one mip level (mip 0 in the decoded
-  ScratchImage). The target mip index is taken from subresource
-  metadata, and all mip levels for every array layer must be present.
-
-   @param sources Pre-decoded sources with subresource metadata.
-   @param type Target texture type (non-cube only).
-   @return A single ScratchImage containing all array layers and mips.
-
-  ### Performance Characteristics
-
-  - Time Complexity: $O(n + L \cdot M)$ for $n$ sources, $L$ layers,
-    $M$ mips.
-  - Memory: $O(L \cdot M)$ for presence tracking plus destination storage.
-  - Optimization: Single-pass validation and direct pixel copies.
-
-  ### Usage Examples
-
-   ```cpp
-   auto assembled = AssembleArrayTexture(
-     decoded_sources, desc.texture_type);
-   if (!assembled) {
-     return ::oxygen::Err(assembled.error());
-   }
-   ```
-
-   @note Cube maps are rejected and handled by the dedicated cube path.
-   @see CookTexture
-  */
-  [[nodiscard]] auto AssembleArrayTexture(
-    const std::span<const DecodedSource> sources, const TextureType type)
-    -> Result<ScratchImage, TextureImportError>
-  {
-    if (sources.empty()) {
-      return Err(TextureImportError::kFileNotFound);
-    }
-
-    if (type == TextureType::kTextureCube
-      || type == TextureType::kTextureCubeArray) {
-      return Err(TextureImportError::kUnsupportedFormat);
-    }
-    if (type != TextureType::kTexture2D
-      && type != TextureType::kTexture2DArray) {
-      return Err(TextureImportError::kUnsupportedFormat);
-    }
-
-    uint16_t max_layer = 0;
-    uint16_t max_mip = 0;
-    uint32_t base_width = 0;
-    uint32_t base_height = 0;
-    Format format = Format::kUnknown;
-
-    for (const auto& source : sources) {
-      if (!source.image.IsValid()) {
-        return Err(TextureImportError::kInvalidDimensions);
-      }
-
-      const auto& meta = source.image.Meta();
-      if (meta.mip_levels != 1) {
-        return Err(TextureImportError::kInvalidMipPolicy);
-      }
-
-      if (source.subresource.depth_slice != 0) {
-        return Err(TextureImportError::kUnsupportedFormat);
-      }
-
-      max_layer = (std::max)(max_layer, source.subresource.array_layer);
-      max_mip = (std::max)(max_mip, source.subresource.mip_level);
-
-      if (format == Format::kUnknown) {
-        format = meta.format;
-      } else if (meta.format != format) {
-        return Err(TextureImportError::kOutputFormatInvalid);
-      }
-
-      if (source.subresource.mip_level == 0) {
-        if (base_width == 0 && base_height == 0) {
-          base_width = meta.width;
-          base_height = meta.height;
-        } else if (meta.width != base_width || meta.height != base_height) {
-          return Err(TextureImportError::kDimensionMismatch);
-        }
-      }
-    }
-
-    if (base_width == 0 || base_height == 0) {
-      return Err(TextureImportError::kInvalidMipPolicy);
-    }
-
-    const auto array_layers = static_cast<uint16_t>(max_layer + 1);
-    const auto mip_levels = static_cast<uint16_t>(max_mip + 1);
-
-    ScratchImageMeta meta {
-      .texture_type = type,
-      .width = base_width,
-      .height = base_height,
-      .depth = 1,
-      .array_layers = array_layers,
-      .mip_levels = mip_levels,
-      .format = format,
-    };
-
-    ScratchImage assembled = ScratchImage::Create(meta);
-    if (!assembled.IsValid()) {
-      return Err(TextureImportError::kOutOfMemory);
-    }
-
-    std::vector present(static_cast<size_t>(array_layers) * mip_levels, false);
-
-    for (const auto& source : sources) {
-      const auto layer = source.subresource.array_layer;
-      const auto mip = source.subresource.mip_level;
-      const auto index
-        = ScratchImage::ComputeSubresourceIndex(layer, mip, mip_levels);
-      if (index >= present.size() || present[index]) {
-        return Err(TextureImportError::kInvalidMipPolicy);
-      }
-      present[index] = true;
-
-      const auto expected_width = MipExtent(base_width, mip);
-      const auto expected_height = MipExtent(base_height, mip);
-
-      const auto src_view = source.image.GetImage(0, 0);
-      if (src_view.width != expected_width
-        || src_view.height != expected_height) {
-        return Err(TextureImportError::kDimensionMismatch);
-      }
-
-      const auto expected_row_bytes
-        = graphics::detail::RowBytes(format, expected_width);
-      if (src_view.row_pitch_bytes != expected_row_bytes) {
-        return Err(TextureImportError::kOutputFormatInvalid);
-      }
-
-      auto dst_pixels = assembled.GetMutablePixels(layer, mip);
-      if (dst_pixels.size() != src_view.pixels.size()) {
-        return Err(TextureImportError::kDimensionMismatch);
-      }
-
-      std::ranges::copy(src_view.pixels, dst_pixels.data());
-    }
-
-    for (size_t layer = 0; layer < array_layers; ++layer) {
-      for (size_t mip = 0; mip < mip_levels; ++mip) {
-        const auto index = ScratchImage::ComputeSubresourceIndex(
-          static_cast<uint16_t>(layer), static_cast<uint16_t>(mip), mip_levels);
-        if (index >= present.size() || !present[index]) {
-          return Err(TextureImportError::kInvalidMipPolicy);
-        }
-      }
-    }
-
-    return Ok(std::move(assembled));
-  }
-
   //=== Format Conversion Helpers
   //===------------------------------------------//
 
@@ -507,6 +331,32 @@ namespace detail {
         to_string(result->Meta().format));
     }
     return result;
+  }
+
+  auto DecodeSourceSet(const TextureSourceSet& sources,
+    const TextureImportDesc& desc) -> Result<ScratchImage, TextureImportError>
+  {
+    if (sources.IsEmpty()) {
+      return Err(TextureImportError::kFileNotFound);
+    }
+    std::vector<ScratchImage> images;
+    images.reserve(sources.Count());
+    std::vector<SubresourceId> subresources;
+    subresources.reserve(sources.Count());
+    for (const auto& source : sources.Sources()) {
+      if (source.bytes.Empty()) {
+        return Err(TextureImportError::kFileNotFound);
+      }
+      auto source_desc = desc;
+      source_desc.source_id = source.source_id;
+      auto decoded = DecodeSource(source.bytes.Bytes(), source_desc);
+      if (!decoded) {
+        return Err(decoded.error());
+      }
+      images.push_back(std::move(*decoded));
+      subresources.push_back(source.subresource);
+    }
+    return AssembleTexture(images, subresources, desc.texture_type);
   }
 
   auto ConvertToWorkingFormat(ScratchImage&& image,
@@ -1136,8 +986,8 @@ namespace {
       });
     }
 
-    const auto policy_id_opt = ToPackingPolicyId(policy.Id());
-    if (!policy_id_opt.has_value()) {
+    // The payload header counts subresources in 16 bits.
+    if (layouts.size() > std::numeric_limits<uint16_t>::max()) {
       return Err(TextureImportError::kOutputFormatInvalid);
     }
 
@@ -1165,7 +1015,7 @@ namespace {
 
     data::pak::render::TexturePayloadHeader header {};
     header.magic = data::pak::render::kTexturePayloadMagic;
-    header.packing_policy = static_cast<uint8_t>(*policy_id_opt);
+    header.packing_policy = static_cast<uint8_t>(policy.PakId());
     header.flags
       = static_cast<uint8_t>(data::pak::render::TexturePayloadFlags::kNone);
     header.subresource_count = static_cast<uint16_t>(layouts.size());
@@ -1243,79 +1093,13 @@ auto CookTexture(const TextureSourceSet& sources, const TextureImportDesc& desc,
     return Err(*error);
   }
 
-  if (sources.IsEmpty()) {
-    return Err(TextureImportError::kFileNotFound);
-  }
-
-  // For cube maps, we need exactly 6 sources
-  if (desc.texture_type == TextureType::kTextureCube
-    && sources.Count() != kCubeFaceCount) {
-    return Err(TextureImportError::kArrayLayerCountInvalid);
-  }
-
-  // Decode all sources first
-  std::vector<DecodedSource> decoded_sources;
-  decoded_sources.reserve(sources.Count());
-
-  DecodeOptions decode_opts {
-    .flip_y = desc.flip_y_on_decode,
-    .force_rgba = desc.force_rgba_on_decode,
-    .extension_hint = {},
-  };
-
-  for (const auto& source : sources.Sources()) {
-    // Update extension hint from source_id
-    if (const auto dot_pos = source.source_id.rfind('.');
-      dot_pos != std::string::npos) {
-      decode_opts.extension_hint = source.source_id.substr(dot_pos);
-    }
-
-    auto decoded = DecodeToScratchImage(source.bytes.Bytes(), decode_opts);
-    if (!decoded) {
-      return Err(decoded.error());
-    }
-
-    decoded_sources.push_back(DecodedSource {
-      .image = std::move(*decoded),
-      .subresource = source.subresource,
-    });
-  }
-
-  // For cube maps, use the assembly helper
-  if (desc.texture_type == TextureType::kTextureCube) {
-    // Build array of 6 faces in order
-    std::array<ScratchImage, kCubeFaceCount> faces;
-    for (const auto& source : sources.Sources()) {
-      const auto face_idx = source.subresource.array_layer;
-      if (face_idx >= kCubeFaceCount) {
-        return Err(TextureImportError::kArrayLayerCountInvalid);
-      }
-      // Find the corresponding decoded image
-      size_t src_idx = 0;
-      for (const auto& s : sources.Sources()) {
-        if (&s == &source) {
-          break;
-        }
-        ++src_idx;
-      }
-      faces[face_idx] = std::move(decoded_sources[src_idx].image);
-    }
-
-    auto cube = AssembleCubeFromFaces(
-      std::span<const ScratchImage, kCubeFaceCount>(faces));
-    if (!cube) {
-      return Err(cube.error());
-    }
-
-    return CookFromScratchImage(std::move(*cube), desc, policy);
-  }
-
-  // For array textures, assemble into a single ScratchImage
-  auto assembled = AssembleArrayTexture(decoded_sources, desc.texture_type);
+  auto assembled = detail::DecodeSourceSet(sources, desc);
   if (!assembled) {
     return Err(assembled.error());
   }
-  return CookFromScratchImage(std::move(*assembled), desc, policy);
+  auto assembled_desc = desc;
+  assembled_desc.texture_type = assembled->Meta().texture_type;
+  return CookFromScratchImage(std::move(*assembled), assembled_desc, policy);
 }
 
 } // namespace oxygen::content::import

@@ -38,7 +38,7 @@ The concrete stage graph and data contracts are specified in
 ## Alignment With Current Architecture
 
 The pipeline-agnostic concurrency and lifetime model is defined in the parent
-document [design/async_import_pipeline_v2.md](design/async_import_pipeline_v2.md)
+document [async_import_pipeline_v2.md](async_import_pipeline_v2.md)
 under **Concurrency, Ownership, and Lifetime (Definitive)**. This texture design
 assumes that model (pipelines are job-scoped, started in the job’s child nursery;
 job orchestration acquires sources, submits, collects, and commits via emitters).
@@ -119,9 +119,9 @@ Notes:
   be empty only when storage has a guaranteed static lifetime.
 - `TextureSourceSet` owns its bytes; each `TextureSource.source_id` is used for
   extension hints and diagnostics. Cubemap faces use `CubeFace` ordering.
-- `packing_policy_id` is resolved via `TexturePackingPolicy` helpers. Unknown
-  IDs fall back to the default policy (D3D12 on Windows) and should emit a
-  warning diagnostic.
+- `packing_policy_id` is resolved with `FindPackingPolicy`. Requests refuse an
+  unknown ID; one that reaches the pipeline fails the item with a
+  `texture.packing_policy_unknown` error and no placeholder.
 - `texture_id` canonicalization must match sync import:
   - file textures: `NormalizeTexturePathId(resolved_path)`
   - embedded textures: `"embedded:" + sha256(bytes)`
@@ -174,11 +174,11 @@ struct WorkResult {
 
 Notes:
 
-- `success` is `true` when a cooked payload is produced (placeholders count as
-  success).
-- `used_placeholder` is `true` when `failure_policy == kPlaceholder` and the
-  pipeline generated a deterministic placeholder payload.
-- `success == false` is reserved for strict errors or cancellation.
+- `success` is `true` only when a cooked payload is produced.
+- `used_placeholder` is `true` when the cook failed and
+  `failure_policy == kPlaceholder`: `success` is `false`, no payload is
+  produced, and the job maps the texture to the fallback texture. The cook
+  failure is then reported as a warning, not an error.
 - Importer-specific diagnostics (e.g., `"fbx.texture_decode_failed"`) are owned
   by the job/orchestrator, not the pipeline.
 - Job-level failure handling maps a failed texture to the error texture index
@@ -242,7 +242,8 @@ Workers run as coroutines on the import thread and drain the bounded input queue
 For each work item:
 
 1. Invoke `WorkItem.on_started()` (if provided) on the import thread and check cancellation (`stop_token.stop_requested()`); if canceled, return `success=false` with no cooked payload.
-2. Resolve packing policy via `TexturePackingPolicy` helpers.
+2. Resolve packing policy with `FindPackingPolicy`; an unknown ID fails the
+   item without a cook.
 3. If `WorkItem::source` does not contain bytes and `WorkItem::source_path` is set, attempt to resolve bytes using the configured `IAsyncFileReader` and report I/O latency via `Config::on_io_duration` when present.
 4. Build a local `TextureImportDesc`:
    - copy from `WorkItem.desc`
@@ -250,15 +251,17 @@ For each work item:
 5. Cook using the appropriate `CookTexture(...)` overload:
    - `SourceBytes`: decode with extension hints, resolve the output-format policy,
      then call `CookTexture(ScratchImage&&, ...)`.
-   - `TextureSourceSet`: decode all sources, verify matching dimensions/format,
-     assemble the target, then resolve the same output-format policy.
+   - `TextureSourceSet`: `detail::DecodeSourceSet` decodes every source and
+     `AssembleTexture` assembles them, then the same output-format policy is
+     resolved.
    - `ScratchImage`: skip decoding and resolve the same policy before cooking.
 6. On error:
-   - If `failure_policy == kPlaceholder` and the error is **not** cancellation,
-     return `success = false` with `used_placeholder = true`. The job/orchestrator
-     maps this to fallback texture index `0`.
-   - Otherwise, translate `TextureImportError` into `ImportDiagnostic` and
-     return `success=false`.
+   - Cancellation and an oversized source return `success=false` with no
+     placeholder and no cook diagnostic.
+   - If `failure_policy == kPlaceholder`, return `success = false` with
+     `used_placeholder = true` and a `texture.cook_failed` warning. The
+     job/orchestrator maps this to fallback texture index `0`.
+   - Otherwise, return `success=false` with a `texture.cook_failed` error.
 7. Invoke `WorkItem.on_finished()` (if provided) on the import thread and send `WorkResult` to the output queue.
 
 No exceptions cross coroutine boundaries; all failures are reported as data.
@@ -293,8 +296,9 @@ These stages follow the current synchronous implementation in
 
 1. **Resolve packing policy**
    - Input: `WorkItem.packing_policy_id`
-   - Output: `const ITexturePackingPolicy&`
-   - Behavior: unknown IDs fall back to default policy and emit a warning
+   - Output: the `ITexturePackingPolicy`
+   - Behavior: an unknown ID fails the item with a
+     `texture.packing_policy_unknown` error
 
 2. **Pre-decode validation**
    - Input: `TextureImportDesc`
@@ -338,12 +342,14 @@ These stages follow the current synchronous implementation in
 
 6. **(Multi-source only) Assemble subresources**
    - Input: decoded sources mapped by `SubresourceId`
-   - Output: assembled `ScratchImage`
-   - Cube maps: 6 faces mapped by `CubeFace`.
-   - 2D arrays: assemble array layers and pre-authored mips (depth slice must
-     be 0). All layers and mip levels must be present.
-   - 3D textures: assemble depth slices (array_layer = 0, mip_level = 0) into
-     a single 3D `ScratchImage` with contiguous depth slices.
+   - Output: assembled `ScratchImage`, from `AssembleTexture`, the one
+     assembler of 2D textures and arrays, cube maps and cube arrays, and
+     volumes, each with or without pre-authored mips.
+   - Every layer, mip and depth slice up to the largest given is filled exactly
+     once; each mip has its mip-0 extent halved. A `kTexture2D` request with
+     more than one layer becomes a `kTexture2DArray`.
+   - Cube faces are authored in the Direct3D layout and stored mirrored, as
+     `AssembleCubeFromFaces` describes.
 
 7. **Post-decode validation**
    - Input: `TextureImportDesc` + decoded meta
@@ -427,7 +433,8 @@ Subresource data (layer-major order)
 `data::pak::core::TextureResourceDesc` using its internal descriptor conversion:
 
 - `compression_type = 7` for BC7, `0` otherwise
-- `alignment = policy.AlignRowPitchBytes(1)` (256 for D3D12, 1 for tight)
+- `alignment = data::TextureResource::kDataAlignment` (256) for every packing
+  policy; the loader refuses any other value
 - `size_bytes = payload.size()`
 - `content_hash` is the payload's SHA-256 computed by the pipeline on the
   ThreadPool (`TextureResourceDesc::content_hash`, a `ContentHashDigest`)
@@ -439,10 +446,10 @@ Emitter offsets in `textures.data` are reserved with
 
 ### Dedup Signature
 
-`TextureEmitter` refuses a payload without a SHA-256 and deduplicates by a
-stable signature derived from the emitted `TextureResourceDesc` fields:
-`content_hash` (full SHA-256), `width`, `height`, `mip_levels`,
-`format`, `alignment`, and `size_bytes`.
+`TextureEmitter` refuses a payload without a SHA-256 and deduplicates by the
+whole emitted `TextureResourceDesc` row: a texture whose row matches an
+existing row in every field but its data offset, `content_hash` included,
+reuses that row.
 
 ### Placeholder Contract
 
@@ -565,7 +572,8 @@ The pipeline is UI-agnostic.
 ## See Also
 
 - [async_import_pipeline_v2.md](async_import_pipeline_v2.md)
-- [async_import_implementation_plan.md](async_import_implementation_plan.md)
-- `src/Oxygen/Cooker/Import/Async/Pipelines/BufferPipeline.*` (pipeline pattern)
-- `src/Oxygen/Cooker/Import/Async/Emitters/TextureEmitter.*` (I/O + indices)
-- `src/Oxygen/Cooker/Import/TextureCooker.*` (sync cooking implementation)
+- `src/Oxygen/Cooker/Import/Internal/Pipelines/TexturePipeline.*` (pipeline)
+- `src/Oxygen/Cooker/Import/Internal/Emitters/TextureEmitter.*` (I/O +
+  indices)
+- `src/Oxygen/Cooker/Import/Internal/TextureCooker.*` (cooking stages)
+- `src/Oxygen/Cooker/Import/TextureSourceAssembly.*` (assembly)

@@ -194,6 +194,7 @@ NOLINT_TEST(RequestRefusalsTest, ATexturesRefusedOptionHasItsCodeAndPointer)
     { &TextureImportSettings::bc7_quality, "/bc7_quality" },
     { &TextureImportSettings::hdr_handling, "/hdr_handling" },
     { &TextureImportSettings::cube_layout, "/cube_layout" },
+    { &TextureImportSettings::packing_policy, "/packing_policy" },
   };
 
   for (const auto& [member, pointer] : cases) {

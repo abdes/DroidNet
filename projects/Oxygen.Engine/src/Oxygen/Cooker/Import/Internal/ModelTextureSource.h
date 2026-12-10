@@ -22,6 +22,7 @@
 #include <Oxygen/Cooker/Import/ImportDiagnostics.h>
 #include <Oxygen/Cooker/Import/ImportOptions.h>
 #include <Oxygen/Cooker/Import/ImportRequest.h>
+#include <Oxygen/Cooker/Import/Internal/Jobs/TextureImportPolicy.h>
 #include <Oxygen/Cooker/Import/Internal/ModelDependency.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/TexturePipeline.h>
 #include <Oxygen/Cooker/Import/Naming.h>
@@ -224,14 +225,11 @@ inline auto TuneModelTextures(
         ? tuning.bc7_quality
         : Bc7Quality::kNone;
     }
-    source.packing_policy_id
-      = tuning.enabled ? tuning.packing_policy_id : "d3d12";
+    source.packing_policy_id = detail::PackingPolicyForTextureTuning(tuning);
     source.output_format_policy = tuning.enabled
       ? TexturePipeline::OutputFormatPolicy::kExplicit
       : TexturePipeline::OutputFormatPolicy::kMaterialPreset;
-    source.failure_policy = tuning.placeholder_on_failure
-      ? TexturePipeline::FailurePolicy::kPlaceholder
-      : TexturePipeline::FailurePolicy::kStrict;
+    source.failure_policy = detail::FailurePolicyForTextureTuning(tuning);
   }
 }
 

@@ -68,38 +68,14 @@ namespace {
   [[nodiscard]] auto DefaultPackingPolicyId() -> std::string_view
   {
 #ifdef _WIN32
-    return "d3d12";
+    return D3D12PackingPolicy::Instance().Id();
 #else
-    return "tight";
+    return TightPackedPolicy::Instance().Id();
 #endif
   }
 
-  [[nodiscard]] auto ResolvePackingPolicy(std::string_view id)
-    -> const ITexturePackingPolicy&
-  {
-    if (id == "tight") {
-      return TightPackedPolicy::Instance();
-    }
-    if (id != "d3d12") {
-      LOG_F(WARNING, "unknown packing policy '{}', using 'd3d12'",
-        std::string(id).c_str());
-    }
-    return D3D12PackingPolicy::Instance();
-  }
-
-  [[nodiscard]] auto ResolvePackingPolicyId(std::string_view id) noexcept
-    -> data::pak::render::TexturePackingPolicyId
-  {
-    if (id == "tight") {
-      return data::pak::render::TexturePackingPolicyId::kTightPacked;
-    }
-    return data::pak::render::TexturePackingPolicyId::kD3D12;
-  }
-
   [[nodiscard]] auto BuildFallbackPayloadBytes(
-    const ITexturePackingPolicy& policy,
-    const data::pak::render::TexturePackingPolicyId policy_id)
-    -> std::vector<std::byte>
+    const ITexturePackingPolicy& policy) -> std::vector<std::byte>
   {
     LOG_SCOPE_FUNCTION(1);
     const auto aligned_pitch64 = policy.AlignRowPitchBytes(
@@ -128,7 +104,7 @@ namespace {
 
     data::pak::render::TexturePayloadHeader header {};
     header.magic = data::pak::render::kTexturePayloadMagic;
-    header.packing_policy = static_cast<uint8_t>(policy_id);
+    header.packing_policy = static_cast<uint8_t>(policy.PakId());
     header.flags
       = static_cast<uint8_t>(data::pak::render::TexturePayloadFlags::kNone);
     header.subresource_count = 1;
@@ -315,10 +291,14 @@ auto TextureEmitter::Finalize() -> co::Co<Result<void, WriteFailure>>
 
 auto TextureEmitter::CreateFallbackPayload() const -> CookedTexturePayload
 {
-  const auto& policy = ResolvePackingPolicy(config_.packing_policy_id);
-  const auto policy_id = ResolvePackingPolicyId(config_.packing_policy_id);
+  // The request validated the packing policy it names.
+  const auto policy = FindPackingPolicy(config_.packing_policy_id);
+  if (policy == nullptr) {
+    throw std::invalid_argument(
+      "unknown packing policy '" + config_.packing_policy_id + "'");
+  }
 
-  auto payload_bytes = BuildFallbackPayloadBytes(policy, policy_id);
+  auto payload_bytes = BuildFallbackPayloadBytes(*policy);
   if (payload_bytes.empty()) {
     LOG_F(ERROR, "failed to build fallback payload");
     throw std::runtime_error("fallback payload build failed");

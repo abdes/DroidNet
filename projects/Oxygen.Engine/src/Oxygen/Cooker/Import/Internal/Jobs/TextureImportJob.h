@@ -15,9 +15,9 @@
 #include <Oxygen/Composition/TypedObject.h>
 #include <Oxygen/Cooker/Import/ImportReport.h>
 #include <Oxygen/Cooker/Import/Internal/ImportJob.h>
-#include <Oxygen/Cooker/Import/ScratchImage.h>
 #include <Oxygen/Cooker/Import/TextureImportTypes.h>
 #include <Oxygen/Cooker/Import/TextureSourceAssembly.h>
+#include <Oxygen/Core/Types/TextureType.h>
 #include <Oxygen/Data/PakFormat_core.h>
 #include <Oxygen/Serio/ByteBuffer.h>
 
@@ -45,13 +45,10 @@ private:
     bool success = false;
     std::string source_id;
     std::shared_ptr<serio::ByteBuffer> bytes;
-    std::optional<ScratchImage> image;
     std::optional<TextureSourceSet> source_set;
-    std::optional<ScratchImageMeta> meta;
+    TextureType texture_type = TextureType::kTexture2D;
     std::optional<bool> is_hdr_input;
-    bool prevalidated = false;
     std::optional<std::chrono::microseconds> io_duration;
-    std::optional<std::chrono::microseconds> decode_duration;
   };
 
   struct CookedTextureResult {

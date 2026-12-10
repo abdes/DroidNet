@@ -6,8 +6,10 @@
 
 #include <cstdint>
 #include <span>
+#include <string_view>
 #include <vector>
 
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Cooker/Import/ScratchImage.h>
 #include <Oxygen/Cooker/Import/TexturePackingPolicy.h>
 #include <Oxygen/Core/Detail/FormatUtils.h>
@@ -29,6 +31,22 @@ auto TightPackedPolicy::Instance() noexcept -> const TightPackedPolicy&
 {
   static const TightPackedPolicy instance;
   return instance;
+}
+
+auto FindPackingPolicy(const std::string_view id) noexcept
+  -> observer_ptr<const ITexturePackingPolicy>
+{
+  if (id == D3D12PackingPolicy::Instance().Id()) {
+    return observer_ptr<const ITexturePackingPolicy> {
+      &D3D12PackingPolicy::Instance(),
+    };
+  }
+  if (id == TightPackedPolicy::Instance().Id()) {
+    return observer_ptr<const ITexturePackingPolicy> {
+      &TightPackedPolicy::Instance(),
+    };
+  }
+  return observer_ptr<const ITexturePackingPolicy> {};
 }
 
 //===----------------------------------------------------------------------===//

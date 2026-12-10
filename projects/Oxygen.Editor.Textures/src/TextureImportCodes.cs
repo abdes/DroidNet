@@ -27,7 +27,7 @@ public static class TextureImportCodes
     /// <summary>The intent, color space or format is not one the import offers.</summary>
     public const string SettingsUnsupported = DiagnosticCodes.TexturePrefix + "Import.SettingsUnsupported";
 
-    /// <summary>A panorama's face size is not a positive multiple of 256.</summary>
+    /// <summary>A panorama's face size is not positive.</summary>
     public const string FaceSizeInvalid = DiagnosticCodes.TexturePrefix + "Import.FaceSizeInvalid";
 
     /// <summary>The destination is not inside one of the project's authoring mounts.</summary>

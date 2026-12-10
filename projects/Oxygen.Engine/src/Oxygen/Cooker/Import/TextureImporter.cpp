@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstddef>
@@ -12,7 +11,6 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
-#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -616,70 +614,83 @@ auto ImportTexture(std::span<const std::byte> data,
 
 namespace {
 
-  //! Common implementation for cube map import from loaded faces.
-  [[nodiscard]] auto ImportCubeMapFromFacesImpl(
-    const std::array<ScratchImage, kCubeFaceCount>& faces,
-    const TextureImportDesc& base_desc,
-    const std::filesystem::path& first_face_path,
-    const ITexturePackingPolicy& policy)
+  //! One source file and the subresource it fills.
+  struct SourceFile final {
+    std::filesystem::path path;
+    SubresourceId subresource;
+  };
+
+  //! Reads `files` and cooks them as one `desc` texture: the decode and
+  //! assembly of `CookTexture(TextureSourceSet)`, for every multi-file import.
+  [[nodiscard]] auto ImportSourceFiles(const std::span<const SourceFile> files,
+    TextureImportDesc desc, const ITexturePackingPolicy& policy,
+    const TexturePreset applied_preset)
     -> Result<TextureImportResult, TextureImportError>
   {
-    // Validate all faces have matching dimensions
-    const auto& first_meta = faces.at(0).Meta();
-    for (size_t i = 1; i < kCubeFaceCount; ++i) {
-      const auto& meta = faces.at(i).Meta();
-      if (meta.width != first_meta.width || meta.height != first_meta.height) {
-        LOG_F(WARNING,
-          "Cube face {} has different dimensions "
-          "({}x{}) vs face 0 ({}x{})",
-          i, meta.width, meta.height, first_meta.width, first_meta.height);
-        return Err(TextureImportError::kDimensionMismatch);
+    DCHECK_F(!files.empty(), "ImportSourceFiles: files must not be empty");
+
+    TextureSourceSet sources;
+    for (const auto& file : files) {
+      auto bytes = ReadImageFile(file.path);
+      if (!bytes) {
+        LOG_F(WARNING, "Failed to read texture source: {}", file.path.string());
+        return Err(bytes.error());
       }
-      if (meta.format != first_meta.format) {
-        LOG_F(WARNING,
-          "Cube face {} has different format ({}) vs face 0 "
-          "({})",
-          i, to_string(meta.format), to_string(first_meta.format));
-        return Err(TextureImportError::kDimensionMismatch);
-      }
+      sources.Add(TextureSource {
+        .bytes = std::move(*bytes),
+        .subresource = file.subresource,
+        .source_id = file.path.string(),
+      });
     }
 
-    // Assemble into cube map
-    auto cube = AssembleCubeFromFaces(
-      std::span<const ScratchImage, kCubeFaceCount>(faces));
-    if (!cube) {
-      LOG_F(WARNING, "Failed to assemble cube map");
-      return Err(cube.error());
-    }
-
-    // Create resolved descriptor
-    TextureImportDesc desc = base_desc;
-    desc.texture_type = TextureType::kTextureCube;
-    desc.width = cube->Meta().width;
-    desc.height = cube->Meta().height;
-    desc.array_layers = kCubeFaceCount;
+    const auto first_path = files.front().path.string();
     if (desc.source_id.empty()) {
-      desc.source_id = first_face_path.string();
+      desc.source_id = first_path;
     }
-
-    // Warn about unusual settings
     WarnOnUnusualDescriptor(desc);
 
-    // Cook the texture
-    auto cooked = CookTexture(std::move(*cube), desc, policy);
+    auto cooked = CookTexture(sources, desc, policy);
     if (!cooked) {
-      LOG_F(WARNING, "Cube map cooking failed (error: {})",
-        to_string(cooked.error()));
+      LOG_F(WARNING, "{} import of '{}' failed (error: {})",
+        to_string(desc.texture_type), first_path, to_string(cooked.error()));
       return Err(cooked.error());
     }
 
-    TextureImportResult result {
+    return Ok(TextureImportResult {
       .payload = std::move(*cooked),
-      .source_path = first_face_path.string(),
-      .applied_preset = TexturePreset::kData,
-    };
+      .source_path = first_path,
+      .applied_preset = applied_preset,
+    });
+  }
 
-    return Ok(std::move(result));
+  //! The files of `paths`, filling layer `i`, or slice `i` of a volume.
+  [[nodiscard]] auto NumberedFiles(
+    const std::span<const std::filesystem::path> paths, const bool as_slices)
+    -> std::vector<SourceFile>
+  {
+    std::vector<SourceFile> files;
+    files.reserve(paths.size());
+    uint16_t index = 0U;
+    for (const auto& path : paths) {
+      files.push_back(SourceFile {
+        .path = path,
+        .subresource = SubresourceId {
+          .array_layer = as_slices ? uint16_t { 0U } : index,
+          .mip_level = 0U,
+          .depth_slice = as_slices ? index : uint16_t { 0U },
+        },
+      });
+      ++index;
+    }
+    return files;
+  }
+
+  //! `desc` as a `type` texture.
+  [[nodiscard]] auto WithType(TextureImportDesc desc, const TextureType type)
+    -> TextureImportDesc
+  {
+    desc.texture_type = type;
+    return desc;
   }
 
 } // namespace
@@ -689,27 +700,9 @@ auto ImportCubeMap(
   TexturePreset preset, const ITexturePackingPolicy& policy)
   -> Result<TextureImportResult, TextureImportError>
 {
-  // Load all face images
-  std::array<ScratchImage, kCubeFaceCount> faces;
-  for (size_t i = 0; i < kCubeFaceCount; ++i) {
-    auto result = LoadTexture(oxygen::base::CheckedAt(face_paths, i));
-    if (!result) {
-      LOG_F(WARNING, "Failed to load cube face {}: {}", i,
-        oxygen::base::CheckedAt(face_paths, i).string());
-      return Err(result.error());
-    }
-    faces.at(i) = std::move(*result);
-  }
-
-  // Create descriptor from preset
-  TextureImportDesc desc = MakeDescFromPreset(preset);
-
-  auto import_result = ImportCubeMapFromFacesImpl(
-    faces, desc, oxygen::base::CheckedAt(face_paths, 0), policy);
-  if (import_result) {
-    import_result->applied_preset = preset;
-  }
-  return import_result;
+  return ImportSourceFiles(NumberedFiles(face_paths, false),
+    WithType(MakeDescFromPreset(preset), TextureType::kTextureCube), policy,
+    preset);
 }
 
 auto ImportCubeMap(
@@ -717,20 +710,8 @@ auto ImportCubeMap(
   const TextureImportDesc& desc, const ITexturePackingPolicy& policy)
   -> Result<TextureImportResult, TextureImportError>
 {
-  // Load all face images
-  std::array<ScratchImage, kCubeFaceCount> faces;
-  for (size_t i = 0; i < kCubeFaceCount; ++i) {
-    auto result = LoadTexture(oxygen::base::CheckedAt(face_paths, i));
-    if (!result) {
-      LOG_F(WARNING, "Failed to load cube face {}: {}", i,
-        oxygen::base::CheckedAt(face_paths, i).string());
-      return Err(result.error());
-    }
-    faces.at(i) = std::move(*result);
-  }
-
-  return ImportCubeMapFromFacesImpl(
-    faces, desc, oxygen::base::CheckedAt(face_paths, 0), policy);
+  return ImportSourceFiles(NumberedFiles(face_paths, false),
+    WithType(desc, TextureType::kTextureCube), policy, TexturePreset::kData);
 }
 
 auto ImportCubeMap(const std::filesystem::path& base_path, TexturePreset preset,
@@ -1087,102 +1068,6 @@ auto ImportCubeMapFromLayoutImage(const std::filesystem::path& path,
 // Texture Array Import API
 //===----------------------------------------------------------------------===//
 
-namespace {
-
-  //! Common implementation for texture array import from loaded layers.
-  [[nodiscard]] auto ImportTextureArrayImpl(
-    const std::vector<ScratchImage>& layers, const TextureImportDesc& base_desc,
-    const std::filesystem::path& first_layer_path,
-    const ITexturePackingPolicy& policy)
-    -> Result<TextureImportResult, TextureImportError>
-  {
-    DCHECK_F(
-      !layers.empty(), "ImportTextureArrayImpl: layers must not be empty");
-
-    // Validate dimensions match
-    const auto& first_meta = layers.at(0).Meta();
-    for (size_t i = 1; i < layers.size(); ++i) {
-      const auto& meta = layers.at(i).Meta();
-      if (meta.width != first_meta.width || meta.height != first_meta.height) {
-        LOG_F(WARNING,
-          "Array layer {} has different dimensions "
-          "({}x{}) vs layer 0 ({}x{})",
-          i, meta.width, meta.height, first_meta.width, first_meta.height);
-        return Err(TextureImportError::kDimensionMismatch);
-      }
-      if (meta.format != first_meta.format) {
-        LOG_F(WARNING,
-          "Array layer {} has different format ({}) vs layer "
-          "0 ({})",
-          i, to_string(meta.format), to_string(first_meta.format));
-        return Err(TextureImportError::kDimensionMismatch);
-      }
-    }
-
-    // Create array texture metadata
-    const auto array_layers = static_cast<uint16_t>(layers.size());
-    ScratchImageMeta array_meta {
-      .texture_type = TextureType::kTexture2DArray,
-      .width = first_meta.width,
-      .height = first_meta.height,
-      .depth = 1,
-      .array_layers = array_layers,
-      .mip_levels = 1,
-      .format = first_meta.format,
-    };
-
-    auto array_image = ScratchImage::Create(array_meta);
-    if (!array_image.IsValid()) {
-      LOG_F(WARNING, "Failed to allocate array texture");
-      return Err(TextureImportError::kOutOfMemory);
-    }
-
-    // Copy each layer into the array
-    for (size_t i = 0; i < layers.size(); ++i) {
-      const auto src_view = layers.at(i).GetImage(0, 0);
-      auto dst_pixels
-        = array_image.GetMutablePixels(static_cast<uint16_t>(i), 0);
-
-      if (src_view.pixels.size() != dst_pixels.size()) {
-        LOG_F(WARNING, "Pixel size mismatch for array layer {}", i);
-        return Err(TextureImportError::kDimensionMismatch);
-      }
-
-      std::ranges::copy(src_view.pixels, dst_pixels.data());
-    }
-
-    // Create resolved descriptor
-    TextureImportDesc desc = base_desc;
-    desc.texture_type = TextureType::kTexture2DArray;
-    desc.width = first_meta.width;
-    desc.height = first_meta.height;
-    desc.array_layers = array_layers;
-    if (desc.source_id.empty()) {
-      desc.source_id = first_layer_path.string();
-    }
-
-    // Warn about unusual settings
-    WarnOnUnusualDescriptor(desc);
-
-    // Cook the texture
-    auto cooked = CookTexture(std::move(array_image), desc, policy);
-    if (!cooked) {
-      LOG_F(WARNING, "Texture array cooking failed (error: {})",
-        to_string(cooked.error()));
-      return Err(cooked.error());
-    }
-
-    TextureImportResult result {
-      .payload = std::move(*cooked),
-      .source_path = first_layer_path.string(),
-      .applied_preset = TexturePreset::kData,
-    };
-
-    return Ok(std::move(result));
-  }
-
-} // namespace
-
 auto ImportTextureArray(std::span<const std::filesystem::path> layer_paths,
   TexturePreset preset, const ITexturePackingPolicy& policy)
   -> Result<TextureImportResult, TextureImportError>
@@ -1191,30 +1076,9 @@ auto ImportTextureArray(std::span<const std::filesystem::path> layer_paths,
     LOG_F(WARNING, "ImportTextureArray called with empty paths");
     return Err(TextureImportError::kArrayLayerCountInvalid);
   }
-
-  // Load all layers
-  std::vector<ScratchImage> layers;
-  layers.reserve(layer_paths.size());
-
-  for (size_t i = 0; i < layer_paths.size(); ++i) {
-    auto result = LoadTexture(oxygen::base::CheckedAt(layer_paths, i));
-    if (!result) {
-      LOG_F(WARNING, "Failed to load array layer {}: {}", i,
-        oxygen::base::CheckedAt(layer_paths, i).string());
-      return Err(result.error());
-    }
-    layers.push_back(std::move(*result));
-  }
-
-  // Create descriptor from preset
-  TextureImportDesc desc = MakeDescFromPreset(preset);
-
-  auto import_result = ImportTextureArrayImpl(
-    layers, desc, oxygen::base::CheckedAt(layer_paths, 0), policy);
-  if (import_result) {
-    import_result->applied_preset = preset;
-  }
-  return import_result;
+  return ImportSourceFiles(NumberedFiles(layer_paths, false),
+    WithType(MakeDescFromPreset(preset), TextureType::kTexture2DArray), policy,
+    preset);
 }
 
 auto ImportTextureArray(std::span<const std::filesystem::path> layer_paths,
@@ -1225,128 +1089,14 @@ auto ImportTextureArray(std::span<const std::filesystem::path> layer_paths,
     LOG_F(WARNING, "ImportTextureArray called with empty paths");
     return Err(TextureImportError::kArrayLayerCountInvalid);
   }
-
-  // Load all layers
-  std::vector<ScratchImage> layers;
-  layers.reserve(layer_paths.size());
-
-  for (size_t i = 0; i < layer_paths.size(); ++i) {
-    auto result = LoadTexture(oxygen::base::CheckedAt(layer_paths, i));
-    if (!result) {
-      LOG_F(WARNING, "Failed to load array layer {}: {}", i,
-        oxygen::base::CheckedAt(layer_paths, i).string());
-      return Err(result.error());
-    }
-    layers.push_back(std::move(*result));
-  }
-
-  return ImportTextureArrayImpl(
-    layers, desc, oxygen::base::CheckedAt(layer_paths, 0), policy);
+  return ImportSourceFiles(NumberedFiles(layer_paths, false),
+    WithType(desc, TextureType::kTexture2DArray), policy, TexturePreset::kData);
 }
 
 //===----------------------------------------------------------------------===//
 // 3D Texture Import API
 //===----------------------------------------------------------------------===//
 
-namespace {
-
-  //! Common implementation for 3D texture import from loaded slices.
-  [[nodiscard]] auto ImportTexture3DImpl(
-    const std::vector<ScratchImage>& slices, const TextureImportDesc& base_desc,
-    const std::filesystem::path& first_slice_path,
-    const ITexturePackingPolicy& policy)
-    -> Result<TextureImportResult, TextureImportError>
-  {
-    DCHECK_F(!slices.empty(), "ImportTexture3DImpl: slices must not be empty");
-
-    // Validate dimensions match
-    const auto& first_meta = slices.at(0).Meta();
-    for (size_t i = 1; i < slices.size(); ++i) {
-      const auto& meta = slices.at(i).Meta();
-      if (meta.width != first_meta.width || meta.height != first_meta.height) {
-        LOG_F(WARNING,
-          "3D slice {} has different dimensions "
-          "({}x{}) vs slice 0 ({}x{})",
-          i, meta.width, meta.height, first_meta.width, first_meta.height);
-        return Err(TextureImportError::kDimensionMismatch);
-      }
-      if (meta.format != first_meta.format) {
-        LOG_F(WARNING,
-          "3D slice {} has different format ({}) vs slice 0 "
-          "({})",
-          i, to_string(meta.format), to_string(first_meta.format));
-        return Err(TextureImportError::kDimensionMismatch);
-      }
-    }
-
-    // Create 3D texture metadata
-    const auto depth = static_cast<uint16_t>(slices.size());
-    ScratchImageMeta volume_meta {
-      .texture_type = TextureType::kTexture3D,
-      .width = first_meta.width,
-      .height = first_meta.height,
-      .depth = depth,
-      .array_layers = 1,
-      .mip_levels = 1,
-      .format = first_meta.format,
-    };
-
-    auto volume_image = ScratchImage::Create(volume_meta);
-    if (!volume_image.IsValid()) {
-      LOG_F(WARNING, "Failed to allocate 3D texture");
-      return Err(TextureImportError::kOutOfMemory);
-    }
-
-    // For 3D textures, all slices are stored in layer 0, mip 0
-    // The storage is contiguous: slice 0, slice 1, ..., slice N-1
-    auto dst_pixels = volume_image.GetMutablePixels(0, 0);
-    const size_t slice_size = static_cast<size_t>(first_meta.width)
-      * first_meta.height
-      * (first_meta.format == Format::kRGBA32Float ? 16 : 4);
-
-    for (size_t i = 0; i < slices.size(); ++i) {
-      const auto src_view = slices.at(i).GetImage(0, 0);
-      if (src_view.pixels.size() != slice_size) {
-        LOG_F(WARNING, "Pixel size mismatch for 3D slice {}", i);
-        return Err(TextureImportError::kDimensionMismatch);
-      }
-
-      std::ranges::copy(
-        src_view.pixels, dst_pixels.subspan(i * slice_size).begin());
-    }
-
-    // Create resolved descriptor
-    TextureImportDesc desc = base_desc;
-    desc.texture_type = TextureType::kTexture3D;
-    desc.width = first_meta.width;
-    desc.height = first_meta.height;
-    desc.depth = depth;
-    if (desc.source_id.empty()) {
-      desc.source_id = first_slice_path.string();
-    }
-
-    // Warn about unusual settings
-    WarnOnUnusualDescriptor(desc);
-
-    // Cook the texture
-    auto cooked = CookTexture(std::move(volume_image), desc, policy);
-    if (!cooked) {
-      LOG_F(WARNING, "3D texture cooking failed (error: {})",
-        to_string(cooked.error()));
-      return Err(cooked.error());
-    }
-
-    TextureImportResult result {
-      .payload = std::move(*cooked),
-      .source_path = first_slice_path.string(),
-      .applied_preset = TexturePreset::kData,
-    };
-
-    return Ok(std::move(result));
-  }
-
-} // namespace
-
 auto ImportTexture3D(std::span<const std::filesystem::path> slice_paths,
   TexturePreset preset, const ITexturePackingPolicy& policy)
   -> Result<TextureImportResult, TextureImportError>
@@ -1355,30 +1105,9 @@ auto ImportTexture3D(std::span<const std::filesystem::path> slice_paths,
     LOG_F(WARNING, "ImportTexture3D called with empty paths");
     return Err(TextureImportError::kInvalidDimensions);
   }
-
-  // Load all slices
-  std::vector<ScratchImage> slices;
-  slices.reserve(slice_paths.size());
-
-  for (size_t i = 0; i < slice_paths.size(); ++i) {
-    auto result = LoadTexture(oxygen::base::CheckedAt(slice_paths, i));
-    if (!result) {
-      LOG_F(WARNING, "Failed to load 3D slice {}: {}", i,
-        oxygen::base::CheckedAt(slice_paths, i).string());
-      return Err(result.error());
-    }
-    slices.push_back(std::move(*result));
-  }
-
-  // Create descriptor from preset
-  TextureImportDesc desc = MakeDescFromPreset(preset);
-
-  auto import_result = ImportTexture3DImpl(
-    slices, desc, oxygen::base::CheckedAt(slice_paths, 0), policy);
-  if (import_result) {
-    import_result->applied_preset = preset;
-  }
-  return import_result;
+  return ImportSourceFiles(NumberedFiles(slice_paths, true),
+    WithType(MakeDescFromPreset(preset), TextureType::kTexture3D), policy,
+    preset);
 }
 
 auto ImportTexture3D(std::span<const std::filesystem::path> slice_paths,
@@ -1389,23 +1118,8 @@ auto ImportTexture3D(std::span<const std::filesystem::path> slice_paths,
     LOG_F(WARNING, "ImportTexture3D called with empty paths");
     return Err(TextureImportError::kInvalidDimensions);
   }
-
-  // Load all slices
-  std::vector<ScratchImage> slices;
-  slices.reserve(slice_paths.size());
-
-  for (size_t i = 0; i < slice_paths.size(); ++i) {
-    auto result = LoadTexture(oxygen::base::CheckedAt(slice_paths, i));
-    if (!result) {
-      LOG_F(WARNING, "Failed to load 3D slice {}: {}", i,
-        oxygen::base::CheckedAt(slice_paths, i).string());
-      return Err(result.error());
-    }
-    slices.push_back(std::move(*result));
-  }
-
-  return ImportTexture3DImpl(
-    slices, desc, oxygen::base::CheckedAt(slice_paths, 0), policy);
+  return ImportSourceFiles(NumberedFiles(slice_paths, true),
+    WithType(desc, TextureType::kTexture3D), policy, TexturePreset::kData);
 }
 
 //===----------------------------------------------------------------------===//
@@ -1748,128 +1462,47 @@ auto TextureImportBuilder::Build(const ITexturePackingPolicy& policy)
   impl_->ApplyOverrides(desc);
   desc.texture_type = inferred_type;
 
-  // Warn about unusual settings
-  WarnOnUnusualDescriptor(desc);
-
-  // Handle different source types
-  if (inferred_type == TextureType::kTextureCube) {
-    // Cube map from faces
-    bool all_faces_present = true;
-    size_t missing_face = 0;
-    for (size_t i = 0; i < kCubeFaceCount; ++i) {
-      if (!impl_->cube_faces.at(i)) {
-        all_faces_present = false;
-        missing_face = i;
-        break;
-      }
+  // Faces, layers and slices: every subresource source, where it goes. The
+  // assembly refuses gaps, duplicates and subresources the type cannot hold.
+  std::vector<SourceFile> files;
+  for (uint16_t face = 0U; face < kCubeFaceCount; ++face) {
+    if (const auto& path = impl_->cube_faces.at(face)) {
+      files.push_back(SourceFile {
+        .path = *path,
+        .subresource = SubresourceId {
+          .array_layer = face,
+          .mip_level = 0U,
+          .depth_slice = 0U,
+        },
+      });
     }
-
-    if (!all_faces_present) {
-      LOG_F(
-        WARNING, "Cube map missing face {} (expected 6 faces)", missing_face);
-      return Err(TextureImportError::kArrayLayerCountInvalid);
-    }
-
-    // Load all faces
-    std::array<ScratchImage, kCubeFaceCount> faces;
-    std::string first_face_source;
-    for (size_t i = 0; i < kCubeFaceCount; ++i) {
-      const auto& face = impl_->cube_faces.at(i);
-      if (!face) {
-        return Err(TextureImportError::kArrayLayerCountInvalid);
-      }
-      if (i == 0) {
-        first_face_source = face->string();
-      }
-      auto result = LoadTexture(*face);
-      if (!result) {
-        LOG_F(WARNING, "Failed to load cube face {}: {}", i, face->string());
-        return Err(result.error());
-      }
-      faces.at(i) = std::move(*result);
-    }
-
-    // Assemble
-    auto cube = AssembleCubeFromFaces(
-      std::span<const ScratchImage, kCubeFaceCount>(faces));
-    if (!cube) {
-      LOG_F(WARNING, "Failed to assemble cube map");
-      return Err(cube.error());
-    }
-
-    desc.width = cube->Meta().width;
-    desc.height = cube->Meta().height;
-    desc.array_layers = kCubeFaceCount;
-    desc.source_id = std::move(first_face_source);
-
-    auto cooked = CookTexture(std::move(*cube), desc, policy);
-    if (!cooked) {
-      LOG_F(WARNING, "Cube map cooking failed: {}", to_string(cooked.error()));
-      return Err(cooked.error());
-    }
-
-    return Ok(TextureImportResult {
-      .payload = std::move(*cooked),
-      .source_path = desc.source_id,
-      .applied_preset = impl_->preset.value_or(TexturePreset::kData),
+  }
+  for (const auto& [layer, path] : impl_->array_layers) {
+    files.push_back(SourceFile {
+      .path = path,
+      .subresource = SubresourceId {
+        .array_layer = layer,
+        .mip_level = 0U,
+        .depth_slice = 0U,
+      },
     });
   }
-
-  if (inferred_type == TextureType::kTexture2DArray
-    && !impl_->array_layers.empty()) {
-    // Sort layers by index
-    std::ranges::sort(impl_->array_layers,
-      [](const auto& a, const auto& b) -> auto { return a.first < b.first; });
-
-    // Check for gaps in layer indices
-    for (size_t i = 0; i < impl_->array_layers.size(); ++i) {
-      if (impl_->array_layers.at(i).first != static_cast<uint16_t>(i)) {
-        LOG_F(WARNING, "Array layer indices have gaps (expected {}, got {})", i,
-          impl_->array_layers.at(i).first);
-      }
-    }
-
-    // Extract paths
-    std::vector<std::filesystem::path> paths;
-    paths.reserve(impl_->array_layers.size());
-    for (const auto& path : impl_->array_layers | std::views::values) {
-      paths.push_back(path);
-    }
-
-    if (impl_->custom_desc) {
-      return ImportTextureArray(paths, desc, policy);
-    }
-    return ImportTextureArray(
-      paths, impl_->preset.value_or(TexturePreset::kData), policy);
+  for (const auto& [slice, path] : impl_->depth_slices) {
+    files.push_back(SourceFile {
+      .path = path,
+      .subresource = SubresourceId {
+        .array_layer = 0U,
+        .mip_level = 0U,
+        .depth_slice = slice,
+      },
+    });
+  }
+  if (!files.empty()) {
+    return ImportSourceFiles(
+      files, desc, policy, impl_->preset.value_or(TexturePreset::kData));
   }
 
-  if (inferred_type == TextureType::kTexture3D
-    && !impl_->depth_slices.empty()) {
-    // Sort slices by index
-    std::ranges::sort(impl_->depth_slices,
-      [](const auto& a, const auto& b) -> auto { return a.first < b.first; });
-
-    // Check for gaps in slice indices
-    for (size_t i = 0; i < impl_->depth_slices.size(); ++i) {
-      if (impl_->depth_slices.at(i).first != static_cast<uint16_t>(i)) {
-        LOG_F(WARNING, "Depth slice indices have gaps (expected {}, got {})", i,
-          impl_->depth_slices.at(i).first);
-      }
-    }
-
-    // Extract paths
-    std::vector<std::filesystem::path> paths;
-    paths.reserve(impl_->depth_slices.size());
-    for (const auto& path : impl_->depth_slices | std::views::values) {
-      paths.push_back(path);
-    }
-
-    if (impl_->custom_desc) {
-      return ImportTexture3D(paths, desc, policy);
-    }
-    return ImportTexture3D(
-      paths, impl_->preset.value_or(TexturePreset::kData), policy);
-  }
+  WarnOnUnusualDescriptor(desc);
 
   // Single source (2D texture)
   if (impl_->source_path) {

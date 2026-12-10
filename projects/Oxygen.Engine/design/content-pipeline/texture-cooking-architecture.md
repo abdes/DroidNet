@@ -2,6 +2,7 @@
 
 **Date:** 2026-03-02
 **Status:** Design / Specification
+**Last updated:** 2026-12-10
 
 ## 0. Status Tracking
 
@@ -930,14 +931,14 @@ identities name (`content::MountRootOf`), so the descriptor is
 
 `TextureImportError` (uint8_t) groups errors by range:
 
-| Range | Category     | Key values                                                                                                                                                        |
-| ----- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0     | Success      | `kSuccess`                                                                                                                                                        |
-| 1–19  | Decode       | `kUnsupportedFormat`, `kCorruptedData`, `kDecodeFailed`, `kOutOfMemory`                                                                                           |
-| 20–39 | Validation   | `kInvalidDimensions`, `kDimensionMismatch`, `kArrayLayerCountInvalid`, `kDepthInvalidFor2D`, `kInvalidMipPolicy`, `kInvalidOutputFormat`, `kIntentFormatMismatch` |
-| 40–59 | Cook         | `kMipGenerationFailed`, `kCompressionFailed`, `kOutputFormatInvalid`, `kHdrRequiresFloatFormat`                                                                   |
-| 60–79 | I/O          | `kFileNotFound`, `kFileReadFailed`, `kWriteFailed`                                                                                                                |
-| 80–89 | Cancellation | `kCancelled`                                                                                                                                                      |
+| Range | Category     | Key values                                                                                                                                                                                                                                 |
+| ----- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0     | Success      | `kSuccess`                                                                                                                                                                                                                                 |
+| 1–19  | Decode       | `kUnsupportedFormat`, `kCorruptedData`, `kDecodeFailed`, `kOutOfMemory`                                                                                                                                                                    |
+| 20–39 | Validation   | `kInvalidDimensions`, `kDimensionMismatch`, `kArrayLayerCountInvalid`, `kDepthInvalidFor2D`, `kInvalidMipPolicy`, `kInvalidOutputFormat`, `kIntentFormatMismatch`, `kSubresourceMissing`, `kSubresourceDuplicate`, `kSourceFormatMismatch` |
+| 40–59 | Cook         | `kMipGenerationFailed`, `kCompressionFailed`, `kOutputFormatInvalid`, `kHdrRequiresFloatFormat`                                                                                                                                            |
+| 60–79 | I/O          | `kFileNotFound`, `kFileReadFailed`, `kWriteFailed`                                                                                                                                                                                         |
+| 80–89 | Cancellation | `kCancelled`                                                                                                                                                                                                                               |
 
 Category helper predicates: `IsDecodeError()`, `IsValidationError()`,
 `IsCookError()`, `IsIoError()`.

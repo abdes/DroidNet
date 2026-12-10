@@ -13,6 +13,7 @@
 #include <cstring>
 #include <limits>
 #include <span>
+#include <stop_token>
 #include <utility>
 #include <vector>
 
@@ -642,7 +643,48 @@ NOLINT_TEST(TextureCookerMultiSourceTest, RejectsMissingMipLevel)
   auto result = CookTexture(sources, desc, TightPackedPolicy::Instance());
 
   ASSERT_FALSE(result.has_value());
-  EXPECT_EQ(result.error(), TextureImportError::kInvalidMipPolicy);
+  EXPECT_EQ(result.error(), TextureImportError::kSubresourceMissing);
+}
+
+NOLINT_TEST(TextureCookerMultiSourceTest, RejectsDuplicateCubeFace)
+{
+  TextureSourceSet sources;
+  for (uint16_t layer = 0; layer < 6U; ++layer) {
+    sources.AddArrayLayer(layer, ToBuffer(MakeBmp(2, 2)), "face.bmp");
+  }
+  sources.AddArrayLayer(2, ToBuffer(MakeBmp(2, 2)), "face_again.bmp");
+
+  TextureImportDesc desc;
+  desc.source_id = "cube_duplicate_face";
+  desc.texture_type = TextureType::kTextureCube;
+  desc.output_format = Format::kRGBA8UNorm;
+  desc.mip_policy = MipPolicy::kNone;
+
+  auto result = CookTexture(sources, desc, TightPackedPolicy::Instance());
+
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), TextureImportError::kSubresourceDuplicate);
+}
+
+NOLINT_TEST(TextureCookerMultiSourceTest, StopsWhenCancelled)
+{
+  TextureSourceSet sources;
+  sources.AddArrayLayer(0, ToBuffer(MakeBmp(2, 2)), "layer0.bmp");
+  sources.AddArrayLayer(1, ToBuffer(MakeBmp(2, 2)), "layer1.bmp");
+  auto stop = std::stop_source {};
+  stop.request_stop();
+
+  TextureImportDesc desc;
+  desc.source_id = "cancelled_array";
+  desc.texture_type = TextureType::kTexture2DArray;
+  desc.output_format = Format::kRGBA8UNorm;
+  desc.mip_policy = MipPolicy::kNone;
+  desc.stop_token = stop.get_token();
+
+  auto result = CookTexture(sources, desc, TightPackedPolicy::Instance());
+
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), TextureImportError::kCancelled);
 }
 
 //===----------------------------------------------------------------------===//

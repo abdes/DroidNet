@@ -212,6 +212,7 @@ oxygen_cooker_test(
     "Import/SurfaceIdentity_functional_test.cpp"
     "Import/TextureDescriptorImportRequestBuilder_functional_test.cpp"
     "Import/TextureDescriptorImportRequestBuilder_preparation_functional_test.cpp"
+    "Import/TextureImporter_functional_test.cpp"
     "Import/SourceLimit_functional_test.cpp"
 )
 if(TARGET oxygen-cooker-test-visible-internals)
@@ -256,6 +257,7 @@ oxygen_cooker_test(
     "Import/Jobs/ScriptingSidecarImportJob_params_functional_test.cpp"
     "Import/Jobs/ScriptingSidecarImportJob_reimport_functional_test.cpp"
     "Import/Jobs/ScriptingSidecarImportJob_validation_functional_test.cpp"
+    "Import/Jobs/TextureImportJob_functional_test.cpp"
 )
 
 oxygen_cooker_test(
@@ -267,6 +269,7 @@ oxygen_cooker_test(
     "Import/Pipelines/MaterialPipeline_functional_test.cpp"
     "Import/Pipelines/PhysicsSidecarImportPipeline_functional_test.cpp"
     "Import/Pipelines/PipelineConformance_functional_test.cpp"
+    "Import/Pipelines/PipelineCounters_functional_test.cpp"
     "Import/Pipelines/SceneBuildTestSupport.h"
     "Import/Pipelines/ScenePipeline_functional_test.cpp"
     "Import/Pipelines/ScriptImportPipeline_functional_test.cpp"

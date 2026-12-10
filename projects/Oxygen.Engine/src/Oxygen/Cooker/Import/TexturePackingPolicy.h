@@ -11,9 +11,11 @@
 #include <string_view>
 #include <vector>
 
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Cooker/Import/ScratchImage.h>
 #include <Oxygen/Cooker/api_export.h>
 #include <Oxygen/Core/Types/Format.h>
+#include <Oxygen/Data/PakFormat_render.h>
 
 namespace oxygen::content::import {
 
@@ -85,6 +87,10 @@ public:
   //! Returns the unique identifier for this packing policy.
   [[nodiscard]] virtual auto Id() const noexcept -> std::string_view = 0;
 
+  //! Returns the id a cooked payload header stores for this policy.
+  [[nodiscard]] virtual auto PakId() const noexcept
+    -> data::pak::render::TexturePackingPolicyId = 0;
+
   //! Align row pitch to the required boundary.
   /*!
     @param row_bytes Unaligned row size in bytes
@@ -131,6 +137,12 @@ public:
     return "d3d12";
   }
 
+  [[nodiscard]] auto PakId() const noexcept
+    -> data::pak::render::TexturePackingPolicyId override
+  {
+    return data::pak::render::TexturePackingPolicyId::kD3D12;
+  }
+
   [[nodiscard]] auto AlignRowPitchBytes(uint64_t row_bytes) const noexcept
     -> uint64_t override
   {
@@ -169,6 +181,12 @@ public:
     return "tight";
   }
 
+  [[nodiscard]] auto PakId() const noexcept
+    -> data::pak::render::TexturePackingPolicyId override
+  {
+    return data::pak::render::TexturePackingPolicyId::kTightPacked;
+  }
+
   [[nodiscard]] auto AlignRowPitchBytes(uint64_t row_bytes) const noexcept
     -> uint64_t override
   {
@@ -182,6 +200,10 @@ public:
       & ~static_cast<uint64_t>(kTightPackedSubresourceAlignment - 1);
   }
 };
+
+//! The packing policy whose `Id()` is `id`, or null for an unknown id.
+OXGN_COOK_NDAPI auto FindPackingPolicy(std::string_view id) noexcept
+  -> observer_ptr<const ITexturePackingPolicy>;
 
 //===----------------------------------------------------------------------===//
 // Subresource Layout Computation

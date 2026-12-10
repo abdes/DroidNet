@@ -641,7 +641,7 @@ struct ImportOptions final {
     //! Cubemap face size in pixels for equirect conversion.
     /*!
       When set to 0, equirect conversion is invalid and must be provided by the
-      caller. The face size must be a multiple of 256.
+      caller. Any size whose float cube fits one image is valid.
     */
     uint32_t cubemap_face_size = 0;
 

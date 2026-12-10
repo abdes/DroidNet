@@ -253,6 +253,42 @@ inline constexpr std::array<CubeFaceBasis, kCubeFaceCount> kGpuCubeFaceBases = {
 },};
 // clang-format on
 
+//! Assemble one texture from decoded images, one per subresource.
+/*!
+  The single owner of multi-source assembly: 2D textures and arrays, cube maps
+  and cube arrays, and volumes, each with or without pre-authored mips.
+  `images[i]` fills `subresources[i]`; the spans have the same length.
+
+  ### Rules
+
+  - Every image is valid, one 2D surface (one mip, layer and slice), and all
+    have one format (`kSourceFormatMismatch`).
+  - Mip 0 sets the extent: its width and height, and for a volume its depth,
+    the slices at mip 0. Each mip `m` image is `MipExtent(extent, m)`, and a
+    volume's mip `m` has `MipExtent(depth, m)` slices (`kDimensionMismatch`).
+  - Every layer, mip and slice up to the largest given is filled exactly once
+    (`kSubresourceMissing`, `kSubresourceDuplicate`). The mips are at most a
+    full chain (`kInvalidMipPolicy`), the layers at most 65535
+    (`kArrayLayerCountInvalid`).
+  - Only a volume has depth slices (`kDepthInvalidFor2D`), and a volume has
+    one layer (`kArrayLayerCountInvalid`).
+  - A cube has 6 layers (`kArrayLayerCountInvalid`), and every face of each
+    cube given is filled (`kSubresourceMissing`); faces are square
+    (`kInvalidDimensions`).
+    Faces are authored and stored as `AssembleCubeFromFaces` describes.
+  - A `kTexture2D` request with more than one layer is a `kTexture2DArray`.
+
+  @param images The decoded images.
+  @param subresources Where each image goes.
+  @param type The texture type to assemble: 2D, 2D array, cube, cube array or
+    3D (`kUnsupportedFormat` otherwise, and for a format without texels, such
+    as a block-compressed one).
+  @return The assembled texture, or the first rule it breaks.
+*/
+OXGN_COOK_NDAPI auto AssembleTexture(std::span<const ScratchImage> images,
+  std::span<const SubresourceId> subresources, TextureType type)
+  -> Result<ScratchImage, TextureImportError>;
+
 //! Assemble a cube map from 6 individual face images.
 /*!
   Combines 6 separate face images into a single `ScratchImage` with
@@ -312,7 +348,8 @@ struct EquirectToCubeOptions {
   @param options   Conversion options controlling face size and sampling filter
   @return Assembled cube map with 6 faces, or `kDecodeFailed` for an invalid
     image, `kUnsupportedFormat` for a format outside the working formats,
-    `kInvalidDimensions` for an aspect far from 2:1 or a zero face size
+    `kInvalidDimensions` for an aspect far from 2:1 or a zero face size,
+    `kSourceTooLarge` for faces whose float cube exceeds an image
 
   ### Algorithm
 

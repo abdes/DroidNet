@@ -89,9 +89,9 @@ public sealed record TextureImportTarget(string MountName, AssetPath VirtualPath
         }
 
         if (request.Cube is { Layout: CubeLayout.Panorama } panorama
-            && (panorama.FaceSize is not { } faceSize || faceSize <= 0 || faceSize % 256 != 0))
+            && panorama.FaceSize is not > 0)
         {
-            throw new TextureImportException(TextureImportCodes.FaceSizeInvalid, "A panorama cube needs a face size that is a multiple of 256.");
+            throw new TextureImportException(TextureImportCodes.FaceSizeInvalid, "A panorama cube needs a positive face size.");
         }
     }
 

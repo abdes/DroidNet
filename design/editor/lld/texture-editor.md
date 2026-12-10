@@ -2,7 +2,7 @@
 
 Status: `approved 2026-10-21; delivered by ED-M10A`
 
-Last Updated: 2026-10-21
+Last Updated: 2026-12-10
 
 ## 1. Purpose
 
@@ -93,7 +93,7 @@ What exists today:
   `data_format`: rgba8, rgba8 sRGB, bc7, bc7 sRGB, rgba16f, rgba32f;
   `bc7_quality` none/fast/default/high; `packing_policy` d3d12/tight), `hdr`
   (`handling`, `exposure_ev`, `bake_hdr`) and `cube` (`cubemap`,
-  `equirect_to_cube`, `cube_face_size` a multiple of 256, `cube_layout`
+  `equirect_to_cube`, `cube_face_size` (positive), `cube_layout`
   auto/hstrip/vstrip/hcross/vcross). Its schema is closed.
 - **Defaults are resolved in the cooker** (`MapSettingsToTuning`): a preset sets
   intent, color space, formats, mip policy and filter, BC7 quality and HDR
@@ -124,112 +124,125 @@ What exists today:
 
 ### Import
 
-1. **Import creates and opens.** Import texture or image… (`Content.ImportTexture`)
-   asks for image files, copies each into the Content Explorer's current
-   folder, writes its descriptor and opens the first in the Texture Editor.
-   There is no import dialog; `TextureImportDialog` is deleted.
-2. **The preset comes from the image.** The importer writes a `preset` and
-   leaves the rest to the cooker:
-   - a name ending in `_N`, `_Nrm` or `_Normal` gives `normal`; `_ORM`, `orm`;
-     `_R` or `_Roughness`, `roughness`; `_M` or `_Metallic`, `metallic`;
-     `_AO`, `ao`; `_E` or `_Emissive`, `emissive`; `_H` or `_Height`,
-     `height`; any other name, `albedo`;
-   - an HDR image (`.hdr`, `.exr`) gives `hdr-env` when it is a 2:1 panorama
-     (with `equirect_to_cube` and a face size of a quarter of its width,
-     rounded to a multiple of 256) and `hdr-probe` otherwise;
-   - a strip or cross image detected by today's aspect rules gets
-     `cube_layout`; six face files named by the face suffixes get `cubemap`
-     and their explicit face sources (decision 15).
-     The rules live in `TextureImport`, with their table in its README.
+**1. Import creates and opens.** Import texture or image… (`Content.ImportTexture`)
+asks for image files, copies each into the Content Explorer's current
+folder, writes its descriptor and opens the first in the Texture Editor.
+There is no import dialog; `TextureImportDialog` is deleted.
+
+**2. The preset comes from the image.** The importer writes a `preset` and
+leaves the rest to the cooker:
+
+- a name ending in `_N`, `_Nrm` or `_Normal` gives `normal`; `_ORM`, `orm`;
+  `_R` or `_Roughness`, `roughness`; `_M` or `_Metallic`, `metallic`;
+  `_AO`, `ao`; `_E` or `_Emissive`, `emissive`; `_H` or `_Height`,
+  `height`; any other name, `albedo`;
+- an HDR image (`.hdr`, `.exr`) gives `hdr-env` when it is a 2:1 panorama
+  (with `equirect_to_cube` and a face size of a quarter of its width)
+  and `hdr-probe` otherwise;
+- a strip or cross image detected by today's aspect rules gets
+  `cube_layout`; six face files named by the face suffixes get `cubemap`
+  and their explicit face sources (decision 15).
+  The rules live in `TextureImport`, with their table in its README.
 
 ### Document and settings
 
-3. **A texture is a document.** `TextureDocumentKind` (Textures) opens a
-   `.otex.json` as a document whose content is a `TextureSource`; every edit is
-   recorded in the document's history and Save writes the descriptor
-   atomically.
-4. **The model covers the whole descriptor.** `TextureSource` gains every key of
-   section 5, and the face sources of decision 15, as typed properties, null
-   meaning "not set". Unknown keys keep round-tripping.
-5. **The cooker's tool resolves effective settings.** The ImportTool gains
-   `inspect-texture <descriptor> [--base-dir <folder>] --output <json>`:
-   without cooking, it reports every setting's effective value and its origin
-   (set, preset, intent or default), the validation errors with the setting
-   each concerns, the source images' facts (size, channels, bit depth, HDR, the
-   detected layout and each face's region in a strip or cross, the discovered
-   face files), and the predicted output (format, size, mip count, bytes). The
-   content pipeline exposes it as `IEngineContentPipelineApi.InspectTextureAsync`.
-   The editor never copies the cooker's tables.
-6. **Each field shows its effective value.** A set field shows its value with a
-   reset button that removes the key; an unset field shows the effective value
-   in secondary text with its origin. After each edit, debounced, the editor
-   writes the document's content to the system's temporary folder and inspects
-   it with `--base-dir` set to the texture's folder, so nothing is written into
-   the project.
-7. **Settings are grouped as the cooker groups them:** Source, Usage (preset,
-   intent), Shape (2D or cube and the cube mode: panorama, strip or cross, six
-   files), Color (color space, flip Y, flip normal green, force RGBA), Mips
-   (policy, maximum, filter, renormalize), Output (format, data format, BC7
-   quality, packing), HDR (handling, exposure, bake) and Advanced (name,
-   virtual path, content hashing). A group that does not apply (HDR for an LDR
-   image) is collapsed with the reason, not hidden.
-8. **Sources.** The primary source has Change source…; the Sources table lists
-   extra files with layer, mip and slice, with Add and Remove. A cube's Source
-   group shows instead what decision 13 describes. A changed or added file is
-   copied into the texture's folder.
+**3. A texture is a document.** `TextureDocumentKind` (Textures) opens a
+`.otex.json` as a document whose content is a `TextureSource`; every edit is
+recorded in the document's history and Save writes the descriptor
+atomically.
+
+**4. The model covers the whole descriptor.** `TextureSource` gains every key of
+section 5, and the face sources of decision 15, as typed properties, null
+meaning "not set". Unknown keys keep round-tripping.
+
+**5. The cooker's tool resolves effective settings.** The ImportTool gains
+`inspect-texture <descriptor> [--base-dir <folder>] --output <json>`:
+without cooking, it reports every setting's effective value and its origin
+(set, preset, intent or default), the validation errors with the setting
+each concerns, the source images' facts (size, channels, bit depth, HDR, the
+detected layout and each face's region in a strip or cross, the discovered
+face files), and the predicted output (format, size, mip count, bytes). The
+content pipeline exposes it as `IEngineContentPipelineApi.InspectTextureAsync`.
+The editor never copies the cooker's tables.
+
+**6. Each field shows its effective value.** A set field shows its value with a
+reset button that removes the key; an unset field shows the effective value
+in secondary text with its origin. After each edit, debounced, the editor
+writes the document's content to the system's temporary folder and inspects
+it with `--base-dir` set to the texture's folder, so nothing is written into
+the project.
+
+**7. Settings are grouped as the cooker groups them:** Source, Usage (preset,
+intent), Shape (2D or cube and the cube mode: panorama, strip or cross, six
+files), Color (color space, flip Y, flip normal green, force RGBA), Mips
+(policy, maximum, filter, renormalize), Output (format, data format, BC7
+quality, packing), HDR (handling, exposure, bake) and Advanced (name,
+virtual path, content hashing). A group that does not apply (HDR for an LDR
+image) is collapsed with the reason, not hidden.
+
+**8. Sources.** The primary source has Change source…; the Sources table lists
+extra files with layer, mip and slice, with Add and Remove. A cube's Source
+group shows instead what decision 13 describes. A changed or added file is
+copied into the texture's folder.
 
 ### Texture view
 
-9. **The view shows the cooked texels, decoded on the CPU.** It reads the
-   texture's last published cook (the payload of section 5) through a new
-   managed payload reader in Managed.Assets, decodes the chosen subresource on
-   the CPU, and shows it in a WinUI view. BC decoding is specified bit-exactly,
-   so the view shows exactly the texels the GPU samples at that mip with point
-   filtering. The engine renders nothing for this editor; the texture in use is
-   the material and scene views' job.
-10. **Decoding uses a managed library.** A vetted MIT-licensed .NET decoder for
-    BC1 to BC7, including BC6H (BCnEncoder.NET is the candidate; its license
-    and version are checked before adoption), behind a `TextureTexels` decoder
-    in Managed.Assets, so later formats need no new decoding code. RGBA8,
-    RGBA16F and RGBA32F need no decoding.
-11. **View tools,** in the view's toolbar: R, G, B and A toggles; mip; array
-    layer or cube face; exposure (HDR textures); zoom (Fit, 100 %, wheel, with
-    nearest-neighbour magnification so texels and blocks stay visible) and pan;
-    checker or solid background. Channel masking, exposure and the HDR view
-    transform are applied in managed code to the decoded mip, once per change.
-    An info strip below shows the source size, cooked format, size, mip count
-    and memory.
-12. **The view follows the cook.** While the document is dirty, or its cook is
-    out of date, running or failed, a banner says the view shows the last cook,
-    with Save and cook or Cook. Unsaved settings are never shown by
-    approximation.
+**9. The view shows the cooked texels, decoded on the CPU.** It reads the
+texture's last published cook (the payload of section 5) through a new
+managed payload reader in Managed.Assets, decodes the chosen subresource on
+the CPU, and shows it in a WinUI view. BC decoding is specified bit-exactly,
+so the view shows exactly the texels the GPU samples at that mip with point
+filtering. The engine renders nothing for this editor; the texture in use is
+the material and scene views' job.
+
+**10. Decoding uses a managed library.** A vetted MIT-licensed .NET decoder for
+BC1 to BC7, including BC6H (BCnEncoder.NET is the candidate; its license
+and version are checked before adoption), behind a `TextureTexels` decoder
+in Managed.Assets, so later formats need no new decoding code. RGBA8,
+RGBA16F and RGBA32F need no decoding.
+
+**11. View tools,** in the view's toolbar: R, G, B and A toggles; mip; array
+layer or cube face; exposure (HDR textures); zoom (Fit, 100 %, wheel, with
+nearest-neighbour magnification so texels and blocks stay visible) and pan;
+checker or solid background. Channel masking, exposure and the HDR view
+transform are applied in managed code to the decoded mip, once per change.
+An info strip below shows the source size, cooked format, size, mip count
+and memory.
+
+**12. The view follows the cook.** While the document is dirty, or its cook is
+out of date, running or failed, a banner says the view shows the last cook,
+with Save and cook or Cook. Unsaved settings are never shown by
+approximation.
 
 ### Cubes
 
-13. **A cube is edited as six faces.** For a cube the view lays the six cooked
-    faces out as a horizontal cross (default), vertical cross, horizontal strip,
-    vertical strip, a 3×2 grid, or a single face, each labelled +X to -Z, with
-    optional seam lines so a misoriented face stands out. The layout is a viewing
-    choice, independent of the source's. The Source group shows how the source
-    maps to faces: for a strip or cross image, the image with each face's region
-    outlined and labelled (from the inspection); for a panorama, the source image;
-    for six files, six labelled face slots with each file's name and thumbnail and
-    a missing face flagged.
-14. **No sky preview.** The cube is shown as faces only; seeing it as a sky is
-    the scene environment's job.
-15. **Faces can be assigned explicitly.** The cooker gains explicit face
-    sources: `sources[]` entries with a `face` (`+x`, `-x`, `+y`, `-y`, `+z`,
-    `-z`) for a cube, used instead of name discovery when present; name
-    discovery stays the default. In the six face slots the user drops, picks or
-    swaps files, which writes face sources (owner's decision, 2026-10-21).
+**13. A cube is edited as six faces.** For a cube the view lays the six cooked
+faces out as a horizontal cross (default), vertical cross, horizontal strip,
+vertical strip, a 3×2 grid, or a single face, each labelled +X to -Z, with
+optional seam lines so a misoriented face stands out. The layout is a viewing
+choice, independent of the source's. The Source group shows how the source
+maps to faces: for a strip or cross image, the image with each face's region
+outlined and labelled (from the inspection); for a panorama, the source image;
+for six files, six labelled face slots with each file's name and thumbnail and
+a missing face flagged.
+
+**14. No sky preview.** The cube is shown as faces only; seeing it as a sky is
+the scene environment's job.
+
+**15. Faces can be assigned explicitly.** The cooker gains explicit face
+sources: `sources[]` entries with a `face` (`+x`, `-x`, `+y`, `-y`, `+z`,
+`-z`) for a cube, used instead of name discovery when present; name
+discovery stays the default. In the six face slots the user drops, picks or
+swaps files, which writes face sources (owner's decision, 2026-10-21).
 
 ### Placement and problems
 
-16. **Problems are shown where they are.** Inspection errors appear on their
-    field and in the header's count; a cook's failures go to the Problems panel
-    through the cook's results.
-17. **The editor is a document tab,** like the Material Editor, with no limit on
-    how many are open.
+**16. Problems are shown where they are.** Inspection errors appear on their
+field and in the header's count; a cook's failures go to the Problems panel
+through the cook's results.
+
+**17. The editor is a document tab,** like the Material Editor, with no limit on
+how many are open.
 
 ## 7. Engine And Tool Changes
 

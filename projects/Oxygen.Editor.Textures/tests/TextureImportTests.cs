@@ -176,7 +176,7 @@ public sealed class TextureImportTests
     [DataRow("sky.gif", "/Content/Sky", "Sky", "albedo", 0, TextureImportCodes.ImageUnsupported)]
     [DataRow("sky.png", "/Content/Sky", "Sky/Bad", "albedo", 0, TextureImportCodes.NameInvalid)]
     [DataRow("sky.png", "/Content/Sky", "Sky", "diffuse", 0, TextureImportCodes.SettingsUnsupported)]
-    [DataRow("sky.png", "/Content/Sky", "Sky", "hdr_env", 300, TextureImportCodes.FaceSizeInvalid)]
+    [DataRow("sky.png", "/Content/Sky", "Sky", "hdr_env", -1, TextureImportCodes.FaceSizeInvalid)]
     [DataRow("sky.png", "/Engine/Sky", "Sky", "albedo", 0, TextureImportCodes.DestinationNotAuthoring)]
     [DataRow("sky.png", "/Content/SourceMedia/Sky", "Sky", "albedo", 0, TextureImportCodes.DestinationDerived)]
     public async Task ARefusedRequestSaysWhyAndWritesNothing(string imageName, string destination, string name, string intent, int panoramaFaceSize, string expected)
@@ -185,7 +185,7 @@ public sealed class TextureImportTests
         var request = this.Request(image, destination, name) with
         {
             Intent = intent,
-            Cube = panoramaFaceSize > 0 ? new TextureCubeImport(CubeLayout.Panorama, panoramaFaceSize) : null,
+            Cube = panoramaFaceSize != 0 ? new TextureCubeImport(CubeLayout.Panorama, panoramaFaceSize) : null,
         };
 
         var refusal = await RefusalOf(() => this.import.CreateAsync(request, this.TestContext.CancellationToken)).ConfigureAwait(false);

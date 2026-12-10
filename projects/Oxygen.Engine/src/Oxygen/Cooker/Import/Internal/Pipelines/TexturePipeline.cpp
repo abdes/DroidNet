@@ -5,8 +5,6 @@
 //===----------------------------------------------------------------------===//
 
 #include <algorithm>
-#include <array>
-#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -34,7 +32,6 @@
 #include <Oxygen/Cooker/Import/Internal/ImportPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/TexturePipeline.h>
 #include <Oxygen/Cooker/Import/Internal/TextureCooker.h>
-#include <Oxygen/Cooker/Import/Internal/TextureSourceAssembly_internal.h>
 #include <Oxygen/Cooker/Import/Internal/Utils/SourceReadDiagnostics.h>
 #include <Oxygen/Cooker/Import/ScratchImage.h>
 #include <Oxygen/Cooker/Import/TextureImportDesc.h>
@@ -45,7 +42,6 @@
 #include <Oxygen/Core/Detail/FormatUtils.h>
 #include <Oxygen/Core/Types/ColorSpace.h>
 #include <Oxygen/Core/Types/Format.h>
-#include <Oxygen/Core/Types/TextureType.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Nursery.h>
 #include <Oxygen/OxCo/ThreadPool.h>
@@ -55,11 +51,14 @@ namespace oxygen::content::import {
 
 namespace {
 
-  [[nodiscard]] auto MakeErrorDiagnostic(
-    TextureImportError error, std::string_view source_id) -> ImportDiagnostic
+  //! Reports that the cook of `source_id` failed with `error`: a warning when
+  //! a placeholder replaces the texture, an error otherwise.
+  [[nodiscard]] auto MakeCookFailedDiagnostic(TextureImportError error,
+    std::string_view source_id, const bool placeholder_used) -> ImportDiagnostic
   {
     ImportDiagnostic diag {
-      .severity = ImportSeverity::kError,
+      .severity
+      = placeholder_used ? ImportSeverity::kWarning : ImportSeverity::kError,
       .code = std::string(import_codes::kTextureCookFailed),
       .message = std::string("Texture cook failed: ") + to_string(error) + " ("
         + std::string(source_id) + ")",
@@ -69,16 +68,16 @@ namespace {
     return diag;
   }
 
-  [[nodiscard]] auto MakePackingPolicyDiagnostic(std::string_view policy_id,
-    std::string_view fallback_id, std::string_view source_id)
-    -> ImportDiagnostic
+  //! Reports that `policy_id` names no packing policy, so `source_id` is not
+  //! cooked.
+  [[nodiscard]] auto MakePackingPolicyDiagnostic(
+    std::string_view policy_id, std::string_view source_id) -> ImportDiagnostic
   {
     ImportDiagnostic diag {
-      .severity = ImportSeverity::kWarning,
+      .severity = ImportSeverity::kError,
       .code = std::string(import_codes::kTexturePackingPolicyUnknown),
       .message = std::string("Unknown packing policy '")
-        + std::string(policy_id) + "'; using '" + std::string(fallback_id)
-        + "'.",
+        + std::string(policy_id) + "'; the texture is not cooked.",
       .source_path = std::string(source_id),
       .object_path = {},
     };
@@ -141,133 +140,6 @@ namespace {
       .source_path = std::string(source_id),
       .object_path = std::string(object_path),
     };
-  }
-
-  [[nodiscard]] auto ResolvePackingPolicy(std::string_view id)
-    -> const ITexturePackingPolicy&
-  {
-    if (id == "tight") {
-      return TightPackedPolicy::Instance();
-    }
-    return D3D12PackingPolicy::Instance();
-  }
-
-  //! Assemble a 3D volume texture from depth slices.
-  /*!
-   @param slices Decoded slice images.
-   @param subresources Subresource identifiers for the slices.
-   @return Assembled volume image or a texture import error.
-
-  ### Performance Characteristics
-
-  - Time Complexity: O(depth * width * height)
-  - Memory: O(depth * width * height)
-  - Optimization: Single contiguous copy per slice
-
-   @note All slices must be single-mip, array_layer 0, and contiguous depth.
-  */
-  [[nodiscard]] auto AssembleVolumeFromSlices(
-    std::span<ScratchImage> slices, std::span<const SubresourceId> subresources)
-    -> Result<ScratchImage, TextureImportError>
-  {
-    if (slices.empty() || slices.size() != subresources.size()) {
-      return Err(TextureImportError::kInvalidDimensions);
-    }
-
-    const auto& first_meta = slices.front().Meta();
-    const auto format = first_meta.format;
-
-    uint16_t max_depth = 0;
-    for (const auto& subresource : subresources) {
-      if (subresource.array_layer != 0) {
-        return Err(TextureImportError::kArrayLayerCountInvalid);
-      }
-      if (subresource.mip_level != 0) {
-        return Err(TextureImportError::kInvalidMipPolicy);
-      }
-      max_depth = (std::max)(max_depth, subresource.depth_slice);
-    }
-
-    const auto depth = static_cast<uint16_t>(max_depth + 1);
-    std::vector source_by_depth(depth, slices.size());
-    std::vector present(depth, false);
-
-    for (size_t i = 0; i < slices.size(); ++i) {
-      const auto& meta = slices[i].Meta();
-      if (meta.width != first_meta.width || meta.height != first_meta.height) {
-        return Err(TextureImportError::kDimensionMismatch);
-      }
-      if (meta.depth != 1 || meta.array_layers != 1 || meta.mip_levels != 1) {
-        return Err(TextureImportError::kInvalidDimensions);
-      }
-      if (meta.format != format) {
-        return Err(TextureImportError::kOutputFormatInvalid);
-      }
-
-      const auto depth_index = subresources[i].depth_slice;
-      if (depth_index >= depth || present[depth_index]) {
-        return Err(TextureImportError::kInvalidMipPolicy);
-      }
-      present[depth_index] = true;
-      source_by_depth[depth_index] = i;
-    }
-
-    for (const auto has_slice : present) {
-      if (!has_slice) {
-        return Err(TextureImportError::kInvalidMipPolicy);
-      }
-    }
-
-    const auto bytes_per_pixel = detail::GetBytesPerPixel(format);
-    if (bytes_per_pixel == 0) {
-      return Err(TextureImportError::kUnsupportedFormat);
-    }
-
-    ScratchImageMeta volume_meta {
-      .texture_type = TextureType::kTexture3D,
-      .width = first_meta.width,
-      .height = first_meta.height,
-      .depth = depth,
-      .array_layers = 1,
-      .mip_levels = 1,
-      .format = format,
-    };
-
-    ScratchImage volume = ScratchImage::Create(volume_meta);
-    if (!volume.IsValid()) {
-      return Err(TextureImportError::kOutOfMemory);
-    }
-
-    auto dst_pixels = volume.GetMutablePixels(0, 0);
-    const auto slice_size = static_cast<size_t>(first_meta.width)
-      * static_cast<size_t>(first_meta.height) * bytes_per_pixel;
-
-    if (dst_pixels.size() < slice_size * depth) {
-      return Err(TextureImportError::kOutOfMemory);
-    }
-
-    for (uint16_t slice = 0; slice < depth; ++slice) {
-      const auto source_index = source_by_depth[slice];
-      if (source_index >= slices.size()) {
-        return Err(TextureImportError::kInvalidMipPolicy);
-      }
-
-      const auto src_view = slices[source_index].GetImage(0, 0);
-      const auto expected_row_bytes
-        = graphics::detail::RowBytes(format, src_view.width);
-      if (src_view.row_pitch_bytes != expected_row_bytes) {
-        return Err(TextureImportError::kOutputFormatInvalid);
-      }
-
-      if (src_view.pixels.size() != slice_size) {
-        return Err(TextureImportError::kDimensionMismatch);
-      }
-
-      std::ranges::copy(
-        src_view.pixels, dst_pixels.subspan(slice_size * slice).begin());
-    }
-
-    return Ok(std::move(volume));
   }
 
   struct CookOutcome {
@@ -517,274 +389,22 @@ namespace {
     const TexturePipeline::OutputFormatPolicy output_format_policy)
     -> CookOutcome
   {
-    if (source_set.IsEmpty()) {
+    const auto decode_start = std::chrono::steady_clock::now();
+    auto assembled = detail::DecodeSourceSet(source_set, desc);
+    const auto decode_duration
+      = std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now() - decode_start);
+    if (!assembled) {
       return {
-        .cooked = Err(TextureImportError::kFileNotFound),
-        .decode_duration = {},
+        .cooked = Err(assembled.error()),
+        .decode_duration = decode_duration,
       };
     }
 
-    std::vector<ScratchImage> decoded_images;
-    decoded_images.reserve(source_set.Count());
-    std::vector<SubresourceId> subresources;
-    subresources.reserve(source_set.Count());
-
-    std::chrono::microseconds decode_accum { 0 };
-
-    for (const auto& source : source_set.Sources()) {
-      if (source.bytes.Empty()) {
-        return {
-          .cooked = Err(TextureImportError::kFileNotFound),
-          .decode_duration = {},
-        };
-      }
-
-      auto per_source_desc = desc;
-      per_source_desc.source_id = source.source_id;
-      const auto decode_start = std::chrono::steady_clock::now();
-      auto decoded
-        = detail::DecodeSource(source.bytes.Bytes(), per_source_desc);
-      const auto decode_end = std::chrono::steady_clock::now();
-      decode_accum += std::chrono::duration_cast<std::chrono::microseconds>(
-        decode_end - decode_start);
-      if (!decoded) {
-        return {
-          .cooked = Err(decoded.error()),
-          .decode_duration = decode_accum,
-        };
-      }
-
-      const auto& meta = decoded->Meta();
-      if (meta.mip_levels != 1) {
-        return {
-          .cooked = Err(TextureImportError::kInvalidMipPolicy),
-          .decode_duration = decode_accum,
-        };
-      }
-
-      if (source.subresource.depth_slice != 0
-        && desc.texture_type != TextureType::kTexture3D) {
-        return {
-          .cooked = Err(TextureImportError::kUnsupportedFormat),
-          .decode_duration = decode_accum,
-        };
-      }
-
-      decoded_images.push_back(std::move(*decoded));
-      subresources.push_back(source.subresource);
-    }
-
-    const auto& first_meta = decoded_images[0].Meta();
-    for (size_t i = 1; i < decoded_images.size(); ++i) {
-      const auto& meta = decoded_images[i].Meta();
-      if (meta.width != first_meta.width || meta.height != first_meta.height) {
-        return {
-          .cooked = Err(TextureImportError::kDimensionMismatch),
-          .decode_duration = decode_accum,
-        };
-      }
-      if (meta.format != first_meta.format) {
-        return {
-          .cooked = Err(TextureImportError::kOutputFormatInvalid),
-          .decode_duration = decode_accum,
-        };
-      }
-    }
-
-    if (desc.texture_type == TextureType::kTextureCube) {
-      std::array<ScratchImage, kCubeFaceCount> faces;
-      std::array<bool, kCubeFaceCount> filled {};
-      for (size_t i = 0; i < decoded_images.size(); ++i) {
-        const auto face_idx = subresources[i].array_layer;
-        if (face_idx >= kCubeFaceCount || filled[face_idx]) {
-          return {
-            .cooked = Err(TextureImportError::kArrayLayerCountInvalid),
-            .decode_duration = decode_accum,
-          };
-        }
-        faces[face_idx] = std::move(decoded_images[i]);
-        filled[face_idx] = true;
-      }
-
-      for (const auto present : filled) {
-        if (!present) {
-          return {
-            .cooked = Err(TextureImportError::kArrayLayerCountInvalid),
-            .decode_duration = decode_accum,
-          };
-        }
-      }
-
-      auto cube = AssembleCubeFromFaces(
-        std::span<const ScratchImage, kCubeFaceCount>(faces));
-      if (!cube) {
-        return { .cooked = Err(cube.error()), .decode_duration = decode_accum };
-      }
-
-      return CookDecodedImage(
-        std::move(*cube), desc, policy, output_format_policy, decode_accum);
-    }
-
-    if (desc.texture_type == TextureType::kTextureCubeArray) {
-      return {
-        .cooked = Err(TextureImportError::kUnsupportedFormat),
-        .decode_duration = decode_accum,
-      };
-    }
-    if (desc.texture_type == TextureType::kTexture3D) {
-      auto volume = AssembleVolumeFromSlices(decoded_images, subresources);
-      if (!volume) {
-        return {
-          .cooked = Err(volume.error()),
-          .decode_duration = decode_accum,
-        };
-      }
-
-      return CookDecodedImage(
-        std::move(*volume), desc, policy, output_format_policy, decode_accum);
-    }
-    if (desc.texture_type != TextureType::kTexture2D
-      && desc.texture_type != TextureType::kTexture2DArray) {
-      return {
-        .cooked = Err(TextureImportError::kUnsupportedFormat),
-        .decode_duration = decode_accum,
-      };
-    }
-
-    uint16_t max_layer = 0;
-    uint16_t max_mip = 0;
-    uint32_t base_width = 0;
-    uint32_t base_height = 0;
-    Format format = Format::kUnknown;
-
-    for (size_t i = 0; i < decoded_images.size(); ++i) {
-      const auto& meta = decoded_images[i].Meta();
-      const auto& subresource = subresources[i];
-
-      max_layer = (std::max)(max_layer, subresource.array_layer);
-      max_mip = (std::max)(max_mip, subresource.mip_level);
-
-      if (format == Format::kUnknown) {
-        format = meta.format;
-      } else if (meta.format != format) {
-        return {
-          .cooked = Err(TextureImportError::kOutputFormatInvalid),
-          .decode_duration = decode_accum,
-        };
-      }
-
-      if (subresource.mip_level == 0) {
-        if (base_width == 0 && base_height == 0) {
-          base_width = meta.width;
-          base_height = meta.height;
-        } else if (meta.width != base_width || meta.height != base_height) {
-          return {
-            .cooked = Err(TextureImportError::kDimensionMismatch),
-            .decode_duration = decode_accum,
-          };
-        }
-      }
-    }
-
-    if (base_width == 0 || base_height == 0) {
-      return {
-        .cooked = Err(TextureImportError::kInvalidMipPolicy),
-        .decode_duration = decode_accum,
-      };
-    }
-
-    const auto array_layer_count = static_cast<uint16_t>(max_layer + 1);
-    const auto mip_level_count = static_cast<uint16_t>(max_mip + 1);
-    auto array_type = desc.texture_type;
-    if (array_type == TextureType::kTexture2D && array_layer_count > 1) {
-      array_type = TextureType::kTexture2DArray;
-    }
-
-    ScratchImageMeta array_meta {
-      .texture_type = array_type,
-      .width = base_width,
-      .height = base_height,
-      .depth = 1,
-      .array_layers = array_layer_count,
-      .mip_levels = mip_level_count,
-      .format = format,
-    };
-
-    ScratchImage assembled = ScratchImage::Create(array_meta);
-    if (!assembled.IsValid()) {
-      return {
-        .cooked = Err(TextureImportError::kOutOfMemory),
-        .decode_duration = decode_accum,
-      };
-    }
-
-    std::vector present(
-      static_cast<size_t>(array_layer_count) * mip_level_count, false);
-
-    for (size_t i = 0; i < decoded_images.size(); ++i) {
-      const auto& subresource = subresources[i];
-      const auto layer = subresource.array_layer;
-      const auto mip = subresource.mip_level;
-      const auto index
-        = ScratchImage::ComputeSubresourceIndex(layer, mip, mip_level_count);
-      if (index >= present.size() || present[index]) {
-        return {
-          .cooked = Err(TextureImportError::kInvalidMipPolicy),
-          .decode_duration = decode_accum,
-        };
-      }
-      present[index] = true;
-
-      const auto expected_width = MipExtent(base_width, mip);
-      const auto expected_height = MipExtent(base_height, mip);
-
-      const auto src_view = decoded_images[i].GetImage(0, 0);
-      if (src_view.width != expected_width
-        || src_view.height != expected_height) {
-        return {
-          .cooked = Err(TextureImportError::kDimensionMismatch),
-          .decode_duration = decode_accum,
-        };
-      }
-
-      const auto expected_row_bytes
-        = graphics::detail::RowBytes(format, expected_width);
-      if (src_view.row_pitch_bytes != expected_row_bytes) {
-        return {
-          .cooked = Err(TextureImportError::kOutputFormatInvalid),
-          .decode_duration = decode_accum,
-        };
-      }
-
-      auto dst_pixels = assembled.GetMutablePixels(layer, mip);
-      if (dst_pixels.size() != src_view.pixels.size()) {
-        return {
-          .cooked = Err(TextureImportError::kDimensionMismatch),
-          .decode_duration = decode_accum,
-        };
-      }
-
-      std::ranges::copy(src_view.pixels, dst_pixels.data());
-    }
-
-    for (size_t layer = 0; layer < array_layer_count; ++layer) {
-      for (size_t mip = 0; mip < mip_level_count; ++mip) {
-        const auto index
-          = ScratchImage::ComputeSubresourceIndex(static_cast<uint16_t>(layer),
-            static_cast<uint16_t>(mip), mip_level_count);
-        if (index >= present.size() || !present[index]) {
-          return {
-            .cooked = Err(TextureImportError::kInvalidMipPolicy),
-            .decode_duration = decode_accum,
-          };
-        }
-      }
-    }
-
-    auto array_desc = desc;
-    array_desc.texture_type = array_type;
-    return CookDecodedImage(std::move(assembled), array_desc, policy,
-      output_format_policy, decode_accum);
+    auto assembled_desc = desc;
+    assembled_desc.texture_type = assembled->Meta().texture_type;
+    return CookDecodedImage(std::move(*assembled), assembled_desc, policy,
+      output_format_policy, decode_duration);
   }
 
   //! Decodes `source`, gives it the alpha `coverage` holds, and cooks it.
@@ -1046,9 +666,9 @@ namespace {
   };
 
   [[nodiscard]] auto FinalizeCookedTextureWork(TexturePipeline::WorkItem& item,
-    const ITexturePackingPolicy& policy, const bool unknown_policy,
-    std::vector<ImportDiagnostic> read_diagnostics, CookOutcome cooked,
-    const std::chrono::microseconds total_cook) -> FinalizedTextureWork
+    const bool unknown_policy, std::vector<ImportDiagnostic> read_diagnostics,
+    CookOutcome cooked, const std::chrono::microseconds total_cook)
+    -> FinalizedTextureWork
   {
     auto finalized = FinalizedTextureWork {
       .output = TexturePipeline::WorkResult {
@@ -1064,14 +684,18 @@ namespace {
       .cook_error = std::nullopt,
     };
 
-    if (unknown_policy) {
-      finalized.output.diagnostics.push_back(MakePackingPolicyDiagnostic(
-        item.packing_policy_id, policy.Id(), finalized.output.source_id));
-    }
     if (!read_diagnostics.empty()) {
       finalized.output.diagnostics.insert(finalized.output.diagnostics.end(),
         std::make_move_iterator(read_diagnostics.begin()),
         std::make_move_iterator(read_diagnostics.end()));
+    }
+    // A request names a packing policy it knows; an unknown one is a broken
+    // request, never replaced by a placeholder.
+    if (unknown_policy) {
+      finalized.output.diagnostics.push_back(MakePackingPolicyDiagnostic(
+        item.packing_policy_id, finalized.output.source_id));
+      finalized.cook_error = TextureImportError::kInvalidOutputFormat;
+      return finalized;
     }
     finalized.output.diagnostics.insert(finalized.output.diagnostics.end(),
       std::make_move_iterator(cooked.diagnostics.begin()),
@@ -1100,15 +724,10 @@ namespace {
       return finalized;
     }
 
-    if (item.failure_policy == TexturePipeline::FailurePolicy::kPlaceholder) {
-      finalized.output.used_placeholder = true;
-      finalized.output.diagnostics.push_back(
-        MakeErrorDiagnostic(error, finalized.output.source_id));
-      return finalized;
-    }
-
-    finalized.output.diagnostics.push_back(
-      MakeErrorDiagnostic(error, finalized.output.source_id));
+    finalized.output.used_placeholder
+      = item.failure_policy == TexturePipeline::FailurePolicy::kPlaceholder;
+    finalized.output.diagnostics.push_back(MakeCookFailedDiagnostic(
+      error, finalized.output.source_id, finalized.output.used_placeholder));
     return finalized;
   }
 
@@ -1147,40 +766,28 @@ auto TexturePipeline::Start(co::Nursery& nursery) -> void
 
 auto TexturePipeline::Submit(WorkItem item) -> co::Co<>
 {
-  ++pending_;
-  submitted_.fetch_add(1, std::memory_order_acq_rel);
-  co_await input_channel_.Send(std::move(item));
+  const auto source_id = item.source_id;
+  if (!co_await counters_.Send(input_channel_, std::move(item))) {
+    LOG_F(
+      WARNING, "TexturePipeline::Submit after close dropped '{}'", source_id);
+  }
 }
 
 auto TexturePipeline::TrySubmit(WorkItem item) -> bool
 {
-  if (input_channel_.Closed()) {
-    return false;
-  }
-
-  if (input_channel_.Full()) {
-    return false;
-  }
-
-  const auto ok = input_channel_.TrySend(std::move(item));
-  if (ok) {
-    ++pending_;
-    submitted_.fetch_add(1, std::memory_order_acq_rel);
-  }
-  return ok;
+  return counters_.TrySend(input_channel_, std::move(item));
 }
 
 auto TexturePipeline::Collect() -> co::Co<WorkResult>
 {
   auto maybe_result = co_await output_channel_.Receive();
   if (!maybe_result.has_value()) {
+    const auto progress = counters_.Progress();
     LOG_F(INFO,
       "TexturePipeline::Collect closed: pending={} submitted={} completed={} "
       "failed={}",
-      pending_.load(std::memory_order_acquire),
-      submitted_.load(std::memory_order_acquire),
-      completed_.load(std::memory_order_acquire),
-      failed_.load(std::memory_order_acquire));
+      counters_.PendingCount(), progress.submitted, progress.completed,
+      progress.failed);
     co_return WorkResult {
       .source_id = {},
       .texture_id = {},
@@ -1198,12 +805,7 @@ auto TexturePipeline::Collect() -> co::Co<WorkResult>
     "source_key={} success={} placeholder={}",
     maybe_result->source_id, maybe_result->texture_id, maybe_result->source_key,
     maybe_result->success, maybe_result->used_placeholder);
-  pending_.fetch_sub(1, std::memory_order_acq_rel);
-  if (maybe_result->success) {
-    completed_.fetch_add(1, std::memory_order_acq_rel);
-  } else {
-    failed_.fetch_add(1, std::memory_order_acq_rel);
-  }
+  counters_.OnCollected(maybe_result->success);
   co_return std::move(*maybe_result);
 }
 
@@ -1211,26 +813,17 @@ auto TexturePipeline::Close() -> void { input_channel_.Close(); }
 
 auto TexturePipeline::HasPending() const noexcept -> bool
 {
-  return pending_.load(std::memory_order_acquire) > 0;
+  return counters_.HasPending();
 }
 
 auto TexturePipeline::PendingCount() const noexcept -> size_t
 {
-  return pending_.load(std::memory_order_acquire);
+  return counters_.PendingCount();
 }
 
 auto TexturePipeline::GetProgress() const noexcept -> PipelineProgress
 {
-  const auto submitted = submitted_.load(std::memory_order_acquire);
-  const auto completed = completed_.load(std::memory_order_acquire);
-  const auto failed = failed_.load(std::memory_order_acquire);
-  return PipelineProgress {
-    .submitted = submitted,
-    .completed = completed,
-    .failed = failed,
-    .in_flight = submitted - completed - failed,
-    .throughput = 0.0F,
-  };
+  return counters_.Progress();
 }
 
 auto TexturePipeline::Worker() -> co::Co<>
@@ -1277,18 +870,19 @@ auto TexturePipeline::Worker() -> co::Co<>
       std::make_move_iterator(coverage_diagnostics.begin()),
       std::make_move_iterator(coverage_diagnostics.end()));
 
-    const auto& policy = ResolvePackingPolicy(item.packing_policy_id);
-    const bool unknown_policy = item.packing_policy_id != policy.Id();
+    const auto policy = FindPackingPolicy(item.packing_policy_id);
+    const bool unknown_policy = policy == nullptr;
+    const bool can_cook = !load.too_large && !unknown_policy;
     const auto cook_start = std::chrono::steady_clock::now();
-    auto cooked = load.too_large
-      ? CookOutcome {
+    auto cooked = can_cook
+      ? co_await RunCookTaskForItem(item, thread_pool_, *policy)
+      : CookOutcome {
           .cooked = Err(TextureImportError::kSourceTooLarge),
           .decode_duration = {},
-        }
-      : co_await RunCookTaskForItem(item, thread_pool_, policy);
+        };
     const auto cook_end = std::chrono::steady_clock::now();
 
-    auto finalized = FinalizeCookedTextureWork(item, policy, unknown_policy,
+    auto finalized = FinalizeCookedTextureWork(item, unknown_policy,
       std::move(load.diagnostics), std::move(cooked),
       MakeDuration(cook_start, cook_end));
 

@@ -6,7 +6,6 @@
 
 #pragma once
 
-#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <functional>
@@ -91,10 +90,7 @@ private:
   Config config_;
   co::Channel<WorkItem> input_channel_;
   co::Channel<WorkResult> output_channel_;
-  std::atomic<size_t> pending_ { 0 };
-  std::atomic<size_t> submitted_ { 0 };
-  std::atomic<size_t> completed_ { 0 };
-  std::atomic<size_t> failed_ { 0 };
+  PipelineCounters counters_;
   bool started_ = false;
 };
 

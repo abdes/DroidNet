@@ -31,6 +31,7 @@ using oxygen::Format;
 using oxygen::kCubeFaceCount;
 using oxygen::TextureType;
 using oxygen::content::import::AssembleCubeFromFaces;
+using oxygen::content::import::AssembleTexture;
 using oxygen::content::import::ConvertEquirectangularToCube;
 using oxygen::content::import::CubeFace;
 using oxygen::content::import::CubeMapImageLayout;
@@ -606,6 +607,268 @@ NOLINT_TEST(TextureSourceAssemblyTest, MismatchedDimensionsFails)
   EXPECT_EQ(result.error(), TextureImportError::kDimensionMismatch);
 }
 
+//=== AssembleTexture Tests
+//===-----------------------------------------------------------===//
+
+//! A `width` x `height` image of `format` whose bytes are all `value`.
+auto MakeSurface(const uint32_t width, const uint32_t height,
+  const uint8_t value, const Format format = Format::kRGBA8UNorm)
+  -> ScratchImage
+{
+  const auto texel_bytes = format == Format::kR8UNorm ? 1U : 4U;
+  const auto row_pitch = width * texel_bytes;
+  return ScratchImage::CreateFromData(width, height, format, row_pitch,
+    std::vector<std::byte>(
+      static_cast<size_t>(row_pitch) * height, std::byte { value }));
+}
+
+//! The subresource of layer `layer`, mip `mip` and slice `slice`.
+constexpr auto At(const uint16_t layer, const uint16_t mip = 0,
+  const uint16_t slice = 0) -> SubresourceId
+{
+  return SubresourceId {
+    .array_layer = layer,
+    .mip_level = mip,
+    .depth_slice = slice,
+  };
+}
+
+//! The first byte of `layer`'s `mip` in `image`.
+auto FirstByteOf(const ScratchImage& image, const uint16_t layer,
+  const uint16_t mip) -> std::byte
+{
+  return image.GetImage(layer, mip).pixels.front();
+}
+
+//! Two layers with an authored mip each assemble into one array, each image
+//! in its subresource.
+NOLINT_TEST(TextureSourceAssemblyTest, AssemblesArrayWithAuthoredMips)
+{
+  const auto images = std::array {
+    MakeSurface(4, 4, 0x10),
+    MakeSurface(2, 2, 0x11),
+    MakeSurface(4, 4, 0x20),
+    MakeSurface(2, 2, 0x21),
+  };
+  const auto at = std::array { At(0, 0), At(0, 1), At(1, 0), At(1, 1) };
+
+  auto result = AssembleTexture(images, at, TextureType::kTexture2DArray);
+
+  ASSERT_HAS_VALUE(result);
+  EXPECT_EQ(result->Meta().texture_type, TextureType::kTexture2DArray);
+  EXPECT_EQ(result->Meta().array_layers, 2U);
+  EXPECT_EQ(result->Meta().mip_levels, 2U);
+  EXPECT_EQ(FirstByteOf(*result, 0, 1), std::byte { 0x11 });
+  EXPECT_EQ(FirstByteOf(*result, 1, 0), std::byte { 0x20 });
+  EXPECT_EQ(FirstByteOf(*result, 1, 1), std::byte { 0x21 });
+}
+
+//! A 2D request given more than one layer is an array.
+NOLINT_TEST(TextureSourceAssemblyTest, LayeredTexture2DBecomesArray)
+{
+  const auto images = std::array { MakeSurface(2, 2, 1), MakeSurface(2, 2, 2) };
+  const auto at = std::array { At(0), At(1) };
+
+  auto result = AssembleTexture(images, at, TextureType::kTexture2D);
+
+  ASSERT_HAS_VALUE(result);
+  EXPECT_EQ(result->Meta().texture_type, TextureType::kTexture2DArray);
+}
+
+//! Twelve faces make a cube array of two cubes.
+NOLINT_TEST(TextureSourceAssemblyTest, AssemblesCubeArray)
+{
+  auto images = std::vector<ScratchImage> {};
+  auto at = std::vector<SubresourceId> {};
+  for (uint16_t layer = 0; layer < 2U * kCubeFaceCount; ++layer) {
+    images.push_back(MakeSurface(2, 2, static_cast<uint8_t>(layer)));
+    at.push_back(At(layer));
+  }
+
+  auto result = AssembleTexture(images, at, TextureType::kTextureCubeArray);
+
+  ASSERT_HAS_VALUE(result);
+  EXPECT_EQ(result->Meta().texture_type, TextureType::kTextureCubeArray);
+  EXPECT_EQ(result->Meta().array_layers, 2U * kCubeFaceCount);
+}
+
+//! A cube array whose last cube lacks faces is refused.
+NOLINT_TEST(TextureSourceAssemblyTest, PartialLastCubeIsRefused)
+{
+  auto images = std::vector<ScratchImage> {};
+  auto at = std::vector<SubresourceId> {};
+  for (uint16_t layer = 0; layer < kCubeFaceCount + 2U; ++layer) {
+    images.push_back(MakeSurface(2, 2, 0));
+    at.push_back(At(layer));
+  }
+
+  auto result = AssembleTexture(images, at, TextureType::kTextureCubeArray);
+
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), TextureImportError::kSubresourceMissing);
+}
+
+//! A volume's mip 1 holds half its slices: two 4x4 slices and one 2x2 mip.
+NOLINT_TEST(TextureSourceAssemblyTest, AssemblesVolumeWithAuthoredMip)
+{
+  const auto images = std::array {
+    MakeSurface(4, 4, 0x01),
+    MakeSurface(4, 4, 0x02),
+    MakeSurface(2, 2, 0x03),
+  };
+  const auto at = std::array { At(0, 0, 0), At(0, 0, 1), At(0, 1, 0) };
+
+  auto result = AssembleTexture(images, at, TextureType::kTexture3D);
+
+  ASSERT_HAS_VALUE(result);
+  EXPECT_EQ(result->Meta().depth, 2U);
+  EXPECT_EQ(result->Meta().mip_levels, 2U);
+  const auto slice1
+    = result->GetSlice({ .array_layer = 0, .mip_level = 0, .slice = 1 });
+  EXPECT_EQ(slice1.pixels.front(), std::byte { 0x02 });
+}
+
+//! One-byte texels assemble like four-byte ones: a volume of R8 slices.
+NOLINT_TEST(TextureSourceAssemblyTest, AssemblesSingleChannelVolume)
+{
+  const auto images = std::array {
+    MakeSurface(3, 2, 0x07, Format::kR8UNorm),
+    MakeSurface(3, 2, 0x08, Format::kR8UNorm),
+  };
+  const auto at = std::array { At(0, 0, 0), At(0, 0, 1) };
+
+  auto result = AssembleTexture(images, at, TextureType::kTexture3D);
+
+  ASSERT_HAS_VALUE(result);
+  EXPECT_EQ(result->Meta().format, Format::kR8UNorm);
+  const auto slice1
+    = result->GetSlice({ .array_layer = 0, .mip_level = 0, .slice = 1 });
+  EXPECT_EQ(slice1.pixels.back(), std::byte { 0x08 });
+}
+
+//! Each refusal of `AssembleTexture`, with the code it gives.
+struct AssemblyRefusal final {
+  const char* name;
+  std::vector<ScratchImage> images;
+  std::vector<SubresourceId> at;
+  TextureType type;
+  TextureImportError expected;
+};
+
+//! The assembly refusals, one per rule.
+auto AssemblyRefusals() -> std::vector<AssemblyRefusal>
+{
+  auto refusals = std::vector<AssemblyRefusal> {};
+  const auto add = [&](const char* name, std::vector<ScratchImage> images,
+                     std::vector<SubresourceId> at, const TextureType type,
+                     const TextureImportError expected) {
+    refusals.push_back(AssemblyRefusal {
+      .name = name,
+      .images = std::move(images),
+      .at = std::move(at),
+      .type = type,
+      .expected = expected,
+    });
+  };
+  const auto two = [](ScratchImage a, ScratchImage b) {
+    auto images = std::vector<ScratchImage> {};
+    images.push_back(std::move(a));
+    images.push_back(std::move(b));
+    return images;
+  };
+
+  add("duplicate", two(MakeSurface(2, 2, 0), MakeSurface(2, 2, 0)),
+    { At(0), At(0) }, TextureType::kTexture2DArray,
+    TextureImportError::kSubresourceDuplicate);
+  add("layer gap", two(MakeSurface(2, 2, 0), MakeSurface(2, 2, 0)),
+    { At(0), At(2) }, TextureType::kTexture2DArray,
+    TextureImportError::kSubresourceMissing);
+  add("mip gap", two(MakeSurface(4, 4, 0), MakeSurface(1, 1, 0)),
+    { At(0, 0), At(0, 2) }, TextureType::kTexture2D,
+    TextureImportError::kSubresourceMissing);
+  add("format",
+    two(MakeSurface(2, 2, 0), MakeSurface(2, 2, 0, Format::kR8UNorm)),
+    { At(0), At(1) }, TextureType::kTexture2DArray,
+    TextureImportError::kSourceFormatMismatch);
+  add("mip extent", two(MakeSurface(4, 4, 0), MakeSurface(4, 4, 0)),
+    { At(0, 0), At(0, 1) }, TextureType::kTexture2D,
+    TextureImportError::kDimensionMismatch);
+  add("mips past the chain", two(MakeSurface(1, 1, 0), MakeSurface(1, 1, 0)),
+    { At(0, 0), At(0, 1) }, TextureType::kTexture2D,
+    TextureImportError::kInvalidMipPolicy);
+  add("slice of a 2D", two(MakeSurface(2, 2, 0), MakeSurface(2, 2, 0)),
+    { At(0, 0, 0), At(0, 0, 1) }, TextureType::kTexture2D,
+    TextureImportError::kDepthInvalidFor2D);
+  add("layer of a volume", two(MakeSurface(2, 2, 0), MakeSurface(2, 2, 0)),
+    { At(0), At(1) }, TextureType::kTexture3D,
+    TextureImportError::kArrayLayerCountInvalid);
+  add("no mip 0", two(MakeSurface(2, 2, 0), MakeSurface(2, 2, 0)),
+    { At(0, 1), At(1, 1) }, TextureType::kTexture2DArray,
+    TextureImportError::kSubresourceMissing);
+
+  auto two_cubes = std::vector<ScratchImage> {};
+  auto twelve = std::vector<SubresourceId> {};
+  for (uint16_t layer = 0; layer < 2U * kCubeFaceCount; ++layer) {
+    two_cubes.push_back(MakeSurface(2, 2, 0));
+    twelve.push_back(At(layer));
+  }
+  add("two cubes for one", std::move(two_cubes), std::move(twelve),
+    TextureType::kTextureCube, TextureImportError::kArrayLayerCountInvalid);
+
+  // An image of more than one surface is not a source subresource.
+  auto mipped = ScratchImage::Create({
+    .width = 2,
+    .height = 2,
+    .mip_levels = 2,
+    .format = Format::kRGBA8UNorm,
+  });
+  auto mipped_face = std::vector<ScratchImage> {};
+  mipped_face.push_back(std::move(mipped));
+  add("mipped image", std::move(mipped_face), { At(0) },
+    TextureType::kTexture2D, TextureImportError::kInvalidMipPolicy);
+  return refusals;
+}
+
+//! Checks that `refusal` is refused with its code.
+auto ExpectRefused(const AssemblyRefusal& refusal) -> void
+{
+  auto result = AssembleTexture(refusal.images, refusal.at, refusal.type);
+
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), refusal.expected);
+}
+
+//! Every assembly rule refuses with its own code.
+NOLINT_TEST(TextureSourceAssemblyTest, RefusalsGiveTheirCodes)
+{
+  for (const auto& refusal : AssemblyRefusals()) {
+    TRACE_GCHECK_F(ExpectRefused(refusal), refusal.name);
+  }
+}
+
+//! A cube whose face 0 carries mips is refused like any other face.
+NOLINT_TEST(TextureSourceAssemblyTest, MippedFirstFaceFails)
+{
+  std::array<ScratchImage, 6> faces = {
+    ScratchImage::Create({
+      .width = 2,
+      .height = 2,
+      .mip_levels = 2,
+      .format = Format::kRGBA8UNorm,
+    }),
+    MakeTestFace(0x11),
+    MakeTestFace(0x22),
+    MakeTestFace(0x33),
+    MakeTestFace(0x44),
+    MakeTestFace(0x55),
+  };
+
+  auto result = AssembleCubeFromFaces(faces);
+
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), TextureImportError::kInvalidMipPolicy);
+}
+
 //=== ConvertEquirectangularToCube Tests
 //===---------------------------------===//
 
@@ -863,6 +1126,18 @@ NOLINT_TEST(TextureSourceAssemblyTest, ZeroFaceSizeFails)
 
   EXPECT_FALSE(result.has_value());
   EXPECT_EQ(result.error(), TextureImportError::kInvalidDimensions);
+}
+
+//! A face size whose six float faces cannot fit one image is too large.
+NOLINT_TEST(TextureSourceAssemblyTest, OversizedFaceSizeIsTooLarge)
+{
+  auto equirect = MakeEquirect({ .width = 64, .height = 32 });
+  EquirectToCubeOptions options { .face_size = 1U << 16U };
+
+  auto result = ConvertEquirectangularToCube(equirect, options);
+
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), TextureImportError::kSourceTooLarge);
 }
 
 //! ConvertEquirectangularToCube samples correct colors from solid equirect.

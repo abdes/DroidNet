@@ -105,6 +105,9 @@ auto to_string(const TextureImportError value) -> const char*
     case TextureImportError::kInvalidMipPolicy:      return "InvalidMipPolicy";
     case TextureImportError::kInvalidOutputFormat:   return "InvalidOutputFormat";
     case TextureImportError::kIntentFormatMismatch:  return "IntentFormatMismatch";
+    case TextureImportError::kSubresourceMissing:    return "SubresourceMissing";
+    case TextureImportError::kSubresourceDuplicate:  return "SubresourceDuplicate";
+    case TextureImportError::kSourceFormatMismatch:  return "SourceFormatMismatch";
 
     // Cook errors
     case TextureImportError::kMipGenerationFailed:   return "MipGenerationFailed";

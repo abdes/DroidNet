@@ -45,6 +45,9 @@ enum class TextureImportError : uint8_t {
   kInvalidMipPolicy        = 24,  //!< Mip policy configuration is invalid
   kInvalidOutputFormat     = 25,  //!< Output format is not supported
   kIntentFormatMismatch    = 26,  //!< Content intent incompatible with output format
+  kSubresourceMissing      = 27,  //!< Multi-source texture lacks a subresource
+  kSubresourceDuplicate    = 28,  //!< Two sources fill the same subresource
+  kSourceFormatMismatch    = 29,  //!< Multi-source textures decode to different formats
 
   //=== Cook Errors (40-59) ===-----------------------------------------------//
   kMipGenerationFailed   = 40,  //!< Mip chain generation failed

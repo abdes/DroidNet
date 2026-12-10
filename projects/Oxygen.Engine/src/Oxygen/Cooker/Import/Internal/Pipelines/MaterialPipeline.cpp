@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -547,27 +546,16 @@ auto MaterialPipeline::Start(co::Nursery& nursery) -> void
 
 auto MaterialPipeline::Submit(WorkItem item) -> co::Co<>
 {
-  ++pending_;
-  submitted_.fetch_add(1, std::memory_order_acq_rel);
-  co_await input_channel_.Send(std::move(item));
+  const auto source_id = item.source_id;
+  if (!co_await counters_.Send(input_channel_, std::move(item))) {
+    LOG_F(
+      WARNING, "MaterialPipeline::Submit after close dropped '{}'", source_id);
+  }
 }
 
 auto MaterialPipeline::TrySubmit(WorkItem item) -> bool
 {
-  if (input_channel_.Closed()) {
-    return false;
-  }
-
-  if (input_channel_.Full()) {
-    return false;
-  }
-
-  const auto ok = input_channel_.TrySend(std::move(item));
-  if (ok) {
-    ++pending_;
-    submitted_.fetch_add(1, std::memory_order_acq_rel);
-  }
-  return ok;
+  return counters_.TrySend(input_channel_, std::move(item));
 }
 
 auto MaterialPipeline::Collect() -> co::Co<WorkResult>
@@ -582,12 +570,7 @@ auto MaterialPipeline::Collect() -> co::Co<WorkResult>
     };
   }
 
-  pending_.fetch_sub(1, std::memory_order_acq_rel);
-  if (maybe_result->success) {
-    completed_.fetch_add(1, std::memory_order_acq_rel);
-  } else {
-    failed_.fetch_add(1, std::memory_order_acq_rel);
-  }
+  counters_.OnCollected(maybe_result->success);
   co_return std::move(*maybe_result);
 }
 
@@ -595,26 +578,17 @@ auto MaterialPipeline::Close() -> void { input_channel_.Close(); }
 
 auto MaterialPipeline::HasPending() const noexcept -> bool
 {
-  return pending_.load(std::memory_order_acquire) > 0;
+  return counters_.HasPending();
 }
 
 auto MaterialPipeline::PendingCount() const noexcept -> size_t
 {
-  return pending_.load(std::memory_order_acquire);
+  return counters_.PendingCount();
 }
 
 auto MaterialPipeline::GetProgress() const noexcept -> PipelineProgress
 {
-  const auto submitted = submitted_.load(std::memory_order_acquire);
-  const auto completed = completed_.load(std::memory_order_acquire);
-  const auto failed = failed_.load(std::memory_order_acquire);
-  return PipelineProgress {
-    .submitted = submitted,
-    .completed = completed,
-    .failed = failed,
-    .in_flight = submitted - completed - failed,
-    .throughput = 0.0F,
-  };
+  return counters_.Progress();
 }
 
 auto MaterialPipeline::Worker() -> co::Co<>

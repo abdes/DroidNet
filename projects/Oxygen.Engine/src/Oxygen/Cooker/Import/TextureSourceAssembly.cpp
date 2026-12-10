@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <span>
@@ -23,7 +24,6 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/Result.h>
-#include <Oxygen/Base/Span.h>
 #include <Oxygen/Cooker/Import/IAsyncFileReader.h>
 #include <Oxygen/Cooker/Import/Internal/ImageProcessing.h>
 #include <Oxygen/Cooker/Import/Internal/TextureSourceAssembly_internal.h>
@@ -31,6 +31,7 @@
 #include <Oxygen/Cooker/Import/TextureImportError.h>
 #include <Oxygen/Cooker/Import/TextureImportTypes.h>
 #include <Oxygen/Cooker/Import/TextureSourceAssembly.h>
+#include <Oxygen/Core/Detail/FormatUtils.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Core/Types/TextureType.h>
 #include <Oxygen/OxCo/Co.h>
@@ -361,83 +362,260 @@ namespace {
 
 } // namespace
 
-auto AssembleCubeFromFaces(std::span<const ScratchImage, kCubeFaceCount> faces)
-  -> Result<ScratchImage, TextureImportError>
-{
-  // Validate all faces are valid
-  for (size_t i = 0; i < kCubeFaceCount; ++i) {
-    if (!oxygen::base::CheckedAt(faces, i).IsValid()) {
-      return Err(TextureImportError::kInvalidDimensions);
+namespace {
+
+  //! The stored layer of authored cube layer `layer`, and the reverse: each
+  //! cube of a cube array maps its faces as `AuthoredFaceOf` says.
+  auto CubeLayerOf(const uint16_t layer) noexcept -> uint16_t
+  {
+    const auto first_face = layer - (layer % kCubeFaceCount);
+    const auto face = static_cast<CubeFace>(layer % kCubeFaceCount);
+    return static_cast<uint16_t>(
+      first_face + static_cast<uint32_t>(AuthoredFaceOf(face)));
+  }
+
+  //! Copies the rows of `source` into `target`, whose rows are
+  //! `target_row_pitch` bytes apart.
+  auto CopyRows(const ImageView& source, const std::span<std::byte> target,
+    const std::size_t target_row_pitch) -> void
+  {
+    const auto row_bytes = static_cast<std::size_t>(source.width)
+      * detail::GetBytesPerPixel(source.format);
+    for (std::size_t y = 0; y < source.height; ++y) {
+      std::ranges::copy(
+        source.pixels.subspan(y * source.row_pitch_bytes, row_bytes),
+        target.subspan(y * target_row_pitch, row_bytes).begin());
     }
   }
 
-  // Get reference dimensions and format from first face
-  const auto& ref = oxygen::base::CheckedAt(faces, 0);
-  const auto& ref_meta = ref.Meta();
-  const uint32_t face_width = ref_meta.width;
-  const uint32_t face_height = ref_meta.height;
-  const auto format = ref_meta.format;
-
-  // Cube faces must be square
-  if (face_width != face_height) {
-    return Err(TextureImportError::kInvalidDimensions);
-  }
-
-  // Validate all faces have matching dimensions and format
-  for (size_t i = 1; i < kCubeFaceCount; ++i) {
-    const auto& face_meta = oxygen::base::CheckedAt(faces, i).Meta();
-    if (face_meta.width != face_width || face_meta.height != face_height) {
-      return Err(TextureImportError::kDimensionMismatch);
-    }
-    if (face_meta.format != format) {
-      return Err(TextureImportError::kDimensionMismatch);
-    }
-    // Each face must have only 1 mip level (mips generated later)
-    if (face_meta.mip_levels != 1) {
-      return Err(TextureImportError::kInvalidMipPolicy);
-    }
-  }
-
-  // Create cube map metadata
-  ScratchImageMeta meta {
-    .texture_type = TextureType::kTextureCube,
-    .width = face_width,
-    .height = face_height,
-    .depth = 1,
-    .array_layers = kCubeFaceCount,
-    .mip_levels = 1,
-    .format = format,
+  //! What the images of an assembly make: mip 0's extent and the counts.
+  struct AssemblyShape final {
+    uint32_t width { 0U };
+    uint32_t height { 0U };
+    uint32_t depth { 0U };
+    uint32_t layers { 0U };
+    uint32_t mips { 0U };
+    Format format { Format::kUnknown };
   };
 
-  ScratchImage cube = ScratchImage::Create(meta);
-  if (!cube.IsValid()) {
-    return Err(TextureImportError::kOutOfMemory);
+  //! Measures the texture `images` assemble into, from each image and its
+  //! subresource alone.
+  [[nodiscard]] auto MeasureAssembly(const std::span<const ScratchImage> images,
+    const std::span<const SubresourceId> subresources, const bool is_volume)
+    -> Result<AssemblyShape, TextureImportError>
+  {
+    AssemblyShape shape {};
+    uint32_t last_layer = 0U;
+    uint32_t last_mip = 0U;
+    uint32_t last_slice = 0U;
+    bool has_mip0 = false;
+    for (std::size_t i = 0; i < images.size(); ++i) {
+      const auto& image = images[i];
+      const auto& at = subresources[i];
+      if (!image.IsValid()) {
+        return Err(TextureImportError::kInvalidDimensions);
+      }
+      const auto& meta = image.Meta();
+      if (meta.mip_levels != 1U) {
+        return Err(TextureImportError::kInvalidMipPolicy);
+      }
+      const bool is_one_surface = meta.array_layers == 1U && meta.depth == 1U;
+      if (!is_one_surface) {
+        return Err(TextureImportError::kInvalidDimensions);
+      }
+      if (i == 0U) {
+        shape.format = meta.format;
+      } else if (meta.format != shape.format) {
+        return Err(TextureImportError::kSourceFormatMismatch);
+      }
+      if (at.depth_slice != 0U && !is_volume) {
+        return Err(TextureImportError::kDepthInvalidFor2D);
+      }
+      if (at.array_layer != 0U && is_volume) {
+        return Err(TextureImportError::kArrayLayerCountInvalid);
+      }
+      last_layer = (std::max)(last_layer, uint32_t { at.array_layer });
+      last_mip = (std::max)(last_mip, uint32_t { at.mip_level });
+      if (at.mip_level == 0U) {
+        last_slice = (std::max)(last_slice, uint32_t { at.depth_slice });
+        if (!has_mip0) {
+          shape.width = meta.width;
+          shape.height = meta.height;
+          has_mip0 = true;
+        }
+      }
+    }
+    if (!has_mip0) {
+      return Err(TextureImportError::kSubresourceMissing);
+    }
+
+    shape.layers = last_layer + 1U;
+    shape.mips = last_mip + 1U;
+    shape.depth = last_slice + 1U;
+    constexpr uint32_t kMaxCount = std::numeric_limits<uint16_t>::max();
+    if (shape.layers > kMaxCount) {
+      return Err(TextureImportError::kArrayLayerCountInvalid);
+    }
+    if (shape.depth > kMaxCount) {
+      return Err(TextureImportError::kInvalidDimensions);
+    }
+    if (shape.mips > MipChainLength(shape.width, shape.height, shape.depth)) {
+      return Err(TextureImportError::kInvalidMipPolicy);
+    }
+    return Ok(shape);
   }
 
-  const auto bytes_per_pixel = detail::GetBytesPerPixel(format);
-  if (bytes_per_pixel == 0) {
+  //! Checks that every image has its mip's extent and that `images` fill
+  //! every subresource of `shape` exactly once.
+  [[nodiscard]] auto CheckCoverage(const std::span<const ScratchImage> images,
+    const std::span<const SubresourceId> subresources,
+    const AssemblyShape& shape, const bool is_volume)
+    -> std::optional<TextureImportError>
+  {
+    const auto slices_at = [&](const uint32_t mip) {
+      return is_volume ? MipExtent(shape.depth, mip) : 1U;
+    };
+    const auto slot_of
+      = [&](const uint32_t layer, const uint32_t mip, const uint32_t slice) {
+          return (((static_cast<std::size_t>(layer) * shape.mips) + mip)
+                   * shape.depth)
+            + slice;
+        };
+
+    std::vector filled(
+      static_cast<std::size_t>(shape.layers) * shape.mips * shape.depth, false);
+    for (std::size_t i = 0; i < images.size(); ++i) {
+      const auto& meta = images[i].Meta();
+      const auto& at = subresources[i];
+      const bool has_mip_extent
+        = meta.width == MipExtent(shape.width, at.mip_level)
+        && meta.height == MipExtent(shape.height, at.mip_level)
+        && at.depth_slice < slices_at(at.mip_level);
+      if (!has_mip_extent) {
+        return TextureImportError::kDimensionMismatch;
+      }
+      const auto slot = slot_of(at.array_layer, at.mip_level, at.depth_slice);
+      if (filled[slot]) {
+        return TextureImportError::kSubresourceDuplicate;
+      }
+      filled[slot] = true;
+    }
+
+    for (uint32_t layer = 0U; layer < shape.layers; ++layer) {
+      for (uint32_t mip = 0U; mip < shape.mips; ++mip) {
+        for (uint32_t slice = 0U; slice < slices_at(mip); ++slice) {
+          if (!filled[slot_of(layer, mip, slice)]) {
+            return TextureImportError::kSubresourceMissing;
+          }
+        }
+      }
+    }
+    return std::nullopt;
+  }
+
+} // namespace
+
+auto AssembleTexture(const std::span<const ScratchImage> images,
+  const std::span<const SubresourceId> subresources, const TextureType type)
+  -> Result<ScratchImage, TextureImportError>
+{
+  CHECK_EQ_F(images.size(), subresources.size(),
+    "each image to assemble needs its subresource");
+  if (images.empty()) {
+    return Err(TextureImportError::kSubresourceMissing);
+  }
+
+  const bool is_cube = type == TextureType::kTextureCube
+    || type == TextureType::kTextureCubeArray;
+  const bool is_volume = type == TextureType::kTexture3D;
+  const bool is_flat
+    = type == TextureType::kTexture2D || type == TextureType::kTexture2DArray;
+  if (!is_cube && !is_volume && !is_flat) {
     return Err(TextureImportError::kUnsupportedFormat);
   }
 
-  // Each stored face takes its authored face, mirrored (AuthoredFaceOf).
-  for (uint16_t layer = 0; layer < kCubeFaceCount; ++layer) {
-    const auto authored_face = AuthoredFaceOf(static_cast<CubeFace>(layer));
-    const auto src_image
-      = oxygen::base::CheckedAt(faces, static_cast<size_t>(authored_face))
-          .GetImage(0, 0);
-    CopyMirroredFace(
-      AuthoredFace {
-        .pixels = src_image.pixels,
-        .row_pitch_bytes = src_image.row_pitch_bytes,
-      },
-      FaceShape {
-        .face_size = face_width,
-        .bytes_per_pixel = bytes_per_pixel,
-      },
-      cube.GetMutablePixels(layer, 0), cube.GetImage(layer, 0).row_pitch_bytes);
+  auto shape = MeasureAssembly(images, subresources, is_volume);
+  if (!shape) {
+    return Err(shape.error());
+  }
+  const auto texel_bytes = detail::GetBytesPerPixel(shape->format);
+  if (texel_bytes == 0U) {
+    return Err(TextureImportError::kUnsupportedFormat);
+  }
+  if (is_cube) {
+    // Every face of the last cube given is required.
+    shape->layers
+      += (kCubeFaceCount - (shape->layers % kCubeFaceCount)) % kCubeFaceCount;
+    const bool is_one_cube = shape->layers == kCubeFaceCount;
+    const bool fits_counts
+      = shape->layers <= std::numeric_limits<uint16_t>::max();
+    if (!fits_counts) {
+      return Err(TextureImportError::kArrayLayerCountInvalid);
+    }
+    if (type == TextureType::kTextureCube && !is_one_cube) {
+      return Err(TextureImportError::kArrayLayerCountInvalid);
+    }
+    if (shape->width != shape->height) {
+      return Err(TextureImportError::kInvalidDimensions);
+    }
+  }
+  if (const auto error
+    = CheckCoverage(images, subresources, *shape, is_volume)) {
+    return Err(*error);
   }
 
-  return Ok(std::move(cube));
+  const bool is_array_of_2d
+    = type == TextureType::kTexture2D && shape->layers > 1U;
+  auto texture = ScratchImage::Create(ScratchImageMeta {
+    .texture_type = is_array_of_2d ? TextureType::kTexture2DArray : type,
+    .width = shape->width,
+    .height = shape->height,
+    .depth = static_cast<uint16_t>(shape->depth),
+    .array_layers = static_cast<uint16_t>(shape->layers),
+    .mip_levels = static_cast<uint16_t>(shape->mips),
+    .format = shape->format,
+  });
+  if (!texture.IsValid()) {
+    return Err(TextureImportError::kOutOfMemory);
+  }
+
+  for (std::size_t i = 0; i < images.size(); ++i) {
+    const auto& at = subresources[i];
+    const auto source = images[i].GetImage(0, 0);
+    const SliceIndex target_at {
+      .array_layer = is_cube ? CubeLayerOf(at.array_layer) : at.array_layer,
+      .mip_level = at.mip_level,
+      .slice = at.depth_slice,
+    };
+    const auto target_row_pitch = texture.GetSlice(target_at).row_pitch_bytes;
+    const auto target = texture.GetMutableSlice(target_at);
+    if (is_cube) {
+      CopyMirroredFace(
+        AuthoredFace {
+          .pixels = source.pixels,
+          .row_pitch_bytes = source.row_pitch_bytes,
+        },
+        FaceShape {
+          .face_size = source.width,
+          .bytes_per_pixel = texel_bytes,
+        },
+        target, target_row_pitch);
+    } else {
+      CopyRows(source, target, target_row_pitch);
+    }
+  }
+  return Ok(std::move(texture));
+}
+
+auto AssembleCubeFromFaces(std::span<const ScratchImage, kCubeFaceCount> faces)
+  -> Result<ScratchImage, TextureImportError>
+{
+  std::array<SubresourceId, kCubeFaceCount> face_layers {};
+  uint16_t face = 0U;
+  for (auto& at : face_layers) {
+    at.array_layer = face++;
+  }
+  return AssembleTexture(faces, face_layers, TextureType::kTextureCube);
 }
 
 //=== Equirectangular to Cube Conversion
@@ -682,6 +860,14 @@ auto ConvertEquirectangularToCube(
 
   if (options.face_size == 0) {
     return Err(TextureImportError::kInvalidDimensions);
+  }
+  // The six float faces, stacked, must fit one image.
+  const bool faces_fit
+    = options.face_size <= std::numeric_limits<uint32_t>::max() / kCubeFaceCount
+    && ScratchImage::CanHold(options.face_size,
+      options.face_size * kCubeFaceCount, Format::kRGBA32Float);
+  if (!faces_fit) {
+    return Err(TextureImportError::kSourceTooLarge);
   }
 
   // Create output cube map
@@ -951,29 +1137,8 @@ namespace detail {
 
   auto GetBytesPerPixel(const Format format) -> std::size_t
   {
-    switch (format) {
-    case Format::kRGBA8UNorm:
-    case Format::kRGBA8UNormSRGB:
-    case Format::kBGRA8UNorm:
-    case Format::kBGRA8UNormSRGB:
-      return 4;
-    case Format::kRGBA16Float:
-      return 8;
-    case Format::kRGBA32Float:
-      return 16;
-    case Format::kR8UNorm:
-      return 1;
-    case Format::kR16UNorm:
-    case Format::kR16Float:
-      return 2;
-    case Format::kR32Float:
-    case Format::kRG16Float:
-      return 4;
-    case Format::kRG32Float:
-      return 8;
-    default:
-      return 0;
-    }
+    const auto& info = graphics::detail::GetFormatInfo(format);
+    return info.block_size == 1U ? info.bytes_per_block : 0U;
   }
 
 } // namespace detail

@@ -100,7 +100,8 @@ OXGN_COOK_NDAPI auto CookTexture(ScratchImage&& image,
   auto result = CookTexture(sources, desc, D3D12PackingPolicy::Instance());
   ```
 
-  @note 3D depth-slice assembly is not supported yet.
+  @note `detail::DecodeSourceSet` decodes and assembles the sources, so every
+    texture type `AssembleTexture` takes cooks here, volumes included.
   @see TextureSourceSet for source assembly helpers
   @see ApplyPreset for easy descriptor configuration
 */
@@ -121,6 +122,19 @@ namespace detail {
     @return Decoded ScratchImage or error
   */
   OXGN_COOK_NDAPI auto DecodeSource(std::span<const std::byte> source_bytes,
+    const TextureImportDesc& desc) -> Result<ScratchImage, TextureImportError>;
+
+  //! Decode every source of `sources` and assemble them into one texture.
+  /*!
+    Each source decodes as `DecodeSource` does, under its own `source_id`, and
+    the decode stops at the first failure or when `desc.stop_token` asks.
+    `AssembleTexture` then builds the `desc.texture_type` texture.
+
+    @param sources The sources, one per subresource
+    @param desc    Import descriptor with decode options and texture type
+    @return The assembled texture, or the first error
+  */
+  OXGN_COOK_NDAPI auto DecodeSourceSet(const TextureSourceSet& sources,
     const TextureImportDesc& desc) -> Result<ScratchImage, TextureImportError>;
 
   //! Convert image to the working format for processing.

@@ -4,9 +4,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <array>
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <exception>
 #include <filesystem>
 #include <memory>
@@ -34,7 +35,6 @@
 #include <Oxygen/Cooker/Import/Internal/Pipelines/TexturePipeline.h>
 #include <Oxygen/Cooker/Import/Internal/TextureSourceAssembly_internal.h>
 #include <Oxygen/Cooker/Import/Internal/Utils/SourceReadDiagnostics.h>
-#include <Oxygen/Cooker/Import/ScratchImage.h>
 #include <Oxygen/Cooker/Import/TextureImportDesc.h>
 #include <Oxygen/Cooker/Import/TextureImportError.h>
 #include <Oxygen/Cooker/Import/TextureImportTypes.h>
@@ -43,6 +43,7 @@
 #include <Oxygen/Core/Types/TextureType.h>
 #include <Oxygen/Data/PakFormat.h>
 #include <Oxygen/OxCo/Co.h>
+#include <Oxygen/Serio/ByteBuffer.h>
 #include <Oxygen/Serio/Error.h>
 
 namespace {
@@ -51,13 +52,10 @@ using oxygen::Format;
 using oxygen::kCubeFaceCount;
 using oxygen::TextureType;
 using oxygen::content::import::Bc7Quality;
-using oxygen::content::import::CubeFace;
 using oxygen::content::import::CubeMapImageLayout;
 using oxygen::content::import::ImportOptions;
 using oxygen::content::import::ImportTelemetry;
 using oxygen::content::import::IsHdrFormat;
-using oxygen::content::import::MipFilter;
-using oxygen::content::import::ScratchImage;
 using oxygen::content::import::TextureImportDesc;
 using oxygen::content::import::TextureImportError;
 using oxygen::content::import::TextureIntent;
@@ -105,15 +103,16 @@ auto IsColorIntent(const TextureIntent intent) -> bool
 
 [[nodiscard]] auto BuildPreflightDesc(
   const ImportOptions::TextureTuning& tuning, const bool is_hdr_input,
-  const bool is_cubemap) -> TextureImportDesc
+  const TextureType type) -> TextureImportDesc
 {
   TextureImportDesc desc {};
-  desc.texture_type
-    = is_cubemap ? TextureType::kTextureCube : TextureType::kTexture2D;
+  desc.texture_type = type;
   desc.width = 1;
   desc.height = 1;
   desc.depth = 1;
-  desc.array_layers = is_cubemap ? kCubeFaceCount : 1;
+  const bool is_cube = type == TextureType::kTextureCube
+    || type == TextureType::kTextureCubeArray;
+  desc.array_layers = is_cube ? kCubeFaceCount : 1;
   desc.intent = tuning.intent;
   desc.source_color_space = tuning.source_color_space;
   desc.flip_y_on_decode = tuning.flip_y_on_decode;
@@ -153,10 +152,10 @@ auto IsColorIntent(const TextureIntent intent) -> bool
 
 [[nodiscard]] auto ValidatePreflight(const ImportOptions::TextureTuning& tuning,
   std::span<const std::byte> bytes, std::string_view extension,
-  const bool is_cubemap) -> std::optional<TextureImportError>
+  const TextureType type) -> std::optional<TextureImportError>
 {
   const bool is_hdr_input = IsHdrFormat(bytes, extension);
-  auto desc = BuildPreflightDesc(tuning, is_hdr_input, is_cubemap);
+  auto desc = BuildPreflightDesc(tuning, is_hdr_input, type);
   return desc.Validate();
 }
 
@@ -167,8 +166,8 @@ namespace oxygen::content::import::detail {
 /*!
  Execute a standalone texture import workflow.
 
- The current implementation wires the job lifecycle and progress reporting.
- Phase 5 will populate the load/cook/emit stages with real pipeline work.
+ Loads the source, cooks it through the texture pipeline, and emits the
+ cooked texture and its descriptor.
 */
 auto TextureImportJob::ExecuteAsync() -> co::Co<ImportReport>
 {
@@ -247,27 +246,13 @@ auto TextureImportJob::ExecuteAsync() -> co::Co<ImportReport>
   if (source.io_duration.has_value()) {
     session.AddIoDuration(*source.io_duration);
   }
-  if (source.decode_duration.has_value()) {
-    session.AddDecodeDuration(*source.decode_duration);
-  }
   if (!source.success) {
     ReportPhaseProgress(ImportPhase::kFailed, 1.0F, "Texture load failed");
     co_return co_await FinalizeWithTelemetry(session);
   }
 
-  if (source.meta.has_value()) {
-    [[maybe_unused]] const auto& meta = source.meta.value();
-    DLOG_SCOPE_F(INFO, "Texture source prepared");
-    DLOG_F(INFO, "  type: {}", meta.texture_type);
-    DLOG_F(INFO, "  format: {}", meta.format);
-    DLOG_F(INFO, "  size: {}x{}", meta.width, meta.height);
-    DLOG_F(INFO, "  depth: {}", meta.depth);
-    DLOG_F(INFO, "  layers: {}", meta.array_layers);
-    DLOG_F(INFO, "  mips: {}", meta.mip_levels);
-    if (source.source_set.has_value()) {
-      DLOG_F(INFO, "  sources: {}", source.source_set->Count());
-    }
-  }
+  DLOG_F(INFO, "Texture source loaded: type={} sources={}", source.texture_type,
+    source.source_set.has_value() ? source.source_set->Count() : 1U);
 
   const auto item_name = Request().source_path.filename().string();
   ReportPhaseProgress(ImportPhase::kWorking, 0.0F, "Cooking texture...");
@@ -347,30 +332,93 @@ auto TextureImportJob::ExecuteAsync() -> co::Co<ImportReport>
   co_return report;
 }
 
-//! Load the texture bytes from disk or embedded data.
+namespace {
+
+  //! Reads `path`, adding its time to `io_duration`; a failed read is
+  //! reported to `session` and gives nothing.
+  auto ReadTextureFile(IAsyncFileReader& reader,
+    const std::filesystem::path& path, ImportSession& session,
+    std::chrono::microseconds& io_duration)
+    -> co::Co<std::optional<serio::ByteBuffer>>
+  {
+    const auto read_start = std::chrono::steady_clock::now();
+    auto read_result = co_await reader.ReadFile(path);
+    io_duration += std::chrono::duration_cast<std::chrono::microseconds>(
+      std::chrono::steady_clock::now() - read_start);
+    if (read_result.has_value()) {
+      co_return std::move(read_result.value());
+    }
+
+    const auto error = read_result.error();
+    if (auto too_large
+      = SourceTooLargeDiagnostic(error, path, reader.SourceLimit())) {
+      session.AddDiagnostic(std::move(*too_large));
+    } else {
+      session.AddDiagnostic({
+        .severity = ImportSeverity::kError,
+        .code = std::string(import_codes::kTextureReadFailed),
+        .message = error.message(),
+        .source_path = path.string(),
+        .object_path = {},
+      });
+    }
+    co_return std::nullopt;
+  }
+
+  //! Checks the tuning against the source `bytes` of `path`, reporting a
+  //! descriptor it refuses to `session`.
+  auto PreflightAccepts(const ImportOptions::TextureTuning& tuning,
+    const serio::ByteBuffer& bytes, const std::filesystem::path& path,
+    const TextureType type, ImportSession& session) -> bool
+  {
+    const auto error = ValidatePreflight(
+      tuning, bytes.Bytes(), path.extension().string(), type);
+    if (!error.has_value()) {
+      return true;
+    }
+    session.AddDiagnostic({
+      .severity = ImportSeverity::kError,
+      .code = std::string(import_codes::kTextureDescInvalid),
+      .message
+      = std::string("Invalid texture descriptor: ") + to_string(*error),
+      .source_path = path.string(),
+      .object_path = {},
+    });
+    return false;
+  }
+
+  //! The texture type explicit sources assemble: a volume when any has a
+  //! depth slice, a cube or cube array when the tuning imports a cube, an
+  //! array when any has a layer past 0, and 2D otherwise.
+  auto SourceSetType(const std::span<const ImportSource> mappings,
+    const bool import_cubemap) -> TextureType
+  {
+    uint32_t layers = 0U;
+    bool has_slices = false;
+    for (const auto& mapping : mappings) {
+      layers
+        = (std::max)(layers, uint32_t { mapping.subresource.array_layer } + 1U);
+      has_slices = has_slices || mapping.subresource.depth_slice != 0U;
+    }
+    if (has_slices) {
+      return TextureType::kTexture3D;
+    }
+    if (import_cubemap) {
+      return layers > kCubeFaceCount ? TextureType::kTextureCubeArray
+                                     : TextureType::kTextureCube;
+    }
+    return layers > 1U ? TextureType::kTexture2DArray : TextureType::kTexture2D;
+  }
+
+} // namespace
+
+//! Load the texture bytes: one source file, six discovered cube faces, or the
+//! request's explicit subresource sources.
 auto TextureImportJob::LoadSource(ImportSession& session)
   -> co::Co<TextureSource>
 {
   TextureSource source {};
   source.source_id = Request().source_path.string();
-
-  std::chrono::microseconds io_duration { 0 };
-  std::chrono::microseconds decode_duration { 0 };
-  const auto AddDuration
-    = [](std::chrono::microseconds& total,
-        const std::chrono::steady_clock::time_point start,
-        const std::chrono::steady_clock::time_point end) -> void {
-    total += std::chrono::duration_cast<std::chrono::microseconds>(end - start);
-  };
-  const auto StampDurations = [&](TextureSource& target) -> TextureSource&& {
-    if (io_duration.count() > 0) {
-      target.io_duration = io_duration;
-    }
-    if (decode_duration.count() > 0) {
-      target.decode_duration = decode_duration;
-    }
-    return std::move(target);
-  };
 
   auto reader = FileReader();
   if (reader == nullptr) {
@@ -381,174 +429,22 @@ auto TextureImportJob::LoadSource(ImportSession& session)
       .source_path = Request().source_path.string(),
       .object_path = {},
     });
-    co_return StampDurations(source);
+    co_return source;
   }
 
+  std::chrono::microseconds io_duration { 0 };
+  const auto Finish = [&](TextureSource& target) -> TextureSource&& {
+    if (io_duration.count() > 0) {
+      target.io_duration = io_duration;
+    }
+    return std::move(target);
+  };
   const auto& tuning = Request().options.texture_tuning;
 
-  // Handle explicit multi-source mappings
-  if (!Request().additional_sources.empty()) {
-    TextureSourceSet sources;
-    for (const auto& mapping : Request().additional_sources) {
-      const auto read_start = std::chrono::steady_clock::now();
-      auto read_result = co_await reader.get()->ReadFile(mapping.path);
-      const auto read_end = std::chrono::steady_clock::now();
-      AddDuration(io_duration, read_start, read_end);
-
-      if (!read_result.has_value()) {
-        const auto error = read_result.error();
-        if (auto too_large = SourceTooLargeDiagnostic(
-              error, mapping.path, reader.get()->SourceLimit())) {
-          session.AddDiagnostic(std::move(*too_large));
-        } else {
-          session.AddDiagnostic({
-            .severity = ImportSeverity::kError,
-            .code = std::string(import_codes::kTextureReadFailed),
-            .message = error.message(),
-            .source_path = mapping.path.string(),
-            .object_path = {},
-          });
-        }
-        co_return StampDurations(source);
-      }
-
-      auto bytes = std::move(read_result.value());
-      if (!source.is_hdr_input.has_value()) {
-        source.is_hdr_input
-          = IsHdrFormat(bytes.Bytes(), mapping.path.extension().string());
-      }
-      sources.Add({
-        .bytes = std::move(bytes),
-        .subresource = mapping.subresource,
-        .source_id = mapping.path.string(),
-      });
-    }
-    source.source_set = std::move(sources);
-    source.success = true;
-    co_return StampDurations(source);
-  }
-
-  DecodeOptions options {};
-  options.flip_y = tuning.flip_y_on_decode;
-  options.force_rgba = tuning.force_rgba_on_decode;
-
-  const bool import_cubemap = tuning.import_cubemap
-    || tuning.equirect_to_cubemap
-    || tuning.cubemap_layout != CubeMapImageLayout::kUnknown;
-  if (import_cubemap) {
-    if (tuning.equirect_to_cubemap) {
-      if (tuning.cubemap_face_size == 0U) {
-        session.AddDiagnostic({
-          .severity = ImportSeverity::kError,
-          .code = std::string(import_codes::kTextureCubemapFaceSizeMissing),
-          .message = "Cubemap face size is required for equirect conversion",
-          .source_path = Request().source_path.string(),
-          .object_path = {},
-        });
-        co_return StampDurations(source);
-      }
-
-      if ((tuning.cubemap_face_size % 256U) != 0U) {
-        session.AddDiagnostic({
-          .severity = ImportSeverity::kError,
-          .code = std::string(import_codes::kTextureCubemapFaceSizeInvalid),
-          .message = "Cubemap face size must be a multiple of 256",
-          .source_path = Request().source_path.string(),
-          .object_path = {},
-        });
-        co_return StampDurations(source);
-      }
-
-      options.extension_hint = Request().source_path.extension().string();
-      const auto read_start = std::chrono::steady_clock::now();
-      auto read_result = co_await reader.get()->ReadFile(Request().source_path);
-      const auto read_end = std::chrono::steady_clock::now();
-      AddDuration(io_duration, read_start, read_end);
-      if (!read_result.has_value()) {
-        const auto error = read_result.error();
-        if (auto too_large = SourceTooLargeDiagnostic(
-              error, Request().source_path, reader.get()->SourceLimit())) {
-          session.AddDiagnostic(std::move(*too_large));
-        } else {
-          session.AddDiagnostic({
-            .severity = ImportSeverity::kError,
-            .code = std::string(import_codes::kTextureReadFailed),
-            .message = error.message(),
-            .source_path = Request().source_path.string(),
-            .object_path = {},
-          });
-        }
-        co_return StampDurations(source);
-      }
-
-      auto bytes
-        = std::make_shared<serio::ByteBuffer>(std::move(read_result.value()));
-      if (const auto error = ValidatePreflight(
-            tuning, bytes->Bytes(), options.extension_hint, true)) {
-        session.AddDiagnostic({
-          .severity = ImportSeverity::kError,
-          .code = std::string(import_codes::kTextureDescInvalid),
-          .message
-          = std::string("Invalid texture descriptor: ") + to_string(*error),
-          .source_path = Request().source_path.string(),
-          .object_path = {},
-        });
-        co_return StampDurations(source);
-      }
-      source.prevalidated = true;
-      source.is_hdr_input = IsHdrFormat(bytes->Bytes(), options.extension_hint);
-      source.bytes = std::move(bytes);
-      source.success = true;
-      co_return StampDurations(source);
-    }
-
-    const bool wants_layout
-      = tuning.cubemap_layout != CubeMapImageLayout::kUnknown;
-
-    if (wants_layout) {
-      options.extension_hint = Request().source_path.extension().string();
-      const auto read_start = std::chrono::steady_clock::now();
-      auto read_result = co_await reader.get()->ReadFile(Request().source_path);
-      const auto read_end = std::chrono::steady_clock::now();
-      AddDuration(io_duration, read_start, read_end);
-      if (!read_result.has_value()) {
-        const auto error = read_result.error();
-        if (auto too_large = SourceTooLargeDiagnostic(
-              error, Request().source_path, reader.get()->SourceLimit())) {
-          session.AddDiagnostic(std::move(*too_large));
-        } else {
-          session.AddDiagnostic({
-            .severity = ImportSeverity::kError,
-            .code = std::string(import_codes::kTextureReadFailed),
-            .message = error.message(),
-            .source_path = Request().source_path.string(),
-            .object_path = {},
-          });
-        }
-        co_return StampDurations(source);
-      }
-
-      auto bytes
-        = std::make_shared<serio::ByteBuffer>(std::move(read_result.value()));
-      if (const auto error = ValidatePreflight(
-            tuning, bytes->Bytes(), options.extension_hint, true)) {
-        session.AddDiagnostic({
-          .severity = ImportSeverity::kError,
-          .code = std::string(import_codes::kTextureDescInvalid),
-          .message
-          = std::string("Invalid texture descriptor: ") + to_string(*error),
-          .source_path = Request().source_path.string(),
-          .object_path = {},
-        });
-        co_return StampDurations(source);
-      }
-      source.prevalidated = true;
-      source.is_hdr_input = IsHdrFormat(bytes->Bytes(), options.extension_hint);
-      source.bytes = std::move(bytes);
-      source.success = true;
-      co_return StampDurations(source);
-    }
-
+  // Explicit subresource sources, or the six faces found beside the source.
+  std::vector<ImportSource> mappings = Request().additional_sources;
+  if (mappings.empty() && tuning.import_cubemap && !tuning.equirect_to_cubemap
+    && tuning.cubemap_layout == CubeMapImageLayout::kUnknown) {
     auto discovered
       = co_await DiscoverCubeFacePaths(Request().source_path, *reader);
     if (!discovered.has_value()) {
@@ -561,103 +457,74 @@ auto TextureImportJob::LoadSource(ImportSession& session)
         .source_path = Request().source_path.string(),
         .object_path = {},
       });
-      co_return StampDurations(source);
+      co_return Finish(source);
     }
-
-    TextureSourceSet sources;
-
-    for (size_t i = 0; i < kCubeFaceCount; ++i) {
-      const auto& face_path = discovered.value().at(i);
-      const auto read_start = std::chrono::steady_clock::now();
-      auto read_result = co_await reader.get()->ReadFile(face_path);
-      const auto read_end = std::chrono::steady_clock::now();
-      AddDuration(io_duration, read_start, read_end);
-      if (!read_result.has_value()) {
-        const auto error = read_result.error();
-        if (auto too_large = SourceTooLargeDiagnostic(
-              error, face_path, reader.get()->SourceLimit())) {
-          session.AddDiagnostic(std::move(*too_large));
-        } else {
-          session.AddDiagnostic({
-            .severity = ImportSeverity::kError,
-            .code = std::string(import_codes::kTextureReadFailed),
-            .message = error.message(),
-            .source_path = face_path.string(),
-            .object_path = {},
-          });
-        }
-        co_return StampDurations(source);
-      }
-
-      auto bytes = std::move(read_result.value());
-      if (const auto error = ValidatePreflight(
-            tuning, bytes.Bytes(), face_path.extension().string(), true)) {
-        session.AddDiagnostic({
-          .severity = ImportSeverity::kError,
-          .code = std::string(import_codes::kTextureDescInvalid),
-          .message
-          = std::string("Invalid texture descriptor: ") + to_string(*error),
-          .source_path = face_path.string(),
-          .object_path = {},
-        });
-        co_return StampDurations(source);
-      }
-      source.prevalidated = true;
-      if (!source.is_hdr_input.has_value()) {
-        source.is_hdr_input
-          = IsHdrFormat(bytes.Bytes(), face_path.extension().string());
-      }
-
-      sources.AddCubeFace(
-        static_cast<CubeFace>(i), std::move(bytes), face_path.string());
-    }
-
-    source.source_set = std::move(sources);
-    source.success = true;
-    co_return StampDurations(source);
-  }
-
-  const auto read_start = std::chrono::steady_clock::now();
-  auto read_result = co_await reader.get()->ReadFile(Request().source_path);
-  const auto read_end = std::chrono::steady_clock::now();
-  AddDuration(io_duration, read_start, read_end);
-  if (!read_result.has_value()) {
-    const auto error = read_result.error();
-    if (auto too_large = SourceTooLargeDiagnostic(
-          error, Request().source_path, reader.get()->SourceLimit())) {
-      session.AddDiagnostic(std::move(*too_large));
-    } else {
-      session.AddDiagnostic({
-        .severity = ImportSeverity::kError,
-        .code = std::string(import_codes::kTextureReadFailed),
-        .message = error.message(),
-        .source_path = Request().source_path.string(),
-        .object_path = {},
+    uint16_t face = 0U;
+    for (const auto& face_path : discovered.value()) {
+      mappings.push_back({
+        .path = face_path,
+        .subresource = SubresourceId {
+          .array_layer = face++,
+          .mip_level = 0U,
+          .depth_slice = 0U,
+        },
       });
     }
-    co_return StampDurations(source);
   }
 
-  auto bytes
-    = std::make_shared<serio::ByteBuffer>(std::move(read_result.value()));
-  options.extension_hint = Request().source_path.extension().string();
-  if (const auto error = ValidatePreflight(
-        tuning, bytes->Bytes(), options.extension_hint, false)) {
+  if (!mappings.empty()) {
+    source.texture_type = SourceSetType(mappings, tuning.import_cubemap);
+    TextureSourceSet sources;
+    for (const auto& mapping : mappings) {
+      auto bytes
+        = co_await ReadTextureFile(*reader, mapping.path, session, io_duration);
+      if (!bytes.has_value()
+        || !PreflightAccepts(
+          tuning, *bytes, mapping.path, source.texture_type, session)) {
+        co_return Finish(source);
+      }
+      if (!source.is_hdr_input.has_value()) {
+        source.is_hdr_input
+          = IsHdrFormat(bytes->Bytes(), mapping.path.extension().string());
+      }
+      sources.Add({
+        .bytes = std::move(*bytes),
+        .subresource = mapping.subresource,
+        .source_id = mapping.path.string(),
+      });
+    }
+    source.source_set = std::move(sources);
+    source.success = true;
+    co_return Finish(source);
+  }
+
+  // One source file: a 2D texture, or a cube from a panorama or face layout.
+  const bool is_cube_image = tuning.equirect_to_cubemap
+    || tuning.cubemap_layout != CubeMapImageLayout::kUnknown;
+  if (tuning.equirect_to_cubemap && tuning.cubemap_face_size == 0U) {
     session.AddDiagnostic({
       .severity = ImportSeverity::kError,
-      .code = std::string(import_codes::kTextureDescInvalid),
-      .message
-      = std::string("Invalid texture descriptor: ") + to_string(*error),
+      .code = std::string(import_codes::kTextureCubemapFaceSizeMissing),
+      .message = "Cubemap face size is required for equirect conversion",
       .source_path = Request().source_path.string(),
       .object_path = {},
     });
-    co_return StampDurations(source);
+    co_return Finish(source);
   }
-  source.prevalidated = true;
-  source.is_hdr_input = IsHdrFormat(bytes->Bytes(), options.extension_hint);
-  source.bytes = std::move(bytes);
+  source.texture_type
+    = is_cube_image ? TextureType::kTextureCube : TextureType::kTexture2D;
+  auto bytes = co_await ReadTextureFile(
+    *reader, Request().source_path, session, io_duration);
+  if (!bytes.has_value()
+    || !PreflightAccepts(
+      tuning, *bytes, Request().source_path, source.texture_type, session)) {
+    co_return Finish(source);
+  }
+  source.is_hdr_input
+    = IsHdrFormat(bytes->Bytes(), Request().source_path.extension().string());
+  source.bytes = std::make_shared<serio::ByteBuffer>(std::move(*bytes));
   source.success = true;
-  co_return StampDurations(source);
+  co_return Finish(source);
 }
 
 //! Cook the texture via the async TexturePipeline.
@@ -666,64 +533,14 @@ auto TextureImportJob::CookTexture(
   -> co::Co<CookedTextureResult>
 {
   const auto& tuning = Request().options.texture_tuning;
-  const bool has_meta = source.meta.has_value();
-  const bool is_cubemap = source.source_set.has_value()
-    || (has_meta && source.meta->texture_type == TextureType::kTextureCube)
-    || tuning.import_cubemap || tuning.equirect_to_cubemap
-    || tuning.cubemap_layout != CubeMapImageLayout::kUnknown;
+  const auto packing_policy_id = PackingPolicyForTextureTuning(tuning);
 
-  TextureImportDesc desc {};
-  if (has_meta) {
-    const auto& meta = source.meta.value();
-    desc.source_id = source.source_id;
-    desc.texture_type = meta.texture_type;
-    desc.width = meta.width;
-    desc.height = meta.height;
-    desc.depth = meta.depth;
-    desc.array_layers = meta.array_layers;
-    desc.intent = tuning.intent;
-    desc.source_color_space = tuning.source_color_space;
-    desc.flip_y_on_decode = tuning.flip_y_on_decode;
-    desc.force_rgba_on_decode = tuning.force_rgba_on_decode;
-    desc.flip_normal_green = tuning.flip_normal_green;
-    desc.renormalize_normals_in_mips = tuning.renormalize_normals_in_mips;
-    desc.exposure_ev = tuning.exposure_ev;
-    desc.hdr_handling = tuning.hdr_handling;
-    desc.bake_hdr_to_ldr = tuning.bake_hdr_to_ldr;
-    desc.max_size = tuning.max_size;
-
-    if (tuning.enabled) {
-      desc.mip_policy = tuning.mip_policy;
-      desc.max_mip_levels = tuning.max_mip_levels;
-      desc.mip_filter = tuning.mip_filter;
-      desc.output_format = IsColorIntent(desc.intent)
-        ? tuning.color_output_format
-        : tuning.data_output_format;
-      desc.bc7_quality
-        = NormalizeBc7Quality(desc.output_format, tuning.bc7_quality);
-    } else {
-      desc.output_format = meta.format;
-      desc.bc7_quality = Bc7Quality::kNone;
-    }
-
-    if (desc.intent == TextureIntent::kHdrEnvironment
-      || desc.intent == TextureIntent::kHdrLightProbe) {
-      const bool is_float_output = desc.output_format == Format::kRGBA16Float
-        || desc.output_format == Format::kRGBA32Float
-        || desc.output_format == Format::kR11G11B10Float;
-      if (!is_float_output && meta.format != Format::kRGBA32Float) {
-        desc.bake_hdr_to_ldr = true;
-      }
-    }
-  } else {
-    desc = BuildPreflightDesc(
-      tuning, source.is_hdr_input.value_or(false), is_cubemap);
-    desc.source_id = source.source_id;
-    desc.width = 0;
-    desc.height = 0;
-    desc.depth = 1;
-    desc.array_layers = is_cubemap ? kCubeFaceCount : 1;
-  }
+  // The decoded sources set the extent; the cook validates the result.
+  auto desc = BuildPreflightDesc(
+    tuning, source.is_hdr_input.value_or(false), source.texture_type);
+  desc.source_id = source.source_id;
+  desc.width = 0;
+  desc.height = 0;
 
   {
     DLOG_SCOPE_F(INFO, "Texture descriptor");
@@ -737,23 +554,7 @@ auto TextureImportJob::CookTexture(
     DLOG_F(INFO, "  mip_policy: {}", desc.mip_policy);
     DLOG_F(INFO, "  max_mips: {}", desc.max_mip_levels);
     DLOG_F(INFO, "  mip_filter: {}", desc.mip_filter);
-    DLOG_F(INFO, "  packing: {}",
-      tuning.enabled ? tuning.packing_policy_id : "d3d12");
-  }
-
-  if (!source.prevalidated) {
-    if (const auto error = desc.Validate()) {
-      session.AddDiagnostic({
-        .severity = ImportSeverity::kError,
-        .code = std::string(import_codes::kTextureDescInvalid),
-        .message
-        = std::string("Invalid texture descriptor: ") + to_string(*error),
-        .source_path = Request().source_path.string(),
-        .object_path = {},
-      });
-      DLOG_F(ERROR, "Texture descriptor validation failed: {}", *error);
-      co_return CookedTextureResult {};
-    }
+    DLOG_F(INFO, "  packing: {}", packing_policy_id);
   }
 
   const auto texture_id = NormalizeTextureId(Request().source_path);
@@ -762,7 +563,7 @@ auto TextureImportJob::CookTexture(
   item.source_id = source.source_id;
   item.texture_id = texture_id.empty() ? source.source_id : texture_id;
   item.desc = desc;
-  item.packing_policy_id = tuning.enabled ? tuning.packing_policy_id : "d3d12";
+  item.packing_policy_id = packing_policy_id;
   item.output_format_policy = tuning.enabled
     ? TexturePipeline::OutputFormatPolicy::kExplicit
     : TexturePipeline::OutputFormatPolicy::kPreserveSource;
@@ -778,8 +579,6 @@ auto TextureImportJob::CookTexture(
       .owner = std::static_pointer_cast<const void>(source.bytes),
     };
     item.source = std::move(raw_source);
-  } else if (source.image.has_value()) {
-    item.source = std::move(source.image.value());
   } else {
     session.AddDiagnostic({
       .severity = ImportSeverity::kError,
@@ -798,15 +597,6 @@ auto TextureImportJob::CookTexture(
   auto result = co_await pipeline.Collect();
   for (const auto& diagnostic : result.diagnostics) {
     session.AddDiagnostic(diagnostic);
-  }
-  if (result.used_placeholder) {
-    session.AddDiagnostic({
-      .severity = ImportSeverity::kWarning,
-      .code = std::string(import_codes::kTexturePlaceholderUsed),
-      .message = "Texture cook failed; used placeholder payload",
-      .source_path = Request().source_path.string(),
-      .object_path = {},
-    });
   }
 
   if (!result.success || !result.cooked.has_value()) {

@@ -6,10 +6,16 @@
 
 #pragma once
 
+#include <atomic>
 #include <concepts>
+#include <cstddef>
+#include <cstdint>
 #include <string_view>
+#include <utility>
 
+#include <Oxygen/Base/ScopeGuard.h>
 #include <Oxygen/Composition/Typed.h>
+#include <Oxygen/OxCo/Channel.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Nursery.h>
 
@@ -56,8 +62,8 @@ inline constexpr size_t kPlanKindCount = 6;
  ### Invariants
 
  - All counters are non-negative and use zero as a valid default state.
- - `submitted` is monotonically non-decreasing and increments when a work item
-   is accepted.
+ - `submitted` counts the work items the input channel took or is taking; an
+   item it refuses, or whose submission is cancelled, is not counted.
  - `completed` is monotonically non-decreasing and increments on successful
    results.
  - `failed` is monotonically non-decreasing and increments on failed results.
@@ -71,6 +77,104 @@ struct PipelineProgress {
   size_t failed = 0;
   size_t in_flight = 0;
   float throughput = 0.0F;
+};
+
+//! Counts a pipeline's work items and reports its `PipelineProgress`.
+/*!
+ The one owner of the progress rules for every pipeline. `Send` and `TrySend`
+ count an item into the input channel, and `OnCollected` counts each result
+ taken from the output channel.
+
+ An item is counted before it waits on the channel, so a result collected
+ while its submission resumes never finds the counts behind it; an item the
+ channel refuses, or whose wait is cancelled, is withdrawn.
+*/
+class PipelineCounters final {
+public:
+  //! Sends `item` into `channel`, counting it while the channel holds it.
+  //! @return Whether the channel took the item.
+  template <typename Item>
+  auto Send(co::Channel<Item>& channel, Item item) -> co::Co<bool>
+  {
+    OnSubmitted();
+    bool sent = false;
+    const ScopeGuard withdraw_unsent([this, &sent] noexcept {
+      if (!sent) {
+        OnWithdrawn();
+      }
+    });
+    sent = co_await channel.Send(std::move(item));
+    co_return sent;
+  }
+
+  //! Sends `item` into `channel` without waiting, counting it when taken.
+  //! @return Whether the channel took the item.
+  template <typename Item>
+  auto TrySend(co::Channel<Item>& channel, Item item) -> bool
+  {
+    if (channel.Closed() || channel.Full()) {
+      return false;
+    }
+    OnSubmitted();
+    const bool sent = channel.TrySend(std::move(item));
+    if (!sent) {
+      OnWithdrawn();
+    }
+    return sent;
+  }
+
+  //! Counts a result taken from the output channel.
+  auto OnCollected(const bool success) noexcept -> void
+  {
+    (success ? completed_ : failed_).fetch_add(1U);
+    pending_.fetch_sub(1U);
+  }
+
+  //! Whether a counted item has no collected result yet.
+  [[nodiscard]] auto HasPending() const noexcept -> bool
+  {
+    return pending_.load() > 0U;
+  }
+
+  //! The counted items without a collected result.
+  [[nodiscard]] auto PendingCount() const noexcept -> size_t
+  {
+    return pending_.load();
+  }
+
+  //! The counts. `completed` and `failed` are read before `submitted`, which
+  //! counts every item before its result, so `in_flight` never underflows.
+  [[nodiscard]] auto Progress() const noexcept -> PipelineProgress
+  {
+    const auto completed = completed_.load();
+    const auto failed = failed_.load();
+    const auto submitted = submitted_.load();
+    return PipelineProgress {
+      .submitted = submitted,
+      .completed = completed,
+      .failed = failed,
+      .in_flight = submitted - completed - failed,
+      .throughput = 0.0F,
+    };
+  }
+
+private:
+  auto OnSubmitted() noexcept -> void
+  {
+    pending_.fetch_add(1U);
+    submitted_.fetch_add(1U);
+  }
+
+  auto OnWithdrawn() noexcept -> void
+  {
+    submitted_.fetch_sub(1U);
+    pending_.fetch_sub(1U);
+  }
+
+  std::atomic<size_t> pending_ { 0U };
+  std::atomic<size_t> submitted_ { 0U };
+  std::atomic<size_t> completed_ { 0U };
+  std::atomic<size_t> failed_ { 0U };
 };
 
 //! Concept defining the required API surface for resource pipelines.

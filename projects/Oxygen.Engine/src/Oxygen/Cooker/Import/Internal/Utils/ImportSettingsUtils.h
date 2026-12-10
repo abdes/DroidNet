@@ -23,6 +23,8 @@ auto ParseMipPolicy(std::string_view value) -> std::optional<MipPolicy>;
 auto ParseMipFilter(std::string_view value) -> std::optional<MipFilter>;
 auto ParseBc7Quality(std::string_view value) -> std::optional<Bc7Quality>;
 auto ParseHdrHandling(std::string_view value) -> std::optional<HdrHandling>;
+auto ParsePackingPolicy(std::string_view value)
+  -> std::optional<std::string_view>;
 auto ParseCubeLayout(std::string_view value)
   -> std::optional<CubeMapImageLayout>;
 

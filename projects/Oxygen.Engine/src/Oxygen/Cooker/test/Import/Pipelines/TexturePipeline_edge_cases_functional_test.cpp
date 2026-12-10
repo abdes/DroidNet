@@ -411,8 +411,9 @@ NOLINT_TEST_F(TexturePipelineEdgeTest, CollectDuplicateArrayLayerFails)
     oxygen::content::import::import_codes::kTextureCookFailed);
 }
 
-//! Unknown packing policy should emit a warning but still succeed.
-NOLINT_TEST_F(TexturePipelineEdgeTest, CollectUnknownPackingPolicyWarns)
+///! An unknown packing policy fails the item, even under the placeholder
+//! policy: the request is broken, not the source.
+NOLINT_TEST_F(TexturePipelineEdgeTest, CollectUnknownPackingPolicyFails)
 {
   TextureImportDesc desc;
   desc.source_id = "unknown_policy.bmp";
@@ -426,15 +427,129 @@ NOLINT_TEST_F(TexturePipelineEdgeTest, CollectUnknownPackingPolicyWarns)
 
   auto item = MakeWorkItem(
     desc, "unknown_policy.bmp", std::move(source_bytes), "unknown-policy");
+  item.failure_policy = TexturePipeline::FailurePolicy::kPlaceholder;
 
   const auto result = RunOnce(std::move(item));
 
-  EXPECT_TRUE(result.success);
-  ASSERT_HAS_VALUE(result.cooked);
+  EXPECT_FALSE(result.success);
+  EXPECT_FALSE(result.cooked.has_value());
   EXPECT_FALSE(result.used_placeholder);
   ASSERT_EQ(result.diagnostics.size(), 1U);
   EXPECT_EQ(result.diagnostics.at(0).code,
     oxygen::content::import::import_codes::kTexturePackingPolicyUnknown);
+  EXPECT_EQ(result.diagnostics.at(0).severity,
+    oxygen::content::import::ImportSeverity::kError);
+}
+
+//! A failed cook under the placeholder policy is a warning: the job
+//! substitutes the fallback texture.
+NOLINT_TEST_F(TexturePipelineEdgeTest, PlaceholderCookFailureWarns)
+{
+  TextureImportDesc desc;
+  desc.source_id = "corrupt.png";
+  desc.output_format = Format::kRGBA8UNorm;
+  desc.bc7_quality = Bc7Quality::kNone;
+  desc.mip_policy = MipPolicy::kNone;
+
+  auto item = MakeWorkItem(desc, "corrupt.png",
+    MakeSourceBytes(std::vector<std::byte>(16, std::byte { 0x5A })),
+    std::string(TightPackedPolicy::Instance().Id()));
+  item.failure_policy = TexturePipeline::FailurePolicy::kPlaceholder;
+
+  const auto result = RunOnce(std::move(item));
+
+  EXPECT_FALSE(result.success);
+  EXPECT_FALSE(result.cooked.has_value());
+  EXPECT_TRUE(result.used_placeholder);
+  ASSERT_EQ(result.diagnostics.size(), 1U);
+  EXPECT_EQ(result.diagnostics.at(0).code,
+    oxygen::content::import::import_codes::kTextureCookFailed);
+  EXPECT_EQ(result.diagnostics.at(0).severity,
+    oxygen::content::import::ImportSeverity::kWarning);
+}
+
+//! Two cubes of 2x2 faces assemble into a cube array of 12 layers.
+NOLINT_TEST_F(TexturePipelineEdgeTest, FaceSetsAssembleACubeArray)
+{
+  TextureImportDesc desc;
+  desc.source_id = "cubes.bmp";
+  desc.texture_type = TextureType::kTextureCubeArray;
+  desc.output_format = Format::kRGBA8UNorm;
+  desc.bc7_quality = Bc7Quality::kNone;
+  desc.mip_policy = MipPolicy::kNone;
+
+  const auto bytes = GetTestImageBytes();
+  TextureSourceSet sources;
+  for (uint16_t layer = 0U; layer < 12U; ++layer) {
+    sources.AddArrayLayer(layer, ToBuffer(bytes), "face.bmp");
+  }
+  auto item = MakeWorkItem(desc, "cubes.bmp", std::move(sources),
+    std::string(TightPackedPolicy::Instance().Id()));
+
+  const auto result = RunOnce(std::move(item));
+
+  ASSERT_TRUE(result.success);
+  ASSERT_HAS_VALUE(result.cooked);
+  EXPECT_EQ(result.cooked->desc.texture_type, TextureType::kTextureCubeArray);
+  EXPECT_EQ(result.cooked->desc.array_layers, 12U);
+}
+
+//! A cube needs all six faces: one left out fails the cook.
+NOLINT_TEST_F(TexturePipelineEdgeTest, MissingCubeFaceFails)
+{
+  TextureImportDesc desc;
+  desc.source_id = "five_faces.bmp";
+  desc.texture_type = TextureType::kTextureCube;
+  desc.output_format = Format::kRGBA8UNorm;
+  desc.bc7_quality = Bc7Quality::kNone;
+  desc.mip_policy = MipPolicy::kNone;
+
+  const auto bytes = GetTestImageBytes();
+  TextureSourceSet sources;
+  for (uint16_t layer = 0U; layer < 5U; ++layer) {
+    sources.AddArrayLayer(layer, ToBuffer(bytes), "face.bmp");
+  }
+  auto item = MakeWorkItem(desc, "five_faces.bmp", std::move(sources),
+    std::string(TightPackedPolicy::Instance().Id()));
+
+  const auto result = RunOnce(std::move(item));
+
+  EXPECT_FALSE(result.success);
+  ASSERT_EQ(result.diagnostics.size(), 1U);
+  EXPECT_EQ(result.diagnostics.at(0).code,
+    oxygen::content::import::import_codes::kTextureCookFailed);
+}
+
+//! Pre-authored mips of a volume: mip 1 of a 2x2x2 volume is one 1x1 slice.
+NOLINT_TEST_F(TexturePipelineEdgeTest, VolumeKeepsAuthoredMips)
+{
+  TextureImportDesc desc;
+  desc.source_id = "volume.bmp";
+  desc.texture_type = TextureType::kTexture3D;
+  desc.output_format = Format::kRGBA8UNorm;
+  desc.bc7_quality = Bc7Quality::kNone;
+  desc.mip_policy = MipPolicy::kNone;
+
+  const auto slice = MakeBmp(2, 2);
+  const auto mip = MakeBmp(1, 1);
+  TextureSourceSet sources;
+  sources.AddDepthSlice(0, ToBuffer(slice), "slice0.bmp");
+  sources.AddDepthSlice(1, ToBuffer(slice), "slice1.bmp");
+  sources.Add(oxygen::content::import::TextureSource {
+    .bytes = ToBuffer(mip),
+    .subresource = { .array_layer = 0, .mip_level = 1, .depth_slice = 0 },
+    .source_id = "mip1.bmp",
+  });
+  auto item = MakeWorkItem(desc, "volume.bmp", std::move(sources),
+    std::string(TightPackedPolicy::Instance().Id()));
+
+  const auto result = RunOnce(std::move(item));
+
+  ASSERT_TRUE(result.success);
+  ASSERT_HAS_VALUE(result.cooked);
+  EXPECT_EQ(result.cooked->desc.texture_type, TextureType::kTexture3D);
+  EXPECT_EQ(result.cooked->desc.depth, 2U);
+  EXPECT_EQ(result.cooked->desc.mip_levels, 2U);
 }
 
 //! A texture of one opaque 1x1 BMP texel, B=10 G=20 R=30, cooked to RGBA8

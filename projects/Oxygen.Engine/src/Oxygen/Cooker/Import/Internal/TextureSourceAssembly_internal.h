@@ -49,7 +49,8 @@ private:
 [[nodiscard]] auto DiscoverCubeFacePaths(const std::filesystem::path& path,
   IAsyncFileReader& reader) -> co::Co<Result<CubeFacePaths>>;
 
-//! Get bytes per pixel for a given format.
+//! The bytes of one texel of `format`; 0 for a format whose blocks hold more
+//! than one texel (block-compressed) and for `kUnknown`.
 [[nodiscard]] auto GetBytesPerPixel(Format format) -> std::size_t;
 
 } // namespace oxygen::content::import::detail

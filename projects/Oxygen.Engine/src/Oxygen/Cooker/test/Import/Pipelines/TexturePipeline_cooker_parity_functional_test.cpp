@@ -16,21 +16,16 @@
 #include <utility>
 #include <vector>
 
-#include <Oxygen/Base/Result.h>
 #include <Oxygen/Cooker/Import/ImportCodes.h>
-#include <Oxygen/Cooker/Import/Internal/ImageDecode.h>
 #include <Oxygen/Cooker/Import/Internal/ImportEventLoop.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/TexturePipeline.h>
 #include <Oxygen/Cooker/Import/Internal/TextureCooker.h>
-#include <Oxygen/Cooker/Import/ScratchImage.h>
 #include <Oxygen/Cooker/Import/TextureImportDesc.h>
-#include <Oxygen/Cooker/Import/TextureImportError.h>
 #include <Oxygen/Cooker/Import/TextureImportTypes.h>
 #include <Oxygen/Cooker/Import/TexturePackingPolicy.h>
 #include <Oxygen/Cooker/Import/TextureSourceAssembly.h>
 #include <Oxygen/Cooker/test/Support/PipelineHarness.h>
 #include <Oxygen/Cooker/test/Support/TestImages.h>
-#include <Oxygen/Core/Detail/FormatUtils.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Core/Types/TextureType.h>
 #include <Oxygen/OxCo/ThreadPool.h>
@@ -42,18 +37,13 @@ using oxygen::TextureType;
 using oxygen::co::ThreadPool;
 using oxygen::content::import::Bc7Quality;
 using oxygen::content::import::CookTexture;
-using oxygen::content::import::DecodeToScratchImage;
 using oxygen::content::import::ImportEventLoop;
 using oxygen::content::import::MipPolicy;
-using oxygen::content::import::ScratchImage;
-using oxygen::content::import::ScratchImageMeta;
 using oxygen::content::import::TextureImportDesc;
-using oxygen::content::import::TextureImportError;
 using oxygen::content::import::TexturePipeline;
 using oxygen::content::import::TextureSourceSet;
 using oxygen::content::import::TightPackedPolicy;
 using oxygen::cooker::test::RunPipelineOnce;
-namespace graphics_detail = oxygen::graphics::detail;
 
 namespace {
 
@@ -74,67 +64,6 @@ using oxygen::cooker::test::MakeBmp;
 {
   static const auto kTestBmp = MakeBmp(2, 2);
   return { kTestBmp.data(), kTestBmp.size() };
-}
-
-//! Assemble a 3D volume from identical depth slices.
-[[nodiscard]] auto AssembleVolumeForTest(std::span<const std::byte> bytes,
-  uint16_t depth) -> oxygen::Result<ScratchImage, TextureImportError>
-{
-  if (depth == 0) {
-    return oxygen::Err(TextureImportError::kInvalidDimensions);
-  }
-
-  std::vector<ScratchImage> slices;
-  slices.reserve(depth);
-
-  for (uint16_t slice = 0; slice < depth; ++slice) {
-    auto decoded = DecodeToScratchImage(bytes);
-    if (!decoded) {
-      return oxygen::Err(decoded.error());
-    }
-    slices.push_back(std::move(*decoded));
-  }
-
-  const auto& meta = slices.front().Meta();
-  const auto format_info = graphics_detail::GetFormatInfo(meta.format);
-  if (format_info.block_size != 1) {
-    return oxygen::Err(TextureImportError::kUnsupportedFormat);
-  }
-  const auto bytes_per_pixel = format_info.bytes_per_block;
-  if (bytes_per_pixel == 0) {
-    return oxygen::Err(TextureImportError::kUnsupportedFormat);
-  }
-
-  ScratchImageMeta volume_meta {
-    .texture_type = TextureType::kTexture3D,
-    .width = meta.width,
-    .height = meta.height,
-    .depth = depth,
-    .array_layers = 1,
-    .mip_levels = 1,
-    .format = meta.format,
-  };
-
-  ScratchImage volume = ScratchImage::Create(volume_meta);
-  if (!volume.IsValid()) {
-    return oxygen::Err(TextureImportError::kOutOfMemory);
-  }
-
-  auto dst_pixels = volume.GetMutablePixels(0, 0);
-  const auto slice_size_bytes = static_cast<std::size_t>(meta.width)
-    * static_cast<std::size_t>(meta.height) * bytes_per_pixel;
-
-  if (dst_pixels.size() < slice_size_bytes * depth) {
-    return oxygen::Err(TextureImportError::kOutOfMemory);
-  }
-
-  for (uint16_t slice = 0; slice < depth; ++slice) {
-    const auto src_view = slices.at(slice).GetImage(0, 0);
-    std::ranges::copy(
-      src_view.pixels, dst_pixels.subspan(slice_size_bytes * slice).begin());
-  }
-
-  return oxygen::Ok(std::move(volume));
 }
 
 auto MakeSourceBytes(std::vector<std::byte> bytes)
@@ -218,17 +147,13 @@ NOLINT_TEST_F(TexturePipelineNonRegTest, CollectDepthSlicesParityMatches)
 
   constexpr uint16_t kDepth = 2;
   const auto bytes = GetTestImageBytes();
-  auto assembled = AssembleVolumeForTest(bytes, kDepth);
-  ASSERT_HAS_VALUE(assembled);
-
-  auto expected
-    = CookTexture(std::move(*assembled), desc, TightPackedPolicy::Instance());
-  ASSERT_HAS_VALUE(expected);
-
   TextureSourceSet sources;
   for (uint16_t slice = 0; slice < kDepth; ++slice) {
     sources.AddDepthSlice(slice, ToBuffer(bytes), "slice.bmp");
   }
+  const auto expected
+    = CookTexture(sources, desc, TightPackedPolicy::Instance());
+  ASSERT_HAS_VALUE(expected);
 
   const auto result = RunPipelineOnce<TexturePipeline>(loop_,
     MakeWorkItem(desc, "volume.bmp", std::move(sources)), pool_,
@@ -244,6 +169,43 @@ NOLINT_TEST_F(TexturePipelineNonRegTest, CollectDepthSlicesParityMatches)
     result.cooked->payload.Bytes(), expected->payload.Bytes()));
   EXPECT_EQ(result.cooked->desc.depth, kDepth);
   EXPECT_EQ(result.cooked->desc.texture_type, TextureType::kTexture3D);
+}
+
+//! Two layers with an authored second mip cook like the sync cooker does.
+NOLINT_TEST_F(TexturePipelineNonRegTest, CollectArrayMipsParityMatches)
+{
+  TextureImportDesc desc;
+  desc.source_id = "array.bmp";
+  desc.texture_type = TextureType::kTexture2DArray;
+  desc.output_format = Format::kRGBA8UNorm;
+  desc.bc7_quality = Bc7Quality::kNone;
+  desc.mip_policy = MipPolicy::kNone;
+
+  const auto mip0 = MakeBmp(2, 2);
+  const auto mip1 = MakeBmp(1, 1);
+  TextureSourceSet sources;
+  for (uint16_t layer = 0; layer < 2U; ++layer) {
+    sources.AddMipLevel(layer, 0, ToBuffer(mip0), "mip0.bmp");
+    sources.AddMipLevel(layer, 1, ToBuffer(mip1), "mip1.bmp");
+  }
+  const auto expected
+    = CookTexture(sources, desc, TightPackedPolicy::Instance());
+  ASSERT_HAS_VALUE(expected);
+
+  const auto result = RunPipelineOnce<TexturePipeline>(loop_,
+    MakeWorkItem(desc, "array.bmp", std::move(sources)), pool_,
+    TexturePipeline::Config {
+      .queue_capacity = 4,
+      .worker_count = 1,
+    });
+
+  EXPECT_TRUE(result.success);
+  ASSERT_HAS_VALUE(result.cooked);
+  EXPECT_TRUE(result.diagnostics.empty());
+  EXPECT_TRUE(std::ranges::equal(
+    result.cooked->payload.Bytes(), expected->payload.Bytes()));
+  EXPECT_EQ(result.cooked->desc.array_layers, 2U);
+  EXPECT_EQ(result.cooked->desc.mip_levels, 2U);
 }
 
 NOLINT_TEST_F(

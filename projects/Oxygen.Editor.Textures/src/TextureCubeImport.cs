@@ -6,5 +6,5 @@ namespace Oxygen.Editor.Textures;
 
 /// <summary>Cube import settings for a single source image.</summary>
 /// <param name="Layout">How the image lays out the faces.</param>
-/// <param name="FaceSize">The face size in pixels for a panorama, a multiple of 256; ignored otherwise.</param>
+/// <param name="FaceSize">The face size in pixels for a panorama; ignored otherwise.</param>
 public sealed record TextureCubeImport(CubeLayout Layout, int? FaceSize = null);

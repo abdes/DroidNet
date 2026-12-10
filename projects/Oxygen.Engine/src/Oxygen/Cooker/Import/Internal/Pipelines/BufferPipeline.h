@@ -6,7 +6,6 @@
 
 #pragma once
 
-#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -199,10 +198,7 @@ private:
   co::Channel<WorkItem> input_channel_;
   co::Channel<WorkResult> output_channel_;
 
-  std::atomic<size_t> pending_ { 0 };
-  std::atomic<size_t> submitted_ { 0 };
-  std::atomic<size_t> completed_ { 0 };
-  std::atomic<size_t> failed_ { 0 };
+  PipelineCounters counters_;
   bool started_ = false;
   uint32_t running_workers_ = 0;
 };
