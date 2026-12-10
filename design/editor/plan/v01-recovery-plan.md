@@ -20,20 +20,22 @@ current state and the rules for running the work.
 Checked against the code and git on 2026-11-07, without building or running
 anything.
 
-| Work                                   | State                                                                                                                                             |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R1 to R9, R11, R12, R16                | Remediated, from their commits. R1, R2 and R7 have no written record of which findings closed, and findings were not rechecked one by one.        |
-| R15                                    | Remediated (step 3): ab9771afe, 6842e6cbb, 4dbd5f3ef.                                                                                             |
-| R13                                    | Remediated (step 5): 43c5aadeb, a64cf7359, b929df861, 8941aa806, dc8060cbe. Deferred: #132 to #137.                                               |
-| R10, R14, R17                          | Not reviewed.                                                                                                                                     |
-| Texture slots S1 to S4                 | Committed. #113 and #107 close at the merge to `master`.                                                                                          |
-| Portable references S0 to S13          | Committed. S7 to S9 listed failures owned by later slices.                                                                                        |
-| Portable references S14, S15           | Committed and proven by step 1 (7ab45e4fb).                                                                                                       |
-| Portable references S18                | Committed.                                                                                                                                        |
-| Portable references S19                | Script exists and the owner's projects are migrated. Everything else in the slice is open.                                                        |
-| Portable references S16, S17, S20, S21 | Not started.                                                                                                                                      |
-| ContentPipeline integration            | 60 of 578 fail. 18 of them mostly report only an unpublished cook, so their cause is unknown. Last run before S14's final fixes; not run for S15. |
-| Branch                                 | Pushed to `origin`. Nothing reaches `master` before step 13.                                                                                      |
+| Work                          | State                                                                                                                                             |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R1 to R9, R11, R12, R16       | Remediated, from their commits. R1, R2 and R7 have no written record of which findings closed, and findings were not rechecked one by one.        |
+| R15                           | Remediated (step 3): ab9771afe, 6842e6cbb, 4dbd5f3ef.                                                                                             |
+| R13                           | Remediated (step 5): 43c5aadeb, a64cf7359, b929df861, 8941aa806, dc8060cbe. Deferred: #132 to #137.                                               |
+| R10, R14, R17                 | Not reviewed.                                                                                                                                     |
+| Texture slots S1 to S4        | Committed. #113 and #107 close at the merge to `master`.                                                                                          |
+| Portable references S0 to S13 | Committed. S7 to S9 listed failures owned by later slices.                                                                                        |
+| Portable references S14, S15  | Committed and proven by step 1 (7ab45e4fb).                                                                                                       |
+| Portable references S18       | Committed.                                                                                                                                        |
+| Portable references S19       | Script exists and the owner's projects are migrated. Everything else in the slice is open.                                                        |
+| Portable references S16       | Committed and proven by step 4 (5eb085d81).                                                                                                       |
+| Portable references S20       | S20a done (step 2). S20b, the studio tests, waits for S19.                                                                                        |
+| Portable references S17, S21  | Not started.                                                                                                                                      |
+| ContentPipeline integration   | 60 of 578 fail. 18 of them mostly report only an unpublished cook, so their cause is unknown. Last run before S14's final fixes; not run for S15. |
+| Branch                        | Pushed to `origin`. Nothing reaches `master` before step 13.                                                                                      |
 
 ## Order
 
