@@ -242,13 +242,18 @@ namespace {
       co_return false;
     }
 
+    // scripts.data is published before the table that indexes it, so a data
+    // file without a table is what an interrupted first write leaves: nothing
+    // indexes it, and it is written again whole. A table without its data
+    // file is damage.
     const auto table_exists = table_exists_result.value();
     const auto data_exists = data_exists_result.value();
-    if (table_exists != data_exists) {
+    const auto table_has_data = !table_exists || data_exists;
+    if (!table_has_data) {
       script_import::AddDiagnostic(session, request, ImportSeverity::kError,
         std::string(import_codes::kScriptAssetScriptsPairMismatch),
-        "scripts.table and scripts.data must either both exist or both be "
-        "absent");
+        "scripts.table '" + table_path.string()
+          + "' exists without its scripts.data '" + data_path.string() + "'");
       co_return false;
     }
 
@@ -342,16 +347,8 @@ namespace {
 
     data_blob.insert(data_blob.end(), source_bytes.begin(), source_bytes.end());
 
-    const auto table_write = co_await storage->PublishAsync(
-      *driver, table_path, std::as_bytes(std::span(table_entries)));
-    if (!table_write.has_value()) {
-      script_import::AddDiagnostic(session, request, ImportSeverity::kError,
-        std::string(import_codes::kScriptAssetScriptsTableWriteFailed),
-        "Failed to write scripts.table '" + table_path.string()
-          + "': " + table_write.error().message());
-      co_return false;
-    }
-
+    // The data first: until the table is published, the published table
+    // indexes a prefix of the new data, which this write keeps.
     const auto data_write = co_await storage->PublishAsync(
       *driver, data_path, std::span<const std::byte>(data_blob));
     if (!data_write.has_value()) {
@@ -359,6 +356,16 @@ namespace {
         std::string(import_codes::kScriptAssetScriptsDataWriteFailed),
         "Failed to write scripts.data '" + data_path.string()
           + "': " + data_write.error().message());
+      co_return false;
+    }
+
+    const auto table_write = co_await storage->PublishAsync(
+      *driver, table_path, std::as_bytes(std::span(table_entries)));
+    if (!table_write.has_value()) {
+      script_import::AddDiagnostic(session, request, ImportSeverity::kError,
+        std::string(import_codes::kScriptAssetScriptsTableWriteFailed),
+        "Failed to write scripts.table '" + table_path.string()
+          + "': " + table_write.error().message());
       co_return false;
     }
 

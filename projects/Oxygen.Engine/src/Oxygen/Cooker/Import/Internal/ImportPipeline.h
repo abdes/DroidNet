@@ -177,10 +177,12 @@ private:
   std::atomic<size_t> failed_ { 0U };
 };
 
-//! Concept defining the required API surface for resource pipelines.
+//! Concept defining the required API surface of an import pipeline.
 /*!
- All pipelines (texture, audio, mesh) satisfy this concept while using their
- own `WorkItem` and `WorkResult` types.
+ Every pipeline a job runs (texture, buffer, material, mesh build, geometry,
+ scene, script, scripting sidecar, physics and input) satisfies this concept
+ with its own `WorkItem` and `WorkResult` types. The planner registers a
+ pipeline for a `PlanItemKind` it is given; a pipeline names no kind itself.
 */
 template <typename T>
 concept ImportPipeline = oxygen::IsTyped<T>
@@ -188,7 +190,6 @@ concept ImportPipeline = oxygen::IsTyped<T>
   && requires(T& pipeline, T::WorkItem item, co::Nursery& nursery) {
        typename T::WorkItem;
        typename T::WorkResult;
-       { T::kItemKind } -> std::convertible_to<PlanItemKind>;
 
        { pipeline.Start(nursery) } -> std::same_as<void>;
        { pipeline.Submit(std::move(item)) } -> std::same_as<co::Co<>>;

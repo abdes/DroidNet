@@ -221,8 +221,7 @@ writes in the job's nursery, so cancelling the job cancels them.
 
 Pipelines are concrete classes that satisfy the `ImportPipeline` concept
 (`Import/Internal/ImportPipeline.h`); there is no common base class, because
-their inputs and outputs differ. Each has a `WorkItem`, a `WorkResult`, a
-static `kItemKind`, and:
+their inputs and outputs differ. Each has a `WorkItem`, a `WorkResult`, and:
 
 - `Start(co::Nursery&)`, called once;
 - `Submit(WorkItem)` (bounded; suspends when the input queue is full),

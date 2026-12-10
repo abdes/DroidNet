@@ -607,24 +607,34 @@ Sidecar payload shape:
   "bindings": [
     {
       "node_index": 0,
-      "slot_id": "main",
+      "slot_id": "6f1c2e0a-9b7d-4c3e-8a21-5d4f3b2a1c0e",
       "script_virtual_path": "../Scripts/my_script.oscript",
       "execution_order": 0,
       "params": [{ "key": "speed", "type": "float", "value": 1.0 }]
+    }
+  ],
+  "instance_bindings": [
+    {
+      "node_index": 1,
+      "node_path": ["2b7e9c41-0d3a-4f8e-9c15-7a6b5d4e3f21"],
+      "slot_id": "6f1c2e0a-9b7d-4c3e-8a21-5d4f3b2a1c0e",
+      "params": [{ "key": "speed", "type": "float", "value": 2.0 }]
     }
   ]
 }
 ```
 
+`slot_id` is a UUID. `instance_bindings` changes a parameter of a slot of a
+node inside an instanced scene: `node_index` is the instance root and
+`node_path` names the node by ID below it.
+
 Supported param types: `bool`, `int32`, `float`, `string`, `vec2`, `vec3`,
-`vec4`.
+`vec4`, `asset` (a reference) and `node` (`{ "node": <index> }`, with an
+optional `path` below an instance root). Each parameter must be declared by
+the script, with the same type.
 
-Sidecar import writes script-binding payload tables:
-
-- `script-bindings.table`
-- `script-bindings.data`
-
-It also patches scene scripting components for the target scene.
+Sidecar import writes no files of its own: it patches the script slots,
+parameters and instance changes into the target scene's descriptor.
 
 ### `physics-sidecar`
 

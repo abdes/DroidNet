@@ -33,7 +33,6 @@ namespace oxygen::content::import {
 class GeometryPipeline final : public Object {
   OXYGEN_TYPED(GeometryPipeline)
 public:
-  static constexpr PlanItemKind kItemKind = PlanItemKind::kGeometryAsset;
   //! Configuration for descriptor finalization.
   struct Config {
     //! Bounded capacity of the input and output queues.

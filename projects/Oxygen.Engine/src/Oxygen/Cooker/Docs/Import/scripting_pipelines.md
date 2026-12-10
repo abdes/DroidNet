@@ -1,264 +1,185 @@
-# Scripting Pipelines (v2)
+# Scripting Pipelines
 
-**Status:** Implemented (Reference) **Date:** 2026-03-01 **Parent:**
-[async_import_pipeline_v2.md](async_import_pipeline_v2.md)
+**Status:** Implemented
 
----
+**Last updated:** 2026-12-10
 
-## Overview
+**Parent:** [async_import_pipeline_v2.md](async_import_pipeline_v2.md)
 
-This document specifies the internal architecture for the
-**ScriptAssetImportPipeline** and **ScriptingSidecarImportPipeline** used by
-async imports. The pipelines are compute and serialization-heavy stages
-responsible for compiling scripts, managing global script metadata arrays, and
-dynamically patching scene dependencies natively within the cooking framework.
+Two pipelines cook scripting content:
 
-Core properties:
+- **ScriptAssetImportPipeline** cooks one script source into a script asset:
+  its descriptor, its declared parameters and, when embedded or compiled, its
+  payload rows in the cooked root's script tables.
+- **ScriptingSidecarImportPipeline** applies a scripting sidecar to a cooked
+  scene: it gives nodes script slots with parameter values, and changes the
+  parameters of slots inside instanced scenes. The result lives in the scene
+  descriptor only.
 
-- **Compute & Serialization**: Parses JSON, resolves scene paths, merges
-  component boundaries, and serializes patched descriptor payloads.
-- **Job-scoped**: Pipelines are created per-job by `ScriptAssetImportJob` and
-  `ScriptingSidecarImportJob` and run in the job's child nursery.
-- **Global Payload Appends**: Merges definitions logically across large
-  unstructured data sets (`scripts.data`, `script-bindings.data`).
-- **In-place Scene Patching**: The sidecar pipeline relies on loading cooked
-  `SceneAssetDesc` contexts, modifying `ScriptingComponentRecord` entries, and
-  immediately re-emitting the patched scenes natively.
+A scene that is cooked again keeps the scripts its sidecar gave it
+(`SceneScripts`), so a model re-import does not need its sidecar re-applied.
 
----
+## Script assets
 
-## Alignment With Current Architecture
+`ScriptAssetImportJob` reads the source file and submits one work item.
 
-The concurrency and lifetime models strictly follow the patterns mandated by
-[design/async_import_pipeline_v2.md](async_import_pipeline_v2.md).
+### Steps
 
-### Pipeline vs Job Responsibilities
+1. Validate the request: the import kind is a script asset, and a compile
+   request has a compiler (`script.asset.compiler_unavailable`).
+2. Place the asset: its virtual path and descriptor path come from the request,
+   its key from the virtual path, its name from the source file's stem.
+3. Analyze the declarations. The parameters a script declares come from the
+   source, by static analysis (`oxygen.param.*`), never from a manifest. An
+   analysis error fails the cook as `script.<analyzer code>`.
+4. Compile when asked. Empty bytecode is `script.asset.compile_failed`.
+5. Store the source: embedded as a row of the script tables, or external as
+   the source's mount path, `/<Mount>/<path>`. A source outside every mount
+   cannot be external (`script.asset.external_source_unmounted`).
+6. Store the bytecode, when compiled, as a row of the script tables. Bytecode
+   is always embedded.
+7. Emit the descriptor.
 
-- **Job**: Instantiates the pipeline, invokes the Async File Reader to fetch the
-  initial payload, computes overall runtime telemetry, orchestrates pipeline
-  starts/awaits/collects, and tears down the nursery.
-- **Pipeline**: Computes hashes, verifies data structures, performs compilation
-  (via callbacks), and emits diagnostic errors and output payloads.
+### Options
 
----
+| Option            | Values                 | Default    |
+| ----------------- | ---------------------- | ---------- |
+| `compile_scripts` | true, false            | false      |
+| `compile_mode`    | `debug`, `optimized`   | `debug`    |
+| `script_storage`  | `embedded`, `external` | `embedded` |
 
-## Data Model
+### Script tables
 
-The scripting pipelines use the standard pipeline bounding channel
-representations.
+Embedded payloads live in a pair of files in the cooked root:
+`Resources/scripts.table` holds one `ScriptResourceDesc` per payload, and
+`Resources/scripts.data` holds the payload bytes. Row 0 is reserved and empty,
+so a payload's index is never 0.
 
-### Script Asset Pipeline
+Each import that adds a payload holds the cooked root's script table lock,
+reads both files whole, appends its row and bytes, and publishes both files
+again. It writes `scripts.data` first, then `scripts.table`:
 
-```cpp
-struct WorkItem {
-  std::string source_id;
-  std::vector<std::byte> source_bytes;
-  observer_ptr<ImportSession> session;
-  observer_ptr<LooseCookedIndexRegistry> index_registry;
-  AsyncImportService::ScriptCompileCallback script_compile_callback;
+- An interrupted write leaves either the old pair, or new data whose prefix is
+  the old data under the old table. Both are whole.
+- Data without a table is what an interrupted first write leaves. Nothing
+  indexes it, and the next import writes the pair anew.
+- A table without its data is damage: the rows it lists have no bytes. The
+  import fails with `script.asset.scripts_pair_mismatch`.
 
-  std::function<void()> on_started;
-  std::function<void()> on_finished;
-  std::stop_token stop_token;
-};
+Both files are registered with the cooked root's index.
 
-struct WorkResult {
-  std::string source_id;
-  std::vector<ImportDiagnostic> diagnostics;
-  ImportWorkItemTelemetry telemetry; // Populates cook_duration
-  bool success = false;
-};
-```
+### Descriptor
 
-### Scripting Sidecar Pipeline
+The descriptor is a `ScriptAssetDesc`, then one `ScriptParamRecord` per
+declared parameter, then the descriptor's string table, which holds the
+parameter keys, string defaults and the external source path. The runtime
+script loader (`Content/Loaders/ScriptLoader`) is the one reader of this
+format; the cooker reads declarations back through it.
 
-```cpp
-struct WorkItem {
-  std::string source_id;
-  std::vector<std::byte> source_bytes; // JSON Payload
-  observer_ptr<ImportSession> session;
-  observer_ptr<LooseCookedIndexRegistry> index_registry;
+## Scripting sidecars
 
-  std::function<void()> on_started;
-  std::function<void()> on_finished;
-  std::stop_token stop_token;
-};
+`ScriptingSidecarImportJob` reads the sidecar from the request's inline JSON
+or from its source file.
 
-struct WorkResult {
-  std::string source_id;
-  std::vector<ImportDiagnostic> diagnostics;
-  ImportWorkItemTelemetry telemetry;
-  bool success = false;
-};
-```
+### Document
 
----
+The schema is `Import/Internal/Schemas/oxygen.scripting-sidecar.schema.json`.
+A bare array of bindings is read as `{ "bindings": [...] }`.
 
-## Public API (Pattern)
+- `bindings`: each row gives the node `node_index` the slot `slot_id` (a
+  UUID), running `script_virtual_path`, with an optional `execution_order` and
+  `params`.
+- `instance_bindings`: each row changes `params` of the slot `slot_id` of the
+  node `node_path` names below the instance root `node_index`. `node_path`
+  lists node IDs, one per level of nesting.
+- A parameter is `{ key, type, value }`. Types: `bool`, `int32`, `float`,
+  `string`, `vec2`, `vec3`, `vec4`, `asset` (a reference) and `node`
+  (`{ "node": <index>, "path": [...] }`, where `path` names a node inside the
+  instance rooted at `node`).
 
-Both pipelines map directly to the standardized Async Cooker public API
-signatures:
+A float that does not fit a float, a duplicate key, or two rows for the same
+node and slot are refused while the document is read.
 
-```cpp
-class [PipelineName] final {
-public:
-  struct Config {
-    size_t queue_capacity = 16;
-    uint32_t worker_count = 1;
-  };
+### Steps
 
-  explicit [PipelineName](Config config = {});
-  ~[PipelineName]();
+1. Read and validate the document.
+2. Mount the request's cooked root and its context roots, and lock the target
+   scene's descriptor.
+3. Find the target scene: an in-flight scene of the same import first, then
+   the mounted roots.
+4. Read the declarations of every script the rows bind, and of the scripts of
+   the slots of every instanced scene, through the runtime script loader.
+5. Build the scripts, row by row:
+   - The node index must be in the scene, and the script reference must name
+     a mounted script asset.
+   - The script's declarations must be readable
+     (`script.sidecar.script_declarations_unreadable`).
+   - Each parameter must be declared (`script.sidecar.param_undeclared`), with
+     the declared type (`script.sidecar.param_type_mismatch`). An asset value
+     must name an asset of the declared kind. A node value must be a node of
+     the scene; with a path, the node must be an instance root.
+6. Merge: a node the sidecar names has its slots replaced; other nodes keep
+   theirs. Changes of the instance roots the sidecar names are replaced; other
+   changes are kept.
+7. Check each instance change by composing the instanced scene with it, as an
+   instantiation does:
 
-  void Start(co::Nursery& nursery);
-  [[nodiscard]] auto Submit(WorkItem item) -> co::Co<>;
-  [[nodiscard]] auto TrySubmit(WorkItem item) -> bool;
-  [[nodiscard]] auto Collect() -> co::Co<WorkResult>;
-  void Close();
+   | Outcome                                        | Result                                                                       |
+   | ---------------------------------------------- | ---------------------------------------------------------------------------- |
+   | The value's kind differs from the slot's       | error `script.sidecar.instance_override_invalid`                             |
+   | No such node or slot                           | warning `script.sidecar.instance_override_unresolved`; the change is dropped |
+   | An instanced scene is not mounted              | warning `script.sidecar.instance_scene_unavailable`; kept                    |
+   | An instanced scene cannot be read              | error `scene.descriptor.instance_unreadable`                                 |
+   | The instanced scenes form a cycle              | error `scene.descriptor.instance_cycle`                                      |
+   | The slot's script is not mounted               | warning `script.sidecar.instance_script_unavailable`; kept                   |
+   | The slot's script cannot be read               | error `script.sidecar.script_declarations_unreadable`                        |
+   | The change is not declared, or of another type | error, as for a binding row                                                  |
 
-  [[nodiscard]] auto HasPending() const noexcept -> bool;
-  [[nodiscard]] auto PendingCount() const noexcept -> size_t;
-  [[nodiscard]] auto GetProgress() const noexcept -> PipelineProgress;
-  [[nodiscard]] auto OutputQueueSize() const noexcept -> size_t;
-  [[nodiscard]] auto OutputQueueCapacity() const noexcept -> size_t;
-};
-```
+8. Patch the scene descriptor and emit it. The scene's references drop the
+   script and asset keys only its old scripts named, and gain those its new
+   scripts name.
 
----
+Any error leaves the scene as it was.
 
-## Worker Behavior
+### Result
 
-### Script Asset Pipeline Worker
+Everything the sidecar gives lives in the scene descriptor:
 
-For each `WorkItem`, the worker performs the following tasks:
+- the `kScripting` component table: per scripted node, its range of slots;
+- the script slot table: per slot, its ID, script key, execution order and
+  range of parameters;
+- the parameter records, after the slots; string values and keys join the
+  scene's string table;
+- the `kScriptParamOverride` component table: the instance changes, sorted by
+  node, path, slot and key;
+- the node path tables, rewritten to hold only the paths still referenced.
 
-1. **Validation**: Enforces `.import_kind == kScriptAsset`. Ensures that if
-   `compile_scripts=true`, a valid `script_compile_callback` was mapped.
-2. **Setup Descriptor**: Places the descriptor at the request's identity
-   (`asset_virtual_path`), derives the `AssetKey` from that virtual path, builds
-   the base `ScriptAssetDesc` and stores the script name in the descriptor
-   string table. A request without an identity fails with
-   `import.asset_virtual_path_missing`.
-3. **Compilation Mode**: If required, yields to the compiler to generate the
-   bytecode payload representation from `source_bytes`.
-4. **Data Embedding** (When StorageMode = `kEmbedded`):
-   - Opens the global `scripts.table` and `scripts.data` files for appending.
-   - Pushes a `ScriptResourceDesc` representing the `kSource` layout boundary
-     into the table with the SHA-256 of the payload bytes as its
-     `content_hash`, and appends the raw text stream into the blob.
-   - Repeats the embedding path to associate `kBytecode` outputs on successful
-     compilation.
-   - Dynamically records the generated `ResourceIndexT` identifiers into the
-     `ScriptAssetDesc`.
-5. **Data Externalization** (When StorageMode = `kExternal`):
-   - Sets flags `kAllowExternalSource` and writes the source's mount path into
-     `external_source_path` (e.g. `/Content/scenes/physics_domains/foo.lua`),
-     without writing scripts.table/scripts.data payload blobs. A source in no
-     mount fails with `script.asset.external_source_unmounted`.
-6. **Emission**: Passes the fully generated descriptor back to the central
-   `AssetEmitter` logic.
+## Scene recooks
 
-### Scripting Sidecar Pipeline Worker
+A scene that is cooked again replaces the descriptor its cooked root lists.
+Before it is emitted, `KeepListedSceneScripts` carries the listed scene's
+scripts into the new descriptor:
 
-The sidecar execution is complex as it performs "patch operations".
+- Nodes match by node ID, not by index. A node the new scene scripts itself
+  keeps its own slots.
+- The slots of a node that is gone are dropped, with the warning
+  `scene.scripts.node_missing`.
+- A node value naming a node that is gone, or naming a node by path below a
+  node that no longer roots an instance, is unset, with the warning
+  `scene.scripts.node_value_missing`.
+- An instance change whose node is gone, or no longer roots an instance, is
+  dropped, with the warning `scene.scripts.change_node_missing`.
 
-1. **JSON Parsing**: Ingests bytes via `nlohmann::json`. Validates `bindings`
-   schemas, extracts scalar bounds, mapping paths (`script_virtual_path`),
-   `slot_id` elements, and dynamically-typed script `params` structures.
-   Verifies identity boundaries resolving conflicts.
-2. **Context Resolution**: Finds the scene `target_scene_virtual_path` names,
-   a canonical virtual path: a scene of `inflight_scene_contexts`, else the
-   scene the mounted cooked roots list (`LookupReference`). Script references
-   and asset parameters are looked up the same way, so a reference outside
-   every mounted root is `import.reference_unmounted`, as in every job.
-3. **Global Extrapolations**: Fetches the underlying `script-bindings.table`
-   (contains `ScriptSlotRecord`) and `script-bindings.data` (contains
-   `ScriptParamRecord`). Ensures no orphaned structures exist.
-4. **Merge Strategy**: Evaluates prior sidecar application bounds dynamically
-   loaded from parsed `ScriptingComponentRecord` indices on the Scene context.
-   - New overlapping bounds dynamically re-baseline records, copying preceding
-     valid arguments from tables without overwriting unrelated node mappings
-     logically assigned within that scene.
-   - Generates and writes out serialized bindings appending changes.
-5. **Descriptor Patching**: Maps bytes spanning the target `SceneAssetDesc` and
-   overwrites internal node boundaries updating `component_table_count` layouts
-   dynamically mapping the updated indexing variables gracefully. Restores
-   trailing sequence bytes (`SceneEnvironmentBlockHeader`).
-6. **Finalization**: Emits re-calculated content hashes of the updated binary
-   blob, writes parameter binaries globally, explicitly registers changes within
-   `LooseCookedIndexRegistry`, and pushes patched scene objects via
-   `AssetEmitter`.
+When the listed scene cannot be read, the cook fails with
+`scene.scripts.carry_failed` rather than dropping its scripts.
 
----
+## Decisions
 
-## Cooked Output Contract
-
-### Script Assets
-
-- Emits standard `.oscript` descriptor blocks sized reliably at `< 1KB`.
-- Contains binary parameters: `flags`, `source_resource_index`,
-  `bytecode_resource_index`, `external_source_path`, `name`.
-
-### Global Repositories
-
-The pipeline encapsulates definitions into single global resources:
-
-- `scripts.table`: Divisible precisely by `sizeof(ScriptResourceDesc)`.
-  Accommodates `encoding`, limits, byte properties, and the full SHA-256
-  `content_hash` of each payload (47-byte rows). Modifiable dynamically via
-  appending indices.
-- `scripts.data`: Contiguous payload mappings. Bounds scale up to
-  `DataBlobSizeT::max()`. The loose cooked index records no whole-file digest
-  for it; each payload is verified against its table row's SHA-256.
-- `script-bindings.table`: Maintains collections of `ScriptSlotRecord`. Resolves
-  virtual hierarchies matching `ScriptAssetKey` IDs seamlessly across multiple
-  bound instances.
-- `script-bindings.data`: Tightly packed sequence of `ScriptParamRecord`
-  configurations linked universally through Offset parameters tracked cleanly
-  via `params_array_offset`.
-
----
-
-## Progress Reporting
-
-Standard `submitted`, `completed`, `failed` counts track atomic states
-effectively mapped onto the core Importer job contexts natively via
-`PipelineProgress`. Telemetry timing records precise metric outputs accurately
-reflecting compilation wait periods via
-`ImportWorkItemTelemetry::cook_duration`.
-
----
-
-## Robustness Rules (Do Not Violate)
-
-The pipeline throws deterministic `ImportDiagnostic` logs strictly mapping
-precise failure causes safely. It does NOT generate unhandled C++ exceptions
-globally. Key diagnostic behaviors track precisely mapped contexts to provide
-clear tooling feedback:
-
-- `script.S0101`, `script.S0201` and the other script diagnostic codes: each
-  syntax or compile diagnostic from the compile callback, with its source
-  location.
-- `script.asset.compile_failed`: the compiler failed without a diagnostic or
-  produced no bytecode.
-- `script.sidecar.schema_validation_failed`: a sidecar value the
-  `oxygen.scripting-sidecar.schema.json` schema refuses, located by its JSON
-  pointer such as `/bindings/0/node_index`; a bare array of rows is checked in
-  its object form, so its pointers start with `/bindings/<i>`.
-  `script.sidecar.schema_validator_failure` reports a failure of the validator
-  itself.
-- `script.sidecar.patch_map_invariant_failure`: Bounds verifications isolating
-  global pointer alignment mismatches isolating race conflicts cleanly.
-- Pipeline gracefully catches `nlohmann::json` parsing failures via safe
-  try-blocks isolating structural anomalies deterministically emitting
-  `script.sidecar.parse_failed`.
-- Never overwrites parameters out-of-bounds logically protecting parameter
-  stability enforcing robust bounds checking on index boundaries reliably.
-
----
-
-## See Also
-
-- `src/Oxygen/Cooker/Import/Internal/Pipelines/ScriptImportPipelineCommon.h`
-- `src/Oxygen/Data/PakFormat.h` (for ScriptAssetDesc, SceneAssetDesc semantics)
-- [async_import_pipeline_v2.md](async_import_pipeline_v2.md)
+- The runtime script loader is the one owner of the script descriptor format.
+  The sidecar reads declarations through it, never with a copy of the layout.
+- A sidecar checks what the mounted content lets it check, and leaves the rest
+  to instantiation with a warning: a missing scene or script can be cooked
+  later. Content that is there but cannot be read is an error, since no later
+  cook makes it readable.
+- `scripts.data` is published before `scripts.table`, so every interruption
+  leaves a pair the next import can read or rewrite.

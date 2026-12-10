@@ -483,6 +483,7 @@ namespace oxygen::content::import::import_codes {
   inline constexpr std::string_view kScriptSidecarInstanceOverrideInvalid = "script.sidecar.instance_override_invalid";
   inline constexpr std::string_view kScriptSidecarInstanceOverrideUnresolved = "script.sidecar.instance_override_unresolved";
   inline constexpr std::string_view kScriptSidecarInstanceRootInvalid = "script.sidecar.instance_root_invalid";
+  inline constexpr std::string_view kScriptSidecarInstanceSceneUnavailable = "script.sidecar.instance_scene_unavailable";
   inline constexpr std::string_view kScriptSidecarInstanceScriptUnavailable = "script.sidecar.instance_script_unavailable";
   inline constexpr std::string_view kScriptSidecarIoUnavailable = "script.sidecar.io_unavailable";
   inline constexpr std::string_view kScriptSidecarNodePathInvalid = "script.sidecar.node_path_invalid";

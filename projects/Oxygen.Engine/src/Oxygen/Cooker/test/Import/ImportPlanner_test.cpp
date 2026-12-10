@@ -32,8 +32,6 @@ template <oxygen::TypeId kTypeId> struct MockPipeline {
   using WorkItem = int;
   using WorkResult = int;
 
-  static constexpr PlanItemKind kItemKind = PlanItemKind::kTextureResource;
-
   static auto ClassTypeId() noexcept -> oxygen::TypeId { return kTypeId; }
 
   auto Start(oxygen::co::Nursery& nursery) -> void { (void)nursery; }

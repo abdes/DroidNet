@@ -485,20 +485,34 @@ namespace {
     return indices;
   }
 
+  //! The scene a re-cook replaces and the re-cooked scene.
+  struct RecookedScenes final {
+    observer_ptr<const data::SceneAsset> listed;
+    observer_ptr<const data::SceneAsset> fresh;
+  };
+
   //! Matches the nodes of the scene a re-cook replaces with the nodes of the
   //! re-cooked scene, by ID.
   class NodeRebinding final {
   public:
-    //! Rebinds the nodes of `listed` to `fresh_indices`, the nodes of the
-    //! re-cooked scene (`IndexNodes`).
-    NodeRebinding(const data::SceneAsset& listed, NodeIndices fresh_indices,
+    //! Rebinds the nodes of `scenes.listed` to the nodes of `scenes.fresh`.
+    NodeRebinding(const RecookedScenes& scenes,
       const std::string_view source_id,
       std::vector<ImportDiagnostic>& diagnostics)
-      : listed_(&listed)
+      : listed_(scenes.listed)
+      , fresh_(scenes.fresh)
       , source_id_(source_id)
       , diagnostics_(&diagnostics)
-      , fresh_indices_(std::move(fresh_indices))
+      , fresh_indices_(IndexNodes(*scenes.fresh))
     {
+    }
+
+    //! Whether the node `fresh_index` of the re-cooked scene roots an
+    //! instance, the only node an instanced node's path can start at.
+    [[nodiscard]] auto IsInstanceRoot(const uint32_t fresh_index) const -> bool
+    {
+      return fresh_->FindComponent<world::SceneInstanceRecord>(fresh_index)
+        != nullptr;
     }
 
     //! The index in the re-cooked scene of the listed node `listed_index`,
@@ -518,7 +532,8 @@ namespace {
     }
 
     //! Rebinds the node value of `param`, a parameter on the listed node
-    //! `owner`; a value naming a node the scene no longer holds is unset.
+    //! `owner`; a value naming a node the scene no longer holds, or a node
+    //! of an instance its root no longer brings in, is unset.
     auto RebindValue(SidecarParam& param, const uint32_t owner) const -> void
     {
       auto& value = param.record.value.as_node;
@@ -526,14 +541,21 @@ namespace {
         || value.node_index == script::kUnsetNodeParam) {
         return;
       }
-      if (const auto rebound = Rebind(value.node_index)) {
+      const auto rebound = Rebind(value.node_index);
+      const auto names_instanced_node = !param.node_path.empty();
+      if (rebound.has_value()
+        && (!names_instanced_node || IsInstanceRoot(*rebound))) {
         value.node_index = *rebound;
         return;
       }
+      const auto subject = "The script parameter '" + param.key + "' of node '"
+        + NodeName(owner) + "' named ";
       Warn(import_codes::kSceneScriptsNodeValueMissing,
-        "The script parameter '" + param.key + "' of node '" + NodeName(owner)
-          + "' named node '" + NodeName(value.node_index)
-          + "', which the scene no longer holds; it is unset");
+        rebound.has_value() ? subject + "a node of the instance at node '"
+            + NodeName(value.node_index)
+            + "', which no longer roots an instance; it is unset"
+                            : subject + "node '" + NodeName(value.node_index)
+            + "', which the scene no longer holds; it is unset");
       value.node_index = script::kUnsetNodeParam;
       value.node_path = world::kNoNodePath;
       param.node_path.clear();
@@ -564,6 +586,7 @@ namespace {
 
   private:
     observer_ptr<const data::SceneAsset> listed_;
+    observer_ptr<const data::SceneAsset> fresh_;
     std::string_view source_id_;
     observer_ptr<std::vector<ImportDiagnostic>> diagnostics_;
     NodeIndices fresh_indices_;
@@ -763,8 +786,9 @@ auto CarrySceneScripts(const data::SceneAsset& listed,
     return std::nullopt;
   }
 
-  const auto nodes
-    = NodeRebinding(listed, IndexNodes(fresh), source_id, diagnostics);
+  const auto nodes = NodeRebinding(
+    { .listed = make_observer(&listed), .fresh = make_observer(&fresh) },
+    source_id, diagnostics);
   // A node the re-cooked scene scripts itself keeps its own scripts.
   auto bindings = ReadSceneScriptBindings(fresh);
   for (auto& [listed_index, slots] : listed_bindings) {
@@ -797,6 +821,13 @@ auto CarrySceneScripts(const data::SceneAsset& listed,
         "The change of script parameter '" + change.param.key + "' of node '"
           + nodes.NodeName(listed_index)
           + "' is dropped: the scene no longer holds the node");
+      continue;
+    }
+    if (!nodes.IsInstanceRoot(*node)) {
+      nodes.Warn(import_codes::kSceneScriptsChangeNodeMissing,
+        "The change of script parameter '" + change.param.key + "' of node '"
+          + nodes.NodeName(listed_index)
+          + "' is dropped: the node no longer roots an instance");
       continue;
     }
     change.node_index = *node;

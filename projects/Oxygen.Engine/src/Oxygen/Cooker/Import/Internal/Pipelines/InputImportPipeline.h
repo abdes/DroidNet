@@ -36,8 +36,6 @@ class InputImportPipeline final : public Object {
   OXYGEN_TYPED(InputImportPipeline)
 
 public:
-  static constexpr PlanItemKind kItemKind = PlanItemKind::kSceneAsset;
-
   struct Config final {
     size_t queue_capacity = 64;
     uint32_t worker_count = 2;

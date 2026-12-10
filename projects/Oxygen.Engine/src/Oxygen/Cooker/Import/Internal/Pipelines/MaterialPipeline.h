@@ -59,7 +59,6 @@ namespace oxygen::content::import {
 class MaterialPipeline final : public Object {
   OXYGEN_TYPED(MaterialPipeline)
 public:
-  static constexpr PlanItemKind kItemKind = PlanItemKind::kMaterialAsset;
   //! Configuration for the pipeline.
   struct Config {
     //! Bounded capacity of the input and output queues.

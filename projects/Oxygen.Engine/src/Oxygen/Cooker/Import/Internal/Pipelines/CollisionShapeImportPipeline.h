@@ -30,8 +30,6 @@ namespace oxygen::content::import {
 class CollisionShapeImportPipeline final : public Object {
   OXYGEN_TYPED(CollisionShapeImportPipeline)
 public:
-  static constexpr PlanItemKind kItemKind = PlanItemKind::kMaterialAsset;
-
   struct Config final {
     size_t queue_capacity = 16;
     uint32_t worker_count = 1;

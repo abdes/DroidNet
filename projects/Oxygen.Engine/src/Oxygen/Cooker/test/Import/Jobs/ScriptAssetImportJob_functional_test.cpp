@@ -4,7 +4,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-// Covers: Import/Internal/Jobs/ScriptAssetImportJob.cpp
+// Covers: Import/Internal/Jobs/ScriptAssetImportJob.cpp,
+// Import/Internal/Pipelines/ScriptAssetImportPipeline.cpp (the pair of
+// script tables)
 
 #include <algorithm>
 #include <atomic>
@@ -21,7 +23,9 @@
 
 #include "ScriptImportTestSupport.h"
 
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Cooker/Cooked/CookedContent.h>
+#include <Oxygen/Cooker/Cooked/CookerStorage.h>
 #include <Oxygen/Cooker/Import/AsyncImportService.h>
 #include <Oxygen/Cooker/Import/ImportCodes.h>
 #include <Oxygen/Cooker/Import/ImportDiagnostics.h>
@@ -29,6 +33,7 @@
 #include <Oxygen/Cooker/Import/ImportProgress.h>
 #include <Oxygen/Cooker/Import/ImportReport.h>
 #include <Oxygen/Cooker/Import/ImportRequest.h>
+#include <Oxygen/Cooker/test/Support/RefusingStorage.h>
 #include <Oxygen/Cooker/testing/Descriptors.h>
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/AssetType.h>
@@ -676,6 +681,99 @@ return Orbit
     }));
     ASSERT_FALSE(report.success);
     ExpectPackagingSummaryMatchesDiagnostics(report);
+  }
+
+  //! Cooks embedded scripts through a storage that can refuse publications.
+  class ScriptTablesPairTest : public ScriptingImportTestBase {
+  protected:
+    void SetUp() override
+    {
+      config_.cooked_storage = make_observer(&storage_);
+      ScriptingImportTestBase::SetUp();
+    }
+
+    //! Cooks the embedded script `name` into `cooked_root`.
+    auto CookEmbedded(const std::filesystem::path& cooked_root,
+      const std::string_view name) -> ImportReport
+    {
+      const auto source = cooked_root / "input" / (std::string(name) + ".luau");
+      WriteText(source, "return 1");
+      return Submit(MakeScriptRequest({
+        .source_path = source,
+        .cooked_root = cooked_root,
+      }));
+    }
+
+    [[nodiscard]] static auto TablePath(const std::filesystem::path& root)
+      -> std::filesystem::path
+    {
+      return root / "Resources" / "scripts.table";
+    }
+
+    [[nodiscard]] static auto DataPath(const std::filesystem::path& root)
+      -> std::filesystem::path
+    {
+      return root / "Resources" / "scripts.data";
+    }
+
+    oxygen::cooker::testing::RefusingStorage storage_ {
+      cooked::RealCookerStorage(),
+    };
+  };
+
+  //! A script whose data cannot be written leaves the table as it was, so the
+  //! pair stays whole and the next cook appends to it.
+  NOLINT_TEST_F(ScriptTablesPairTest, DataWriteFailureKeepsTheTable)
+  {
+    const ScopedTempDir temp;
+    const auto cooked_root = temp.Path() / "scripts_data_write_failure";
+    ASSERT_TRUE(CookEmbedded(cooked_root, "first").success);
+    const auto table = ReadBytes(TablePath(cooked_root));
+    storage_.Refuse([](const std::filesystem::path& path) -> bool {
+      return path.filename() == "scripts.data";
+    });
+
+    const auto refused = CookEmbedded(cooked_root, "second");
+    const auto table_after_refusal = ReadBytes(TablePath(cooked_root));
+    storage_.Refuse({});
+    const auto retried = CookEmbedded(cooked_root, "second");
+
+    EXPECT_FALSE(refused.success);
+    EXPECT_TRUE(HasDiagnosticCode(
+      refused.diagnostics, import_codes::kScriptAssetScriptsDataWriteFailed));
+    EXPECT_EQ(table_after_refusal, table);
+    EXPECT_TRUE(retried.success);
+  }
+
+  //! A table without its data cannot be appended to: the rows it lists have
+  //! no bytes.
+  NOLINT_TEST_F(ScriptTablesPairTest, TableWithoutDataIsRefused)
+  {
+    const ScopedTempDir temp;
+    const auto cooked_root = temp.Path() / "scripts_table_without_data";
+    ASSERT_TRUE(CookEmbedded(cooked_root, "first").success);
+    std::filesystem::remove(DataPath(cooked_root));
+
+    const auto report = CookEmbedded(cooked_root, "second");
+
+    EXPECT_FALSE(report.success);
+    EXPECT_TRUE(HasDiagnosticCode(
+      report.diagnostics, import_codes::kScriptAssetScriptsPairMismatch));
+  }
+
+  //! Data without a table is what an interrupted first write leaves: no row
+  //! names its bytes, so the cook writes the pair anew.
+  NOLINT_TEST_F(ScriptTablesPairTest, DataWithoutTableIsRewritten)
+  {
+    const ScopedTempDir temp;
+    const auto cooked_root = temp.Path() / "scripts_data_without_table";
+    WriteText(DataPath(cooked_root), "left by an interrupted write");
+
+    const auto report = CookEmbedded(cooked_root, "first");
+
+    EXPECT_TRUE(report.success);
+    EXPECT_EQ(ReadText(DataPath(cooked_root)), "return 1");
+    EXPECT_TRUE(std::filesystem::exists(TablePath(cooked_root)));
   }
 
   NOLINT_TEST_F(ScriptAssetImportJobTest, ImportsStandaloneScriptWithoutSidecar)
