@@ -186,4 +186,55 @@
     <PropertyGroup Condition="'$(UseWinUI)' == 'true' and '$(OutputType)' == 'Library'">
         <_MrtCoreUpToDateCheckInputDependsOn>_GetPriFilesFromPayload</_MrtCoreUpToDateCheckInputDependsOn>
     </PropertyGroup>
+
+    <!--
+      Files of the installed engine SDK. Projects embed its schemas, give them
+      to generators and copy its data and binaries. The CMake install keeps each
+      file's source timestamp, so a reinstalled file can hold new content yet be
+      older than the outputs built from the previous install, and MSBuild's
+      timestamp checks would keep the old content.
+
+      - Compile inputs are tracked by content: their hashes are written to a
+        file only when one changes, and that file is a compile input.
+      - Copies use IfDifferent, which copies whenever the timestamp or size
+        differs, also from an older file, where PreserveNewest would skip it.
+    -->
+    <PropertyGroup Condition="'$(OxygenSdkDir)' != ''">
+        <_OxygenSdkRoot>$([MSBuild]::NormalizeDirectory('$(OxygenSdkDir)').ToUpperInvariant())</_OxygenSdkRoot>
+    </PropertyGroup>
+
+    <Target Name="TrackOxygenSdkCompileInputs" BeforeTargets="CoreCompile"
+            Condition="'$(_OxygenSdkRoot)' != '' And '$(DesignTimeBuild)' != 'true'">
+        <PropertyGroup>
+            <_OxygenSdkInputsHashFile>$(IntermediateOutputPath)OxygenSdkInputs.hash</_OxygenSdkInputsHashFile>
+        </PropertyGroup>
+        <ItemGroup>
+            <_OxygenSdkCompileCandidate Include="@(EmbeddedResource->'%(FullPath)');@(AdditionalFiles->'%(FullPath)')" />
+            <_OxygenSdkCompileInput Include="@(_OxygenSdkCompileCandidate)"
+                Condition="Exists('%(_OxygenSdkCompileCandidate.Identity)') And $([System.String]::Copy('%(_OxygenSdkCompileCandidate.Identity)').ToUpperInvariant().StartsWith('$(_OxygenSdkRoot)'))" />
+        </ItemGroup>
+        <GetFileHash Files="@(_OxygenSdkCompileInput)" Condition="'@(_OxygenSdkCompileInput)' != ''">
+            <Output TaskParameter="Items" ItemName="_OxygenSdkCompileInputHash" />
+        </GetFileHash>
+        <WriteLinesToFile File="$(_OxygenSdkInputsHashFile)"
+            Lines="@(_OxygenSdkCompileInputHash->'%(FileHash) %(Identity)')"
+            Overwrite="true" WriteOnlyWhenDifferent="true"
+            Condition="'@(_OxygenSdkCompileInput)' != ''" />
+        <ItemGroup Condition="'@(_OxygenSdkCompileInput)' != ''">
+            <CustomAdditionalCompileInputs Include="$(_OxygenSdkInputsHashFile)" />
+            <FileWrites Include="$(_OxygenSdkInputsHashFile)" />
+        </ItemGroup>
+    </Target>
+
+    <Target Name="CopyOxygenSdkFilesIfDifferent" BeforeTargets="AssignTargetPaths"
+            Condition="'$(_OxygenSdkRoot)' != ''">
+        <ItemGroup>
+            <None Condition="'%(None.CopyToOutputDirectory)' == 'PreserveNewest' And $([System.String]::Copy('%(None.FullPath)').ToUpperInvariant().StartsWith('$(_OxygenSdkRoot)'))">
+                <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
+            </None>
+            <Content Condition="'%(Content.CopyToOutputDirectory)' == 'PreserveNewest' And $([System.String]::Copy('%(Content.FullPath)').ToUpperInvariant().StartsWith('$(_OxygenSdkRoot)'))">
+                <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
+            </Content>
+        </ItemGroup>
+    </Target>
 </Project>
