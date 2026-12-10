@@ -2,7 +2,7 @@
 
 Status: proposal
 
-Last updated: 2026-12-10
+Last updated: 2026-12-11
 
 The portable-references plan ends its engine work with S6f. From S7 on, the
 editor is the content pipeline's main consumer: it reads cooked formats in
@@ -175,7 +175,7 @@ come first.
 | R13 | Scenes and physics                       | 11 400 | Scene and physics sidecar cooks                       |
 | R14 | Scripting, input and audio               | 9 100  | Script and input cooks                                |
 | R10 | Textures                                 | 14 000 | Texture import and cooks                              |
-| R17 | Test kits                                | 6 200  | The trust placed in every test above                  |
+| R17 | Test kits                                | 8 300  | The trust placed in every test above                  |
 
 ## R1. Serio IO
 
@@ -812,8 +812,9 @@ installed schemas.
 
 **Files.** `Cooker/testing/*` (`SceneBuilder`, `PhysicsSidecarBuilder`,
 `DescriptorDefects`, `ModelRecord`, `GeometryBuilder`, `MaterialBuilder`,
-`ScriptBuilder`, `LooseCookedRoot`, `CookedPak`, `PackedPak`, `PakWorkspace`,
-`Materialize`, `MemoryFileSystem`, `CookedBytes`, `ProductLoad`, `Seeds`),
+`TextureBuilder`, `ScriptBuilder`, `AssetDescriptors`, `Descriptors`,
+`LooseCookedRoot`, `CookedPak`, `PackedPak`, `PakWorkspace`, `Materialize`,
+`MemoryFileSystem`, `CookedBytes`, `ProductLoad`, `ProductRefusal`, `Seeds`),
 `Serio/Testing/*`; `design/proposals/cooked-content-builders/README.md`.
 
 **Objectives.** The tests of every set above can be trusted: the kit builds
@@ -831,5 +832,8 @@ refuse them.
   something; differences are documented.
 - `Materialize`: a materialized loose root is the same as a cooked one (index
   version, digests, layout).
-- The cooked script, collision shape, physics material and input descriptors
-  that S6f moved onto the kit are covered by builders with hardening tests.
+- Every builder, including the script, collision shape, physics material and
+  input descriptors that S6f moved onto the kit, has hardening tests that
+  prove what the product reader accepts and refuses from it.
+- `ProductRefusal`: a refusal assertion checks the product's code, not just
+  that something failed.
