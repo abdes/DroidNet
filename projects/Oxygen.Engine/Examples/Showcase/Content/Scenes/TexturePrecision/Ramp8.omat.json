@@ -1,0 +1,19 @@
+{
+  "name": "Ramp8",
+  "domain": "opaque",
+  "alpha_mode": "opaque",
+  "parameters": {
+    "base_color": [0.0, 0.0, 0.0, 1.0],
+    "metalness": 0.0,
+    "roughness": 1.0,
+    "ambient_occlusion": 1.0,
+    "emissive_color": [1, 1, 1],
+    "emissive_intensity": 100
+  },
+  "textures": {
+    "emissive": {
+      "virtual_path": "Ramp8.otex",
+      "sampler": { "address_u": "clamp", "address_v": "clamp" }
+    }
+  }
+}

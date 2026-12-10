@@ -18,6 +18,7 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Content/ResidencyPin.h>
 #include <Oxygen/Content/ResourceKey.h>
+#include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Scene/Scene.h>
 
 namespace oxygen::content {
@@ -63,13 +64,18 @@ public:
     kVerticalStrip = 4, //!< 1x6 strip
   };
 
-  //! Output format for the skybox cubemap.
+  //! Output format for the skybox cubemap; settings keep its value.
   enum class OutputFormat : int {
-    kRGBA8 = 0, //!< LDR 8-bit
+    kRGBA8 = 0, //!< 8-bit sRGB
     kRGBA16Float = 1, //!< HDR 16-bit float
     kRGBA32Float = 2, //!< HDR 32-bit float
-    kBC7 = 3, //!< BC7 compressed (LDR)
+    kBC7 = 3, //!< BC7 compressed sRGB
+    kRGBA16 = 4, //!< 16-bit UNorm, linear: a 16-bit sky's precision
   };
+
+  //! The format a skybox cubemap cooked as `output` is stored in.
+  [[nodiscard]] static auto StorageFormat(OutputFormat output) noexcept
+    -> Format;
 
   //! Options for skybox loading.
   struct LoadOptions {
@@ -78,7 +84,8 @@ public:
     int cube_face_size { 512 };
     bool flip_y { false };
 
-    // HDR handling: required when cooking HDR sources to LDR formats.
+    //! Whether an HDR source cooked to a format that is not float is
+    //! tonemapped; otherwise the cooker refuses it.
     bool tonemap_hdr_to_ldr { false };
     float hdr_exposure_ev { 0.0F };
   };

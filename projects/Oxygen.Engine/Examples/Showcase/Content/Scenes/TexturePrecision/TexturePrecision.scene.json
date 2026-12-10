@@ -1,0 +1,115 @@
+{
+  "schema_version": 16,
+  "name": "TexturePrecision",
+  "starting_camera": {
+    "node": 3
+  },
+  "nodes": [
+    {
+      "id": "e0c465c6-841f-519a-8445-51273c46dd3e",
+      "name": "Root"
+    },
+    {
+      "id": "8324c061-4ae3-5f2f-a767-7cf369b15003",
+      "name": "Ramp8",
+      "parent": 0,
+      "flags": {
+        "visible": "shown",
+        "casts_shadows": "off",
+        "receives_shadows": "off"
+      },
+      "transform": {
+        "translation": [0.0, 0.0, 0.2],
+        "rotation": [0.7071067811865476, 0.0, 0.0, 0.7071067811865476],
+        "scale": [1.6, 0.3, 1.0]
+      }
+    },
+    {
+      "id": "fe04372d-e2ae-5f9a-ba25-8f22519015fb",
+      "name": "Ramp16",
+      "parent": 0,
+      "flags": {
+        "visible": "shown",
+        "casts_shadows": "off",
+        "receives_shadows": "off"
+      },
+      "transform": {
+        "translation": [0.0, 0.0, -0.2],
+        "rotation": [0.7071067811865476, 0.0, 0.0, 0.7071067811865476],
+        "scale": [1.6, 0.3, 1.0]
+      }
+    },
+    {
+      "id": "596b0b25-17b1-587f-be02-b2f6a4441c65",
+      "name": "MainCamera",
+      "parent": 0,
+      "flags": {
+        "visible": "shown",
+        "casts_shadows": "off",
+        "receives_shadows": "off"
+      },
+      "transform": {
+        "translation": [0.0, -2.0, 0.0],
+        "rotation": [0.0, 0.0, 1.0, 0.0]
+      }
+    }
+  ],
+  "renderables": [
+    {
+      "node": 1,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Plane.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Ramp8.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 2,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Plane.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Ramp16.omat"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "cameras": {
+    "perspective": [
+      {
+        "node": 3,
+        "fov_y": 0.785398,
+        "aspect_ratio": 1.777778,
+        "aspect_mode": "fixed",
+        "near_plane": 0.01,
+        "far_plane": 100.0
+      }
+    ]
+  },
+  "references": {
+    "materials": ["Ramp8.omat", "Ramp16.omat"]
+  },
+  "environment": {
+    "post_process_volume": {
+      "enabled": true,
+      "exposure_enabled": true,
+      "exposure_mode": 2,
+      "auto_exposure_speed_up": 10.0,
+      "auto_exposure_speed_down": 10.0
+    }
+  }
+}

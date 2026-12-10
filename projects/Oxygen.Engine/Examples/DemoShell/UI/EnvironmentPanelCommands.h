@@ -253,12 +253,23 @@ namespace env_commands {
     "horizontal-strip",
     "vertical-strip",
   };
-  inline constexpr std::array<std::string_view, 4> kSkyboxFormats {
+  //! Skybox output formats, indexed by `SkyboxService::OutputFormat`.
+  inline constexpr std::array<std::string_view, 5> kSkyboxFormats {
     "rgba8",
     "rgba16f",
     "rgba32f",
     "bc7",
+    "rgba16",
   };
+  //! What the panel shows for each of `kSkyboxFormats`.
+  inline constexpr std::array<const char*, kSkyboxFormats.size()>
+    kSkyboxFormatLabels {
+      "RGBA8 sRGB",
+      "RGBA16 float (HDR)",
+      "RGBA32 float (HDR)",
+      "BC7 sRGB",
+      "RGBA16",
+    };
   inline constexpr std::array<std::string_view, 2> kSkyLightSources {
     "captured-scene",
     "specified-cubemap",

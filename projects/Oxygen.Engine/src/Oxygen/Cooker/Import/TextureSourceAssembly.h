@@ -339,15 +339,16 @@ struct EquirectToCubeOptions {
   computing the appropriate direction vector and mapping to spherical
   coordinates.
 
-  The panorama is in a working format (see `image::format::IsWorkingFormat`):
-  expand a grey decode with `image::format::ToWorkingFormat` first. Sampling
-  filters in float; the cube keeps the panorama's range: RGBA32Float for a
-  float panorama, RGBA8UNorm for an 8-bit one, which is not HDR.
+  The panorama is RGBA8UNorm, RGBA16UNorm or RGBA32Float (HDR): expand a
+  grey decode with `image::format::ToRgba` first. Sampling filters in
+  float; the cube keeps the panorama's precision and range: an HDR
+  panorama gives an RGBA32Float cube, an 8-bit or 16-bit one, which is not
+  HDR, an RGBA8UNorm or RGBA16UNorm cube.
 
   @param equirect  The equirectangular source image (width should be 2x height)
   @param options   Conversion options controlling face size and sampling filter
   @return Assembled cube map with 6 faces, or `kDecodeFailed` for an invalid
-    image, `kUnsupportedFormat` for a format outside the working formats,
+    image, `kUnsupportedFormat` for any other panorama format,
     `kInvalidDimensions` for an aspect far from 2:1 or a zero face size,
     `kSourceTooLarge` for faces whose float cube exceeds an image
 

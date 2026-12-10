@@ -169,6 +169,18 @@ namespace {
     }
   }
 
+  //! Reads the texture output format at `key`; a stored format the cooker
+  //! does not store textures in leaves `value` as it is.
+  auto ReadOutputFormat(const SettingsService& settings,
+    const std::string_view key, Format& value) -> void
+  {
+    auto stored = value;
+    ReadEnum(settings, key, stored, Format::kUnknown, Format::kMaxFormat);
+    if (content::import::IsTextureOutputFormat(stored)) {
+      value = stored;
+    }
+  }
+
   template <typename EnumT>
   auto WriteEnum(SettingsService& settings, const std::string_view key,
     const EnumT value) -> void
@@ -263,10 +275,8 @@ namespace {
     Read(s, TextureKey("max_size"), t.max_size, 0, 16384);
     ReadEnum(s, TextureKey("mip_filter"), t.mip_filter, MipFilter::kBox,
       MipFilter::kLanczos);
-    ReadEnum(s, TextureKey("color_format"), t.color_output_format,
-      Format::kUnknown, Format::kMaxFormat);
-    ReadEnum(s, TextureKey("data_format"), t.data_output_format,
-      Format::kUnknown, Format::kMaxFormat);
+    ReadOutputFormat(s, TextureKey("color_format"), t.color_output_format);
+    ReadOutputFormat(s, TextureKey("data_format"), t.data_output_format);
     ReadEnum(s, TextureKey("bc7_quality"), t.bc7_quality, Bc7Quality::kNone,
       Bc7Quality::kHigh);
     ReadEnum(s, TextureKey("hdr_handling"), t.hdr_handling, HdrHandling::kError,

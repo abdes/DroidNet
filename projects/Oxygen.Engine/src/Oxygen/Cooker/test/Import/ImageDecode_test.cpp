@@ -254,6 +254,140 @@ NOLINT_TEST(ImageDecodeTest, PngGreyKeepsOneChannelUnlessRgbaIsForced)
     (std::array<uint8_t, 4> { 10, 10, 10, 255 }));
 }
 
+//! An 8-bit grey PNG with alpha keeps its two channels.
+NOLINT_TEST(ImageDecodeTest, PngGreyAlphaKeepsTwoChannels)
+{
+  const auto grey_alpha = std::array {
+    std::byte { 10 },
+    std::byte { 128 },
+  };
+  const auto png
+    = MakePng({ .width = 1U, .height = 1U }, PngColor::kGrayAlpha, grey_alpha);
+
+  const auto image = DecodeToScratchImage(png, { .force_rgba = false });
+
+  ASSERT_HAS_VALUE(image);
+  EXPECT_EQ(image->Meta().format, Format::kRG8UNorm);
+  EXPECT_EQ((FirstPixel<uint8_t, 2>(*image)),
+    (std::array<uint8_t, 2> {
+      10,
+      128,
+    }));
+}
+
+//! A grey PNG's tRNS transparency becomes its alpha.
+NOLINT_TEST(ImageDecodeTest, PngTransparentGreyGainsAlpha)
+{
+  const auto grey = std::array { std::byte { 7 }, std::byte { 200 } };
+  const auto png = MakePng({ .width = 2U, .height = 1U }, PngColor::kGray, grey,
+    { .transparent_gray = 7U });
+
+  const auto image = DecodeToScratchImage(png, { .force_rgba = false });
+
+  ASSERT_HAS_VALUE(image);
+  EXPECT_EQ(image->Meta().format, Format::kRG8UNorm);
+  EXPECT_EQ((FirstPixel<uint8_t, 4>(*image)),
+    (std::array<uint8_t, 4> { 7, 0, 200, 255 }));
+}
+
+//! A one-pixel 16-bit PNG of `color` and what it decodes to.
+struct SixteenBitPng final {
+  const char* name;
+  PngColor color;
+  std::vector<uint16_t> pixel;
+  Format format;
+  std::vector<uint16_t> decoded;
+};
+
+auto ExpectDecodes(const SixteenBitPng& sample) -> void
+{
+  const auto png = MakePng({ .width = 1U, .height = 1U }, sample.color,
+    std::as_bytes(std::span(sample.pixel)), { .bit_depth = 16U });
+  const auto image = DecodeToScratchImage(png, { .force_rgba = false });
+  ASSERT_HAS_VALUE(image);
+  EXPECT_EQ(image->Meta().format, sample.format);
+  auto decoded = std::vector<uint16_t>(sample.decoded.size());
+  std::memcpy(decoded.data(), image->GetImage(0, 0).pixels.data(),
+    decoded.size() * sizeof(uint16_t));
+  EXPECT_EQ(decoded, sample.decoded);
+}
+
+//! A 16-bit PNG keeps its 16 bits, in as many channels as an 8-bit one.
+NOLINT_TEST(ImageDecodeTest, SixteenBitPngKeepsSixteenBits)
+{
+  const auto cases = std::array {
+    SixteenBitPng {
+      .name = "grey",
+      .color = PngColor::kGray,
+      .pixel = { 0x1234 },
+      .format = Format::kR16UNorm,
+      .decoded = { 0x1234 },
+    },
+    SixteenBitPng {
+      .name = "grey alpha",
+      .color = PngColor::kGrayAlpha,
+      .pixel = { 0x1234, 0x8001 },
+      .format = Format::kRG16UNorm,
+      .decoded = { 0x1234, 0x8001 },
+    },
+    SixteenBitPng {
+      .name = "rgb",
+      .color = PngColor::kRgb,
+      .pixel = { 0x0101, 0x7FFF, 0xFFFE },
+      .format = Format::kRGBA16UNorm,
+      .decoded = { 0x0101, 0x7FFF, 0xFFFE, 0xFFFF },
+    },
+    SixteenBitPng {
+      .name = "rgba",
+      .color = PngColor::kRgba,
+      .pixel = { 0x0101, 0x7FFF, 0xFFFE, 0x0003 },
+      .format = Format::kRGBA16UNorm,
+      .decoded = { 0x0101, 0x7FFF, 0xFFFE, 0x0003 },
+    },
+  };
+
+  for (const auto& sample : cases) {
+    TRACE_GCHECK_F(ExpectDecodes(sample), sample.name);
+  }
+}
+
+//! Forcing RGBA expands a 16-bit grey PNG to RGBA16UNorm.
+NOLINT_TEST(ImageDecodeTest, SixteenBitPngForcedToRgbaKeepsSixteenBits)
+{
+  const auto grey = std::array<uint16_t, 1> { 0x1234 };
+  const auto png = MakePng({ .width = 1U, .height = 1U }, PngColor::kGray,
+    std::as_bytes(std::span(grey)), { .bit_depth = 16U });
+
+  const auto image = DecodeToScratchImage(png, { .force_rgba = true });
+
+  ASSERT_HAS_VALUE(image);
+  EXPECT_EQ(image->Meta().format, Format::kRGBA16UNorm);
+  EXPECT_EQ((FirstPixel<uint16_t, 4>(*image)),
+    (std::array<uint16_t, 4> { 0x1234, 0x1234, 0x1234, 0xFFFF }));
+}
+
+//! A 16-bit image stb_image reads, here a binary PGM, keeps its 16 bits.
+NOLINT_TEST(ImageDecodeTest, SixteenBitPgmKeepsSixteenBits)
+{
+  constexpr auto kHeader = std::string_view { "P5\n2 1\n65535\n" };
+  auto pgm = std::vector<std::byte> {};
+  for (const auto character : kHeader) {
+    pgm.push_back(static_cast<std::byte>(character));
+  }
+  // PGM samples are big-endian: 0x1234, then 0xFEDC.
+  for (const auto value : { 0x12, 0x34, 0xFE, 0xDC }) {
+    pgm.push_back(static_cast<std::byte>(value));
+  }
+
+  const auto image = DecodeToScratchImage(pgm, { .force_rgba = false });
+
+  ASSERT_HAS_VALUE(image);
+  EXPECT_EQ(image->Meta().format, Format::kR16UNorm);
+  EXPECT_EQ((FirstPixel<uint16_t, 2>(*image)),
+    (std::array<uint16_t, 2> { 0x1234, 0xFEDC }));
+  EXPECT_FALSE(IsHdrFormat(pgm, ".pgm"));
+}
+
 //! A PNG IHDR stating 40000 x 40000 RGBA pixels is refused from the header.
 NOLINT_TEST(ImageDecodeTest, OversizedPngIsRefusedFromItsHeader)
 {

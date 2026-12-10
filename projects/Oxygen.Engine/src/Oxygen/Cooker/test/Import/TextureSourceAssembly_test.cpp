@@ -1068,6 +1068,33 @@ NOLINT_TEST(TextureSourceAssemblyTest, LdrPanoramaKeepsItsRange)
   }
 }
 
+//! A 16-bit panorama is not HDR: its cube stays RGBA16UNorm, each texel the
+//! panorama's at 16 bits, so a cook keeps its precision without tone-mapping.
+NOLINT_TEST(TextureSourceAssemblyTest, SixteenBitPanoramaKeepsItsPrecision)
+{
+  // 0x1234: a grey 16 bits hold and 8 bits do not.
+  constexpr auto kGrey = uint16_t { 0x1234 };
+  auto words = std::vector<uint16_t>(static_cast<size_t>(64) * 32 * 4, kGrey);
+  auto bytes = std::vector<std::byte>(words.size() * sizeof(uint16_t));
+  std::memcpy(bytes.data(), words.data(), bytes.size());
+  const auto rgba16 = ScratchImage::CreateFromData(
+    64, 32, Format::kRGBA16UNorm, 64 * 8, std::move(bytes));
+  const EquirectToCubeOptions options { .face_size = 4 };
+
+  const auto result = ConvertEquirectangularToCube(rgba16, options);
+
+  ASSERT_HAS_VALUE(result);
+  EXPECT_EQ(result->Meta().format, Format::kRGBA16UNorm);
+  for (uint16_t face = 0; face < kCubeFaceCount; ++face) {
+    const auto pixels = result->GetImage(face, 0).pixels;
+    auto texels = std::vector<uint16_t>(pixels.size() / sizeof(uint16_t));
+    std::memcpy(texels.data(), pixels.data(), pixels.size());
+    for (const auto texel : texels) {
+      EXPECT_EQ(texel, kGrey) << "face " << face;
+    }
+  }
+}
+
 //! Rows are read at the panorama's pitch, not at its width.
 NOLINT_TEST(TextureSourceAssemblyTest, PaddedRowsSampleLikeTightOnes)
 {
@@ -1102,8 +1129,8 @@ NOLINT_TEST(TextureSourceAssemblyTest, PaddedRowsSampleLikeTightOnes)
   }
 }
 
-//! A format outside the working formats is refused; a grey decode is
-//! expanded by the caller first.
+//! A format other than RGBA8, RGBA16 or RGBA32Float is refused; a grey decode
+//! is expanded by the caller first.
 NOLINT_TEST(TextureSourceAssemblyTest, OtherFormatsAreUnsupported)
 {
   auto grey = ScratchImage::CreateFromData(64, 32, Format::kR8UNorm, 64,

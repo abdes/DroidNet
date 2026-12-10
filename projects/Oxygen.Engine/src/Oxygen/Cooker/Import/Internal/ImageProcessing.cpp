@@ -10,9 +10,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <numbers>
 #include <numeric>
 #include <span>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -27,16 +29,16 @@
 namespace oxygen::content::import {
 
 //===----------------------------------------------------------------------===//
-// Texels - RGBA8 and RGBA32Float texel access
+// Texels - RGBA8, RGBA16UNorm and RGBA32Float texel access
 //===----------------------------------------------------------------------===//
 
 namespace {
 
   //! One texel's four channels in its format's own range: 0..255 for RGBA8,
-  //! the stored value for RGBA32Float.
+  //! 0..65535 for RGBA16UNorm, the stored value for RGBA32Float.
   using Texel = std::array<float, 4>;
 
-  //! Whether `format` stores float channels; anything else is RGBA8.
+  //! Whether `format` stores float channels.
   [[nodiscard]] auto IsFloat(const Format format) noexcept -> bool
   {
     return format == Format::kRGBA32Float;
@@ -45,7 +47,12 @@ namespace {
   //! The largest channel value of `format`: an opaque alpha.
   [[nodiscard]] auto ChannelMax(const Format format) noexcept -> float
   {
-    return IsFloat(format) ? 1.0F : 255.0F;
+    if (IsFloat(format)) {
+      return 1.0F;
+    }
+    return format == Format::kRGBA16UNorm
+      ? static_cast<float>(std::numeric_limits<uint16_t>::max())
+      : static_cast<float>(std::numeric_limits<uint8_t>::max());
   }
 
   //! The byte offset of texel (`x`, `y`) of a subresource whose rows lie
@@ -57,42 +64,64 @@ namespace {
       (uint64_t { y } * row_pitch) + graphics::detail::RowBytes(format, x));
   }
 
-  [[nodiscard]] auto ReadTexel(const std::span<const std::byte> bytes,
-    const Format format, const std::size_t offset) -> Texel
+  //! The four `Channel` values at `offset`, as floats.
+  template <typename Channel>
+  [[nodiscard]] auto ReadChannels(
+    const std::span<const std::byte> bytes, const std::size_t offset) -> Texel
   {
-    if (IsFloat(format)) {
-      auto texel = Texel {};
-      std::memcpy(texel.data(), bytes.subspan(offset, sizeof(texel)).data(),
-        sizeof(texel));
-      return texel;
-    }
-    auto raw = std::array<uint8_t, 4> {};
+    auto raw = std::array<Channel, 4> {};
     std::memcpy(
       raw.data(), bytes.subspan(offset, sizeof(raw)).data(), sizeof(raw));
     auto texel = Texel {};
     std::ranges::transform(raw, texel.begin(),
-      [](const uint8_t value) -> float { return static_cast<float>(value); });
+      [](const Channel value) -> float { return static_cast<float>(value); });
     return texel;
   }
 
-  //! Writes `texel`; an RGBA8 channel is rounded to the nearest value in
-  //! 0..255.
+  [[nodiscard]] auto ReadTexel(const std::span<const std::byte> bytes,
+    const Format format, const std::size_t offset) -> Texel
+  {
+    if (IsFloat(format)) {
+      return ReadChannels<float>(bytes, offset);
+    }
+    if (format == Format::kRGBA16UNorm) {
+      return ReadChannels<uint16_t>(bytes, offset);
+    }
+    return ReadChannels<uint8_t>(bytes, offset);
+  }
+
+  //! Writes `texel` as four `Channel` values at `offset`; an integer channel
+  //! is rounded to the nearest value it can hold.
+  template <typename Channel>
+  auto WriteChannels(const std::span<std::byte> bytes, const std::size_t offset,
+    const Texel& texel) -> void
+  {
+    auto raw = std::array<Channel, 4> {};
+    if constexpr (std::is_same_v<Channel, float>) {
+      raw = texel;
+    } else {
+      constexpr auto kMax
+        = static_cast<float>(std::numeric_limits<Channel>::max());
+      std::ranges::transform(
+        texel, raw.begin(), [kMax](const float value) -> Channel {
+          return static_cast<Channel>(
+            std::lround(std::clamp(value, 0.0F, kMax)));
+        });
+    }
+    std::memcpy(
+      bytes.subspan(offset, sizeof(raw)).data(), raw.data(), sizeof(raw));
+  }
+
   auto WriteTexel(const std::span<std::byte> bytes, const Format format,
     const std::size_t offset, const Texel& texel) -> void
   {
     if (IsFloat(format)) {
-      std::memcpy(bytes.subspan(offset, sizeof(texel)).data(), texel.data(),
-        sizeof(texel));
-      return;
+      WriteChannels<float>(bytes, offset, texel);
+    } else if (format == Format::kRGBA16UNorm) {
+      WriteChannels<uint16_t>(bytes, offset, texel);
+    } else {
+      WriteChannels<uint8_t>(bytes, offset, texel);
     }
-    auto raw = std::array<uint8_t, 4> {};
-    std::ranges::transform(
-      texel, raw.begin(), [](const float value) -> uint8_t {
-        return static_cast<uint8_t>(
-          std::lround(std::clamp(value, 0.0F, 255.0F)));
-      });
-    std::memcpy(
-      bytes.subspan(offset, sizeof(raw)).data(), raw.data(), sizeof(raw));
   }
 
   //! Applies `visit(at)` to every depth slice `at` of every subresource of
@@ -186,37 +215,87 @@ namespace image::format {
     return format == Format::kRGBA8UNorm || format == Format::kRGBA32Float;
   }
 
-  auto ToWorkingFormat(ScratchImage&& image) -> ScratchImage
+  auto IsUNorm16(const Format format) noexcept -> bool
   {
-    const auto format = image.Meta().format;
+    return format == Format::kR16UNorm || format == Format::kRG16UNorm
+      || format == Format::kRGBA16UNorm;
+  }
+
+} // namespace image::format
+
+namespace {
+
+  //! `image`, a grey image of `Channel` values with an alpha channel when
+  //! `has_alpha`, as `rgba`: the grey fills red, green and blue, and alpha is
+  //! the image's own or opaque.
+  template <typename Channel>
+  [[nodiscard]] auto ExpandGrey(const ScratchImage& image, const Format rgba,
+    const bool has_alpha) -> ScratchImage
+  {
+    return ConvertTexels(image, rgba,
+      [has_alpha](const std::span<const std::byte> from,
+        const std::span<std::byte> to) -> void {
+        auto grey = Channel {};
+        std::memcpy(&grey, from.data(), sizeof(grey));
+        auto alpha = std::numeric_limits<Channel>::max();
+        if (has_alpha) {
+          std::memcpy(&alpha, from.subspan(sizeof(grey)).data(), sizeof(alpha));
+        }
+        const auto texel = std::array { grey, grey, grey, alpha };
+        std::memcpy(to.data(), texel.data(), sizeof(texel));
+      });
+  }
+
+  //! Stores `units`, each in [0, 1], as the first UNorm `Channel` values of
+  //! the texel at `to`, in order.
+  template <typename Channel>
+  auto StoreUNorm(
+    const std::span<std::byte> to, const std::span<const float> units) -> void
+  {
+    constexpr auto kMax
+      = static_cast<float>(std::numeric_limits<Channel>::max());
+    auto at = to;
+    for (const auto unit : units) {
+      const auto value = static_cast<Channel>(std::lround(unit * kMax));
+      std::memcpy(at.data(), &value, sizeof(value));
+      at = at.subspan(sizeof(value));
+    }
+  }
+
+} // namespace
+
+namespace image::format {
+
+  auto ToRgba(ScratchImage&& image) -> ScratchImage
+  {
     if (!image.IsValid()) {
       return {};
     }
-    if (IsWorkingFormat(format)) {
+    switch (image.Meta().format) {
+    case Format::kRGBA8UNorm:
+    case Format::kRGBA16UNorm:
+    case Format::kRGBA32Float:
       return std::move(image);
+    case Format::kR8UNorm:
+      return ExpandGrey<uint8_t>(image, Format::kRGBA8UNorm, false);
+    case Format::kRG8UNorm:
+      return ExpandGrey<uint8_t>(image, Format::kRGBA8UNorm, true);
+    case Format::kR16UNorm:
+      return ExpandGrey<uint16_t>(image, Format::kRGBA16UNorm, false);
+    case Format::kRG16UNorm:
+      return ExpandGrey<uint16_t>(image, Format::kRGBA16UNorm, true);
+    default:
+      return {};
     }
-    // A decoder keeps a grey image's one channel, and a grey image with
-    // alpha's two: grey fills red, green and blue.
-    const auto grey = [](const std::byte value) -> std::array<std::byte, 3> {
-      return { value, value, value };
-    };
-    if (format == Format::kR8UNorm) {
-      return ConvertTexels(image, Format::kRGBA8UNorm,
-        [&](const std::span<const std::byte> from,
-          const std::span<std::byte> to) -> void {
-          std::ranges::copy(grey(from[0]), to.begin());
-          to[3] = std::byte { 0xFF };
-        });
+  }
+
+  auto ToWorkingFormat(ScratchImage&& image) -> ScratchImage
+  {
+    auto rgba = ToRgba(std::move(image));
+    if (rgba.IsValid() && rgba.Meta().format == Format::kRGBA16UNorm) {
+      return ToFloat32(rgba);
     }
-    if (format == Format::kRG8UNorm) {
-      return ConvertTexels(image, Format::kRGBA8UNorm,
-        [&](const std::span<const std::byte> from,
-          const std::span<std::byte> to) -> void {
-          std::ranges::copy(grey(from[0]), to.begin());
-          to[3] = from[1];
-        });
-    }
-    return {};
+    return rgba;
   }
 
   auto ToRgba8(const ScratchImage& image) -> ScratchImage
@@ -241,16 +320,21 @@ namespace image::format {
   {
     const auto format = image.Meta().format;
     if (!image.IsValid()
-      || (format != Format::kRGBA8UNorm && format != Format::kRGBA8UNormSRGB)) {
+      || (format != Format::kRGBA8UNorm && format != Format::kRGBA8UNormSRGB
+        && format != Format::kRGBA16UNorm)) {
       return {};
     }
-    constexpr auto kMax = 255.0F;
+    // RGBA8UNormSRGB holds the same bytes as RGBA8UNorm.
+    const auto read_format = format == Format::kRGBA16UNorm
+      ? Format::kRGBA16UNorm
+      : Format::kRGBA8UNorm;
+    const auto max = ChannelMax(read_format);
     return ConvertTexels(image, Format::kRGBA32Float,
-      [](const std::span<const std::byte> from,
+      [read_format, max](const std::span<const std::byte> from,
         const std::span<std::byte> to) -> void {
-        auto texel = ReadTexel(from, Format::kRGBA8UNorm, 0U);
+        auto texel = ReadTexel(from, read_format, 0U);
         std::ranges::transform(texel, texel.begin(),
-          [](const float value) -> float { return value / kMax; });
+          [max](const float value) -> float { return value / max; });
         WriteTexel(to, Format::kRGBA32Float, 0U, texel);
       });
   }
@@ -262,39 +346,41 @@ namespace image::format {
     if (!image.IsValid() || !IsWorkingFormat(source_format)) {
       return {};
     }
-    const auto max = ChannelMax(source_format);
-    const auto unit = [max](const Texel& texel, const size_t channel) -> float {
-      return std::clamp(texel.at(channel) / max, 0.0F, 1.0F);
-    };
-    const auto read = [source_format](const std::span<const std::byte> from) {
-      return ReadTexel(from, source_format, 0U);
-    };
-    switch (format) {
-    case Format::kR8UNorm:
-    case Format::kRG8UNorm: {
-      const auto channels = format == Format::kR8UNorm ? 1U : 2U;
-      return ConvertTexels(image, format,
-        [&](const std::span<const std::byte> from,
-          const std::span<std::byte> to) -> void {
-          const auto texel = read(from);
-          for (size_t channel = 0; channel < channels; ++channel) {
-            to[channel] = static_cast<std::byte>(
-              std::lround(unit(texel, channel) * 255.0F));
-          }
-        });
-    }
-    case Format::kR16UNorm:
-      return ConvertTexels(image, format,
-        [&](const std::span<const std::byte> from,
-          const std::span<std::byte> to) -> void {
-          constexpr auto kMax16 = 65535.0F;
-          const auto value
-            = static_cast<uint16_t>(std::lround(unit(read(from), 0U) * kMax16));
-          std::memcpy(to.data(), &value, sizeof(value));
-        });
-    default:
+    const auto channels = [format] -> std::size_t {
+      switch (format) {
+      case Format::kR8UNorm:
+      case Format::kR16UNorm:
+        return 1U;
+      case Format::kRG8UNorm:
+      case Format::kRG16UNorm:
+        return 2U;
+      case Format::kRGBA16UNorm:
+        return 4U;
+      default:
+        return 0U;
+      }
+    }();
+    if (channels == 0U) {
       return {};
     }
+    const auto wide = IsUNorm16(format);
+    const auto max = ChannelMax(source_format);
+    return ConvertTexels(image, format,
+      [&](const std::span<const std::byte> from,
+        const std::span<std::byte> to) -> void {
+        const auto texel = ReadTexel(from, source_format, 0U);
+        auto units = std::array<float, 4> {};
+        std::ranges::transform(
+          texel, units.begin(), [max](const float value) -> float {
+            return std::clamp(value / max, 0.0F, 1.0F);
+          });
+        const auto stored = std::span<const float>(units).first(channels);
+        if (wide) {
+          StoreUNorm<uint16_t>(to, stored);
+        } else {
+          StoreUNorm<uint8_t>(to, stored);
+        }
+      });
   }
 
 } // namespace image::format
@@ -853,7 +939,8 @@ namespace image::content {
     const auto& meta = image.Meta();
     const auto& coverage_meta = coverage.Meta();
     const auto supported = [](const Format format) -> bool {
-      return format == Format::kRGBA8UNorm || format == Format::kRGBA32Float;
+      return format == Format::kRGBA8UNorm || format == Format::kRGBA16UNorm
+        || format == Format::kRGBA32Float;
     };
     const auto same_extent = meta.width == coverage_meta.width
       && meta.height == coverage_meta.height;

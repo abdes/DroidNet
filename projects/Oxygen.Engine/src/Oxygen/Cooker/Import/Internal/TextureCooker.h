@@ -139,9 +139,10 @@ namespace detail {
 
   //! Convert image to the working format for processing.
   /*!
-    The cook stages process RGBA8UNorm (LDR) and RGBA32Float (HDR) images. A
-    grey decode (R8UNorm, or RG8UNorm with alpha) is expanded to RGBA8UNorm;
-    see `image::format::ToWorkingFormat`.
+    The cook stages process RGBA8UNorm and RGBA32Float images. A grey decode
+    is expanded to RGBA, and a 16-bit one becomes RGBA32Float, keeping its
+    precision; see `image::format::ToWorkingFormat`. The working format
+    does not say whether an image is HDR: its source format does.
 
     @param image Decoded image
     @param desc  Import descriptor
@@ -155,10 +156,13 @@ namespace detail {
   /*!
     @param image Working format image
     @param desc  Import descriptor
+    @param hdr_source Whether the source holds HDR, float, values; only
+      then does `desc`'s HDR handling apply
     @return Processed image or error
   */
-  OXGN_COOK_NDAPI auto ApplyContentProcessing(ScratchImage&& image,
-    const TextureImportDesc& desc) -> Result<ScratchImage, TextureImportError>;
+  OXGN_COOK_NDAPI auto ApplyContentProcessing(
+    ScratchImage&& image, const TextureImportDesc& desc, bool hdr_source)
+    -> Result<ScratchImage, TextureImportError>;
 
   //! Generate mip chain according to mip policy.
   /*!
@@ -172,8 +176,9 @@ namespace detail {
   //! Convert to output format (including BC7 compression).
   /*!
     Produces RGBA8UNorm(SRGB), RGBA16Float, RGBA32Float, BC7UNorm(SRGB) and
-    the one- and two-channel R8UNorm, RG8UNorm and R16UNorm. BC7 weighs
-    channels perceptually only for its sRGB variant.
+    the UNorm R8UNorm, RG8UNorm, R16UNorm, RG16UNorm and RGBA16UNorm, each
+    quantized once from the working image. BC7 weighs channels perceptually
+    only for its sRGB variant.
 
     @param image Processed image with mips
     @param desc  Import descriptor with output format settings

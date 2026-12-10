@@ -135,6 +135,21 @@ NOLINT_TEST_F(TextureStructureTest, ReadsWellFormedTextures)
       .PixelFormat(Format::kRGBA32Float)
       .Size({ .width = 3U, .height = 5U })
       .Mips(3U),
+    // The 16-bit formats the cooker stores 16-bit sources in.
+    TextureBuilder {}
+      .PixelFormat(Format::kR16UNorm)
+      .Size({ .width = 5U, .height = 3U })
+      .Mips(3U),
+    TextureBuilder {}
+      .PixelFormat(Format::kRG16UNorm)
+      .Size({ .width = 5U, .height = 3U })
+      .Mips(3U),
+    TextureBuilder {}
+      .PixelFormat(Format::kRGBA16UNorm)
+      .Type(TextureType::kTextureCube)
+      .Size({ .width = 4U, .height = 4U })
+      .Layers(6U)
+      .Mips(3U),
   };
 
   for (const auto& texture : textures) {

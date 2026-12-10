@@ -278,7 +278,8 @@ auto MakeKtx2(const Ktx2Image& image) -> std::vector<std::byte>
 }
 
 auto MakePng(const ImageSize extent, const PngColor color,
-  const std::span<const std::byte> pixels) -> std::vector<std::byte>
+  const std::span<const std::byte> pixels, const PngOptions& options)
+  -> std::vector<std::byte>
 {
   const auto [width, height] = extent;
   const auto context = std::unique_ptr<spng_ctx, SpngContextDeleter>(
@@ -286,13 +287,27 @@ auto MakePng(const ImageSize extent, const PngColor color,
   auto ihdr = spng_ihdr {};
   ihdr.width = width;
   ihdr.height = height;
-  ihdr.bit_depth = 8U;
-  ihdr.color_type = color == PngColor::kGray
-    ? static_cast<uint8_t>(SPNG_COLOR_TYPE_GRAYSCALE)
-    : static_cast<uint8_t>(SPNG_COLOR_TYPE_TRUECOLOR_ALPHA);
+  ihdr.bit_depth = options.bit_depth;
+  ihdr.color_type = [color] -> uint8_t {
+    switch (color) {
+    case PngColor::kGray:
+      return SPNG_COLOR_TYPE_GRAYSCALE;
+    case PngColor::kGrayAlpha:
+      return SPNG_COLOR_TYPE_GRAYSCALE_ALPHA;
+    case PngColor::kRgb:
+      return SPNG_COLOR_TYPE_TRUECOLOR;
+    case PngColor::kRgba:
+      return SPNG_COLOR_TYPE_TRUECOLOR_ALPHA;
+    }
+    return SPNG_COLOR_TYPE_TRUECOLOR_ALPHA;
+  }();
+  auto trns = spng_trns {};
+  trns.gray = options.transparent_gray.value_or(0U);
   if (context == nullptr
     || spng_set_option(context.get(), SPNG_ENCODE_TO_BUFFER, 1) != 0
     || spng_set_ihdr(context.get(), &ihdr) != 0
+    || (options.transparent_gray.has_value()
+      && spng_set_trns(context.get(), &trns) != 0)
     || spng_encode_image(context.get(), pixels.data(), pixels.size(),
          SPNG_FMT_PNG, SPNG_ENCODE_FINALIZE)
       != 0) {
@@ -460,6 +475,10 @@ namespace {
       return { .channels = 2U, .channel_bytes = 1U };
     case Format::kR16UNorm:
       return { .channels = 1U, .channel_bytes = 2U };
+    case Format::kRG16UNorm:
+      return { .channels = 2U, .channel_bytes = 2U };
+    case Format::kRGBA16UNorm:
+      return { .channels = 4U, .channel_bytes = 2U };
     default:
       return {};
     }

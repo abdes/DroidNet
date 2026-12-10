@@ -10,6 +10,7 @@ using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Oxygen.Editor.Projects.Mounts;
 using Oxygen.Editor.Projects.Testing;
+using Oxygen.Managed.Assets.Authoring.Textures;
 using Oxygen.Managed.Assets.Testing;
 using Oxygen.Managed.Core;
 using Testably.Abstractions.Testing;
@@ -55,6 +56,20 @@ public sealed class TextureImportTests
         _ = descriptor.RootElement.GetProperty("intent").GetString().Should().Be("albedo");
         _ = descriptor.RootElement.GetProperty("decode").GetProperty("color_space").GetString().Should().Be("srgb");
         _ = descriptor.RootElement.GetProperty("output").GetProperty("format").GetString().Should().Be("rgba8_srgb");
+    }
+
+    /// <summary>Every format the cooker produces can be chosen, such as rgba16 for a 16-bit image.</summary>
+    /// <returns>A task that completes when the import is checked.</returns>
+    [TestMethod]
+    public async Task AnImportOffersEveryFormatTheCookerProduces()
+    {
+        var image = this.WriteOutside("height.png", [1, 2, 3]);
+
+        _ = await this.import.CreateAsync(this.Request(image, "/Content/Textures", "Height") with { ColorSpace = "linear", Format = "rgba16" }, this.TestContext.CancellationToken).ConfigureAwait(false);
+
+        _ = TextureImport.Formats.Should().Equal(TextureSource.Formats);
+        using var descriptor = this.ReadJson("/Content/Textures/Height.otex.json");
+        _ = descriptor.RootElement.GetProperty("output").GetProperty("format").GetString().Should().Be("rgba16");
     }
 
     /// <summary>An image in an own mount is named where it is: nothing is copied, and the descriptor spells it relative.</summary>

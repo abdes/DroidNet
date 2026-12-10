@@ -193,6 +193,19 @@ public sealed class TextureSourceTests
     }
 
     [TestMethod]
+    public void FormatsAreTheFormatsTheCookerProducesUnderTheirNames()
+    {
+        _ = TextureSource.Formats.Should().Equal(
+            "r8", "rg8", "r16", "rg16", "rgba8", "rgba8_srgb", "rgba16", "bc7", "bc7_srgb", "rgba16f", "rgba32f");
+
+        foreach (var format in TextureSource.Formats)
+        {
+            var write = () => TextureSourceWriter.ToJson(new TextureSource("Wood.png") { Format = format }, Wood);
+            _ = write.Should().NotThrow(format);
+        }
+    }
+
+    [TestMethod]
     public void WriteRefusesSettingsTheCookerRefuses()
     {
         var write = () => TextureSourceWriter.ToJson(new TextureSource("Wood.png") { Format = "dxt1" }, Wood);

@@ -89,12 +89,27 @@ namespace image::format {
   //! Whether the cook stages process `format`: RGBA8UNorm or RGBA32Float.
   OXGN_COOK_NDAPI auto IsWorkingFormat(Format format) noexcept -> bool;
 
+  //! Whether `format` holds 16-bit UNorm channels: R16UNorm, RG16UNorm or
+  //! RGBA16UNorm.
+  OXGN_COOK_NDAPI auto IsUNorm16(Format format) noexcept -> bool;
+
+  //! `image` with red, green, blue and alpha, at its own precision.
+  /*!
+    An RGBA8UNorm, RGBA16UNorm or RGBA32Float image is returned as is. A grey
+    image a decoder kept in its one channel (R8UNorm, R16UNorm), or with its
+    alpha in a second (RG8UNorm, RG16UNorm), becomes RGBA8UNorm or
+    RGBA16UNorm: the grey fills red, green and blue, and alpha is opaque or
+    the image's own. A 16-bit image keeps its 16 bits, so it is never
+    mistaken for a float, HDR one.
+
+    @return The RGBA image, or an invalid image for any other format
+  */
+  OXGN_COOK_NDAPI auto ToRgba(ScratchImage&& image) -> ScratchImage;
+
   //! `image` in a working format.
   /*!
-    A working-format image is returned as is. A grey image a decoder kept in
-    its one channel (R8UNorm), or with its alpha in a second (RG8UNorm),
-    becomes RGBA8UNorm: the grey fills red, green and blue, and alpha is
-    opaque or the image's own.
+    `image` as ToRgba makes it; a 16-bit image then becomes RGBA32Float in
+    [0, 1], so the stages process it without losing its precision.
 
     @return The image in a working format, or an invalid image for any other
       format
@@ -105,12 +120,14 @@ namespace image::format {
   /*! @return The converted image, or an invalid image for any other format */
   OXGN_COOK_NDAPI auto ToRgba8(const ScratchImage& image) -> ScratchImage;
 
-  //! An RGBA8 `image` (UNorm or UNormSRGB storage) as RGBA32Float in [0, 1].
+  //! An RGBA8 (UNorm or UNormSRGB storage) or RGBA16UNorm `image` as
+  //! RGBA32Float in [0, 1].
   /*! @return The converted image, or an invalid image for any other format */
   OXGN_COOK_NDAPI auto ToFloat32(const ScratchImage& image) -> ScratchImage;
 
-  //! A working-format `image` in the UNorm `format` R8UNorm, RG8UNorm or
-  //! R16UNorm: its first one or two channels, each clamped to [0, 1].
+  //! A working-format `image` in the UNorm `format` R8UNorm, RG8UNorm,
+  //! R16UNorm, RG16UNorm or RGBA16UNorm: its first one, two or four
+  //! channels, each clamped to [0, 1].
   /*!
     @return The converted image, or an invalid image when `image` is not in a
       working format or `format` is not one of these
@@ -263,15 +280,15 @@ namespace image::content {
   /*!
     Gives a colour image the coverage another image holds, such as the
     opacity map a model gives apart from its base colour: `mapping` turns
-    the value of its `CoverageChannel` into alpha. Both are single 2D RGBA8
-    or RGBA32Float images of the same size; the colour channels of `image`
-    are kept.
+    the value of its `CoverageChannel` into alpha. Both are single 2D RGBA8,
+    RGBA16UNorm or RGBA32Float images of the same size; the colour channels
+    of `image` are kept.
 
     @param image Colour image (modified in-place)
     @param coverage The image that holds the coverage
     @param mapping How the coverage value becomes alpha
     @return False, leaving `image` unchanged, when the images differ in size
-      or either is not a single 2D RGBA8 or RGBA32Float image.
+      or either is not a single 2D RGBA8, RGBA16UNorm or RGBA32Float image.
   */
   OXGN_COOK_NDAPI auto ReplaceAlpha(ScratchImage& image,
     const ScratchImage& coverage, const CoverageMapping& mapping) -> bool;

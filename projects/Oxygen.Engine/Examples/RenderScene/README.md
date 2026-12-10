@@ -148,8 +148,13 @@ The Import tab lists models only. For images use
 **Environment → Sky Sphere → Source: Cubemap → Skybox Loader**:
 
 1. Select an image using **Browse...** or **Path**.
-2. Set **Layout** and **Output**. **Face Size** controls equirectangular conversion
+2. Set **Layout** and **Output**: RGBA8 sRGB, BC7 sRGB, RGBA16, or RGBA16 or
+   RGBA32 float. **Face Size** controls equirectangular conversion
    resolution. **Load Skybox** cooks and binds the cubemap at runtime.
+   The source decides whether it is HDR: an EXR or Radiance image is, a
+   16-bit PNG is not. Below a float output, **Tonemap HDR sources** tone-maps
+   an HDR source; unchecked, the load refuses it. A 16-bit source keeps its
+   precision in RGBA16 or a float output, with no tone mapping.
 3. Check status and **Cubemap ResourceKey**. A placeholder means no usable cubemap
    is bound. Inspect the background and sky lighting as appropriate.
 
@@ -159,7 +164,7 @@ examples below are checkout inputs; their paths are relative to
 
 | Example input                                 | Intended use                                                          |
 | --------------------------------------------- | --------------------------------------------------------------------- |
-| `hdr_skybox_f32.hdr`                          | Equirectangular; RGBA16F or RGBA32F preserves HDR.                    |
+| `hdr_skybox_f32.hdr`                          | Equirectangular; RGBA16 float or RGBA32 float preserves HDR.          |
 | `4x3_skybox.png`, `skybox.png`                | Horizontal Cross; ordinary LDR output.                                |
 | `Wood.png`, `Marble.jpg`, `jellybeans1_s.jpg` | Ordinary 2D textures: **Texture Browser → Import Texture...**.        |
 | `debug_sky.png`                               | Labeled layout diagram with margins, not an exact cubemap atlas.      |
@@ -276,6 +281,7 @@ and point/spot-light scenes.
 | -------------------------------------------------- | ------------------: | ------------------------------------------------------------------------------------- |
 | `CubeScene`                                        |              11 / 4 | Opaque, masked, blended, double-sided materials; directional, point, and spot lights. |
 | `EmissiveScene`                                    |               8 / 6 | RGB/textured/masked emission. No lights; the non-emissive reference can stay dark.    |
+| `TexturePrecision`                                 |               4 / 2 | One 16-bit ramp: RGBA8 above shows nine bands, RGBA16 below stays smooth.             |
 | `CityEnvironmentValidation`                        |           316 / 310 | Material overrides, sun, atmosphere, fog, sky light. Authored camera: `(0,-760,145)`. |
 | `InstancingTestScene`                              |         1051 / 1000 | Repeated geometry, 49 point lights, and a directional light.                          |
 | `PointShadowValidation`, `SpotShadowValidation`    |          6 / 3 each | Three surfaces and the named local-light shadow type; no directional sun.             |

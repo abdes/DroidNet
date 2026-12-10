@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
@@ -19,6 +20,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -598,36 +600,55 @@ namespace {
     }
   };
 
-  //! The output libspng decodes a PNG to: grayscale keeps its one or two
-  //! channels unless RGBA is forced; everything else decodes to RGBA8.
+  //! The output libspng decodes a PNG to. A grey image keeps its one channel,
+  //! or two with its alpha or its tRNS transparency, unless RGBA is forced;
+  //! anything else decodes to RGBA. A 16-bit image keeps its 16 bits.
   struct PngOutput final {
     int spng_format = SPNG_FMT_RGBA8;
     Format format = Format::kRGBA8UNorm;
     uint32_t bytes_per_pixel = 4U;
   };
 
-  [[nodiscard]] auto PngOutputFor(
-    const spng_ihdr& ihdr, const DecodeOptions& options) noexcept -> PngOutput
+  [[nodiscard]] auto PngOutputFor(const spng_ihdr& ihdr, const bool has_trns,
+    const DecodeOptions& options) noexcept -> PngOutput
   {
+    constexpr auto kWideDepth = 16U;
+    const bool wide = ihdr.bit_depth == kWideDepth;
+    const auto rgba = wide ? PngOutput {
+        .spng_format = SPNG_FMT_RGBA16,
+        .format = Format::kRGBA16UNorm,
+        .bytes_per_pixel = 8U,
+      } : PngOutput {};
     if (options.force_rgba) {
-      return {};
+      return rgba;
     }
-    switch (ihdr.color_type) {
-    case SPNG_COLOR_TYPE_GRAYSCALE:
+    // libspng gives a grey image with an alpha channel, or a 16-bit grey
+    // image, in its own layout (SPNG_FMT_PNG), host-endian; it adds the
+    // alpha of tRNS transparency to a grey image only as GA8 or GA16.
+    const bool grey = ihdr.color_type == SPNG_COLOR_TYPE_GRAYSCALE;
+    const bool grey_alpha = ihdr.color_type == SPNG_COLOR_TYPE_GRAYSCALE_ALPHA;
+    if (grey && has_trns) {
       return {
-        .spng_format = SPNG_FMT_G8,
-        .format = Format::kR8UNorm,
-        .bytes_per_pixel = 1U,
+        .spng_format = wide ? SPNG_FMT_GA16 : SPNG_FMT_GA8,
+        .format = wide ? Format::kRG16UNorm : Format::kRG8UNorm,
+        .bytes_per_pixel = wide ? 4U : 2U,
       };
-    case SPNG_COLOR_TYPE_GRAYSCALE_ALPHA:
-      return {
-        .spng_format = SPNG_FMT_GA8,
-        .format = Format::kRG8UNorm,
-        .bytes_per_pixel = 2U,
-      };
-    default:
-      return {};
     }
+    if (grey_alpha) {
+      return {
+        .spng_format = SPNG_FMT_PNG,
+        .format = wide ? Format::kRG16UNorm : Format::kRG8UNorm,
+        .bytes_per_pixel = wide ? 4U : 2U,
+      };
+    }
+    if (grey) {
+      return {
+        .spng_format = wide ? SPNG_FMT_PNG : SPNG_FMT_G8,
+        .format = wide ? Format::kR16UNorm : Format::kR8UNorm,
+        .bytes_per_pixel = wide ? 2U : 1U,
+      };
+    }
+    return rgba;
   }
 
   [[nodiscard]] auto DecodePngToScratchImage(std::span<const std::byte> bytes,
@@ -645,8 +666,10 @@ namespace {
     if (spng_get_ihdr(context.get(), &ihdr) != 0) {
       return Err(TextureImportError::kDecodeFailed);
     }
+    spng_trns trns {};
+    const bool has_trns = spng_get_trns(context.get(), &trns) == 0;
 
-    const auto output = PngOutputFor(ihdr, options);
+    const auto output = PngOutputFor(ihdr, has_trns, options);
     if (!ScratchImage::CanHold(ihdr.width, ihdr.height, output.format)) {
       return Err(TextureImportError::kInvalidDimensions);
     }
@@ -658,8 +681,8 @@ namespace {
       return Err(TextureImportError::kDecodeFailed);
     }
     auto pixel_data = std::vector<std::byte>(decoded_size);
-    if (spng_decode_image(
-          context.get(), pixel_data.data(), decoded_size, output.spng_format, 0)
+    if (spng_decode_image(context.get(), pixel_data.data(), decoded_size,
+          output.spng_format, SPNG_DECODE_TRNS)
       != 0) {
       return Err(TextureImportError::kDecodeFailed);
     }
@@ -670,59 +693,76 @@ namespace {
       output.format, row_pitch, std::move(pixel_data)));
   }
 
-  //=== LDR Decoder (stb_image RGBA8) ===-------------------------------------//
+  //=== LDR Decoder (stb_image) ===-------------------------------------------//
 
   //! The format of a stb_image decode: one and two channels keep their
-  //! channels, three are expanded to RGBA8.
-  [[nodiscard]] auto LdrFormat(const int channels) noexcept -> Format
+  //! channels, three are expanded to RGBA; a 16-bit image keeps its 16 bits.
+  [[nodiscard]] auto LdrFormat(const int channels, const bool wide) noexcept
+    -> Format
   {
     switch (channels) {
     case 1:
-      return Format::kR8UNorm;
+      return wide ? Format::kR16UNorm : Format::kR8UNorm;
     case 2:
-      return Format::kRG8UNorm;
+      return wide ? Format::kRG16UNorm : Format::kRG8UNorm;
     default:
-      return Format::kRGBA8UNorm;
+      return wide ? Format::kRGBA16UNorm : Format::kRGBA8UNorm;
     }
   }
 
-  //! Expands RGB8 pixels to opaque RGBA8.
-  [[nodiscard]] auto ExpandRgbToRgba(std::span<const stbi_uc> rgb)
+  //! Expands RGB pixels to opaque RGBA.
+  template <typename Channel>
+  [[nodiscard]] auto ExpandRgbToRgba(std::span<const Channel> rgb)
     -> std::vector<std::byte>
   {
-    auto rgba = std::vector<std::byte>(rgb.size() / 3U * 4U);
+    auto rgba = std::vector<Channel>(rgb.size() / 3U * 4U);
     for (auto&& [source, target] : std::views::zip(
            rgb | std::views::chunk(3), rgba | std::views::chunk(4))) {
-      std::ranges::transform(source, target.begin(),
-        [](const stbi_uc channel) { return std::byte { channel }; });
-      target[3] = std::byte { 0xFF };
+      std::ranges::copy(source, target.begin());
+      target[3] = std::numeric_limits<Channel>::max();
     }
-    return rgba;
+    return CopyBytes(rgba.data(), rgba.size());
   }
 
-  //! Decodes an image stb_image reads (JPEG, BMP, TGA, ...).
-  [[nodiscard]] auto DecodeLdrToScratchImage(std::span<const std::byte> bytes,
-    const DecodeOptions& options) -> Result<ScratchImage, TextureImportError>
+  //! Whether `bytes` start a binary PNM image, P5 (grey) or P6 (RGB): the
+  //! PNM forms stb_image reads.
+  [[nodiscard]] auto IsPnmSignature(std::span<const std::byte> bytes) noexcept
+    -> bool
   {
-    const auto header = ReadStbHeader(bytes);
-    if (!header) {
-      return Err(TextureImportError::kDecodeFailed);
-    }
-    const int desired_channels = options.force_rgba ? STBI_rgb_alpha : 0;
-    const int channels
-      = (desired_channels != 0) ? desired_channels : header->channels;
-    const auto format = LdrFormat(channels);
-    if (!Fits(header->extent, format)) {
-      return Err(TextureImportError::kInvalidDimensions);
-    }
+    return StartsWithText(bytes, "P5") || StartsWithText(bytes, "P6");
+  }
 
+  //! Puts big-endian 16-bit `samples` in host order, in place.
+  auto ToHostOrder(const std::span<stbi_us> samples) noexcept -> void
+  {
+    if constexpr (std::endian::native == std::endian::little) {
+      std::ranges::transform(samples, samples.begin(),
+        [](const stbi_us sample) -> stbi_us { return std::byteswap(sample); });
+    }
+  }
+
+  //! Decodes the pixels of an image stb_image reads, of `Channel` values
+  //! (stbi_uc or stbi_us), as `format`.
+  template <typename Channel>
+  [[nodiscard]] auto DecodeStbPixels(std::span<const std::byte> bytes,
+    const StbHeader& header, const int desired_channels, const Format format)
+    -> Result<ScratchImage, TextureImportError>
+  {
     int width = 0;
     int height = 0;
     int channels_in_file = 0;
-    const auto decoded = StbiImage<stbi_uc>(
-      stbi_load_from_memory(AsUChars(bytes), static_cast<int>(bytes.size()),
-        &width, &height, &channels_in_file, desired_channels));
-    if (decoded == nullptr || channels_in_file != header->channels) {
+    const auto decoded = [&] -> StbiImage<Channel> {
+      const auto* data = AsUChars(bytes);
+      const auto size = static_cast<int>(bytes.size());
+      if constexpr (std::is_same_v<Channel, stbi_us>) {
+        return StbiImage<Channel>(stbi_load_16_from_memory(
+          data, size, &width, &height, &channels_in_file, desired_channels));
+      } else {
+        return StbiImage<Channel>(stbi_load_from_memory(
+          data, size, &width, &height, &channels_in_file, desired_channels));
+      }
+    }();
+    if (decoded == nullptr || channels_in_file != header.channels) {
       return Err(TextureImportError::kDecodeFailed);
     }
 
@@ -730,16 +770,48 @@ namespace {
     if (!Fits(extent, format)) {
       return Err(TextureImportError::kDecodeFailed);
     }
+    const int channels
+      = (desired_channels != 0) ? desired_channels : header.channels;
     const auto decoded_pixels = std::span(
       decoded.get(), PixelCount(extent) * static_cast<std::size_t>(channels));
+    if constexpr (std::is_same_v<Channel, stbi_us>) {
+      // stb_image copies a 16-bit PNM's samples as the file stores them,
+      // big-endian; it returns every other 16-bit image in host order.
+      if (IsPnmSignature(bytes)) {
+        ToHostOrder(decoded_pixels);
+      }
+    }
     auto pixel_data = channels == 3
-      ? ExpandRgbToRgba(decoded_pixels)
+      ? ExpandRgbToRgba<Channel>(decoded_pixels)
       : CopyBytes(decoded_pixels.data(), decoded_pixels.size());
 
     const auto row_pitch
       = static_cast<uint32_t>(graphics::detail::RowBytes(format, extent.width));
     return Ok(ScratchImage::CreateFromData(
       extent.width, extent.height, format, row_pitch, std::move(pixel_data)));
+  }
+
+  //! Decodes an image stb_image reads (JPEG, BMP, TGA, PSD, PNM, ...).
+  [[nodiscard]] auto DecodeLdrToScratchImage(std::span<const std::byte> bytes,
+    const DecodeOptions& options) -> Result<ScratchImage, TextureImportError>
+  {
+    const auto header = ReadStbHeader(bytes);
+    if (!header) {
+      return Err(TextureImportError::kDecodeFailed);
+    }
+    const bool wide = stbi_is_16_bit_from_memory(
+                        AsUChars(bytes), static_cast<int>(bytes.size()))
+      != 0;
+    const int desired_channels = options.force_rgba ? STBI_rgb_alpha : 0;
+    const int channels
+      = (desired_channels != 0) ? desired_channels : header->channels;
+    const auto format = LdrFormat(channels, wide);
+    if (!Fits(header->extent, format)) {
+      return Err(TextureImportError::kInvalidDimensions);
+    }
+    return wide
+      ? DecodeStbPixels<stbi_us>(bytes, *header, desired_channels, format)
+      : DecodeStbPixels<stbi_uc>(bytes, *header, desired_channels, format);
   }
 
   //=== WebP Decoder (libwebp) ===--------------------------------------------//

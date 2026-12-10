@@ -2,7 +2,7 @@
 
 **Status:** Aligned Design (Phase 5)
 **Date:** 2026-01-15
-**Last updated:** 2026-11-12
+**Last updated:** 2026-12-10
 **Parent:** [async_import_pipeline_v2.md](async_import_pipeline_v2.md)
 
 ---
@@ -143,9 +143,11 @@ Notes:
   model gives such a texture an identity of both images and the mapping, so
   it cooks apart from the source alone.
 - `output_format_policy` separates three distinct choices:
-  - `kPreserveSource`: keep decoded storage format; disable BC7 conversion.
+  - `kPreserveSource`: keep the decoded precision, expanded to RGBA; disable
+    BC7 conversion. Float stays RGBA32Float, 16-bit is stored as
+    RGBA16UNorm, and 8-bit as RGBA8 in the source's encoding.
   - `kMaterialPreset`: glTF/FBX role presets choose LDR storage (BC7 sRGB for
-    color and linear BC7 for data), retaining the preset mip chain. Floating HDR
+    color and linear BC7 for data), retaining the preset mip chain. HDR
     sources keep their decoded float format rather than being forced into BC7.
   - `kExplicit`: honor the requested format through the existing cooker
     validation and explicit HDR handling controls.
@@ -330,12 +332,18 @@ These stages follow the current synchronous implementation in
      as a normal's z), and the other stb_image formats. Other KTX2 and DDS
      encodings, their arrays, cube maps and volumes, and animated WebP are
      refused.
-   - Output: `ScratchImage` (RGBA8 or RGBA32Float)
+   - Output: `ScratchImage` at the source's precision. 8-bit images decode
+     to R8, RG8 or RGBA8; 16-bit PNG, PSD and PNM images to R16, RG16 or
+     RGBA16 UNorm; EXR and Radiance images to RGBA32Float. A grey PNG's tRNS
+     transparency becomes its alpha. Only a float decode is HDR: the cook
+     decides HDR from the decoded format, never from the output format or
+     the file's extension.
 
 5. **(Single-source only) Cubemap transforms**
-   - **Equirectangular → cube**: decode to RGBA32F, validate ~2:1 aspect,
-     convert to cubemap faces using `EquirectToCubeOptions` and
-     `desc.mip_filter` as the sampling filter.
+   - **Equirectangular → cube**: expand the decode to RGBA, validate ~2:1
+     aspect, convert to cubemap faces using `EquirectToCubeOptions` and
+     `desc.mip_filter` as the sampling filter. The faces keep the
+     panorama's precision: RGBA8, RGBA16UNorm or RGBA32Float.
    - **Layout extraction**: when `cubemap_layout != kUnknown`, extract faces
      from a single layout image (auto/strip/cross). Validation includes layout
      detection and face size.
@@ -357,7 +365,11 @@ These stages follow the current synchronous implementation in
      `TextureImportDesc::Validate()` on resolved shape
 
 8. **Convert to working format**
-   - Currently pass-through (decoder outputs already in working formats)
+   - Grey expands to RGBA; 16-bit UNorm converts to RGBA32Float, so the
+     stages process it without losing precision. The working formats are
+     RGBA8 and RGBA32Float; any other decode is `kUnsupportedFormat`.
+   - Whether the source is HDR is decided before this conversion, from the
+     decoded format, so a 16-bit source is never treated as HDR.
 
 9. **Apply content processing**
    - HDR handling:
@@ -376,10 +388,15 @@ These stages follow the current synchronous implementation in
     - `mip_filter` selects the kernel; color mip filtering uses linear light
 
 11. **Convert to output format / compress**
-    - Supported formats:
+    - Supported formats: `kTextureOutputFormats` in `TextureImportTypes.h`,
+      the one table the parser, the schemas, the ImportTool help, validation
+      and the DemoShell follow:
+      - `Format::kR8UNorm`, `Format::kRG8UNorm`
+      - `Format::kR16UNorm`, `Format::kRG16UNorm`, `Format::kRGBA16UNorm`
       - `Format::kRGBA8UNorm`, `Format::kRGBA8UNormSRGB`
       - `Format::kRGBA16Float`, `Format::kRGBA32Float`
       - `Format::kBC7UNorm`, `Format::kBC7UNormSRGB`
+    - Any other format is `kOutputFormatInvalid`
     - BC7 path converts float → RGBA8 first if needed
     - HDR → LDR mismatch yields `kHdrRequiresFloatFormat` unless baked earlier
       (except when `HdrHandling::kKeepFloat` overrides output to float)
@@ -467,7 +484,8 @@ payload is created by `TextureEmitter` and reused across all failures.
 - HDR handling: `kTonemapAuto`, `kError` behavior, `exposure_ev` usage
 - Normal map handling: `flip_normal_green`, normal-map mip generation
 - Mip policies and filter kernels, with linear-light color filtering
-- Output formats: RGBA8 (linear/sRGB), RGBA16F, RGBA32F, BC7 (linear/sRGB)
+- Output formats: R8, RG8, R16, RG16, RGBA16, RGBA8 (linear/sRGB), RGBA16F,
+  RGBA32F, BC7 (linear/sRGB)
 - sRGB reinterpretation for RGBA8/BC7 when the storage is bit-identical
 - Packing policy alignment and layer-major subresource ordering
 - Payload header/layout format and `content_hash` calculation (full SHA-256) are performed on the ThreadPool

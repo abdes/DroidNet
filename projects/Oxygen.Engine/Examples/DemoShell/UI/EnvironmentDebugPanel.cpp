@@ -17,6 +17,7 @@
 
 #include "DemoShell/PanelCommands.h"
 #include "DemoShell/Services/SettingsService.h"
+#include "DemoShell/Services/SkyboxService.h"
 #include "DemoShell/UI/EnvironmentDebugPanel.h"
 #include "DemoShell/UI/EnvironmentPanelCommands.h"
 #include "DemoShell/UI/EnvironmentVm.h"
@@ -26,6 +27,7 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Core/Detail/FormatUtils.h>
 #include <Oxygen/Core/Types/Atmosphere.h>
 #include <Oxygen/ImGui/Icons/IconsOxygenIcons.h>
 #include <Oxygen/Scene/Environment/Fog.h>
@@ -1224,7 +1226,7 @@ void EnvironmentDebugPanel::DrawSkySphereSection()
         env_commands::ValueAt(env_commands::kSkyboxLayouts, skybox_layout_idx));
     }
 
-    const std::array formats = { "RGBA8", "RGBA16F", "RGBA32F", "BC7" };
+    const auto& formats = env_commands::kSkyboxFormatLabels;
     int skybox_output_format_idx
       = environment_vm_->GetSkyboxOutputFormatIndex();
     if (ImGui::Combo("Output##Skybox", &skybox_output_format_idx,
@@ -1243,13 +1245,16 @@ void EnvironmentDebugPanel::DrawSkySphereSection()
       commands_->RunBool(env_commands::kSkyboxFlipY, skybox_flip_y);
     }
 
-    const bool output_is_ldr
-      = skybox_output_format_idx == 0 || skybox_output_format_idx == 3;
-    if (output_is_ldr) {
+    // Tonemapping applies to an HDR source cooked to a format that is not
+    // float; the source decides whether it is HDR when it loads.
+    const bool float_output
+      = graphics::detail::IsHdr(SkyboxService::StorageFormat(
+        static_cast<SkyboxService::OutputFormat>(skybox_output_format_idx)));
+    if (!float_output) {
       bool skybox_tonemap_hdr_to_ldr
         = environment_vm_->GetSkyboxTonemapHdrToLdr();
       if (ImGui::Checkbox(
-            "HDR->LDR Tonemap##Skybox", &skybox_tonemap_hdr_to_ldr)) {
+            "Tonemap HDR sources##Skybox", &skybox_tonemap_hdr_to_ldr)) {
         commands_->RunBool(
           env_commands::kSkyboxTonemapHdrToLdr, skybox_tonemap_hdr_to_ldr);
       }

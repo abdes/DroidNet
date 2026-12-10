@@ -1,0 +1,14 @@
+{
+  "$schema": "oxygen.texture-descriptor.schema.json",
+  "source": "../../SourceMedia/Images/TexturePrecision/PrecisionRamp.png",
+  "intent": "data",
+  "decode": {
+    "color_space": "linear"
+  },
+  "mips": {
+    "policy": "none"
+  },
+  "output": {
+    "format": "rgba8"
+  }
+}

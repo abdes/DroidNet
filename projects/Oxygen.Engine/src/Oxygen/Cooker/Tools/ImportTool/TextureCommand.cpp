@@ -26,6 +26,7 @@
 #include <Oxygen/Cooker/Import/Internal/TextureImportRequestBuilder.h>
 #include <Oxygen/Cooker/Import/Internal/Utils/DescriptorDocument.h>
 #include <Oxygen/Cooker/Import/TextureImportSettings.h>
+#include <Oxygen/Cooker/Import/TextureImportTypes.h>
 #include <Oxygen/Cooker/Tools/ImportTool/ImportRunner.h>
 #include <Oxygen/Cooker/Tools/ImportTool/MessageWriter.h>
 #include <Oxygen/Cooker/Tools/ImportTool/TextureCommand.h>
@@ -71,6 +72,17 @@ namespace {
       return std::nullopt;
     }
     return mapping;
+  }
+
+  //! The names of the formats the cooker stores textures in, comma separated.
+  [[nodiscard]] auto OutputFormatNames() -> std::string
+  {
+    auto names = std::string {};
+    for (const auto& output : kTextureOutputFormats) {
+      names += names.empty() ? "" : ", ";
+      names += output.name;
+    }
+    return names;
   }
 
 } // namespace
@@ -129,15 +141,15 @@ auto TextureCommand::BuildCommand() -> std::shared_ptr<clap::Command>
                        .Build();
 
   auto output_format = Option::WithKey("output-format")
-                         .About("Output format: rgba8, rgba8_srgb, bc7, "
-                                "bc7_srgb, rgba16f, rgba32f")
+                         .About("Output format: " + OutputFormatNames())
                          .Long("output-format")
                          .WithValue<std::string>()
                          .StoreTo(&options_.output_format)
                          .Build();
 
   auto data_format = Option::WithKey("data-format")
-                       .About("Data format for non-color intents")
+                       .About("Data format for non-color intents (same "
+                              "values as --output-format)")
                        .Long("data-format")
                        .WithValue<std::string>()
                        .StoreTo(&options_.data_format)

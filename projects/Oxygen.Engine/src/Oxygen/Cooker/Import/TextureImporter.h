@@ -98,6 +98,18 @@ OXGN_COOK_NDAPI auto DetectPresetFromFilename(
 // ScratchImage Loading API (Composable)
 //===----------------------------------------------------------------------===//
 
+//! Whether the image file at `path` holds HDR values.
+/*!
+  An image is HDR when it decodes to float values: an EXR or Radiance image,
+  which the decoder knows by its signature or its `.exr` or `.hdr`
+  extension. A 16-bit image is not HDR. Reads the file without decoding it.
+
+  @param path Path to the source image file
+  @return Whether the image is HDR, or why the file cannot be read
+*/
+OXGN_COOK_NDAPI auto IsHdrImageFile(const std::filesystem::path& path)
+  -> Result<bool, TextureImportError>;
+
 //! Load an image file into a ScratchImage without cooking.
 /*!
   Decodes the image and returns a ScratchImage for inspection or composition.
@@ -114,18 +126,14 @@ OXGN_COOK_NDAPI auto DetectPresetFromFilename(
   ```cpp
   // Load and inspect before cooking
   auto image = LoadTexture("textures\/mystery.png");
-  if (image) {
-    const auto& meta = image->Meta();
-    if (meta.format == Format::kRGBA32Float) {
-      // It's HDR, use HDR preset
-      auto result = CookImportedTexture(std::move(*image),
-                                TexturePreset::kHdrEnvironment,
-                                D3D12PackingPolicy::Instance());
-    }
+  if (image && graphics::detail::IsHdr(image->Meta().format)) {
+    // It holds HDR, float, values: use an HDR preset
+    auto result = CookScratchImage(std::move(*image),
+      TexturePreset::kHdrEnvironment, D3D12PackingPolicy::Instance());
   }
   ```
 
-  @see CookImportedTexture for cooking a loaded ScratchImage
+  @see CookScratchImage for cooking a loaded ScratchImage
 */
 OXGN_COOK_NDAPI auto LoadTexture(const std::filesystem::path& path)
   -> Result<ScratchImage, TextureImportError>;
@@ -203,11 +211,11 @@ OXGN_COOK_NDAPI auto LoadTextures(std::span<const std::filesystem::path> paths)
   // Load, inspect, then cook with appropriate preset
   auto image = LoadTexture("textures\/mystery.png");
   if (image) {
-    TexturePreset preset = image->Meta().format == Format::kRGBA32Float
+    const auto preset = graphics::detail::IsHdr(image->Meta().format)
       ? TexturePreset::kHdrEnvironment
       : TexturePreset::kAlbedo;
-    auto result = CookImportedTexture(std::move(*image), preset,
-                              D3D12PackingPolicy::Instance());
+    auto result = CookScratchImage(
+      std::move(*image), preset, D3D12PackingPolicy::Instance());
   }
   ```
 

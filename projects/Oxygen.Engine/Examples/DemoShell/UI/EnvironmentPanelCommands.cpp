@@ -634,7 +634,8 @@ namespace {
         CommandParam {
           .name = "tonemap",
           .type = ParamType::kBool,
-          .help = "Tonemap HDR sources to LDR",
+          .help = "Tonemap an HDR source cooked to a format that is not "
+                  "float; without it, such a load is refused",
           .required = true,
         },
         Number("exposure_ev", "HDR exposure in EV", 0.0, 16.0),

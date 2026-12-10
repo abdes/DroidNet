@@ -170,21 +170,25 @@ namespace {
    A coverage image that is missing, does not decode or differs in size
    leaves the image as it is, with a warning in `diagnostics`.
 
-   @return The image in its working format, or why it cannot be converted.
+   The image keeps its precision (`image::format::ToRgba`), so a 16-bit
+   image is not taken for HDR by the cook.
+
+   @return The image as RGBA, or kUnsupportedFormat for a format it cannot
+     be expanded from.
   */
   auto ApplyCoverage(ScratchImage&& image,
     const TexturePipeline::CoverageSource& coverage,
     const TextureImportDesc& desc, std::vector<ImportDiagnostic>& diagnostics)
     -> Result<ScratchImage, TextureImportError>
   {
-    auto working = detail::ConvertToWorkingFormat(std::move(image), desc);
-    if (!working) {
-      return working;
+    auto rgba = image::format::ToRgba(std::move(image));
+    if (!rgba.IsValid()) {
+      return Err(TextureImportError::kUnsupportedFormat);
     }
     if (coverage.source.bytes.empty()) {
       diagnostics.push_back(
         CoverageUnused(coverage, desc.source_id, "cannot be read"));
-      return working;
+      return Ok(std::move(rgba));
     }
     auto coverage_desc = desc;
     coverage_desc.source_id = coverage.source_id;
@@ -192,31 +196,32 @@ namespace {
     coverage_desc.source_color_space = ColorSpace::kLinear;
     coverage_desc.value_channel.reset();
     auto decoded = detail::DecodeSource(coverage.source.bytes, coverage_desc);
-    if (decoded) {
-      decoded
-        = detail::ConvertToWorkingFormat(std::move(*decoded), coverage_desc);
-    }
-    if (!decoded) {
+    const auto coverage_rgba
+      = decoded ? image::format::ToRgba(std::move(*decoded)) : ScratchImage {};
+    if (!coverage_rgba.IsValid()) {
       diagnostics.push_back(
         CoverageUnused(coverage, desc.source_id, "does not decode"));
-      return working;
+      return Ok(std::move(rgba));
     }
-    if (!image::content::ReplaceAlpha(*working, *decoded, coverage.mapping)) {
+    if (!image::content::ReplaceAlpha(rgba, coverage_rgba, coverage.mapping)) {
       diagnostics.push_back(CoverageUnused(
         coverage, desc.source_id, "differs from the texture in size"));
     }
-    return working;
+    return Ok(std::move(rgba));
   }
 
-  //! The format a source preserved as decoded is stored in: the texels as
-  //! the cook stages hold them. Float stays float; 8-bit colour, a grey
-  //! image's expanded to RGBA, keeps the source's encoding, so sRGB texels
-  //! are stored as they are, not requantized to 8-bit linear.
+  //! The format a source preserved as decoded is stored in, a grey image's
+  //! expanded to RGBA. Float stays float and 16-bit stays 16-bit, linear;
+  //! 8-bit colour keeps the source's encoding, so sRGB texels are stored as
+  //! they are, not requantized to 8-bit linear.
   [[nodiscard]] auto PreservedFormat(
     const Format decoded, const ColorSpace source_space) noexcept -> Format
   {
     if (decoded == Format::kRGBA32Float) {
       return Format::kRGBA32Float;
+    }
+    if (image::format::IsUNorm16(decoded)) {
+      return Format::kRGBA16UNorm;
     }
     return source_space == ColorSpace::kSRGB ? Format::kRGBA8UNormSRGB
                                              : Format::kRGBA8UNorm;
@@ -297,7 +302,7 @@ namespace {
         };
       }
 
-      auto panorama = image::format::ToWorkingFormat(std::move(*decoded));
+      auto panorama = image::format::ToRgba(std::move(*decoded));
       if (!panorama.IsValid()) {
         return {
           .cooked = Err(TextureImportError::kUnsupportedFormat),

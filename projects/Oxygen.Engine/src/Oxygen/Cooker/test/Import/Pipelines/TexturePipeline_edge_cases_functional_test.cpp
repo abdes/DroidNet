@@ -149,11 +149,13 @@ NOLINT_TEST_F(
 }
 
 using Rgba8 = std::array<uint8_t, 4>;
+using Rgba16 = std::array<uint16_t, 4>;
 
-//! Reads into `texel` the four bytes of texel `at` of mip 0 of the first
-//! layer of a cooked 8-bit RGBA texture.
+//! Reads into `texel` texel `at` of mip 0 of the first layer of a cooked
+//! RGBA texture whose texels are `Texel`.
+template <typename Texel>
 auto ReadMip0Texel(const TexturePipeline::WorkResult& result,
-  const TexelCoord& at, Rgba8& texel) -> void
+  const TexelCoord& at, Texel& texel) -> void
 {
   ASSERT_HAS_VALUE(result.cooked);
   const auto& cooked = *result.cooked;
@@ -165,10 +167,11 @@ auto ReadMip0Texel(const TexturePipeline::WorkResult& result,
   const auto& layout = cooked.layouts.front();
   const auto offset = header->data_offset_bytes + layout.offset_bytes
     + (static_cast<std::size_t>(at.y) * layout.row_pitch_bytes)
-    + (static_cast<std::size_t>(at.x) * texel.size());
-  ASSERT_GE(cooked.payload.Size(), offset + texel.size());
+    + (static_cast<std::size_t>(at.x) * sizeof(Texel));
+  ASSERT_GE(cooked.payload.Size(), offset + sizeof(Texel));
   std::memcpy(texel.data(),
-    cooked.payload.Bytes().subspan(offset, texel.size()).data(), texel.size());
+    cooked.payload.Bytes().subspan(offset, sizeof(Texel)).data(),
+    sizeof(Texel));
 }
 
 //! Expects texel `at` of mip 0 of a cooked 8-bit RGBA texture to be
@@ -247,6 +250,30 @@ NOLINT_TEST_F(TexturePipelineEdgeTest, PreservedGreySourceIsStoredAsRgba)
   EXPECT_EQ(result.cooked->desc.format, Format::kRGBA8UNorm);
   GCHECK_F(ExpectMip0Texel(
     result, { .x = 1, .y = 0 }, Rgba8 { 0x80, 0x80, 0x80, 255 }));
+}
+
+//! A 16-bit grey image preserved from its source is stored as RGBA16UNorm:
+//! its 16 bits are kept, the grey in red, green and blue.
+NOLINT_TEST_F(TexturePipelineEdgeTest, PreservedSixteenBitSourceKeepsItsBits)
+{
+  const auto grey = std::array<uint16_t, 2> { 0x1234, 0xFEDC };
+  auto desc = MakeDescFromPreset(TexturePreset::kData);
+  desc.mip_policy = MipPolicy::kNone;
+  auto item = MakeWorkItem(desc, "height.png",
+    MakeSourceBytes(MakePng({ .width = 2, .height = 1 }, PngColor::kGray,
+      std::as_bytes(std::span(grey)), { .bit_depth = 16U })),
+    std::string(TightPackedPolicy::Instance().Id()));
+  item.output_format_policy
+    = TexturePipeline::OutputFormatPolicy::kPreserveSource;
+
+  const auto result = RunOnce(std::move(item));
+
+  ASSERT_TRUE(result.success);
+  ASSERT_HAS_VALUE(result.cooked);
+  EXPECT_EQ(result.cooked->desc.format, Format::kRGBA16UNorm);
+  auto texel = Rgba16 {};
+  ASSERT_NO_FATAL_FAILURE(ReadMip0Texel(result, { .x = 1, .y = 0 }, texel));
+  EXPECT_EQ(texel, (Rgba16 { 0xFEDC, 0xFEDC, 0xFEDC, 0xFFFF }));
 }
 
 //! A grey equirectangular panorama is expanded before it is sampled into

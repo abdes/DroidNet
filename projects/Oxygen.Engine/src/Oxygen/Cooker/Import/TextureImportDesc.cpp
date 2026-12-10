@@ -9,32 +9,13 @@
 #include <Oxygen/Cooker/Import/TextureImportDesc.h>
 #include <Oxygen/Cooker/Import/TextureImportError.h>
 #include <Oxygen/Cooker/Import/TextureImportTypes.h>
+#include <Oxygen/Core/Detail/FormatUtils.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Core/Types/TextureType.h>
 
 namespace oxygen::content::import {
 
 namespace {
-
-  //! Check if the format is a floating-point format.
-  [[nodiscard]] constexpr auto IsFloatFormat(Format format) noexcept -> bool
-  {
-    switch (format) {
-    case Format::kR16Float:
-    case Format::kRG16Float:
-    case Format::kRGBA16Float:
-    case Format::kR32Float:
-    case Format::kRG32Float:
-    case Format::kRGB32Float:
-    case Format::kRGBA32Float:
-    case Format::kR11G11B10Float:
-    case Format::kBC6HFloatU:
-    case Format::kBC6HFloatS:
-      return true;
-    default:
-      return false;
-    }
-  }
 
   //! Check if the format is a BC7 format.
   [[nodiscard]] constexpr auto IsBc7Format(Format format) noexcept -> bool
@@ -102,11 +83,14 @@ auto TextureImportDesc::Validate() const noexcept
     return TextureImportError::kInvalidMipPolicy;
   }
 
+  if (!IsTextureOutputFormat(output_format)) {
+    return TextureImportError::kOutputFormatInvalid;
+  }
+
   // Check HDR content vs output format
-  if (IsHdrIntent(intent) && !bake_hdr_to_ldr) {
-    if (!IsFloatFormat(output_format)) {
-      return TextureImportError::kHdrRequiresFloatFormat;
-    }
+  if (IsHdrIntent(intent) && !bake_hdr_to_ldr
+    && !graphics::detail::IsHdr(output_format)) {
+    return TextureImportError::kHdrRequiresFloatFormat;
   }
 
   // Check BC7 quality vs output format consistency

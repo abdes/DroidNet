@@ -32,6 +32,7 @@
 #include <Oxygen/Cooker/Import/TextureImportTypes.h>
 #include <Oxygen/Cooker/Import/TextureImporter.h>
 #include <Oxygen/Cooker/Import/TextureSourceAssembly.h>
+#include <Oxygen/Core/Detail/FormatUtils.h>
 #include <Oxygen/Core/Types/ColorSpace.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Core/Types/TextureType.h>
@@ -156,17 +157,12 @@ namespace {
     }
 
     // Warn if HDR handling is kKeepFloat but output is already float
-    if (desc.hdr_handling == HdrHandling::kKeepFloat) {
-      const bool is_float_output = (desc.output_format == Format::kRGBA16Float
-        || desc.output_format == Format::kRGBA32Float
-        || desc.output_format == Format::kR16Float
-        || desc.output_format == Format::kR32Float);
-      if (!is_float_output) {
-        DLOG_F(INFO,
-          "hdr_handling is kKeepFloat but output_format is {} for source "
-          "'{}'. Output format may be overridden.",
-          to_string(desc.output_format), desc.source_id);
-      }
+    if (desc.hdr_handling == HdrHandling::kKeepFloat
+      && !graphics::detail::IsHdr(desc.output_format)) {
+      DLOG_F(INFO,
+        "hdr_handling is kKeepFloat but output_format is {} for source "
+        "'{}'. Output format may be overridden.",
+        to_string(desc.output_format), desc.source_id);
     }
   }
 
@@ -271,6 +267,16 @@ namespace {
   }
 
 } // namespace
+
+auto IsHdrImageFile(const std::filesystem::path& path)
+  -> Result<bool, TextureImportError>
+{
+  const auto bytes = ReadImageFile(path);
+  if (!bytes) {
+    return Err(bytes.error());
+  }
+  return Ok(IsHdrFormat(bytes->Bytes(), path.extension().string()));
+}
 
 auto LoadTexture(const std::filesystem::path& path)
   -> Result<ScratchImage, TextureImportError>
@@ -763,7 +769,7 @@ auto ImportCubeMapFromEquirect(const std::filesystem::path& equirect_path,
     return Err(equirect.error());
   }
 
-  const auto panorama = image::format::ToWorkingFormat(std::move(*equirect));
+  const auto panorama = image::format::ToRgba(std::move(*equirect));
   if (!panorama.IsValid()) {
     return Err(TextureImportError::kUnsupportedFormat);
   }

@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -160,25 +161,18 @@ auto ParseColorSpace(std::string_view value) -> std::optional<ColorSpace>
 
 auto ParseFormat(std::string_view value) -> std::optional<Format>
 {
-  if (value == "rgba8") {
-    return Format::kRGBA8UNorm;
-  }
-  if (value == "rgba8_srgb" || value == "rgba8-srgb") {
+  if (value == "rgba8-srgb") {
     return Format::kRGBA8UNormSRGB;
   }
-  if (value == "bc7") {
-    return Format::kBC7UNorm;
-  }
-  if (value == "bc7_srgb" || value == "bc7-srgb") {
+  if (value == "bc7-srgb") {
     return Format::kBC7UNormSRGB;
   }
-  if (value == "rgba16f") {
-    return Format::kRGBA16Float;
+  const auto output = std::ranges::find(
+    kTextureOutputFormats, value, &TextureOutputFormat::name);
+  if (output == kTextureOutputFormats.end()) {
+    return std::nullopt;
   }
-  if (value == "rgba32f") {
-    return Format::kRGBA32Float;
-  }
-  return std::nullopt;
+  return output->format;
 }
 
 auto ParseMipPolicy(std::string_view value) -> std::optional<MipPolicy>

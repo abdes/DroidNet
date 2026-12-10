@@ -34,9 +34,9 @@ OXDAT_FORMAT_VERSION(kExposureExtensionVersion, exposure_extension, uint32_t, 2)
 // stays the same, so that content an earlier revision cooked is cooked again.
 // The importer is the enumerator of `content::import::Importer`; its spec name
 // is how the ImportTool reports it.
-OXDAT_IMPORTER_REVISION(kGltf, gltf, 17)
-OXDAT_IMPORTER_REVISION(kFbx, fbx, 18)
-OXDAT_IMPORTER_REVISION(kTexture, texture, 7)
+OXDAT_IMPORTER_REVISION(kGltf, gltf, 18)
+OXDAT_IMPORTER_REVISION(kFbx, fbx, 19)
+OXDAT_IMPORTER_REVISION(kTexture, texture, 8)
 OXDAT_IMPORTER_REVISION(kBufferContainer, buffer_container, 4)
 OXDAT_IMPORTER_REVISION(kMaterialDescriptor, material_descriptor, 6)
 OXDAT_IMPORTER_REVISION(

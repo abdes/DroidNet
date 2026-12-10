@@ -35,6 +35,12 @@ public sealed record TextureSource
         ["_right", "_left", "_top", "_bottom", "_front", "_back"],
     ];
 
+    /// <summary>
+    /// Gets the names of the pixel formats the cooker produces, in the order tools list them: the engine's texture
+    /// descriptor schema, which also reads the older <c>rgba8-srgb</c> and <c>bc7-srgb</c> spellings.
+    /// </summary>
+    public static IReadOnlyList<string> Formats { get; } = ReadFormats();
+
     /// <summary>Gets the texture's display name.</summary>
     public string? Name { get; init; }
 
@@ -91,6 +97,16 @@ public sealed record TextureSource
         ArgumentNullException.ThrowIfNull(exists);
         IReadOnlyList<TextureImageFile> images = [.. this.Images.Select(image => new TextureImageFile(image, locator.LocateReference(identity, image)))];
         return this.IsSixFaceCube && images[0] is { File: { } file } ? FindFaces(this.Source, file, exists) : images;
+    }
+
+    private static string[] ReadFormats()
+    {
+        using var schema = JsonDocument.Parse(DescriptorFormat.ReadSchemaText("oxygen.texture-descriptor.schema.json"));
+        return
+        [
+            .. schema.RootElement.GetProperty("definitions").GetProperty("texture_output_format").GetProperty("enum")
+                .EnumerateArray().Select(static name => name.GetString()!),
+        ];
     }
 
     private static IReadOnlyList<TextureImageFile> FindFaces(string reference, FileSystemPath source, Func<FileSystemPath, bool> exists)

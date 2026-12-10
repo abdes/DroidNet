@@ -60,6 +60,10 @@ namespace {
   constexpr float kMetersToKm = engine::atmos::kMToSkyUnit;
   constexpr float kKmToMeters = engine::atmos::kSkyUnitToM;
   constexpr float kMaxSkySphereIntensity = 100000.0F;
+  //! The value of the last skybox output format
+  //! (`SkyboxService::OutputFormat`).
+  constexpr int kLastSkyboxOutputFormat
+    = static_cast<int>(SkyboxService::OutputFormat::kRGBA16);
 
   // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - named in order
   auto DirectionFromAzimuthElevation(float azimuth_deg, float elevation_deg)
@@ -1537,7 +1541,7 @@ auto EnvironmentSettingsService::LoadSkybox(std::string_view path,
   options.layout
     = static_cast<SkyboxService::Layout>(std::clamp(layout_index, 0, 4));
   options.output_format = static_cast<SkyboxService::OutputFormat>(
-    std::clamp(output_format_index, 0, 3));
+    std::clamp(output_format_index, 0, kLastSkyboxOutputFormat));
   options.cube_face_size = std::clamp(face_size, 16, 4096);
   options.flip_y = flip_y;
   options.tonemap_hdr_to_ldr = tonemap_hdr_to_ldr;
@@ -3013,9 +3017,11 @@ auto EnvironmentSettingsService::ApplyPendingChanges() -> void
   const bool apply_sky_light = HasDirty(dirty_domains_, DirtyDomain::kSkyLight);
   const bool apply_skybox = HasDirty(dirty_domains_, DirtyDomain::kSkybox);
 
-  const auto cache_atmo_before = CaptureAtmosphereCanonicalState();
-  const auto scene_atmo_before = CaptureSceneAtmosphereCanonicalState();
   if (apply_atmosphere) {
+    [[maybe_unused]] const auto cache_atmo_before
+      = CaptureAtmosphereCanonicalState();
+    [[maybe_unused]] const auto scene_atmo_before
+      = CaptureSceneAtmosphereCanonicalState();
     DLOG_F(2, "atmosphere hash before apply: cache=0x{:X}, scene=0x{:X}",
       HashAtmosphereState(cache_atmo_before),
       scene_atmo_before.has_value() ? HashAtmosphereState(*scene_atmo_before)
@@ -3693,7 +3699,7 @@ auto EnvironmentSettingsService::ValidateAndClampState() -> void
   clamp_float(sky_sphere_rotation_deg_, -3600.0F, 3600.0F);
 
   clamp_int(skybox_layout_idx_, 0, 4);
-  clamp_int(skybox_output_format_idx_, 0, 3);
+  clamp_int(skybox_output_format_idx_, 0, kLastSkyboxOutputFormat);
   clamp_int(skybox_face_size_, 16, 4096);
   clamp_float(skybox_hdr_exposure_ev_, 0.0F, 24.0F);
 

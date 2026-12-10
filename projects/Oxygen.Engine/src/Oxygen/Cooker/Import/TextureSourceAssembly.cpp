@@ -854,7 +854,9 @@ auto ConvertEquirectangularToCube(
     return Err(TextureImportError::kInvalidDimensions);
   }
 
-  if (!image::format::IsWorkingFormat(src_meta.format)) {
+  const bool hdr = src_meta.format == Format::kRGBA32Float;
+  const bool wide = src_meta.format == Format::kRGBA16UNorm;
+  if (!hdr && !wide && src_meta.format != Format::kRGBA8UNorm) {
     return Err(TextureImportError::kUnsupportedFormat);
   }
 
@@ -886,15 +888,15 @@ auto ConvertEquirectangularToCube(
     return Err(TextureImportError::kOutOfMemory);
   }
 
-  // Sampling filters in float; an 8-bit panorama is sampled from a float copy
-  // and its cube returns to 8 bits, so it is never mistaken for HDR.
-  const bool ldr = src_meta.format != Format::kRGBA32Float;
+  // Sampling filters in float. A panorama that is not HDR is sampled from a
+  // float copy, and its cube returns to the panorama's 8 or 16 bits, so it
+  // is never mistaken for HDR.
   const auto float_copy
-    = ldr ? image::format::ToFloat32(equirect) : ScratchImage {};
-  if (ldr && !float_copy.IsValid()) {
+    = hdr ? ScratchImage {} : image::format::ToFloat32(equirect);
+  if (!hdr && !float_copy.IsValid()) {
     return Err(TextureImportError::kOutOfMemory);
   }
-  const auto source = (ldr ? float_copy : equirect).GetImage(0, 0);
+  const auto source = (hdr ? equirect : float_copy).GetImage(0, 0);
 
   // Choose sampling function based on filter
   const bool use_bicubic = (options.sample_filter == MipFilter::kKaiser
@@ -906,10 +908,12 @@ auto ConvertEquirectangularToCube(
     ConvertEquirectangularFace(source, face, face_size, use_bicubic, cube);
   }
 
-  if (!ldr) {
+  if (hdr) {
     return Ok(std::move(cube));
   }
-  auto ldr_cube = image::format::ToRgba8(cube);
+  auto ldr_cube = wide
+    ? image::format::ToUNormChannels(cube, Format::kRGBA16UNorm)
+    : image::format::ToRgba8(cube);
   if (!ldr_cube.IsValid()) {
     return Err(TextureImportError::kOutOfMemory);
   }

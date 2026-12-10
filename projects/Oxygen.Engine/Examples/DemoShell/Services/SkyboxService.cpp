@@ -4,13 +4,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <algorithm>
-#include <cctype>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <memory>
-#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -25,6 +22,7 @@
 #include <Oxygen/Cooker/Import/TextureImporter.h>
 #include <Oxygen/Cooker/Import/TexturePackingPolicy.h>
 #include <Oxygen/Cooker/Import/TextureSourceAssembly.h>
+#include <Oxygen/Core/Detail/FormatUtils.h>
 #include <Oxygen/Core/Types/ColorSpace.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Core/Types/TextureType.h>
@@ -80,6 +78,23 @@ SkyboxService::~SkyboxService()
   ReleasePinnedResource();
 }
 
+auto SkyboxService::StorageFormat(const OutputFormat output) noexcept -> Format
+{
+  switch (output) {
+  case OutputFormat::kRGBA8:
+    return Format::kRGBA8UNormSRGB;
+  case OutputFormat::kRGBA16Float:
+    return Format::kRGBA16Float;
+  case OutputFormat::kRGBA32Float:
+    return Format::kRGBA32Float;
+  case OutputFormat::kBC7:
+    return Format::kBC7UNormSRGB;
+  case OutputFormat::kRGBA16:
+    return Format::kRGBA16UNorm;
+  }
+  return Format::kRGBA16Float;
+}
+
 auto SkyboxService::CancelPendingLoads() noexcept -> void
 {
   ++request_state_->generation;
@@ -114,132 +129,66 @@ auto SkyboxService::StartLoadSkybox(const std::string& file_path,
   using content::import::HdrHandling;
   using content::import::ImportCubeMapFromEquirect;
   using content::import::ImportCubeMapFromLayoutImage;
+  using content::import::IsHdrImageFile;
   using content::import::MipFilter;
   using content::import::MipPolicy;
   using content::import::TextureImportDesc;
   using content::import::TextureImportResult;
   using content::import::TextureIntent;
 
-  // Determine output format
-  auto output_fmt = Format::kRGBA8UNormSRGB;
-  bool use_bc7 = false;
-  const auto* format_name = "RGBA8";
-
-  switch (options.output_format) {
-  case OutputFormat::kRGBA8:
-    output_fmt = Format::kRGBA8UNormSRGB;
-    format_name = "RGBA8";
-    break;
-  case OutputFormat::kRGBA16Float:
-    output_fmt = Format::kRGBA16Float;
-    format_name = "RGBA16F";
-    break;
-  case OutputFormat::kRGBA32Float:
-    output_fmt = Format::kRGBA32Float;
-    format_name = "RGBA32F";
-    break;
-  case OutputFormat::kBC7:
-    output_fmt = Format::kBC7UNormSRGB;
-    use_bc7 = true;
-    format_name = "BC7";
-    break;
-  }
-
-  std::string ext = img_path.extension().string();
-  std::ranges::transform(ext, ext.begin(),
-    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-  const bool is_hdr_source = (ext == ".hdr") || (ext == ".exr");
-
-  const bool is_ldr_output = (output_fmt == Format::kRGBA8UNormSRGB)
-    || (output_fmt == Format::kBC7UNormSRGB);
-  const bool should_tonemap_hdr_to_ldr = is_hdr_source && is_ldr_output;
-  const bool tonemap_forced
-    = should_tonemap_hdr_to_ldr && !options.tonemap_hdr_to_ldr;
-
-  std::optional<TextureImportResult> cooked_result;
-
-  if (options.layout == Layout::kEquirectangular) {
-    TextureImportDesc desc;
-    desc.texture_type = TextureType::kTextureCube;
-    desc.intent
-      = is_hdr_source ? TextureIntent::kHdrEnvironment : TextureIntent::kData;
-    desc.source_color_space
-      = is_hdr_source ? ColorSpace::kLinear : ColorSpace::kSRGB;
-    desc.output_format = output_fmt;
-    desc.bc7_quality = use_bc7 ? Bc7Quality::kDefault : Bc7Quality::kNone;
-    desc.source_id = img_path.string();
-    desc.flip_y_on_decode = options.flip_y;
-
-    desc.hdr_handling = should_tonemap_hdr_to_ldr ? HdrHandling::kTonemapAuto
-                                                  : HdrHandling::kError;
-    desc.bake_hdr_to_ldr = should_tonemap_hdr_to_ldr;
-    desc.exposure_ev = options.hdr_exposure_ev;
-
-    // Be explicit about mip generation: IBL specular relies on sampling across
-    // the mip chain for roughness-based filtering.
-    desc.mip_policy = MipPolicy::kFullChain;
-    desc.mip_filter = MipFilter::kKaiser;
-
-    auto equirect_result = ImportCubeMapFromEquirect(img_path,
-      static_cast<uint32_t>(options.cube_face_size), desc,
-      D3D12PackingPolicy::Instance());
-
-    if (!equirect_result.has_value()) {
-      result.status_message = to_string(equirect_result.error());
-      if (on_complete) {
-        on_complete(std::move(result));
-      }
-      return;
-    }
-    cooked_result = std::move(*equirect_result);
-  } else {
-    // Cross/strip layout - use ImportCubeMapFromLayoutImage which handles
-    // layout detection, face extraction, and cooking automatically
-    TextureImportDesc desc;
-    desc.texture_type = TextureType::kTextureCube;
-    desc.intent
-      = is_hdr_source ? TextureIntent::kHdrEnvironment : TextureIntent::kData;
-    desc.source_color_space
-      = is_hdr_source ? ColorSpace::kLinear : ColorSpace::kSRGB;
-    desc.output_format = output_fmt;
-    desc.bc7_quality = use_bc7 ? Bc7Quality::kDefault : Bc7Quality::kNone;
-    desc.source_id = img_path.string();
-    desc.flip_y_on_decode = options.flip_y;
-
-    desc.hdr_handling = should_tonemap_hdr_to_ldr ? HdrHandling::kTonemapAuto
-                                                  : HdrHandling::kError;
-    desc.bake_hdr_to_ldr = should_tonemap_hdr_to_ldr;
-    desc.exposure_ev = options.hdr_exposure_ev;
-
-    // Be explicit about mip generation: IBL specular relies on sampling across
-    // the mip chain for roughness-based filtering.
-    desc.mip_policy = MipPolicy::kFullChain;
-    desc.mip_filter = MipFilter::kKaiser;
-
-    const auto layout = CubeLayoutFromSkyboxLayout(options.layout);
-    auto layout_result = ImportCubeMapFromLayoutImage(
-      img_path, layout, desc, D3D12PackingPolicy::Instance());
-
-    if (!layout_result.has_value()) {
-      result.status_message = to_string(layout_result.error());
-      if (on_complete) {
-        on_complete(std::move(result));
-      }
-      return;
-    }
-    cooked_result = std::move(*layout_result);
-  }
-
-  if (!cooked_result.has_value()) {
-    result.status_message = "Failed to cook cubemap";
+  // The source decides HDR, by its content: a 16-bit sky keeps its precision
+  // and is never tonemapped.
+  const auto hdr_source = IsHdrImageFile(img_path);
+  if (!hdr_source) {
+    result.status_message = to_string(hdr_source.error());
     if (on_complete) {
       on_complete(std::move(result));
     }
     return;
   }
+  const auto output_format = StorageFormat(options.output_format);
+  const bool tonemap = *hdr_source && !graphics::detail::IsHdr(output_format);
+  const bool is_bc7 = output_format == Format::kBC7UNormSRGB;
+
+  TextureImportDesc desc;
+  desc.texture_type = TextureType::kTextureCube;
+  desc.intent
+    = *hdr_source ? TextureIntent::kHdrEnvironment : TextureIntent::kData;
+  desc.source_color_space
+    = *hdr_source ? ColorSpace::kLinear : ColorSpace::kSRGB;
+  desc.output_format = output_format;
+  desc.bc7_quality = is_bc7 ? Bc7Quality::kDefault : Bc7Quality::kNone;
+  desc.source_id = img_path.string();
+  desc.flip_y_on_decode = options.flip_y;
+  // An HDR source cooked to a format that is not float is tonemapped only
+  // when the panel asks for it; otherwise the cooker refuses it.
+  desc.hdr_handling = options.tonemap_hdr_to_ldr ? HdrHandling::kTonemapAuto
+                                                 : HdrHandling::kError;
+  desc.bake_hdr_to_ldr = tonemap && options.tonemap_hdr_to_ldr;
+  desc.exposure_ev = options.hdr_exposure_ev;
+  // IBL specular samples across the mip chain for roughness-based filtering.
+  desc.mip_policy = MipPolicy::kFullChain;
+  desc.mip_filter = MipFilter::kKaiser;
+
+  auto cooked = options.layout == Layout::kEquirectangular
+    ? ImportCubeMapFromEquirect(img_path,
+        static_cast<uint32_t>(options.cube_face_size), desc,
+        D3D12PackingPolicy::Instance())
+    : ImportCubeMapFromLayoutImage(img_path,
+        CubeLayoutFromSkyboxLayout(options.layout), desc,
+        D3D12PackingPolicy::Instance());
+  if (!cooked) {
+    result.status_message = to_string(cooked.error());
+    if (on_complete) {
+      on_complete(std::move(result));
+    }
+    return;
+  }
+  const auto status_detail
+    = std::string(to_string(output_format)) + (tonemap ? ", HDR->LDR" : "");
 
   // Access the cooked payload
-  const auto& payload = cooked_result->payload;
+  const auto& payload = cooked->payload;
 
   // Build PAK descriptor
   using PakTextureResourceDesc = data::pak::core::TextureResourceDesc;
@@ -272,8 +221,7 @@ auto SkyboxService::StartLoadSkybox(const std::string& file_path,
       .bytes = std::span<const std::uint8_t>(packed->data(), packed->size()),
     },
     [request = std::weak_ptr(request_state_), generation, packed,
-      on_complete = std::move(on_complete), format_name,
-      should_tonemap_hdr_to_ldr, tonemap_forced,
+      on_complete = std::move(on_complete), status_detail,
       face_size = static_cast<int>(payload.desc.width),
       mip_levels = payload.desc.mip_levels,
       resource_key](const std::shared_ptr<data::TextureResource>& tex) mutable {
@@ -297,9 +245,7 @@ auto SkyboxService::StartLoadSkybox(const std::string& file_path,
       } else {
         owner.current_resource_key_ = resource_key;
         callback_result.success = true;
-        callback_result.status_message = std::string("Loaded (") + format_name
-          + (should_tonemap_hdr_to_ldr ? ", HDR->LDR" : "")
-          + (tonemap_forced ? " [auto]" : "")
+        callback_result.status_message = "Loaded (" + status_detail
           + ", mips=" + std::to_string(mip_levels) + ")";
       }
 

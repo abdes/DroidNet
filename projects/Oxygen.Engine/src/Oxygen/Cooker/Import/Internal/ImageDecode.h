@@ -95,9 +95,16 @@ OXGN_COOK_NDAPI auto IsHdrFormat(std::span<const std::byte> bytes,
     and volumes are refused
   - **DDS**: BC1 to BC5 and 32-bit RGBA, base level only, to RGBA8UNorm; see
     `DecodeDdsToScratchImage`
-  - **PNG**: Decoded via libspng; grayscale keeps one or two channels
-    unless `force_rgba`, everything else is RGBA8UNorm
-  - **Other LDR formats** (JPEG, BMP, TGA, ...): Decoded via stb_image
+  - **PNG**: Decoded via libspng, tRNS transparency applied; grey keeps
+    one channel, or two with alpha or transparency, unless `force_rgba`;
+    everything else is RGBA
+  - **Other LDR formats** (JPEG, BMP, TGA, PSD, PNM, ...): Decoded via
+    stb_image; grey keeps one or two channels unless `force_rgba`,
+    everything else is RGBA
+
+  A 16-bit PNG, PSD or PNM image keeps its 16 bits: R16UNorm, RG16UNorm or
+  RGBA16UNorm where an 8-bit one is R8UNorm, RG8UNorm or RGBA8UNorm. Only
+  EXR and Radiance images decode to float, so only they are HDR.
 
   Format detection order:
   1. EXR signature, or the `.exr` extension hint

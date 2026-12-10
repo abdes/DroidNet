@@ -7,9 +7,11 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <vector>
 
@@ -148,8 +150,9 @@ OXGN_COOK_NDAPI auto to_string(Bc7Quality value) -> const char*;
 
 //! HDR content handling policy.
 /*!
-  Controls how HDR (floating-point) source content is handled when the
-  output format is LDR (8-bit).
+  Controls how HDR source content, the float values an EXR or Radiance image
+  holds, is handled when the output format is not float. A 16-bit UNorm
+  source is not HDR: it keeps its precision and is never tonemapped.
 
   This resolves the chicken-and-egg problem where users don't know if
   source content is HDR until after decoding, but must configure the
@@ -174,6 +177,46 @@ static_assert(sizeof(std::underlying_type_t<HdrHandling>) == sizeof(uint8_t),
 
 //! String representation of enum values in `HdrHandling`.
 OXGN_COOK_NDAPI auto to_string(HdrHandling value) -> const char*;
+
+//! A format the cooker stores textures in, and its name in import settings.
+struct TextureOutputFormat final {
+  Format format = Format::kUnknown;
+  std::string_view name;
+};
+
+//! Every format the cooker stores textures in, in the order tools list them.
+/*!
+  The UNorm formats keep up to 16 bits per channel, the float ones HDR
+  values. Settings name a format by `name` (`ParseFormat` also accepts the
+  `rgba8-srgb` and `bc7-srgb` spellings); the import schemas list the same
+  names as `texture_output_format`, which editors offer.
+*/
+inline constexpr auto kTextureOutputFormats = std::array {
+  TextureOutputFormat { .format = Format::kR8UNorm, .name = "r8" },
+  TextureOutputFormat { .format = Format::kRG8UNorm, .name = "rg8" },
+  TextureOutputFormat { .format = Format::kR16UNorm, .name = "r16" },
+  TextureOutputFormat { .format = Format::kRG16UNorm, .name = "rg16" },
+  TextureOutputFormat { .format = Format::kRGBA8UNorm, .name = "rgba8" },
+  TextureOutputFormat {
+    .format = Format::kRGBA8UNormSRGB,
+    .name = "rgba8_srgb",
+  },
+  TextureOutputFormat { .format = Format::kRGBA16UNorm, .name = "rgba16" },
+  TextureOutputFormat { .format = Format::kBC7UNorm, .name = "bc7" },
+  TextureOutputFormat { .format = Format::kBC7UNormSRGB, .name = "bc7_srgb" },
+  TextureOutputFormat { .format = Format::kRGBA16Float, .name = "rgba16f" },
+  TextureOutputFormat { .format = Format::kRGBA32Float, .name = "rgba32f" },
+};
+
+//! Whether the cooker stores textures in `format`.
+[[nodiscard]] constexpr auto IsTextureOutputFormat(const Format format) noexcept
+  -> bool
+{
+  return std::ranges::any_of(
+    kTextureOutputFormats, [format](const TextureOutputFormat& output) -> bool {
+      return output.format == format;
+    });
+}
 
 //===----------------------------------------------------------------------===//
 // Cooked Texture Types

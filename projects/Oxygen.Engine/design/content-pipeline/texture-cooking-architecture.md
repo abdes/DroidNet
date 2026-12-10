@@ -702,14 +702,26 @@ Top-level validation rules:
 }
 ```
 
-| Format value   | `Format` enum     | Notes                  |
-| -------------- | ----------------- | ---------------------- |
-| `"rgba8"`      | `kRGBA8UNorm`     | Uncompressed LDR       |
-| `"rgba8_srgb"` | `kRGBA8UNormSRGB` | Uncompressed LDR, sRGB |
-| `"bc7"`        | `kBC7UNorm`       | BC7 compressed, linear |
-| `"bc7_srgb"`   | `kBC7UNormSRGB`   | BC7 compressed, sRGB   |
-| `"rgba16f"`    | `kRGBA16Float`    | Half-precision float   |
-| `"rgba32f"`    | `kRGBA32Float`    | Full-precision float   |
+| Format value   | `Format` enum     | Notes                             |
+| -------------- | ----------------- | --------------------------------- |
+| `"r8"`         | `kR8UNorm`        | One 8-bit channel                 |
+| `"rg8"`        | `kRG8UNorm`       | Two 8-bit channels                |
+| `"r16"`        | `kR16UNorm`       | One 16-bit channel                |
+| `"rg16"`       | `kRG16UNorm`      | Two 16-bit channels               |
+| `"rgba8"`      | `kRGBA8UNorm`     | Uncompressed LDR                  |
+| `"rgba8_srgb"` | `kRGBA8UNormSRGB` | Uncompressed LDR, sRGB            |
+| `"rgba16"`     | `kRGBA16UNorm`    | Uncompressed LDR, 16-bit channels |
+| `"bc7"`        | `kBC7UNorm`       | BC7 compressed, linear            |
+| `"bc7_srgb"`   | `kBC7UNormSRGB`   | BC7 compressed, sRGB              |
+| `"rgba16f"`    | `kRGBA16Float`    | Half-precision float              |
+| `"rgba32f"`    | `kRGBA32Float`    | Full-precision float              |
+
+`"rgba8-srgb"` and `"bc7-srgb"` are accepted as aliases. The table is
+`kTextureOutputFormats` in `TextureImportTypes.h`: the parser, both schemas,
+the ImportTool help, `TextureImportDesc::Validate` and the DemoShell follow
+it, and any other format is `kOutputFormatInvalid`. The schemas list the
+table's names as `texture_output_format`, the list the editor offers, and
+accept the aliases besides it in `texture_format`.
 
 Source RGB is interpreted using `source_color_space`. Color mip chains are
 computed in linear FP32, then encoded and quantized once for `output_format`.
@@ -740,11 +752,17 @@ alignment) or `"tight"` (4-byte alignment for storage efficiency).
 }
 ```
 
-| `handling` value       | `HdrHandling`  | Behavior                          |
-| ---------------------- | -------------- | --------------------------------- |
-| `"error"`              | `kError`       | Fail if HDR input with LDR output |
-| `"tonemap"` / `"auto"` | `kTonemapAuto` | Automatically tonemap HDR → LDR   |
-| `"keep"` / `"float"`   | `kKeepFloat`   | Override output format to float   |
+| `handling` value       | `HdrHandling`  | Behavior                           |
+| ---------------------- | -------------- | ---------------------------------- |
+| `"error"`              | `kError`       | Fail if HDR source with LDR output |
+| `"tonemap"` / `"auto"` | `kTonemapAuto` | Automatically tonemap HDR → LDR    |
+| `"keep"` / `"float"`   | `kKeepFloat`   | Override output format to float    |
+
+A source is HDR when it decodes to float values: an EXR or Radiance image.
+The cook decides it from the decoded format, before the working conversion,
+never from the output format or the file's extension. A 16-bit PNG, PSD or
+PNM image is not HDR: it decodes to 16-bit UNorm, keeps its precision through
+the stages and cooks to any output format without tone mapping.
 
 `exposure_ev` is applied before tonemapping. `bake_hdr` forces the HDR-to-LDR
 bake path explicitly.
@@ -831,15 +849,15 @@ The following pipeline stages are exposed in `detail` namespace for unit
 testing. Each stage takes a `ScratchImage` (by value, moved) and returns
 `Result<ScratchImage, TextureImportError>` or a derived type.
 
-| Stage                 | Function                                      | Input              | Output                 |
-| --------------------- | --------------------------------------------- | ------------------ | ---------------------- |
-| 1. Decode             | `detail::DecodeSource(bytes, desc)`           | Raw bytes          | Working ScratchImage   |
-| 2. Working format     | `detail::ConvertToWorkingFormat(image, desc)` | Any decoded format | RGBA8 or RGBA32Float   |
-| 3. Content processing | `detail::ApplyContentProcessing(image, desc)` | Working format     | Color-space corrected  |
-| 4. Mip generation     | `detail::GenerateMips(image, desc)`           | Single mip         | Full/limited mip chain |
-| 5. Output format      | `detail::ConvertToOutputFormat(image, desc)`  | Working format     | Final stored format    |
-| 6. Pack               | `detail::PackSubresources(image, policy)`     | Final format       | `vector<byte>` payload |
-| 7. Hash               | SHA-256 of the payload                        | Payload bytes      | `ContentHashDigest`    |
+| Stage                 | Function                                                  | Input              | Output                 |
+| --------------------- | --------------------------------------------------------- | ------------------ | ---------------------- |
+| 1. Decode             | `detail::DecodeSource(bytes, desc)`                       | Raw bytes          | Source's precision     |
+| 2. Working format     | `detail::ConvertToWorkingFormat(image, desc)`             | Any decoded format | RGBA8 or RGBA32Float   |
+| 3. Content processing | `detail::ApplyContentProcessing(image, desc, hdr_source)` | Working format     | Color-space corrected  |
+| 4. Mip generation     | `detail::GenerateMips(image, desc)`                       | Single mip         | Full/limited mip chain |
+| 5. Output format      | `detail::ConvertToOutputFormat(image, desc)`              | Working format     | Final stored format    |
+| 6. Pack               | `detail::PackSubresources(image, policy)`                 | Final format       | `vector<byte>` payload |
+| 7. Hash               | SHA-256 of the payload                                    | Payload bytes      | `ContentHashDigest`    |
 
 All stages cooperatively check `desc.stop_token` to support cancellation.
 

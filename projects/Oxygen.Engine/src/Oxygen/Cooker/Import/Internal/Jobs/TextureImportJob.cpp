@@ -39,6 +39,7 @@
 #include <Oxygen/Cooker/Import/TextureImportError.h>
 #include <Oxygen/Cooker/Import/TextureImportTypes.h>
 #include <Oxygen/Cooker/Import/TextureSourceAssembly.h>
+#include <Oxygen/Core/Detail/FormatUtils.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Core/Types/TextureType.h>
 #include <Oxygen/Data/PakFormat.h>
@@ -59,6 +60,7 @@ using oxygen::content::import::IsHdrFormat;
 using oxygen::content::import::TextureImportDesc;
 using oxygen::content::import::TextureImportError;
 using oxygen::content::import::TextureIntent;
+using oxygen::graphics::detail::IsHdr;
 
 auto IsColorIntent(const TextureIntent intent) -> bool
 {
@@ -137,14 +139,10 @@ auto IsColorIntent(const TextureIntent intent) -> bool
     desc.bc7_quality = Bc7Quality::kNone;
   }
 
-  if (desc.intent == TextureIntent::kHdrEnvironment
-    || desc.intent == TextureIntent::kHdrLightProbe) {
-    const bool is_float_output = desc.output_format == Format::kRGBA16Float
-      || desc.output_format == Format::kRGBA32Float
-      || desc.output_format == Format::kR11G11B10Float;
-    if (!is_float_output && !is_hdr_input) {
-      desc.bake_hdr_to_ldr = true;
-    }
+  const bool hdr_intent = desc.intent == TextureIntent::kHdrEnvironment
+    || desc.intent == TextureIntent::kHdrLightProbe;
+  if (hdr_intent && !IsHdr(desc.output_format) && !is_hdr_input) {
+    desc.bake_hdr_to_ldr = true;
   }
 
   return desc;

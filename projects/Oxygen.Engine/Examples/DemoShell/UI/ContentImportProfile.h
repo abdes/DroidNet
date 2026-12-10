@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <string_view>
@@ -171,32 +172,26 @@ namespace choices {
     Choice { .value = MipFilter::kKaiser, .label = "Kaiser" },
     Choice { .value = MipFilter::kLanczos, .label = "Lanczos" },
   };
+  //! The formats the cooker stores textures in (`kTextureOutputFormats`).
   inline constexpr auto kFormats = std::array {
     Choice { .value = Format::kR8UNorm, .label = "R8" },
-    Choice { .value = Format::kR8SNorm, .label = "R8 signed" },
-    Choice { .value = Format::kR16Float, .label = "R16 float" },
-    Choice { .value = Format::kR32Float, .label = "R32 float" },
     Choice { .value = Format::kRG8UNorm, .label = "RG8" },
-    Choice { .value = Format::kRG8SNorm, .label = "RG8 signed" },
-    Choice { .value = Format::kRG16Float, .label = "RG16 float" },
-    Choice { .value = Format::kRG32Float, .label = "RG32 float" },
-    Choice { .value = Format::kRGB32Float, .label = "RGB32 float" },
+    Choice { .value = Format::kR16UNorm, .label = "R16" },
+    Choice { .value = Format::kRG16UNorm, .label = "RG16" },
     Choice { .value = Format::kRGBA8UNorm, .label = "RGBA8" },
     Choice { .value = Format::kRGBA8UNormSRGB, .label = "RGBA8 sRGB" },
-    Choice { .value = Format::kRGBA16Float, .label = "RGBA16 float" },
-    Choice { .value = Format::kRGBA32Float, .label = "RGBA32 float" },
-    Choice { .value = Format::kBC1UNorm, .label = "BC1" },
-    Choice { .value = Format::kBC1UNormSRGB, .label = "BC1 sRGB" },
-    Choice { .value = Format::kBC2UNorm, .label = "BC2" },
-    Choice { .value = Format::kBC2UNormSRGB, .label = "BC2 sRGB" },
-    Choice { .value = Format::kBC3UNorm, .label = "BC3" },
-    Choice { .value = Format::kBC3UNormSRGB, .label = "BC3 sRGB" },
-    Choice { .value = Format::kBC4UNorm, .label = "BC4" },
-    Choice { .value = Format::kBC5UNorm, .label = "BC5" },
-    Choice { .value = Format::kBC6HFloatU, .label = "BC6H" },
+    Choice { .value = Format::kRGBA16UNorm, .label = "RGBA16" },
     Choice { .value = Format::kBC7UNorm, .label = "BC7" },
     Choice { .value = Format::kBC7UNormSRGB, .label = "BC7 sRGB" },
+    Choice { .value = Format::kRGBA16Float, .label = "RGBA16 float (HDR)" },
+    Choice { .value = Format::kRGBA32Float, .label = "RGBA32 float (HDR)" },
   };
+  static_assert(kFormats.size() == content::import::kTextureOutputFormats.size()
+      && std::ranges::all_of(kFormats,
+        [](const Choice<Format>& choice) -> bool {
+          return content::import::IsTextureOutputFormat(choice.value);
+        }),
+    "kFormats offers exactly the formats the cooker stores textures in");
   inline constexpr auto kBc7Qualities = std::array {
     Choice { .value = Bc7Quality::kNone, .label = "No BC7" },
     Choice { .value = Bc7Quality::kFast, .label = "Fast" },

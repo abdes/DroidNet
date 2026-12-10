@@ -381,6 +381,59 @@ NOLINT_TEST(FormatConversionTest, UNormChannelsTakeTheFirstChannels)
   EXPECT_EQ(TexelAt(height, {}), (TexelValue { 16384.0F / 65535.0F }));
 }
 
+//! A value 16 bits hold but 8 bits do not: 0x1234 of 65535.
+constexpr auto kFine = 4660.0F / 65535.0F;
+//! 0.25, as 16 bits hold it.
+constexpr auto kQuarter16 = 16384.0F / 65535.0F;
+
+//! A 16-bit grey decode becomes RGBA16UNorm at its precision, and the
+//! working format takes it to RGBA32Float without losing it.
+NOLINT_TEST(FormatConversionTest, SixteenBitDecodesKeepTheirPrecision)
+{
+  const auto extent = Extent { .width = 1, .height = 1 };
+  const auto grey_texel
+    = [](TexelCoord) -> TexelValue { return { kFine, 0.25F, 0.0F, 0.0F }; };
+  auto grey = MakeImage(
+    MetaOf(TextureType::kTexture2D, extent, Format::kR16UNorm), grey_texel);
+  auto grey_alpha = MakeImage(
+    MetaOf(TextureType::kTexture2D, extent, Format::kRG16UNorm), grey_texel);
+  auto working = MakeImage(
+    MetaOf(TextureType::kTexture2D, extent, Format::kRG16UNorm), grey_texel);
+
+  const auto rgba = format::ToRgba(std::move(grey));
+  const auto rgba_alpha = format::ToRgba(std::move(grey_alpha));
+  const auto floats = format::ToWorkingFormat(std::move(working));
+
+  ASSERT_TRUE(rgba.IsValid());
+  ASSERT_TRUE(rgba_alpha.IsValid());
+  ASSERT_TRUE(floats.IsValid());
+  EXPECT_EQ(rgba.Meta().format, Format::kRGBA16UNorm);
+  EXPECT_EQ(TexelAt(rgba, {}), (TexelValue { kFine, kFine, kFine, 1.0F }));
+  EXPECT_EQ(
+    TexelAt(rgba_alpha, {}), (TexelValue { kFine, kFine, kFine, kQuarter16 }));
+  EXPECT_EQ(floats.Meta().format, Format::kRGBA32Float);
+  EXPECT_EQ(
+    TexelAt(floats, {}), (TexelValue { kFine, kFine, kFine, kQuarter16 }));
+}
+
+//! RG16UNorm and RGBA16UNorm store a working image's channels at 16 bits.
+NOLINT_TEST(FormatConversionTest, UNormChannelsStoreSixteenBits)
+{
+  const auto source
+    = MakeImage(MetaOf(TextureType::kTexture2D, { .width = 1, .height = 1 },
+                  Format::kRGBA32Float),
+      [](TexelCoord) -> TexelValue { return { kFine, 1.5F, 0.5F, 0.25F }; });
+
+  const auto red_green = format::ToUNormChannels(source, Format::kRG16UNorm);
+  const auto rgba = format::ToUNormChannels(source, Format::kRGBA16UNorm);
+
+  ASSERT_TRUE(red_green.IsValid());
+  ASSERT_TRUE(rgba.IsValid());
+  EXPECT_EQ(TexelAt(red_green, {}), (TexelValue { kFine, 1.0F }));
+  EXPECT_EQ(TexelAt(rgba, {}),
+    (TexelValue { kFine, 1.0F, 32768.0F / 65535.0F, kQuarter16 }));
+}
+
 //! Conversions keep the image's type and convert every depth slice.
 NOLINT_TEST(FormatConversionTest, ConversionsKeepTheTypeAndEverySlice)
 {
@@ -578,6 +631,21 @@ NOLINT_TEST(ContentProcessingTest, ReplaceAlphaAppliesTheMapping)
 
   EXPECT_EQ(AlphaOf(transparent), 153U); // (1 - 0.5 x 0.8) x 255
   EXPECT_EQ(AlphaOf(opaque), 102U); // 0.5 x 0.8 x 255
+}
+
+//! A 16-bit colour image keeps its 16 bits when its alpha is replaced.
+NOLINT_TEST(ContentProcessingTest, ReplaceAlphaKeepsSixteenBits)
+{
+  auto colour = MakeImage(MetaOf(TextureType::kTexture2D,
+                            { .width = 1, .height = 1 }, Format::kRGBA16UNorm),
+    [](TexelCoord) -> TexelValue { return { kFine, kFine, kFine, 1.0F }; });
+  const auto mask = Texel8(204, 0, 0, 255); // 0.8 in red
+
+  ASSERT_TRUE(content::ReplaceAlpha(colour, mask, CoverageMapping {}));
+
+  EXPECT_EQ(colour.Meta().format, Format::kRGBA16UNorm);
+  EXPECT_EQ(TexelAt(colour, {}),
+    (TexelValue { kFine, kFine, kFine, 52428.0F / 65535.0F }));
 }
 
 //! A volume is no single 2D image: `ReplaceAlpha` refuses it and leaves the

@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -36,6 +37,7 @@ using oxygen::TextureType;
 using oxygen::content::import::Bc7Quality;
 using oxygen::content::import::ImportCubeMap;
 using oxygen::content::import::ImportTexture3D;
+using oxygen::content::import::IsHdrImageFile;
 using oxygen::content::import::MakeDescFromPreset;
 using oxygen::content::import::MipPolicy;
 using oxygen::content::import::TextureImportBuilder;
@@ -45,6 +47,7 @@ using oxygen::content::import::TexturePreset;
 using oxygen::content::import::TightPackedPolicy;
 using oxygen::cooker::test::ImageSize;
 using oxygen::cooker::test::MakeBmp;
+using oxygen::cooker::test::MakeExr;
 using oxygen::cooker::test::MakePng;
 using oxygen::cooker::test::PngColor;
 using oxygen::cooker::test::WriteBytes;
@@ -72,6 +75,29 @@ protected:
     return path;
   }
 };
+
+//! An image is HDR when it decodes to float values: an EXR is, a 16-bit PNG
+//! is not; a missing file is reported, not guessed from its extension.
+NOLINT_TEST_F(TextureImporterTest, HdrIsTheSourceDecodingToFloat)
+{
+  const auto rgba = std::array { 1.0F, 2.0F, 3.0F, 1.0F };
+  const auto exr = Write("sky.exr", MakeExr({ .width = 1, .height = 1 }, rgba));
+  const auto grey = std::array<uint16_t, 1> { 0x1234 };
+  const auto png = Write("height.png",
+    MakePng({ .width = 1, .height = 1 }, PngColor::kGray,
+      std::as_bytes(std::span(grey)), { .bit_depth = 16U }));
+
+  const auto exr_is_hdr = IsHdrImageFile(exr);
+  const auto png_is_hdr = IsHdrImageFile(png);
+  const auto missing = IsHdrImageFile(dir_.Path() / "missing.hdr");
+
+  ASSERT_HAS_VALUE(exr_is_hdr);
+  EXPECT_TRUE(*exr_is_hdr);
+  ASSERT_HAS_VALUE(png_is_hdr);
+  EXPECT_FALSE(*png_is_hdr);
+  ASSERT_FALSE(missing.has_value());
+  EXPECT_EQ(missing.error(), TextureImportError::kFileNotFound);
+}
 
 //! The builder cooks an array with its overrides, not the bare preset.
 NOLINT_TEST_F(TextureImporterTest, ArrayBuildKeepsOverrides)

@@ -6,11 +6,14 @@
 
 // Covers: Import/Schemas/oxygen.texture-descriptor.schema.json
 
+#include <algorithm>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
+#include <Oxygen/Cooker/Import/TextureImportTypes.h>
 #include <Oxygen/Cooker/test/Support/AuthoredFiles.h>
 #include <Oxygen/Cooker/test/Support/JsonSchema.h>
 #include <Oxygen/Testing/GTest.h>
@@ -18,6 +21,7 @@
 namespace {
 
 using nlohmann::json;
+using oxygen::content::import::kTextureOutputFormats;
 using oxygen::cooker::test::LoadSchema;
 using oxygen::cooker::test::SchemaCase;
 using oxygen::cooker::test::TextureDescriptor;
@@ -121,5 +125,42 @@ INSTANTIATE_TEST_SUITE_P(Cases, TextureDescriptorSchemaTest,
       "'cube_face_size'",
     }),
   oxygen::cooker::test::SchemaCaseName);
+
+//! The name of every format the cooker produces, from its table.
+auto OutputFormatNames() -> std::vector<std::string>
+{
+  auto names = std::vector<std::string> {};
+  for (const auto& output : kTextureOutputFormats) {
+    names.emplace_back(output.name);
+  }
+  std::ranges::sort(names);
+  return names;
+}
+
+//! Both schemas list the cooker's output formats by name, which editors offer,
+//! and accept besides only the two hyphenated sRGB spellings.
+NOLINT_TEST(TextureOutputFormatSchemaTest, SchemasListEveryOutputFormat)
+{
+  for (const auto* path : {
+         "Import/Schemas/oxygen.texture-descriptor.schema.json",
+         "Import/Schemas/oxygen.import-manifest.schema.json",
+       }) {
+    const auto schema = LoadSchema(path);
+    const auto& definitions = schema.at("definitions");
+    auto names = definitions.at("texture_output_format")
+                   .at("enum")
+                   .get<std::vector<std::string>>();
+    std::ranges::sort(names);
+    const auto& accepted = definitions.at("texture_format").at("anyOf");
+
+    EXPECT_EQ(names, OutputFormatNames()) << path;
+    ASSERT_EQ(accepted.size(), 2U) << path;
+    EXPECT_EQ(accepted.at(0).at("$ref"), "#/definitions/texture_output_format")
+      << path;
+    EXPECT_EQ(accepted.at(1).at("enum").get<std::vector<std::string>>(),
+      (std::vector<std::string> { "rgba8-srgb", "bc7-srgb" }))
+      << path;
+  }
+}
 
 } // namespace

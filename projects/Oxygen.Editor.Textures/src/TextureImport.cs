@@ -29,8 +29,8 @@ public sealed class TextureImport(IFileSystem fileSystem)
     /// <summary>Gets the color spaces the cooker can decode an imported image in.</summary>
     public static IReadOnlyList<string> ColorSpaces { get; } = ["srgb", "linear"];
 
-    /// <summary>Gets the pixel formats an imported texture can cook to.</summary>
-    public static IReadOnlyList<string> Formats { get; } = ["rgba8", "rgba8_srgb", "bc7", "bc7_srgb", "rgba16f", "rgba32f"];
+    /// <summary>Gets the pixel formats an imported texture can cook to: every format the cooker produces.</summary>
+    public static IReadOnlyList<string> Formats => TextureSource.Formats;
 
     /// <summary>Gets the supported standalone image extensions.</summary>
     public static IReadOnlyCollection<string> SupportedExtensions => ImageExtensions;

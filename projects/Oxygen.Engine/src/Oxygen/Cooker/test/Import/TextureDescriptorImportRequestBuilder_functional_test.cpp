@@ -7,8 +7,10 @@
 // Covers: Import/Internal/TextureDescriptorImportRequestBuilder.cpp
 
 #include <filesystem>
+#include <format>
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 #include <Oxygen/Content/VirtualPath.h>
@@ -22,6 +24,7 @@
 #include <Oxygen/Cooker/test/Support/FileIo.h>
 #include <Oxygen/Cooker/test/Support/TestPaths.h>
 #include <Oxygen/Core/Types/ColorSpace.h>
+#include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Testing/ScopedTempDir.h>
 
@@ -33,6 +36,8 @@ using oxygen::cooker::test::DiagnosticSummary;
 using oxygen::cooker::test::HasDiagnostic;
 
 using oxygen::ColorSpace;
+using oxygen::Format;
+using oxygen::content::import::kTextureOutputFormats;
 using oxygen::content::import::TextureDescriptorImportSettings;
 using oxygen::content::import::TextureIntent;
 using oxygen::content::import::internal::BuildTextureDescriptorRequest;
@@ -311,6 +316,41 @@ NOLINT_TEST(TextureDescriptorImportRequestBuilderTest,
     std::filesystem::path("authoring/layer.png"));
   EXPECT_EQ(request->additional_sources.front().subresource.array_layer, 1U);
   EXPECT_EQ(request->GetTextureDescriptorRelPath(), "Textures/Layered.otex");
+}
+
+//! A descriptor's output format parses to the format of its table name, and
+//! the hyphenated sRGB aliases to the sRGB formats.
+NOLINT_TEST(TextureDescriptorImportRequestBuilderTest, ParsesEveryOutputFormat)
+{
+  struct Named final {
+    std::string_view name;
+    Format format;
+  };
+  auto names = std::vector<Named> {
+    { .name = "rgba8-srgb", .format = Format::kRGBA8UNormSRGB },
+    { .name = "bc7-srgb", .format = Format::kBC7UNormSRGB },
+  };
+  for (const auto& output : kTextureOutputFormats) {
+    names.push_back({ .name = output.name, .format = output.format });
+  }
+  const ScopedTempDir temp;
+  const auto descriptor_path = temp.Path() / "Textures" / "format.texture.json";
+  auto settings = MakeBaseSettings(descriptor_path);
+  settings.texture.virtual_path = "/Content/Textures/format.otex";
+
+  for (const auto& [name, format] : names) {
+    WriteText(descriptor_path,
+      std::format(R"({{ "source": "images/format.png",
+        "output": {{ "format": "{}" }} }})",
+        name));
+    auto errors = std::vector<ImportDiagnostic> {};
+
+    const auto request = BuildTextureDescriptorRequest(settings, errors);
+
+    ASSERT_HAS_VALUE(request) << name << ": " << DiagnosticSummary(errors);
+    EXPECT_EQ(request->options.texture_tuning.color_output_format, format)
+      << name;
+  }
 }
 
 } // namespace

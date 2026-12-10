@@ -90,10 +90,10 @@ namespace {
     if (!tuning.enabled) {
       return settings;
     }
-    settings.output_format = TokenFor(
-      tuning.color_output_format, "texture_format", internal::ParseFormat);
-    settings.data_format = TokenFor(
-      tuning.data_output_format, "texture_format", internal::ParseFormat);
+    settings.output_format = TokenFor(tuning.color_output_format,
+      "texture_output_format", internal::ParseFormat);
+    settings.data_format = TokenFor(tuning.data_output_format,
+      "texture_output_format", internal::ParseFormat);
     settings.mip_policy
       = TokenFor(tuning.mip_policy, "mip_policy", internal::ParseMipPolicy);
     settings.mip_filter

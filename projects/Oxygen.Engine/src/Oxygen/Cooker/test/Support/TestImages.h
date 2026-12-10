@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -76,21 +77,33 @@ struct ImageSize final {
   uint32_t height = 0;
 };
 
-//! The pixels of a PNG file `MakePng` encodes.
+//! The channels of each pixel of a PNG file `MakePng` encodes.
 enum class PngColor : uint8_t {
-  kGray, //!< One 8-bit channel.
-  kRgba, //!< Four 8-bit channels.
+  kGray, //!< Grey.
+  kGrayAlpha, //!< Grey and alpha.
+  kRgb, //!< Red, green and blue.
+  kRgba, //!< Red, green, blue and alpha.
 };
 
-//! Encodes 8-bit pixels as a PNG file, with libspng.
+//! How `MakePng` encodes a PNG file, beyond its pixels.
+struct PngOptions final {
+  //! Bits per channel: 8, or 16 with host-endian channels in the pixels.
+  uint8_t bit_depth = 8U;
+  //! The grey value a tRNS chunk makes transparent, for a kGray image.
+  std::optional<uint16_t> transparent_gray;
+};
+
+//! Encodes pixels as a PNG file, with libspng.
 /*!
  \param extent The image's extent; neither may be zero.
  \param color The channels of each pixel.
  \param pixels `extent.width * extent.height` pixels of `color`, top row first.
+ \param options The bit depth and transparency of the file.
  \return The complete PNG file bytes; the test fails if libspng refuses.
 */
 [[nodiscard]] auto MakePng(ImageSize extent, PngColor color,
-  std::span<const std::byte> pixels) -> std::vector<std::byte>;
+  std::span<const std::byte> pixels, const PngOptions& options = {})
+  -> std::vector<std::byte>;
 
 //! Rewrites the extent in the IHDR chunk of a PNG file and its checksum, so
 //! the header states an image the file's data does not hold.

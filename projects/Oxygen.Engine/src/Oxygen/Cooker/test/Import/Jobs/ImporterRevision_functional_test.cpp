@@ -72,76 +72,76 @@ namespace {
     {
       .importer = Importer::kGltf,
       .scenario = "",
-      .revision = 17,
+      .revision = 18,
       .digest
       = "d8659a2855f9fcbd66a29776c4950f0b6070b4a06c89be1d9ed53ce53fd42eed",
     },
     {
       .importer = Importer::kGltf,
       .scenario = "textured",
-      .revision = 17,
+      .revision = 18,
       .digest
       = "0ce290af34028795c2ddaf4b349fe75158db586e8103725feb418138ecdc0893",
     },
     {
       .importer = Importer::kGltf,
       .scenario = "lights",
-      .revision = 17,
+      .revision = 18,
       .digest
       = "7cff02e78035d2f8744b263dc6433c38c2c6fb80ae5908ee80eaca3c3602d277",
     },
     {
       .importer = Importer::kGltf,
       .scenario = "remap",
-      .revision = 17,
+      .revision = 18,
       .digest
       = "c349260223166825f8bd6cca65ffd17a7a80c88b5c7f24baa939cd53f2ba0026",
     },
     {
       .importer = Importer::kGltf,
       .scenario = "tuned",
-      .revision = 17,
+      .revision = 18,
       .digest
-      = "c32f9ab02c432176067e88636302faa0d735de5c6a6762c5d09a10ccc170a6b9",
+      = "55e528bc4666d55938e36ca02b9fe3555a0415f44f957a346e61b8f2b3570bae",
     },
     {
       .importer = Importer::kFbx,
       .scenario = "",
-      .revision = 18,
+      .revision = 19,
       .digest
       = "450a2089ac35b2bca7100de6055dbc7bd45fc90781e70ec74ec46547feb9e52b",
     },
     {
       .importer = Importer::kFbx,
       .scenario = "textured",
-      .revision = 18,
+      .revision = 19,
       .digest
       = "bb763427510ad6d4a991402e4f547ec491afbbd414cf34a5b2bf6512bc03c12c",
     },
     {
       .importer = Importer::kFbx,
       .scenario = "skinned",
-      .revision = 18,
+      .revision = 19,
       .digest
       = "9b1081413fab6dc6ab334649bb6f58edfc5dff7014a075d4f53b1504c96602fc",
     },
     {
       .importer = Importer::kFbx,
       .scenario = "lights",
-      .revision = 18,
+      .revision = 19,
       .digest
       = "1196f90371b38d9e4fc4906015791f1e79b3713f3c7cad675f759ec1a15a9268",
     },
     {
       .importer = Importer::kFbx,
       .scenario = "tuned",
-      .revision = 18,
+      .revision = 19,
       .digest
-      = "171d372f368b1e8306add9bd3264910e43b75304bae1bf9f4a964402d685fe35",
+      = "b67754a00ca98989999a11d78c5772cdbe973c9822b2a81fe335771dde7ed160",
     },
     {
       .importer = Importer::kTexture,
-      .revision = 7,
+      .revision = 8,
       .digest
       = "c48723a36e8ff3030ba93a3acf68e725d1052df4d69fe05000c1800ede64eff7",
     },

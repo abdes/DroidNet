@@ -1395,20 +1395,29 @@
     "color_space": {
       "enum": ["srgb", "linear"]
     },
-    "texture_format": {
+    "texture_output_format": {
+      "description": "A format the cooker produces, by its name.",
       "enum": [
+        "r8",
+        "rg8",
+        "r16",
+        "rg16",
         "rgba8",
         "rgba8_srgb",
-        "rgba8-srgb",
-        "rgba8_unorm",
-        "rgba8_unorm_srgb",
+        "rgba16",
         "bc7",
         "bc7_srgb",
-        "bc7-srgb",
-        "bc7_unorm",
-        "bc7_unorm_srgb",
         "rgba16f",
         "rgba32f"
+      ]
+    },
+    "texture_format": {
+      "anyOf": [
+        { "$ref": "#/definitions/texture_output_format" },
+        {
+          "description": "Older spellings of rgba8_srgb and bc7_srgb, still read.",
+          "enum": ["rgba8-srgb", "bc7-srgb"]
+        }
       ]
     },
     "texture_preset": {

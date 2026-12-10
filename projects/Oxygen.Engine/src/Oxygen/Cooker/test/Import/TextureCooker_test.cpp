@@ -326,6 +326,20 @@ NOLINT_TEST(TextureCookerValidationTest, RejectsDepthFor2D)
   EXPECT_EQ(result.error(), TextureImportError::kDepthInvalidFor2D);
 }
 
+//! A format the cooker does not produce is refused as an invalid output
+//! format.
+NOLINT_TEST(TextureCookerValidationTest, RefusesAFormatTheCookerDoesNotProduce)
+{
+  auto desc = TextureImportDesc {};
+  desc.output_format = Format::kBC1UNorm;
+
+  const auto cooked
+    = CookTexture(GetTestImageBytes(), desc, TightPackedPolicy::Instance());
+
+  ASSERT_FALSE(cooked.has_value());
+  EXPECT_EQ(cooked.error(), TextureImportError::kOutputFormatInvalid);
+}
+
 //===----------------------------------------------------------------------===//
 // Decode Tests
 //===----------------------------------------------------------------------===//
@@ -1038,6 +1052,85 @@ NOLINT_TEST(TextureCookerOutputTest, HeightMapPresetCooksToR16)
   auto stored = std::array<uint16_t, 2> {};
   std::memcpy(stored.data(), bytes.data(), sizeof(stored));
   EXPECT_EQ(stored, (std::array<uint16_t, 2> { 0, 128U * 257U }));
+}
+
+//! An 8-bit colour texture reduced to its maximum size is filtered in float
+//! but is not HDR: it is not tone-mapped, so a uniform grey keeps its value.
+NOLINT_TEST(TextureCookerMaxSizeTest, ReducedLdrColourIsNotToneMapped)
+{
+  constexpr auto kGrey = 128.0F / 255.0F;
+  auto albedo
+    = MakeImage({ .width = 4, .height = 4, .format = Format::kRGBA8UNorm },
+      [](TexelCoord) -> TexelValue { return { kGrey, kGrey, kGrey, 1.0F }; });
+  auto desc = TextureImportDesc {};
+  desc.intent = TextureIntent::kAlbedo;
+  desc.source_color_space = ColorSpace::kSRGB;
+  desc.output_format = Format::kRGBA8UNormSRGB;
+  desc.hdr_handling = HdrHandling::kTonemapAuto;
+  desc.mip_policy = MipPolicy::kNone;
+  desc.max_size = 2;
+
+  const auto cooked
+    = CookTexture(std::move(albedo), desc, TightPackedPolicy::Instance());
+
+  ASSERT_HAS_VALUE(cooked) << static_cast<int>(cooked.error());
+  EXPECT_EQ(cooked->desc.width, 2U);
+  auto bytes = std::span<const std::byte> {};
+  ASSERT_NO_FATAL_FAILURE(ReadSlice(*cooked, {}, bytes));
+  ASSERT_GE(bytes.size(), 4U);
+  EXPECT_NEAR(std::to_integer<int>(bytes[0]), 128, 1);
+  EXPECT_EQ(std::to_integer<int>(bytes[3]), 255);
+}
+
+//! A 16-bit source cooked to a 16-bit format keeps the values 8 bits drop.
+NOLINT_TEST(TextureCookerOutputTest, SixteenBitSourceKeepsItsPrecision)
+{
+  // 0x1234 of 65535: no 8-bit value is within half a 16-bit step of it.
+  constexpr auto kFine = 4660.0F / 65535.0F;
+  for (const auto output : { Format::kR16UNorm, Format::kRGBA16UNorm }) {
+    auto source
+      = MakeImage({ .width = 1, .height = 1, .format = Format::kRGBA16UNorm },
+        [](TexelCoord) -> TexelValue { return { kFine, kFine, kFine, 1.0F }; });
+    auto desc = MakeLinearDesc(output);
+    desc.mip_policy = MipPolicy::kNone;
+
+    const auto cooked
+      = CookTexture(std::move(source), desc, TightPackedPolicy::Instance());
+
+    ASSERT_HAS_VALUE(cooked) << static_cast<int>(cooked.error());
+    EXPECT_EQ(cooked->desc.format, output);
+    auto bytes = std::span<const std::byte> {};
+    ASSERT_NO_FATAL_FAILURE(ReadSlice(*cooked, {}, bytes));
+    ASSERT_GE(bytes.size(), sizeof(uint16_t));
+    auto red = uint16_t { 0 };
+    std::memcpy(&red, bytes.data(), sizeof(red));
+    EXPECT_EQ(red, 0x1234U) << to_string(output);
+  }
+}
+
+//! A 16-bit source is not HDR: an 8-bit output under kError cooks it as it
+//! is, neither refused nor tone-mapped.
+NOLINT_TEST(TextureCookerHdrTest, SixteenBitSourceIsNotHdr)
+{
+  auto source
+    = MakeImage({ .width = 1, .height = 1, .format = Format::kRGBA16UNorm },
+      [](TexelCoord) -> TexelValue { return { 0.5F, 0.25F, 1.0F, 1.0F }; });
+  auto desc = MakeLinearDesc(Format::kRGBA8UNorm);
+  desc.hdr_handling = HdrHandling::kError;
+  desc.bake_hdr_to_ldr = false;
+  desc.mip_policy = MipPolicy::kNone;
+
+  const auto cooked
+    = CookTexture(std::move(source), desc, TightPackedPolicy::Instance());
+
+  ASSERT_HAS_VALUE(cooked) << static_cast<int>(cooked.error());
+  EXPECT_EQ(cooked->desc.format, Format::kRGBA8UNorm);
+  auto bytes = std::span<const std::byte> {};
+  ASSERT_NO_FATAL_FAILURE(ReadSlice(*cooked, {}, bytes));
+  ASSERT_GE(bytes.size(), 4U);
+  EXPECT_EQ(std::to_integer<unsigned>(bytes[0]), 128U);
+  EXPECT_EQ(std::to_integer<unsigned>(bytes[1]), 64U);
+  EXPECT_EQ(std::to_integer<unsigned>(bytes[2]), 255U);
 }
 
 //! BC7 weighs channels perceptually for sRGB colour only; linear data weighs

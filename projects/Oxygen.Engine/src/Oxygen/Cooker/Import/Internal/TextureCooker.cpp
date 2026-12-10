@@ -83,8 +83,6 @@ namespace {
 
   //=== Pre-Decode Validation ===---------------------------------------------//
 
-  [[nodiscard]] auto IsFloatFormat(Format format) noexcept -> bool;
-
   [[nodiscard]] constexpr auto IsHdrIntent(TextureIntent intent) noexcept
     -> bool
   {
@@ -132,7 +130,7 @@ namespace {
     // HDR content vs output format. If the intent implies HDR and the user
     // did not request baking, the output must be float.
     if (IsHdrIntent(desc.intent) && !desc.bake_hdr_to_ldr
-      && !IsFloatFormat(desc.output_format)
+      && !graphics::detail::IsHdr(desc.output_format)
       && desc.hdr_handling != HdrHandling::kKeepFloat) {
       LOG_F(WARNING,
         "HDR intent {} requires float output format, but got {} (set "
@@ -193,14 +191,6 @@ namespace {
     resolved.depth = decoded_meta.depth;
     resolved.array_layers = decoded_meta.array_layers;
     return resolved.Validate();
-  }
-
-  //=== Format Helpers ===----------------------------------------------------//
-
-  [[nodiscard]] auto IsFloatFormat(const Format format) noexcept -> bool
-  {
-    const auto& info = graphics::detail::GetFormatInfo(format);
-    return info.kind == graphics::detail::FormatKind::kFloat;
   }
 
   //=== Format Conversion Helpers
@@ -382,8 +372,9 @@ namespace detail {
     return Ok(std::move(working));
   }
 
-  auto ApplyContentProcessing(ScratchImage&& image,
-    const TextureImportDesc& desc) -> Result<ScratchImage, TextureImportError>
+  auto ApplyContentProcessing(
+    ScratchImage&& image, const TextureImportDesc& desc, const bool hdr_source)
+    -> Result<ScratchImage, TextureImportError>
   {
     if (auto canceled = CheckCancelled(desc)) {
       return Err(*canceled);
@@ -396,11 +387,10 @@ namespace detail {
     }
 
     ScratchImage result = std::move(image);
-    const bool is_hdr_input = (result.Meta().format == Format::kRGBA32Float);
-    const bool is_ldr_output = !IsFloatFormat(desc.output_format);
+    const bool is_ldr_output = !graphics::detail::IsHdr(desc.output_format);
 
     // HDR processing: handle based on hdr_handling policy
-    if (is_hdr_input && is_ldr_output) {
+    if (hdr_source && is_ldr_output) {
       // HDR input with LDR output - need to resolve
       switch (desc.hdr_handling) {
       case HdrHandling::kTonemapAuto:
@@ -428,7 +418,7 @@ namespace detail {
         // a caller that did not keeps the float image.
         break;
       }
-    } else if (is_hdr_input && desc.bake_hdr_to_ldr) {
+    } else if (hdr_source && desc.bake_hdr_to_ldr) {
       // User explicitly requested baking even for float output
       result = image::hdr::BakeToLdr(result, desc.exposure_ev);
       if (!result.IsValid()) {
@@ -619,9 +609,12 @@ namespace detail {
       }
     }
 
-    // One- and two-channel UNorm storage, such as a height map's R16UNorm.
+    // UNorm storage other than RGBA8, such as a height map's R16UNorm or a
+    // 16-bit source's RGBA16UNorm.
     if (output_format == Format::kR8UNorm || output_format == Format::kRG8UNorm
-      || output_format == Format::kR16UNorm) {
+      || output_format == Format::kR16UNorm
+      || output_format == Format::kRG16UNorm
+      || output_format == Format::kRGBA16UNorm) {
       auto channels = image::format::ToUNormChannels(image, output_format);
       if (!channels.IsValid()) {
         return Err(TextureImportError::kOutputFormatInvalid);
@@ -775,7 +768,7 @@ namespace {
   {
     const bool color_content = desc.intent == TextureIntent::kAlbedo
       || desc.intent == TextureIntent::kEmissive || IsHdrIntent(desc.intent);
-    if ((IsFloatFormat(desc.output_format) || color_content)
+    if ((graphics::detail::IsHdr(desc.output_format) || color_content)
       && image.Meta().format != Format::kRGBA32Float) {
       image = image::format::ToFloat32(image);
       if (!image.IsValid()) {
@@ -838,9 +831,11 @@ namespace {
       image.Meta().width, image.Meta().height, image.Meta().array_layers,
       image.Meta().mip_levels, static_cast<int>(image.Meta().format));
 
-    const bool is_hdr_input = image.Meta().format == Format::kRGBA32Float;
-    if (is_hdr_input && resolved_desc.hdr_handling == HdrHandling::kKeepFloat
-      && !IsFloatFormat(resolved_desc.output_format)) {
+    // HDR is what the source holds, float values; a 16-bit source also
+    // works in float but is not HDR.
+    const bool hdr_source = graphics::detail::IsHdr(image.Meta().format);
+    if (hdr_source && resolved_desc.hdr_handling == HdrHandling::kKeepFloat
+      && !graphics::detail::IsHdr(resolved_desc.output_format)) {
       resolved_desc.output_format = Format::kRGBA32Float;
       resolved_desc.bc7_quality = Bc7Quality::kNone;
       resolved_desc.bake_hdr_to_ldr = false;
@@ -860,7 +855,7 @@ namespace {
 
     // HDR tone mapping consumes linear radiance, regardless of source encoding.
     auto working_space = resolved_desc.source_color_space;
-    if (is_hdr_input && working_space != ColorSpace::kLinear) {
+    if (hdr_source && working_space != ColorSpace::kLinear) {
       *working = ConvertTransferEncoding(
         std::move(*working), working_space, ColorSpace::kLinear);
       if (!working->IsValid()) {
@@ -882,8 +877,8 @@ namespace {
     }
 
     // Stage 3: Apply content-specific processing
-    auto processed
-      = detail::ApplyContentProcessing(std::move(*working), resolved_desc);
+    auto processed = detail::ApplyContentProcessing(
+      std::move(*working), resolved_desc, hdr_source);
     if (!processed) {
       return Err(processed.error());
     }

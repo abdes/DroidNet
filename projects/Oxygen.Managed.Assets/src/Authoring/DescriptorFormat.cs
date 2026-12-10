@@ -54,6 +54,11 @@ internal static class DescriptorFormat
     /// <returns>The schema.</returns>
     public static JsonSchema LoadSchema(string fileName) => Schemas.Get(fileName);
 
+    /// <summary>Reads the text of an engine schema embedded in this assembly, for the lists it defines.</summary>
+    /// <param name="fileName">The schema's file name.</param>
+    /// <returns>The schema's JSON text.</returns>
+    public static string ReadSchemaText(string fileName) => Schemas.ReadText(fileName);
+
     /// <summary>Describes the errors of a failed schema evaluation, one per line.</summary>
     /// <param name="evaluation">The evaluation, in list output format.</param>
     /// <returns>The errors.</returns>
