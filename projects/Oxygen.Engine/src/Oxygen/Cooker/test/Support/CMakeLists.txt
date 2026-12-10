@@ -57,6 +57,8 @@ target_link_libraries(
     nlohmann_json_schema_validator
   PRIVATE
     KTX::ktx
+    spng::spng_static
+    tinyexr::tinyexr
     WebP::webp
 )
 target_compile_definitions(

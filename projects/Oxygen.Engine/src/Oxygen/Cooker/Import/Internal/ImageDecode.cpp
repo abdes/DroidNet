@@ -29,6 +29,7 @@
 #include <Oxygen/Cooker/Import/Internal/ImageDecode.h>
 #include <Oxygen/Cooker/Import/ScratchImage.h>
 #include <Oxygen/Cooker/Import/TextureImportError.h>
+#include <Oxygen/Core/Detail/FormatUtils.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Serio/ByteBuffer.h>
 #include <Oxygen/Serio/Types.h>
@@ -138,38 +139,6 @@ namespace {
     return std::ranges::starts_with(bytes, kPngSignature);
   }
 
-  //=== Legacy stb_image RGBA8 Decoder ===------------------------------------//
-
-  [[nodiscard]] auto DecodeWithStb(std::span<const std::byte> bytes)
-    -> ImageDecodeResult
-  {
-    int width = 0;
-    int height = 0;
-    int channels_in_file = 0;
-    const auto decoded = StbiImage<stbi_uc>(
-      stbi_load_from_memory(AsUChars(bytes), static_cast<int>(bytes.size()),
-        &width, &height, &channels_in_file, STBI_rgb_alpha));
-    if (decoded == nullptr) {
-      const char* reason = stbi_failure_reason();
-      return ImageDecodeResult {
-        .image = std::nullopt,
-        .error
-        = (reason != nullptr) ? std::string(reason) : "stb decode failed",
-      };
-    }
-
-    const auto decoded_size = static_cast<std::size_t>(width)
-      * static_cast<std::size_t>(height) * std::size_t { 4 };
-    return ImageDecodeResult {
-      .image = DecodedImageRgba8 {
-        .width = static_cast<uint32_t>(width),
-        .height = static_cast<uint32_t>(height),
-        .pixels = CopyBytes(decoded.get(), decoded_size),
-      },
-      .error = {},
-    };
-  }
-
   //=== Image Y-Flip Utility ===----------------------------------------------//
 
   //! Reverses the order of the rows of an image whose rows are `row_pitch`
@@ -200,6 +169,48 @@ namespace {
       * static_cast<std::size_t>(extent.height);
   }
 
+  //! Whether a decoder may decode an image of `extent` to `format`; checked
+  //! before the decoder allocates.
+  [[nodiscard]] auto Fits(
+    const ImageExtent extent, const Format format) noexcept -> bool
+  {
+    return ScratchImage::CanHold(extent.width, extent.height, format);
+  }
+
+  //! The extent a decoder returned, as the unsigned extent of an image.
+  [[nodiscard]] auto ExtentOf(const int width, const int height) noexcept
+    -> ImageExtent
+  {
+    return {
+      .width = static_cast<uint32_t>((std::max)(width, 0)),
+      .height = static_cast<uint32_t>((std::max)(height, 0)),
+    };
+  }
+
+  //! The extent and channel count in the header of an image stb_image reads.
+  struct StbHeader final {
+    ImageExtent extent;
+    int channels = 0;
+  };
+
+  //! Reads the header of `bytes` without decoding its pixels.
+  [[nodiscard]] auto ReadStbHeader(std::span<const std::byte> bytes) noexcept
+    -> std::optional<StbHeader>
+  {
+    int width = 0;
+    int height = 0;
+    int channels = 0;
+    if (stbi_info_from_memory(AsUChars(bytes), static_cast<int>(bytes.size()),
+          &width, &height, &channels)
+      == 0) {
+      return std::nullopt;
+    }
+    return StbHeader {
+      .extent = ExtentOf(width, height),
+      .channels = channels,
+    };
+  }
+
   constexpr auto kRgba32FBytesPerPixel
     = static_cast<uint32_t>(4U * sizeof(float));
 
@@ -210,18 +221,18 @@ namespace {
     return { rgba, PixelCount(extent) * 4U };
   }
 
-  //! An RGBA32F image of the interleaved pixels, top row first.
-  [[nodiscard]] auto Rgba32FImage(std::span<const float> rgba,
-    const ImageExtent extent, const DecodeOptions& options) -> ScratchImage
+  //! An RGBA32F image of the interleaved pixels, top row first; empty when
+  //! the decoder returned an extent it was not checked for.
+  [[nodiscard]] auto Rgba32FImage(
+    std::span<const float> rgba, const ImageExtent extent) -> ScratchImage
   {
-    const auto row_pitch = extent.width * kRgba32FBytesPerPixel;
-    const auto bytes = std::as_bytes(rgba);
-    auto pixel_data = std::vector<std::byte>(bytes.begin(), bytes.end());
-    if (options.flip_y) {
-      FlipImageY(pixel_data, row_pitch);
+    if (!Fits(extent, Format::kRGBA32Float)) {
+      return {};
     }
+    const auto bytes = std::as_bytes(rgba);
     return ScratchImage::CreateFromData(extent.width, extent.height,
-      Format::kRGBA32Float, row_pitch, std::move(pixel_data));
+      Format::kRGBA32Float, extent.width * kRgba32FBytesPerPixel,
+      std::vector<std::byte>(bytes.begin(), bytes.end()));
   }
 
   //=== EXR Decoder ===-------------------------------------------------------//
@@ -248,23 +259,6 @@ namespace {
 
     OXYGEN_MAKE_NON_COPYABLE(EXRHeaderGuard)
     OXYGEN_MAKE_NON_MOVABLE(EXRHeaderGuard)
-  };
-
-  //! RAII wrapper for EXRImage.
-  struct EXRImageGuard {
-    EXRImage image {};
-    bool initialized { false };
-
-    EXRImageGuard() { InitEXRImage(&image); }
-    ~EXRImageGuard()
-    {
-      if (initialized) {
-        FreeEXRImage(&image);
-      }
-    }
-
-    OXYGEN_MAKE_NON_COPYABLE(EXRImageGuard)
-    OXYGEN_MAKE_NON_MOVABLE(EXRImageGuard)
   };
 
   //! The headers of the parts of a multipart EXR, which tinyexr allocates.
@@ -296,6 +290,9 @@ namespace {
 
     [[nodiscard]] auto Headers() const noexcept -> std::span<EXRHeader* const>
     {
+      if (headers_ == nullptr || count_ <= 0) {
+        return {};
+      }
       return { headers_, static_cast<std::size_t>(count_) };
     }
 
@@ -341,6 +338,48 @@ namespace {
     std::vector<EXRImage> images_;
   };
 
+  //! The extent of the data window of an EXR part; an extent that is empty
+  //! or wider than 32 bits is zero.
+  [[nodiscard]] auto ExrExtent(const EXRHeader& header) noexcept -> ImageExtent
+  {
+    const auto texels
+      = [](const int first, const int last) noexcept -> uint32_t {
+      const auto count = int64_t { last } - int64_t { first } + 1;
+      return count > 0
+          && std::cmp_less_equal(count, std::numeric_limits<uint32_t>::max())
+        ? static_cast<uint32_t>(count)
+        : 0U;
+    };
+    const auto& window = header.data_window;
+    return {
+      .width = texels(window.min_x, window.max_x),
+      .height = texels(window.min_y, window.max_y),
+    };
+  }
+
+  //! Checks a parsed EXR part before tinyexr loads it: it has channels, and
+  //! both its RGBA32F image and the float planes tinyexr decodes it to fit a
+  //! ScratchImage.
+  [[nodiscard]] auto CheckExrPart(const EXRHeader& header) noexcept
+    -> std::optional<TextureImportError>
+  {
+    if (header.num_channels <= 0 || header.channels == nullptr
+      || header.requested_pixel_types == nullptr) {
+      return TextureImportError::kCorruptedData;
+    }
+    const auto extent = ExrExtent(header);
+    if (!Fits(extent, Format::kRGBA32Float)) {
+      return TextureImportError::kInvalidDimensions;
+    }
+    // Fits bounds the pixel count, so the planes' size cannot overflow.
+    const auto plane_bytes = PixelCount(extent) * sizeof(float)
+      * static_cast<std::size_t>(header.num_channels);
+    if (plane_bytes > ScratchImage::kMaxBytes) {
+      return TextureImportError::kInvalidDimensions;
+    }
+    return std::nullopt;
+  }
+
   //! Has tinyexr decode every channel of the header as 32-bit float.
   auto RequestFloatPixels(EXRHeader& header) -> void
   {
@@ -382,8 +421,7 @@ namespace {
   //! part into RGBA32F; a part without alpha is opaque. A tiled part, whose
   //! pixels are in tiles rather than planes, is refused.
   [[nodiscard]] auto ExrPartToScratchImage(const EXRHeader& header,
-    const EXRImage& image, const DecodeOptions& options)
-    -> Result<ScratchImage, TextureImportError>
+    const EXRImage& image) -> Result<ScratchImage, TextureImportError>
   {
     if (image.images == nullptr || image.width <= 0 || image.height <= 0) {
       return Err(TextureImportError::kUnsupportedFormat);
@@ -400,13 +438,18 @@ namespace {
       return Err(TextureImportError::kUnsupportedFormat);
     }
 
-    const auto extent = ImageExtent {
-      .width = static_cast<uint32_t>(image.width),
-      .height = static_cast<uint32_t>(image.height),
-    };
+    const auto extent = ExtentOf(image.width, image.height);
     const auto pixel_count = PixelCount(extent);
     const auto planes
       = std::span(image.images, static_cast<std::size_t>(image.num_channels));
+    const bool planes_present = std::ranges::all_of(
+      std::array { red_channel, green_channel, blue_channel, alpha_channel },
+      [&planes](const std::optional<std::size_t>& channel) -> bool {
+        return !channel || planes[*channel] != nullptr;
+      });
+    if (!planes_present) {
+      return Err(TextureImportError::kCorruptedData);
+    }
     const auto plane = [&planes, pixel_count](const std::size_t channel) {
       return FloatPlane(planes[channel], pixel_count);
     };
@@ -425,13 +468,13 @@ namespace {
       pixel[2] = blue[i];
       pixel[3] = alpha.empty() ? 1.0F : alpha[i];
     }
-    return Ok(Rgba32FImage(rgba, extent, options));
+    return Ok(Rgba32FImage(rgba, extent));
   }
 
-  //! Decodes the first scanline part of a multipart EXR.
+  //! Decodes the first scanline part of a multipart EXR. Every part is loaded,
+  //! so every part is checked first.
   [[nodiscard]] auto DecodeExrMultipart(std::span<const std::byte> bytes,
-    EXRVersion& version, const DecodeOptions& options)
-    -> Result<ScratchImage, TextureImportError>
+    EXRVersion& version) -> Result<ScratchImage, TextureImportError>
   {
     auto headers = ExrPartHeaders {};
     if (!headers.Parse(version, bytes)) {
@@ -439,6 +482,14 @@ namespace {
     }
 
     const auto parts = headers.Headers();
+    if (parts.empty()) {
+      return Err(TextureImportError::kCorruptedData);
+    }
+    for (const auto* header : parts) {
+      if (const auto refused = CheckExrPart(*header)) {
+        return Err(*refused);
+      }
+    }
     const auto part = std::ranges::find_if(
       parts, [](const EXRHeader* header) { return header->tiled == 0; });
     if (part == parts.end()) {
@@ -460,13 +511,30 @@ namespace {
 
     const auto index
       = static_cast<std::size_t>(std::ranges::distance(parts.begin(), part));
-    return ExrPartToScratchImage(**part, images.At(index), options);
+    return ExrPartToScratchImage(**part, images.At(index));
   }
 
-  //! Decodes an EXR that the simple tinyexr API refused: a multipart file, or
-  //! a single part read with the low-level API.
-  [[nodiscard]] auto DecodeExrLowLevel(std::span<const std::byte> bytes,
-    const DecodeOptions& options) -> Result<ScratchImage, TextureImportError>
+  //! Checks the header of a single-part EXR before anything is decoded.
+  [[nodiscard]] auto CheckExrSinglePart(std::span<const std::byte> bytes,
+    EXRVersion& version) -> std::optional<TextureImportError>
+  {
+    const char* error = nullptr;
+    EXRHeaderGuard header;
+    const auto result = ParseEXRHeaderFromMemory(
+      &header.header, &version, AsUChars(bytes), bytes.size(), &error);
+    ReleaseExrError(error);
+    if (result != TINYEXR_SUCCESS) {
+      return TextureImportError::kCorruptedData;
+    }
+    header.initialized = true;
+    return CheckExrPart(header.header);
+  }
+
+  //! Decodes an EXR to RGBA32F: a single-part file with tinyexr's API that
+  //! reads it to interleaved RGBA (a one-channel file to grey), a multipart
+  //! file by its first scanline part.
+  [[nodiscard]] auto DecodeExrToScratchImage(std::span<const std::byte> bytes)
+    -> Result<ScratchImage, TextureImportError>
   {
     EXRVersion version {};
     if (ParseEXRVersionFromMemory(&version, AsUChars(bytes), bytes.size())
@@ -474,37 +542,12 @@ namespace {
       return Err(TextureImportError::kCorruptedData);
     }
     if (version.multipart != 0) {
-      return DecodeExrMultipart(bytes, version, options);
+      return DecodeExrMultipart(bytes, version);
+    }
+    if (const auto refused = CheckExrSinglePart(bytes, version)) {
+      return Err(*refused);
     }
 
-    const char* error = nullptr;
-    EXRHeaderGuard header;
-    auto result = ParseEXRHeaderFromMemory(
-      &header.header, &version, AsUChars(bytes), bytes.size(), &error);
-    ReleaseExrError(error);
-    if (result != TINYEXR_SUCCESS) {
-      return Err(TextureImportError::kCorruptedData);
-    }
-    header.initialized = true;
-    RequestFloatPixels(header.header);
-
-    EXRImageGuard image;
-    error = nullptr;
-    result = LoadEXRImageFromMemory(
-      &image.image, &header.header, AsUChars(bytes), bytes.size(), &error);
-    ReleaseExrError(error);
-    if (result != TINYEXR_SUCCESS) {
-      return Err(TextureImportError::kDecodeFailed);
-    }
-    image.initialized = true;
-
-    return ExrPartToScratchImage(header.header, image.image, options);
-  }
-
-  [[nodiscard]] auto DecodeExrToScratchImage(std::span<const std::byte> bytes,
-    const DecodeOptions& options) -> Result<ScratchImage, TextureImportError>
-  {
-    // The simple API reads most single-part files to interleaved RGBA.
     float* decoded = nullptr;
     int width = 0;
     int height = 0;
@@ -513,22 +556,26 @@ namespace {
       &decoded, &width, &height, AsUChars(bytes), bytes.size(), &error);
     ReleaseExrError(error);
     const auto rgba = CBuffer<float>(decoded);
-    if (result == TINYEXR_SUCCESS && rgba != nullptr) {
-      const auto extent = ImageExtent {
-        .width = static_cast<uint32_t>(width),
-        .height = static_cast<uint32_t>(height),
-      };
-      return Ok(
-        Rgba32FImage(Rgba32FPixels(rgba.get(), extent), extent, options));
+    if (result != TINYEXR_SUCCESS || rgba == nullptr) {
+      return Err(TextureImportError::kDecodeFailed);
     }
-    return DecodeExrLowLevel(bytes, options);
+    const auto extent = ExtentOf(width, height);
+    return Ok(Rgba32FImage(Rgba32FPixels(rgba.get(), extent), extent));
   }
 
   //=== HDR (Radiance) Decoder ===--------------------------------------------//
 
-  [[nodiscard]] auto DecodeHdrToScratchImage(std::span<const std::byte> bytes,
-    const DecodeOptions& options) -> Result<ScratchImage, TextureImportError>
+  [[nodiscard]] auto DecodeHdrToScratchImage(std::span<const std::byte> bytes)
+    -> Result<ScratchImage, TextureImportError>
   {
+    const auto header = ReadStbHeader(bytes);
+    if (!header) {
+      return Err(TextureImportError::kDecodeFailed);
+    }
+    if (!Fits(header->extent, Format::kRGBA32Float)) {
+      return Err(TextureImportError::kInvalidDimensions);
+    }
+
     int width = 0;
     int height = 0;
     int channels_in_file = 0;
@@ -538,12 +585,8 @@ namespace {
     if (decoded == nullptr) {
       return Err(TextureImportError::kDecodeFailed);
     }
-    const auto extent = ImageExtent {
-      .width = static_cast<uint32_t>(width),
-      .height = static_cast<uint32_t>(height),
-    };
-    return Ok(
-      Rgba32FImage(Rgba32FPixels(decoded.get(), extent), extent, options));
+    const auto extent = ExtentOf(width, height);
+    return Ok(Rgba32FImage(Rgba32FPixels(decoded.get(), extent), extent));
   }
 
   //=== PNG Decoder (libspng) ===-------------------------------------------//
@@ -604,6 +647,9 @@ namespace {
     }
 
     const auto output = PngOutputFor(ihdr, options);
+    if (!ScratchImage::CanHold(ihdr.width, ihdr.height, output.format)) {
+      return Err(TextureImportError::kInvalidDimensions);
+    }
     std::size_t decoded_size = 0;
     if (spng_decoded_image_size(
           context.get(), output.spng_format, &decoded_size)
@@ -618,10 +664,8 @@ namespace {
       return Err(TextureImportError::kDecodeFailed);
     }
 
+    // CanHold bounds the image, so its row fits 32 bits.
     const auto row_pitch = ihdr.width * output.bytes_per_pixel;
-    if (options.flip_y) {
-      FlipImageY(pixel_data, row_pitch);
-    }
     return Ok(ScratchImage::CreateFromData(ihdr.width, ihdr.height,
       output.format, row_pitch, std::move(pixel_data)));
   }
@@ -656,48 +700,46 @@ namespace {
     return rgba;
   }
 
+  //! Decodes an image stb_image reads (JPEG, BMP, TGA, ...).
   [[nodiscard]] auto DecodeLdrToScratchImage(std::span<const std::byte> bytes,
     const DecodeOptions& options) -> Result<ScratchImage, TextureImportError>
   {
-    const auto ext_lower = ToLower(options.extension_hint);
-    if (IsPngSignature(bytes) || ext_lower == ".png") {
-      auto png = DecodePngToScratchImage(bytes, options);
-      if (png) {
-        return png;
-      }
+    const auto header = ReadStbHeader(bytes);
+    if (!header) {
+      return Err(TextureImportError::kDecodeFailed);
+    }
+    const int desired_channels = options.force_rgba ? STBI_rgb_alpha : 0;
+    const int channels
+      = (desired_channels != 0) ? desired_channels : header->channels;
+    const auto format = LdrFormat(channels);
+    if (!Fits(header->extent, format)) {
+      return Err(TextureImportError::kInvalidDimensions);
     }
 
     int width = 0;
     int height = 0;
     int channels_in_file = 0;
-    const int desired_channels = options.force_rgba ? STBI_rgb_alpha : 0;
     const auto decoded = StbiImage<stbi_uc>(
       stbi_load_from_memory(AsUChars(bytes), static_cast<int>(bytes.size()),
         &width, &height, &channels_in_file, desired_channels));
-    if (decoded == nullptr) {
+    if (decoded == nullptr || channels_in_file != header->channels) {
       return Err(TextureImportError::kDecodeFailed);
     }
 
-    const auto extent = ImageExtent {
-      .width = static_cast<uint32_t>(width),
-      .height = static_cast<uint32_t>(height),
-    };
-    const int channels
-      = (desired_channels != 0) ? desired_channels : channels_in_file;
+    const auto extent = ExtentOf(width, height);
+    if (!Fits(extent, format)) {
+      return Err(TextureImportError::kDecodeFailed);
+    }
     const auto decoded_pixels = std::span(
       decoded.get(), PixelCount(extent) * static_cast<std::size_t>(channels));
     auto pixel_data = channels == 3
       ? ExpandRgbToRgba(decoded_pixels)
       : CopyBytes(decoded_pixels.data(), decoded_pixels.size());
 
-    const auto bytes_per_pixel
-      = static_cast<uint32_t>(channels == 3 ? 4 : channels);
-    const auto row_pitch = extent.width * bytes_per_pixel;
-    if (options.flip_y) {
-      FlipImageY(pixel_data, row_pitch);
-    }
-    return Ok(ScratchImage::CreateFromData(extent.width, extent.height,
-      LdrFormat(channels), row_pitch, std::move(pixel_data)));
+    const auto row_pitch
+      = static_cast<uint32_t>(graphics::detail::RowBytes(format, extent.width));
+    return Ok(ScratchImage::CreateFromData(
+      extent.width, extent.height, format, row_pitch, std::move(pixel_data)));
   }
 
   //=== WebP Decoder (libwebp) ===--------------------------------------------//
@@ -728,8 +770,8 @@ namespace {
 
   //! Decodes a still WebP image, lossy or lossless, to RGBA8. An animated
   //! WebP is not a texture and is refused.
-  [[nodiscard]] auto DecodeWebpToScratchImage(std::span<const std::byte> bytes,
-    const DecodeOptions& options) -> Result<ScratchImage, TextureImportError>
+  [[nodiscard]] auto DecodeWebpToScratchImage(std::span<const std::byte> bytes)
+    -> Result<ScratchImage, TextureImportError>
   {
     auto features = WebPBitstreamFeatures {};
     if (const auto status
@@ -741,12 +783,17 @@ namespace {
       return Err(TextureImportError::kUnsupportedFormat);
     }
 
-    const auto width = static_cast<uint32_t>(features.width);
-    const auto height = static_cast<uint32_t>(features.height);
+    // VP8 and VP8L store each extent in 14 bits, and libwebp refuses a still
+    // image whose canvas differs from its bitstream's extent, so every WebP
+    // image fits.
+    constexpr auto kLargestWebpExtent = uint64_t { 1U } << 14U;
     constexpr auto kBytesPerPixel = 4U;
-    const auto row_pitch = width * kBytesPerPixel;
-    auto pixel_data = std::vector<std::byte>(
-      static_cast<std::size_t>(row_pitch) * static_cast<std::size_t>(height));
+    static_assert(kLargestWebpExtent * kLargestWebpExtent * kBytesPerPixel
+      <= ScratchImage::kMaxBytes);
+    const auto extent = ExtentOf(features.width, features.height);
+    const auto row_pitch = extent.width * kBytesPerPixel;
+    auto pixel_data
+      = std::vector<std::byte>(PixelCount(extent) * kBytesPerPixel);
     if (WebPDecodeRGBAInto(AsUChars(bytes), bytes.size(),
           AsWritableUChars(pixel_data), pixel_data.size(),
           static_cast<int>(row_pitch))
@@ -754,11 +801,8 @@ namespace {
       return Err(TextureImportError::kDecodeFailed);
     }
 
-    if (options.flip_y) {
-      FlipImageY(pixel_data, row_pitch);
-    }
-    return Ok(ScratchImage::CreateFromData(
-      width, height, Format::kRGBA8UNorm, row_pitch, std::move(pixel_data)));
+    return Ok(ScratchImage::CreateFromData(extent.width, extent.height,
+      Format::kRGBA8UNorm, row_pitch, std::move(pixel_data)));
   }
 
   //=== KTX2 Decoder (libktx, Basis Universal) ===----------------------------//
@@ -819,8 +863,8 @@ namespace {
    texture in any other encoding (raw or GPU block formats), or with array
    layers, cube faces or depth, is refused.
   */
-  [[nodiscard]] auto DecodeKtx2ToScratchImage(std::span<const std::byte> bytes,
-    const DecodeOptions& options) -> Result<ScratchImage, TextureImportError>
+  [[nodiscard]] auto DecodeKtx2ToScratchImage(std::span<const std::byte> bytes)
+    -> Result<ScratchImage, TextureImportError>
   {
     ktxTexture2* created = nullptr;
     if (const auto code = ktxTexture2_CreateFromMemory(AsUChars(bytes),
@@ -840,6 +884,11 @@ namespace {
     if (!ktxTexture2_NeedsTranscoding(texture.get())) {
       return Err(TextureImportError::kUnsupportedFormat);
     }
+    const auto width = texture->baseWidth;
+    const auto height = texture->baseHeight;
+    if (!ScratchImage::CanHold(width, height, Format::kRGBA8UNorm)) {
+      return Err(TextureImportError::kInvalidDimensions);
+    }
     if (const auto code
       = ktxTexture2_TranscodeBasis(texture.get(), KTX_TTF_RGBA32, 0);
       code != KTX_SUCCESS) {
@@ -852,8 +901,6 @@ namespace {
       code != KTX_SUCCESS) {
       return Err(KtxError(code));
     }
-    const auto width = texture->baseWidth;
-    const auto height = texture->baseHeight;
     constexpr auto kBytesPerPixel = 4U;
     const auto row_pitch = width * kBytesPerPixel;
     const auto image_size
@@ -866,8 +913,7 @@ namespace {
     const auto image = data.subspan(offset, image_size);
     auto pixel_data = std::vector<std::byte>(image.begin(), image.end());
 
-    const bool stored_bottom_up = texture->orientation.y == KTX_ORIENT_Y_UP;
-    if (options.flip_y != stored_bottom_up) {
+    if (texture->orientation.y == KTX_ORIENT_Y_UP) {
       FlipImageY(pixel_data, row_pitch);
     }
     return Ok(ScratchImage::CreateFromData(
@@ -882,29 +928,36 @@ namespace {
       <= static_cast<std::size_t>(std::numeric_limits<int>::max());
   }
 
+  //=== Format Dispatch ===---------------------------------------------------//
+
+  //! Decodes `bytes` with the decoder its signature, or its extension hint,
+  //! selects; the image is top row first.
+  [[nodiscard]] auto DecodeByFormat(std::span<const std::byte> bytes,
+    const DecodeOptions& options) -> Result<ScratchImage, TextureImportError>
+  {
+    const auto ext_lower = ToLower(options.extension_hint);
+    if (IsExrSignature(bytes) || ext_lower == ".exr") {
+      return DecodeExrToScratchImage(bytes);
+    }
+    if (IsHdrSignature(bytes) || ext_lower == ".hdr") {
+      return DecodeHdrToScratchImage(bytes);
+    }
+    if (IsWebpSignature(bytes)) {
+      return DecodeWebpToScratchImage(bytes);
+    }
+    if (IsKtx2Signature(bytes)) {
+      return DecodeKtx2ToScratchImage(bytes);
+    }
+    if (IsDdsSignature(bytes)) {
+      return DecodeDdsToScratchImage(bytes);
+    }
+    if (IsPngSignature(bytes)) {
+      return DecodePngToScratchImage(bytes, options);
+    }
+    return DecodeLdrToScratchImage(bytes, options);
+  }
+
 } // namespace
-
-//=== Legacy API Implementation ===-------------------------------------------//
-
-auto DecodeImageRgba8FromMemory(std::span<const std::byte> bytes)
-  -> ImageDecodeResult
-{
-  if (bytes.empty()) {
-    return ImageDecodeResult {
-      .image = std::nullopt,
-      .error = "empty input",
-    };
-  }
-
-  if (!FitsStb(bytes)) {
-    return ImageDecodeResult {
-      .image = std::nullopt,
-      .error = "input too large for stb",
-    };
-  }
-
-  return DecodeWithStb(bytes);
-}
 
 auto ReadImageFile(const std::filesystem::path& path)
   -> Result<serio::ByteBuffer, TextureImportError>
@@ -929,19 +982,6 @@ auto ReadImageFile(const std::filesystem::path& path)
     return Err(TextureImportError::kFileReadFailed);
   }
   return Ok(std::move(bytes).value());
-}
-
-auto DecodeImageRgba8FromFile(const std::filesystem::path& path)
-  -> ImageDecodeResult
-{
-  auto bytes = ReadImageFile(path);
-  if (!bytes) {
-    return ImageDecodeResult {
-      .image = std::nullopt,
-      .error = std::string(to_string(bytes.error())),
-    };
-  }
-  return DecodeImageRgba8FromMemory(bytes->Bytes());
 }
 
 //=== Format Detection ===----------------------------------------------------//
@@ -993,41 +1033,25 @@ auto DecodeToScratchImage(std::span<const std::byte> bytes,
   if (bytes.empty()) {
     return Err(TextureImportError::kCorruptedData);
   }
-
+  // stb_image takes the input's length as an int.
   if (!FitsStb(bytes)) {
-    return Err(TextureImportError::kOutOfMemory);
+    return Err(TextureImportError::kSourceTooLarge);
   }
 
-  // Format detection priority:
-  // 1. EXR signature (magic bytes)
-  if (IsExrSignature(bytes)) {
-    return DecodeExrToScratchImage(bytes, options);
+  auto image = DecodeByFormat(bytes, options);
+  if (!image) {
+    return image;
   }
-
-  // 2. HDR signature or extension hint
-  const auto ext_lower = ToLower(options.extension_hint);
-  if (IsHdrSignature(bytes) || ext_lower == ".hdr") {
-    return DecodeHdrToScratchImage(bytes, options);
+  // Every decoder checks the extent before it allocates; an image that still
+  // came out empty is one the decoder could not produce.
+  if (!image->IsValid()) {
+    return Err(TextureImportError::kDecodeFailed);
   }
-
-  // 3. Check extension hint for EXR
-  if (ext_lower == ".exr") {
-    return DecodeExrToScratchImage(bytes, options);
+  if (options.flip_y) {
+    const auto row_pitch = image->GetImage(0, 0).row_pitch_bytes;
+    FlipImageY(image->GetMutablePixels(0, 0), row_pitch);
   }
-
-  // 4. WebP and KTX2 signatures
-  if (IsWebpSignature(bytes)) {
-    return DecodeWebpToScratchImage(bytes, options);
-  }
-  if (IsKtx2Signature(bytes)) {
-    return DecodeKtx2ToScratchImage(bytes, options);
-  }
-  if (IsDdsSignature(bytes)) {
-    return DecodeDdsToScratchImage(bytes, options.flip_y);
-  }
-
-  // 5. Fallback to LDR decoder (stb_image)
-  return DecodeLdrToScratchImage(bytes, options);
+  return image;
 }
 
 auto DecodeToScratchImage(const std::filesystem::path& path,

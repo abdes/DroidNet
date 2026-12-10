@@ -66,4 +66,55 @@ struct Ktx2Image final {
 */
 [[nodiscard]] auto MakeKtx2(const Ktx2Image& image) -> std::vector<std::byte>;
 
+//! The extent of an image a builder below encodes, in pixels.
+struct ImageSize final {
+  uint32_t width = 0;
+  uint32_t height = 0;
+};
+
+//! The pixels of a PNG file `MakePng` encodes.
+enum class PngColor : uint8_t {
+  kGray, //!< One 8-bit channel.
+  kRgba, //!< Four 8-bit channels.
+};
+
+//! Encodes 8-bit pixels as a PNG file, with libspng.
+/*!
+ \param extent The image's extent; neither may be zero.
+ \param color The channels of each pixel.
+ \param pixels `extent.width * extent.height` pixels of `color`, top row first.
+ \return The complete PNG file bytes; the test fails if libspng refuses.
+*/
+[[nodiscard]] auto MakePng(ImageSize extent, PngColor color,
+  std::span<const std::byte> pixels) -> std::vector<std::byte>;
+
+//! Rewrites the extent in the IHDR chunk of a PNG file and its checksum, so
+//! the header states an image the file's data does not hold.
+auto SetPngExtent(std::vector<std::byte>& png, ImageSize extent) -> void;
+
+//! Encodes RGBA32F pixels as an uncompressed OpenEXR file, with tinyexr.
+/*!
+ \param extent The image's extent; neither may be zero.
+ \param rgba `extent.width * extent.height` RGBA pixels, top row first.
+ \param parts 1 for a single-part file; more for a multipart file whose parts
+        all hold the image.
+ \return The complete EXR file bytes; the test fails if tinyexr refuses.
+*/
+[[nodiscard]] auto MakeExr(ImageSize extent, std::span<const float> rgba,
+  uint32_t parts = 1U) -> std::vector<std::byte>;
+
+//! Rewrites the data window of every part of an EXR file to `extent`, so its
+//! header states an image the file's data does not hold.
+auto SetExrExtent(std::vector<std::byte>& exr, ImageSize extent) -> void;
+
+//! Builds a Radiance HDR file: its header and `rgbe` as flat pixels.
+/*!
+ \param extent The image's extent; below 8 wide a reader takes the pixels flat.
+ \param rgbe `extent.width * extent.height` RGBE pixels, top row first; empty
+ for a header alone.
+ \return The complete file bytes.
+*/
+[[nodiscard]] auto MakeHdr(ImageSize extent, std::span<const std::byte> rgbe)
+  -> std::vector<std::byte>;
+
 } // namespace oxygen::cooker::test

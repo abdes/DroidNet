@@ -16,108 +16,13 @@
 #include <vector>
 
 #include <Oxygen/Cooker/Import/Internal/ImageDecode.h>
+#include <Oxygen/Cooker/Import/ScratchImage.h>
 #include <Oxygen/Cooker/Import/TextureImportError.h>
+#include <Oxygen/Cooker/test/Support/TestImages.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace {
-
-using oxygen::content::import::DecodeImageRgba8FromMemory;
-
-[[nodiscard]] auto MakeBmp2x2() -> std::vector<std::byte>
-{
-  std::vector<std::byte> bytes;
-  bytes.reserve(70);
-
-  const auto push_u16 = [&](const uint16_t v) -> void {
-    bytes.push_back(std::byte { static_cast<uint8_t>(v & 0xFFU) });
-    bytes.push_back(std::byte { static_cast<uint8_t>((v >> 8) & 0xFFU) });
-  };
-  const auto push_u32 = [&](const uint32_t v) -> void {
-    bytes.push_back(std::byte { static_cast<uint8_t>(v & 0xFFU) });
-    bytes.push_back(std::byte { static_cast<uint8_t>((v >> 8) & 0xFFU) });
-    bytes.push_back(std::byte { static_cast<uint8_t>((v >> 16) & 0xFFU) });
-    bytes.push_back(std::byte { static_cast<uint8_t>((v >> 24) & 0xFFU) });
-  };
-  const auto push_i32
-    = [&](const int32_t v) -> void { push_u32(static_cast<uint32_t>(v)); };
-  const auto push_bgra = [&](const uint8_t b, const uint8_t g, const uint8_t r,
-                           const uint8_t a) -> void {
-    bytes.push_back(std::byte { b });
-    bytes.push_back(std::byte { g });
-    bytes.push_back(std::byte { r });
-    bytes.push_back(std::byte { a });
-  };
-
-  constexpr uint32_t kFileSize = 14U + 40U + 16U;
-  constexpr uint32_t kDataOffset = 14U + 40U;
-
-  // BITMAPFILEHEADER
-  push_u16(0x4D42U);
-  push_u32(kFileSize);
-  push_u16(0U);
-  push_u16(0U);
-  push_u32(kDataOffset);
-
-  // BITMAPINFOHEADER
-  push_u32(40U);
-  push_i32(2);
-  push_i32(2);
-  push_u16(1U);
-  push_u16(32U);
-  push_u32(0U);
-  push_u32(16U);
-  push_i32(0);
-  push_i32(0);
-  push_u32(0U);
-  push_u32(0U);
-
-  // Pixel data (BGRA), bottom-up rows.
-  push_bgra(255U, 0U, 0U, 255U);
-  push_bgra(255U, 255U, 255U, 255U);
-  push_bgra(0U, 0U, 255U, 255U);
-  push_bgra(0U, 255U, 0U, 255U);
-
-  return bytes;
-}
-
-NOLINT_TEST(ImageDecodeTest, DecodeFromMemoryDecodesBmp)
-{
-  const auto bmp = MakeBmp2x2();
-
-  const auto result = DecodeImageRgba8FromMemory(
-    std::span<const std::byte>(bmp.data(), bmp.size()));
-
-  ASSERT_TRUE(result.Succeeded());
-  ASSERT_HAS_VALUE(result.image);
-  EXPECT_EQ(result.image->width, 2U);
-  EXPECT_EQ(result.image->height, 2U);
-  EXPECT_EQ(result.image->pixels.size(), 16U);
-}
-
-NOLINT_TEST(ImageDecodeTest, DecodeFromMemoryInvalidBytesFails)
-{
-  const std::array<std::byte, 8> bytes = {
-    std::byte { 0x00 },
-    std::byte { 0x01 },
-    std::byte { 0x02 },
-    std::byte { 0x03 },
-    std::byte { 0x04 },
-    std::byte { 0x05 },
-    std::byte { 0x06 },
-    std::byte { 0x07 },
-  };
-
-  const auto result = DecodeImageRgba8FromMemory(
-    std::span<const std::byte>(bytes.data(), bytes.size()));
-
-  EXPECT_FALSE(result.Succeeded());
-  EXPECT_FALSE(result.error.empty());
-}
-
-// ===========================================================================
-// Phase 2: Format Detection Tests
-// ===========================================================================
 
 using oxygen::Format;
 using oxygen::content::import::DecodeOptions;
@@ -125,6 +30,38 @@ using oxygen::content::import::DecodeToScratchImage;
 using oxygen::content::import::IsExrSignature;
 using oxygen::content::import::IsHdrFormat;
 using oxygen::content::import::IsHdrSignature;
+using oxygen::content::import::ScratchImage;
+using oxygen::content::import::TextureImportError;
+using oxygen::cooker::test::MakeBmp;
+using oxygen::cooker::test::MakeExr;
+using oxygen::cooker::test::MakeHdr;
+using oxygen::cooker::test::MakePng;
+using oxygen::cooker::test::PngColor;
+using oxygen::cooker::test::SetExrExtent;
+using oxygen::cooker::test::SetPngExtent;
+
+//! The error of a decode that must fail; kDecodeFailed is reported for one
+//! that succeeded, after the expectation failed.
+[[nodiscard]] auto ErrorOf(std::span<const std::byte> bytes,
+  const DecodeOptions& options = {}) -> TextureImportError
+{
+  const auto image = DecodeToScratchImage(bytes, options);
+  EXPECT_FALSE(image.has_value());
+  return image.has_value() ? TextureImportError::kDecodeFailed : image.error();
+}
+
+//! The bytes of the top-left pixel of a decoded image.
+template <typename T, std::size_t N>
+[[nodiscard]] auto FirstPixel(const ScratchImage& image) -> std::array<T, N>
+{
+  auto pixel = std::array<T, N> {};
+  std::memcpy(pixel.data(), image.GetImage(0, 0).pixels.data(), sizeof(pixel));
+  return pixel;
+}
+
+// ===========================================================================
+// Format Detection Tests
+// ===========================================================================
 
 NOLINT_TEST(ImageDecodeTest, IsExrSignatureDetectsValidMagic)
 {
@@ -168,8 +105,7 @@ NOLINT_TEST(ImageDecodeTest, IsExrSignatureHandlesEmpty)
 NOLINT_TEST(ImageDecodeTest, IsHdrSignatureDetectsRadiance)
 {
   const std::string_view radiance_header = "#?RADIANCE\n";
-  const auto* data = reinterpret_cast<const std::byte*>(radiance_header.data());
-  const std::span<const std::byte> bytes(data, radiance_header.size());
+  const auto bytes = std::as_bytes(std::span(radiance_header));
 
   EXPECT_TRUE(IsHdrSignature(bytes));
 }
@@ -177,8 +113,7 @@ NOLINT_TEST(ImageDecodeTest, IsHdrSignatureDetectsRadiance)
 NOLINT_TEST(ImageDecodeTest, IsHdrSignatureDetectsRgbe)
 {
   const std::string_view rgbe_header = "#?RGBE\n";
-  const auto* data = reinterpret_cast<const std::byte*>(rgbe_header.data());
-  const std::span<const std::byte> bytes(data, rgbe_header.size());
+  const auto bytes = std::as_bytes(std::span(rgbe_header));
 
   EXPECT_TRUE(IsHdrSignature(bytes));
 }
@@ -186,8 +121,7 @@ NOLINT_TEST(ImageDecodeTest, IsHdrSignatureDetectsRgbe)
 NOLINT_TEST(ImageDecodeTest, IsHdrSignatureRejectsNonHdr)
 {
   const std::string_view non_hdr = "Hello, World!";
-  const auto* data = reinterpret_cast<const std::byte*>(non_hdr.data());
-  const std::span<const std::byte> bytes(data, non_hdr.size());
+  const auto bytes = std::as_bytes(std::span(non_hdr));
 
   EXPECT_FALSE(IsHdrSignature(bytes));
 }
@@ -219,64 +153,46 @@ NOLINT_TEST(ImageDecodeTest, IsHdrFormatRecognizesHdrExtension)
 }
 
 // ===========================================================================
-// Phase 2: Unified Decode API Tests
+// Unified Decode API Tests
 // ===========================================================================
 
 NOLINT_TEST(ImageDecodeTest, DecodeToScratchImageLdrBmpProducesRgba8)
 {
-  const auto bmp = MakeBmp2x2();
-  DecodeOptions options {};
-  options.force_rgba = true;
+  const auto bmp = MakeBmp(2U, 2U);
 
-  auto result = DecodeToScratchImage(bmp, options);
+  auto result = DecodeToScratchImage(bmp, DecodeOptions { .force_rgba = true });
 
-  ASSERT_HAS_VALUE(result) << "Decode failed with error: "
-                           << static_cast<int>(result.error());
+  ASSERT_HAS_VALUE(result);
   EXPECT_EQ(result->Meta().width, 2U);
   EXPECT_EQ(result->Meta().height, 2U);
   EXPECT_EQ(result->Meta().format, Format::kRGBA8UNorm);
 }
 
+//! A decoded image is top row first; flip_y reverses its rows, whichever
+//! decoder read it.
 NOLINT_TEST(ImageDecodeTest, DecodeToScratchImageFlipsY)
 {
-  const auto bmp = MakeBmp2x2();
-  DecodeOptions options {};
-  options.flip_y = true;
-  options.force_rgba = true;
+  // The 2x2 BMP stores red, white bottom-up, then blue, green.
+  const auto bmp = MakeBmp(2U, 2U);
 
-  auto normal_result
-    = DecodeToScratchImage(bmp, DecodeOptions { .force_rgba = true });
-  auto flipped_result = DecodeToScratchImage(bmp, options);
+  const auto top_first = DecodeToScratchImage(bmp);
+  const auto flipped = DecodeToScratchImage(bmp, { .flip_y = true });
 
-  ASSERT_HAS_VALUE(normal_result);
-  ASSERT_HAS_VALUE(flipped_result);
-
-  // Get top-left pixel from both images
-  auto normal_view = normal_result->GetImage(0, 0);
-  auto flipped_view = flipped_result->GetImage(0, 0);
-
-  // Top row of normal should equal bottom row of flipped
-  const auto* normal_top = normal_view.pixels.data();
-  const auto row_pitch = normal_view.row_pitch_bytes;
-  const auto* flipped_bottom = flipped_view.pixels.data()
-    + (static_cast<size_t>(normal_result->Meta().height - 1) * row_pitch);
-
-  EXPECT_EQ(std::memcmp(normal_top, flipped_bottom, row_pitch), 0);
+  ASSERT_HAS_VALUE(top_first);
+  ASSERT_HAS_VALUE(flipped);
+  using Rgba = std::array<uint8_t, 4>;
+  EXPECT_EQ((FirstPixel<uint8_t, 4>(*top_first)), (Rgba { 0, 0, 255, 255 }));
+  EXPECT_EQ((FirstPixel<uint8_t, 4>(*flipped)), (Rgba { 255, 0, 0, 255 }));
 }
 
-NOLINT_TEST(ImageDecodeTest, DecodeToScratchImageEmptyInputFails)
+NOLINT_TEST(ImageDecodeTest, DecodeToScratchImageEmptyInputIsCorruptedData)
 {
-  const std::span<const std::byte> empty;
-  DecodeOptions options {};
-
-  auto result = DecodeToScratchImage(empty, options);
-
-  EXPECT_FALSE(result.has_value());
+  EXPECT_EQ(ErrorOf({}), TextureImportError::kCorruptedData);
 }
 
-NOLINT_TEST(ImageDecodeTest, DecodeToScratchImageCorruptDataFails)
+NOLINT_TEST(ImageDecodeTest, DecodeToScratchImageUnknownDataFails)
 {
-  const std::array<std::byte, 8> garbage = {
+  const auto garbage = std::array {
     std::byte { 0x12 },
     std::byte { 0x34 },
     std::byte { 0x56 },
@@ -286,23 +202,171 @@ NOLINT_TEST(ImageDecodeTest, DecodeToScratchImageCorruptDataFails)
     std::byte { 0xDE },
     std::byte { 0xF0 },
   };
-  DecodeOptions options {};
 
-  auto result = DecodeToScratchImage(garbage, options);
-
-  EXPECT_FALSE(result.has_value());
+  EXPECT_EQ(ErrorOf(garbage), TextureImportError::kDecodeFailed);
 }
 
 NOLINT_TEST(ImageDecodeTest, DecodeToScratchImageFromFileNotFoundFails)
 {
   const std::filesystem::path non_existent = "/non/existent/file.bmp";
-  DecodeOptions options {};
 
-  auto result = DecodeToScratchImage(non_existent, options);
+  auto result = DecodeToScratchImage(non_existent, DecodeOptions {});
 
-  EXPECT_FALSE(result.has_value());
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), TextureImportError::kFileNotFound);
+}
+
+//! A BMP header stating 40000 x 40000 pixels, more than a ScratchImage
+//! holds, is refused from the header, before anything is allocated.
+NOLINT_TEST(ImageDecodeTest, OversizedLdrImageIsRefusedFromItsHeader)
+{
+  auto bmp = MakeBmp(1U, 1U);
+  constexpr auto kWidthAt = std::size_t { 18U };
+  constexpr auto kHeightAt = std::size_t { 22U };
+  constexpr auto kExtent = uint32_t { 40000U };
+  std::memcpy(&bmp.at(kWidthAt), &kExtent, sizeof(kExtent));
+  std::memcpy(&bmp.at(kHeightAt), &kExtent, sizeof(kExtent));
+
+  EXPECT_EQ(ErrorOf(bmp), TextureImportError::kInvalidDimensions);
+}
+
+//! PNG is decoded by libspng: grey keeps its single channel unless RGBA is
+//! forced.
+NOLINT_TEST(ImageDecodeTest, PngGreyKeepsOneChannelUnlessRgbaIsForced)
+{
+  const auto grey = std::array { std::byte { 10 }, std::byte { 200 } };
+  const auto png
+    = MakePng({ .width = 2U, .height = 1U }, PngColor::kGray, grey);
+
+  const auto single = DecodeToScratchImage(png, { .force_rgba = false });
+  const auto expanded = DecodeToScratchImage(png, { .force_rgba = true });
+
+  ASSERT_HAS_VALUE(single);
+  EXPECT_EQ(single->Meta().format, Format::kR8UNorm);
+  EXPECT_EQ((FirstPixel<uint8_t, 2>(*single)),
+    (std::array<uint8_t, 2> {
+      10,
+      200,
+    }));
+  ASSERT_HAS_VALUE(expanded);
+  EXPECT_EQ(expanded->Meta().format, Format::kRGBA8UNorm);
+  EXPECT_EQ((FirstPixel<uint8_t, 4>(*expanded)),
+    (std::array<uint8_t, 4> { 10, 10, 10, 255 }));
+}
+
+//! A PNG IHDR stating 40000 x 40000 RGBA pixels is refused from the header.
+NOLINT_TEST(ImageDecodeTest, OversizedPngIsRefusedFromItsHeader)
+{
+  const auto pixel = std::array<std::byte, 4> {};
+  auto png = MakePng({ .width = 1U, .height = 1U }, PngColor::kRgba, pixel);
+  SetPngExtent(png, { .width = 40000U, .height = 40000U });
+
+  EXPECT_EQ(ErrorOf(png), TextureImportError::kInvalidDimensions);
+}
+
+//! The decoder is chosen by the file's signature: a ".png" name does not
+//! make a BMP a PNG.
+NOLINT_TEST(ImageDecodeTest, PngExtensionHintDoesNotChooseTheDecoder)
+{
+  const auto bmp = MakeBmp(2U, 2U);
+
+  const auto image = DecodeToScratchImage(bmp, { .extension_hint = ".png" });
+
+  ASSERT_HAS_VALUE(image);
+  EXPECT_EQ(image->Meta().width, 2U);
+}
+
+//! A PNG whose data does not decode fails as a PNG, without another decoder
+//! trying the same bytes.
+NOLINT_TEST(ImageDecodeTest, BrokenPngFailsAsPng)
+{
+  const auto pixels = std::array<std::byte, 16> {};
+  auto png = MakePng({ .width = 2U, .height = 2U }, PngColor::kRgba, pixels);
+  SetPngExtent(png, { .width = 3U, .height = 2U });
+
+  EXPECT_EQ(ErrorOf(png), TextureImportError::kDecodeFailed);
+}
+
+//! A single-part EXR decodes to RGBA32F, top row first.
+NOLINT_TEST(ImageDecodeTest, ExrDecodesToRgba32Float)
+{
+  const auto rgba = std::array {
+    0.25F,
+    0.5F,
+    2.0F,
+    0.75F,
+    1.0F,
+    1.0F,
+    1.0F,
+    1.0F,
+  };
+  const auto exr = MakeExr({ .width = 1U, .height = 2U }, rgba);
+
+  const auto image = DecodeToScratchImage(exr);
+
+  ASSERT_HAS_VALUE(image);
+  EXPECT_EQ(image->Meta().format, Format::kRGBA32Float);
+  EXPECT_EQ(image->Meta().height, 2U);
   EXPECT_EQ(
-    result.error(), oxygen::content::import::TextureImportError::kFileNotFound);
+    (FirstPixel<float, 4>(*image)), (std::array { 0.25F, 0.5F, 2.0F, 0.75F }));
+}
+
+//! A multipart EXR decodes its first scanline part.
+NOLINT_TEST(ImageDecodeTest, MultipartExrDecodesItsFirstPart)
+{
+  const auto rgba = std::array { 0.125F, 0.25F, 4.0F, 1.0F };
+  const auto exr = MakeExr({ .width = 1U, .height = 1U }, rgba, 2U);
+
+  const auto image = DecodeToScratchImage(exr);
+
+  ASSERT_HAS_VALUE(image);
+  EXPECT_EQ(
+    (FirstPixel<float, 4>(*image)), (std::array { 0.125F, 0.25F, 4.0F, 1.0F }));
+}
+
+//! An EXR whose data window states 40000 x 40000 pixels is refused from its
+//! header, single-part or multipart, before tinyexr allocates.
+NOLINT_TEST(ImageDecodeTest, OversizedExrIsRefusedFromItsHeader)
+{
+  const auto rgba = std::array { 1.0F, 1.0F, 1.0F, 1.0F };
+  auto single = MakeExr({ .width = 1U, .height = 1U }, rgba);
+  auto multipart = MakeExr({ .width = 1U, .height = 1U }, rgba, 2U);
+  SetExrExtent(single, { .width = 40000U, .height = 40000U });
+  SetExrExtent(multipart, { .width = 40000U, .height = 40000U });
+
+  EXPECT_EQ(ErrorOf(single), TextureImportError::kInvalidDimensions);
+  EXPECT_EQ(ErrorOf(multipart), TextureImportError::kInvalidDimensions);
+}
+
+//! A Radiance HDR file decodes to RGBA32F.
+NOLINT_TEST(ImageDecodeTest, HdrDecodesToRgba32Float)
+{
+  // RGBE (128, 64, 32, 129): mantissas over 256, times 2^(129 - 128).
+  const auto rgbe = std::array {
+    std::byte { 128 },
+    std::byte { 64 },
+    std::byte { 32 },
+    std::byte { 129 },
+  };
+  const auto hdr = MakeHdr({ .width = 1U, .height = 1U }, rgbe);
+
+  const auto image = DecodeToScratchImage(hdr);
+
+  ASSERT_HAS_VALUE(image);
+  EXPECT_EQ(image->Meta().format, Format::kRGBA32Float);
+  const auto pixel = FirstPixel<float, 4>(*image);
+  EXPECT_FLOAT_EQ(pixel[0], 1.0F);
+  EXPECT_FLOAT_EQ(pixel[1], 0.5F);
+  EXPECT_FLOAT_EQ(pixel[2], 0.25F);
+  EXPECT_FLOAT_EQ(pixel[3], 1.0F);
+}
+
+//! A Radiance header stating 40000 x 40000 pixels is refused from the header.
+NOLINT_TEST(ImageDecodeTest, OversizedHdrIsRefusedFromItsHeader)
+{
+  const auto hdr = MakeHdr({ .width = 40000U, .height = 40000U }, {});
+
+  EXPECT_EQ(ErrorOf(hdr), TextureImportError::kInvalidDimensions);
 }
 
 } // namespace

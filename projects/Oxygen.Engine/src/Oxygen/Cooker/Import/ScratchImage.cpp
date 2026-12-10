@@ -7,7 +7,6 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <span>
 #include <utility>
 #include <vector>
@@ -30,6 +29,16 @@ namespace {
   }
 
 } // namespace
+
+//=== Static Helpers ===------------------------------------------------------//
+
+auto ScratchImage::CanHold(const uint32_t width, const uint32_t height,
+  const Format format) noexcept -> bool
+{
+  return width != 0 && height != 0
+    && SliceBytes(graphics::detail::RowBytes(format, width), height, 1U, format)
+    <= kMaxBytes;
+}
 
 //=== Factory Methods ===-----------------------------------------------------//
 
@@ -60,7 +69,7 @@ auto ScratchImage::Create(const ScratchImageMeta& meta) -> ScratchImage
       const auto row_pitch = graphics::detail::RowBytes(meta.format, mip_width);
       const auto slice_size
         = SliceBytes(row_pitch, mip_height, mip_depth, meta.format);
-      if (total_size + slice_size > std::numeric_limits<uint32_t>::max()) {
+      if (total_size + slice_size > kMaxBytes) {
         return {};
       }
 
@@ -86,6 +95,16 @@ auto ScratchImage::CreateFromData(uint32_t width, uint32_t height,
   Format format, uint32_t row_pitch, std::vector<std::byte> pixel_data)
   -> ScratchImage
 {
+  const auto image_bytes = SliceBytes(row_pitch, height, 1U, format);
+  const bool pitch_holds_row
+    = row_pitch >= graphics::detail::RowBytes(format, width);
+  const bool data_holds_image
+    = image_bytes <= kMaxBytes && pixel_data.size() >= image_bytes;
+  if (!CanHold(width, height, format) || !pitch_holds_row
+    || !data_holds_image) {
+    return {};
+  }
+
   ScratchImage image;
 
   image.meta_ = ScratchImageMeta {

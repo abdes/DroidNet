@@ -209,6 +209,50 @@ NOLINT_TEST(ScratchImageCreateFromDataTest, PaddedRowsAreAllInTheImage)
   EXPECT_EQ(image.GetMutablePixels(0, 0).size(), view.pixels.size());
 }
 
+//! Pixel data that does not hold the image it describes is refused, empty:
+//! a row pitch shorter than a row, data shorter than its rows, an empty
+//! extent or an image past kMaxBytes.
+NOLINT_TEST(
+  ScratchImageCreateFromDataTest, DataThatDoesNotHoldTheImageIsRefused)
+{
+  constexpr uint32_t kWidth = 2;
+  constexpr uint32_t kHeight = 2;
+  constexpr uint32_t kRowPitch = 8;
+  const auto data
+    = [](const std::size_t size) { return std::vector<std::byte>(size); };
+
+  const auto short_pitch = ScratchImage::CreateFromData(
+    kWidth, kHeight, Format::kRGBA8UNorm, kRowPitch - 1U, data(16U));
+  const auto short_data = ScratchImage::CreateFromData(
+    kWidth, kHeight, Format::kRGBA8UNorm, kRowPitch, data(15U));
+  const auto empty_extent = ScratchImage::CreateFromData(
+    0U, kHeight, Format::kRGBA8UNorm, kRowPitch, data(16U));
+  const auto too_large = ScratchImage::CreateFromData(
+    40000U, 40000U, Format::kRGBA8UNorm, 160000U, data(16U));
+
+  EXPECT_FALSE(short_pitch.IsValid());
+  EXPECT_FALSE(short_data.IsValid());
+  EXPECT_FALSE(empty_extent.IsValid());
+  EXPECT_FALSE(too_large.IsValid());
+}
+
+//=== ScratchImage CanHold Tests ===-----------------------------------------//
+
+//! A 2D image fits when neither extent is zero and its bytes are at most
+//! kMaxBytes, counted in the format's rows of blocks.
+NOLINT_TEST(ScratchImageCanHoldTest, FitsByExtentAndBytes)
+{
+  // 32768 x 32767 RGBA8 is 4 GiB less 128 KiB; one more row passes 4 GiB.
+  EXPECT_TRUE(ScratchImage::CanHold(32768U, 32767U, Format::kRGBA8UNorm));
+  EXPECT_FALSE(ScratchImage::CanHold(32768U, 32768U, Format::kRGBA8UNorm));
+  EXPECT_TRUE(ScratchImage::CanHold(1U, 1U, Format::kRGBA32Float));
+  EXPECT_FALSE(ScratchImage::CanHold(0U, 1U, Format::kRGBA8UNorm));
+  EXPECT_FALSE(ScratchImage::CanHold(1U, 0U, Format::kRGBA8UNorm));
+  // BC7 counts 16 bytes per 4x4 block: 65536 x 65536 is 4 GiB.
+  EXPECT_TRUE(ScratchImage::CanHold(65536U, 65532U, Format::kBC7UNorm));
+  EXPECT_FALSE(ScratchImage::CanHold(65536U, 65536U, Format::kBC7UNorm));
+}
+
 //=== ScratchImage GetImage Tests ===----------------------------------------//
 
 //! Test fixture for ScratchImage::GetImage tests.

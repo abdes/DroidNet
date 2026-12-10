@@ -29,11 +29,14 @@ OXGN_COOK_NDAPI auto IsDdsSignature(std::span<const std::byte> bytes) noexcept
  DX10 header, and uncompressed 32-bit RGBA and BGRA. BC4 expands to grey. BC5
  holds a normal map's x and y, so its blue is the z they imply.
 
+ The image is top row first, as the file stores it.
+
  @return `kUnsupportedFormat` for other encodings, cube maps, arrays and
-         volumes; `kCorruptedData` when the header is invalid or the data is
-         shorter than it states.
+         volumes; `kInvalidDimensions` when the extent is zero or its image
+         is larger than a ScratchImage holds; `kCorruptedData` when the header
+         is invalid or the data is shorter than it states.
 */
-OXGN_COOK_NDAPI auto DecodeDdsToScratchImage(std::span<const std::byte> bytes,
-  bool flip_y) -> Result<ScratchImage, TextureImportError>;
+OXGN_COOK_NDAPI auto DecodeDdsToScratchImage(std::span<const std::byte> bytes)
+  -> Result<ScratchImage, TextureImportError>;
 
 } // namespace oxygen::content::import

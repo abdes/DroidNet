@@ -91,7 +91,7 @@ namespace {
   {
     auto bytes = Header(4U, 4U, kFourCcFlag, Code("DXT1"));
     Append(bytes, kOpaqueBc1);
-    const auto image = DecodeDdsToScratchImage(bytes, false);
+    const auto image = DecodeDdsToScratchImage(bytes);
     ASSERT_TRUE(image.has_value());
     EXPECT_EQ(image->Meta().format, Format::kRGBA8UNorm);
     using P = std::array<std::uint8_t, 4>;
@@ -106,7 +106,7 @@ namespace {
   {
     auto bytes = Header(4U, 4U, kFourCcFlag, Code("DXT1"));
     Append(bytes, { 0x1F, 0x00, 0x00, 0xF8, 0xFF, 0xFF, 0xFF, 0xAA });
-    const auto image = DecodeDdsToScratchImage(bytes, false);
+    const auto image = DecodeDdsToScratchImage(bytes);
     ASSERT_TRUE(image.has_value());
     using P = std::array<std::uint8_t, 4>;
     EXPECT_EQ(Pixel(*image, 0U, 0U), (P { 0U, 0U, 0U, 0U }));
@@ -118,7 +118,7 @@ namespace {
     auto bc2 = Header(4U, 4U, kFourCcFlag, Code("DXT3"));
     Append(bc2, { 0x4F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
     Append(bc2, kOpaqueBc1);
-    const auto explicit_alpha = DecodeDdsToScratchImage(bc2, false);
+    const auto explicit_alpha = DecodeDdsToScratchImage(bc2);
     ASSERT_TRUE(explicit_alpha.has_value());
     EXPECT_EQ(Pixel(*explicit_alpha, 0U, 0U)[3], 255U);
     EXPECT_EQ(Pixel(*explicit_alpha, 1U, 0U)[3], 68U);
@@ -127,7 +127,7 @@ namespace {
     auto bc3 = Header(4U, 4U, kFourCcFlag, Code("DXT5"));
     Append(bc3, { 200U, 100U, 0x88, 0x0E, 0x00, 0x00, 0x00, 0x00 });
     Append(bc3, kOpaqueBc1);
-    const auto interpolated = DecodeDdsToScratchImage(bc3, false);
+    const auto interpolated = DecodeDdsToScratchImage(bc3);
     ASSERT_TRUE(interpolated.has_value());
     EXPECT_EQ(Pixel(*interpolated, 0U, 0U)[3], 200U);
     EXPECT_EQ(Pixel(*interpolated, 1U, 0U)[3], 100U);
@@ -140,7 +140,7 @@ namespace {
   {
     auto bytes = Header(4U, 4U, kFourCcFlag, Code("ATI1"));
     Append(bytes, { 90U, 200U, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 });
-    const auto image = DecodeDdsToScratchImage(bytes, false);
+    const auto image = DecodeDdsToScratchImage(bytes);
     ASSERT_TRUE(image.has_value());
     using P = std::array<std::uint8_t, 4>;
     EXPECT_EQ(Pixel(*image, 0U, 0U), (P { 90U, 90U, 90U, 255U }));
@@ -153,7 +153,7 @@ namespace {
     auto flat = Header(4U, 4U, kFourCcFlag, Code("ATI2"));
     Append(flat, { 128U, 0U, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 });
     Append(flat, { 128U, 0U, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 });
-    const auto up = DecodeDdsToScratchImage(flat, false);
+    const auto up = DecodeDdsToScratchImage(flat);
     ASSERT_TRUE(up.has_value());
     EXPECT_EQ(Pixel(*up, 0U, 0U)[0], 128U);
     EXPECT_EQ(Pixel(*up, 0U, 0U)[1], 128U);
@@ -162,7 +162,7 @@ namespace {
     auto tilted = Header(4U, 4U, kFourCcFlag, Code("BC5U"));
     Append(tilted, { 255U, 0U, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 });
     Append(tilted, { 128U, 0U, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 });
-    const auto side = DecodeDdsToScratchImage(tilted, false);
+    const auto side = DecodeDdsToScratchImage(tilted);
     ASSERT_TRUE(side.has_value());
     EXPECT_NEAR(static_cast<int>(Pixel(*side, 0U, 0U)[2]), 128, 1);
   }
@@ -176,7 +176,7 @@ namespace {
     PutU32(bytes, 100U, 0x000000FFU);
     PutU32(bytes, 104U, 0xFF000000U);
     Append(bytes, { 10U, 20U, 30U, 40U });
-    const auto image = DecodeDdsToScratchImage(bytes, false);
+    const auto image = DecodeDdsToScratchImage(bytes);
     ASSERT_TRUE(image.has_value());
     using P = std::array<std::uint8_t, 4>;
     EXPECT_EQ(Pixel(*image, 0U, 0U), (P { 30U, 20U, 10U, 40U }));
@@ -189,7 +189,7 @@ namespace {
     for (int block = 0; block < 4; ++block) {
       Append(bytes, kOpaqueBc1);
     }
-    const auto image = DecodeDdsToScratchImage(bytes, true);
+    const auto image = DecodeToScratchImage(bytes, { .flip_y = true });
     ASSERT_TRUE(image.has_value());
     EXPECT_EQ(image->Meta().width, 6U);
     EXPECT_EQ(image->Meta().height, 5U);
@@ -212,7 +212,7 @@ namespace {
   NOLINT_TEST(DdsDecodeTest, RefusesWhatItCannotRead)
   {
     const auto error_of = [](const std::vector<std::byte>& bytes) {
-      const auto image = DecodeDdsToScratchImage(bytes, false);
+      const auto image = DecodeDdsToScratchImage(bytes);
       EXPECT_FALSE(image.has_value());
       return image.has_value() ? TextureImportError::kDecodeFailed
                                : image.error();
@@ -223,7 +223,13 @@ namespace {
 
     auto empty_extent = Header(0U, 4U, kFourCcFlag, Code("DXT1"));
     Append(empty_extent, kOpaqueBc1);
-    EXPECT_EQ(error_of(empty_extent), TextureImportError::kCorruptedData);
+    EXPECT_EQ(error_of(empty_extent), TextureImportError::kInvalidDimensions);
+
+    // 40000 x 40000 RGBA8 is past what a ScratchImage holds; the decoder
+    // refuses it from the header, before it allocates.
+    auto oversized = Header(40000U, 40000U, kFourCcFlag, Code("DXT1"));
+    Append(oversized, kOpaqueBc1);
+    EXPECT_EQ(error_of(oversized), TextureImportError::kInvalidDimensions);
 
     const auto truncated = std::vector<std::byte>(16U, std::byte { 'D' });
     EXPECT_EQ(error_of(truncated), TextureImportError::kCorruptedData);
@@ -237,13 +243,23 @@ namespace {
     Append(cube, kOpaqueBc1);
     EXPECT_EQ(error_of(cube), TextureImportError::kUnsupportedFormat);
 
-    // BC7 under a DX10 header is not read.
+    // BC7 under a DX10 header is not read. The DX10 header holds DXGI format,
+    // dimension, misc flags, array size and misc flags 2.
     auto bc7 = Header(4U, 4U, kFourCcFlag, Code("DX10"));
     bc7.resize(148U);
     PutU32(bc7, 128U, 98U);
     PutU32(bc7, 132U, 3U);
-    PutU32(bc7, 144U, 0U);
+    PutU32(bc7, 140U, 1U);
     EXPECT_EQ(error_of(bc7), TextureImportError::kUnsupportedFormat);
+
+    // A DX10 header with no array element is no texture.
+    auto no_elements = Header(4U, 4U, kFourCcFlag, Code("DX10"));
+    no_elements.resize(148U);
+    PutU32(no_elements, 128U, 71U); // BC1_UNORM
+    PutU32(no_elements, 132U, 3U);
+    PutU32(no_elements, 140U, 0U);
+    Append(no_elements, kOpaqueBc1);
+    EXPECT_EQ(error_of(no_elements), TextureImportError::kCorruptedData);
   }
 
 } // namespace

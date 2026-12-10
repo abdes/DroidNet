@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -135,6 +136,10 @@ public:
   //! Destructor.
   ~ScratchImage() = default;
 
+  //! The most bytes a ScratchImage holds: its offsets and pitches are 32-bit,
+  //! as a cooked texture's are.
+  static constexpr uint64_t kMaxBytes = std::numeric_limits<uint32_t>::max();
+
   //=== Static Helpers ===----------------------------------------------------//
 
   //! Compute the linear subresource index.
@@ -152,6 +157,15 @@ public:
   {
     return (static_cast<uint32_t>(array_layer) * mip_levels) + mip_level;
   }
+
+  //! Whether a 2D image of `width` x `height` texels of `format` fits a
+  //! ScratchImage: neither extent is zero and it takes at most `kMaxBytes`.
+  /*!
+    Decoders check this before they allocate, so an image file cannot choose
+    how much memory its decode takes.
+  */
+  OXGN_COOK_NDAPI static auto CanHold(
+    uint32_t width, uint32_t height, Format format) noexcept -> bool;
 
   //=== Factory Methods ===---------------------------------------------------//
 
@@ -177,7 +191,9 @@ public:
     @param format        Pixel format
     @param row_pitch     Row pitch in bytes
     @param pixel_data    Pixel data (moved into the ScratchImage)
-    @return Initialized ScratchImage
+    @return Initialized ScratchImage, or empty when the image does not fit
+      (`CanHold`), `row_pitch` is shorter than a row of `width` texels, or
+      `pixel_data` is shorter than `height` rows of `row_pitch` bytes
   */
   OXGN_COOK_NDAPI static auto CreateFromData(uint32_t width, uint32_t height,
     Format format, uint32_t row_pitch, std::vector<std::byte> pixel_data)

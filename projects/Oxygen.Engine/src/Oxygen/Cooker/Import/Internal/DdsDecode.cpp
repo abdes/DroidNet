@@ -57,7 +57,6 @@ namespace {
   constexpr std::uint32_t kCaps2Volume = 0x200000U;
   constexpr std::uint32_t kDimensionTexture2D = 3U;
   constexpr std::uint32_t kMiscTextureCube = 0x4U;
-  constexpr std::uint32_t kLargestExtent = 65536U;
 
   constexpr std::size_t kBytesPerPixel = 4U;
   constexpr std::uint32_t kBlockExtent = 4U;
@@ -387,22 +386,6 @@ namespace {
     return pixels;
   }
 
-  auto FlipRows(std::vector<std::byte>& pixels, const std::size_t row_pitch)
-    -> void
-  {
-    const auto rows = pixels.size() / row_pitch;
-    auto scratch = std::vector<std::byte>(row_pitch);
-    const auto view = std::span(pixels);
-    for (std::size_t row = 0U; row < rows / 2U; ++row) {
-      const auto top = view.subspan(row * row_pitch, row_pitch);
-      const auto bottom
-        = view.subspan((rows - 1U - row) * row_pitch, row_pitch);
-      std::ranges::copy(top, scratch.begin());
-      std::ranges::copy(bottom, top.begin());
-      std::ranges::copy(scratch, bottom.begin());
-    }
-  }
-
 } // namespace
 
 auto IsDdsSignature(const std::span<const std::byte> bytes) noexcept -> bool
@@ -411,8 +394,8 @@ auto IsDdsSignature(const std::span<const std::byte> bytes) noexcept -> bool
     && ReadU32(bytes, 0U) == FourCc('D', 'D', 'S', ' ');
 }
 
-auto DecodeDdsToScratchImage(const std::span<const std::byte> bytes,
-  const bool flip_y) -> Result<ScratchImage, TextureImportError>
+auto DecodeDdsToScratchImage(const std::span<const std::byte> bytes)
+  -> Result<ScratchImage, TextureImportError>
 {
   if (!IsDdsSignature(bytes) || bytes.size() < kBaseDataOffset
     || ReadU32(bytes, kHeaderSizeField) != kHeaderSize
@@ -421,9 +404,8 @@ auto DecodeDdsToScratchImage(const std::span<const std::byte> bytes,
   }
   const auto width = ReadU32(bytes, kWidthField);
   const auto height = ReadU32(bytes, kHeightField);
-  if (width == 0U || height == 0U || width > kLargestExtent
-    || height > kLargestExtent) {
-    return Err(TextureImportError::kCorruptedData);
+  if (!ScratchImage::CanHold(width, height, Format::kRGBA8UNorm)) {
+    return Err(TextureImportError::kInvalidDimensions);
   }
   const auto caps2 = ReadU32(bytes, kCaps2Field);
   if ((caps2 & (kCaps2Cube | kCaps2Volume)) != 0U
@@ -443,6 +425,10 @@ auto DecodeDdsToScratchImage(const std::span<const std::byte> bytes,
       return Err(TextureImportError::kCorruptedData);
     }
     data_offset += kDx10HeaderSize;
+    // A DX10 header counts its array elements; none is not a texture.
+    if (ReadU32(bytes, kArraySizeField) == 0U) {
+      return Err(TextureImportError::kCorruptedData);
+    }
     if (ReadU32(bytes, kDimensionField) != kDimensionTexture2D
       || (ReadU32(bytes, kMiscFlagField) & kMiscTextureCube) != 0U
       || ReadU32(bytes, kArraySizeField) > 1U) {
@@ -467,10 +453,8 @@ auto DecodeDdsToScratchImage(const std::span<const std::byte> bytes,
   if (!pixels.has_value()) {
     return Err(TextureImportError::kCorruptedData);
   }
+  // CanHold bounds the image, so its row fits 32 bits.
   const auto row_pitch = width * static_cast<std::uint32_t>(kBytesPerPixel);
-  if (flip_y) {
-    FlipRows(*pixels, row_pitch);
-  }
   return Ok(ScratchImage::CreateFromData(
     width, height, Format::kRGBA8UNorm, row_pitch, std::move(*pixels)));
 }

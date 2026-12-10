@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <ranges>
 #include <span>
 #include <vector>
@@ -281,6 +282,32 @@ NOLINT_TEST(CompressedImageDecodeTest, TruncatedKtx2IsCorrupt)
 
   ASSERT_FALSE(decoded.has_value());
   EXPECT_EQ(decoded.error(), TextureImportError::kCorruptedData);
+}
+
+//! A Basis texture whose header states 40000 x 40000 pixels is refused before
+//! it is transcoded, whose RGBA8 output would be past what a ScratchImage
+//! holds.
+NOLINT_TEST(CompressedImageDecodeTest, OversizedKtx2IsRefusedBeforeTranscoding)
+{
+  const auto pixels = Quadrants();
+  auto ktx2 = MakeKtx2({
+    .width = kSize,
+    .height = kSize,
+    .rgba = pixels,
+  });
+  // The KTX2 header's pixelWidth and pixelHeight follow the 12-byte
+  // identifier, vkFormat and typeSize.
+  constexpr auto kPixelWidthAt = std::size_t { 20 };
+  constexpr auto kPixelHeightAt = std::size_t { 24 };
+  constexpr auto kExtent = uint32_t { 40000U };
+  ASSERT_GT(ktx2.size(), kPixelHeightAt + sizeof(kExtent));
+  std::memcpy(&ktx2.at(kPixelWidthAt), &kExtent, sizeof(kExtent));
+  std::memcpy(&ktx2.at(kPixelHeightAt), &kExtent, sizeof(kExtent));
+
+  const auto decoded = DecodeToScratchImage(ktx2);
+
+  ASSERT_FALSE(decoded.has_value());
+  EXPECT_EQ(decoded.error(), TextureImportError::kInvalidDimensions);
 }
 
 } // namespace

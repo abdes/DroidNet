@@ -7,12 +7,10 @@
 #pragma once
 
 #include <cstddef>
-#include <cstdint>
 #include <filesystem>
-#include <optional>
 #include <span>
 #include <string>
-#include <vector>
+#include <string_view>
 
 #include <Oxygen/Base/Result.h>
 #include <Oxygen/Cooker/Import/ScratchImage.h>
@@ -22,26 +20,6 @@
 
 namespace oxygen::content::import {
 
-//=== Legacy RGBA8 Decode API ===---------------------------------------------//
-
-//! RGBA8 image decoded for use by importers.
-struct DecodedImageRgba8 final {
-  uint32_t width = 0;
-  uint32_t height = 0;
-  std::vector<std::byte> pixels;
-};
-
-//! Result of an image decode operation.
-struct ImageDecodeResult final {
-  std::optional<DecodedImageRgba8> image;
-  std::string error;
-
-  [[nodiscard]] auto Succeeded() const noexcept -> bool
-  {
-    return image.has_value();
-  }
-};
-
 //! Reads the whole image file `path` into a buffer.
 /*!
  @return The bytes; `kFileNotFound` when no file is there, `kSourceTooLarge`
@@ -50,14 +28,6 @@ struct ImageDecodeResult final {
 */
 OXGN_COOK_NDAPI auto ReadImageFile(const std::filesystem::path& path)
   -> Result<serio::ByteBuffer, TextureImportError>;
-
-//! Decode an image blob into RGBA8.
-OXGN_COOK_NDAPI auto DecodeImageRgba8FromMemory(
-  std::span<const std::byte> bytes) -> ImageDecodeResult;
-
-//! Decode an image file into RGBA8.
-OXGN_COOK_NDAPI auto DecodeImageRgba8FromFile(const std::filesystem::path& path)
-  -> ImageDecodeResult;
 
 //=== Unified ScratchImage Decode API ===-------------------------------------//
 
@@ -125,17 +95,26 @@ OXGN_COOK_NDAPI auto IsHdrFormat(std::span<const std::byte> bytes,
     and volumes are refused
   - **DDS**: BC1 to BC5 and 32-bit RGBA, base level only, to RGBA8UNorm; see
     `DecodeDdsToScratchImage`
-  - **LDR formats**: Decoded via stb_image to RGBA8UNorm
+  - **PNG**: Decoded via libspng; grayscale keeps one or two channels
+    unless `force_rgba`, everything else is RGBA8UNorm
+  - **Other LDR formats** (JPEG, BMP, TGA, ...): Decoded via stb_image
 
   Format detection order:
-  1. EXR signature detection (magic bytes)
-  2. HDR signature detection or `.hdr` extension hint
-  3. WebP, KTX2 and DDS signature detection
-  4. Fallback to stb_image for LDR formats
+  1. EXR signature, or the `.exr` extension hint
+  2. HDR signature, or the `.hdr` extension hint
+  3. WebP, KTX2, DDS and PNG signatures
+  4. Any other image stb_image recognizes
+
+  Every decoder reads the image's extent from its header and refuses one a
+  ScratchImage cannot hold (`ScratchImage::CanHold`) before it allocates. The
+  decoded image is top row first; `flip_y` reverses its rows.
 
   @param bytes   Input image data
   @param options Decode options (flip, force RGBA, extension hint)
-  @return ScratchImage on success, or TextureImportError on failure
+  @return ScratchImage on success; `kCorruptedData` for empty or malformed
+          input, `kSourceTooLarge` for more bytes than the decoders read,
+          `kInvalidDimensions` for an empty or too large extent, or the
+          decoder's own error
 */
 OXGN_COOK_NDAPI auto DecodeToScratchImage(
   std::span<const std::byte> bytes, const DecodeOptions& options = {})
