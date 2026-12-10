@@ -21,6 +21,7 @@
 #include <Oxygen/Cooker/Import/Internal/Utils/DescriptorDocument.h>
 #include <Oxygen/Cooker/Import/PhysicsImportRequestBuilder.h>
 #include <Oxygen/Cooker/Import/PhysicsImportSettings.h>
+#include <Oxygen/Cooker/Tools/ImportTool/CookedContextRootOption.h>
 #include <Oxygen/Cooker/Tools/ImportTool/ImportRunner.h>
 #include <Oxygen/Cooker/Tools/ImportTool/MessageWriter.h>
 #include <Oxygen/Cooker/Tools/ImportTool/PhysicsSidecarCommand.h>
@@ -102,6 +103,7 @@ auto PhysicsSidecarCommand::BuildCommand() -> std::shared_ptr<clap::Command>
     .About("Import a scene physics sidecar")
     .WithPositionalArguments(source_path)
     .WithOption(std::move(cooked_root))
+    .WithOption(BuildCookedContextRootOption(options_.cooked_context_roots))
     .WithOption(std::move(job_name))
     .WithOption(std::move(report))
     .WithOption(std::move(target_scene_virtual_path))

@@ -44,6 +44,8 @@ add_library(
   "GltfCommand.h"
   "ConsoleMessageWriter.cpp"
   "ConsoleMessageWriter.h"
+  "CookedContextRootOption.cpp"
+  "CookedContextRootOption.h"
   "ImportCommand.cpp"
   "ImportCommand.h"
   "ImportSession.cpp"

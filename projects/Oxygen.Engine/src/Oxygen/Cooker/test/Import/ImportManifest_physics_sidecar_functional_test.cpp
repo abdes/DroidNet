@@ -251,4 +251,52 @@ NOLINT_TEST(ImportManifestPhysicsSidecarTest,
     defaults_output.lexically_normal());
 }
 
+//! A job's context roots resolve from the manifest's folder, beneath the
+//! batch-wide roots, or come from the defaults when the job names none.
+NOLINT_TEST(ImportManifestPhysicsSidecarTest, ReadsCookedContextRoots)
+{
+  const ScopedTempDir temp;
+  const auto manifest_path
+    = temp.Path() / "physics_context_roots" / "import_manifest.json";
+  const auto root = manifest_path.parent_path();
+  WriteText(manifest_path, oxygen::cooker::test::ManifestText(R"({
+      "output": ".cooked",
+      "mounts": [{ "name": "Scenes", "path": "." }],
+      "defaults": {
+        "physics_sidecar": { "cooked_context_roots": ["Libraries/Low"] }
+      },
+      "jobs": [
+        {
+          "type": "physics-sidecar",
+          "target_scene_virtual_path": "/Scenes/Inherited.oscene",
+          "bindings": {}
+        },
+        {
+          "type": "physics-sidecar",
+          "target_scene_virtual_path": "/Scenes/Named.oscene",
+          "cooked_context_roots": ["Libraries/High"],
+          "bindings": {}
+        }
+      ]
+    })"));
+  auto errors = std::vector<ImportDiagnostic> {};
+  auto manifest = ImportManifest::Load(manifest_path, {}, errors);
+  ASSERT_HAS_VALUE(manifest) << DiagnosticSummary(errors);
+  const auto engine = temp.Path() / "engine.pak";
+
+  manifest->AddBaseCookedContextRoots(std::vector { engine });
+
+  auto request_errors = std::vector<ImportDiagnostic> {};
+  const auto inherited = manifest->jobs.at(0).BuildRequest(request_errors);
+  const auto named = manifest->jobs.at(1).BuildRequest(request_errors);
+  ASSERT_HAS_VALUE(inherited) << DiagnosticSummary(request_errors);
+  ASSERT_HAS_VALUE(named) << DiagnosticSummary(request_errors);
+  EXPECT_EQ(inherited->cooked_context_roots,
+    (std::vector<std::filesystem::path> {
+      engine, (root / "Libraries/Low").lexically_normal() }));
+  EXPECT_EQ(named->cooked_context_roots,
+    (std::vector<std::filesystem::path> {
+      engine, (root / "Libraries/High").lexically_normal() }));
+}
+
 } // namespace

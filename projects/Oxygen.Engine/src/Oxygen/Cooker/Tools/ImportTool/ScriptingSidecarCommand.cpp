@@ -20,6 +20,7 @@
 #include <Oxygen/Cooker/Import/ImportDiagnostics.h>
 #include <Oxygen/Cooker/Import/Internal/Utils/DescriptorDocument.h>
 #include <Oxygen/Cooker/Import/ScriptImportRequestBuilder.h>
+#include <Oxygen/Cooker/Tools/ImportTool/CookedContextRootOption.h>
 #include <Oxygen/Cooker/Tools/ImportTool/ImportRunner.h>
 #include <Oxygen/Cooker/Tools/ImportTool/MessageWriter.h>
 #include <Oxygen/Cooker/Tools/ImportTool/ScriptingSidecarCommand.h>
@@ -92,6 +93,7 @@ auto ScriptingSidecarCommand::BuildCommand() -> std::shared_ptr<clap::Command>
     .About("Import a scene scripting sidecar")
     .WithPositionalArguments(source_path)
     .WithOption(std::move(cooked_root))
+    .WithOption(BuildCookedContextRootOption(options_.cooked_context_roots))
     .WithOption(std::move(job_name))
     .WithOption(std::move(report))
     .WithOption(std::move(target_scene_virtual_path))

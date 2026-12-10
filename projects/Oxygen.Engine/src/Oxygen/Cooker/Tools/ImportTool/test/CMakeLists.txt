@@ -23,6 +23,7 @@ oxygen_cooker_test(
     "BatchCommand_functional_test.cpp"
     "CapturingWriter.h"
     "ConsoleMessageWriter_functional_test.cpp"
+    "CookedContextRootOption_functional_test.cpp"
     "ImportRefusal_functional_test.cpp"
     "ImportReportSchema.h"
     "StopSignal_functional_test.cpp"

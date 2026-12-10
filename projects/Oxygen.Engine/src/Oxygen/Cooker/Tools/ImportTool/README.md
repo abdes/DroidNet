@@ -446,6 +446,8 @@ Required:
 Optional:
 
 - `-i`, `--output <path>`
+- `--cooked-context-root <path>` (repeatable): a loose cooked root or pak file
+  that holds actions of other sources this source maps, lowest priority first
 - `--name <job-name>`
 - `--report <path>`
 
@@ -590,6 +592,9 @@ Required:
 Optional:
 
 - `-i`, `--output <path>`
+- `--cooked-context-root <path>` (repeatable): a loose cooked root or pak file
+  that resolves the target scene, scripts and asset parameters cooked before,
+  lowest priority first
 - `--name <job-name>`
 - `--report <path>`
 
@@ -655,6 +660,9 @@ Required:
 Optional:
 
 - `-i`, `--output <path>`
+- `--cooked-context-root <path>` (repeatable): a loose cooked root or pak file
+  that resolves the target scene and the bound assets cooked before, lowest
+  priority first
 - `--name <job-name>`
 - `--report <path>`
 - `--physics-backend <jolt|physx|none>`: the backend to cook for (default
@@ -754,9 +762,10 @@ Optional:
 - `--captured-inputs <path>`: reads authored inputs through a validated capture
   map; sources keep their logical identities. `analyze-sources` takes it too.
 - `--cooked-context-root <path>` (repeatable): a loose cooked root or pak file
-  that resolves references for every scene, geometry and scripting sidecar job,
-  beneath the context roots the manifest names. Pass the engine content pak
-  (`share/oxygen/engine.pak` in an SDK) to reference `/Engine` assets.
+  that resolves references for every material, geometry, scene, input,
+  script-sidecar and physics-sidecar job, beneath the context roots the
+  manifest names. Pass the engine content pak (`share/oxygen/engine.pak` in an
+  SDK) to reference `/Engine` assets.
 - `--max-in-flight-jobs <n>`
 
 `analyze-sources` also takes `--mounts`. It cooks nothing: for every job of
@@ -951,6 +960,8 @@ Job rules:
   - `source`
   - `bindings` (inline object)
 - `physics-sidecar` always requires `target_scene_virtual_path`
+- `physics-sidecar` accepts `cooked_context_roots`: published roots that
+  resolve the target scene and the bound assets cooked before this manifest
 - duplicate `id`, missing dependency targets, and dependency cycles are rejected
 - if a dependency job fails, all transitive dependents are skipped with
   `import.skipped_predecessor_failed`

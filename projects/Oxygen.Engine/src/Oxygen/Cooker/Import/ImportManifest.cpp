@@ -482,6 +482,8 @@ namespace {
       manifest_dir, defaults.scripting_sidecar.cooked_context_roots);
     ResolveContextRootsRelativeToManifest(
       manifest_dir, defaults.input.cooked_context_roots);
+    ResolveContextRootsRelativeToManifest(
+      manifest_dir, defaults.physics_sidecar.cooked_context_roots);
   }
 
   auto ResolveCookedRootsRelativeToManifest(
@@ -512,6 +514,8 @@ namespace {
       manifest_dir, job.scripting_sidecar.cooked_context_roots);
     ResolveContextRootsRelativeToManifest(
       manifest_dir, job.input.cooked_context_roots);
+    ResolveContextRootsRelativeToManifest(
+      manifest_dir, job.physics_sidecar.cooked_context_roots);
   }
 
   auto TrimInPlace(std::string& value) -> void
@@ -843,6 +847,7 @@ namespace {
       CHECK_F(backend.has_value(), "The schema refuses an unknown backend");
       settings.physics_backend = *backend;
     }
+    ApplyCookedContextRoots(obj, settings);
   }
 
   auto ApplyPipelineConcurrency(
@@ -1807,6 +1812,7 @@ auto ImportManifest::AddBaseCookedContextRoots(
     prepend(job.geometry_descriptor.cooked_context_roots);
     prepend(job.scripting_sidecar.cooked_context_roots);
     prepend(job.input.cooked_context_roots);
+    prepend(job.physics_sidecar.cooked_context_roots);
   }
 }
 

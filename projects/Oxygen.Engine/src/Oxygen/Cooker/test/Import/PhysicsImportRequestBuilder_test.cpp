@@ -190,4 +190,33 @@ NOLINT_TEST(PhysicsImportRequestBuilderTest,
   EXPECT_THAT(errors, HasDiagnostic(request_codes::kTargetSceneNotCanonical));
 }
 
+//! Context roots reach the request in their order, lowest priority first.
+NOLINT_TEST(PhysicsImportRequestBuilderTest, KeepsCookedContextRoots)
+{
+  auto settings = MakeValidSourceSettings();
+  const auto low = std::filesystem::temp_directory_path() / "low";
+  const auto high = std::filesystem::temp_directory_path() / "high";
+  settings.cooked_context_roots = { low.string(), high.string() };
+  auto errors = std::vector<ImportDiagnostic> {};
+
+  const auto request = BuildPhysicsSidecarRequest(settings, errors);
+
+  ASSERT_HAS_VALUE(request) << DiagnosticSummary(errors);
+  EXPECT_EQ(request->cooked_context_roots,
+    (std::vector<std::filesystem::path> { low, high }));
+}
+
+//! A context root the command line or manifest left relative is refused.
+NOLINT_TEST(PhysicsImportRequestBuilderTest, RefusesARelativeContextRoot)
+{
+  auto settings = MakeValidSourceSettings();
+  settings.cooked_context_roots = { "relative/context" };
+  auto errors = std::vector<ImportDiagnostic> {};
+
+  const auto request = BuildPhysicsSidecarRequest(settings, errors);
+
+  EXPECT_FALSE(request.has_value());
+  EXPECT_THAT(errors, HasDiagnostic(request_codes::kContextRootNotAbsolute));
+}
+
 } // namespace

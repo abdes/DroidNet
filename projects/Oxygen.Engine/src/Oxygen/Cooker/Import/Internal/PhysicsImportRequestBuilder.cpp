@@ -46,6 +46,8 @@ auto BuildPhysicsSidecarRequest(const PhysicsSidecarImportSettings& settings,
   }
 
   if (!ApplyCookedRoot(settings.cooked_root, request, diagnostics)
+    || !ApplyCookedContextRoots(
+      settings.cooked_context_roots, request, diagnostics)
     || !CheckTargetScene(settings.target_scene_virtual_path, diagnostics)) {
     return std::nullopt;
   }

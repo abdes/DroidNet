@@ -22,6 +22,7 @@
 #include "RequestSnapshot.h"
 
 #include <Oxygen/Base/Filesystem.h>
+#include <Oxygen/Base/Result.h>
 #include <Oxygen/Base/Sha256.h>
 #include <Oxygen/Content/LooseCookedIndex.h>
 #include <Oxygen/Cooker/Cooked/CookerStorage.h>
@@ -37,8 +38,10 @@
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/CookedSource.h>
+#include <Oxygen/Data/DescriptorStrings.h>
 #include <Oxygen/Data/LooseCookedIndexFormat.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
+#include <Oxygen/Data/ScriptAsset.h>
 #include <Oxygen/Data/SourceKey.h>
 #include <Oxygen/Serio/ByteReader.h>
 #include <Oxygen/Testing/GTest.h>
@@ -124,6 +127,42 @@ protected:
       throw std::runtime_error("short script descriptor " + path.string());
     }
     return *descriptor;
+  }
+
+  //! Seals a loose-cooked source that holds the script descriptor
+  //! `descriptor`, whose source lives in `/Content/<name>.lua`, with
+  //! `content_root` as the `Content` source mount.
+  [[nodiscard]] auto SealOneScript(const std::vector<std::byte>& descriptor,
+    const oxygen::data::AssetReferences& references, const std::string& name,
+    const std::filesystem::path& content_root) const
+    -> oxygen::Result<oxygen::content::pak::tool::ScriptSealingResult,
+      oxygen::content::pak::tool::ScriptSealingError>
+  {
+    const auto cooked = Root() / (name + "-cooked");
+    LooseCookedWriter writer(
+      cooked, oxygen::content::cooked::RealCookerStorage());
+    const auto virtual_path = "/Cooked/" + name + ".oscript";
+    writer.WriteAssetDescriptor(AssetKey::FromVirtualPath(virtual_path),
+      AssetType::kScript, virtual_path, name + ".oscript", descriptor,
+      references,
+      oxygen::content::import::LooseCookedProducer {
+        .source = "/Content/" + name + ".lua",
+        .completes = {},
+      });
+    static_cast<void>(writer.Finish());
+    auto request = PakBuildRequest {};
+    request.mode = BuildMode::kFull;
+    request.sources = {
+      CookedSource {
+        .kind = CookedSourceKind::kLooseCooked,
+        .path = cooked,
+      },
+    };
+    auto staged
+      = StagedSourceStorage(oxygen::content::cooked::RealCookerStorage());
+    return SealLooseCookedSourcesForPakBuild(request,
+      Root() / (name + "-staging"),
+      SourceMountFolders { { "Content", content_root } }, staged);
   }
 
   //! Seals a loose-cooked source whose script descriptor stores `stored` as
@@ -453,6 +492,46 @@ NOLINT_TEST_P(PakToolScriptSealingTest, RejectsMissingScriptInBoundMount)
 
   ExpectSealingRejectsStoredPath("/Content/missing.lua", "missing-script",
     content_root, "paktool.script_seal.external_source_unresolvable");
+}
+
+//! Sealing keeps the script's parameter declarations and their strings.
+NOLINT_TEST_P(PakToolScriptSealingTest, SealedScriptKeepsItsDeclarations)
+{
+  const auto content_root = Root() / "Content";
+  WriteTextFile(content_root / "declared.lua", "return 3");
+  auto script = ScriptBuilder { "declared" };
+  script.Flags(ScriptAssetFlags::kAllowExternalSource)
+    .ExternalSource("/Content/declared.lua")
+    .Parameters({
+      { "speed", 2.0F },
+      { "label", std::string("fast") },
+    });
+
+  const auto sealed = SealOneScript(
+    script.Bytes(), script.References(), "declared", content_root);
+  ASSERT_HAS_VALUE(sealed) << sealed.error().error_code << ": "
+                           << sealed.error().error_message;
+
+  const auto& staged_root = sealed->build_request.sources.at(0).path;
+  const auto bytes = oxygen::cooker::test::ReadBytes(
+    oxygen::cooker::test::CookedFile(staged_root, "declared.oscript"));
+  const auto descriptor = oxygen::serio::CopyAt<ScriptAssetDesc>(bytes);
+  ASSERT_HAS_VALUE(descriptor);
+  const auto strings = oxygen::data::DescriptorStrings::FromDescriptor(
+    bytes, descriptor->header.strings);
+  const auto declarations = oxygen::data::ReadScriptParamDeclarations(
+    std::span(bytes).first(descriptor->header.strings.offset),
+    descriptor->params);
+  const auto parameters
+    = oxygen::data::DecodeScriptParameters(declarations, strings);
+  ASSERT_EQ(parameters.size(), 2U);
+  EXPECT_EQ(parameters.at(0).first, "speed");
+  EXPECT_EQ(std::get<float>(parameters.at(0).second), 2.0F);
+  EXPECT_EQ(parameters.at(1).first, "label");
+  EXPECT_EQ(std::get<std::string>(parameters.at(1).second), "fast");
+
+  CleanupStagedFiles(
+    oxygen::content::cooked::RealCookerStorage(), sealed->staged_files);
 }
 
 INSTANTIATE_TEST_SUITE_P(PathLengths, PakToolScriptSealingTest, testing::Bool(),

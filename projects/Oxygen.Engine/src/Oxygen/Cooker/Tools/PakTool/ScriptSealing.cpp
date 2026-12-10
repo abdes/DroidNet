@@ -45,12 +45,14 @@
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/AssetType.h>
+#include <Oxygen/Data/CookedFormatError.h>
 #include <Oxygen/Data/CookedSource.h>
 #include <Oxygen/Data/DescriptorHash.h>
 #include <Oxygen/Data/DescriptorStrings.h>
 #include <Oxygen/Data/LooseCookedIndexFormat.h>
 #include <Oxygen/Data/PakFormat_core.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
+#include <Oxygen/Data/ScriptAsset.h>
 #include <Oxygen/Serio/ByteReader.h>
 #include <Oxygen/Serio/Types.h>
 
@@ -441,22 +443,22 @@ namespace {
     const ScriptAssetPatchContext& context, ScriptAssetDesc descriptor)
     -> std::optional<std::vector<std::byte>>
   {
-    using data::pak::scripting::ScriptParamRecord;
     using data::pak::scripting::ScriptParamType;
 
-    const auto& table = descriptor.params;
-    const auto& bytes = context.descriptor_bytes;
-    const auto records_size
-      = size_t { table.count } * sizeof(ScriptParamRecord);
-    if (table.count != 0U
-      && (table.offset != sizeof(ScriptAssetDesc)
-        || records_size > bytes.size() - sizeof(ScriptAssetDesc))) {
+    // The string table location was checked when the context was read.
+    const auto descriptor_records = std::span(context.descriptor_bytes)
+                                      .first(descriptor.header.strings.offset);
+    auto records = std::vector<data::pak::scripting::ScriptParamRecord> {};
+    try {
+      records = data::ReadScriptParamDeclarations(
+        descriptor_records, descriptor.params);
+    } catch (const data::CookedFormatError&) {
       return std::nullopt;
     }
-    auto records = std::vector<ScriptParamRecord>(table.count);
-    std::memcpy(records.data(),
-      std::span(bytes).subspan(sizeof(ScriptAssetDesc), records_size).data(),
-      records_size);
+    // The sealed descriptor holds the declarations right after itself.
+    if (!records.empty()) {
+      descriptor.params.offset = sizeof(ScriptAssetDesc);
+    }
 
     auto strings = data::DescriptorStringsBuilder {};
     const auto copy = [&](const data::pak::core::StringTableOffsetT offset)

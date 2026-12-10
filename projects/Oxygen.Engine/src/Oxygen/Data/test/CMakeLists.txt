@@ -71,6 +71,7 @@ m_gtest_program(
     "ProceduralMeshes_test.cpp"
     "ResourceDescriptor_test.cpp"
     "SceneNodeReferences_test.cpp"
+    "ScriptParamDeclarations_test.cpp"
     "ScriptResource_test.cpp"
     "SceneOverrides_test.cpp"
     "SceneRecordDefaults_test.cpp"

@@ -23,6 +23,7 @@
 #include <Oxygen/Cooker/Import/InputImportRequestBuilder.h>
 #include <Oxygen/Cooker/Import/InputImportSettings.h>
 #include <Oxygen/Cooker/Import/Internal/Utils/DescriptorDocument.h>
+#include <Oxygen/Cooker/Tools/ImportTool/CookedContextRootOption.h>
 #include <Oxygen/Cooker/Tools/ImportTool/ImportRunner.h>
 #include <Oxygen/Cooker/Tools/ImportTool/InputCommand.h>
 #include <Oxygen/Cooker/Tools/ImportTool/MessageWriter.h>
@@ -86,6 +87,7 @@ auto InputCommand::BuildCommand() -> std::shared_ptr<clap::Command>
     .WithPositionalArguments(source_path)
     .WithOption(std::move(virtual_path))
     .WithOption(std::move(cooked_root))
+    .WithOption(BuildCookedContextRootOption(options_.cooked_context_roots))
     .WithOption(std::move(job_name))
     .WithOption(std::move(report));
 }
@@ -105,6 +107,7 @@ auto InputCommand::Execute() -> std::expected<void, std::error_code>
     .source_path = options_.source_path,
     .virtual_path = options_.virtual_path,
     .cooked_root = effective_cooked_root,
+    .cooked_context_roots = options_.cooked_context_roots,
   };
 
   auto diagnostics = std::vector<ImportDiagnostic> {};

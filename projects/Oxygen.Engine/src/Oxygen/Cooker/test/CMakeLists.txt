@@ -242,6 +242,7 @@ oxygen_cooker_test(
     "Import/Jobs/GeometryDescriptorImportJob_procedural_functional_test.cpp"
     "Import/Jobs/GeometryDescriptorImportJobTestSupport.h"
     "Import/Jobs/ImporterRevision_functional_test.cpp"
+    "Import/Jobs/InputImportJob_functional_test.cpp"
     "Import/Jobs/MaterialDescriptorImportJob_functional_test.cpp"
     "Import/Jobs/PhysicsMaterialDescriptorImportJob_functional_test.cpp"
     "Import/Jobs/PhysicsSidecarBindings_functional_test.cpp"
