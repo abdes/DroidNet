@@ -153,25 +153,30 @@ NOLINT_TEST_F(NurseryTest, StartEnsuresArgsPassedByCref)
   });
 }
 
+//! The value a `HoldsValue` starts with, and the one a test sets after it
+//! starts `HoldsValue::Expect`.
+constexpr int kInitialValue = 42;
+constexpr int kModifiedValue = 43;
+
+//! An object whose member task reads its value after a delay, so a test sees
+//! whether the task holds the object or a copy of it.
+struct HoldsValue {
+  int x = kInitialValue;
+
+  auto Expect(TestEventLoop& el, const int expected) const -> Co<>
+  {
+    co_await el.Sleep(1ms);
+    EXPECT_EQ(x, expected);
+  }
+};
+
 NOLINT_TEST_F(NurseryTest, StartWithMemberFunction_Pointer)
 {
-  constexpr int kInitialValue = 42;
-  constexpr int kModifiedValue = 43;
-
-  struct Test {
-    int x = kInitialValue;
-    auto Func(TestEventLoop& el, const int expected) const -> Co<>
-    {
-      co_await el.Sleep(1ms);
-      EXPECT_EQ(x, expected);
-    }
-  };
-
-  Test obj;
+  HoldsValue obj;
   ::Run(*el_, [&] -> Co<> {
     OXCO_WITH_NURSERY(n)
     {
-      n.Start(&Test::Func, &obj, std::ref(*el_), kModifiedValue);
+      n.Start(&HoldsValue::Expect, &obj, std::ref(*el_), kModifiedValue);
       obj.x = kModifiedValue;
       co_return kJoin;
     };
@@ -180,23 +185,12 @@ NOLINT_TEST_F(NurseryTest, StartWithMemberFunction_Pointer)
 
 NOLINT_TEST_F(NurseryTest, StartWithMemberFunction_Ref)
 {
-  constexpr int kInitialValue = 42;
-  constexpr int kModifiedValue = 43;
-
-  struct Test {
-    int x = kInitialValue;
-    auto Func(TestEventLoop& el, const int expected) const -> Co<>
-    {
-      co_await el.Sleep(1ms);
-      EXPECT_EQ(x, expected);
-    }
-  };
-
-  Test obj;
+  HoldsValue obj;
   ::Run(*el_, [&] -> Co<> {
     OXCO_WITH_NURSERY(n)
     {
-      n.Start(&Test::Func, std::ref(obj), std::ref(*el_), kModifiedValue);
+      n.Start(
+        &HoldsValue::Expect, std::ref(obj), std::ref(*el_), kModifiedValue);
       obj.x = kModifiedValue;
       co_return kJoin;
     };
@@ -205,23 +199,11 @@ NOLINT_TEST_F(NurseryTest, StartWithMemberFunction_Ref)
 
 NOLINT_TEST_F(NurseryTest, StartWithMemberFunction_ByValue)
 {
-  constexpr int kInitialValue = 42;
-  constexpr int kModifiedValue = 43;
-
-  struct Test {
-    int x = kInitialValue;
-    auto Func(TestEventLoop& el, const int expected) const -> Co<>
-    {
-      co_await el.Sleep(1ms);
-      EXPECT_EQ(x, expected);
-    }
-  };
-
-  Test obj;
+  HoldsValue obj;
   ::Run(*el_, [&] -> Co<> {
     OXCO_WITH_NURSERY(n)
     {
-      n.Start(&Test::Func, obj, std::ref(*el_), kInitialValue);
+      n.Start(&HoldsValue::Expect, obj, std::ref(*el_), kInitialValue);
       obj.x = kModifiedValue;
       co_return kJoin;
     };

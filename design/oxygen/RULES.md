@@ -53,6 +53,11 @@ Read: [ownership](#ownership), [C++](#c), [editor](#editor),
   Use constrained templates only for genuine type variation; share common machinery
   out of line. Avoid boolean argument sequences, CRTP/policy matrices and callback
   collections when ordinary overloads or loops suffice.
+- Keep coroutines to the work that suspends; put long stretches of work that
+  does not suspend in ordinary functions. MSVC 14.52 refuses (C4737) a
+  coroutine whose resume function grows too large for the tail calls of
+  symmetric transfer, in Release builds. Split the coroutine; never suppress
+  the warning.
 - Use RAII and unique ownership by default; existing `ScopeGuard` handles rollback.
   Release/destructors must not throw or wait for the GPU. Shared/weak ownership
   needs an actual retained lifetime; avoid per-dispatch/poll control-block allocation,

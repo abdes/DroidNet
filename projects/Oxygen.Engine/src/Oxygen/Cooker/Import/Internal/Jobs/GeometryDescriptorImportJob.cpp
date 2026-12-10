@@ -759,6 +759,176 @@ namespace {
     std::vector<MeshBufferBindings> lod_bindings;
   };
 
+  // LinkGeometryDescriptor keeps only what suspends. MSVC cannot make the
+  // tail calls of a coroutine's symmetric transfer once its resume
+  // function passes a size, and refuses to compile it (C4737), so the
+  // descriptor writing that does not suspend lives in these functions.
+
+  //! The four skinning buffers of a skinned LOD, resolved.
+  struct SkinningSidecars final {
+    ResolvedBufferSidecar joint_index;
+    ResolvedBufferSidecar joint_weight;
+    ResolvedBufferSidecar inverse_bind;
+    ResolvedBufferSidecar joint_remap;
+  };
+
+  //! Checks a skinned LOD's skinning buffers against its vertex buffer, and
+  //! fills the skinned arm of its mesh descriptor and its bindings.
+  auto LinkSkinnedMesh(GeometryExecutionContext& context,
+    const internal::GeometrySource::Skinned& skinned,
+    const ResolvedBufferSidecar& vertices, const SkinningSidecars& skin,
+    const Bounds& lod_bounds, const JsonPointer& lod_pointer,
+    data::pak::geometry::MeshDesc& mesh_desc, MeshBufferBindings& bindings)
+    -> bool
+  {
+    const auto skin_valid = PassesBufferRule(
+      context,
+      [&] -> void {
+        data::CheckSkinBufferRows(data::SkinBufferRows {
+          .joint_indices = skin.joint_index.descriptor,
+          .joint_weights = skin.joint_weight.descriptor,
+          .inverse_bind_matrices = skin.inverse_bind.descriptor,
+          .joint_remap = skin.joint_remap.descriptor,
+          .vertex_count = vertices.descriptor.size_bytes / sizeof(data::Vertex),
+          .joint_count = skinned.joint_count,
+          .influences_per_vertex = skinned.influences_per_vertex,
+        });
+        data::CheckJointIndices(
+          *skin.joint_index.contents, skinned.joint_count);
+      },
+      import_codes::kGeometrySkinningBuffersInvalid, lod_pointer / "skinning");
+    if (!skin_valid) {
+      return false;
+    }
+
+    bindings.joint_index_buffer = skin.joint_index.resource_index;
+    bindings.joint_weight_buffer = skin.joint_weight.resource_index;
+    bindings.inverse_bind_buffer = skin.inverse_bind.resource_index;
+    bindings.joint_remap_buffer = skin.joint_remap.resource_index;
+
+    mesh_desc.info.skinned.vertex_buffer = data::kNoResourceReference;
+    mesh_desc.info.skinned.index_buffer = data::kNoResourceReference;
+    mesh_desc.info.skinned.joint_index_buffer = data::kNoResourceReference;
+    mesh_desc.info.skinned.joint_weight_buffer = data::kNoResourceReference;
+    mesh_desc.info.skinned.inverse_bind_buffer = data::kNoResourceReference;
+    mesh_desc.info.skinned.joint_remap_buffer = data::kNoResourceReference;
+    mesh_desc.info.skinned.joint_count = skinned.joint_count;
+    mesh_desc.info.skinned.influences_per_vertex
+      = skinned.influences_per_vertex;
+    mesh_desc.info.skinned.flags = skinned.flags;
+    if (skinned.skeleton.has_value()) {
+      const auto& skeleton_ref = *skinned.skeleton;
+      const auto skeleton_key = LookupAssetKey(context, skeleton_ref,
+        lod_pointer / "skinning" / "skeleton_ref", std::nullopt,
+        {
+          .missing = import_codes::kGeometryAssetMissing,
+          .type_mismatch = {},
+          .noun = "Skeleton descriptor",
+        });
+      if (!skeleton_key.has_value()) {
+        AddDiagnostic(context.session, context.request, ImportSeverity::kError,
+          std::string(import_codes::kGeometrySkinningSkeletonMissing),
+          "skeleton_ref could not be resolved",
+          lod_pointer / "skinning" / "skeleton_ref");
+        return false;
+      }
+      mesh_desc.info.skinned.skeleton_asset_key = *skeleton_key;
+    }
+    std::ranges::copy(
+      lod_bounds.min, std::begin(mesh_desc.info.skinned.bounding_box_min));
+    std::ranges::copy(
+      lod_bounds.max, std::begin(mesh_desc.info.skinned.bounding_box_max));
+    return true;
+  }
+
+  //! Writes a LOD's submeshes, each followed by its mesh views.
+  auto WriteSubmeshes(GeometryExecutionContext& context,
+    const internal::GeometrySource::Lod& lod, const LodGeometry& geometry,
+    const data::pak::geometry::MeshDesc& mesh_desc,
+    const std::optional<ResolvedBufferSidecar>& resolved_vb,
+    const std::optional<ResolvedBufferSidecar>& resolved_ib,
+    const JsonPointer& lod_pointer, data::DescriptorStringsBuilder& strings,
+    serio::AnyWriter& writer) -> bool
+  {
+    const auto& submeshes = lod.submeshes;
+    for (size_t submesh_i = 0; submesh_i < submeshes.size(); ++submesh_i) {
+      const auto& submesh = submeshes.at(submesh_i);
+      const auto submesh_pointer = lod_pointer / "submeshes" / submesh_i;
+      auto submesh_desc = data::pak::geometry::SubMeshDesc {};
+      submesh_desc.surface_id = submesh.surface_id;
+      const auto& submesh_name = submesh.name;
+      submesh_desc.name_offset = strings.Add(submesh_name);
+
+      const auto& material_ref = submesh.material;
+      const auto material_key = LookupAssetKey(context, material_ref,
+        submesh_pointer / "material_ref", data::AssetType::kMaterial,
+        {
+          .missing = import_codes::kGeometryMaterialMissing,
+          .type_mismatch = import_codes::kGeometryMaterialTypeMismatch,
+          .noun = "Material descriptor",
+        });
+      if (!material_key.has_value()) {
+        return false;
+      }
+      submesh_desc.material_asset_key = *material_key;
+      submesh_desc.mesh_view_count
+        = static_cast<uint32_t>(submesh.views.size());
+
+      const auto submesh_bounds = submesh.bounds.value_or(geometry.bounds);
+
+      std::ranges::copy(
+        submesh_bounds.min, std::begin(submesh_desc.bounding_box_min));
+      std::ranges::copy(
+        submesh_bounds.max, std::begin(submesh_desc.bounding_box_max));
+
+      if (!WritePod(writer, submesh_desc)) {
+        AddDiagnostic(context.session, context.request, ImportSeverity::kError,
+          std::string(import_codes::kGeometryDescriptorSerializeFailed),
+          "Failed writing submesh descriptor", submesh_pointer);
+        return false;
+      }
+
+      for (size_t view_i = 0; view_i < submesh.views.size(); ++view_i) {
+        const auto& view = submesh.views.at(view_i);
+        const auto view_pointer = submesh_pointer / "views" / view_i;
+        auto view_desc = data::pak::geometry::MeshViewDesc {};
+
+        if (mesh_desc.IsProcedural()) {
+          view_desc.first_index = 0;
+          view_desc.index_count = geometry.index_count;
+          view_desc.first_vertex = 0;
+          view_desc.vertex_count = geometry.vertex_count;
+        } else {
+          if (!resolved_vb.has_value() || !resolved_ib.has_value()) {
+            return false;
+          }
+
+          if (!ResolveMeshViewPair(context, *resolved_vb, *resolved_ib,
+                view.view_ref, view_pointer, view_desc)
+            || !PassesMeshViewRule(
+              context, view_desc, *resolved_vb, *resolved_ib, view_pointer)) {
+            return false;
+          }
+        }
+        const auto view_bounds = view.bounds.value_or(submesh_bounds);
+        std::ranges::copy(
+          view_bounds.min, std::begin(view_desc.bounding_box_min));
+        std::ranges::copy(
+          view_bounds.max, std::begin(view_desc.bounding_box_max));
+
+        if (!WritePod(writer, view_desc)) {
+          AddDiagnostic(context.session, context.request,
+            ImportSeverity::kError,
+            std::string(import_codes::kGeometryDescriptorSerializeFailed),
+            "Failed writing mesh view descriptor", view_pointer);
+          return false;
+        }
+      }
+    }
+
+    return true;
+  }
+
   // The caller awaits the link inline while it owns `context` and `source`.
   auto LinkGeometryDescriptor(
     GeometryExecutionContext& context, const internal::GeometrySource& source)
@@ -875,74 +1045,16 @@ namespace {
             || !joint_remap_sidecar.has_value()) {
             co_return std::nullopt;
           }
-          const auto skin_valid = PassesBufferRule(
-            context,
-            [&] -> void {
-              data::CheckSkinBufferRows(data::SkinBufferRows {
-                .joint_indices = joint_index_sidecar->descriptor,
-                .joint_weights = joint_weight_sidecar->descriptor,
-                .inverse_bind_matrices = inverse_bind_sidecar->descriptor,
-                .joint_remap = joint_remap_sidecar->descriptor,
-                .vertex_count
-                = vb_sidecar_opt->descriptor.size_bytes / sizeof(data::Vertex),
-                .joint_count = skinned->joint_count,
-                .influences_per_vertex = skinned->influences_per_vertex,
-              });
-              data::CheckJointIndices(
-                *joint_index_sidecar->contents, skinned->joint_count);
-            },
-            import_codes::kGeometrySkinningBuffersInvalid,
-            lod_pointer / "skinning");
-          if (!skin_valid) {
+          const auto skin = SkinningSidecars {
+            .joint_index = std::move(*joint_index_sidecar),
+            .joint_weight = std::move(*joint_weight_sidecar),
+            .inverse_bind = std::move(*inverse_bind_sidecar),
+            .joint_remap = std::move(*joint_remap_sidecar),
+          };
+          if (!LinkSkinnedMesh(context, *skinned, *vb_sidecar_opt, skin,
+                lod_bounds, lod_pointer, mesh_desc, mesh_bindings)) {
             co_return std::nullopt;
           }
-
-          mesh_bindings.joint_index_buffer
-            = joint_index_sidecar->resource_index;
-          mesh_bindings.joint_weight_buffer
-            = joint_weight_sidecar->resource_index;
-          mesh_bindings.inverse_bind_buffer
-            = inverse_bind_sidecar->resource_index;
-          mesh_bindings.joint_remap_buffer
-            = joint_remap_sidecar->resource_index;
-
-          mesh_desc.info.skinned.vertex_buffer = data::kNoResourceReference;
-          mesh_desc.info.skinned.index_buffer = data::kNoResourceReference;
-          mesh_desc.info.skinned.joint_index_buffer
-            = data::kNoResourceReference;
-          mesh_desc.info.skinned.joint_weight_buffer
-            = data::kNoResourceReference;
-          mesh_desc.info.skinned.inverse_bind_buffer
-            = data::kNoResourceReference;
-          mesh_desc.info.skinned.joint_remap_buffer
-            = data::kNoResourceReference;
-          mesh_desc.info.skinned.joint_count = skinned->joint_count;
-          mesh_desc.info.skinned.influences_per_vertex
-            = skinned->influences_per_vertex;
-          mesh_desc.info.skinned.flags = skinned->flags;
-          if (skinned->skeleton.has_value()) {
-            const auto& skeleton_ref = *skinned->skeleton;
-            const auto skeleton_key = LookupAssetKey(context, skeleton_ref,
-              lod_pointer / "skinning" / "skeleton_ref", std::nullopt,
-              {
-                .missing = import_codes::kGeometryAssetMissing,
-                .type_mismatch = {},
-                .noun = "Skeleton descriptor",
-              });
-            if (!skeleton_key.has_value()) {
-              AddDiagnostic(context.session, context.request,
-                ImportSeverity::kError,
-                std::string(import_codes::kGeometrySkinningSkeletonMissing),
-                "skeleton_ref could not be resolved",
-                lod_pointer / "skinning" / "skeleton_ref");
-              co_return std::nullopt;
-            }
-            mesh_desc.info.skinned.skeleton_asset_key = *skeleton_key;
-          }
-          std::ranges::copy(lod_bounds.min,
-            std::begin(mesh_desc.info.skinned.bounding_box_min));
-          std::ranges::copy(lod_bounds.max,
-            std::begin(mesh_desc.info.skinned.bounding_box_max));
         } else {
           mesh_desc.mesh_type = static_cast<uint8_t>(data::MeshType::kStandard);
           mesh_desc.info.standard.vertex_buffer = data::kNoResourceReference;
@@ -1002,82 +1114,10 @@ namespace {
         }
       }
 
-      for (size_t submesh_i = 0; submesh_i < submeshes.size(); ++submesh_i) {
-        const auto& submesh = submeshes.at(submesh_i);
-        const auto submesh_pointer = lod_pointer / "submeshes" / submesh_i;
-        auto submesh_desc = data::pak::geometry::SubMeshDesc {};
-        submesh_desc.surface_id = submesh.surface_id;
-        const auto& submesh_name = submesh.name;
-        submesh_desc.name_offset = strings.Add(submesh_name);
-
-        const auto& material_ref = submesh.material;
-        const auto material_key = LookupAssetKey(context, material_ref,
-          submesh_pointer / "material_ref", data::AssetType::kMaterial,
-          {
-            .missing = import_codes::kGeometryMaterialMissing,
-            .type_mismatch = import_codes::kGeometryMaterialTypeMismatch,
-            .noun = "Material descriptor",
-          });
-        if (!material_key.has_value()) {
-          co_return std::nullopt;
-        }
-        submesh_desc.material_asset_key = *material_key;
-        submesh_desc.mesh_view_count
-          = static_cast<uint32_t>(submesh.views.size());
-
-        const auto submesh_bounds = submesh.bounds.value_or(lod_bounds);
-
-        std::ranges::copy(
-          submesh_bounds.min, std::begin(submesh_desc.bounding_box_min));
-        std::ranges::copy(
-          submesh_bounds.max, std::begin(submesh_desc.bounding_box_max));
-
-        if (!WritePod(writer, submesh_desc)) {
-          AddDiagnostic(context.session, context.request,
-            ImportSeverity::kError,
-            std::string(import_codes::kGeometryDescriptorSerializeFailed),
-            "Failed writing submesh descriptor", submesh_pointer);
-          co_return std::nullopt;
-        }
-
-        for (size_t view_i = 0; view_i < submesh.views.size(); ++view_i) {
-          const auto& view = submesh.views.at(view_i);
-          const auto view_pointer = submesh_pointer / "views" / view_i;
-          auto view_desc = data::pak::geometry::MeshViewDesc {};
-
-          if (mesh_desc.IsProcedural()) {
-            view_desc.first_index = 0;
-            view_desc.index_count = geometry.index_count;
-            view_desc.first_vertex = 0;
-            view_desc.vertex_count = geometry.vertex_count;
-          } else {
-            if (!resolved_vb.has_value() || !resolved_ib.has_value()) {
-              co_return std::nullopt;
-            }
-
-            if (!ResolveMeshViewPair(context, *resolved_vb, *resolved_ib,
-                  view.view_ref, view_pointer, view_desc)
-              || !PassesMeshViewRule(
-                context, view_desc, *resolved_vb, *resolved_ib, view_pointer)) {
-              co_return std::nullopt;
-            }
-          }
-          const auto view_bounds = view.bounds.value_or(submesh_bounds);
-          std::ranges::copy(
-            view_bounds.min, std::begin(view_desc.bounding_box_min));
-          std::ranges::copy(
-            view_bounds.max, std::begin(view_desc.bounding_box_max));
-
-          if (!WritePod(writer, view_desc)) {
-            AddDiagnostic(context.session, context.request,
-              ImportSeverity::kError,
-              std::string(import_codes::kGeometryDescriptorSerializeFailed),
-              "Failed writing mesh view descriptor", view_pointer);
-            co_return std::nullopt;
-          }
-        }
+      if (!WriteSubmeshes(context, lod, geometry, mesh_desc, resolved_vb,
+            resolved_ib, lod_pointer, strings, writer)) {
+        co_return std::nullopt;
       }
-
       prepared.lod_bindings.push_back(mesh_bindings);
     }
 

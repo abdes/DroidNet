@@ -115,17 +115,17 @@ public:
 
     //! External source path, read on the import thread when `source` is
     //! empty.
-    std::filesystem::path source_path {};
+    std::filesystem::path source_path;
 
     //! Where the image is looked for, in order, when `source_path` is
     //! missing.
     std::vector<std::filesystem::path> fallback_source_paths;
 
     //! The image's encoded bytes, when they are already in memory.
-    SourceBytes source {};
+    SourceBytes source;
 
     //! How the image's value becomes the texture's alpha.
-    CoverageMapping mapping {};
+    CoverageMapping mapping;
   };
 
   //! Work submission item.
