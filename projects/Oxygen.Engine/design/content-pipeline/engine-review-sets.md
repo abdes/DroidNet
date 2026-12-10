@@ -2,7 +2,7 @@
 
 Status: proposal
 
-Last updated: 2026-11-13
+Last updated: 2026-12-10
 
 The portable-references plan ends its engine work with S6f. From S7 on, the
 editor is the content pipeline's main consumer: it reads cooked formats in
@@ -173,7 +173,7 @@ come first.
 | R11 | Model adapters and node identity         | 11 500 | Model records and reimport (S9, S13)                  |
 | R12 | Geometry, buffers and materials          | 9 700  | Cooked meshes and materials                           |
 | R13 | Scenes and physics                       | 11 400 | Scene and physics sidecar cooks                       |
-| R14 | Scripting, input and audio               | 5 700  | Script and input cooks                                |
+| R14 | Scripting, input and audio               | 9 100  | Script and input cooks                                |
 | R10 | Textures                                 | 14 000 | Texture import and cooks                              |
 | R17 | Test kits                                | 6 200  | The trust placed in every test above                  |
 
@@ -698,22 +698,36 @@ when it must.
 
 ## R14. Scripting, input and audio
 
-**Files.** `Cooker/Import/Internal/Pipelines/{Script*,InputImport*}`,
-`Cooker/Import/Internal/Jobs/{Script*,Input*}`;
+**Files.** `Cooker/Import/{Script,Input}ImportRequestBuilder.h`,
+`Cooker/Import/Internal/{Script,Input}ImportRequestBuilder.cpp`,
+`Cooker/Import/Internal/{ScriptSource,ScriptingSidecarSource,InputSource}.*`,
+`Cooker/Import/Internal/SceneScripts.*`,
+`Cooker/Import/Internal/Pipelines/{Script*,InputImport*}`,
+`Cooker/Import/Internal/Jobs/{Script*,Input*}`,
+`Cooker/Import/Schemas/oxygen.{scripting-sidecar,input}.schema.json`,
+`Cooker/Tools/ImportTool/{Script,ScriptingSidecar,Input}Command.*`;
 `Cooker/Docs/Import/scripting_pipelines.md`.
 
 **Objectives.** Script assets, scripting sidecars and input contexts cook
-with typed parameters and resolvable references, and audio's status is
-explicit.
+with typed parameters and resolvable references, scripts survive a scene
+recook, and audio's status is explicit.
 
 **Critical points.**
 
-- `ScriptingSidecarImportPipeline.cpp` (2 300 lines): script slots bind by
-  node path; parameter types and defaults are checked against the script's
-  declared parameters; the script cache version is bumped with its
-  format.
+- `ScriptingSidecarImportPipeline.cpp`: script slots bind by the cooked
+  scene's node index, and node-valued parameters on instanced nodes name an
+  instance root; every out-of-range or wrong-kind binding is refused with a
+  code.
+- Parameter types and defaults are checked against the declarations decoded
+  from the cooked script descriptor; a sidecar for a script whose
+  declarations cannot be read is refused, not cooked untyped.
+- `SceneScripts.cpp`: a scene cooked again keeps its scripts, slots,
+  parameters and instance changes on the same nodes, matched by node ID;
+  what cannot be kept warns with `scene.scripts.*` codes, and an unreadable
+  previous scene fails the import.
 - Input references end with `.oiact`; local action names and relative
-  references are unambiguous (`InputImportPipeline.cpp`).
+  references are unambiguous (`InputSource.cpp`,
+  `InputImportPipeline.cpp`).
 - Audio is not an import kind in V0.1: no job, plan kind or importer exists. A
   manifest or the CLI cannot request one; confirm it is refused with a code.
 
