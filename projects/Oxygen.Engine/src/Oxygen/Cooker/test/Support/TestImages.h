@@ -6,10 +6,14 @@
 
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <span>
 #include <vector>
+
+#include <Oxygen/Cooker/Import/ScratchImage.h>
 
 namespace oxygen::cooker::test {
 
@@ -116,5 +120,46 @@ auto SetExrExtent(std::vector<std::byte>& exr, ImageSize extent) -> void;
 */
 [[nodiscard]] auto MakeHdr(ImageSize extent, std::span<const std::byte> rgbe)
   -> std::vector<std::byte>;
+
+//! A texel's channels, each in [0, 1] for a UNorm format.
+using TexelValue = std::array<float, 4>;
+
+//! A texel of mip 0: column `x`, row `y` of depth slice `z`.
+struct TexelCoord final {
+  uint32_t x = 0;
+  uint32_t y = 0;
+  uint32_t z = 0;
+};
+
+//! The texel a test image holds at a coordinate.
+using TexelFunction = std::function<TexelValue(TexelCoord at)>;
+
+//! Builds a ScratchImage of `meta` whose mip 0 of every layer holds `texel`.
+/*!
+ Other mips stay zero. UNorm channels are given in [0, 1] and rounded; a
+ format with fewer channels keeps the first ones.
+
+ \param meta The image's type, extent and subresources, in RGBA8UNorm,
+        RGBA32Float, R8UNorm, RG8UNorm or R16UNorm.
+ \param texel The value of each texel of mip 0.
+ \return The image; the test fails if `meta` is refused or its format is not
+         one of these.
+*/
+[[nodiscard]] auto MakeImage(const content::import::ScratchImageMeta& meta,
+  const TexelFunction& texel) -> content::import::ScratchImage;
+
+//! Where a test reads one texel of an image.
+struct TexelPosition final {
+  uint16_t layer = 0;
+  uint16_t mip = 0;
+  uint32_t x = 0;
+  uint32_t y = 0;
+  uint32_t z = 0;
+};
+
+//! The texel of `image` at `at`, in a format `MakeImage` builds: UNorm
+//! channels in [0, 1], missing channels zero.
+[[nodiscard]] auto TexelAt(const content::import::ScratchImage& image,
+  const TexelPosition& at) -> TexelValue;
 
 } // namespace oxygen::cooker::test

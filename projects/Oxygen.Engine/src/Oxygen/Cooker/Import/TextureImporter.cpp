@@ -9,7 +9,6 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -26,6 +25,7 @@
 #include <Oxygen/Base/Result.h>
 #include <Oxygen/Base/Span.h>
 #include <Oxygen/Cooker/Import/Internal/ImageDecode.h>
+#include <Oxygen/Cooker/Import/Internal/ImageProcessing.h>
 #include <Oxygen/Cooker/Import/Internal/TextureCooker.h>
 #include <Oxygen/Cooker/Import/Internal/TextureSourceAssembly_internal.h>
 #include <Oxygen/Cooker/Import/ScratchImage.h>
@@ -782,41 +782,9 @@ auto ImportCubeMapFromEquirect(const std::filesystem::path& equirect_path,
     return Err(equirect.error());
   }
 
-  // For HDR conversion, we need the image in float format.
-  ScratchImage float_image;
-  if (equirect->Meta().format == Format::kRGBA32Float) {
-    float_image = std::move(*equirect);
-  } else {
-    const auto& meta = equirect->Meta();
-    auto float_scratch = ScratchImage::Create(ScratchImageMeta {
-      .texture_type = TextureType::kTexture2D,
-      .width = meta.width,
-      .height = meta.height,
-      .depth = 1,
-      .array_layers = 1,
-      .mip_levels = 1,
-      .format = Format::kRGBA32Float,
-    });
-
-    if (!float_scratch.IsValid()) {
-      return Err(TextureImportError::kOutOfMemory);
-    }
-
-    const auto src_view = equirect->GetImage(0, 0);
-    auto dst_pixels = float_scratch.GetMutablePixels(0, 0);
-    const size_t pixel_count = static_cast<size_t>(meta.width) * meta.height;
-    for (size_t i = 0; i < pixel_count; ++i) {
-      for (size_t c = 0; c < 4; ++c) {
-        const auto index = (i * 4) + c;
-        const auto byte_val = static_cast<uint8_t>(src_view.pixels[index]);
-        const float converted = static_cast<float>(byte_val) / 255.0F;
-        std::memcpy(
-          dst_pixels.subspan(index * sizeof(float), sizeof(float)).data(),
-          &converted, sizeof(converted));
-      }
-    }
-
-    float_image = std::move(float_scratch);
+  const auto panorama = image::format::ToWorkingFormat(std::move(*equirect));
+  if (!panorama.IsValid()) {
+    return Err(TextureImportError::kUnsupportedFormat);
   }
 
   EquirectToCubeOptions options {
@@ -824,7 +792,7 @@ auto ImportCubeMapFromEquirect(const std::filesystem::path& equirect_path,
     .sample_filter = desc.mip_filter,
   };
 
-  auto cube = ConvertEquirectangularToCube(float_image, options);
+  auto cube = ConvertEquirectangularToCube(panorama, options);
   if (!cube) {
     return Err(cube.error());
   }

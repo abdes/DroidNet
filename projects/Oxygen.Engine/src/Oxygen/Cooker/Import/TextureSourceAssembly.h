@@ -8,7 +8,6 @@
 
 #include <array>
 #include <cstdint>
-#include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
@@ -304,9 +303,16 @@ struct EquirectToCubeOptions {
   computing the appropriate direction vector and mapping to spherical
   coordinates.
 
+  The panorama is in a working format (see `image::format::IsWorkingFormat`):
+  expand a grey decode with `image::format::ToWorkingFormat` first. Sampling
+  filters in float; the cube keeps the panorama's range: RGBA32Float for a
+  float panorama, RGBA8UNorm for an 8-bit one, which is not HDR.
+
   @param equirect  The equirectangular source image (width should be 2x height)
   @param options   Conversion options controlling face size and sampling filter
-  @return Assembled cube map with 6 faces or error
+  @return Assembled cube map with 6 faces, or `kDecodeFailed` for an invalid
+    image, `kUnsupportedFormat` for a format outside the working formats,
+    `kInvalidDimensions` for an aspect far from 2:1 or a zero face size
 
   ### Algorithm
 

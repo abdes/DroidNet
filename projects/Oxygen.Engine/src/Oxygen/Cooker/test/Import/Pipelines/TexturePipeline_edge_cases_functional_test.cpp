@@ -63,7 +63,10 @@ namespace {
 //===---------------------------------------------------------//
 
 using oxygen::cooker::test::MakeBmp;
+using oxygen::cooker::test::MakePng;
 using oxygen::cooker::test::MakeWebp;
+using oxygen::cooker::test::PngColor;
+using oxygen::cooker::test::TexelCoord;
 
 //! A buffer holding a copy of `bytes`.
 [[nodiscard]] auto ToBuffer(const std::span<const std::byte> bytes)
@@ -145,28 +148,138 @@ NOLINT_TEST_F(
   }
 }
 
+using Rgba8 = std::array<uint8_t, 4>;
+
+//! Reads into `texel` the four bytes of texel `at` of mip 0 of the first
+//! layer of a cooked 8-bit RGBA texture.
+auto ReadMip0Texel(const TexturePipeline::WorkResult& result,
+  const TexelCoord& at, Rgba8& texel) -> void
+{
+  ASSERT_HAS_VALUE(result.cooked);
+  const auto& cooked = *result.cooked;
+  const auto header
+    = oxygen::serio::CopyAt<oxygen::data::pak::render::TexturePayloadHeader>(
+      cooked.payload.Bytes());
+  ASSERT_HAS_VALUE(header);
+  ASSERT_FALSE(cooked.layouts.empty());
+  const auto& layout = cooked.layouts.front();
+  const auto offset = header->data_offset_bytes + layout.offset_bytes
+    + (static_cast<std::size_t>(at.y) * layout.row_pitch_bytes)
+    + (static_cast<std::size_t>(at.x) * texel.size());
+  ASSERT_GE(cooked.payload.Size(), offset + texel.size());
+  std::memcpy(texel.data(),
+    cooked.payload.Bytes().subspan(offset, texel.size()).data(), texel.size());
+}
+
+//! Expects texel `at` of mip 0 of a cooked 8-bit RGBA texture to be
+//! `expected`.
+auto ExpectMip0Texel(const TexturePipeline::WorkResult& result,
+  const TexelCoord& at, const Rgba8& expected) -> void
+{
+  auto texel = Rgba8 {};
+  ASSERT_NO_FATAL_FAILURE(ReadMip0Texel(result, at, texel));
+  EXPECT_EQ(texel, expected);
+}
+
+//! An explicit policy stores the format it is given; preserving the source
+//! stores the decoded texels in the source's encoding: sRGB colour as sRGB,
+//! not requantized to 8-bit linear, and linear data as linear.
 NOLINT_TEST_F(
   TexturePipelineEdgeTest, SourceAndExplicitPoliciesRetainTheirStorageIntent)
 {
-  for (const auto policy : {
-         TexturePipeline::OutputFormatPolicy::kPreserveSource,
-         TexturePipeline::OutputFormatPolicy::kExplicit,
-       }) {
-    auto desc = MakeDescFromPreset(TexturePreset::kAlbedo);
-    if (policy == TexturePipeline::OutputFormatPolicy::kExplicit) {
+  struct Case final {
+    TexturePipeline::OutputFormatPolicy policy;
+    TexturePreset preset;
+    Format stored;
+  };
+  const auto check = [this](const Case& c) -> void {
+    auto desc = MakeDescFromPreset(c.preset);
+    desc.mip_policy = MipPolicy::kFullChain;
+    if (c.policy == TexturePipeline::OutputFormatPolicy::kExplicit) {
       desc.output_format = Format::kRGBA8UNorm;
       desc.bc7_quality = Bc7Quality::kNone;
     }
     auto item
       = MakeWorkItem(desc, "storage.bmp", MakeSourceBytes(MakeBmp(2, 2)),
         std::string(TightPackedPolicy::Instance().Id()));
-    item.output_format_policy = policy;
+    item.output_format_policy = c.policy;
     const auto result = RunOnce(std::move(item));
     ASSERT_TRUE(result.success);
     ASSERT_HAS_VALUE(result.cooked);
-    EXPECT_EQ(result.cooked->desc.format, Format::kRGBA8UNorm);
+    EXPECT_EQ(result.cooked->desc.format, c.stored);
     EXPECT_EQ(result.cooked->desc.mip_levels, 2U);
+    // The BMP's top row is blue, green; its bottom row red, white.
+    GCHECK_F(
+      ExpectMip0Texel(result, { .x = 0, .y = 0 }, Rgba8 { 0, 0, 255, 255 }));
+    GCHECK_F(ExpectMip0Texel(
+      result, { .x = 1, .y = 1 }, Rgba8 { 255, 255, 255, 255 }));
+  };
+  TRACE_GCHECK_F(check({ TexturePipeline::OutputFormatPolicy::kPreserveSource,
+                   TexturePreset::kAlbedo, Format::kRGBA8UNormSRGB }),
+    "preserved sRGB albedo");
+  TRACE_GCHECK_F(check({ TexturePipeline::OutputFormatPolicy::kPreserveSource,
+                   TexturePreset::kData, Format::kRGBA8UNorm }),
+    "preserved linear data");
+  TRACE_GCHECK_F(check({ TexturePipeline::OutputFormatPolicy::kExplicit,
+                   TexturePreset::kAlbedo, Format::kRGBA8UNorm }),
+    "explicit RGBA8UNorm");
+}
+
+//! A grey image preserved from its source is stored as RGBA8, the grey in
+//! red, green and blue: a one-channel texture would sample as red.
+NOLINT_TEST_F(TexturePipelineEdgeTest, PreservedGreySourceIsStoredAsRgba)
+{
+  const auto grey = std::array { std::byte { 0x40 }, std::byte { 0x80 } };
+  auto desc = MakeDescFromPreset(TexturePreset::kData);
+  desc.mip_policy = MipPolicy::kNone;
+  auto item = MakeWorkItem(desc, "grey.png",
+    MakeSourceBytes(
+      MakePng({ .width = 2, .height = 1 }, PngColor::kGray, grey)),
+    std::string(TightPackedPolicy::Instance().Id()));
+  item.desc.force_rgba_on_decode = false;
+  item.output_format_policy
+    = TexturePipeline::OutputFormatPolicy::kPreserveSource;
+
+  const auto result = RunOnce(std::move(item));
+
+  ASSERT_TRUE(result.success);
+  ASSERT_HAS_VALUE(result.cooked);
+  EXPECT_EQ(result.cooked->desc.format, Format::kRGBA8UNorm);
+  GCHECK_F(ExpectMip0Texel(
+    result, { .x = 1, .y = 0 }, Rgba8 { 0x80, 0x80, 0x80, 255 }));
+}
+
+//! A grey equirectangular panorama is expanded before it is sampled into
+//! cube faces, like any other decode.
+NOLINT_TEST_F(TexturePipelineEdgeTest, GreyPanoramaConvertsToCube)
+{
+  const auto grey = std::vector<std::byte>(8, std::byte { 0x80 });
+  auto desc = TextureImportDesc {};
+  desc.source_id = "sky.png";
+  desc.texture_type = TextureType::kTextureCube;
+  desc.output_format = Format::kRGBA8UNorm;
+  desc.bc7_quality = Bc7Quality::kNone;
+  desc.mip_policy = MipPolicy::kNone;
+  desc.force_rgba_on_decode = false;
+  auto item = MakeWorkItem(desc, "sky.png",
+    MakeSourceBytes(
+      MakePng({ .width = 4, .height = 2 }, PngColor::kGray, grey)),
+    std::string(TightPackedPolicy::Instance().Id()));
+  item.equirect_to_cubemap = true;
+  item.cubemap_face_size = 2;
+
+  const auto result = RunOnce(std::move(item));
+
+  ASSERT_TRUE(result.success);
+  ASSERT_HAS_VALUE(result.cooked);
+  EXPECT_EQ(result.cooked->desc.texture_type, TextureType::kTextureCube);
+  EXPECT_EQ(result.cooked->desc.array_layers, 6U);
+  auto texel = Rgba8 {};
+  ASSERT_NO_FATAL_FAILURE(ReadMip0Texel(result, { .x = 1, .y = 1 }, texel));
+  for (const auto channel : { 0U, 1U, 2U }) {
+    EXPECT_NEAR(texel.at(channel), 0x80, 1) << "channel " << channel;
   }
+  EXPECT_EQ(texel.at(3), 255U);
 }
 
 NOLINT_TEST_F(TexturePipelineEdgeTest, MaterialPresetPreservesHdrRadiance)

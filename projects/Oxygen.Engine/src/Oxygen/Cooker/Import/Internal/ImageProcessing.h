@@ -12,7 +12,7 @@
 #include <Oxygen/Cooker/Import/ScratchImage.h>
 #include <Oxygen/Cooker/Import/TextureImportTypes.h>
 #include <Oxygen/Cooker/api_export.h>
-#include <Oxygen/Core/Types/ColorSpace.h>
+#include <Oxygen/Core/Types/Format.h>
 
 namespace oxygen::content::import {
 
@@ -62,7 +62,7 @@ namespace image::color {
 
   //! Convert an entire ScratchImage from sRGB to linear space.
   /*!
-    Operates in-place on RGBA32Float or RGBA8UNorm images.
+    Operates in-place on a working-format image (RGBA32Float or RGBA8UNorm).
     Alpha channel is preserved unchanged.
 
     @param image Image to convert (modified in-place)
@@ -71,7 +71,7 @@ namespace image::color {
 
   //! Convert an entire ScratchImage from linear to sRGB space.
   /*!
-    Operates in-place on RGBA32Float or RGBA8UNorm images.
+    Operates in-place on a working-format image (RGBA32Float or RGBA8UNorm).
     Alpha channel is preserved unchanged.
 
     @param image Image to convert (modified in-place)
@@ -79,6 +79,46 @@ namespace image::color {
   OXGN_COOK_API void ConvertLinearToSrgb(ScratchImage& image);
 
 } // namespace image::color
+
+//===----------------------------------------------------------------------===//
+// image::format - Working and Storage Format Conversion
+//===----------------------------------------------------------------------===//
+
+namespace image::format {
+
+  //! Whether the cook stages process `format`: RGBA8UNorm or RGBA32Float.
+  OXGN_COOK_NDAPI auto IsWorkingFormat(Format format) noexcept -> bool;
+
+  //! `image` in a working format.
+  /*!
+    A working-format image is returned as is. A grey image a decoder kept in
+    its one channel (R8UNorm), or with its alpha in a second (RG8UNorm),
+    becomes RGBA8UNorm: the grey fills red, green and blue, and alpha is
+    opaque or the image's own.
+
+    @return The image in a working format, or an invalid image for any other
+      format
+  */
+  OXGN_COOK_NDAPI auto ToWorkingFormat(ScratchImage&& image) -> ScratchImage;
+
+  //! An RGBA32Float `image` as RGBA8UNorm, each channel clamped to [0, 1].
+  /*! @return The converted image, or an invalid image for any other format */
+  OXGN_COOK_NDAPI auto ToRgba8(const ScratchImage& image) -> ScratchImage;
+
+  //! An RGBA8 `image` (UNorm or UNormSRGB storage) as RGBA32Float in [0, 1].
+  /*! @return The converted image, or an invalid image for any other format */
+  OXGN_COOK_NDAPI auto ToFloat32(const ScratchImage& image) -> ScratchImage;
+
+  //! A working-format `image` in the UNorm `format` R8UNorm, RG8UNorm or
+  //! R16UNorm: its first one or two channels, each clamped to [0, 1].
+  /*!
+    @return The converted image, or an invalid image when `image` is not in a
+      working format or `format` is not one of these
+  */
+  OXGN_COOK_NDAPI auto ToUNormChannels(const ScratchImage& image, Format format)
+    -> ScratchImage;
+
+} // namespace image::format
 
 //===----------------------------------------------------------------------===//
 // image::hdr - HDR Processing Utilities
@@ -114,7 +154,8 @@ namespace image::hdr {
 
     @param hdr_image  HDR image (RGBA32Float)
     @param exposure   Exposure value in stops (EV)
-    @return LDR image (RGBA8UNorm)
+    @return LDR image (RGBA8UNorm), or an invalid image when `hdr_image` is
+      not RGBA32Float
   */
   OXGN_COOK_NDAPI auto BakeToLdr(const ScratchImage& hdr_image, float exposure)
     -> ScratchImage;
@@ -148,35 +189,20 @@ namespace image::mip {
   //! wide, zero beyond them.
   OXGN_COOK_NDAPI auto LanczosKernel(float x) noexcept -> float;
 
-  //! Generate a mip chain for a 2D texture.
+  //! Generate a mip chain for every layer of `source`.
   /*!
-    Creates a new ScratchImage with all mip levels generated.
-    Performs filtering in linear space when color_space is sRGB.
+    Each mip is filtered from the one above it, across its width, height
+    and, for a volume, depth. The filter averages the values it is given, so
+    a colour source must already be linear light.
 
-    @param source      Source image (single mip)
+    @param source      Source image (single mip, working format)
     @param filter      Mip filter to use
-    @param color_space Color space of the source image
     @param target_mip_levels Number of mip levels to generate (0 for full chain)
-    @return New ScratchImage with mip chain
+    @return New ScratchImage with mip chain, or an invalid image when `source`
+      has more than one mip or is not in a working format
   */
-  OXGN_COOK_NDAPI auto GenerateChain2D(const ScratchImage& source,
-    MipFilter filter, ColorSpace color_space, uint32_t target_mip_levels = 0)
-    -> ScratchImage;
-
-  //! Generate a mip chain for a 3D texture.
-  /*!
-    Creates a new ScratchImage with all mip levels generated.
-    Downsamples in all three dimensions.
-
-    @param source      Source image (single mip)
-    @param filter      Mip filter to use
-    @param color_space Color space of the source image
-    @param target_mip_levels Number of mip levels to generate (0 for full chain)
-    @return New ScratchImage with mip chain
-  */
-  OXGN_COOK_NDAPI auto GenerateChain3D(const ScratchImage& source,
-    MipFilter filter, ColorSpace color_space, uint32_t target_mip_levels = 0)
-    -> ScratchImage;
+  OXGN_COOK_NDAPI auto GenerateChain(const ScratchImage& source,
+    MipFilter filter, uint32_t target_mip_levels = 0) -> ScratchImage;
 
 } // namespace image::mip
 

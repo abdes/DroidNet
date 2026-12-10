@@ -125,13 +125,14 @@ namespace detail {
 
   //! Convert image to the working format for processing.
   /*!
-    Ensures the image is in a format suitable for processing:
-    - LDR content: RGBA8UNorm or RGBA32Float
-    - HDR content: RGBA32Float
+    The cook stages process RGBA8UNorm (LDR) and RGBA32Float (HDR) images. A
+    grey decode (R8UNorm, or RG8UNorm with alpha) is expanded to RGBA8UNorm;
+    see `image::format::ToWorkingFormat`.
 
     @param image Decoded image
     @param desc  Import descriptor
-    @return Converted image or error
+    @return Converted image, kDecodeFailed for an invalid image, or
+      kUnsupportedFormat for a format the stages cannot process
   */
   OXGN_COOK_NDAPI auto ConvertToWorkingFormat(ScratchImage&& image,
     const TextureImportDesc& desc) -> Result<ScratchImage, TextureImportError>;
@@ -156,6 +157,10 @@ namespace detail {
 
   //! Convert to output format (including BC7 compression).
   /*!
+    Produces RGBA8UNorm(SRGB), RGBA16Float, RGBA32Float, BC7UNorm(SRGB) and
+    the one- and two-channel R8UNorm, RG8UNorm and R16UNorm. BC7 weighs
+    channels perceptually only for its sRGB variant.
+
     @param image Processed image with mips
     @param desc  Import descriptor with output format settings
     @param half_narrowing Receives what RGBA16Float narrowing changed, if set

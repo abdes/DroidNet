@@ -249,8 +249,14 @@ auto EncodeTexture(const ScratchImage& source, const Bc7EncoderParams& params,
 
   for (uint16_t layer = 0; layer < src_meta.array_layers; ++layer) {
     for (uint16_t mip = 0; mip < src_meta.mip_levels; ++mip) {
-      EncodeBlocks(source.GetImage(layer, mip),
-        result.GetMutablePixels(layer, mip), bc7_params, stop_token);
+      for (uint32_t slice = 0; slice < source.SliceCount(mip); ++slice) {
+        EncodeBlocks(
+          source.GetSlice(
+            { .array_layer = layer, .mip_level = mip, .slice = slice }),
+          result.GetMutableSlice(
+            { .array_layer = layer, .mip_level = mip, .slice = slice }),
+          bc7_params, stop_token);
+      }
     }
   }
 

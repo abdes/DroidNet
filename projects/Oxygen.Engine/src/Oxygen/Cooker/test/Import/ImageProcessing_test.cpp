@@ -16,14 +16,13 @@
 #include <Oxygen/Cooker/Import/Internal/ImageProcessing.h>
 #include <Oxygen/Cooker/Import/ScratchImage.h>
 #include <Oxygen/Cooker/Import/TextureImportTypes.h>
-#include <Oxygen/Core/Types/ColorSpace.h>
+#include <Oxygen/Cooker/test/Support/TestImages.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Core/Types/TextureType.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace {
 
-using oxygen::ColorSpace;
 using oxygen::Format;
 using oxygen::TextureType;
 using oxygen::content::import::CoverageMapping;
@@ -31,11 +30,24 @@ using oxygen::content::import::MipFilter;
 using oxygen::content::import::ScratchImage;
 using oxygen::content::import::ScratchImageMeta;
 using oxygen::content::import::TextureChannel;
+using oxygen::cooker::test::MakeImage;
+using oxygen::cooker::test::TexelAt;
+using oxygen::cooker::test::TexelCoord;
+using oxygen::cooker::test::TexelPosition;
+using oxygen::cooker::test::TexelValue;
 
 namespace color = oxygen::content::import::image::color;
 namespace hdr = oxygen::content::import::image::hdr;
 namespace mip = oxygen::content::import::image::mip;
 namespace content = oxygen::content::import::image::content;
+namespace format = oxygen::content::import::image::format;
+
+//! The extent of a test image; `depth` beyond 1 for a volume.
+struct Extent final {
+  uint32_t width = 0;
+  uint32_t height = 0;
+  uint16_t depth = 1;
+};
 
 //===----------------------------------------------------------------------===//
 // Color Space Conversion Tests
@@ -203,35 +215,236 @@ NOLINT_TEST(MipFilterKernelTest, LanczosKernelReturnsZeroOutsideSupport)
 // Mip Generation Tests
 //===----------------------------------------------------------------------===//
 
-NOLINT_TEST(MipGenerationTest, GenerateChain2DCreatesFullChain)
+//! A single-mip image of `type` and extent in `format`.
+[[nodiscard]] auto MetaOf(const TextureType type, const Extent extent,
+  const Format format) -> ScratchImageMeta
 {
-  // Create a 4x4 RGBA8 image
-  std::vector<std::byte> pixels(std::size_t { 4 } * 4 * 4);
-  for (auto& pixel : pixels) {
-    pixel = std::byte { 128 }; // Mid-gray
-  }
+  return ScratchImageMeta {
+    .texture_type = type,
+    .width = extent.width,
+    .height = extent.height,
+    .depth = extent.depth,
+    .array_layers = 1,
+    .mip_levels = 1,
+    .format = format,
+  };
+}
 
-  auto source = ScratchImage::CreateFromData(
-    4, 4, Format::kRGBA8UNorm, 16, std::move(pixels));
-  ASSERT_TRUE(source.IsValid());
+//! A texel whose colour channels hold `value`, opaque.
+[[nodiscard]] auto Grey(const float value) -> TexelValue
+{
+  return { value, value, value, 1.0F };
+}
 
-  auto result
-    = mip::GenerateChain2D(source, MipFilter::kBox, ColorSpace::kLinear);
+NOLINT_TEST(MipGenerationTest, ChainHalvesEveryLevelToOneTexel)
+{
+  const auto source
+    = MakeImage(MetaOf(TextureType::kTexture2D, { .width = 4, .height = 4 },
+                  Format::kRGBA8UNorm),
+      [](TexelCoord) -> TexelValue { return Grey(0.5F); });
+
+  const auto result = mip::GenerateChain(source, MipFilter::kBox);
 
   ASSERT_TRUE(result.IsValid());
   EXPECT_EQ(result.Meta().mip_levels, 3U); // 4x4 -> 2x2 -> 1x1
-  EXPECT_EQ(result.Meta().width, 4U);
-  EXPECT_EQ(result.Meta().height, 4U);
+  EXPECT_EQ(result.GetImage(0, 1).width, 2U);
+  EXPECT_EQ(result.GetImage(0, 1).height, 2U);
+  EXPECT_EQ(result.GetImage(0, 2).width, 1U);
+  EXPECT_EQ(result.GetImage(0, 2).height, 1U);
+}
 
-  // Check mip 1 dimensions
-  const auto mip1 = result.GetImage(0, 1);
-  EXPECT_EQ(mip1.width, 2U);
-  EXPECT_EQ(mip1.height, 2U);
+//! A volume's mips halve its depth too: the box averages each pair of
+//! slices, down to a single texel.
+NOLINT_TEST(MipGenerationTest, BoxAveragesAcrossDepth)
+{
+  const auto source = MakeImage(
+    MetaOf(TextureType::kTexture3D, { .width = 2, .height = 2, .depth = 4 },
+      Format::kRGBA32Float),
+    [](const TexelCoord at) -> TexelValue {
+      return Grey(static_cast<float>(at.z) * 0.25F);
+    });
 
-  // Check mip 2 dimensions
-  const auto mip2 = result.GetImage(0, 2);
-  EXPECT_EQ(mip2.width, 1U);
-  EXPECT_EQ(mip2.height, 1U);
+  const auto result = mip::GenerateChain(source, MipFilter::kBox);
+
+  ASSERT_TRUE(result.IsValid());
+  EXPECT_EQ(result.Meta().mip_levels, 3U); // depth 4 -> 2 -> 1
+  ASSERT_EQ(result.SliceCount(1), 2U);
+  EXPECT_FLOAT_EQ(TexelAt(result, { .mip = 1, .z = 0 }).at(0), 0.125F);
+  EXPECT_FLOAT_EQ(TexelAt(result, { .mip = 1, .z = 1 }).at(0), 0.625F);
+  EXPECT_FLOAT_EQ(TexelAt(result, { .mip = 2 }).at(0), 0.375F);
+}
+
+//! The Kaiser and Lanczos filters resample every slice of a volume: a
+//! constant volume keeps its value at every texel of every mip.
+NOLINT_TEST(MipGenerationTest, KernelFiltersKeepAConstantVolume)
+{
+  const auto source = MakeImage(
+    MetaOf(TextureType::kTexture3D, { .width = 4, .height = 4, .depth = 4 },
+      Format::kRGBA32Float),
+    [](TexelCoord) -> TexelValue { return Grey(0.6F); });
+
+  for (const auto filter : { MipFilter::kKaiser, MipFilter::kLanczos }) {
+    const auto result = mip::GenerateChain(source, filter);
+
+    ASSERT_TRUE(result.IsValid());
+    ASSERT_EQ(result.Meta().mip_levels, 3U);
+    for (uint16_t level = 1; level < result.Meta().mip_levels; ++level) {
+      const auto view = result.GetImage(0, level);
+      for (uint32_t z = 0; z < result.SliceCount(level); ++z) {
+        for (uint32_t y = 0; y < view.height; ++y) {
+          for (uint32_t x = 0; x < view.width; ++x) {
+            const auto at = TexelPosition {
+              .mip = level,
+              .x = x,
+              .y = y,
+              .z = z,
+            };
+            EXPECT_NEAR(TexelAt(result, at).at(0), 0.6F, 1e-5F);
+          }
+        }
+      }
+    }
+  }
+}
+
+//! A chain is filtered from a working format only.
+NOLINT_TEST(MipGenerationTest, ChainRefusesAnImageOutsideTheWorkingFormats)
+{
+  const auto grey = MakeImage(MetaOf(TextureType::kTexture2D,
+                                { .width = 4, .height = 4 }, Format::kR8UNorm),
+    [](TexelCoord) -> TexelValue { return Grey(0.5F); });
+
+  EXPECT_FALSE(mip::GenerateChain(grey, MipFilter::kBox).IsValid());
+}
+
+//===----------------------------------------------------------------------===//
+// Format Conversion Tests
+//===----------------------------------------------------------------------===//
+
+//! A grey decode becomes RGBA8: the grey fills red, green and blue, and
+//! alpha is opaque or the image's own.
+NOLINT_TEST(FormatConversionTest, GreyDecodesExpandToRgba)
+{
+  const auto extent = Extent { .width = 2, .height = 1 };
+  auto grey
+    = MakeImage(MetaOf(TextureType::kTexture2D, extent, Format::kR8UNorm),
+      [](TexelCoord) -> TexelValue { return Grey(0.4F); });
+  auto grey_alpha
+    = MakeImage(MetaOf(TextureType::kTexture2D, extent, Format::kRG8UNorm),
+      [](TexelCoord) -> TexelValue { return { 0.4F, 0.2F, 0.0F, 0.0F }; });
+
+  const auto opaque = format::ToWorkingFormat(std::move(grey));
+  const auto translucent = format::ToWorkingFormat(std::move(grey_alpha));
+
+  ASSERT_TRUE(opaque.IsValid());
+  ASSERT_TRUE(translucent.IsValid());
+  EXPECT_EQ(opaque.Meta().format, Format::kRGBA8UNorm);
+  EXPECT_EQ(translucent.Meta().format, Format::kRGBA8UNorm);
+  const auto stored_grey = 102.0F / 255.0F; // 0.4, as 8 bits hold it
+  const auto stored_alpha = 51.0F / 255.0F; // 0.2
+  EXPECT_EQ(TexelAt(opaque, { .x = 1 }),
+    (TexelValue { stored_grey, stored_grey, stored_grey, 1.0F }));
+  EXPECT_EQ(TexelAt(translucent, { .x = 1 }),
+    (TexelValue { stored_grey, stored_grey, stored_grey, stored_alpha }));
+}
+
+//! A format the cook stages cannot process has no working form.
+NOLINT_TEST(FormatConversionTest, OtherFormatsHaveNoWorkingForm)
+{
+  auto half = ScratchImage::Create(MetaOf(TextureType::kTexture2D,
+    { .width = 1, .height = 1 }, Format::kRGBA16Float));
+  ASSERT_TRUE(half.IsValid());
+
+  EXPECT_FALSE(format::ToWorkingFormat(std::move(half)).IsValid());
+}
+
+//! R8UNorm, RG8UNorm and R16UNorm take the first one or two channels of a
+//! working-format image, clamped to [0, 1]; other formats are refused.
+NOLINT_TEST(FormatConversionTest, UNormChannelsTakeTheFirstChannels)
+{
+  const auto source
+    = MakeImage(MetaOf(TextureType::kTexture2D, { .width = 1, .height = 1 },
+                  Format::kRGBA32Float),
+      [](TexelCoord) -> TexelValue { return { 0.25F, 1.5F, 0.5F, 1.0F }; });
+
+  const auto red = format::ToUNormChannels(source, Format::kR8UNorm);
+  const auto red_green = format::ToUNormChannels(source, Format::kRG8UNorm);
+  const auto height = format::ToUNormChannels(source, Format::kR16UNorm);
+  const auto refused = format::ToUNormChannels(source, Format::kBC7UNorm);
+
+  ASSERT_TRUE(red.IsValid());
+  ASSERT_TRUE(red_green.IsValid());
+  ASSERT_TRUE(height.IsValid());
+  EXPECT_FALSE(refused.IsValid());
+  EXPECT_EQ(TexelAt(red, {}), (TexelValue { 64.0F / 255.0F }));
+  EXPECT_EQ(TexelAt(red_green, {}), (TexelValue { 64.0F / 255.0F, 1.0F }));
+  EXPECT_EQ(TexelAt(height, {}), (TexelValue { 16384.0F / 65535.0F }));
+}
+
+//! Conversions keep the image's type and convert every depth slice.
+NOLINT_TEST(FormatConversionTest, ConversionsKeepTheTypeAndEverySlice)
+{
+  const auto volume
+    = MakeImage(MetaOf(TextureType::kTexture3D,
+                  { .width = 1, .height = 1, .depth = 3 }, Format::kRGBA8UNorm),
+      [](const TexelCoord at) -> TexelValue {
+        return Grey(at.z == 2U ? 1.0F : 0.0F);
+      });
+
+  const auto floats = format::ToFloat32(volume);
+  ASSERT_TRUE(floats.IsValid());
+  const auto bytes = format::ToRgba8(floats);
+  ASSERT_TRUE(bytes.IsValid());
+
+  for (const auto* image : { &floats, &bytes }) {
+    EXPECT_EQ(image->Meta().texture_type, TextureType::kTexture3D);
+    EXPECT_EQ(image->Meta().depth, 3U);
+    EXPECT_EQ(TexelAt(*image, { .z = 2 }), Grey(1.0F));
+  }
+}
+
+//===----------------------------------------------------------------------===//
+// HDR Bake and Volume Content Tests
+//===----------------------------------------------------------------------===//
+
+//! Baking takes HDR input only: an LDR image is refused, not blanked.
+NOLINT_TEST(HdrProcessingTest, BakeToLdrRefusesLdrInput)
+{
+  const auto ldr
+    = MakeImage(MetaOf(TextureType::kTexture2D, { .width = 1, .height = 1 },
+                  Format::kRGBA8UNorm),
+      [](TexelCoord) -> TexelValue { return Grey(0.5F); });
+
+  EXPECT_FALSE(hdr::BakeToLdr(ldr, 0.0F).IsValid());
+}
+
+//! Baking tonemaps every slice of a volume.
+NOLINT_TEST(HdrProcessingTest, BakeToLdrTonemapsEverySlice)
+{
+  const auto volume = MakeImage(
+    MetaOf(TextureType::kTexture3D, { .width = 1, .height = 1, .depth = 2 },
+      Format::kRGBA32Float),
+    [](TexelCoord) -> TexelValue { return Grey(4.0F); });
+
+  const auto ldr = hdr::BakeToLdr(volume, 0.0F);
+
+  ASSERT_TRUE(ldr.IsValid());
+  EXPECT_EQ(ldr.Meta().texture_type, TextureType::kTexture3D);
+  EXPECT_EQ(TexelAt(ldr, { .z = 1 }), TexelAt(ldr, { .z = 0 }));
+  EXPECT_GT(TexelAt(ldr, { .z = 1 }).at(0), 0.9F);
+}
+
+//! Content processing reaches every slice of a volume.
+NOLINT_TEST(ContentProcessingTest, FlipNormalGreenFlipsEverySlice)
+{
+  auto volume
+    = MakeImage(MetaOf(TextureType::kTexture3D,
+                  { .width = 1, .height = 1, .depth = 2 }, Format::kRGBA8UNorm),
+      [](TexelCoord) -> TexelValue { return { 0.5F, 0.0F, 1.0F, 1.0F }; });
+
+  content::FlipNormalGreen(volume);
+
+  EXPECT_EQ(TexelAt(volume, { .z = 1 }).at(1), 1.0F);
 }
 
 //===----------------------------------------------------------------------===//

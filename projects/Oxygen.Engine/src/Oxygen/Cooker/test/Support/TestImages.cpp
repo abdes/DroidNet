@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -27,8 +28,10 @@
 #include <webp/encode.h>
 #include <webp/types.h>
 
+#include <Oxygen/Cooker/Import/ScratchImage.h>
 #include <Oxygen/Cooker/test/Support/FileIo.h>
 #include <Oxygen/Cooker/test/Support/TestImages.h>
+#include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Testing/ScopedTempDir.h>
 
@@ -433,6 +436,114 @@ auto MakeHdr(const ImageSize extent, const std::span<const std::byte> rgbe)
   auto bytes = std::vector<std::byte>(text.begin(), text.end());
   bytes.insert(bytes.end(), rgbe.begin(), rgbe.end());
   return bytes;
+}
+
+namespace {
+
+  //! How a format `MakeImage` builds stores a texel: its channels and the
+  //! bytes of each; none for any other format.
+  struct TexelLayout final {
+    uint32_t channels = 0;
+    uint32_t channel_bytes = 0;
+  };
+
+  [[nodiscard]] auto LayoutOf(const Format format) noexcept -> TexelLayout
+  {
+    switch (format) {
+    case Format::kRGBA8UNorm:
+      return { .channels = 4U, .channel_bytes = 1U };
+    case Format::kRGBA32Float:
+      return { .channels = 4U, .channel_bytes = 4U };
+    case Format::kR8UNorm:
+      return { .channels = 1U, .channel_bytes = 1U };
+    case Format::kRG8UNorm:
+      return { .channels = 2U, .channel_bytes = 1U };
+    case Format::kR16UNorm:
+      return { .channels = 1U, .channel_bytes = 2U };
+    default:
+      return {};
+    }
+  }
+
+  //! The byte offset of texel (`x`, `y`) in a slice whose rows lie
+  //! `row_pitch` bytes apart.
+  [[nodiscard]] auto TexelOffset(const TexelLayout& layout,
+    const uint32_t row_pitch, const uint32_t x, const uint32_t y) -> std::size_t
+  {
+    return (static_cast<std::size_t>(y) * row_pitch)
+      + (static_cast<std::size_t>(x) * layout.channels * layout.channel_bytes);
+  }
+
+} // namespace
+
+auto MakeImage(const content::import::ScratchImageMeta& meta,
+  const TexelFunction& texel) -> content::import::ScratchImage
+{
+  const auto layout = LayoutOf(meta.format);
+  auto image = content::import::ScratchImage::Create(meta);
+  if (layout.channels == 0U || !image.IsValid()) {
+    ADD_FAILURE() << "MakeImage cannot build a " << to_string(meta.format)
+                  << " image of " << meta.width << "x" << meta.height;
+    return {};
+  }
+  for (uint16_t layer = 0; layer < meta.array_layers; ++layer) {
+    for (uint32_t z = 0; z < image.SliceCount(0); ++z) {
+      const auto row_pitch
+        = image.GetSlice({ .array_layer = layer, .mip_level = 0, .slice = z })
+            .row_pitch_bytes;
+      const auto pixels = image.GetMutableSlice(
+        { .array_layer = layer, .mip_level = 0, .slice = z });
+      for (uint32_t y = 0; y < meta.height; ++y) {
+        for (uint32_t x = 0; x < meta.width; ++x) {
+          const auto value = texel({ .x = x, .y = y, .z = z });
+          auto at = pixels.subspan(TexelOffset(layout, row_pitch, x, y));
+          for (uint32_t c = 0; c < layout.channels; ++c) {
+            const auto channel
+              = at.subspan(static_cast<std::size_t>(c) * layout.channel_bytes,
+                layout.channel_bytes);
+            if (meta.format == Format::kRGBA32Float) {
+              std::memcpy(channel.data(), &value.at(c), sizeof(float));
+            } else {
+              const auto max = layout.channel_bytes == 1U ? 255.0F : 65535.0F;
+              const auto stored = static_cast<uint16_t>(
+                std::lround(std::clamp(value.at(c), 0.0F, 1.0F) * max));
+              std::memcpy(channel.data(), &stored, layout.channel_bytes);
+            }
+          }
+        }
+      }
+    }
+  }
+  return image;
+}
+
+auto TexelAt(const content::import::ScratchImage& image,
+  const TexelPosition& at) -> TexelValue
+{
+  const auto format = image.Meta().format;
+  const auto layout = LayoutOf(format);
+  if (layout.channels == 0U) {
+    ADD_FAILURE() << "TexelAt cannot read a " << to_string(format) << " image";
+    return {};
+  }
+  const auto slice = image.GetSlice(
+    { .array_layer = at.layer, .mip_level = at.mip, .slice = at.z });
+  const auto texel = slice.pixels.subspan(
+    TexelOffset(layout, slice.row_pitch_bytes, at.x, at.y));
+  auto value = TexelValue {};
+  for (uint32_t c = 0; c < layout.channels; ++c) {
+    const auto channel = texel.subspan(
+      static_cast<std::size_t>(c) * layout.channel_bytes, layout.channel_bytes);
+    if (format == Format::kRGBA32Float) {
+      std::memcpy(&value.at(c), channel.data(), sizeof(float));
+    } else {
+      auto stored = uint16_t { 0 };
+      std::memcpy(&stored, channel.data(), layout.channel_bytes);
+      const auto max = layout.channel_bytes == 1U ? 255.0F : 65535.0F;
+      value.at(c) = static_cast<float>(stored) / max;
+    }
+  }
+  return value;
 }
 
 } // namespace oxygen::cooker::test

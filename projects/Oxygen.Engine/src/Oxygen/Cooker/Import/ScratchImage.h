@@ -81,6 +81,13 @@ struct ScratchImageMeta {
   Format format = Format::kUnknown;
 };
 
+//! One depth slice of one subresource of a ScratchImage.
+struct SliceIndex {
+  uint16_t array_layer = 0; //!< Array layer index.
+  uint16_t mip_level = 0; //!< Mip level index.
+  uint32_t slice = 0; //!< Depth slice within the mip; 0 for 2D surfaces.
+};
+
 //! Owning container for texture data (all mips, all layers).
 /*!
   `ScratchImage` is the in-memory representation of a texture during import
@@ -216,6 +223,9 @@ public:
 
   //! Get a view to a specific subresource.
   /*!
+    A volume's subresource holds every depth slice of its mip, one after
+    another; its `pixels` span them all. Use `GetSlice()` for one slice.
+
     @param array_layer Array layer index (0 for non-array textures)
     @param mip_level   Mip level index (0 = highest resolution)
     @return ImageView for the specified subresource
@@ -223,7 +233,8 @@ public:
   OXGN_COOK_NDAPI auto GetImage(uint16_t array_layer, uint16_t mip_level) const
     -> ImageView;
 
-  //! Get mutable access to a specific subresource's pixel data.
+  //! Get mutable access to a specific subresource's pixel data, every depth
+  //! slice of it.
   /*!
     @param array_layer Array layer index
     @param mip_level   Mip level index
@@ -231,6 +242,21 @@ public:
   */
   OXGN_COOK_NDAPI auto GetMutablePixels(
     uint16_t array_layer, uint16_t mip_level) -> std::span<std::byte>;
+
+  //! The depth slices of mip `mip_level`: 1 for everything but a volume.
+  OXGN_COOK_NDAPI auto SliceCount(uint16_t mip_level) const noexcept
+    -> uint32_t;
+
+  //! Get a view to one depth slice of a subresource, a 2D surface.
+  /*!
+    @param at The slice; its `slice` is below `SliceCount(at.mip_level)`
+    @return ImageView for the slice
+  */
+  OXGN_COOK_NDAPI auto GetSlice(const SliceIndex& at) const -> ImageView;
+
+  //! Get mutable access to one depth slice of a subresource.
+  OXGN_COOK_NDAPI auto GetMutableSlice(const SliceIndex& at)
+    -> std::span<std::byte>;
 
   //! Get the total number of subresources.
   [[nodiscard]] auto GetSubresourceCount() const noexcept -> uint32_t

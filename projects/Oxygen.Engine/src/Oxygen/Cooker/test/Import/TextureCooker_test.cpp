@@ -19,9 +19,11 @@
 #include <Oxygen/Base/Result.h>
 #include <Oxygen/Base/Sha256.h>
 #include <Oxygen/Cooker/Import/Internal/TextureCooker.h>
+#include <Oxygen/Cooker/Import/Internal/bc7/Bc7Encoder.h>
 #include <Oxygen/Cooker/Import/ScratchImage.h>
 #include <Oxygen/Cooker/Import/TextureImportDesc.h>
 #include <Oxygen/Cooker/Import/TextureImportError.h>
+#include <Oxygen/Cooker/Import/TextureImportPresets.h>
 #include <Oxygen/Cooker/Import/TextureImportTypes.h>
 #include <Oxygen/Cooker/Import/TexturePackingPolicy.h>
 #include <Oxygen/Cooker/Import/TextureSourceAssembly.h>
@@ -49,6 +51,7 @@ using oxygen::content::import::MipFilter;
 using oxygen::content::import::MipPolicy;
 using oxygen::content::import::ScratchImage;
 using oxygen::content::import::ScratchImageMeta;
+using oxygen::content::import::SliceIndex;
 using oxygen::content::import::TextureImportDesc;
 using oxygen::content::import::TextureImportError;
 using oxygen::content::import::TextureIntent;
@@ -59,7 +62,14 @@ using oxygen::content::import::TightPackedPolicy;
 // Test Utilities
 //===----------------------------------------------------------------------===//
 
+using oxygen::content::import::ApplyPreset;
+using oxygen::content::import::TexturePreset;
 using oxygen::cooker::test::MakeBmp;
+using oxygen::cooker::test::MakeImage;
+using oxygen::cooker::test::TexelCoord;
+using oxygen::cooker::test::TexelValue;
+
+namespace bc7 = oxygen::content::import::bc7;
 
 //! A buffer holding a copy of `bytes`.
 [[nodiscard]] auto ToBuffer(const std::span<const std::byte> bytes)
@@ -75,45 +85,20 @@ using oxygen::cooker::test::MakeBmp;
   return { kTestBmp.data(), kTestBmp.size() };
 }
 
-//! Creates a minimal 2x2 RGBA32Float ScratchImage.
-/*!
-
-eturn A ScratchImage containing a 2x2 RGBA32Float image.
-*/
+//! A 2x2 RGBA32Float image: red and green on its top row, blue and white
+//! on its bottom row.
 [[nodiscard]] auto MakeFloatImage2x2() -> ScratchImage
 {
-  ScratchImageMeta meta {
-    .texture_type = TextureType::kTexture2D,
-    .width = 2,
-    .height = 2,
-    .depth = 1,
-    .array_layers = 1,
-    .mip_levels = 1,
-    .format = Format::kRGBA32Float,
+  constexpr auto kTexels = std::array {
+    TexelValue { 1.0F, 0.0F, 0.0F, 1.0F },
+    TexelValue { 0.0F, 1.0F, 0.0F, 1.0F },
+    TexelValue { 0.0F, 0.0F, 1.0F, 1.0F },
+    TexelValue { 1.0F, 1.0F, 1.0F, 1.0F },
   };
-
-  ScratchImage image = ScratchImage::Create(meta);
-  auto pixels = image.GetMutablePixels(0, 0);
-  const std::array<float, 16> rgba = {
-    1.0F,
-    0.0F,
-    0.0F,
-    1.0F,
-    0.0F,
-    1.0F,
-    0.0F,
-    1.0F,
-    0.0F,
-    0.0F,
-    1.0F,
-    1.0F,
-    1.0F,
-    1.0F,
-    1.0F,
-    1.0F,
-  };
-  std::memcpy(pixels.data(), rgba.data(), sizeof(rgba));
-  return image;
+  return MakeImage({ .width = 2, .height = 2, .format = Format::kRGBA32Float },
+    [&](const TexelCoord at) -> TexelValue {
+      return kTexels.at((static_cast<std::size_t>(at.y) * 2U) + at.x);
+    });
 }
 
 //===----------------------------------------------------------------------===//
@@ -757,24 +742,17 @@ NOLINT_TEST(TextureCookerHdrTest, HalfOutputClampsOutOfRangeRadiance)
 [[nodiscard]] auto MakeHalvesImage(const uint32_t width, const uint32_t height,
   const uint16_t mips = 1) -> ScratchImage
 {
-  auto image = ScratchImage::Create({
-    .width = width,
-    .height = height,
-    .mip_levels = mips,
-    .format = Format::kRGBA8UNorm,
-  });
-  auto pixels = image.GetMutablePixels(0, 0);
-  for (uint32_t y = 0; y < height; ++y) {
-    for (uint32_t x = 0; x < width; ++x) {
-      const auto value = x < width / 2 ? std::byte { 255 } : std::byte { 0 };
-      const auto offset = static_cast<size_t>((y * width) + x) * 4U;
-      for (size_t c = 0; c < 3; ++c) {
-        pixels[offset + c] = value;
-      }
-      pixels[offset + 3] = std::byte { 255 };
-    }
-  }
-  return image;
+  return MakeImage(
+    {
+      .width = width,
+      .height = height,
+      .mip_levels = mips,
+      .format = Format::kRGBA8UNorm,
+    },
+    [width](const TexelCoord at) -> TexelValue {
+      const auto value = at.x < width / 2 ? 1.0F : 0.0F;
+      return { value, value, value, 1.0F };
+    });
 }
 
 [[nodiscard]] auto MakeDataDesc(const MipPolicy policy, const uint32_t max_size)
@@ -873,6 +851,215 @@ NOLINT_TEST(TextureCookerMaxSizeTest, CarriedMipsAreKeptFromTheFirstThatFits)
   EXPECT_EQ(cooked->desc.width, 4U);
   EXPECT_EQ(cooked->desc.height, 2U);
   EXPECT_EQ(cooked->desc.mip_levels, 3U);
+}
+
+//===----------------------------------------------------------------------===//
+// Working Format, Volume and Output Format Tests
+//===----------------------------------------------------------------------===//
+
+//! Reads into `bytes` the cooked bytes of the depth slice `at` of `cooked`,
+//! rows at the layout's pitch.
+auto ReadSlice(const CookedTexturePayload& cooked, const SliceIndex& at,
+  std::span<const std::byte>& bytes) -> void
+{
+  const auto header
+    = oxygen::serio::CopyAt<oxygen::data::pak::render::TexturePayloadHeader>(
+      cooked.payload.Bytes());
+  ASSERT_HAS_VALUE(header);
+  const auto index
+    = (static_cast<std::size_t>(at.array_layer) * cooked.desc.mip_levels)
+    + at.mip_level;
+  ASSERT_LT(index, cooked.layouts.size());
+  const auto& layout = cooked.layouts.at(index);
+  const auto depth = oxygen::MipExtent(cooked.desc.depth, at.mip_level);
+  ASSERT_LT(at.slice, depth);
+  const auto slice_bytes = layout.size_bytes / depth;
+  bytes = cooked.payload.Bytes().subspan(
+    header->data_offset_bytes + layout.offset_bytes + (at.slice * slice_bytes),
+    slice_bytes);
+}
+
+//! The first byte of the depth slice `at` of `cooked`.
+auto ExpectFirstByte(const CookedTexturePayload& cooked, const SliceIndex& at,
+  const unsigned expected) -> void
+{
+  auto bytes = std::span<const std::byte> {};
+  ASSERT_NO_FATAL_FAILURE(ReadSlice(cooked, at, bytes));
+  EXPECT_EQ(std::to_integer<unsigned>(bytes[0]), expected);
+}
+
+//! A desc for linear data, stored as `output` without compression.
+[[nodiscard]] auto MakeLinearDesc(const Format output) -> TextureImportDesc
+{
+  auto desc = TextureImportDesc {};
+  desc.intent = TextureIntent::kData;
+  desc.source_color_space = ColorSpace::kLinear;
+  desc.output_format = output;
+  desc.mip_filter = MipFilter::kBox;
+  return desc;
+}
+
+//! A volume cooks every depth slice of every mip, and its mips halve its
+//! depth, each slice the average of the two above it.
+NOLINT_TEST(TextureCookerVolumeTest, CooksEverySliceOfEveryMip)
+{
+  auto volume = MakeImage(
+    {
+      .texture_type = TextureType::kTexture3D,
+      .width = 2,
+      .height = 2,
+      .depth = 4,
+      .format = Format::kRGBA8UNorm,
+    },
+    [](const TexelCoord at) -> TexelValue {
+      const auto value = static_cast<float>(at.z * 64U) / 255.0F;
+      return { value, value, value, 1.0F };
+    });
+  auto desc = MakeLinearDesc(Format::kRGBA8UNorm);
+  desc.texture_type = TextureType::kTexture3D;
+
+  const auto cooked
+    = CookTexture(std::move(volume), desc, TightPackedPolicy::Instance());
+
+  ASSERT_HAS_VALUE(cooked) << static_cast<int>(cooked.error());
+  EXPECT_EQ(cooked->desc.texture_type, TextureType::kTexture3D);
+  EXPECT_EQ(cooked->desc.depth, 4U);
+  ASSERT_EQ(cooked->desc.mip_levels, 3U);
+  GCHECK_F(ExpectFirstByte(*cooked, { .mip_level = 0, .slice = 3 }, 192U));
+  // (0 + 64) / 2
+  GCHECK_F(ExpectFirstByte(*cooked, { .mip_level = 1, .slice = 0 }, 32U));
+  // (128 + 192) / 2
+  GCHECK_F(ExpectFirstByte(*cooked, { .mip_level = 1, .slice = 1 }, 160U));
+  // (32 + 160) / 2
+  GCHECK_F(ExpectFirstByte(*cooked, { .mip_level = 2, .slice = 0 }, 96U));
+}
+
+//! A grey decode is expanded to RGBA before processing: a grey normal map
+//! has its green flipped in a full texel, not in the bytes of its neighbours.
+NOLINT_TEST(TextureCookerWorkingFormatTest, GreyImageIsExpandedBeforeProcessing)
+{
+  auto grey = MakeImage({ .width = 2, .height = 2, .format = Format::kR8UNorm },
+    [](TexelCoord) -> TexelValue { return { 64.0F / 255.0F }; });
+  auto desc = MakeLinearDesc(Format::kRGBA8UNorm);
+  desc.intent = TextureIntent::kNormalTS;
+  desc.flip_normal_green = true;
+  desc.mip_policy = MipPolicy::kNone;
+
+  const auto cooked
+    = CookTexture(std::move(grey), desc, TightPackedPolicy::Instance());
+
+  ASSERT_HAS_VALUE(cooked) << static_cast<int>(cooked.error());
+  auto bytes = std::span<const std::byte> {};
+  ASSERT_NO_FATAL_FAILURE(ReadSlice(*cooked, {}, bytes));
+  const auto texel = bytes.subspan(12, 4); // (1, 1)
+  EXPECT_EQ(std::to_integer<unsigned>(texel[0]), 64U);
+  EXPECT_EQ(std::to_integer<unsigned>(texel[1]), 191U); // 255 - 64
+  EXPECT_EQ(std::to_integer<unsigned>(texel[2]), 64U);
+  EXPECT_EQ(std::to_integer<unsigned>(texel[3]), 255U);
+}
+
+//! A decoded format the cook stages cannot process is refused as such.
+NOLINT_TEST(TextureCookerWorkingFormatTest, OtherFormatsAreUnsupported)
+{
+  auto half = ScratchImage::Create(
+    { .width = 1, .height = 1, .format = Format::kRGBA16Float });
+  ASSERT_TRUE(half.IsValid());
+
+  const auto cooked = CookTexture(std::move(half),
+    MakeLinearDesc(Format::kRGBA16Float), TightPackedPolicy::Instance());
+
+  ASSERT_FALSE(cooked.has_value());
+  EXPECT_EQ(cooked.error(), TextureImportError::kUnsupportedFormat);
+}
+
+//! The height map preset stores R16UNorm: red at 16 bits.
+NOLINT_TEST(TextureCookerOutputTest, HeightMapPresetCooksToR16)
+{
+  auto height
+    = MakeImage({ .width = 2, .height = 1, .format = Format::kRGBA8UNorm },
+      [](const TexelCoord at) -> TexelValue {
+        const auto value = at.x == 0U ? 0.0F : 128.0F / 255.0F;
+        return { value, 1.0F, 1.0F, 1.0F };
+      });
+  auto desc = TextureImportDesc {};
+  ApplyPreset(desc, TexturePreset::kHeightMap);
+  desc.mip_policy = MipPolicy::kNone;
+
+  const auto cooked
+    = CookTexture(std::move(height), desc, TightPackedPolicy::Instance());
+
+  ASSERT_HAS_VALUE(cooked) << static_cast<int>(cooked.error());
+  EXPECT_EQ(cooked->desc.format, Format::kR16UNorm);
+  auto bytes = std::span<const std::byte> {};
+  ASSERT_NO_FATAL_FAILURE(ReadSlice(*cooked, {}, bytes));
+  ASSERT_GE(bytes.size(), sizeof(uint16_t) * 2);
+  auto stored = std::array<uint16_t, 2> {};
+  std::memcpy(stored.data(), bytes.data(), sizeof(stored));
+  EXPECT_EQ(stored, (std::array<uint16_t, 2> { 0, 128U * 257U }));
+}
+
+//! BC7 weighs channels perceptually for sRGB colour only; linear data weighs
+//! every channel alike.
+NOLINT_TEST(TextureCookerBc7Test, WeighsChannelsPerceptuallyOnlyForSrgb)
+{
+  // Sixteen unrelated colours: no endpoint pair fits them all, so the encoder
+  // trades error between channels, which is what the weights decide. A smooth
+  // gradient fits exactly either way.
+  const auto noise = [](const TexelCoord at) -> TexelValue {
+    auto state = (at.y * 4U) + at.x + 1U;
+    const auto next = [&state] -> float {
+      state = (state * 1103515245U) + 12345U;
+      return static_cast<float>((state >> 16U) & 0xFFU) / 255.0F;
+    };
+    const auto r = next();
+    const auto g = next();
+    const auto b = next();
+    return { r, g, b, 1.0F };
+  };
+  const auto meta = ScratchImageMeta {
+    .width = 4,
+    .height = 4,
+    .format = Format::kRGBA8UNorm,
+  };
+  const auto encoded = [&](const bool perceptual) -> std::vector<std::byte> {
+    auto params = bc7::Bc7EncoderParams::FromQuality(Bc7Quality::kFast);
+    params.perceptual = perceptual;
+    const auto image = bc7::EncodeTexture(MakeImage(meta, noise), params);
+    const auto bytes = image.GetImage(0, 0).pixels;
+    return { bytes.begin(), bytes.end() };
+  };
+  struct Storage final {
+    Format output;
+    ColorSpace space;
+  };
+  const auto cook
+    = [&](const Storage& storage, std::vector<std::byte>& cooked) -> void {
+    const auto space = storage.space;
+    auto desc = MakeLinearDesc(storage.output);
+    desc.source_color_space = space;
+    if (space == ColorSpace::kSRGB) {
+      desc.intent = TextureIntent::kAlbedo;
+    }
+    desc.bc7_quality = Bc7Quality::kFast;
+    desc.mip_policy = MipPolicy::kNone;
+    const auto result = CookTexture(
+      MakeImage(meta, noise), desc, TightPackedPolicy::Instance());
+    ASSERT_HAS_VALUE(result) << static_cast<int>(result.error());
+    auto bytes = std::span<const std::byte> {};
+    ASSERT_NO_FATAL_FAILURE(ReadSlice(*result, {}, bytes));
+    cooked.assign(bytes.begin(), bytes.end());
+  };
+
+  auto linear = std::vector<std::byte> {};
+  auto srgb = std::vector<std::byte> {};
+  TRACE_GCHECK_F(
+    cook({ Format::kBC7UNorm, ColorSpace::kLinear }, linear), "linear BC7");
+  TRACE_GCHECK_F(
+    cook({ Format::kBC7UNormSRGB, ColorSpace::kSRGB }, srgb), "sRGB BC7");
+
+  EXPECT_EQ(linear, encoded(false));
+  EXPECT_EQ(srgb, encoded(true));
+  EXPECT_NE(encoded(false), encoded(true));
 }
 
 } // namespace

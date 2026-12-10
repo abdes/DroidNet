@@ -10,7 +10,6 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <filesystem>
 #include <functional>
 #include <iterator>
@@ -151,61 +150,6 @@ namespace {
       return TightPackedPolicy::Instance();
     }
     return D3D12PackingPolicy::Instance();
-  }
-
-  [[nodiscard]] auto ConvertToFloatImage(ScratchImage&& image)
-    -> Result<ScratchImage, TextureImportError>
-  {
-    if (!image.IsValid()) {
-      return Err(TextureImportError::kInvalidDimensions);
-    }
-
-    const auto& meta = image.Meta();
-    if (meta.format == Format::kRGBA32Float) {
-      return Ok(std::move(image));
-    }
-
-    if (meta.format != Format::kRGBA8UNorm
-      && meta.format != Format::kRGBA8UNormSRGB) {
-      return Err(TextureImportError::kInvalidOutputFormat);
-    }
-
-    ScratchImage float_image = ScratchImage::Create(ScratchImageMeta {
-      .texture_type = TextureType::kTexture2D,
-      .width = meta.width,
-      .height = meta.height,
-      .depth = 1,
-      .array_layers = 1,
-      .mip_levels = 1,
-      .format = Format::kRGBA32Float,
-    });
-
-    if (!float_image.IsValid()) {
-      return Err(TextureImportError::kOutOfMemory);
-    }
-
-    const auto src_view = image.GetImage(0, 0);
-    auto dst_pixels = float_image.GetMutablePixels(0, 0);
-    const auto src_bytes = src_view.pixels;
-
-    const size_t pixel_count
-      = static_cast<size_t>(meta.width) * static_cast<size_t>(meta.height);
-    const size_t expected_bytes = pixel_count * 4U;
-    if (src_view.pixels.size() < expected_bytes) {
-      return Err(TextureImportError::kInvalidDimensions);
-    }
-    for (size_t i = 0; i < pixel_count; ++i) {
-      for (size_t c = 0; c < 4; ++c) {
-        const auto index = (i * 4U) + c;
-        const auto byte_val = static_cast<uint8_t>(src_bytes[index]);
-        const float value = static_cast<float>(byte_val) / 255.0F;
-        std::memcpy(
-          dst_pixels.subspan(index * sizeof(float), sizeof(float)).data(),
-          &value, sizeof(float));
-      }
-    }
-
-    return Ok(std::move(float_image));
   }
 
   //! Assemble a 3D volume texture from depth slices.
@@ -392,6 +336,20 @@ namespace {
     return working;
   }
 
+  //! The format a source preserved as decoded is stored in: the texels as
+  //! the cook stages hold them. Float stays float; 8-bit colour, a grey
+  //! image's expanded to RGBA, keeps the source's encoding, so sRGB texels
+  //! are stored as they are, not requantized to 8-bit linear.
+  [[nodiscard]] auto PreservedFormat(
+    const Format decoded, const ColorSpace source_space) noexcept -> Format
+  {
+    if (decoded == Format::kRGBA32Float) {
+      return Format::kRGBA32Float;
+    }
+    return source_space == ColorSpace::kSRGB ? Format::kRGBA8UNormSRGB
+                                             : Format::kRGBA8UNorm;
+  }
+
   //! Resolve storage policy after decoding, then apply the existing cooker.
   [[nodiscard]] auto CookDecodedImage(ScratchImage&& image,
     TextureImportDesc desc, const ITexturePackingPolicy& policy,
@@ -405,7 +363,8 @@ namespace {
           == TexturePipeline::OutputFormatPolicy::kMaterialPreset
         && graphics::detail::IsHdr(meta.format));
     if (preserve_source) {
-      desc.output_format = meta.format;
+      desc.output_format
+        = PreservedFormat(meta.format, desc.source_color_space);
       desc.bc7_quality = Bc7Quality::kNone;
     }
 
@@ -466,10 +425,10 @@ namespace {
         };
       }
 
-      auto float_image = ConvertToFloatImage(std::move(*decoded));
-      if (!float_image) {
+      auto panorama = image::format::ToWorkingFormat(std::move(*decoded));
+      if (!panorama.IsValid()) {
         return {
-          .cooked = Err(float_image.error()),
+          .cooked = Err(TextureImportError::kUnsupportedFormat),
           .decode_duration = decode_duration,
         };
       }
@@ -478,7 +437,7 @@ namespace {
         .face_size = cubemap_face_size,
         .sample_filter = desc.mip_filter,
       };
-      auto cube = ConvertEquirectangularToCube(float_image.value(), options);
+      auto cube = ConvertEquirectangularToCube(panorama, options);
       if (!cube) {
         return {
           .cooked = Err(cube.error()),

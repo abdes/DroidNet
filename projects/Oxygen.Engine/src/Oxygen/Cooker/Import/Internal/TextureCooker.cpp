@@ -382,105 +382,6 @@ namespace {
   //=== Format Conversion Helpers
   //===------------------------------------------//
 
-  //! Convert RGBA32Float image to RGBA8UNorm.
-  /*!
-   Clamps float values to [0, 1] and quantizes to 8-bit.
-
-   \param source Float format image
-   \return RGBA8UNorm image, or invalid image on failure
-  */
-  [[nodiscard]] auto ConvertFloat32ToRgba8(const ScratchImage& source)
-    -> ScratchImage
-  {
-    if (!source.IsValid() || source.Meta().format != Format::kRGBA32Float) {
-      return {};
-    }
-
-    const auto& meta = source.Meta();
-    auto result = ScratchImage::Create(ScratchImageMeta {
-      .width = meta.width,
-      .height = meta.height,
-      .depth = meta.depth,
-      .array_layers = meta.array_layers,
-      .mip_levels = meta.mip_levels,
-      .format = Format::kRGBA8UNorm,
-    });
-    if (!result.IsValid()) {
-      return {};
-    }
-
-    // Convert each subresource
-    for (uint16_t layer = 0; layer < meta.array_layers; ++layer) {
-      for (uint16_t mip = 0; mip < meta.mip_levels; ++mip) {
-        const auto src_view = source.GetImage(layer, mip);
-        auto dst_pixels = result.GetMutablePixels(layer, mip);
-
-        const auto src_bytes = src_view.pixels;
-        const size_t value_count
-          = static_cast<size_t>(src_view.width) * src_view.height * 4U;
-        for (size_t i = 0; i < value_count; ++i) {
-          float value = 0.0F;
-          std::memcpy(
-            &value, src_bytes.subspan(i * sizeof(float)).data(), sizeof(float));
-          const float clamped = (std::max)(0.0F, (std::min)(1.0F, value));
-          dst_pixels[i] = static_cast<std::byte>(std::lround(clamped * 255.0F));
-        }
-      }
-    }
-
-    return result;
-  }
-
-  //! Convert RGBA8UNorm image to RGBA32Float.
-  /*!
-   Converts 8-bit values to [0, 1] float range.
-
-   \param source RGBA8 format image
-   \return RGBA32Float image, or invalid image on failure
-  */
-  [[nodiscard]] auto ConvertRgba8ToFloat32(const ScratchImage& source)
-    -> ScratchImage
-  {
-    if (!source.IsValid()
-      || (source.Meta().format != Format::kRGBA8UNorm
-        && source.Meta().format != Format::kRGBA8UNormSRGB)) {
-      return {};
-    }
-
-    const auto& meta = source.Meta();
-    auto result = ScratchImage::Create(ScratchImageMeta {
-      .width = meta.width,
-      .height = meta.height,
-      .depth = meta.depth,
-      .array_layers = meta.array_layers,
-      .mip_levels = meta.mip_levels,
-      .format = Format::kRGBA32Float,
-    });
-    if (!result.IsValid()) {
-      return {};
-    }
-
-    // Convert each subresource
-    for (uint16_t layer = 0; layer < meta.array_layers; ++layer) {
-      for (uint16_t mip = 0; mip < meta.mip_levels; ++mip) {
-        const auto src_view = source.GetImage(layer, mip);
-        auto dst_pixels = result.GetMutablePixels(layer, mip);
-
-        const auto src_bytes = src_view.pixels;
-        const size_t value_count
-          = static_cast<size_t>(src_view.width) * src_view.height * 4U;
-        for (size_t i = 0; i < value_count; ++i) {
-          const auto byte_val = static_cast<uint8_t>(src_bytes[i]);
-          const float value = static_cast<float>(byte_val) / 255.0F;
-          std::memcpy(dst_pixels.subspan(i * sizeof(float)).data(), &value,
-            sizeof(float));
-        }
-      }
-    }
-
-    return result;
-  }
-
   //! Change RGB transfer encoding in float precision; alpha is unchanged.
   [[nodiscard]] auto ConvertTransferEncoding(ScratchImage&& source,
     const ColorSpace source_space, const ColorSpace target_space)
@@ -491,7 +392,7 @@ namespace {
     }
     auto result = source.Meta().format == Format::kRGBA32Float
       ? std::move(source)
-      : ConvertRgba8ToFloat32(source);
+      : image::format::ToFloat32(source);
     if (!result.IsValid()) {
       return {};
     }
@@ -519,30 +420,38 @@ namespace {
       return {};
     }
 
-    const auto& meta = source.Meta();
-    auto result = ScratchImage::Create(ScratchImageMeta {
-      .width = meta.width,
-      .height = meta.height,
-      .depth = meta.depth,
-      .array_layers = meta.array_layers,
-      .mip_levels = meta.mip_levels,
-      .format = Format::kRGBA16Float,
-    });
+    auto meta = source.Meta();
+    meta.format = Format::kRGBA16Float;
+    auto result = ScratchImage::Create(meta);
     if (!result.IsValid()) {
       return {};
     }
 
-    // Convert each subresource
+    // Row by row: a source's rows may be padded.
     for (uint16_t layer = 0; layer < meta.array_layers; ++layer) {
       for (uint16_t mip = 0; mip < meta.mip_levels; ++mip) {
-        const auto src_view = source.GetImage(layer, mip);
-        auto dst_pixels = result.GetMutablePixels(layer, mip);
-
-        const size_t value_count
-          = static_cast<size_t>(src_view.width) * src_view.height * 4U;
-        ConvertRgba32FloatToRgba16Float(
-          src_view.pixels.first(value_count * sizeof(float)),
-          dst_pixels.first(value_count * sizeof(uint16_t)), radiance, stats);
+        for (uint32_t slice = 0; slice < source.SliceCount(mip); ++slice) {
+          const auto from = source.GetSlice(
+            { .array_layer = layer, .mip_level = mip, .slice = slice });
+          const auto to_pitch
+            = result
+                .GetSlice(
+                  { .array_layer = layer, .mip_level = mip, .slice = slice })
+                .row_pitch_bytes;
+          const auto to = result.GetMutableSlice(
+            { .array_layer = layer, .mip_level = mip, .slice = slice });
+          const auto from_row
+            = graphics::detail::RowBytes(Format::kRGBA32Float, from.width);
+          const auto to_row
+            = graphics::detail::RowBytes(Format::kRGBA16Float, from.width);
+          for (uint32_t y = 0; y < from.height; ++y) {
+            ConvertRgba32FloatToRgba16Float(
+              from.pixels.subspan(
+                static_cast<size_t>(y) * from.row_pitch_bytes, from_row),
+              to.subspan(static_cast<size_t>(y) * to_pitch, to_row), radiance,
+              stats);
+          }
+        }
       }
     }
 
@@ -607,19 +516,20 @@ namespace detail {
       return Err(*canceled);
     }
 
-    // For now, the decoder already produces RGBA8 or RGBA32Float
-    // which are valid working formats.
-    // Future: may need to expand channels or convert between formats
-
-    (void)desc; // TODO: Currently unused but may be needed for future
-
     if (!image.IsValid()) {
       LOG_F(WARNING, "ConvertToWorkingFormat received invalid image for '{}'",
         desc.source_id);
       return Err(TextureImportError::kDecodeFailed);
     }
 
-    return Ok(std::move(image));
+    const auto format = image.Meta().format;
+    auto working = image::format::ToWorkingFormat(std::move(image));
+    if (!working.IsValid()) {
+      LOG_F(WARNING, "'{}' is {}, which the cook stages cannot process",
+        desc.source_id, to_string(format));
+      return Err(TextureImportError::kUnsupportedFormat);
+    }
+    return Ok(std::move(working));
   }
 
   auto ApplyContentProcessing(ScratchImage&& image,
@@ -664,8 +574,8 @@ namespace detail {
         break;
 
       case HdrHandling::kKeepFloat:
-        // Will be handled by ConvertToOutputFormat overriding to float
-        // (not yet implemented - would require modifying desc)
+        // The cook chose a float output for HDR input before this stage;
+        // a caller that did not keeps the float image.
         break;
       }
     } else if (is_hdr_input && desc.bake_hdr_to_ldr) {
@@ -708,8 +618,9 @@ namespace detail {
     }
 
     // Compute target mip count
+    const auto& meta = image.Meta();
     const uint32_t full_mip_count
-      = MipChainLength(image.Meta().width, image.Meta().height);
+      = MipChainLength(meta.width, meta.height, meta.depth);
 
     uint32_t target_mip_count = full_mip_count;
     if (desc.mip_policy == MipPolicy::kMaxCount) {
@@ -718,7 +629,7 @@ namespace detail {
     }
 
     // Skip if already has enough mips or only need 1
-    if (target_mip_count <= 1 || image.Meta().mip_levels >= target_mip_count) {
+    if (target_mip_count <= 1 || meta.mip_levels >= target_mip_count) {
       return Ok(std::move(image));
     }
 
@@ -727,12 +638,9 @@ namespace detail {
     if (desc.intent == TextureIntent::kNormalTS) {
       result = image::content::GenerateNormalMapMips(
         image, desc.renormalize_normals_in_mips, target_mip_count);
-    } else if (desc.texture_type == TextureType::kTexture3D) {
-      result = image::mip::GenerateChain3D(
-        image, desc.mip_filter, ColorSpace::kLinear, target_mip_count);
     } else {
-      result = image::mip::GenerateChain2D(
-        image, desc.mip_filter, ColorSpace::kLinear, target_mip_count);
+      result
+        = image::mip::GenerateChain(image, desc.mip_filter, target_mip_count);
     }
 
     if (!result.IsValid()) {
@@ -767,7 +675,7 @@ namespace detail {
       // Convert float to RGBA8 first if needed
       ScratchImage input_image;
       if (current_format == Format::kRGBA32Float) {
-        input_image = ConvertFloat32ToRgba8(image);
+        input_image = image::format::ToRgba8(image);
         if (!input_image.IsValid()) {
           return Err(TextureImportError::kOutputFormatInvalid);
         }
@@ -778,9 +686,14 @@ namespace detail {
         return Err(TextureImportError::kOutputFormatInvalid);
       }
 
+      // Perceptual weights favour luminance, which suits colour seen through
+      // sRGB; linear data (normals, masks, packed channels) weighs every
+      // channel alike.
+      auto params = bc7::Bc7EncoderParams::FromQuality(desc.bc7_quality);
+      params.perceptual = output_format == Format::kBC7UNormSRGB;
       bc7::InitializeEncoder();
       auto compressed
-        = bc7::EncodeTexture(input_image, desc.bc7_quality, desc.stop_token);
+        = bc7::EncodeTexture(input_image, params, desc.stop_token);
       if (!compressed.IsValid()) {
         if (desc.stop_token.stop_requested()) {
           return Err(TextureImportError::kCancelled);
@@ -806,7 +719,7 @@ namespace detail {
       // Convert RGBA8 to float32 first, then to float16
       if (current_format == Format::kRGBA8UNorm
         || current_format == Format::kRGBA8UNormSRGB) {
-        auto float32_image = ConvertRgba8ToFloat32(image);
+        auto float32_image = image::format::ToFloat32(image);
         if (!float32_image.IsValid()) {
           return Err(TextureImportError::kOutputFormatInvalid);
         }
@@ -828,7 +741,7 @@ namespace detail {
       // Convert RGBA8 to float32
       if (current_format == Format::kRGBA8UNorm
         || current_format == Format::kRGBA8UNormSRGB) {
-        auto float_image = ConvertRgba8ToFloat32(image);
+        auto float_image = image::format::ToFloat32(image);
         if (!float_image.IsValid()) {
           return Err(TextureImportError::kOutputFormatInvalid);
         }
@@ -848,7 +761,7 @@ namespace detail {
       // image can also originate from LDR RGB decoded without 8-bit
       // requantization.
       if (current_format == Format::kRGBA32Float) {
-        auto bytes = ConvertFloat32ToRgba8(image);
+        auto bytes = image::format::ToRgba8(image);
         if (!bytes.IsValid()) {
           return Err(TextureImportError::kOutputFormatInvalid);
         }
@@ -856,9 +769,14 @@ namespace detail {
       }
     }
 
-    // Pass through for matching formats
-    if (current_format == output_format) {
-      return Ok(std::move(image));
+    // One- and two-channel UNorm storage, such as a height map's R16UNorm.
+    if (output_format == Format::kR8UNorm || output_format == Format::kRG8UNorm
+      || output_format == Format::kR16UNorm) {
+      auto channels = image::format::ToUNormChannels(image, output_format);
+      if (!channels.IsValid()) {
+        return Err(TextureImportError::kOutputFormatInvalid);
+      }
+      return Ok(std::move(channels));
     }
 
     return Err(TextureImportError::kOutputFormatInvalid);
@@ -906,25 +824,28 @@ namespace detail {
     for (uint16_t layer = 0; layer < meta.array_layers; ++layer) {
       for (uint16_t mip = 0; mip < meta.mip_levels; ++mip) {
         const auto& layout = layouts[layout_index++];
-        const auto src_view = image.GetImage(layer, mip);
 
-        // Get source and destination pointers
-        const auto src_bytes = src_view.pixels;
-        const auto dst_bytes = std::span { payload }.subspan(layout.offset);
-
-        // Copy row of blocks by row, padding each to the policy's pitch.
+        // Copy row of blocks by row, padding each to the policy's pitch; a
+        // volume's depth slices follow one another.
         const auto src_row_bytes
           = graphics::detail::RowBytes(meta.format, layout.width);
         const auto rows
           = graphics::detail::BlockRows(meta.format, layout.height);
-        for (uint32_t row = 0; row < rows; ++row) {
-          std::memcpy(
-            dst_bytes.subspan(static_cast<size_t>(row) * layout.row_pitch)
-              .data(),
-            src_bytes
-              .subspan(static_cast<size_t>(row) * src_view.row_pitch_bytes)
-              .data(),
-            src_row_bytes);
+        const auto dst_slice_bytes = layout.row_pitch * rows;
+        for (uint32_t slice = 0; slice < image.SliceCount(mip); ++slice) {
+          const auto src_view = image.GetSlice(
+            { .array_layer = layer, .mip_level = mip, .slice = slice });
+          const auto dst_bytes = std::span { payload }.subspan(
+            layout.offset + (slice * dst_slice_bytes), dst_slice_bytes);
+          for (uint32_t row = 0; row < rows; ++row) {
+            std::memcpy(
+              dst_bytes.subspan(static_cast<size_t>(row) * layout.row_pitch)
+                .data(),
+              src_view.pixels
+                .subspan(static_cast<size_t>(row) * src_view.row_pitch_bytes)
+                .data(),
+              src_row_bytes);
+          }
         }
       }
     }
@@ -1006,7 +927,7 @@ namespace {
       || desc.intent == TextureIntent::kEmissive || IsHdrIntent(desc.intent);
     if ((IsFloatFormat(desc.output_format) || color_content)
       && image.Meta().format != Format::kRGBA32Float) {
-      image = ConvertRgba8ToFloat32(image);
+      image = image::format::ToFloat32(image);
       if (!image.IsValid()) {
         return false;
       }
@@ -1087,19 +1008,9 @@ namespace {
       return Err(working.error());
     }
 
-    const bool is_working_hdr_input
-      = working->Meta().format == Format::kRGBA32Float;
-    if (is_working_hdr_input
-      && resolved_desc.hdr_handling == HdrHandling::kKeepFloat
-      && !IsFloatFormat(resolved_desc.output_format)) {
-      resolved_desc.output_format = Format::kRGBA32Float;
-      resolved_desc.bc7_quality = Bc7Quality::kNone;
-      resolved_desc.bake_hdr_to_ldr = false;
-    }
-
     // HDR tone mapping consumes linear radiance, regardless of source encoding.
     auto working_space = resolved_desc.source_color_space;
-    if (is_working_hdr_input && working_space != ColorSpace::kLinear) {
+    if (is_hdr_input && working_space != ColorSpace::kLinear) {
       *working = ConvertTransferEncoding(
         std::move(*working), working_space, ColorSpace::kLinear);
       if (!working->IsValid()) {
@@ -1129,14 +1040,16 @@ namespace {
 
     // Filter linear-light values, then encode once for storage.
     // Skip an encoding round trip when no mip generation is needed.
+    const auto& processed_meta = processed->Meta();
     auto target_mips = resolved_desc.mip_policy == MipPolicy::kNone
       ? 1U
-      : MipChainLength(processed->Meta().width, processed->Meta().height);
+      : MipChainLength(
+          processed_meta.width, processed_meta.height, processed_meta.depth);
     if (resolved_desc.mip_policy == MipPolicy::kMaxCount) {
       target_mips = (std::min)(target_mips,
         static_cast<std::uint32_t>(resolved_desc.max_mip_levels));
     }
-    if (target_mips > processed->Meta().mip_levels
+    if (target_mips > processed_meta.mip_levels
       && !PrepareForFiltering(*processed, resolved_desc, working_space)) {
       return Err(TextureImportError::kOutputFormatInvalid);
     }

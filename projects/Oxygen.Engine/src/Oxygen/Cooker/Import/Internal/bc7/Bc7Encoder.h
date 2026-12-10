@@ -34,7 +34,8 @@ struct Bc7EncoderParams {
   //! Uber level (0-4). Higher = slower but better quality.
   uint32_t uber_level = 0;
 
-  //! Whether to use perceptual (YCbCr) weighting.
+  //! Whether to use perceptual (YCbCr) weighting, which suits colour seen
+  //! through sRGB; linear data wants every channel weighed alike.
   bool perceptual = true;
 
   //! Whether to enable least-squares optimization.

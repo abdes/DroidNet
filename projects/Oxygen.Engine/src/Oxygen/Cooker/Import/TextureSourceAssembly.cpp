@@ -25,6 +25,7 @@
 #include <Oxygen/Base/Result.h>
 #include <Oxygen/Base/Span.h>
 #include <Oxygen/Cooker/Import/IAsyncFileReader.h>
+#include <Oxygen/Cooker/Import/Internal/ImageProcessing.h>
 #include <Oxygen/Cooker/Import/Internal/TextureSourceAssembly_internal.h>
 #include <Oxygen/Cooker/Import/ScratchImage.h>
 #include <Oxygen/Cooker/Import/TextureImportError.h>
@@ -251,10 +252,11 @@ namespace {
     float v;
   };
 
-  //! Pixel dimensions of an image.
+  //! Pixel dimensions of an image and the bytes between its rows.
   struct ImageExtent {
     uint32_t width;
     uint32_t height;
+    uint32_t row_pitch_bytes;
   };
 
   //! Read one RGBA32F pixel (16 bytes) at `pixel_index` from a byte buffer.
@@ -489,9 +491,9 @@ namespace {
     // Sample 4 pixels (RGBA32F = 16 bytes per pixel)
     auto sample
       = [&](const int32_t x, const int32_t y) -> std::array<float, 4> {
-      const size_t idx
-        = (static_cast<size_t>(y) * width) + static_cast<size_t>(x);
-      return ReadRgba32F(pixels, idx);
+      const auto row
+        = pixels.subspan(static_cast<size_t>(y) * extent.row_pitch_bytes);
+      return ReadRgba32F(row, static_cast<size_t>(x));
     };
 
     const auto p00 = sample(x0, y0);
@@ -557,9 +559,9 @@ namespace {
         % static_cast<int32_t>(width);
       // Clamp vertical
       y = std::clamp(y, 0, static_cast<int32_t>(height) - 1);
-      const size_t idx
-        = (static_cast<size_t>(y) * width) + static_cast<size_t>(x);
-      return ReadRgba32F(pixels, idx);
+      const auto row
+        = pixels.subspan(static_cast<size_t>(y) * extent.row_pitch_bytes);
+      return ReadRgba32F(row, static_cast<size_t>(x));
     };
 
     // Sample 4x4 grid
@@ -619,12 +621,16 @@ namespace {
     return { u, v };
   }
 
-  auto ConvertEquirectangularFace(const ScratchImageMeta& src_meta,
-    const std::span<const std::byte> src_pixels, const CubeFace face,
+  auto ConvertEquirectangularFace(const ImageView& source, const CubeFace face,
     const uint32_t face_size, const bool use_bicubic, ScratchImage& cube)
     -> void
   {
     auto dst_pixels = cube.GetMutablePixels(static_cast<uint16_t>(face), 0);
+    const ImageExtent src_extent {
+      .width = source.width,
+      .height = source.height,
+      .row_pitch_bytes = source.row_pitch_bytes,
+    };
 
     for (uint32_t y = 0; y < face_size; ++y) {
       for (uint32_t x = 0; x < face_size; ++x) {
@@ -637,14 +643,10 @@ namespace {
           = ComputeCubeDirectionD3D(face, TexCoord { .u = u, .v = v });
         const auto [eq_u, eq_v] = DirectionToEquirectUV(dir);
 
-        const ImageExtent src_extent {
-          .width = src_meta.width,
-          .height = src_meta.height,
-        };
         const TexCoord eq_uv { .u = eq_u, .v = eq_v };
         const auto color = use_bicubic
-          ? SampleBicubic(src_pixels, src_extent, eq_uv)
-          : SampleBilinear(src_pixels, src_extent, eq_uv);
+          ? SampleBicubic(source.pixels, src_extent, eq_uv)
+          : SampleBilinear(source.pixels, src_extent, eq_uv);
 
         const size_t dst_idx
           = (static_cast<size_t>(y) * face_size) + static_cast<size_t>(x);
@@ -674,10 +676,8 @@ auto ConvertEquirectangularToCube(
     return Err(TextureImportError::kInvalidDimensions);
   }
 
-  // Only support float formats for HDR sampling
-  // For LDR input, caller should convert to float first
-  if (src_meta.format != Format::kRGBA32Float) {
-    return Err(TextureImportError::kInvalidOutputFormat);
+  if (!image::format::IsWorkingFormat(src_meta.format)) {
+    return Err(TextureImportError::kUnsupportedFormat);
   }
 
   if (options.face_size == 0) {
@@ -700,9 +700,15 @@ auto ConvertEquirectangularToCube(
     return Err(TextureImportError::kOutOfMemory);
   }
 
-  // Get source pixels
-  const auto src_image = equirect.GetImage(0, 0);
-  const auto src_pixels = src_image.pixels;
+  // Sampling filters in float; an 8-bit panorama is sampled from a float copy
+  // and its cube returns to 8 bits, so it is never mistaken for HDR.
+  const bool ldr = src_meta.format != Format::kRGBA32Float;
+  const auto float_copy
+    = ldr ? image::format::ToFloat32(equirect) : ScratchImage {};
+  if (ldr && !float_copy.IsValid()) {
+    return Err(TextureImportError::kOutOfMemory);
+  }
+  const auto source = (ldr ? float_copy : equirect).GetImage(0, 0);
 
   // Choose sampling function based on filter
   const bool use_bicubic = (options.sample_filter == MipFilter::kKaiser
@@ -711,11 +717,17 @@ auto ConvertEquirectangularToCube(
   const uint32_t face_size = options.face_size;
   for (uint32_t face_idx = 0; face_idx < kCubeFaceCount; ++face_idx) {
     const auto face = static_cast<CubeFace>(face_idx);
-    ConvertEquirectangularFace(
-      src_meta, src_pixels, face, face_size, use_bicubic, cube);
+    ConvertEquirectangularFace(source, face, face_size, use_bicubic, cube);
   }
 
-  return Ok(std::move(cube));
+  if (!ldr) {
+    return Ok(std::move(cube));
+  }
+  auto ldr_cube = image::format::ToRgba8(cube);
+  if (!ldr_cube.IsValid()) {
+    return Err(TextureImportError::kOutOfMemory);
+  }
+  return Ok(std::move(ldr_cube));
 }
 
 //=== CubeMapImageLayout to_string

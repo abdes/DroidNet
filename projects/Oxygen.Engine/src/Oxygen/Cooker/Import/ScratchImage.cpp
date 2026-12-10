@@ -172,4 +172,32 @@ auto ScratchImage::GetMutablePixels(uint16_t array_layer, uint16_t mip_level)
   return std::span(storage_).subspan(info.offset, slice_size);
 }
 
+auto ScratchImage::SliceCount(const uint16_t mip_level) const noexcept
+  -> uint32_t
+{
+  return MipExtent(meta_.depth, mip_level);
+}
+
+auto ScratchImage::GetSlice(const SliceIndex& at) const -> ImageView
+{
+  assert(at.slice < SliceCount(at.mip_level));
+
+  auto view = GetImage(at.array_layer, at.mip_level);
+  const auto slice_size = static_cast<std::size_t>(
+    SliceBytes(view.row_pitch_bytes, view.height, 1U, meta_.format));
+  view.pixels = view.pixels.subspan(at.slice * slice_size, slice_size);
+  return view;
+}
+
+auto ScratchImage::GetMutableSlice(const SliceIndex& at) -> std::span<std::byte>
+{
+  assert(at.slice < SliceCount(at.mip_level));
+
+  const auto view = GetImage(at.array_layer, at.mip_level);
+  const auto slice_size = static_cast<std::size_t>(
+    SliceBytes(view.row_pitch_bytes, view.height, 1U, meta_.format));
+  return GetMutablePixels(at.array_layer, at.mip_level)
+    .subspan(at.slice * slice_size, slice_size);
+}
+
 } // namespace oxygen::content::import

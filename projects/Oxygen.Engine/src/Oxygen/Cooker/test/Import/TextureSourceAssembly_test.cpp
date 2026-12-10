@@ -6,6 +6,7 @@
 
 // Covers: Import/TextureSourceAssembly.cpp
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -783,19 +784,73 @@ NOLINT_TEST(TextureSourceAssemblyTest, WrongAspectRatioFails)
   EXPECT_EQ(result.error(), TextureImportError::kInvalidDimensions);
 }
 
-//! ConvertEquirectangularToCube rejects non-float formats.
-NOLINT_TEST(TextureSourceAssemblyTest, NonFloatFormatFails)
+//! An 8-bit panorama is not HDR: its cube stays 8-bit, each texel the
+//! panorama's, so a cook neither tone-maps it nor stores it as float.
+NOLINT_TEST(TextureSourceAssemblyTest, LdrPanoramaKeepsItsRange)
 {
-  // RGBA8 format
-  std::vector<std::byte> data(static_cast<size_t>(64) * 32 * 4);
-  auto rgba8 = ScratchImage::CreateFromData(
-    64, 32, Format::kRGBA8UNorm, 64 * 4, std::move(data));
+  constexpr auto kGrey = std::byte { 0x80 };
+  auto rgba8 = ScratchImage::CreateFromData(64, 32, Format::kRGBA8UNorm, 64 * 4,
+    std::vector<std::byte>(static_cast<size_t>(64) * 32 * 4, kGrey));
+  const EquirectToCubeOptions options { .face_size = 4 };
+
+  const auto result = ConvertEquirectangularToCube(rgba8, options);
+
+  ASSERT_HAS_VALUE(result);
+  EXPECT_EQ(result->Meta().format, Format::kRGBA8UNorm);
+  EXPECT_EQ(result->Meta().array_layers, kCubeFaceCount);
+  for (uint16_t face = 0; face < kCubeFaceCount; ++face) {
+    for (const auto texel : result->GetImage(face, 0).pixels) {
+      EXPECT_EQ(texel, kGrey) << "face " << face;
+    }
+  }
+}
+
+//! Rows are read at the panorama's pitch, not at its width.
+NOLINT_TEST(TextureSourceAssemblyTest, PaddedRowsSampleLikeTightOnes)
+{
+  constexpr uint32_t kWidth = 64;
+  constexpr uint32_t kHeight = 32;
+  constexpr uint32_t kPitch = (kWidth * 16) + 64;
+  constexpr auto kColor = std::array { 0.25F, 0.5F, 0.75F, 1.0F };
+  constexpr auto kPadding = 100.0F;
+  std::vector<float> floats(
+    static_cast<size_t>(kPitch / 4) * kHeight, kPadding);
+  for (uint32_t y = 0; y < kHeight; ++y) {
+    for (uint32_t x = 0; x < kWidth; ++x) {
+      const auto at = (static_cast<size_t>(y) * (kPitch / 4))
+        + (static_cast<size_t>(x) * 4U);
+      std::ranges::copy(
+        kColor, floats.begin() + static_cast<std::ptrdiff_t>(at));
+    }
+  }
+  const auto padded = ScratchImage::CreateFromData(
+    kWidth, kHeight, Format::kRGBA32Float, kPitch, FloatsToBytes(floats));
+  ASSERT_TRUE(padded.IsValid());
+
+  const auto result = ConvertEquirectangularToCube(padded, { .face_size = 4 });
+
+  ASSERT_HAS_VALUE(result);
+  for (uint16_t face = 0; face < kCubeFaceCount; ++face) {
+    for (uint32_t channel = 0; channel < 4; ++channel) {
+      EXPECT_NEAR(
+        CubeTexel(*result, face, { 1, 2 }, channel), kColor.at(channel), 1e-5F)
+        << "face " << face << " channel " << channel;
+    }
+  }
+}
+
+//! A format outside the working formats is refused; a grey decode is
+//! expanded by the caller first.
+NOLINT_TEST(TextureSourceAssemblyTest, OtherFormatsAreUnsupported)
+{
+  auto grey = ScratchImage::CreateFromData(64, 32, Format::kR8UNorm, 64,
+    std::vector<std::byte>(static_cast<size_t>(64) * 32));
   const EquirectToCubeOptions options {};
 
-  auto result = ConvertEquirectangularToCube(rgba8, options);
+  const auto result = ConvertEquirectangularToCube(grey, options);
 
-  EXPECT_FALSE(result.has_value());
-  EXPECT_EQ(result.error(), TextureImportError::kInvalidOutputFormat);
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), TextureImportError::kUnsupportedFormat);
 }
 
 //! ConvertEquirectangularToCube rejects zero face size.

@@ -6,22 +6,30 @@
 
 // Covers: Import/Internal/bc7/Bc7Encoder.cpp
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <utility>
 #include <vector>
 
 #include <Oxygen/Cooker/Import/Internal/bc7/Bc7Encoder.h>
 #include <Oxygen/Cooker/Import/ScratchImage.h>
 #include <Oxygen/Cooker/Import/TextureImportTypes.h>
+#include <Oxygen/Cooker/test/Support/TestImages.h>
 #include <Oxygen/Core/Types/Format.h>
+#include <Oxygen/Core/Types/TextureType.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace {
 
 using oxygen::Format;
+using oxygen::TextureType;
 using oxygen::content::import::Bc7Quality;
 using oxygen::content::import::ScratchImage;
+using oxygen::cooker::test::MakeImage;
+using oxygen::cooker::test::TexelCoord;
+using oxygen::cooker::test::TexelValue;
 namespace bc7 = oxygen::content::import::bc7;
 
 //===----------------------------------------------------------------------===//
@@ -234,6 +242,41 @@ NOLINT_TEST_F(Bc7EncodeTextureTest, EncodeTextureSingleMipSucceeds)
   EXPECT_EQ(result.Meta().height, 8U);
   EXPECT_EQ(result.Meta().format, Format::kBC7UNorm);
   EXPECT_EQ(result.Meta().mip_levels, 1U);
+}
+
+//! Every depth slice of a volume is encoded, each as its own surface.
+NOLINT_TEST_F(Bc7EncodeTextureTest, EncodeTextureEncodesEverySliceOfAVolume)
+{
+  const auto shade = [](const uint32_t z) -> TexelValue {
+    return z == 0U ? TexelValue { 1.0F, 0.0F, 0.0F, 1.0F }
+                   : TexelValue { 0.0F, 0.0F, 1.0F, 1.0F };
+  };
+  const auto volume = MakeImage(
+    {
+      .texture_type = TextureType::kTexture3D,
+      .width = 4,
+      .height = 4,
+      .depth = 2,
+      .format = Format::kRGBA8UNorm,
+    },
+    [&](const TexelCoord at) -> TexelValue { return shade(at.z); });
+  const auto params = bc7::Bc7EncoderParams::Fast();
+
+  const auto result = bc7::EncodeTexture(volume, params);
+
+  ASSERT_TRUE(result.IsValid());
+  EXPECT_EQ(result.Meta().depth, 2U);
+  for (const uint32_t z : { 0U, 1U }) {
+    const auto surface = bc7::EncodeSurface(
+      volume.GetSlice({ .array_layer = 0, .mip_level = 0, .slice = z }),
+      params);
+    ASSERT_TRUE(surface.IsValid());
+    const auto expected = surface.GetImage(0, 0).pixels;
+    const auto actual
+      = result.GetSlice({ .array_layer = 0, .mip_level = 0, .slice = z })
+          .pixels;
+    EXPECT_TRUE(std::ranges::equal(actual, expected)) << "slice " << z;
+  }
 }
 
 NOLINT_TEST_F(Bc7EncodeTextureTest, EncodeTextureQualityPresetWorks)

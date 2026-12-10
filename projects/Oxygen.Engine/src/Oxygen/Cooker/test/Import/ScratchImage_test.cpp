@@ -427,4 +427,34 @@ NOLINT_TEST(ScratchImageFormatTest, RGBA32FFormatAllocatesCorrectSize)
   EXPECT_EQ(image.GetTotalSizeBytes(), 16U * 16U * 16U); // 4096 bytes
 }
 
+//! A volume's mip holds its depth slices one after another; `GetSlice` and
+//! `GetMutableSlice` give one of them, a 2D surface.
+NOLINT_TEST(ScratchImageSliceTest, SlicesFollowOneAnotherInTheirMip)
+{
+  auto volume = ScratchImage::Create(ScratchImageMeta {
+    .texture_type = TextureType::kTexture3D,
+    .width = 2,
+    .height = 2,
+    .depth = 4,
+    .array_layers = 1,
+    .mip_levels = 2,
+    .format = Format::kRGBA8UNorm,
+  });
+  ASSERT_TRUE(volume.IsValid());
+
+  volume.GetMutableSlice({ .array_layer = 0, .mip_level = 1, .slice = 1 })[0]
+    = std::byte { 7 };
+
+  EXPECT_EQ(volume.SliceCount(0), 4U);
+  EXPECT_EQ(volume.SliceCount(1), 2U);
+  const auto mip = volume.GetImage(0, 1);
+  const auto slice
+    = volume.GetSlice({ .array_layer = 0, .mip_level = 1, .slice = 1 });
+  EXPECT_EQ(slice.width, 1U);
+  EXPECT_EQ(slice.height, 1U);
+  EXPECT_EQ(slice.pixels.size(), 4U);
+  EXPECT_EQ(slice.pixels.data(), mip.pixels.subspan(4).data());
+  EXPECT_EQ(slice.pixels[0], std::byte { 7 });
+}
+
 } // namespace
