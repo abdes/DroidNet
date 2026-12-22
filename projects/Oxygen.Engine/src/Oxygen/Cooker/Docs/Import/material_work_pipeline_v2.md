@@ -204,8 +204,8 @@ For each work item:
    - `header.name = material_name`
    - `header.version = kMaterialAssetVersion`
    - Fill `material_domain`, `flags`, `shader_stages`, and all scalar fields
-10. Serialize descriptor bytes with packed alignment = 1, followed by shader
-    references.
+10. Encode the descriptor (`data::EncodeMaterial`): the record, the shader
+    references and the strings.
 11. Return `CookedMaterialPayload`.
 
 ---
@@ -227,7 +227,7 @@ The pipeline is defined as two stages with explicit parallelization boundaries:
 
 - Populate `MaterialAssetDesc` (all PBR fields)
 - Build `ShaderReferenceDesc` table and `shader_stages`
-- Serialize descriptor bytes + shader references
+- Encode the descriptor (`data::EncodeMaterial`)
 
 ---
 

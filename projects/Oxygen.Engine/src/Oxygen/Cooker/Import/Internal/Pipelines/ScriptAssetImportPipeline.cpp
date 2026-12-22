@@ -48,10 +48,10 @@
 #include <Oxygen/Core/Types/DescriptorExtensions.h>
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/AssetType.h>
-#include <Oxygen/Data/DescriptorStrings.h>
 #include <Oxygen/Data/LooseCookedIndexFormat.h>
 #include <Oxygen/Data/PakFormat.h>
 #include <Oxygen/Data/ScriptAsset.h>
+#include <Oxygen/Data/ScriptEncoder.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Nursery.h>
 #include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
@@ -68,12 +68,10 @@ namespace {
   using data::pak::core::DataBlobSizeT;
   using data::pak::core::OffsetT;
   using data::pak::core::ResourceIndexT;
-  using data::pak::scripting::ScriptAssetDesc;
   using data::pak::scripting::ScriptAssetFlags;
   using data::pak::scripting::ScriptCompression;
   using data::pak::scripting::ScriptEncoding;
   using data::pak::scripting::ScriptLanguage;
-  using data::pak::scripting::ScriptParamRecord;
   using data::pak::scripting::ScriptResourceDesc;
   enum class EmbeddedResourceKind : uint8_t { kSource = 0, kBytecode = 1 };
 
@@ -88,12 +86,9 @@ namespace {
     data::AssetKey key;
     std::string virtual_path;
     std::string descriptor_relpath;
-    ScriptAssetDesc descriptor {};
+    //! What the descriptor holds.
+    data::ScriptContent content;
     AssetReferenceBuilder references;
-    //! Declared parameters, written after the descriptor.
-    std::vector<ScriptParamRecord> params;
-    //! The descriptor string table, written after the parameters.
-    data::DescriptorStringsBuilder strings;
   };
 
   [[nodiscard]] auto IsStopRequested(const std::stop_token& token) noexcept
@@ -146,16 +141,11 @@ namespace {
 
     const auto key = oxygen::data::AssetKey::FromVirtualPath(virtual_path);
 
-    auto descriptor = ScriptAssetDesc {};
-    descriptor.header.asset_type = static_cast<uint8_t>(AssetType::kScript);
-    descriptor.header.version = data::pak::scripting::kScriptAssetVersion;
-    descriptor.flags = ScriptAssetFlags::kNone;
-    descriptor.header.name_offset = context.strings.Add(script_name);
-
+    context.content.record.header.name_offset
+      = context.content.strings.Add(script_name);
     context.key = key;
     context.virtual_path = std::move(virtual_path);
     context.descriptor_relpath = std::move(descriptor_relpath);
-    context.descriptor = descriptor;
     return true;
   }
 
@@ -181,13 +171,13 @@ namespace {
       return false;
     }
 
-    context.params.reserve(declarations->size());
+    context.content.parameters.reserve(declarations->size());
     for (const auto& declaration : *declarations) {
       const auto record = data::MakeScriptParamRecord(
-        declaration.name, declaration.default_value, context.strings);
+        declaration.name, declaration.default_value, context.content.strings);
       // The analysis found every declaration encodable.
       CHECK_F(record.has_value());
-      context.params.push_back(*record);
+      context.content.parameters.push_back(*record);
     }
     return true;
   }
@@ -389,12 +379,13 @@ namespace {
     }
 
     if (resource_kind == EmbeddedResourceKind::kBytecode) {
-      context.descriptor.bytecode_resource_index
+      context.content.record.bytecode_resource_index
         = context.references.AddResource(
           data::ResourceKind::kScript, resource_index);
     } else {
-      context.descriptor.source_resource_index = context.references.AddResource(
-        data::ResourceKind::kScript, resource_index);
+      context.content.record.source_resource_index
+        = context.references.AddResource(
+          data::ResourceKind::kScript, resource_index);
     }
     co_return true;
   }
@@ -440,7 +431,7 @@ namespace {
   auto ConfigureExternalSource(ImportSession& session,
     const ImportRequest& request, ScriptDescriptorContext& context) -> bool
   {
-    auto& desc = context.descriptor;
+    auto& desc = context.content.record;
     desc.flags = ScriptAssetFlags::kAllowExternalSource;
     const auto external_source_path
       = script_import::BuildExternalSourcePath(request);
@@ -452,33 +443,17 @@ namespace {
       return false;
     }
     desc.external_source_path_offset
-      = context.strings.Add(*external_source_path);
+      = context.content.strings.Add(*external_source_path);
     return true;
   }
 
   auto EmitScriptDescriptor(
     ImportSession& session, ScriptDescriptorContext& context) -> bool
   {
-    if (!context.params.empty()) {
-      context.descriptor.params = {
-        .offset = sizeof(ScriptAssetDesc),
-        .count = static_cast<uint32_t>(context.params.size()),
-        .entry_size = sizeof(ScriptParamRecord),
-      };
-    }
-    auto bytes = std::vector<std::byte>(sizeof(ScriptAssetDesc)
-      + (context.params.size() * sizeof(ScriptParamRecord)));
-    std::memcpy(bytes.data(), &context.descriptor, sizeof(ScriptAssetDesc));
-    if (!context.params.empty()) {
-      std::memcpy(std::span(bytes).subspan(sizeof(ScriptAssetDesc)).data(),
-        context.params.data(),
-        context.params.size() * sizeof(ScriptParamRecord));
-    }
-    data::AppendDescriptorStrings(bytes, context.strings);
-
     try {
       session.AssetEmitter().Emit(context.key, AssetType::kScript,
-        context.virtual_path, context.descriptor_relpath, bytes,
+        context.virtual_path, context.descriptor_relpath,
+        data::EncodeScript(context.content),
         std::move(context.references).Build());
     } catch (const std::exception& ex) {
       script_import::AddDiagnostic(session, session.Request(),

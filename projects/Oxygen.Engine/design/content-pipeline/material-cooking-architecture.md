@@ -260,8 +260,8 @@ Architectural split:
      9. `BuildShaderReferences` — validates shader stages (unique types, 1..32
         count, non-empty paths), sorts ascending by `shader_type`, fills
         `ShaderReferenceDesc[N]`, computes `shader_stages` bitfield.
-     10. `SerializeMaterialDescriptor` — packs `MaterialAssetDesc` (597 bytes),
-         `ShaderReferenceDesc[]` and the string table to a `MemoryStream`.
+     10. `data::EncodeMaterial` — lays out `MaterialAssetDesc` (597 bytes),
+         `ShaderReferenceDesc[]` and the string table.
          The pipeline does not hash the descriptor; `AssetEmitter` records
          `header.content_hash` when it emits the bytes.
    - note: `MaterialPipeline` does NOT emit cooked files; only `AssetEmitter` in
@@ -676,18 +676,18 @@ All material cooking stages execute within `BuildMaterialPayload` in the
 `MaterialPipeline` worker coroutine. Stages are not independently named in
 `detail` namespace (unlike `TexturePipeline`). The full sequence per work item:
 
-| Step | Function                      | Action                                                                                             |
-| ---- | ----------------------------- | -------------------------------------------------------------------------------------------------- |
-| 1    | Header init                   | `asset_type=kMaterial`, `version=kMaterialAssetVersion`, `name=material_name`                      |
-| 2    | Baseline flags                | `flags = kMaterialFlag_NoTextureSampling`                                                          |
-| 3    | `ResolveMaterialDomain`       | Maps `MaterialAlphaMode` → `MaterialDomain`; sets `kMaterialFlag_AlphaTest` for masked             |
-| 4    | `ApplyMaterialInputs`         | Normalizes all PBR scalars; encodes Unorm16/HalfFloat; handles `roughness_as_glossiness`           |
-| 5    | `ResolveOrmPacked`            | Returns packed `ResourceIndexT` when ORM is compatible; errors on `kForcePacked` mismatch          |
-| 6    | Flag update                   | Clears `kMaterialFlag_NoTextureSampling` if `HasAnyAssignedTextures()`                             |
-| 7    | `AssignTextureIndices`        | Fills 12 `*_texture` `ResourceIndexT` fields; handles ORM shared index                             |
-| 8    | `BuildSlotSampling`           | Writes each slot's UV set, transform and sampler                                                   |
-| 9    | `BuildShaderReferences`       | Validates, deduplicates, sorts, encodes `ShaderReferenceDesc[]`; computes `shader_stages` bitfield |
-| 10   | `SerializeMaterialDescriptor` | Packed write: `MaterialAssetDesc` (597 B) + `ShaderReferenceDesc[N]` (21 B × N) + string table     |
+| Step | Function                | Action                                                                                             |
+| ---- | ----------------------- | -------------------------------------------------------------------------------------------------- |
+| 1    | Header init             | `asset_type=kMaterial`, `version=kMaterialAssetVersion`, `name=material_name`                      |
+| 2    | Baseline flags          | `flags = kMaterialFlag_NoTextureSampling`                                                          |
+| 3    | `ResolveMaterialDomain` | Maps `MaterialAlphaMode` → `MaterialDomain`; sets `kMaterialFlag_AlphaTest` for masked             |
+| 4    | `ApplyMaterialInputs`   | Normalizes all PBR scalars; encodes Unorm16/HalfFloat; handles `roughness_as_glossiness`           |
+| 5    | `ResolveOrmPacked`      | Returns packed `ResourceIndexT` when ORM is compatible; errors on `kForcePacked` mismatch          |
+| 6    | Flag update             | Clears `kMaterialFlag_NoTextureSampling` if `HasAnyAssignedTextures()`                             |
+| 7    | `AssignTextureIndices`  | Fills 12 `*_texture` `ResourceIndexT` fields; handles ORM shared index                             |
+| 8    | `BuildSlotSampling`     | Writes each slot's UV set, transform and sampler                                                   |
+| 9    | `BuildShaderReferences` | Validates, deduplicates, sorts, encodes `ShaderReferenceDesc[]`; computes `shader_stages` bitfield |
+| 10   | `data::EncodeMaterial`  | Packed layout: `MaterialAssetDesc` (597 B) + `ShaderReferenceDesc[N]` (21 B × N) + string table    |
 
 All stages cooperatively support cancellation via `work_item.stop_token`.
 

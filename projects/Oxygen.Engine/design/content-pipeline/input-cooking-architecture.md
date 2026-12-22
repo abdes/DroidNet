@@ -2,7 +2,7 @@
 
 **Date:** 2026-03-02 **Status:** Design / Specification
 
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-22
 
 ## 0. Status Tracking
 
@@ -58,8 +58,8 @@ Out of scope:
 1. Import implementation must use `ImportJob -> Pipeline` architecture.
 2. No bypass path or ad-hoc inline runner.
 3. No scope reduction without explicit approval.
-4. New binary serialization/deserialization logic must use `oxygen::serio` (no
-   raw byte arithmetic for new logic).
+4. `data::EncodeInputAction` and `data::EncodeInputMappingContext` are the only
+   code that lays out input descriptors; readers use `oxygen::serio`.
 5. Runtime content code must not depend on demo/example code.
 6. Input import execution must use one job class only: `InputImportJob`.
 7. Input import execution must use one pipeline class only:
@@ -1067,7 +1067,9 @@ Responsibilities:
    records.
 6. resolve every action reference (Section 7.4.0): a local name against the
    declared actions, a virtual path through the mounted cooked sources.
-7. build descriptor bytes with `oxygen::serio::Writer`.
+7. encode each descriptor (`data::EncodeInputAction`,
+   `data::EncodeInputMappingContext`); a context the format cannot hold is
+   `input.context.serialize_failed`.
 8. emit descriptor(s) through `AssetEmitter` and register loose index entries
    for all emitted assets.
 

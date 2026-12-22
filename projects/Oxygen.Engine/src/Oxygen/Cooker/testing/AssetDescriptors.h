@@ -33,7 +33,7 @@ namespace oxygen::cooker::testing {
 //! The collision shape `name` with the values of `record`, as the collision
 //! shape cook writes it: it references its material and its cooked payload.
 /*!
- A compound shape is not built: its children follow the record.
+ `CompoundShapeDescriptor` builds a compound, which has children.
 
  @throw std::invalid_argument When `record` is a compound shape.
  @throw DescriptorRefused When the product loader refuses it, such as a

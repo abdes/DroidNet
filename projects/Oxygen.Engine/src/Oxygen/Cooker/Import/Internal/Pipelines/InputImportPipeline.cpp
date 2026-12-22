@@ -12,7 +12,6 @@
 #include <exception>
 #include <limits>
 #include <optional>
-#include <span>
 #include <stdexcept>
 #include <stop_token>
 #include <string>
@@ -38,23 +37,19 @@
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Core/Types/DescriptorExtensions.h>
 #include <Oxygen/Data/AssetType.h>
-#include <Oxygen/Data/DescriptorStrings.h>
+#include <Oxygen/Data/InputActionEncoder.h>
+#include <Oxygen/Data/InputMappingContextEncoder.h>
 #include <Oxygen/Data/PakFormat.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Nursery.h>
-#include <Oxygen/Serio/MemoryStream.h>
-#include <Oxygen/Serio/Writer.h>
 
 namespace oxygen::content::import {
 
 namespace {
 
   using data::AssetType;
-  using data::pak::input::InputActionAssetDesc;
   using data::pak::input::InputActionAssetFlags;
   using data::pak::input::InputActionMappingRecord;
-  using data::pak::input::InputMappingContextAssetDesc;
-  using data::pak::input::InputMappingContextFlags;
   using data::pak::input::InputTriggerAuxRecord;
   using data::pak::input::InputTriggerRecord;
   using data::pak::input::InputTriggerType;
@@ -65,13 +60,8 @@ namespace {
     data::AssetKey key;
     std::string virtual_path;
     std::string descriptor_relpath;
-    InputMappingContextFlags flags = InputMappingContextFlags::kNone;
-    int32_t default_priority = 0;
-    std::vector<InputActionMappingRecord> mappings;
-    std::vector<InputTriggerRecord> triggers;
-    std::vector<InputTriggerAuxRecord> trigger_aux;
-    //! The descriptor string table, holding the slot names.
-    data::DescriptorStringsBuilder strings;
+    //! What the descriptor holds.
+    data::InputMappingContextContent content;
   };
 
   [[nodiscard]] auto IsStopRequested(const std::stop_token& token) noexcept
@@ -121,75 +111,19 @@ namespace {
     }
   };
 
-  auto SerializeAction(const ActionSource& action) -> std::vector<std::byte>
+  //! What the descriptor of `action` holds.
+  auto ContentOf(const ActionSource& action) -> data::InputActionContent
   {
-    auto desc = InputActionAssetDesc {};
-    desc.header.asset_type = static_cast<uint8_t>(AssetType::kInputAction);
-    desc.header.version = data::pak::input::kInputActionAssetVersion;
-    auto strings = data::DescriptorStringsBuilder {};
-    desc.header.name_offset = strings.Add(action.name);
-    desc.value_type = action.value_type;
-    desc.flags = action.consumes_input ? InputActionAssetFlags::kConsumesInput
-                                       : InputActionAssetFlags::kNone;
+    auto content = data::InputActionContent {};
+    auto& record = content.record;
+    record.header.name_offset = content.strings.Add(action.name);
+    record.value_type = action.value_type;
+    record.flags = action.consumes_input ? InputActionAssetFlags::kConsumesInput
+                                         : InputActionAssetFlags::kNone;
     if (action.cumulative) {
-      desc.flags |= InputActionAssetFlags::kCumulativeAccumulation;
+      record.flags |= InputActionAssetFlags::kCumulativeAccumulation;
     }
-
-    return data::MakeDescriptorBytes(desc, strings);
-  }
-
-  auto SerializeContext(const BuiltContextAsset& context, std::string& error)
-    -> std::optional<std::vector<std::byte>>
-  {
-    if (context.mappings.size() > std::numeric_limits<uint32_t>::max()
-      || context.triggers.size() > std::numeric_limits<uint32_t>::max()
-      || context.trigger_aux.size() > std::numeric_limits<uint32_t>::max()) {
-      error = "context record table exceeds uint32 limits";
-      return std::nullopt;
-    }
-
-    auto desc = InputMappingContextAssetDesc {};
-    desc.header.asset_type
-      = static_cast<uint8_t>(AssetType::kInputMappingContext);
-    desc.header.version = data::pak::input::kInputMappingContextAssetVersion;
-    auto strings = context.strings;
-    desc.header.name_offset = strings.Add(context.name);
-    desc.flags = context.flags;
-    desc.default_priority = context.default_priority;
-
-    desc.mappings.offset = sizeof(InputMappingContextAssetDesc);
-    desc.mappings.count = static_cast<uint32_t>(context.mappings.size());
-    desc.mappings.entry_size = sizeof(InputActionMappingRecord);
-    desc.triggers.offset = desc.mappings.offset
-      + (context.mappings.size() * sizeof(InputActionMappingRecord));
-    desc.triggers.count = static_cast<uint32_t>(context.triggers.size());
-    desc.triggers.entry_size = sizeof(InputTriggerRecord);
-    desc.trigger_aux.offset = desc.triggers.offset
-      + (context.triggers.size() * sizeof(InputTriggerRecord));
-    desc.trigger_aux.count = static_cast<uint32_t>(context.trigger_aux.size());
-    desc.trigger_aux.entry_size = sizeof(InputTriggerAuxRecord);
-
-    serio::MemoryStream stream;
-    serio::Writer writer(stream);
-    auto packed = writer.ScopedAlignment(1);
-    if (!writer
-          .WriteBlob(std::as_bytes(
-            std::span<const InputMappingContextAssetDesc, 1>(&desc, 1)))
-          .has_value()
-      || !writer.WriteBlob(std::as_bytes(std::span(context.mappings)))
-        .has_value()
-      || !writer.WriteBlob(std::as_bytes(std::span(context.triggers)))
-        .has_value()
-      || !writer.WriteBlob(std::as_bytes(std::span(context.trigger_aux)))
-        .has_value()) {
-      error = "failed writing context descriptor payload";
-      return std::nullopt;
-    }
-
-    const auto data = stream.Data();
-    auto bytes = std::vector<std::byte>(data.begin(), data.end());
-    data::AppendDescriptorStrings(bytes, strings);
-    return bytes;
+    return content;
   }
 
   //! Resolves a mapping's action: a local name this source declares, or a
@@ -285,18 +219,18 @@ namespace {
     for (const auto& source_ctx : source.contexts) {
       auto context = BuiltContextAsset {};
       context.name = source_ctx.name;
-      context.flags = InputMappingContextFlags::kNone;
-      context.default_priority = source_ctx.default_priority;
+      auto& content = context.content;
+      content.record.default_priority = source_ctx.default_priority;
       context.descriptor_relpath = container.ProductRelPath(
         context.name, data::kInputMappingContextDescriptorExtension);
       context.virtual_path = container.ProductVirtualPath(
         context.name, data::kInputMappingContextDescriptorExtension);
       context.key = data::AssetKey::FromVirtualPath(context.virtual_path);
 
-      const auto intern_slot
-        = [&](const std::string& slot_name) -> std::optional<uint32_t> {
+      const auto intern
+        = [&](const std::string& text) -> std::optional<uint32_t> {
         try {
-          return context.strings.Add(slot_name);
+          return content.strings.Add(text);
         } catch (const std::length_error&) {
           AddDiagnostic(session, request, ImportSeverity::kError,
             std::string(import_codes::kInputContextStringTableOverflow),
@@ -312,13 +246,13 @@ namespace {
           = json::json_pointer { source_mapping.json_pointer };
         const auto action_key = resolve_action_key(
           source_mapping.action_name, mapping_path / "action");
-        const auto slot_offset = intern_slot(source_mapping.slot_name);
+        const auto slot_offset = intern(source_mapping.slot_name);
         if (!action_key.has_value() || !slot_offset.has_value()) {
           build_ok = false;
           break;
         }
 
-        if (context.triggers.size() > std::numeric_limits<uint32_t>::max()) {
+        if (content.triggers.size() > std::numeric_limits<uint32_t>::max()) {
           AddDiagnostic(session, request, ImportSeverity::kError,
             std::string(import_codes::kInputContextTriggerCountOverflow),
             "Trigger table exceeded uint32 limits", mapping_path.to_string());
@@ -326,7 +260,7 @@ namespace {
           break;
         }
         const auto trigger_start
-          = static_cast<uint32_t>(context.triggers.size());
+          = static_cast<uint32_t>(content.triggers.size());
 
         for (const auto& source_trigger : source_mapping.triggers) {
           const auto trigger_path
@@ -359,7 +293,7 @@ namespace {
 
           if (source_trigger.type == InputTriggerType::kCombo) {
             trigger.aux_start_index
-              = static_cast<uint32_t>(context.trigger_aux.size());
+              = static_cast<uint32_t>(content.trigger_aux.size());
             trigger.aux_count
               = static_cast<uint32_t>(source_trigger.combo_steps.size());
             for (const auto& step : source_trigger.combo_steps) {
@@ -369,7 +303,7 @@ namespace {
                 build_ok = false;
                 break;
               }
-              context.trigger_aux.push_back(InputTriggerAuxRecord {
+              content.trigger_aux.push_back(InputTriggerAuxRecord {
                 .action_asset_key = *step_key,
                 .completion_states = step.completion_states,
                 .time_to_complete_ns = step.time_to_complete_ns,
@@ -381,14 +315,14 @@ namespace {
           if (!build_ok) {
             break;
           }
-          context.triggers.push_back(trigger);
+          content.triggers.push_back(trigger);
         }
 
         if (!build_ok) {
           break;
         }
 
-        const auto trigger_end = static_cast<uint32_t>(context.triggers.size());
+        const auto trigger_end = static_cast<uint32_t>(content.triggers.size());
         auto mapping = InputActionMappingRecord {};
         mapping.action_asset_key = *action_key;
         mapping.slot_name_offset = *slot_offset;
@@ -398,12 +332,15 @@ namespace {
         mapping.scale[1] = source_mapping.scale[1];
         mapping.bias[0] = source_mapping.bias[0];
         mapping.bias[1] = source_mapping.bias[1];
-        context.mappings.push_back(mapping);
+        content.mappings.push_back(mapping);
       }
 
-      if (!build_ok) {
+      const auto name_offset
+        = build_ok ? intern(context.name) : std::optional<uint32_t> {};
+      if (!name_offset.has_value()) {
         return std::nullopt;
       }
+      content.record.header.name_offset = *name_offset;
       built_contexts.push_back(std::move(context));
     }
 
@@ -415,13 +352,12 @@ namespace {
     const ImportRequest& request) -> bool
   {
     for (const auto& action : actions) {
-      const auto bytes = SerializeAction(action);
       try {
         session.AssetEmitter().Emit(action.key, AssetType::kInputAction,
           action.virtual_path,
           container.ProductRelPath(
             action.name, data::kInputActionDescriptorExtension),
-          bytes, {});
+          data::EncodeInputAction(ContentOf(action)), {});
       } catch (const std::exception& ex) {
         AddDiagnostic(session, request, ImportSeverity::kError,
           std::string(import_codes::kInputAssetDescriptorEmitFailed), ex.what(),
@@ -436,31 +372,32 @@ namespace {
     ImportSession& session, const ImportRequest& request) -> bool
   {
     for (const auto& context : contexts) {
-      auto error = std::string {};
-      const auto bytes = SerializeContext(context, error);
-      if (!bytes.has_value()) {
+      auto bytes = std::vector<std::byte> {};
+      try {
+        bytes = data::EncodeInputMappingContext(context.content);
+      } catch (const std::length_error& ex) {
         AddDiagnostic(session, request, ImportSeverity::kError,
-          std::string(import_codes::kInputContextSerializeFailed), error,
+          std::string(import_codes::kInputContextSerializeFailed), ex.what(),
           "contexts." + context.name);
         return false;
       }
       try {
         AssetReferenceBuilder references;
-        for (const auto& mapping : context.mappings) {
+        for (const auto& mapping : context.content.mappings) {
           references.AddAsset(
             mapping.action_asset_key, AssetType::kInputAction);
         }
-        for (const auto& trigger : context.triggers) {
+        for (const auto& trigger : context.content.triggers) {
           references.AddAsset(
             trigger.linked_action_asset_key, AssetType::kInputAction);
         }
-        for (const auto& auxiliary : context.trigger_aux) {
+        for (const auto& auxiliary : context.content.trigger_aux) {
           references.AddAsset(
             auxiliary.action_asset_key, AssetType::kInputAction);
         }
         session.AssetEmitter().Emit(context.key,
           AssetType::kInputMappingContext, context.virtual_path,
-          context.descriptor_relpath, *bytes, std::move(references).Build());
+          context.descriptor_relpath, bytes, std::move(references).Build());
       } catch (const std::exception& ex) {
         AddDiagnostic(session, request, ImportSeverity::kError,
           std::string(import_codes::kInputContextDescriptorEmitFailed),

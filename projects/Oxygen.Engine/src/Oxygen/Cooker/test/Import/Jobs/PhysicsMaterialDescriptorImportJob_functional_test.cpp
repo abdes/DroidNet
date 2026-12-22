@@ -7,47 +7,34 @@
 // Covers: Import/Internal/Jobs/PhysicsMaterialDescriptorImportJob.cpp
 
 #include <algorithm>
-#include <cstddef>
-#include <cstdint>
 #include <filesystem>
-#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 #include <nlohmann/json.hpp>
 
+#include <Oxygen/Content/Loaders/PhysicsAssetLoader.h>
 #include <Oxygen/Content/VirtualPath.h>
+#include <Oxygen/Cooker/Cooked/CookedContent.h>
 #include <Oxygen/Cooker/Import/ImportCodes.h>
 #include <Oxygen/Cooker/Import/ImportReport.h>
 #include <Oxygen/Cooker/Import/ImportRequest.h>
 #include <Oxygen/Cooker/test/Support/CookedFiles.h>
 #include <Oxygen/Cooker/test/Support/Diagnostics.h>
-#include <Oxygen/Cooker/test/Support/FileIo.h>
 #include <Oxygen/Cooker/test/Support/ImportHarness.h>
 #include <Oxygen/Cooker/test/Support/TestPaths.h>
-#include <Oxygen/Data/AssetType.h>
+#include <Oxygen/Cooker/testing/ProductLoad.h>
 #include <Oxygen/Data/PakFormat.h>
-#include <Oxygen/Serio/ByteReader.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace oxygen::content::import::test {
 
 namespace {
 
-  using oxygen::cooker::test::ImportServiceTest;
-  using oxygen::cooker::test::ReadBytes;
-
   using oxygen::cooker::test::HasDiagnosticCode;
-
-  auto ReadPhysicsMaterialDesc(const std::vector<std::byte>& bytes)
-    -> data::pak::physics::PhysicsMaterialAssetDesc
-  {
-    return oxygen::serio::CopyAt<data::pak::physics::PhysicsMaterialAssetDesc>(
-      std::span { bytes })
-      .value_or(data::pak::physics::PhysicsMaterialAssetDesc {});
-  }
+  using oxygen::cooker::test::ImportServiceTest;
+  using oxygen::cooker::testing::LoadDescriptor;
 
   class PhysicsMaterialDescriptorImportJobTest : public ImportServiceTest { };
 
@@ -91,15 +78,12 @@ namespace {
     };
     EXPECT_TRUE(has_output(kRelPath));
 
-    ASSERT_TRUE(oxygen::cooker::test::HasCookedFile(cooked_root, kRelPath));
-
-    const auto bytes
-      = ReadBytes(oxygen::cooker::test::CookedFile(cooked_root, kRelPath));
-    ASSERT_GE(
-      bytes.size(), sizeof(data::pak::physics::PhysicsMaterialAssetDesc));
-    const auto desc = ReadPhysicsMaterialDesc(bytes);
-    EXPECT_EQ(desc.header.asset_type,
-      static_cast<uint8_t>(data::AssetType::kPhysicsMaterial));
+    const auto content = LoadInspection(cooked_root);
+    const auto* const material
+      = content.FindAsset("/Cooked/Physics/Materials/ground.opmat");
+    ASSERT_NE(material, nullptr);
+    const auto desc = LoadDescriptor(content.Descriptor(material->key),
+      material->references, loaders::LoadPhysicsMaterialDescriptor);
     EXPECT_EQ(desc.static_friction, 0.95F);
     EXPECT_EQ(desc.dynamic_friction, 0.65F);
     EXPECT_EQ(desc.restitution, 0.05F);

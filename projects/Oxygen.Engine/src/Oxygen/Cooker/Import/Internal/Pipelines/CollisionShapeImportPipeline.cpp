@@ -8,22 +8,16 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <span>
 #include <stop_token>
-#include <string_view>
 #include <utility>
-#include <vector>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Cooker/Import/ImportReport.h>
 #include <Oxygen/Cooker/Import/Internal/ImportPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/CollisionShapeImportPipeline.h>
-#include <Oxygen/Data/DescriptorStrings.h>
-#include <Oxygen/Data/PakFormat_physics.h>
+#include <Oxygen/Data/CollisionShapeEncoder.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Nursery.h>
-#include <Oxygen/Serio/MemoryStream.h>
-#include <Oxygen/Serio/Writer.h>
 
 namespace oxygen::content::import {
 
@@ -33,42 +27,6 @@ namespace {
     -> bool
   {
     return token.stop_possible() && token.stop_requested();
-  }
-
-  [[nodiscard]] auto SerializeDescriptor(
-    data::pak::physics::CollisionShapeAssetDesc descriptor,
-    const std::string_view name,
-    const std::vector<data::pak::physics::CompoundShapeChildDesc>& children)
-    -> std::vector<std::byte>
-  {
-    using data::pak::physics::ShapeType;
-    auto strings = data::DescriptorStringsBuilder {};
-    descriptor.header.name_offset = strings.Add(name);
-    if (descriptor.shape_type == ShapeType::kCompound) {
-      descriptor.shape_params.compound.child_count
-        = static_cast<uint32_t>(children.size());
-      descriptor.shape_params.compound.child_byte_offset
-        = children.empty() ? 0U : static_cast<uint32_t>(sizeof(descriptor));
-    }
-
-    auto stream = serio::MemoryStream {};
-    auto writer = serio::Writer(stream);
-    [[maybe_unused]] const auto pack = writer.ScopedAlignment(1);
-    [[maybe_unused]] const auto write = writer.WriteBlob(std::as_bytes(
-      std::span<const data::pak::physics::CollisionShapeAssetDesc, 1>(
-        &descriptor, 1)));
-    DCHECK_F(
-      write.has_value(), "Collision shape descriptor serialization failed");
-    if (descriptor.shape_type == ShapeType::kCompound && !children.empty()) {
-      [[maybe_unused]] const auto child_write
-        = writer.WriteBlob(std::as_bytes(std::span(children)));
-      DCHECK_F(child_write.has_value(),
-        "Collision shape compound children serialization failed");
-    }
-    const auto data = stream.Data();
-    auto bytes = std::vector<std::byte> { data.begin(), data.end() };
-    data::AppendDescriptorStrings(bytes, strings);
-    return bytes;
   }
 
 } // namespace
@@ -183,8 +141,7 @@ auto CollisionShapeImportPipeline::Worker() -> co::Co<>
     }
 
     const auto cook_start = std::chrono::steady_clock::now();
-    auto descriptor_bytes
-      = SerializeDescriptor(item.descriptor, item.name, item.compound_children);
+    auto descriptor_bytes = data::EncodeCollisionShape(item.content);
 
     auto result = WorkResult {
       .source_id = std::move(item.source_id),

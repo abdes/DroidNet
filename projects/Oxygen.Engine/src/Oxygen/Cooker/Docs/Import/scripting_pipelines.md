@@ -179,8 +179,10 @@ When the listed scene cannot be read, the cook fails with
 
 ## Decisions
 
-- The runtime script loader is the one owner of the script descriptor format.
-  The sidecar reads declarations through it, never with a copy of the layout.
+- One encoder (`data::EncodeScript`) writes the script descriptor, for the cook
+  and for PakTool's sealing, and the runtime script loader reads it. The
+  sidecar reads declarations through the loader, never with a copy of the
+  layout.
 - A sidecar checks what the mounted content lets it check, and leaves the rest
   to instantiation with a warning: a missing scene or script can be cooked
   later. Content that is there but cannot be read is an error, since no later

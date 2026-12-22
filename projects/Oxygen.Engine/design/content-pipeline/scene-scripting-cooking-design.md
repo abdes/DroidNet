@@ -549,6 +549,9 @@ All serialized record layout/offset/range invariants are governed by:
 1. `PakFormat_core.h` (region/table contracts)
 2. `PakFormat_scripting.h` (scripting records and indexing semantics)
 
+`data::EncodeScript` is the only code that lays out a script descriptor: the
+script cook and PakTool's script sealing both call it.
+
 No alternate table naming or parallel scripting record layouts are allowed.
 
 ## 14. Phased Implementation Plan and Status

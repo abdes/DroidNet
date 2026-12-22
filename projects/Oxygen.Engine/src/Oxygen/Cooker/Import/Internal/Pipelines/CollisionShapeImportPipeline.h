@@ -19,7 +19,7 @@
 #include <Oxygen/Cooker/Import/ImportReport.h>
 #include <Oxygen/Cooker/Import/Internal/ImportPipeline.h>
 #include <Oxygen/Cooker/api_export.h>
-#include <Oxygen/Data/PakFormat.h>
+#include <Oxygen/Data/CollisionShapeEncoder.h>
 #include <Oxygen/OxCo/Channel.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Nursery.h>
@@ -37,10 +37,8 @@ public:
 
   struct WorkItem final {
     std::string source_id;
-    //! The asset name, stored in the descriptor string table.
-    std::string name;
-    data::pak::physics::CollisionShapeAssetDesc descriptor {};
-    std::vector<data::pak::physics::CompoundShapeChildDesc> compound_children;
+    //! What the descriptor holds.
+    data::CollisionShapeContent content;
     std::function<void()> on_started;
     std::function<void()> on_finished;
     std::stop_token stop_token;

@@ -2,7 +2,7 @@
 
 **Date:** 2026-03-05
 **Status:** Design / Specification
-**Last updated:** 2026-11-11
+**Last updated:** 2026-12-22
 
 ## 0. Purpose
 
@@ -734,6 +734,8 @@ Physics cook design is complete when:
 2. Persisted enum values are sourced from Core Meta catalogs; no duplicated literals.
 3. New or changed persisted fields require explicit reserved-space policy and ABI update rationale.
 4. Wire format is little-endian; non-little-endian requires byte-swapping in loader path.
+5. One encoder in `oxygen::data` lays out each descriptor: `EncodePhysicsMaterial`,
+   `EncodeCollisionShape` and `EncodePhysicsScene`.
 
 ## 17. Versioning and Migration Matrix
 

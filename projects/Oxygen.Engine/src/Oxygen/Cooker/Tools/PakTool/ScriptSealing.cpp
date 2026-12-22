@@ -53,6 +53,7 @@
 #include <Oxygen/Data/PakFormat_core.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
 #include <Oxygen/Data/ScriptAsset.h>
+#include <Oxygen/Data/ScriptEncoder.h>
 #include <Oxygen/Serio/ByteReader.h>
 #include <Oxygen/Serio/Types.h>
 
@@ -440,7 +441,7 @@ namespace {
    @return The bytes, or nullopt when the declarations or strings are invalid.
   */
   [[nodiscard]] auto BuildSealedDescriptor(
-    const ScriptAssetPatchContext& context, ScriptAssetDesc descriptor)
+    const ScriptAssetPatchContext& context, const ScriptAssetDesc& descriptor)
     -> std::optional<std::vector<std::byte>>
   {
     using data::pak::scripting::ScriptParamType;
@@ -448,33 +449,32 @@ namespace {
     // The string table location was checked when the context was read.
     const auto descriptor_records = std::span(context.descriptor_bytes)
                                       .first(descriptor.header.strings.offset);
-    auto records = std::vector<data::pak::scripting::ScriptParamRecord> {};
+    auto sealed = data::ScriptContent {
+      .record = descriptor,
+      .strings = {},
+      .parameters = {},
+    };
     try {
-      records = data::ReadScriptParamDeclarations(
+      sealed.parameters = data::ReadScriptParamDeclarations(
         descriptor_records, descriptor.params);
     } catch (const data::CookedFormatError&) {
       return std::nullopt;
     }
-    // The sealed descriptor holds the declarations right after itself.
-    if (!records.empty()) {
-      descriptor.params.offset = sizeof(ScriptAssetDesc);
-    }
 
-    auto strings = data::DescriptorStringsBuilder {};
     const auto copy = [&](const data::pak::core::StringTableOffsetT offset)
       -> std::optional<data::pak::core::StringTableOffsetT> {
       const auto text = context.strings.TryGet(offset);
       if (!text) {
         return std::nullopt;
       }
-      return strings.Add(*text);
+      return sealed.strings.Add(*text);
     };
     const auto name = copy(descriptor.header.name_offset);
     if (!name) {
       return std::nullopt;
     }
-    descriptor.header.name_offset = *name;
-    for (auto& record : records) {
+    sealed.record.header.name_offset = *name;
+    for (auto& record : sealed.parameters) {
       const auto key = copy(record.key_offset);
       if (!key) {
         return std::nullopt;
@@ -489,14 +489,9 @@ namespace {
       }
     }
 
-    const auto descriptor_bytes = std::as_bytes(std::span { &descriptor, 1U });
-    auto sealed = std::vector<std::byte>(
-      descriptor_bytes.begin(), descriptor_bytes.end());
-    const auto record_bytes = std::as_bytes(std::span(records));
-    sealed.insert(sealed.end(), record_bytes.begin(), record_bytes.end());
-    data::AppendDescriptorStrings(sealed, strings);
-    data::StampDescriptorHash(sealed);
-    return sealed;
+    auto bytes = data::EncodeScript(sealed);
+    data::StampDescriptorHash(bytes);
+    return bytes;
   }
 
   [[nodiscard]] auto RewriteStagedScriptDescriptor(const SealingStorage& io,

@@ -5,7 +5,6 @@
 //===----------------------------------------------------------------------===//
 
 #include <chrono>
-#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -28,7 +27,7 @@
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Core/Types/DescriptorExtensions.h>
 #include <Oxygen/Data/AssetType.h>
-#include <Oxygen/Data/PakFormat_physics.h>
+#include <Oxygen/Data/PhysicsMaterialEncoder.h>
 #include <Oxygen/OxCo/Co.h>
 
 namespace oxygen::content::import::detail {
@@ -144,12 +143,10 @@ auto PhysicsMaterialDescriptorImportJob::ExecuteAsync() -> co::Co<ImportReport>
     co_return co_await FinalizeWithTelemetry(session);
   }
 
-  auto descriptor = data::pak::physics::PhysicsMaterialAssetDesc {};
-  descriptor.header.asset_type
-    = static_cast<uint8_t>(data::AssetType::kPhysicsMaterial);
-  descriptor.header.version = data::pak::physics::kPhysicsMaterialAssetVersion;
-  const auto material_name
-    = std::filesystem::path(target->relpath).stem().string();
+  auto content = data::PhysicsMaterialContent {};
+  auto& descriptor = content.record;
+  descriptor.header.name_offset = content.strings.Add(
+    std::filesystem::path(target->relpath).stem().string());
 
   // A value the descriptor does not author keeps the cooked default.
   descriptor.static_friction
@@ -173,8 +170,7 @@ auto PhysicsMaterialDescriptorImportJob::ExecuteAsync() -> co::Co<ImportReport>
 
   auto item = PhysicsMaterialImportPipeline::WorkItem {
     .source_id = target->virtual_path,
-    .name = material_name,
-    .descriptor = descriptor,
+    .content = std::move(content),
     .on_started = {},
     .on_finished = {},
     .stop_token = StopToken(),

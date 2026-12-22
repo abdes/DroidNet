@@ -42,6 +42,7 @@
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Core/Types/DescriptorExtensions.h>
 #include <Oxygen/Data/AssetType.h>
+#include <Oxygen/Data/CollisionShapeEncoder.h>
 #include <Oxygen/Data/PakFormat_physics.h>
 #include <Oxygen/OxCo/Co.h>
 
@@ -329,15 +330,12 @@ namespace {
     return child;
   }
 
-  //! The cooked descriptor of `source` without its payload and material.
+  //! The cooked record of `source` without its name, payload and material.
   [[nodiscard]] auto MakeDescriptor(
     const internal::CollisionShapeSource& source)
     -> phys::CollisionShapeAssetDesc
   {
     auto descriptor = phys::CollisionShapeAssetDesc {};
-    descriptor.header.asset_type
-      = static_cast<uint8_t>(data::AssetType::kCollisionShape);
-    descriptor.header.version = phys::kCollisionShapeAssetVersion;
     const auto& shape = source.shape;
     descriptor.shape_type = shape.type;
     std::ranges::copy(
@@ -451,7 +449,14 @@ auto CollisionShapeDescriptorImportJob::ExecuteAsync() -> co::Co<ImportReport>
     co_return co_await Fail(session, "Collision shape cooking failed");
   }
 
-  auto descriptor = MakeDescriptor(source);
+  auto content = data::CollisionShapeContent {
+    .record = MakeDescriptor(source),
+    .strings = {},
+    .children = {},
+  };
+  auto& descriptor = content.record;
+  descriptor.header.name_offset = content.strings.Add(
+    std::filesystem::path(target->relpath).stem().string());
   descriptor.material_asset_key = *material_key;
   AssetReferenceBuilder references;
   references.AddAsset(*material_key, data::AssetType::kPhysicsMaterial);
@@ -467,8 +472,7 @@ auto CollisionShapeDescriptorImportJob::ExecuteAsync() -> co::Co<ImportReport>
     references.AddPhysicsResource(*key);
   }
 
-  auto compound_children = std::vector<phys::CompoundShapeChildDesc> {};
-  compound_children.reserve(source.children.size());
+  content.children.reserve(source.children.size());
   for (size_t i = 0; i < source.children.size(); ++i) {
     const auto& child = source.children.at(i);
     auto payload_key = data::AssetKey {};
@@ -482,7 +486,7 @@ auto CollisionShapeDescriptorImportJob::ExecuteAsync() -> co::Co<ImportReport>
       payload_key = *key;
       references.AddPhysicsResource(*key);
     }
-    compound_children.push_back(MakeChildDesc(child, payload_key));
+    content.children.push_back(MakeChildDesc(child, payload_key));
   }
 
   auto& pipeline = CreatePipeline<CollisionShapeImportPipeline>(
@@ -492,9 +496,7 @@ auto CollisionShapeDescriptorImportJob::ExecuteAsync() -> co::Co<ImportReport>
     });
   auto item = CollisionShapeImportPipeline::WorkItem {
     .source_id = target->virtual_path,
-    .name = std::filesystem::path(target->relpath).stem().string(),
-    .descriptor = descriptor,
-    .compound_children = std::move(compound_children),
+    .content = std::move(content),
     .on_started = {},
     .on_finished = {},
     .stop_token = StopToken(),
