@@ -1,31 +1,39 @@
 # Vortex milestone roadmap
 
 The milestone links below own scope, status, acceptance and validation. This
-roadmap records sequence and dependencies; update the milestone when work changes.
+roadmap records sequence and dependencies; update the milestone when work
+changes.
 
-See [STATUS.md](STATUS.md) for progress and [OPEN_ITEMS.md](OPEN_ITEMS.md) for pending, incomplete and deferred work.
+See [STATUS.md](STATUS.md) for progress and [OPEN_ITEMS.md](OPEN_ITEMS.md) for
+pending, incomplete and deferred work.
 
 ## Delivery packages
 
-- [Desktop renderer baseline](#desktop-renderer-baseline): VTX-M00 through VTX-M08.
+- [Desktop renderer baseline](#desktop-renderer-baseline): VTX-M00 through
+  VTX-M08.
 - [Exposure and LightBench](milestones/exposure/README.md): EX01–EX10, including
   the inserted performance, quality, console and widget-automation slices.
 - [VX-GPU-01 CPU→GPU data contract integrity](milestones/VX-GPU-01/README.md):
   ordered uploads, receipt-retired descriptors, immutable per-pass inputs and
   unwired-feature closure; completes before ED-M08 resumes.
 - [ED-M08 native editor extension](milestones/ED-M08/README.md): canonical data,
-  remaining rendering parity and editor integration, reusing delivered captured-sky
-  IBL; the editor plan owns its schedule, including the M08.F1 format cutover.
-- [VX-IBL-01 captured sky lighting](milestones/VX-IBL-01/README.md): atmosphere/height-fog diffuse and specular IBL, immediate authoring and budgeted runtime updates; [S7](milestones/VX-IBL-01/README.md#s7--reusable-infrastructure) promotes reusable infrastructure.
-- [VX-OCC-04 two-phase GPU occlusion](milestones/VX-OCC-04/README.md): same-frame
-  GPU culling for camera and shadow views through indirect lists.
+  remaining rendering parity and editor integration, reusing delivered
+  captured-sky IBL; the editor plan owns its schedule, including the M08.F1
+  format cutover.
+- [VX-IBL-01 captured sky lighting](milestones/VX-IBL-01/README.md):
+  atmosphere/height-fog diffuse and specular IBL, immediate authoring and
+  budgeted runtime updates;
+  [S7](milestones/VX-IBL-01/README.md#s7--reusable-infrastructure) promotes
+  reusable infrastructure.
+- [VX-OCC-04 two-phase GPU occlusion](milestones/VX-OCC-04/README.md):
+  same-frame GPU culling for camera and shadow views through indirect lists.
 - [VX-VIEW-03 camera-relative rendering](milestones/VX-VIEW-03/README.md):
-  translated-world rendering for every view; after Editor V0.1.
+  translated-world rendering for every view; in V0.1.
 - [VX-POST-02 temporal resolve](milestones/VX-POST-02/README.md): TSR-class
   anti-aliasing and upscaling; after VX-VIEW-03.
 - [VX-SHADOW-01 virtual shadow maps](milestones/VX-SHADOW-01/README.md):
-  GPU-driven VSM as a second ShadowService strategy for all light kinds;
-  after VX-POST-02.
+  GPU-driven VSM as a second ShadowService strategy for all light kinds; after
+  VX-POST-02.
 - [Material sidedness correction](milestones/material-sidedness/README.md).
 - [RenderScene preview sun](milestones/preview-sun/README.md).
 - [Future capabilities](milestones/VTX-FUTURE/README.md).
@@ -98,11 +106,12 @@ Parallelism rules:
   change must be propagated back to VTX-M04D.1 and VTX-M04D.2 before AP parity
   can be claimed.
 - VTX-M05A diagnostics can start once the environment and renderer publication
-  surfaces it inspects are stable enough; it must not reach into private
-  service internals.
+  surfaces it inspects are stable enough; it must not reach into private service
+  internals.
 - VTX-M05B occlusion can proceed independently of environment after VTX-M02.
-- VTX-M05C translucency should wait for lighting/shadow/environment
-  publications to be stable.
+- VTX-M05C translucency should wait for lighting/shadow/environment publications
+  to be stable.
 - Multi-view and offscreen remain separate proof milestones.
 
-See [capability boundaries](milestones/capabilities.md) for feature activation and deferred families.
+See [capability boundaries](milestones/capabilities.md) for feature activation
+and deferred families.

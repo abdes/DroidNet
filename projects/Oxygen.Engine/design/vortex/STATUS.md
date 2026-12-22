@@ -1,8 +1,9 @@
 # Vortex milestone status
 
 Generated from the leading status blocks in the milestone READMEs. Edit the
-owning record, then run `python tools/vortex/CheckDocumentation.py --write-status`
-from the engine directory. [Open items](OPEN_ITEMS.md) owns unfinished work.
+owning record, then run
+`python tools/vortex/CheckDocumentation.py --write-status` from the engine
+directory. [Open items](OPEN_ITEMS.md) owns unfinished work.
 
 | Milestone                                                     | Status        | Remaining work / scope extensions                                                                                                                                                                                                                    |
 | ------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -58,4 +59,4 @@ from the engine directory. [Open items](OPEN_ITEMS.md) owns unfinished work.
 | [VX-OCC-04](milestones/VX-OCC-04/README.md)                   | `validated`   | None in the recorded scope.                                                                                                                                                                                                                          |
 | [VX-POST-02](milestones/VX-POST-02/README.md)                 | `planned`     | Decisions recorded; S1–S9 remain. Starts after VX-VIEW-03.                                                                                                                                                                                           |
 | [VX-SHADOW-01](milestones/VX-SHADOW-01/README.md)             | `planned`     | Prerequisites: camera-relative rendering (VX-VIEW-03) and the temporal resolve (VX-POST-02). S0 document approval, then S1–S13.                                                                                                                      |
-| [VX-VIEW-03](milestones/VX-VIEW-03/README.md)                 | `planned`     | Decisions recorded; S1–S9 remain. Starts after Editor V0.1.                                                                                                                                                                                          |
+| [VX-VIEW-03](milestones/VX-VIEW-03/README.md)                 | `planned`     | Decisions recorded; S1–S9 remain. Part of V0.1.                                                                                                                                                                                                      |

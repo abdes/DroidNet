@@ -127,7 +127,13 @@ Ordering decisions:
   38's material edit path for the new material fields.
 - Item 42 is the largest: it pulls in the camera-relative rendering it needs and
   double-precision Jolt, which needs an engine build by the owner. It lands on
-  settled material and geometry formats.
+  settled material and geometry formats. Cooked joints hold Jolt's own binary
+  data, so double-precision Jolt changes them too: they are recooked in the same
+  window.
+- #49 is in V0.1 whole: format, scene graph, physics, rendering and editor.
+  Before the first release it costs one recook and no migration. Rejected:
+  moving it after V0.1, and changing only the format in V0.1, which would leave
+  the running scene in float.
 - #80 (item 55, with #79) follows #86 and #72, whose commands and context menus
   it runs through, and #106, which replaces its picker rows. It changes no
   cooked format; its instance overrides, Model Editor and material remap landed

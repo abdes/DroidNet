@@ -1,25 +1,25 @@
 # Camera-Relative Rendering LLD
 
-**Phase:** renderer foundation
-**Deliverable:** [VX-VIEW-03](../milestones/VX-VIEW-03/README.md)
-**Status:** `planned` — decisions made; starts after Editor V0.1.
+- **Phase:** renderer foundation
+- **Deliverable:** [VX-VIEW-03](../milestones/VX-VIEW-03/README.md)
+- **Status:** `planned` — decisions made; part of V0.1.
 
 ## Summary
 
-Vortex renders in **translated world** space: absolute world positions minus
-the view origin, which is the camera position. Every position a shader handles
-is small near the camera, so float precision follows the distance to the
-camera rather than the distance to the world origin. This is UE5.7's
-convention (`PreViewTranslation`) and the numeric foundation for the temporal
-resolve ([VX-POST-02](../OPEN_ITEMS.md#p3--unscheduled-capabilities)) and
-virtual shadow maps ([VX-SHADOW-01](../milestones/VX-SHADOW-01/README.md)).
+Vortex renders in **translated world** space: absolute world positions minus the
+view origin, which is the camera position. Every position a shader handles is
+small near the camera, so float precision follows the distance to the camera
+rather than the distance to the world origin. This is UE5.7's convention
+(`PreViewTranslation`) and the numeric foundation for the temporal resolve
+([VX-POST-02](../OPEN_ITEMS.md#p3--unscheduled-capabilities)) and virtual shadow
+maps ([VX-SHADOW-01](../milestones/VX-SHADOW-01/README.md)).
 
 - The CPU builds every view matrix and every per-view record in double
   precision, subtracts the view origin, then converts to float.
-- Object transforms stay view-independent. Each transform carries its
-  absolute origin separately from its rotation and scale; the vertex shader
-  subtracts the view origin from that origin before adding the rotated local
-  position. One transform buffer serves every view.
+- Object transforms stay view-independent. Each transform carries its absolute
+  origin separately from its rotation and scale; the vertex shader subtracts the
+  view origin from that origin before adding the rotated local position. One
+  transform buffer serves every view.
 - Shadow maps carry their own origin. Receivers move from the camera's
   translated space into the shadow's with one subtraction, so shadow records
   stay shareable across views.
@@ -28,10 +28,10 @@ virtual shadow maps ([VX-SHADOW-01](../milestones/VX-SHADOW-01/README.md)).
   atmosphere, world-aligned materials, editor grids) receive CPU-translated
   parameters or call explicit double-float helpers.
 
-The scene graph keeps float transforms. The ABI already carries a double-float
-origin, so a later double-precision scene
-([abdes/DroidNet#49](https://github.com/abdes/DroidNet/issues/49)) changes no
-shader contract.
+V0.1 also makes the scene graph, the cooked scene and physics double precision
+([abdes/DroidNet#49](https://github.com/abdes/DroidNet/issues/49)). The ABI
+carries a double-float origin, so that change needs no shader contract of its
+own.
 
 ## 1. Scope and Context
 
@@ -43,14 +43,16 @@ shader contract.
 - The GPU ABI: the world transform record, `ViewConstants`,
   `ViewHistoryFrameBindings`, culling records and the double-float shader
   library (§5).
-- Every position consumer: mesh vertex shaders, culling, depth
-  reconstruction, lighting, the light grid, conventional shadows, environment,
-  materials, editor and debug primitives, and CPU visibility (§6–§9).
+- Every position consumer: mesh vertex shaders, culling, depth reconstruction,
+  lighting, the light grid, conventional shadows, environment, materials, editor
+  and debug primitives, and CPU visibility (§6–§9).
 - Multi-view behavior, migration order, failure modes and validation gates
   (§10–§13).
 
-Not covered: a double-precision scene graph (CR-D3), origin rebasing of scene
-data, and physics precision.
+Not covered: origin rebasing of scene data, and the double-precision scene
+graph, cooked scene and physics, which
+[abdes/DroidNet#49](https://github.com/abdes/DroidNet/issues/49) delivers in
+V0.1 (CR-D3).
 
 ### 1.2 Why Vortex Needs It
 
@@ -68,13 +70,13 @@ significant bits, so its spacing grows with magnitude:
 |              1000 km |       62.5 mm |
 
 Rasterization multiplies large absolute positions by a view matrix holding a
-large translation, so vertex positions shimmer at the spacing of their
-absolute coordinates. Depth reconstruction is worse: the inverse
-view-projection mixes a large translation with depth precision, so deferred
-lighting, fog and shadow lookups lose centimeters at city scale. Shadow
-filtering, velocity and the temporal resolve depend on stable sub-pixel
-positions; VSM page marking needs stable positions to keep cached pages valid.
-Translated world space removes the large terms before any float arithmetic.
+large translation, so vertex positions shimmer at the spacing of their absolute
+coordinates. Depth reconstruction is worse: the inverse view-projection mixes a
+large translation with depth precision, so deferred lighting, fog and shadow
+lookups lose centimeters at city scale. Shadow filtering, velocity and the
+temporal resolve depend on stable sub-pixel positions; VSM page marking needs
+stable positions to keep cached pages valid. Translated world space removes the
+large terms before any float arithmetic.
 
 ### 1.3 Authority
 
@@ -95,8 +97,8 @@ UE5.7 (`F:\Epic Games\UE_5.7\Engine`) is the reference:
 | Materials                 | `Engine/Public/Materials/MaterialExpressionWorldPosition.h:16-25` (absolute vs camera-relative world position)                         |
 
 Vortex differs where its data model differs: its scene is float, so it stores
-one float origin per transform instead of UE's per-primitive `PositionHigh`
-plus per-instance relative matrices (§5.1).
+one float origin per transform instead of UE's per-primitive `PositionHigh` plus
+per-instance relative matrices (§5.1).
 
 ### 1.4 Rejected Alternatives
 
@@ -110,21 +112,21 @@ plus per-instance relative matrices (§5.1).
 
 ## 2. Decisions
 
-Decided 2026-10-12; the milestone records them in the
+Decided 2026-10-12, with CR-D3 and CR-D10 revised 2026-10-28. The plan is the
 [milestone](../milestones/VX-VIEW-03/README.md#decisions).
 
-| ID     | Decision                                                                                                                                                                                                                                                                                                                                              | Status  |
-| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| CR-D1  | **Transform encoding.** A 64-byte `WorldTransform`: a float 3×4 rotation/scale with a translation remainder, plus the float absolute origin. View-independent; the vertex shader translates (§5.1).                                                                                                                                                   | Decided |
-| CR-D2  | **View origin.** Each camera view's origin is its eye position, so the camera sits at translated `(0,0,0)`. Every shadow map has its own origin (§7).                                                                                                                                                                                                 | Decided |
-| CR-D3  | **CPU precision.** View construction, per-view records, shadow setup, CPU visibility and picking run in double. The scene graph stays float; a double-precision scene is a separate, deferred change that needs no shader-contract change.                                                                                                            | Decided |
-| CR-D4  | **Record rule.** Per-view records (lights, light volumes, fog volumes, atmosphere, height fog, editor primitives) are translated on the CPU. View-independent records (transforms, cull boxes, shadow maps, future GPU scene data) are absolute and translated on the GPU.                                                                            | Decided |
-| CR-D5  | **Shadow numeric domain.** Shadow records map shadow-translated positions and carry their origin; receivers add `O_view − O_shadow`. Cross-view shadow sharing is preserved. VSM uses the same rule (VSM-D13). GPU-fitted cascades snap with CPU-computed double-precision remainders of the cascade origin, one per quarter-octave texel phase (§7). | Decided |
-| CR-D6  | **Absolute-position consumers.** No shader reconstructs absolute positions in float. Height fog and atmosphere get CPU-translated heights and centers; world-aligned material functions use double-float helpers (§9).                                                                                                                                | Decided |
-| CR-D7  | **No absolute view ABI.** `view_matrix`, `inverse_view_projection_matrix` and `camera_position` leave `ViewConstants`; translated replacements take their place (§5.2). No dual absolute/translated path exists at any point.                                                                                                                         | Decided |
-| CR-D8  | **Previous frame.** Previous positions use the previous origin and previous matrices; camera-only reprojection matrices are built in double. `ViewHistoryFrameBindings` holds only previous-frame and reprojection values (§8).                                                                                                                       | Decided |
-| CR-D9  | **Migration.** Contracts migrate one family per slice with the view origin fixed at zero, which keeps each slice image-identical; a final slice switches the origin to the eye (§11).                                                                                                                                                                 | Decided |
-| CR-D10 | **Schedule.** After Editor V0.1, on the contracts VX-GPU-01 restructured; prerequisite of VX-POST-02 and VX-SHADOW-01.                                                                                                                                                                                                                                | Decided |
+| ID     | Decision                                                                                                                                                                                                                                                                                                                                                            | Status  |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| CR-D1  | **Transform encoding.** A 64-byte `WorldTransform`: a float 3×4 rotation/scale with a translation remainder, plus the float absolute origin. View-independent; the vertex shader translates (§5.1).                                                                                                                                                                 | Decided |
+| CR-D2  | **View origin.** Each camera view's origin is its eye position, so the camera sits at translated `(0,0,0)`. Every shadow map has its own origin (§7).                                                                                                                                                                                                               | Decided |
+| CR-D3  | **CPU precision.** View construction, per-view records, shadow setup, CPU visibility and picking run in double. The scene graph becomes double in V0.1 through [abdes/DroidNet#49](https://github.com/abdes/DroidNet/issues/49), which needs no shader-contract change.                                                                                             | Decided |
+| CR-D4  | **Record rule.** Per-view records (lights, light volumes, fog volumes, atmosphere, height fog, editor primitives) are translated on the CPU. View-independent records (transforms, cull boxes, shadow maps, future GPU scene data) are absolute and translated on the GPU.                                                                                          | Decided |
+| CR-D5  | **Shadow numeric domain.** Shadow records map shadow-translated positions and carry their origin; receivers add `O_view − O_shadow`. Cross-view shadow sharing is preserved. VSM uses the same rule (VSM-D13). GPU-fitted cascades snap with CPU-computed double-precision remainders of the cascade origin, one per quarter-octave texel phase (§7).               | Decided |
+| CR-D6  | **Absolute-position consumers.** No shader reconstructs absolute positions in float. Height fog and atmosphere get CPU-translated heights and centers; world-aligned material functions use double-float helpers (§9).                                                                                                                                              | Decided |
+| CR-D7  | **No absolute view ABI.** `view_matrix`, `inverse_view_projection_matrix` and `camera_position` leave `ViewConstants`; translated replacements take their place (§5.2). No dual absolute/translated path exists at any point.                                                                                                                                       | Decided |
+| CR-D8  | **Previous frame.** Previous positions use the previous origin and previous matrices; camera-only reprojection matrices are built in double. `ViewHistoryFrameBindings` holds only previous-frame and reprojection values (§8).                                                                                                                                     | Decided |
+| CR-D9  | **Migration.** Contracts migrate one family per slice with the view origin fixed at zero, which keeps each slice image-identical; a final slice switches the origin to the eye (§11).                                                                                                                                                                               | Decided |
+| CR-D10 | **Schedule.** In V0.1, with the double-precision scene ([abdes/DroidNet#49](https://github.com/abdes/DroidNet/issues/49)), on the contracts VX-GPU-01 restructured; prerequisite of VX-POST-02 and VX-SHADOW-01. Before the first release, changing cooked positions costs one recook and no migration. Rejected: after V0.1, and changing only the format in V0.1. | Decided |
 
 ## 3. Spaces and Numeric Model
 
@@ -137,22 +139,22 @@ Decided 2026-10-12; the milestone records them in the
 | Shadow-translated `T_s` | `W − O_s`                                            | Shadow raster and shadow lookups         |
 | Local                   | Mesh space                                           | Vertex input                             |
 
-**Double-float.** A double-float value `(high, low)` stores `high =
-float(x)` and `low = float(x − high)`, about 46 significant bits. With a float
-scene, every absolute value is exactly a float and `low` is zero; the format
-exists so a double scene changes values, not contracts.
+**Double-float.** A double-float value `(high, low)` stores `high = float(x)`
+and `low = float(x − high)`, about 46 significant bits. With a float scene,
+every absolute value is exactly a float and `low` is zero; the format exists so
+a double scene changes values, not contracts.
 
 **Translation.** `a − O` for an absolute float `a` and a double-float `O` is
-`(a − O.high) − O.low`. When `a` and `O.high` are close, the first
-subtraction is exact (Sterbenz), so a nearby position keeps full precision
-regardless of its absolute magnitude. The operation is written once, in
-`DFSubtractDemote` (§5.4), with `precise` arithmetic so the compiler cannot
-reassociate it.
+`(a − O.high) − O.low`. When `a` and `O.high` are close, the first subtraction
+is exact (Sterbenz), so a nearby position keeps full precision regardless of its
+absolute magnitude. The operation is written once, in `DFSubtractDemote` (§5.4),
+with `precise` arithmetic so the compiler cannot reassociate it.
 
 **Resulting precision.** Rendering precision near the camera depends only on
-distance from the camera. Absolute placement precision is the float spacing
-of the scene transform (§1.2 table): at 100 km, objects and the camera move
-in 7.81 mm steps. That limit belongs to the float scene graph (CR-D3).
+distance from the camera. Absolute placement precision is the float spacing of
+the scene transform (§1.2 table): at 100 km, objects and the camera move in 7.81
+mm steps. That limit belongs to the float scene graph;
+[abdes/DroidNet#49](https://github.com/abdes/DroidNet/issues/49) removes it.
 
 **Invariants.**
 
@@ -162,13 +164,13 @@ in 7.81 mm steps. That limit belongs to the float scene graph (CR-D3).
 3. Every CPU value derived from the view origin is computed in double and
    converted to float once, at upload.
 4. Previous-frame positions are relative to the previous origin; current
-   positions to the current origin. Mixing them goes through a
-   double-built matrix (§8).
+   positions to the current origin. Mixing them goes through a double-built
+   matrix (§8).
 
 ## 4. CPU Construction
 
-`ResolvedView` gains a double view origin and builds every matrix in double
-from the float camera transform:
+`ResolvedView` gains a double view origin and builds every matrix in double from
+the float camera transform:
 
 - `translated_world_to_view`: rotation only (the eye is the origin).
 - `view_to_clip`: the projection; jittered when the temporal resolve is active
@@ -177,10 +179,9 @@ from the float camera transform:
 - `translated_world_to_clip`, `stable_translated_world_to_clip` and their
   inverses.
 
-The float `ResolvedView` accessors for absolute matrices are removed with
-their last consumer (CR-D7). `SceneCameraViewResolver` stops building
-`glm::lookAt` with an absolute eye; it builds the rotation and records the
-eye as the origin.
+The float `ResolvedView` accessors for absolute matrices are removed with their
+last consumer (CR-D7). `SceneCameraViewResolver` stops building `glm::lookAt`
+with an absolute eye; it builds the rotation and records the eye as the origin.
 
 **Per-view records** (CR-D4) are built in double from the view origin:
 
@@ -197,19 +198,19 @@ eye as the origin.
 | Editor overlays and CPU-built debug geometry                | vertices translated per view                                    |
 
 **CPU visibility.** Frustum, LOD distance and sort-distance tests run in
-translated space: the frustum is built from the double translated matrices,
-and bounds are moved into translated space in double before the float test.
+translated space: the frustum is built from the double translated matrices, and
+bounds are moved into translated space in double before the float test.
 
-**Picking.** `ViewPickPass` unprojects in double and returns the absolute
-world position.
+**Picking.** `ViewPickPass` unprojects in double and returns the absolute world
+position.
 
 ## 5. GPU ABI
 
 The layouts below are entries in the generated contract schema
 ([VX-GPU-01](../milestones/VX-GPU-01/README.md) S8); C++ and HLSL mirrors are
-generated. Records this design changes that are still hand-written move into
-the schema in the slice that changes them: the light grid constants, deferred
-light constants, `ForwardLocalLightRecord`, `EnvironmentViewData`, ground-grid
+generated. Records this design changes that are still hand-written move into the
+schema in the slice that changes them: the light grid constants, deferred light
+constants, `ForwardLocalLightRecord`, `EnvironmentViewData`, ground-grid
 constants, local fog instances, `IblSkySnapshot` and the transform buffers
 (`WorldTransform`).
 
@@ -226,9 +227,9 @@ transform buffers. Size 64 bytes, unchanged.
 |     48 | float3 `origin` | Absolute translation, float (double-float high part)                                                       |
 |     60 | uint `flags`    | Bit 0 `kWorldTransformUnchanged`: equals the previous-frame transform (set by VX-POST-02); other bits zero |
 
-With the float scene, `origin` is the transform's translation and the
-remainders are zero. A double scene stores `origin = float(t)` and the
-remainder `float(t − origin)`.
+With the float scene, `origin` is the transform's translation and the remainders
+are zero. A double scene stores `origin = float(t)` and the remainder
+`float(t − origin)`.
 
 The vertex shader computes:
 
@@ -257,7 +258,9 @@ matrices. The generic loader `BX_TryLoadInstanceWorldMatrix`
 ### 5.2 ViewConstants
 
 `ViewConstants` stays at `b1`, the bound-view header that only camera entry
-points may read ([shader-contracts §4.9](shader-contracts.md#49-pass-inputs-and-data-integrity)), one versioned record per write:
+points may read
+([shader-contracts §4.9](shader-contracts.md#49-pass-inputs-and-data-integrity)),
+one versioned record per write:
 
 | Offset | Field                                      | Meaning                                         |
 | -----: | ------------------------------------------ | ----------------------------------------------- |
@@ -276,11 +279,10 @@ points may read ([shader-contracts §4.9](shader-contracts.md#49-pass-inputs-and
 |    368 | uint `is_orthographic`                     | Unchanged                                       |
 |    372 | uint3 reserved                             | Zero                                            |
 
-Size 384 bytes. The camera is at translated `(0,0,0)`, so
-`camera_position` is gone: the view direction of a perspective view is
-`normalize(−T)`, and of an orthographic view the forward axis of
-`translated_world_to_view`. VX-POST-02 adds its jitter and temporal fields to
-this record in its own layout revision.
+Size 384 bytes. The camera is at translated `(0,0,0)`, so `camera_position` is
+gone: the view direction of a perspective view is `normalize(−T)`, and of an
+orthographic view the forward axis of `translated_world_to_view`. VX-POST-02
+adds its jitter and temporal fields to this record in its own layout revision.
 
 ### 5.3 ViewHistoryFrameBindings
 
@@ -320,9 +322,11 @@ reference.
 
 ### 5.5 Non-Camera Inputs Records
 
-Non-camera passes never bind `b1` ([shader-contracts §4.9](shader-contracts.md#49-pass-inputs-and-data-integrity)); each reads one inputs record captured
-at record time. Every inputs record that carries a view or projection matrix
-carries its translated form and the double-float origin it is relative to:
+Non-camera passes never bind `b1`
+([shader-contracts §4.9](shader-contracts.md#49-pass-inputs-and-data-integrity));
+each reads one inputs record captured at record time. Every inputs record that
+carries a view or projection matrix carries its translated form and the
+double-float origin it is relative to:
 
 | Pass                                        | Translated inputs                                                                                                     |
 | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -341,10 +345,10 @@ The schema check (G6) covers inputs records as well as `b1`.
 ### 5.6 Culling Records
 
 `OcclusionCull.hlsl` uses the view's `translated_world_to_clip` (or the
-shadow's, §7). A local-space box goes through `WorldTransform` like a vertex.
-A world-space box (`DRAW_CULL_WORLD_SPACE_BOX`) keeps an absolute float center
-and is translated with `DFSubtractDemote`; its extent is unchanged. Draw-bound
-debug boxes (`EmitDrawBounds`) are emitted in `T`.
+shadow's, §7). A local-space box goes through `WorldTransform` like a vertex. A
+world-space box (`DRAW_CULL_WORLD_SPACE_BOX`) keeps an absolute float center and
+is translated with `DFSubtractDemote`; its extent is unchanged. Draw-bound debug
+boxes (`EmitDrawBounds`) are emitted in `T`.
 
 ## 6. Consumers
 
@@ -385,29 +389,29 @@ instead of `O_v`, so casters are rasterized at shadow-local precision.
 **GPU-fitted cascades.** Receiver analysis
 ([shadow-service §5.4](shadow-service.md#54-receiver-analysis-and-receiver-mask-caster-culling))
 fits each cascade on the GPU. It reconstructs receivers in `T`, moves them to
-the cascade's `T_s`, fits and snaps the bounds in texel units of that space,
-and writes `shadow_translated_to_clip` into the view's fitted
-`ShadowCascadeBinding` records (`FittedCascades::records_srv`), which shadow
-depth, caster culling and lighting read. The CPU bounds remain the
-conservative outer bound for caster selection, also in `T_s`.
+the cascade's `T_s`, fits and snaps the bounds in texel units of that space, and
+writes `shadow_translated_to_clip` into the view's fitted `ShadowCascadeBinding`
+records (`FittedCascades::records_srv`), which shadow depth, caster culling and
+lighting read. The CPU bounds remain the conservative outer bound for caster
+selection, also in `T_s`.
 
-**Fitted-cascade snapping.** The fit picks its texel at run time: step `k`
-gives `t_k = 2 · radius · 2^(−k/4) / resolution`, so every fitted texel is one
-of four base sizes `t_j` (`j = 0..3`, the loose texel times `2^(−j/4)`)
-divided by `2^⌊k/4⌋`. Snapping the fitted center `c` to a world-stable grid
-needs `L mod t_k`, where `L` is the cascade origin in light space, and `L` is
-too large for float far from the world origin. The CPU therefore computes, in
-double, `r_j = L mod t_j` for the four base sizes and stores them in the
-cascade record. Because `t_k` divides `t_(k mod 4)`,
-`L mod t_k = r_(k mod 4) mod t_k`, a small float. The GPU snaps as
+**Fitted-cascade snapping.** The fit picks its texel at run time: step `k` gives
+`t_k = 2 · radius · 2^(−k/4) / resolution`, so every fitted texel is one of four
+base sizes `t_j` (`j = 0..3`, the loose texel times `2^(−j/4)`) divided by
+`2^⌊k/4⌋`. Snapping the fitted center `c` to a world-stable grid needs
+`L mod t_k`, where `L` is the cascade origin in light space, and `L` is too
+large for float far from the world origin. The CPU therefore computes, in
+double, `r_j = L mod t_j` for the four base sizes and stores them in the cascade
+record. Because `t_k` divides `t_(k mod 4)`, `L mod t_k = r_(k mod 4) mod t_k`,
+a small float. The GPU snaps as
 
 ```hlsl
 float r = fmod(record.texel_phase[k % 4], t_k);
 float2 snapped = round((r + c) / t_k) * t_k - r;
 ```
 
-which equals today's `round((L + c) / t_k) · t_k − L` without forming `L`.
-The absolute `light_space_origin` field is removed. Snapping is exact and
+which equals today's `round((L + c) / t_k) · t_k − L` without forming `L`. The
+absolute `light_space_origin` field is removed. Snapping is exact and
 world-stable at any distance.
 
 **Records.** `VortexShadowCascadeBinding`, `ProjectedLocalShadowRecord` and
@@ -415,9 +419,9 @@ world-stable at any distance.
 and `O_s` as double-float, replacing `light_view_projection` and
 `shadow_origin_ws`. Directional cascades are per view: built from the view
 frustum and fitted to its receivers. Local records contain nothing
-view-specific, so EX07's cross-view sharing and cache reuse are unaffected;
-the sharing key (`LocalShadowRequest`) hashes `O_s` and the translated
-matrices instead of absolute ones.
+view-specific, so EX07's cross-view sharing and cache reuse are unaffected; the
+sharing key (`LocalShadowRequest`) hashes `O_s` and the translated matrices
+instead of absolute ones.
 
 **Receivers.** A receiver at `T` computes once per shadow record:
 
@@ -431,8 +435,8 @@ Normal offsets and bias are applied in `t_s`.
 
 ## 8. Velocity and History
 
-The vertex shader computes the previous position with the previous transform
-and the previous origin, then projects with the previous frame's own matrix:
+The vertex shader computes the previous position with the previous transform and
+the previous origin, then projects with the previous frame's own matrix:
 
 ```hlsl
 float3 t_prev = MeshTranslatedPosition(prev_xf, p, prev_world_offset,
@@ -441,9 +445,9 @@ float4 prev_clip = mul(history.previous_stable_translated_world_to_clip,
                        float4(t_prev, 1));
 ```
 
-Each frame stays self-consistent, and the camera translation between frames
-is never formed in float on the GPU. Screen-space consumers use the
-double-built `stable_clip_to_previous_clip` (depth-only reprojection) and
+Each frame stays self-consistent, and the camera translation between frames is
+never formed in float on the GPU. Screen-space consumers use the double-built
+`stable_clip_to_previous_clip` (depth-only reprojection) and
 `translated_world_to_previous_clip` (a current translated position to the
 previous frame, used by volumetric fog). `PreviousViewHistoryCache` stores the
 double origin with the previous matrices. A history discontinuity invalidates
@@ -465,20 +469,19 @@ the record exactly as today
 
 ## 10. Multi-View
 
-Each view has its own origin. Transform buffers, cull records and shadow
-records are shared; per-view records are already published per view. A
-borrowed or composed view (editor panes, captures) uses its own origin; no
-product crosses views in translated form unless it carries its origin.
+Each view has its own origin. Transform buffers, cull records and shadow records
+are shared; per-view records are already published per view. A borrowed or
+composed view (editor panes, captures) uses its own origin; no product crosses
+views in translated form unless it carries its origin.
 
 ## 11. Migration (CR-D9)
 
 With `O_v = 0`, translated space equals absolute space. Each slice migrates one
 contract family completely, with the origin forced to zero, and must render
 images identical to the previous slice within the gate tolerance. Absolute and
-translated code never coexist for one family. The last migration slice sets
-the origin to the eye and runs the precision gates (§13). Each family is
-listed with its slice in the
-[milestone plan](../milestones/VX-VIEW-03/README.md#slices).
+translated code never coexist for one family. The last migration slice sets the
+origin to the eye and runs the precision gates (§13). Each family is listed with
+its slice in the [milestone plan](../milestones/VX-VIEW-03/README.md#slices).
 
 ## 12. Failure Modes and Diagnostics
 
@@ -509,11 +512,11 @@ reconstruction jitter visible during camera motion.
 
 Each slice updates the documents for the contracts it migrates:
 [shader-contracts](shader-contracts.md) (§4.6, §4.7, §5.2),
-[lighting-gpu-abi](lighting-gpu-abi.md), [deferred-lighting](deferred-lighting.md),
-[shadow-service](shadow-service.md), [environment-service](environment-service.md),
-[init-views](init-views.md), [base-pass](base-pass.md),
-[depth-prepass](depth-prepass.md), [occlusion](occlusion.md),
-[editor-rendering](editor-rendering.md),
+[lighting-gpu-abi](lighting-gpu-abi.md),
+[deferred-lighting](deferred-lighting.md), [shadow-service](shadow-service.md),
+[environment-service](environment-service.md), [init-views](init-views.md),
+[base-pass](base-pass.md), [depth-prepass](depth-prepass.md),
+[occlusion](occlusion.md), [editor-rendering](editor-rendering.md),
 [runtime-motion-producers](runtime-motion-producers.md),
 [multi-view-composition](multi-view-composition.md) and the numeric invariant in
 [ARCHITECTURE](../ARCHITECTURE.md).

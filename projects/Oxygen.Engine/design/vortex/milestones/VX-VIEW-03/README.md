@@ -5,22 +5,21 @@ Status: `planned`
 | Field     | Summary                                                                                                         |
 | --------- | --------------------------------------------------------------------------------------------------------------- |
 | Outcome   | None yet. Every Vortex position is absolute float; this milestone moves the renderer to translated world space. |
-| Remaining | Decisions recorded; S1–S9 remain. Starts after Editor V0.1.                                                     |
+| Remaining | Decisions recorded; S1–S9 remain. Part of V0.1.                                                                 |
 | Evidence  | Gates in [camera-relative-rendering.md §13](../../lld/camera-relative-rendering.md#13-validation-gates).        |
 | Issue     | [abdes/DroidNet#58](https://github.com/abdes/DroidNet/issues/58)                                                |
 
 The design owns the numeric model, every layout and every gate:
 [camera-relative-rendering.md](../../lld/camera-relative-rendering.md). This
-plan owns only order, files, tests, owner actions and status. Paths are
-relative to `projects/Oxygen.Engine/src/Oxygen/`; shaders are under
+plan owns only order, files, tests, owner actions and status. Paths are relative
+to `projects/Oxygen.Engine/src/Oxygen/`; shaders are under
 `Graphics/Direct3D12/Shaders/Vortex/`.
 
 ## Resume
 
 After a context compaction or in a new session:
 
-1. Find the first slice in the [slice table](#slices) that is not
-   `validated`.
+1. Find the first slice in the [slice table](#slices) that is not `validated`.
 2. Open its section and continue at the first unchecked box.
 3. Run `git status` and `git log --oneline -8`.
 4. Re-read only the LLD sections the slice cites.
@@ -30,26 +29,27 @@ Commit messages describe the change; they never cite this plan or its IDs.
 
 ## Decisions
 
-Decided 2026-10-12; rationale in [LLD §2](../../lld/camera-relative-rendering.md#2-decisions).
+Decided 2026-10-12, with CR-D3 and CR-D10 revised 2026-10-28; rationale in
+[LLD §2](../../lld/camera-relative-rendering.md#2-decisions).
 
-| Decision | Topic                       | Value                                                                                                             | Status  |
-| -------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------- |
-| CR-D1    | Transform encoding          | 64-byte `WorldTransform`, view-independent, translated in the vertex shader                                       | decided |
-| CR-D2    | View origin                 | Eye position per view; own origin per shadow map                                                                  | decided |
-| CR-D3    | CPU precision               | Double for views and records; float scene kept; double scene [#49](https://github.com/abdes/DroidNet/issues/49)   | decided |
-| CR-D4    | Record rule                 | Per-view records CPU-translated; shared records GPU-translated                                                    | decided |
-| CR-D5    | Shadow numeric domain       | Shadow origin in records; receivers add `O_view − O_shadow`; fitted cascades snap with CPU texel-phase remainders | decided |
-| CR-D6    | Absolute-position consumers | CPU-translated parameters or double-float helpers only                                                            | decided |
-| CR-D7    | View ABI                    | No absolute fields; no dual path                                                                                  | decided |
-| CR-D8    | Previous frame              | Previous origin; double-built reprojection; history holds previous only                                           | decided |
-| CR-D9    | Migration                   | One family per slice at origin zero, then the origin switch                                                       | decided |
-| CR-D10   | Schedule                    | After Editor V0.1, on the VX-GPU-01 contracts; before VX-POST-02 and VX-SHADOW-01                                 | decided |
+| Decision | Topic                       | Value                                                                                                                     | Status  |
+| -------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------- |
+| CR-D1    | Transform encoding          | 64-byte `WorldTransform`, view-independent, translated in the vertex shader                                               | decided |
+| CR-D2    | View origin                 | Eye position per view; own origin per shadow map                                                                          | decided |
+| CR-D3    | CPU precision               | Double for views and records; the scene becomes double in V0.1 through [#49](https://github.com/abdes/DroidNet/issues/49) | decided |
+| CR-D4    | Record rule                 | Per-view records CPU-translated; shared records GPU-translated                                                            | decided |
+| CR-D5    | Shadow numeric domain       | Shadow origin in records; receivers add `O_view − O_shadow`; fitted cascades snap with CPU texel-phase remainders         | decided |
+| CR-D6    | Absolute-position consumers | CPU-translated parameters or double-float helpers only                                                                    | decided |
+| CR-D7    | View ABI                    | No absolute fields; no dual path                                                                                          | decided |
+| CR-D8    | Previous frame              | Previous origin; double-built reprojection; history holds previous only                                                   | decided |
+| CR-D9    | Migration                   | One family per slice at origin zero, then the origin switch                                                               | decided |
+| CR-D10   | Schedule                    | In V0.1, with the double scene (abdes/DroidNet#49), on the VX-GPU-01 contracts; before VX-POST-02 and VX-SHADOW-01        | decided |
 
 ## Inventory
 
-Every spatial value is 32-bit float and absolute; there is no
-double-precision position in Scene, Core or Vortex. C++ paths are under
-`src/Oxygen/`; shader paths are under the Vortex shader root.
+Every spatial value is 32-bit float and absolute; there is no double-precision
+position in Scene, Core or Vortex. C++ paths are under `src/Oxygen/`; shader
+paths are under the Vortex shader root.
 
 | Area                 | Facts                                                                                                                                                                                                                                                                                                                                                                |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -68,21 +68,21 @@ double-precision position in Scene, Core or Vortex. C++ paths are under
 ## Working rules
 
 - **Commits.** One thematic commit per slice once its tests pass; no review
-  pause. Work stops only at **Owner** boxes and for decisions I am not
-  confident about, presented with facts and pros and cons.
-- **Origin zero until S8.** Slices S2–S7 run with the view origin forced to
-  zero and must pass gate G1 against the previous slice.
+  pause. Work stops only at **Owner** boxes and for decisions I am not confident
+  about, presented with facts and pros and cons.
+- **Origin zero until S8.** Slices S2–S7 run with the view origin forced to zero
+  and must pass gate G1 against the previous slice.
 - **GPU tests.** One GPU test process at a time, filtered to the tests being
   worked on. A test that removes the D3D12 device is never rerun by me; the
   owner gets the command.
 - **Builds.** I build engine targets and tests in Debug. The owner builds the
   SDK and the editor and runs the editor.
-- **Contracts.** Layout changes go through the generated schema from
-  VX-GPU-01 S8; no hand-written mirrors. A hand-written record a slice changes
-  moves into the schema in that slice.
-- **Issues.** Work deferred out of a slice becomes an abdes/DroidNet issue
-  and an `OPEN_ITEMS` row in the same change. An issue this plan resolves is
-  closed with its evidence when the resolving slice lands.
+- **Contracts.** Layout changes go through the generated schema from VX-GPU-01
+  S8; no hand-written mirrors. A hand-written record a slice changes moves into
+  the schema in that slice.
+- **Issues.** Work deferred out of a slice becomes an abdes/DroidNet issue and
+  an `OPEN_ITEMS` row in the same change. An issue this plan resolves is closed
+  with its evidence when the resolving slice lands.
 - **Docs.** Update the owner documents listed in
   [LLD §14](../../lld/camera-relative-rendering.md#14-owner-documents) in the
   slice that changes the contract they describe.
@@ -100,42 +100,41 @@ python tools/vortex/CheckDocumentation.py
 
 ## Slices
 
-| Slice | Scope                                             | Depends on      | Status      |
-| ----- | ------------------------------------------------- | --------------- | ----------- |
-| S0    | Decisions                                         | —               | `validated` |
-| S1    | Double view construction and double-float library | S0, Editor V0.1 | `planned`   |
-| S2    | View ABI and depth reconstruction                 | S1              | `planned`   |
-| S3    | World transforms, mesh shaders and culling        | S2              | `planned`   |
-| S4    | Lighting records                                  | S2              | `planned`   |
-| S5    | Shadows                                           | S3              | `planned`   |
-| S6    | Environment                                       | S2              | `planned`   |
-| S7    | Materials, editor and debug primitives            | S3              | `planned`   |
-| S8    | Origin switch and precision gates                 | S3–S7           | `planned`   |
-| S9    | Closeout                                          | S8              | `planned`   |
+| Slice | Scope                                             | Depends on | Status      |
+| ----- | ------------------------------------------------- | ---------- | ----------- |
+| S0    | Decisions                                         | —          | `validated` |
+| S1    | Double view construction and double-float library | S0         | `planned`   |
+| S2    | View ABI and depth reconstruction                 | S1         | `planned`   |
+| S3    | World transforms, mesh shaders and culling        | S2         | `planned`   |
+| S4    | Lighting records                                  | S2         | `planned`   |
+| S5    | Shadows                                           | S3         | `planned`   |
+| S6    | Environment                                       | S2         | `planned`   |
+| S7    | Materials, editor and debug primitives            | S3         | `planned`   |
+| S8    | Origin switch and precision gates                 | S3–S7      | `planned`   |
+| S9    | Closeout                                          | S8         | `planned`   |
 
 ### S0 — Decisions
 
 - [x] Decide CR-D1–CR-D10 (2026-10-12).
-- [x] Record them in the LLD, this plan, OPEN_ITEMS, PLAN and the
-      dependent plans (VX-POST-02, VX-SHADOW-01).
+- [x] Record them in the LLD, this plan, OPEN_ITEMS, PLAN and the dependent
+      plans (VX-POST-02, VX-SHADOW-01).
 
 ### S1 — Double view construction and double-float library
 
 Design: LLD §3, §4, §5.4.
 
-- [ ] `Core/Types/ResolvedView.{h,cpp}`: double view origin; translated,
-      stable and inverse matrices built in double; float conversion once.
+- [ ] `Core/Types/ResolvedView.{h,cpp}`: double view origin; translated, stable
+      and inverse matrices built in double; float conversion once.
 - [ ] `Vortex/SceneCameraViewResolver.cpp`: rotation-only view; the eye is the
       origin. The origin is forced to zero until S8.
-- [ ] `Shared/DoubleFloat.hlsli` with every §5.4 function, `precise`
-      throughout.
+- [ ] `Shared/DoubleFloat.hlsli` with every §5.4 function, `precise` throughout.
 - [ ] Schema entries for `WorldTransform` and the new `ViewConstants` and
       `ViewHistoryFrameBindings` layouts, in a separate schema file entry with
       `Next`-suffixed names so `b1` keeps emitting the current cbuffer; S2
       replaces the current entries and drops the suffix.
-- [ ] **Tests.** CPU: matrix construction against a double reference at
-      0 / 10 km / 100 km. GPU: each double-float function against a CPU
-      double reference (G7).
+- [ ] **Tests.** CPU: matrix construction against a double reference at 0 / 10
+      km / 100 km. GPU: each double-float function against a CPU double
+      reference (G7).
 
 ### S2 — View ABI and depth reconstruction
 
@@ -143,8 +142,8 @@ Design: LLD §5.2, §5.3, §6, §8.
 
 - [ ] `ViewConstants` and `ViewHistoryFrameBindings` switch to the new layouts;
       `Renderer.cpp`, `Vortex/Types/ViewConstants.h` and
-      `PreviousViewHistoryCache` (`CurrentState` stores the double origin)
-      build them from `ResolvedView`. The unread current history fields go;
+      `PreviousViewHistoryCache` (`CurrentState` stores the double origin) build
+      them from `ResolvedView`. The unread current history fields go;
       `BasePassVelocityAux.hlsl` branches on the validity flag instead of
       substituting current values.
 - [ ] `Shared/PositionReconstruction.hlsli` reconstructs `T`; migrate all
@@ -160,16 +159,14 @@ Design: LLD §5.2, §5.3, §6, §8.
       selection use `translated_world_to_view`.
 - [ ] Volumetric fog reprojects with `translated_world_to_previous_clip`.
 - [ ] **Tests.** G1 against S1 on the standard scenes; CPU test that history
-      records carry the previous origin and are invalidated by a
-      discontinuity.
+      records carry the previous origin and are invalidated by a discontinuity.
 
 ### S3 — World transforms, mesh shaders and culling
 
 Design: LLD §5.1, §5.5, §5.6, §8.
 
-- [ ] `Vortex/Resources/TransformUploader.{h,cpp}`: `WorldTransform` records
-      for current and previous worlds; the transform buffers become schema
-      entries.
+- [ ] `Vortex/Resources/TransformUploader.{h,cpp}`: `WorldTransform` records for
+      current and previous worlds; the transform buffers become schema entries.
 - [ ] The shared mesh-position helper (`MeshPosition.hlsli`) takes
       `WorldTransform`, the world-space offsets and a double-float origin; all
       six vertex shaders compute current and previous positions through it.
@@ -206,9 +203,9 @@ Design: LLD §4, §6.
 Design: LLD §7.
 
 - [ ] `CascadeShadowSetup.cpp`, `SpotShadowSetup.cpp`, `PointShadowSetup.cpp`:
-      shadow origins and matrices in double; cascade snapping in double
-      absolute light space; the four texel-phase remainders computed in
-      double into the cascade record.
+      shadow origins and matrices in double; cascade snapping in double absolute
+      light space; the four texel-phase remainders computed in double into the
+      cascade record.
 - [ ] Shadow records carry `shadow_translated_to_clip` and a double-float
       origin; the shadow pass inputs record carries the origin for raster and
       the light position relative to it (`ShadowDepthPass.cpp`,
@@ -217,10 +214,9 @@ Design: LLD §7.
       matrices.
 - [ ] `DirectionalShadowCommon.hlsli`: cascade, spot and point receivers
       translate with `DFDifferenceDemote`.
-- [ ] `ConventionalShadowReceiverAnalysis.hlsl` fits in `T_s` and snaps with
-      the texel-phase remainders (LLD §7); `light_space_origin` is removed;
-      the fitted `ShadowCascadeBinding` records hold
-      `shadow_translated_to_clip`.
+- [ ] `ConventionalShadowReceiverAnalysis.hlsl` fits in `T_s` and snaps with the
+      texel-phase remainders (LLD §7); `light_space_origin` is removed; the
+      fitted `ShadowCascadeBinding` records hold `shadow_translated_to_clip`.
 - [ ] **Tests.** G1; cross-view shadow sharing still matches (EX07 tests);
       snapping stability at 100 km for every fit step `k`: the snapped grid
       matches a CPU double reference and does not move under camera motion.
@@ -238,8 +234,8 @@ Design: LLD §9.
       `LocalFogVolumeTiledCullingPass.cpp`: translated frustum planes.
 - [ ] Sky capture views use the capture origin (`CapturedSkySource.cpp`,
       `IblGpuProcessor.cpp`, `IblProcessing.hlsl`).
-- [ ] `EnvironmentViewData`, local fog instances and `IblSkySnapshot` move
-      into the schema.
+- [ ] `EnvironmentViewData`, local fog instances and `IblSkySnapshot` move into
+      the schema.
 - [ ] **Tests.** G1; fog and atmosphere unit tests for translated heights at
       high altitude.
 
@@ -252,9 +248,9 @@ Design: LLD §9.
 - [ ] `ForwardMaterialEval.hlsli`: `MakeStableGridPlane` with `DFPeriodic`.
 - [ ] `GroundGridPass.cpp`, `GroundGrid.hlsl`: double origin, translated
       matrices; `GroundGridPassConstants` moves into the schema.
-- [ ] `ViewOverlay`, CPU-built debug geometry: translated per view on the
-      CPU. GPU debug primitives (`GpuDebug.hlsli`, `GpuDebugView.hlsli`) are
-      emitted in `T`.
+- [ ] `ViewOverlay`, CPU-built debug geometry: translated per view on the CPU.
+      GPU debug primitives (`GpuDebug.hlsli`, `GpuDebugView.hlsli`) are emitted
+      in `T`.
 - [ ] `ViewPickPass.cpp`: unprojection in double, absolute result.
 - [ ] **Tests.** G1; G8; procedural-grid stability test at 100 km.
 
