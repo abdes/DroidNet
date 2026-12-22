@@ -18,10 +18,9 @@ Current implementation status snapshot:
 3. Implemented: Inline buffer cooking path — the job optionally cooks buffer
    chunks (vertex, index, skinning) declared in its own `buffers` array via
    `BufferPipeline` before descriptor finalization begins.
-4. Implemented: `GeometryPipeline::FinalizeDescriptor` — patches buffer
-   `ResourceIndexT` fields and material `AssetKey` fields into the pre-built
-   descriptor byte stream. It does not hash; `AssetEmitter` records the
-   descriptor's `content_hash` on emission.
+4. Implemented: `GeometryPipeline::FinalizeDescriptor` — binds the buffers of
+   each mesh and encodes the descriptor (`data::EncodeGeometry`). It does not
+   hash; `AssetEmitter` records the descriptor's `content_hash` on emission.
 5. Implemented: Loose-cooked emission (`.ogeo` descriptors) via
    `AssetEmitter::Emit` with `AssetType::kGeometry` routing.
 6. Implemented: Buffer sidecar dependency resolution via `.obuf` sidecar file
@@ -67,8 +66,8 @@ In scope:
    (a reference to a `.omat` file) resolved to an `AssetKey`.
 6. LOD hierarchy: 1–8 LODs, each with 1–N submeshes, each submesh with 1–N mesh
    views.
-7. Descriptor finalization: `GeometryPipeline::FinalizeDescriptor` patches
-   `ResourceIndexT` placeholders and material `AssetKey` fields.
+7. Descriptor finalization: `GeometryPipeline::FinalizeDescriptor` binds the
+   buffers of each mesh and encodes the descriptor.
 8. Loose-cooked descriptor emission (`.ogeo`) via `LooseCookedLayout`.
 9. Binary format: `GeometryAssetDesc` (169 bytes) + `MeshDesc[lod_count]` (85
    bytes each, variable tail) + `SurfaceDesc[surface_count]` (20 bytes each) +
@@ -105,13 +104,12 @@ Out of scope:
    `GeometryPipeline`.
 5. All binary serialization/deserialization MUST use `oxygen::serio` (no raw
    byte arithmetic for new logic).
-6. Buffer resource indices in the serialized descriptor MUST be initialized to
-   `kNoResourceIndex` in `PrepareGeometryDescriptor` and patched by
-   `GeometryPipeline::FinalizeDescriptor` using `MeshBufferBindings`. No
-   resource index value must be hard-coded into the pre-built descriptor bytes.
-7. Material `AssetKey` fields in `SubMeshDesc` are embedded during
-   `PrepareGeometryDescriptor` (resolved at cook time) and are NOT re-patched by
-   `FinalizeDescriptor` unless supplied as `MaterialKeyPatch` entries.
+6. `data::EncodeGeometry` is the only code that lays out a geometry descriptor.
+   The linker fills a `data::GeometryContent` whose buffer fields are
+   `kNoResourceReference`; `GeometryPipeline::FinalizeDescriptor` binds them
+   from `MeshBufferBindings`. No resource index is hard-coded in the content.
+7. Material `AssetKey` fields in `SubMeshDesc` are set in the content before
+   finalization, which only records them as references.
 8. The descriptor's `header.content_hash` is the SHA-256 of the full finalized
    byte span (all struct types) with that field zeroed. `AssetEmitter` records
    it on emission (`data::StampDescriptorHash`); loaders and
@@ -234,14 +232,14 @@ flowchart LR
   end
 
   subgraph Descriptor
-    L[PrepareGeometryDescriptor\nBuffer + Material resolution]
+    L[LinkGeometryDescriptor\nBuffer + Material resolution]
     M["ResolveBufferSidecar\n.obuf sidecar reads"]
     N["LookupAssetKey\ncontainer.index.bin inspection"]
   end
 
   subgraph Finalization
     O[GeometryPipeline\nFinalizeDescriptor]
-    P["Patch ResourceIndexT fields\nPatch MaterialKeyPatch fields"]
+    P["Bind buffer references\nEncodeGeometry"]
   end
 
   subgraph Output
@@ -268,12 +266,12 @@ flowchart LR
 
 Architectural split:
 
-1. The import job owns: inline buffer cooking (optional), descriptor byte
-   assembly, buffer sidecar resolution, material key resolution, and final
+1. The import job owns: inline buffer cooking (optional), the descriptor's
+   content, buffer sidecar resolution, material key resolution, and final
    emission.
 2. `GeometryPipeline::FinalizeDescriptor` is a self-contained synchronous
-   utility that patches a pre-built descriptor byte stream with live resource
-   indices and material keys. It does not hash. It does not maintain queued
+   utility that binds the buffers of a geometry's content and encodes it. It
+   does not hash. It does not maintain queued
    pipeline state for the descriptor-driven path (it is used inline, not via
    Submit/Collect).
 3. Runtime loading reads the descriptor field-by-field (packed alignment=1),
@@ -316,13 +314,13 @@ Architectural split:
      - `src/Oxygen/Cooker/Import/Internal/Jobs/GeometryDescriptorImportJob.cpp`
    - role: async coroutine job that (1) re-parses and re-validates the embedded
      descriptor JSON, (2) optionally cooks inline buffers via `BufferPipeline`
-     and caches their emitted sidecars, (3) calls `PrepareGeometryDescriptor` to
-     build the binary descriptor with placeholder resource indices, (4) calls
-     `GeometryPipeline::FinalizeDescriptor` to patch indices and material keys,
-     (5) emits the `.ogeo` file via `AssetEmitter`, which records the
+     and caches their emitted sidecars, (3) calls `LinkGeometryDescriptor` to
+     build the descriptor's content without its buffers, (4) calls
+     `GeometryPipeline::FinalizeDescriptor` to bind them and encode the
+     descriptor, (5) emits the `.ogeo` file via `AssetEmitter`, which records the
      descriptor's `content_hash`.
    - stages: `ReParseDescriptor` → `ValidateSchema` → `LoadMountedInspections` →
-     `CookInlineBuffers` (if `buffers` present) → `PrepareGeometryDescriptor` →
+     `CookInlineBuffers` (if `buffers` present) → `LinkGeometryDescriptor` →
      `FinalizeDescriptor` → `EmitAsset` → `FinalizeSession`.
 
 4. **Pipeline:** `oxygen::content::import::GeometryPipeline`
@@ -330,9 +328,8 @@ Architectural split:
      - `src/Oxygen/Cooker/Import/Internal/Pipelines/GeometryPipeline.h`
      - `src/Oxygen/Cooker/Import/Internal/Pipelines/GeometryPipeline.cpp`
    - role: finalization pipeline. Provides `FinalizeDescriptor` as a
-     synchronous stateless utility (reads back the pre-built bytes, patches
-     buffer `ResourceIndexT` fields and optional material `AssetKey` fields,
-     and re-serializes; no hashing). The constructor is
+     synchronous static utility (binds the buffers, collects the references
+     and encodes the descriptor; no hashing). The constructor is
      `explicit GeometryPipeline(std::optional<Config> config = {})` and takes
      no `ThreadPool`.
      Also implements bounded-channel Submit/Collect workers for future use with
@@ -363,10 +360,12 @@ Architectural split:
    - file: `src/Oxygen/Cooker/Import/Internal/Pipelines/MeshBuildPipeline.h`
    - fields: `surface`, `first_index`, `index_count`.
 
-9. **Pipeline Types - Material Patch:**
-   `oxygen::content::import::GeometryPipeline::MaterialKeyPatch`
-   - file: `src/Oxygen/Cooker/Import/Internal/Pipelines/GeometryPipeline.h`
-   - fields: `material_key_offset` (`DataBlobSizeT`), `key` (`AssetKey`).
+9. **Pipeline Types - Content:** `oxygen::data::GeometryContent`
+   - file: `src/Oxygen/Data/GeometryEncoder.h`
+   - fields: `record`, `strings`, `meshes` (each with its record, procedural
+     parameters and submeshes with their views), `surfaces`.
+   - role: what a descriptor holds, from the job or `MeshBuildPipeline` to
+     `FinalizeDescriptor`.
 
 10. **Internal Helper - Reference Resolution:** `ResolveReferenceText`
     - file:
@@ -797,7 +796,7 @@ The descriptor spells them as the scene schema keys:
 ## 8. Descriptor Build Stages (Internal)
 
 Geometry cooking stages execute in `GeometryDescriptorImportJob::ExecuteAsync`
-and the helper `PrepareGeometryDescriptor`.
+and the helper `LinkGeometryDescriptor`.
 
 ### 8.1 Pre-Descriptor Stages (in `ExecuteAsync`)
 
@@ -808,46 +807,39 @@ and the helper `PrepareGeometryDescriptor`.
 | 3    | `LoadMountedInspections`   | Loads `container.index.bin` for `cooked_root` and all `cooked_context_roots`; de-duplicates paths                                                                                 |
 | 4    | `CookInlineBuffers`        | If `descriptor_doc` contains `"buffers"`: constructs `BufferPipeline` (using `Concurrency().buffer`), runs `BufferImportSubmitter::CookBuffers`; caches results in `buffer_cache` |
 
-### 8.2 `PrepareGeometryDescriptor` Stages
+### 8.2 `LinkGeometryDescriptor` Stages
 
-Produces `PreparedGeometryDescriptor` (raw descriptor bytes +
-`MeshBufferBindings[]`). Serialization uses `serio::Writer` with
-`ScopedAlignment(1)`.
+Produces `LinkedGeometryDescriptor`: the descriptor's `data::GeometryContent`
+and `MeshBufferBindings[]`. It lays out no bytes.
 
-| Step | Action                                                                                                                                                                                                                                                                                                  |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | **Header** — `GeometryAssetDesc.header.asset_type = kGeometry`, `version = kGeometryAssetVersion`, `lod_count`, `bounding_box_min/max`, `surface_count`, `default_lod_policy` (`MakeDefaultLodPolicy`). `WritePod(writer, asset_desc)`.                                                                 |
-| 2    | **For each LOD** — read `lod_doc` from `lods[i]`. Take `lod_bounds` from the authored bounds or the generated procedural mesh.                                                                                                                                                                          |
-| 3    | **`mesh_type`** — set `MeshDesc.mesh_type` from `"standard"` / `"skinned"` / `"procedural"`.                                                                                                                                                                                                            |
-| 4    | **Standard LOD** — `co_await ResolveBufferSidecar` for `vb_ref` and `ib_ref`. Validate `kVertexBuffer` / `kIndexBuffer` usage flags. Store `ResourceIndexT` into `mesh_bindings`. Set VB/IB fields to `kNoResourceIndex` (patched later).                                                               |
-| 5    | **Skinned LOD** — additionally resolves `joint_index_ref`, `joint_weight_ref`, `inverse_bind_ref`, `joint_remap_ref` sidecars. Optional `skeleton_ref` resolved via `LookupAssetKey`. Fills extended `MeshBufferBindings` fields.                                                                       |
-| 6    | **Procedural LOD** — `BuildProceduralParamBlob` encodes typed generator params. Before the header, `GenerateMeshBuffers` runs once per LOD to count `vertex_count` / `index_count` and bound the mesh.                                                                                                  |
-| 7    | **Submesh count + view count** — accumulate total `mesh_view_count` from all `submeshes[*].views`.                                                                                                                                                                                                      |
-| 8    | **`WritePod(writer, mesh_desc)`** — writes completed `MeshDesc`.                                                                                                                                                                                                                                        |
-| 9    | **Procedural param blob** — if non-empty, writes raw blob bytes immediately after `MeshDesc`.                                                                                                                                                                                                           |
-| 10   | **For each submesh** — for each `submesh_doc` in `lod_doc["submeshes"]`: resolve `material_ref` → `AssetKey` via `LookupAssetKey`; fill `SubMeshDesc.material_asset_key`; fill bounds. `WritePod(writer, submesh_desc)`.                                                                                |
-| 11   | **For each submesh view** — for `"standard"` / `"skinned"`: call `ResolveMeshViewPair` to read `element_offset`/`element_count` from the named VB and IB buffer views into `MeshViewDesc`. For `"procedural"`: `view_ref` must be `"__all__"`, write counts from step 6. `WritePod(writer, view_desc)`. |
-| 12   | **Surface table** — after the last LOD, one `SurfaceDesc` per declared surface in first-declaration order (`MakeSurfaceTable`), then the string table.                                                                                                                                                  |
+| Step | Action                                                                                                                                                                                                                                                                   |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1    | **Asset record** — the name, `bounding_box_min/max` and `default_lod_policy` (`MakeDefaultLodPolicy`); the encoder sets the type, the version and the counts.                                                                                                            |
+| 2    | **For each LOD** — read `lod_doc` from `lods[i]`. Take `lod_bounds` from the authored bounds or the generated procedural mesh.                                                                                                                                           |
+| 3    | **`mesh_type`** — set `MeshDesc.mesh_type` from `"standard"` / `"skinned"` / `"procedural"`.                                                                                                                                                                             |
+| 4    | **Standard LOD** — `co_await ResolveBufferSidecar` for `vb_ref` and `ib_ref`. Validate `kVertexBuffer` / `kIndexBuffer` usage flags. Store `ResourceIndexT` into `mesh_bindings`. Set VB/IB fields to `kNoResourceReference` (bound later).                              |
+| 5    | **Skinned LOD** — additionally resolves `joint_index_ref`, `joint_weight_ref`, `inverse_bind_ref`, `joint_remap_ref` sidecars. Optional `skeleton_ref` resolved via `LookupAssetKey`. Fills extended `MeshBufferBindings` fields.                                        |
+| 6    | **Procedural LOD** — `BuildProceduralParamBlob` encodes typed generator params. First, `GenerateMeshBuffers` runs once per LOD to count `vertex_count` / `index_count` and bound the mesh.                                                                               |
+| 7    | **For each submesh** — for each `submesh_doc` in `lod_doc["submeshes"]`: resolve `material_ref` → `AssetKey` via `LookupAssetKey`; fill `SubMeshDesc.material_asset_key`; fill bounds.                                                                                   |
+| 8    | **For each submesh view** — for `"standard"` / `"skinned"`: call `ResolveMeshViewPair` to read `element_offset`/`element_count` from the named VB and IB buffer views into `MeshViewDesc`. For `"procedural"`: `view_ref` must be `"__all__"`, write counts from step 6. |
+| 9    | **Surface table** — one `SurfaceDesc` per declared surface in first-declaration order (`MakeSurfaceTable`).                                                                                                                                                              |
 
-### 8.3 Post-Descriptor Stages (in `ExecuteAsync`, after `PrepareGeometryDescriptor`)
+### 8.3 Post-Descriptor Stages (in `ExecuteAsync`, after `LinkGeometryDescriptor`)
 
-| Step | Function             | Action                                                                                                                                                                                                                                                                         |
-| ---- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 13   | `FinalizeDescriptor` | `GeometryPipeline::FinalizeDescriptor(bindings, descriptor_bytes, material_patches, diagnostics)` returns `std::optional<FinalizedDescriptor>` — re-reads `GeometryAssetDesc`, for each LOD reads `MeshDesc` and patches the corresponding `MeshBufferBindings`; re-serializes |
-| 14   | `EmitAsset`          | `session.AssetEmitter().Emit(geometry_key, AssetType::kGeometry, virtual_path, descriptor_relpath, *finalized_bytes)`; the emitter records `header.content_hash`                                                                                                               |
+| Step | Function             | Action                                                                                                                                                           |
+| ---- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 10   | `FinalizeDescriptor` | `GeometryPipeline::FinalizeDescriptor(bindings, content, diagnostics)` returns `std::optional<FinalizedDescriptor>`: the encoded bytes and their references      |
+| 11   | `EmitAsset`          | `session.AssetEmitter().Emit(geometry_key, AssetType::kGeometry, virtual_path, descriptor_relpath, *finalized_bytes)`; the emitter records `header.content_hash` |
 
 ### 8.4 `GeometryPipeline::FinalizeDescriptor` Internal Steps
 
-1. Parse `GeometryAssetDesc` from `descriptor_bytes`.
-2. Verify `bindings.size() == asset_desc.lod_count`.
-3. For each LOD: read `MeshDesc`; patch buffer resource index fields
-   (`vertex_buffer`, `index_buffer`, and skinning fields) from `bindings[i]`,
-   skipping `kNoResourceIndex` entries; re-write `MeshDesc`. Forward over any
-   procedural param blob. Forward over `SubMeshDesc[]` and `MeshViewDesc[]`.
-4. Apply any `MaterialKeyPatch` entries by writing `AssetKey` at the specified
-   byte offset.
-5. Copy the `SurfaceDesc[surface_count]` table unchanged; the string table
-   follows it at the same offset.
+1. Verify `bindings.size() == content.meshes.size()`.
+2. For each mesh, add its buffers to the references and set its buffer fields
+   to their local slots; a buffer that is `kNoResourceIndex` is
+   `kNoResourceReference`. A procedural mesh has none.
+3. Add each submesh's material to the references.
+4. Encode the content (`data::EncodeGeometry`); content the format cannot hold
+   is `mesh.finalize_failed`.
 
 The function leaves `header.content_hash` untouched; `AssetEmitter` records it
 when the finalized bytes are emitted.
@@ -1064,8 +1056,7 @@ messages written to `error_stream`. Error codes follow the pattern
 | Schema     | `geometry.descriptor.submesh_bounds_invalid`   | Submesh `bounds` unordered or outside the LOD bounds     |
 | Schema     | `geometry.descriptor.view_bounds_invalid`      | View `bounds` unordered or outside the submesh bounds    |
 | Schema     | `geometry.descriptor.lod_count_invalid`        | `lods` array is empty or exceeds 8 entries               |
-| Schema     | `geometry.descriptor.serialize_failed`         | `serio::Writer` write error during descriptor build      |
-| Schema     | `geometry.descriptor.view_count_overflow`      | Total mesh view count exceeds `uint32_t` range           |
+| Finalize   | `mesh.finalize_failed`                         | The content does not fit the descriptor format           |
 | Schema     | `geometry.descriptor.surface_unknown`          | `surfaces` names a surface no submesh declares           |
 | Schema     | `geometry.descriptor.surface_duplicate`        | `surfaces` names a surface more than once                |
 | Schema     | `geometry.descriptor.lod_policy_invalid`       | Lists out of order or unequal screen-space error lists   |

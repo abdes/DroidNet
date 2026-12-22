@@ -10,7 +10,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <limits>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -25,20 +24,18 @@
 #include <Oxygen/Cooker/Import/Internal/Emitters/WriteGroup.h>
 #include <Oxygen/Cooker/Import/Internal/LooseCookedLayout.h>
 #include <Oxygen/Cooker/Import/Internal/ResourceTableAggregator.h>
+#include <Oxygen/Cooker/Import/Internal/TexturePayloadEncoder.h>
 #include <Oxygen/Cooker/Import/TextureImportTypes.h>
 #include <Oxygen/Cooker/Import/TexturePackingPolicy.h>
 #include <Oxygen/Core/Detail/FormatUtils.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Core/Types/TextureType.h>
 #include <Oxygen/Data/PakFormat_core.h>
-#include <Oxygen/Data/PakFormat_render.h>
 #include <Oxygen/Data/TextureResource.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Nursery.h>
 #include <Oxygen/Serio/AnyDevice.h>
-#include <Oxygen/Serio/MemoryStream.h>
 #include <Oxygen/Serio/Types.h>
-#include <Oxygen/Serio/Writer.h>
 
 namespace oxygen::content::import {
 
@@ -46,24 +43,6 @@ namespace {
 
   //! The format of the fallback texture: one opaque white texel.
   constexpr auto kFallbackFormat = Format::kRGBA8UNorm;
-
-  // Accepts any Result<T> and checks for error, logs and throws if needed.
-  template <typename ResultT>
-  auto CheckResult(const ResultT& result, const char* field_name) -> void
-  {
-    if (result) {
-      return;
-    }
-
-    LOG_F(ERROR, "-failed- on {}: {}", field_name,
-      result.error().message().c_str());
-
-    std::string message = "error building texture payload (";
-    message.append(field_name);
-    message.append("): ");
-    message.append(result.error().message());
-    throw std::runtime_error(message);
-  }
 
   [[nodiscard]] auto DefaultPackingPolicyId() -> std::string_view
   {
@@ -74,85 +53,27 @@ namespace {
 #endif
   }
 
-  [[nodiscard]] auto BuildFallbackPayloadBytes(
-    const ITexturePackingPolicy& policy) -> std::vector<std::byte>
+  //! The payload of the fallback texture, packed by `policy`.
+  [[nodiscard]] auto BuildFallbackPayload(const ITexturePackingPolicy& policy)
+    -> EncodedTexturePayload
   {
-    LOG_SCOPE_FUNCTION(1);
-    const auto aligned_pitch64 = policy.AlignRowPitchBytes(
-      graphics::detail::RowBytes(kFallbackFormat, 1U));
-    if (aligned_pitch64 > std::numeric_limits<uint32_t>::max()) {
-      return {};
-    }
-    const auto aligned_pitch = static_cast<uint32_t>(aligned_pitch64);
-
-    const uint32_t layouts_offset
-      = sizeof(data::pak::render::TexturePayloadHeader);
-    const uint32_t layouts_bytes = sizeof(data::pak::render::SubresourceLayout);
-
-    const uint64_t data_offset64
-      = policy.AlignSubresourceOffset(layouts_offset + layouts_bytes);
-    if (data_offset64 > std::numeric_limits<uint32_t>::max()) {
-      return {};
-    }
-    const auto data_offset_bytes = static_cast<uint32_t>(data_offset64);
-
-    const uint64_t payload_data_size = aligned_pitch;
-    const uint64_t total_payload64 = data_offset64 + payload_data_size;
-    if (total_payload64 > std::numeric_limits<uint32_t>::max()) {
-      return {};
-    }
-
-    data::pak::render::TexturePayloadHeader header {};
-    header.magic = data::pak::render::kTexturePayloadMagic;
-    header.packing_policy = static_cast<uint8_t>(policy.PakId());
-    header.flags
-      = static_cast<uint8_t>(data::pak::render::TexturePayloadFlags::kNone);
-    header.subresource_count = 1;
-    header.total_payload_size = static_cast<uint32_t>(total_payload64);
-    header.layouts_offset_bytes = layouts_offset;
-    header.data_offset_bytes = data_offset_bytes;
-
-    const data::pak::render::SubresourceLayout layout {
-      .offset_bytes = 0,
-      .row_pitch_bytes = aligned_pitch,
-      .size_bytes = aligned_pitch,
-    };
-
-    auto row_data = std::vector<std::byte>(aligned_pitch, std::byte { 0 });
     constexpr std::array white_pixel {
       std::byte { 0xFF },
       std::byte { 0xFF },
       std::byte { 0xFF },
       std::byte { 0xFF },
     };
-    std::ranges::copy(white_pixel, row_data.begin());
-
-    serio::MemoryStream stream;
-    serio::Writer writer(stream);
-
-    CheckResult(writer.Write(header), "payload_header");
-    CheckResult(writer.Write(layout), "subresource_layout");
-
-    const auto position = stream.Position().get();
-    if (position > data_offset_bytes) {
-      return {};
-    }
-
-    const size_t padding_size
-      = data_offset_bytes - static_cast<uint32_t>(position);
-    if (padding_size > 0) {
-      std::vector padding(padding_size, std::byte { 0 });
-      CheckResult(writer.WriteBlob(
-                    std::span<const std::byte>(padding.data(), padding.size())),
-        "payload_padding");
-    }
-
-    CheckResult(writer.WriteBlob(
-                  std::span<const std::byte>(row_data.data(), row_data.size())),
-      "payload_pixel");
-
-    const auto payload_bytes = stream.Data();
-    return { payload_bytes.begin(), payload_bytes.end() };
+    const auto pitch = policy.AlignRowPitchBytes(
+      graphics::detail::RowBytes(kFallbackFormat, 1U));
+    auto row = std::vector<std::byte>(pitch);
+    std::ranges::copy(white_pixel, row.begin());
+    const auto layout = SubresourceLayout {
+      .row_pitch = pitch,
+      .size_bytes = pitch,
+      .width = 1U,
+      .height = 1U,
+    };
+    return EncodeTexturePayload(policy, std::span { &layout, 1U }, row);
   }
 
 } // namespace
@@ -298,11 +219,7 @@ auto TextureEmitter::CreateFallbackPayload() const -> CookedTexturePayload
       "unknown packing policy '" + config_.packing_policy_id + "'");
   }
 
-  auto payload_bytes = BuildFallbackPayloadBytes(*policy);
-  if (payload_bytes.empty()) {
-    LOG_F(ERROR, "failed to build fallback payload");
-    throw std::runtime_error("fallback payload build failed");
-  }
+  auto payload = BuildFallbackPayload(*policy);
   CookedTexturePayload cooked {};
   cooked.desc.texture_type = TextureType::kTexture2D;
   cooked.desc.width = 1;
@@ -312,7 +229,8 @@ auto TextureEmitter::CreateFallbackPayload() const -> CookedTexturePayload
   cooked.desc.mip_levels = 1;
   cooked.desc.format = kFallbackFormat;
   cooked.desc.packing_policy_id = config_.packing_policy_id;
-  cooked.payload = HashedBytes(std::move(payload_bytes));
+  cooked.payload = HashedBytes(std::move(payload.bytes));
+  cooked.layouts = std::move(payload.layouts);
   return cooked;
 }
 

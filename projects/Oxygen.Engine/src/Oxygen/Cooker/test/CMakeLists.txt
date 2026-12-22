@@ -109,6 +109,7 @@ oxygen_cooker_test(
     "Import/TextureCooker_test.cpp"
     "Import/TextureImportPresets_test.cpp"
     "Import/TexturePackingPolicy_test.cpp"
+    "Import/TexturePayloadEncoder_test.cpp"
     "Import/TextureSourceAssembly_test.cpp"
 )
 # The cooker's embedded schemas, which the schema validation helper loads.

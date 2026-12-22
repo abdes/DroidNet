@@ -14,6 +14,7 @@
 #include <vector>
 
 #include <Oxygen/Base/Sha256.h>
+#include <Oxygen/Cooker/Import/Internal/TexturePayloadEncoder.h>
 #include <Oxygen/Cooker/Import/TexturePackingPolicy.h>
 #include <Oxygen/Cooker/testing/ProductRefusal.h>
 #include <Oxygen/Cooker/testing/TextureBuilder.h>
@@ -123,31 +124,13 @@ auto TextureBuilder::Payload() const -> std::vector<std::byte>
       .format = format_,
     },
     policy);
-  const auto data_bytes = content::import::ComputeTotalPayloadSize(layouts);
-  const auto data_offset
-    = policy.AlignSubresourceOffset(LayoutOffset(layouts.size()));
-
-  auto payload = std::vector<std::byte>(data_offset + data_bytes);
-  WriteAt(payload, 0U,
-    render::TexturePayloadHeader {
-      .packing_policy = static_cast<uint8_t>(policy_),
-      .subresource_count = static_cast<uint16_t>(layouts.size()),
-      .total_payload_size = static_cast<uint32_t>(payload.size()),
-      .layouts_offset_bytes = sizeof(render::TexturePayloadHeader),
-      .data_offset_bytes = static_cast<uint32_t>(data_offset),
-    });
-  for (uint32_t index = 0U; index < layouts.size(); ++index) {
-    const auto& layout = layouts[index];
-    SetSubresource(payload, index,
-      {
-        .offset_bytes = static_cast<uint32_t>(layout.offset),
-        .row_pitch_bytes = static_cast<uint32_t>(layout.row_pitch),
-        .size_bytes = static_cast<uint32_t>(layout.size_bytes),
-      });
+  auto data
+    = std::vector<std::byte>(content::import::ComputeTotalPayloadSize(layouts));
+  for (std::size_t at = 0U; at < data.size(); ++at) {
+    data[at] = static_cast<std::byte>(at & 0xFFU);
   }
-  for (std::size_t at = 0U; at < data_bytes; ++at) {
-    payload[data_offset + at] = static_cast<std::byte>(at & 0xFFU);
-  }
+  auto payload
+    = content::import::EncodeTexturePayload(policy, layouts, data).bytes;
   if (const auto refusal = TextureRefusal(Record(payload), payload)) {
     throw DescriptorRefused("the loader refuses the texture with CookedDefect "
         + std::to_string(std::to_underlying(*refusal)),

@@ -163,13 +163,11 @@ namespace oxygen::content::import::import_codes {
   inline constexpr std::string_view kGeometryDescriptorRequestInvalidJson = "geometry.descriptor.request_invalid_json";
   inline constexpr std::string_view kGeometryDescriptorSchemaValidationFailed = "geometry.descriptor.schema_validation_failed";
   inline constexpr std::string_view kGeometryDescriptorSchemaValidatorFailure = "geometry.descriptor.schema_validator_failure";
-  inline constexpr std::string_view kGeometryDescriptorSerializeFailed = "geometry.descriptor.serialize_failed";
   inline constexpr std::string_view kGeometryDescriptorSubmeshBoundsInvalid = "geometry.descriptor.submesh_bounds_invalid";
   inline constexpr std::string_view kGeometryDescriptorSurfaceDuplicate = "geometry.descriptor.surface_duplicate";
   inline constexpr std::string_view kGeometryDescriptorSurfaceIdInvalid = "geometry.descriptor.surface_id_invalid";
   inline constexpr std::string_view kGeometryDescriptorSurfaceUnknown = "geometry.descriptor.surface_unknown";
   inline constexpr std::string_view kGeometryDescriptorViewBoundsInvalid = "geometry.descriptor.view_bounds_invalid";
-  inline constexpr std::string_view kGeometryDescriptorViewCountOverflow = "geometry.descriptor.view_count_overflow";
   inline constexpr std::string_view kGeometryMaterialMissing = "geometry.material.missing";
   inline constexpr std::string_view kGeometryMaterialTypeMismatch = "geometry.material.type_mismatch";
   inline constexpr std::string_view kGeometryProceduralGenerationFailed = "geometry.procedural.generation_failed";
@@ -271,7 +269,6 @@ namespace oxygen::content::import::import_codes {
   inline constexpr std::string_view kMeshNoRanges = "mesh.no_ranges";
   inline constexpr std::string_view kMeshNormalsMismatch = "mesh.normals.mismatch";
   inline constexpr std::string_view kMeshProceduralUnsupported = "mesh.procedural_unsupported";
-  inline constexpr std::string_view kMeshSerializeFailed = "mesh.serialize_failed";
   inline constexpr std::string_view kMeshSkinningBuffers = "mesh.skinning_buffers";
   inline constexpr std::string_view kMeshSkinningBuffersMismatch = "mesh.skinning_buffers_mismatch";
   inline constexpr std::string_view kMeshSkinningMismatch = "mesh.skinning.mismatch";

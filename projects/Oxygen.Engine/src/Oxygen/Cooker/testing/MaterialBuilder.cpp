@@ -13,17 +13,15 @@
 
 #include <Oxygen/Content/Loaders/MaterialLoader.h>
 #include <Oxygen/Cooker/Import/Internal/AssetReferenceBuilder.h>
-#include <Oxygen/Cooker/testing/Descriptors.h>
 #include <Oxygen/Cooker/testing/MaterialBuilder.h>
 #include <Oxygen/Cooker/testing/ProductLoad.h>
 #include <Oxygen/Core/Meta/Data/ResourceIndex.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Core/Types/ShaderType.h>
 #include <Oxygen/Data/AssetReferences.h>
-#include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/DescriptorHash.h>
-#include <Oxygen/Data/DescriptorStrings.h>
 #include <Oxygen/Data/MaterialDomain.h>
+#include <Oxygen/Data/MaterialEncoder.h>
 #include <Oxygen/Data/PakFormat_render.h>
 
 namespace oxygen::cooker::testing {
@@ -75,30 +73,22 @@ auto MaterialBuilder::PixelShader(std::string source, std::string entry,
 
 auto MaterialBuilder::Bytes() const -> std::vector<std::byte>
 {
-  auto descriptor = record_;
-  descriptor.header.asset_type
-    = static_cast<uint8_t>(data::AssetType::kMaterial);
-  descriptor.header.version = render::kMaterialAssetVersion;
-  auto strings = data::DescriptorStringsBuilder {};
-  descriptor.header.name_offset = strings.Add(name_);
+  auto content = data::MaterialContent { .record = record_ };
+  auto& strings = content.strings;
+  content.record.header.name_offset = strings.Add(name_);
   auto references = content::import::AssetReferenceBuilder {};
   for (const auto& [slot, target] : textures_) {
-    descriptor.*slot = references.AddTexture(target);
+    content.record.*slot = references.AddTexture(target);
   }
-  auto shader = render::ShaderReferenceDesc {};
   if (pixel_shader_.has_value()) {
-    descriptor.shader_stages = 1U << static_cast<uint32_t>(ShaderType::kPixel);
-    shader.shader_type = static_cast<uint8_t>(ShaderType::kPixel);
-    shader.source_path_offset = strings.Add(pixel_shader_->source);
-    shader.entry_point_offset = strings.Add(pixel_shader_->entry);
-    shader.defines_offset = strings.Add(pixel_shader_->defines);
+    content.shaders.push_back({
+      .shader_type = static_cast<uint8_t>(ShaderType::kPixel),
+      .source_path_offset = strings.Add(pixel_shader_->source),
+      .entry_point_offset = strings.Add(pixel_shader_->entry),
+      .defines_offset = strings.Add(pixel_shader_->defines),
+    });
   }
-  auto bytes = std::vector<std::byte> {};
-  AppendRecord(bytes, descriptor);
-  if (pixel_shader_.has_value()) {
-    AppendRecord(bytes, shader);
-  }
-  data::AppendDescriptorStrings(bytes, strings);
+  auto bytes = data::EncodeMaterial(content);
   data::StampDescriptorHash(bytes);
   const auto encoded_references = std::move(references).Build();
   detail::CheckWithLoader("material '" + name_ + "'", bytes, encoded_references,

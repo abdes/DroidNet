@@ -32,6 +32,7 @@
 #include <Oxygen/Cooker/Import/SurfaceProvenance.h>
 #include <Oxygen/Cooker/api_export.h>
 #include <Oxygen/Core/Types/AssetKey.h>
+#include <Oxygen/Data/GeometryEncoder.h>
 #include <Oxygen/Data/MeshType.h>
 #include <Oxygen/Data/PakFormat.h>
 #include <Oxygen/OxCo/Channel.h>
@@ -112,8 +113,8 @@ struct MeshBufferBindings {
 //! Pipeline for CPU-bound mesh build (VB/IB + auxiliary buffers).
 /*!
  MeshBuildPipeline performs heavy mesh processing and produces cooked buffer
- payloads plus descriptor bytes. Buffer emission and descriptor finalization
- happen outside the pipeline.
+ payloads plus the content of the descriptor. Buffer emission and descriptor
+ finalization happen outside the pipeline.
 
  @see CookedBufferPayload
 */
@@ -138,20 +139,17 @@ public:
     Bounds3 bounds;
   };
 
-  //! Descriptor patch location for a surface.
-  struct SurfacePatchOffset {
-    uint32_t surface = 0;
-    data::pak::core::DataBlobSizeT material_key_offset = 0;
-  };
-
   //! Cooked geometry payload returned by the pipeline.
   struct CookedGeometryPayload {
     data::AssetKey geometry_key;
     std::string virtual_path;
     std::string descriptor_relpath;
     std::optional<SurfaceGeometryProvenance> surface_provenance;
-    std::vector<std::byte> descriptor_bytes;
-    std::vector<SurfacePatchOffset> material_patch_offsets;
+    //! What the descriptor holds, without its buffers, which are bound once
+    //! they are emitted.
+    data::GeometryContent content;
+    //! The scene surface of each submesh of `content`, mesh by mesh.
+    std::vector<uint32_t> submesh_surfaces;
     std::vector<CookedMeshPayload> lods;
   };
 

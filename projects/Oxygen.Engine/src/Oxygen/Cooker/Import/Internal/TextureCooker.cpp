@@ -10,9 +10,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <limits>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -24,6 +24,7 @@
 #include <Oxygen/Cooker/Import/Internal/ImageDecode.h>
 #include <Oxygen/Cooker/Import/Internal/ImageProcessing.h>
 #include <Oxygen/Cooker/Import/Internal/TextureCooker.h>
+#include <Oxygen/Cooker/Import/Internal/TexturePayloadEncoder.h>
 #include <Oxygen/Cooker/Import/Internal/bc7/Bc7Encoder.h>
 #include <Oxygen/Cooker/Import/ScratchImage.h>
 #include <Oxygen/Cooker/Import/TextureImportDesc.h>
@@ -35,7 +36,6 @@
 #include <Oxygen/Core/Types/ColorSpace.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Core/Types/TextureType.h>
-#include <Oxygen/Data/PakFormat.h>
 #include <Oxygen/Serio/ByteReader.h>
 
 namespace oxygen::content::import {
@@ -939,7 +939,7 @@ namespace {
     auto payload_data = detail::PackSubresources(*output, policy);
 
     // Compute layouts
-    const auto raw_layouts = ComputeSubresourceLayouts(output->Meta(), policy);
+    const auto layouts = ComputeSubresourceLayouts(output->Meta(), policy);
 
     // Determine final format.
     // The ScratchImage format may differ from desc.output_format in cases where
@@ -964,67 +964,14 @@ namespace {
       final_format = requested;
     }
 
-    // Map layouts to PAK representation (32-bit offsets/pitches)
-    std::vector<data::pak::render::SubresourceLayout> layouts;
-    layouts.reserve(raw_layouts.size());
-    for (const auto& layout : raw_layouts) {
-      if (layout.offset > std::numeric_limits<uint32_t>::max()
-        || layout.row_pitch > std::numeric_limits<uint32_t>::max()
-        || layout.size_bytes > std::numeric_limits<uint32_t>::max()) {
-        return Err(TextureImportError::kOutputFormatInvalid);
-      }
-
-      layouts.push_back(data::pak::render::SubresourceLayout {
-        .offset_bytes = static_cast<uint32_t>(layout.offset),
-        .row_pitch_bytes = static_cast<uint32_t>(layout.row_pitch),
-        .size_bytes = static_cast<uint32_t>(layout.size_bytes),
-      });
-    }
-
-    // The payload header counts subresources in 16 bits.
-    if (layouts.size() > std::numeric_limits<uint16_t>::max()) {
+    auto encoded = EncodedTexturePayload {};
+    try {
+      encoded = EncodeTexturePayload(policy, layouts, payload_data);
+    } catch (const std::logic_error& error) {
+      LOG_F(ERROR, "Cannot encode the payload of '{}': {}", desc.source_id,
+        error.what());
       return Err(TextureImportError::kOutputFormatInvalid);
     }
-
-    constexpr uint32_t layouts_offset
-      = sizeof(data::pak::render::TexturePayloadHeader);
-    const uint64_t layouts_bytes64
-      = layouts.size() * sizeof(data::pak::render::SubresourceLayout);
-    if (layouts_bytes64 > std::numeric_limits<uint32_t>::max()) {
-      return Err(TextureImportError::kOutputFormatInvalid);
-    }
-    const auto layouts_bytes = static_cast<uint32_t>(layouts_bytes64);
-
-    const auto data_offset64
-      = policy.AlignSubresourceOffset(layouts_offset + layouts_bytes);
-    if (data_offset64 > std::numeric_limits<uint32_t>::max()) {
-      return Err(TextureImportError::kOutputFormatInvalid);
-    }
-    const auto data_offset_bytes = static_cast<uint32_t>(data_offset64);
-
-    const auto total_payload64 = data_offset64 + payload_data.size();
-    if (total_payload64 > std::numeric_limits<uint32_t>::max()) {
-      return Err(TextureImportError::kOutputFormatInvalid);
-    }
-    const auto total_payload_size = static_cast<uint32_t>(total_payload64);
-
-    data::pak::render::TexturePayloadHeader header {};
-    header.magic = data::pak::render::kTexturePayloadMagic;
-    header.packing_policy = static_cast<uint8_t>(policy.PakId());
-    header.flags
-      = static_cast<uint8_t>(data::pak::render::TexturePayloadFlags::kNone);
-    header.subresource_count = static_cast<uint16_t>(layouts.size());
-    header.total_payload_size = total_payload_size;
-    header.layouts_offset_bytes = layouts_offset;
-    header.data_offset_bytes = data_offset_bytes;
-
-    std::vector final_payload(total_payload_size, std::byte { 0 });
-    std::memcpy(final_payload.data(), &header, sizeof(header));
-    const auto final_bytes = std::span { final_payload };
-    std::memcpy(final_bytes.subspan(layouts_offset).data(), layouts.data(),
-      layouts_bytes);
-    std::memcpy(final_bytes.subspan(data_offset_bytes).data(),
-      payload_data.data(), payload_data.size());
 
     // Build result
     CookedTexturePayload result;
@@ -1036,8 +983,8 @@ namespace {
     result.desc.mip_levels = output->Meta().mip_levels;
     result.desc.format = final_format;
     result.desc.packing_policy_id = std::string(policy.Id());
-    result.payload = HashedBytes(std::move(final_payload));
-    result.layouts = std::move(layouts);
+    result.payload = HashedBytes(std::move(encoded.bytes));
+    result.layouts = std::move(encoded.layouts);
     result.half_narrowing = half_narrowing;
 
     return Ok(std::move(result));

@@ -15,6 +15,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <sstream>
 #include <stop_token>
 #include <string>
@@ -57,6 +58,7 @@
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Core/Types/DescriptorExtensions.h>
 #include <Oxygen/Data/AssetType.h>
+#include <Oxygen/Data/GeometryEncoder.h>
 #include <Oxygen/Data/MaterialAsset.h>
 #include <Oxygen/Data/PakFormat.h>
 #include <Oxygen/OxCo/Channel.h>
@@ -1768,13 +1770,14 @@ auto WorkDispatcher::Run(PlanContext context, co::Nursery& nursery)
     geometry_item.bindings = std::move(pending.bindings);
     bool missing_material = false;
     auto& cooked_payload = *pending.result.cooked;
-    geometry_item.material_patches.reserve(
-      cooked_payload.material_patch_offsets.size());
-    for (const auto& patch_offset : cooked_payload.material_patch_offsets) {
-      const auto surface = patch_offset.surface;
+    auto submeshes = cooked_payload.content.meshes
+      | std::views::transform(&data::GeometryMesh::submeshes)
+      | std::views::join;
+    for (auto&& [submesh, surface] :
+      std::views::zip(submeshes, cooked_payload.submesh_surfaces)) {
       if (surface == context.surfaces.size()) {
         // The separate unassigned declaration already carries the native
-        // default-material sentinel and has no material dependency to patch.
+        // default-material sentinel and has no material dependency.
         continue;
       }
       if (surface >= context.surfaces.size()) {
@@ -1791,17 +1794,13 @@ auto WorkDispatcher::Run(PlanContext context, co::Nursery& nursery)
       if (!key.has_value()) {
         session_.AddDiagnostic(MakeErrorDiagnostic(
           std::string(import_codes::kPlanMaterialKeyMissing),
-          "Missing material key for geometry patch", item.debug_name,
+          "Missing material key for geometry surface", item.debug_name,
           std::to_string(surface)));
         missing_material = true;
         continue;
       }
 
-      geometry_item.material_patches.push_back(
-        GeometryPipeline::MaterialKeyPatch {
-          .material_key_offset = patch_offset.material_key_offset,
-          .key = *key,
-        });
+      submesh.record.material_asset_key = *key;
     }
     if (missing_material) {
       co_return false;

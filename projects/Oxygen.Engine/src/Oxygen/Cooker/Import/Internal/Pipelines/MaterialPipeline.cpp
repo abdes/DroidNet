@@ -9,9 +9,9 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <optional>
 #include <ranges>
-#include <span>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -33,25 +33,17 @@
 #include <Oxygen/Core/Types/DescriptorExtensions.h>
 #include <Oxygen/Core/Types/ShaderType.h>
 #include <Oxygen/Data/AssetReferences.h>
-#include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/DescriptorStrings.h>
 #include <Oxygen/Data/MaterialDomain.h>
+#include <Oxygen/Data/MaterialEncoder.h>
 #include <Oxygen/Data/PakFormat_render.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Nursery.h>
 #include <Oxygen/OxCo/ThreadPool.h>
-#include <Oxygen/Serio/MemoryStream.h>
-#include <Oxygen/Serio/Writer.h>
 
 namespace oxygen::content::import {
 
 namespace {
-
-  struct ShaderBuildResult {
-    std::vector<data::pak::render::ShaderReferenceDesc> shader_refs;
-    uint32_t shader_stages = 0;
-    bool has_error = false;
-  };
 
   struct BuildOutcome {
     data::AssetReferences references;
@@ -60,11 +52,6 @@ namespace {
     bool canceled = false;
     bool has_error = false;
   };
-
-  [[nodiscard]] auto ShaderStageBit(const uint8_t shader_type) -> uint32_t
-  {
-    return 1U << static_cast<uint32_t>(shader_type);
-  }
 
   [[nodiscard]] auto HasErrorDiagnostic(
     const std::vector<ImportDiagnostic>& diagnostics) -> bool
@@ -139,22 +126,20 @@ namespace {
     return shaders;
   }
 
+  //! The shaders of `shader_requests` in stage order, their strings in
+  //! `strings`.
   [[nodiscard]] auto BuildShaderReferences(
     std::vector<ShaderRequest> shader_requests,
-    data::DescriptorStringsBuilder& strings) -> ShaderBuildResult
+    data::DescriptorStringsBuilder& strings)
+    -> std::vector<data::pak::render::ShaderReferenceDesc>
   {
-    ShaderBuildResult result;
-
-    for (const auto& request : shader_requests) {
-      result.shader_stages |= ShaderStageBit(request.shader_type);
-    }
-
     std::ranges::sort(shader_requests,
       [](const ShaderRequest& lhs, const ShaderRequest& rhs) -> bool {
         return lhs.shader_type < rhs.shader_type;
       });
 
-    result.shader_refs.reserve(shader_requests.size());
+    auto shaders = std::vector<data::pak::render::ShaderReferenceDesc> {};
+    shaders.reserve(shader_requests.size());
     for (const auto& request : shader_requests) {
       data::pak::render::ShaderReferenceDesc ref {};
       ref.shader_type = request.shader_type;
@@ -162,10 +147,10 @@ namespace {
       ref.entry_point_offset = strings.Add(request.entry_point);
       ref.defines_offset = strings.Add(request.defines);
       ref.shader_hash = request.shader_hash;
-      result.shader_refs.push_back(ref);
+      shaders.push_back(ref);
     }
 
-    return result;
+    return shaders;
   }
 
   [[nodiscard]] auto BuildSlotSampling(const MaterialTextureBinding& binding)
@@ -378,32 +363,6 @@ namespace {
       && material.CanPackOrm();
   }
 
-  [[nodiscard]] auto SerializeMaterialDescriptor(
-    const data::pak::render::MaterialAssetDesc& desc,
-    const std::vector<data::pak::render::ShaderReferenceDesc>& shader_refs,
-    const data::DescriptorStringsBuilder& strings) -> std::vector<std::byte>
-  {
-    serio::MemoryStream stream;
-    serio::Writer writer(stream);
-    const auto pack = writer.ScopedAlignment(1);
-
-    [[maybe_unused]] const auto desc_write = writer.WriteBlob(std::as_bytes(
-      std::span<const data::pak::render::MaterialAssetDesc, 1>(&desc, 1)));
-    DCHECK_F(!desc_write.has_error(),
-      "Material descriptor write Result<void> must not have an error");
-    if (!shader_refs.empty()) {
-      [[maybe_unused]] const auto shaders_write
-        = writer.WriteBlob(std::as_bytes(std::span(shader_refs)));
-      DCHECK_F(!shaders_write.has_error(),
-        "Material shader refs write Result<void> must not have an error");
-    }
-
-    const auto data = stream.Data();
-    auto bytes = std::vector<std::byte> { data.begin(), data.end() };
-    data::AppendDescriptorStrings(bytes, strings);
-    return bytes;
-  }
-
   [[nodiscard]] auto BuildMaterialPayload(const MaterialSource& material,
     const std::string_view source_id, const std::stop_token& stop_token,
     std::vector<ImportDiagnostic> diagnostics) -> BuildOutcome
@@ -424,11 +383,9 @@ namespace {
     }
     const auto object_path = std::string_view(material.name);
 
-    data::pak::render::MaterialAssetDesc desc {};
-    desc.header.asset_type = static_cast<uint8_t>(data::AssetType::kMaterial);
-    desc.header.version = data::pak::render::kMaterialAssetVersion;
-    auto strings = data::DescriptorStringsBuilder {};
-    desc.header.name_offset = strings.Add(material.name);
+    auto content = data::MaterialContent {};
+    auto& desc = content.record;
+    desc.header.name_offset = content.strings.Add(material.name);
 
     desc.flags = data::pak::render::kMaterialFlag_NoTextureSampling;
     if (material.inputs.double_sided) {
@@ -494,17 +451,16 @@ namespace {
       shader_requests = BuildDefaultShaderRequests(resolved_domain, desc.flags);
     }
 
-    auto shader_build
-      = BuildShaderReferences(std::move(shader_requests), strings);
-    if (shader_build.has_error) {
-      outcome.has_error = true;
-      return outcome;
+    content.shaders
+      = BuildShaderReferences(std::move(shader_requests), content.strings);
+    try {
+      outcome.bytes = data::EncodeMaterial(content);
+    } catch (const std::exception& error) {
+      outcome.diagnostics.push_back(
+        MakeErrorDiagnostic(std::string(import_codes::kMaterialSerializeFailed),
+          "Failed to encode the material: " + std::string(error.what()),
+          source_id, object_path));
     }
-
-    desc.shader_stages = shader_build.shader_stages;
-
-    outcome.bytes
-      = SerializeMaterialDescriptor(desc, shader_build.shader_refs, strings);
     outcome.references = std::move(references).Build();
     outcome.has_error = HasErrorDiagnostic(outcome.diagnostics);
 
@@ -662,18 +618,6 @@ auto MaterialPipeline::Worker() -> co::Co<>
     };
 
     if (build_outcome.has_error) {
-      output.telemetry.cook_duration
-        = MakeDuration(cook_start, std::chrono::steady_clock::now());
-      NotifyFinished();
-      co_await output_channel_.Send(std::move(output));
-      continue;
-    }
-
-    if (build_outcome.bytes.empty()) {
-      output.diagnostics.push_back(
-        MakeErrorDiagnostic(std::string(import_codes::kMaterialSerializeFailed),
-          "Material descriptor serialization failed", item.source_id,
-          item.material.name));
       output.telemetry.cook_duration
         = MakeDuration(cook_start, std::chrono::steady_clock::now());
       NotifyFinished();

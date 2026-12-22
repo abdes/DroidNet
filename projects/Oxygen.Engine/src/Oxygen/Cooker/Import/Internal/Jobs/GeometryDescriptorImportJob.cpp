@@ -56,6 +56,7 @@
 #include <Oxygen/Data/CookedFormatError.h>
 #include <Oxygen/Data/DescriptorStrings.h>
 #include <Oxygen/Data/GeometryAsset.h>
+#include <Oxygen/Data/GeometryEncoder.h>
 #include <Oxygen/Data/MeshBufferRules.h>
 #include <Oxygen/Data/MeshType.h>
 #include <Oxygen/Data/PakFormat.h>
@@ -64,8 +65,6 @@
 #include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Data/Vertex.h>
 #include <Oxygen/OxCo/Co.h>
-#include <Oxygen/Serio/MemoryStream.h>
-#include <Oxygen/Serio/Writer.h>
 
 namespace oxygen::content::import::detail {
 
@@ -115,13 +114,6 @@ namespace {
     for (auto& diagnostic : diagnostics) {
       session.AddDiagnostic(std::move(diagnostic));
     }
-  }
-
-  template <typename T>
-  auto WritePod(serio::AnyWriter& writer, const T& value) -> bool
-  {
-    return static_cast<bool>(
-      writer.WriteBlob(std::as_bytes(std::span<const T, 1>(&value, 1))));
   }
 
   auto BuildAssetKey(const ImportRequest& request,
@@ -754,15 +746,16 @@ namespace {
   }
 
   struct LinkedGeometryDescriptor final {
-    std::string geometry_name;
-    std::vector<std::byte> descriptor_bytes;
+    //! What the descriptor holds, without the buffers of its meshes.
+    data::GeometryContent content;
+    //! The buffers of each mesh of `content`.
     std::vector<MeshBufferBindings> lod_bindings;
   };
 
   // LinkGeometryDescriptor keeps only what suspends. MSVC cannot make the
   // tail calls of a coroutine's symmetric transfer once its resume
   // function passes a size, and refuses to compile it (C4737), so the
-  // descriptor writing that does not suspend lives in these functions.
+  // descriptor building that does not suspend lives in these functions.
 
   //! The four skinning buffers of a skinned LOD, resolved.
   struct SkinningSidecars final {
@@ -841,14 +834,13 @@ namespace {
     return true;
   }
 
-  //! Writes a LOD's submeshes, each followed by its mesh views.
-  auto WriteSubmeshes(GeometryExecutionContext& context,
+  //! Links the submeshes of `lod`, with their mesh views, into `mesh`.
+  auto LinkSubmeshes(GeometryExecutionContext& context,
     const internal::GeometrySource::Lod& lod, const LodGeometry& geometry,
-    const data::pak::geometry::MeshDesc& mesh_desc,
     const std::optional<ResolvedBufferSidecar>& resolved_vb,
     const std::optional<ResolvedBufferSidecar>& resolved_ib,
     const JsonPointer& lod_pointer, data::DescriptorStringsBuilder& strings,
-    serio::AnyWriter& writer) -> bool
+    data::GeometryMesh& mesh) -> bool
   {
     const auto& submeshes = lod.submeshes;
     for (size_t submesh_i = 0; submesh_i < submeshes.size(); ++submesh_i) {
@@ -871,8 +863,6 @@ namespace {
         return false;
       }
       submesh_desc.material_asset_key = *material_key;
-      submesh_desc.mesh_view_count
-        = static_cast<uint32_t>(submesh.views.size());
 
       const auto submesh_bounds = submesh.bounds.value_or(geometry.bounds);
 
@@ -881,19 +871,17 @@ namespace {
       std::ranges::copy(
         submesh_bounds.max, std::begin(submesh_desc.bounding_box_max));
 
-      if (!WritePod(writer, submesh_desc)) {
-        AddDiagnostic(context.session, context.request, ImportSeverity::kError,
-          std::string(import_codes::kGeometryDescriptorSerializeFailed),
-          "Failed writing submesh descriptor", submesh_pointer);
-        return false;
-      }
-
+      auto& linked = mesh.submeshes.emplace_back(data::GeometrySubmesh {
+        .record = submesh_desc,
+        .views = {},
+      });
+      linked.views.reserve(submesh.views.size());
       for (size_t view_i = 0; view_i < submesh.views.size(); ++view_i) {
         const auto& view = submesh.views.at(view_i);
         const auto view_pointer = submesh_pointer / "views" / view_i;
         auto view_desc = data::pak::geometry::MeshViewDesc {};
 
-        if (mesh_desc.IsProcedural()) {
+        if (mesh.record.IsProcedural()) {
           view_desc.first_index = 0;
           view_desc.index_count = geometry.index_count;
           view_desc.first_vertex = 0;
@@ -916,13 +904,7 @@ namespace {
         std::ranges::copy(
           view_bounds.max, std::begin(view_desc.bounding_box_max));
 
-        if (!WritePod(writer, view_desc)) {
-          AddDiagnostic(context.session, context.request,
-            ImportSeverity::kError,
-            std::string(import_codes::kGeometryDescriptorSerializeFailed),
-            "Failed writing mesh view descriptor", view_pointer);
-          return false;
-        }
+        linked.views.push_back(view_desc);
       }
     }
 
@@ -935,7 +917,6 @@ namespace {
     -> co::Co<std::optional<LinkedGeometryDescriptor>>
   {
     auto prepared = LinkedGeometryDescriptor {};
-    prepared.geometry_name = source.name;
     const auto lod_geometry = PrepareLods(context, source);
     if (!lod_geometry.has_value()) {
       co_return std::nullopt;
@@ -946,34 +927,19 @@ namespace {
     }
     const auto lod_count = source.lods.size();
 
-    auto output_stream = serio::MemoryStream {};
-    auto writer = serio::Writer(output_stream);
-    const auto pack = writer.ScopedAlignment(1);
-
-    auto asset_desc = data::pak::geometry::GeometryAssetDesc {};
-    asset_desc.header.asset_type
-      = static_cast<uint8_t>(data::AssetType::kGeometry);
-    asset_desc.header.version = data::pak::geometry::kGeometryAssetVersion;
-    asset_desc.lod_count = static_cast<uint32_t>(lod_count);
+    auto& content = prepared.content;
+    auto& strings = content.strings;
+    content.record.header.name_offset = strings.Add(source.name);
     std::ranges::copy(
-      root_bounds->min, std::begin(asset_desc.bounding_box_min));
+      root_bounds->min, std::begin(content.record.bounding_box_min));
     std::ranges::copy(
-      root_bounds->max, std::begin(asset_desc.bounding_box_max));
-    const auto surface_table
-      = internal::MakeSurfaceTable(source.DeclaredSurfaces(), source.surfaces);
-    asset_desc.surface_count = static_cast<uint32_t>(surface_table.size());
-    asset_desc.default_lod_policy
+      root_bounds->max, std::begin(content.record.bounding_box_max));
+    content.record.default_lod_policy
       = internal::MakeDefaultLodPolicy(source.lod_policy);
-    auto strings = data::DescriptorStringsBuilder {};
-    asset_desc.header.name_offset = strings.Add(prepared.geometry_name);
+    content.surfaces
+      = internal::MakeSurfaceTable(source.DeclaredSurfaces(), source.surfaces);
 
-    if (!WritePod(writer, asset_desc)) {
-      AddDiagnostic(context.session, context.request, ImportSeverity::kError,
-        std::string(import_codes::kGeometryDescriptorSerializeFailed),
-        "Failed writing geometry descriptor header");
-      co_return std::nullopt;
-    }
-
+    content.meshes.reserve(lod_count);
     prepared.lod_bindings.reserve(lod_count);
 
     for (size_t lod_i = 0; lod_i < lod_count; ++lod_i) {
@@ -981,11 +947,11 @@ namespace {
       const auto lod_pointer = JsonPointer { "/lods" } / lod_i;
       const auto& geometry = lod_geometry->at(lod_i);
       const auto& lod_bounds = geometry.bounds;
-      auto mesh_desc = data::pak::geometry::MeshDesc {};
+      auto& mesh = content.meshes.emplace_back();
+      auto& mesh_desc = mesh.record;
       mesh_desc.name_offset = strings.Add(lod.name);
 
       auto mesh_bindings = MeshBufferBindings {};
-      std::span<const std::byte> procedural_blob;
       std::optional<ResolvedBufferSidecar> resolved_vb {};
       std::optional<ResolvedBufferSidecar> resolved_ib {};
 
@@ -1069,68 +1035,18 @@ namespace {
         const auto& procedural
           = std::get<internal::GeometrySource::Procedural>(lod.mesh);
         const auto& procedural_name = procedural.name;
-        procedural_blob = procedural.parameters;
+        mesh.procedural_params = procedural.parameters;
         // A procedural mesh's name is its generator identity.
         mesh_desc.name_offset = strings.Add(procedural_name);
-
-        // Write the whole arm: the union starts as the standard arm, whose
-        // defaults would otherwise stay in the procedural arm's reserve.
-        mesh_desc.info.procedural = data::pak::geometry::ProceduralMeshInfo {
-          .params_size = static_cast<uint32_t>(procedural_blob.size()),
-          ._reserved = {},
-        };
       }
 
-      const auto& submeshes = lod.submeshes;
-      mesh_desc.submesh_count = static_cast<uint32_t>(submeshes.size());
-      uint64_t total_mesh_views = 0;
-      for (const auto& submesh : submeshes) {
-        total_mesh_views += submesh.views.size();
-      }
-      const auto mesh_view_count = CheckedU32(total_mesh_views, context.session,
-        context.request, import_codes::kGeometryDescriptorViewCountOverflow,
-        "Mesh view count exceeds supported range", lod_pointer / "submeshes");
-      if (!mesh_view_count.has_value()) {
-        co_return std::nullopt;
-      }
-      mesh_desc.mesh_view_count = *mesh_view_count;
-
-      if (!WritePod(writer, mesh_desc)) {
-        AddDiagnostic(context.session, context.request, ImportSeverity::kError,
-          std::string(import_codes::kGeometryDescriptorSerializeFailed),
-          "Failed writing mesh descriptor", lod_pointer);
-        co_return std::nullopt;
-      }
-
-      if (mesh_desc.IsProcedural() && (!procedural_blob.empty())) {
-        if (!writer.WriteBlob(std::as_bytes(std::span<const std::byte>(
-              procedural_blob.data(), procedural_blob.size())))) {
-          AddDiagnostic(context.session, context.request,
-            ImportSeverity::kError,
-            std::string(import_codes::kGeometryDescriptorSerializeFailed),
-            "Failed writing procedural parameter blob",
-            lod_pointer / "procedural" / "params");
-          co_return std::nullopt;
-        }
-      }
-
-      if (!WriteSubmeshes(context, lod, geometry, mesh_desc, resolved_vb,
-            resolved_ib, lod_pointer, strings, writer)) {
+      if (!LinkSubmeshes(context, lod, geometry, resolved_vb, resolved_ib,
+            lod_pointer, strings, mesh)) {
         co_return std::nullopt;
       }
       prepared.lod_bindings.push_back(mesh_bindings);
     }
 
-    if (!writer.WriteBlob(std::as_bytes(std::span(surface_table)))) {
-      AddDiagnostic(context.session, context.request, ImportSeverity::kError,
-        std::string(import_codes::kGeometryDescriptorSerializeFailed),
-        "Failed writing the surface table", JsonPointer { "/surfaces" });
-      co_return std::nullopt;
-    }
-
-    const auto bytes = output_stream.Data();
-    prepared.descriptor_bytes.assign(bytes.begin(), bytes.end());
-    data::AppendDescriptorStrings(prepared.descriptor_bytes, strings);
     co_return prepared;
   }
 
@@ -1234,20 +1150,16 @@ auto GeometryDescriptorImportJob::ExecuteAsync() -> co::Co<ImportReport>
     CacheLocalBufferResults(context, cooked.emitted);
   }
 
-  const auto prepared_opt = co_await LinkGeometryDescriptor(context, *source);
-  if (!prepared_opt.has_value()) {
+  auto prepared = co_await LinkGeometryDescriptor(context, *source);
+  if (!prepared.has_value()) {
     ReportPhaseProgress(
       ImportPhase::kFailed, 1.0F, "Geometry descriptor build failed");
     co_return co_await FinalizeWithTelemetry(session);
   }
 
-  const auto& prepared = *prepared_opt;
-  auto finalizer = GeometryPipeline(GeometryPipeline::Config {});
   auto finalize_diagnostics = std::vector<ImportDiagnostic> {};
-  auto finalized = finalizer.FinalizeDescriptor(prepared.lod_bindings,
-    prepared.descriptor_bytes,
-    std::span<const GeometryPipeline::MaterialKeyPatch> {},
-    finalize_diagnostics);
+  auto finalized = GeometryPipeline::FinalizeDescriptor(
+    prepared->lod_bindings, std::move(prepared->content), finalize_diagnostics);
   AddDiagnostics(session, std::move(finalize_diagnostics));
 
   if (!finalized.has_value()) {

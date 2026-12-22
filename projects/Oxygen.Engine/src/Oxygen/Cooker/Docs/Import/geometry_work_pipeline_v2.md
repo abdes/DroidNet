@@ -79,21 +79,21 @@ duplicate names are valid and must remain independently editable.
 This document specifies the **GeometryPipeline** used by async imports to
 finalize geometry _descriptors_ produced by the mesh build stage. The heavy mesh
 cooking (vertex/index expansion, attribute policy application, tangent and
-normal generation, and creation of buffer payloads and raw descriptor bytes) is
+normal generation, and creation of buffer payloads and descriptor content) is
 performed by the **MeshBuildPipeline**. The `GeometryPipeline` is a
-descriptor-finalization stage that patches buffer indices, applies resolved
-material keys once all buffer indices are known. It does not hash the
+descriptor-finalization stage that binds the buffers once all their indices are
+known and encodes the descriptor. It does not hash the
 descriptor; `AssetEmitter` records the header `content_hash` when it emits it.
 
 Core properties:
 
-- **Descriptor finalizer**: patches buffer indices into serialized
-  `GeometryAssetDesc`/`MeshDesc` blobs, applies material key patches, and writes
-  the finalized descriptor bytes.
+- **Descriptor finalizer**: binds the buffers of a `data::GeometryContent`,
+  collects its references and encodes it with `data::EncodeGeometry`, the one
+  place that lays out a geometry.
 - **No I/O**: does not write files or emit buffers – it produces finalized
   descriptor bytes; `BufferEmitter` / `AssetEmitter` still perform writes.
 - **Job-scoped**: created per job and started in the job’s child nursery.
-- **Synchronous**: finalization only patches bytes; it uses no `co::ThreadPool`
+- **Synchronous**: finalization only binds and encodes; it uses no `co::ThreadPool`
   and has no hash step.
 - **Strict failure policy**: finalization failures surface as explicit
   diagnostics; no silent fallbacks are performed.
@@ -112,11 +112,12 @@ document
 ### Pipeline vs Emitter Responsibilities
 
 - **MeshBuildPipeline**: performs CPU-bound mesh cooking. It produces cooked
-  buffer payloads and the _initial_ geometry descriptor bytes (with placeholder
-  indices) plus a table of per-submesh material patch offsets.
-- **GeometryPipeline**: finalizes the geometry descriptor by patching buffer
-  bindings (indices), applying resolved material keys at the recorded byte
-  offsets.
+  buffer payloads and the content of the geometry descriptor, without its
+  buffers, plus the scene surface of each submesh.
+- **WorkDispatcher**: sets the material key of each submesh of the content from
+  its surface.
+- **GeometryPipeline**: finalizes the geometry descriptor by binding its buffers
+  and encoding it.
 - **BufferEmitter**: assigns stable buffer indices, writes `buffers.data` and
   `buffers.table`, and makes the binding indices available for finalization.
 - **AssetEmitter**: writes `.ogeo` geometry descriptor files using the finalized
@@ -170,15 +171,11 @@ assigned. A GeometryPipeline work item contains the following logical fields:
 
 - `source_id`: a correlation string (used for diagnostics and lookup).
 - `cooked`: the `CookedGeometryPayload` produced by `MeshBuildPipeline`. This
-  includes the raw descriptor bytes (`descriptor_bytes`) with recorded
-  per-submesh material patch offsets and the cooked buffer payloads for each
-  LOD.
+  includes the descriptor's `content`, with its material keys set, and the
+  cooked buffer payloads for each LOD.
 - `bindings`: a vector of buffer bindings (one binding per LOD) that supplies
-  the concrete resource indices to patch into the serialized `MeshDesc` blobs
+  the resource indices each mesh references
   (vertex/index/joint buffers).
-- `material_patches`: a compact list of `{material_key_offset, key}` entries
-  indicating absolute byte offsets (from payload start) where `data::AssetKey`
-  values must be overwritten with the resolved keys.
 - `on_started` / `on_finished`: optional callbacks invoked when a worker
   begins/finishes processing the item.
 - `stop_token`: cancellation token scanned by the pipeline; cancellation must
@@ -188,11 +185,8 @@ Notes:
 
 - Mesh construction (vertex expansion, attribute application, tangent
   generation, auxiliary buffer creation) is the responsibility of
-  `MeshBuildPipeline`. GeometryPipeline expects the descriptor bytes and
-  material patch offsets to be produced by that earlier stage.
-- Material patch offsets are absolute byte offsets into the descriptor payload
-  and must be valid for the descriptor produced by `MeshBuildPipeline`. Any
-  offset outside the descriptor bounds is treated as a finalization error.
+  `MeshBuildPipeline`. GeometryPipeline expects the content to be produced by
+  that earlier stage.
 
 ### WorkResult
 
@@ -200,9 +194,8 @@ A completed GeometryPipeline work item produces a `WorkResult` that contains:
 
 - `source_id`: echoed from the WorkItem for correlation.
 - `cooked` (optional): the `CookedGeometryPayload` when finalization succeeded
-  (otherwise `std::nullopt`).
-- `finalized_descriptor_bytes`: the finalized `.ogeo` payload (buffer indices
-  and material keys patched).
+  (otherwise `std::nullopt`), without its content.
+- `descriptor`: the encoded `.ogeo` bytes and their references.
 - `diagnostics`: any `ImportDiagnostic` entries produced during finalization.
 - `telemetry`: per-item timing/telemetry (e.g., `cook_duration`).
 - `success`: true on success; false if canceled or any errors occurred.
@@ -210,11 +203,7 @@ A completed GeometryPipeline work item produces a `WorkResult` that contains:
 Notes:
 
 - The planner must ensure that buffer indices are available (via `bindings`) and
-  that material keys to write at the recorded offsets are provided.
-- `MeshBuildPipeline` is responsible for recording the per-submesh material
-  patch offsets while serializing the initial descriptor; `GeometryPipeline`
-  uses those offsets to write `data::AssetKey` values directly into the
-  finalized payload.
+  that the content names every submesh's material.
 
 ---
 
@@ -235,11 +224,11 @@ and a public helper for descriptor finalization:
 - `Close()` — close the input queue.
 - `HasPending()` / `PendingCount()` / `GetProgress()` — progress and counters.
 - `InputQueueSize()` / `OutputQueueSize()` — inspect channel sizes.
-- `FinalizeDescriptor(bindings, descriptor_bytes, material_patches, diagnostics)`
-  — public synchronous function that patches buffer bindings/materials into the
-  supplied `descriptor_bytes` and returns a `std::optional<FinalizedDescriptor>`
-  holding the finalized bytes, or `std::nullopt` on failure. Diagnostics are
-  appended to the provided diagnostics vector.
+- `FinalizeDescriptor(bindings, content, diagnostics)` — public static function
+  that binds the buffers of `content` and encodes it. It returns a
+  `std::optional<FinalizedDescriptor>` holding the bytes and their references,
+  or `std::nullopt` on failure. Diagnostics are appended to the provided
+  diagnostics vector.
 
 ---
 
@@ -247,38 +236,26 @@ and a public helper for descriptor finalization:
 
 Workers run as coroutines and process descriptor-finalization work items from
 the bounded input queue. GeometryPipeline workers are lightweight: they call
-`FinalizeDescriptor()` to patch bindings/materials.
+`FinalizeDescriptor()`.
 
 For each work item the worker performs:
 
 1. Check cancellation; if canceled, report a cancelled `WorkResult` and
    continue.
 2. Invoke `on_started()` (if provided).
-3. Call
-   `FinalizeDescriptor(bindings, cooked.descriptor_bytes, material_patches, diagnostics)`
-   which:
-   - Validates the supplied descriptor bytes and reads the header
-     (`GeometryAssetDesc`).
-   - Verifies `lod_count` matches `bindings.size()`.
-   - Iterates each `MeshDesc` and, depending on `mesh_type`, patches the mesh
-     blob with the concrete resource indices supplied in the matching `bindings`
-     entry (standard/procedural/skinned support). Skinned blobs are patched with
-     vertex/index/joint buffer indices and any auxiliary indices (e.g.,
-     `inverse_bind_buffer`, `joint_remap_buffer`) when present.
-   - Writes submesh descriptors and mesh views verbatim, then copies the
-     surface table (`SurfaceDesc[surface_count]`) unchanged.
-   - Applies all material key patches by seeking to each recorded absolute
-     offset and writing the `data::AssetKey` value. Offsets outside the
-     descriptor bounds are treated as errors.
-   - Returns the finalized bytes or `std::nullopt` on any failure, accumulating
-     diagnostics.
+3. Call `FinalizeDescriptor(bindings, cooked.content, diagnostics)`, which:
+   - Verifies there is one of `bindings` per mesh.
+   - Sets each mesh's buffer fields, by `mesh_type`, to the references of the
+     buffers in its binding: vertex and index, and for a skinned mesh its joint,
+     weight, inverse bind and remap buffers. A procedural mesh has none.
+   - Encodes the content, or returns `std::nullopt` with
+     `mesh.finalize_failed` when the format cannot hold it.
 4. Load the finalized descriptor with the runtime's own loader to read the
    surface inventory for provenance. A descriptor it refuses is an error,
    `mesh.descriptor_invalid`.
 5. Determine `success = finalized.has_value() && diagnostics.empty()`.
 6. Assemble and send a `WorkResult` containing the `source_id`, optional
-   `cooked` payload (present on success), `finalized_descriptor_bytes`, any
-   diagnostics, `telemetry` (e.g., `cook_duration`) and the `success` flag.
+   `cooked` payload (present on success), `descriptor`, any diagnostics, `telemetry` (e.g., `cook_duration`) and the `success` flag.
 7. Invoke `on_finished()` if provided.
 
 All errors are reported as `ImportDiagnostic` entries; no exceptions cross async
@@ -355,22 +332,17 @@ boundaries.
    - Compute buffer-level content hashes as part of buffer emission processes
      (outside MeshBuildPipeline when buffers are written).
 
-7. **Geometry descriptor serialization**
-   - Emit `GeometryAssetDesc` + `MeshDesc[ lod_count ]` + submesh/view tables
-     into `descriptor_bytes` (packed alignment = 1).
-   - Record absolute byte offsets for each `SubMeshDesc::material_asset_key` so
-     that material keys can be patched later.
+7. **Geometry descriptor content**
+   - Fill a `data::GeometryContent`: the asset record, a mesh per LOD with its
+     submeshes and views, and the surface defaults.
+   - Record the scene surface of each submesh, from which its material is set.
 
 ### Descriptor finalization (performed by `GeometryPipeline`)
 
-1. Validate the supplied `descriptor_bytes` and read `GeometryAssetDesc`.
-2. Verify that the number of `bindings` matches `lod_count`.
-3. For each LOD, read `MeshDesc` and any mesh-type blob; patch the mesh info
-   with resource indices from the corresponding `bindings` entry.
-4. Emit submesh descriptors and mesh views verbatim.
-5. Apply all `material_patches` by writing `data::AssetKey` values at their
-   recorded absolute offsets. Offsets outside the descriptor range are errors.
-6. Return the finalized descriptor bytes or an error diagnostic.
+1. Verify that the number of `bindings` matches the number of meshes.
+2. Bind each mesh's buffers from the corresponding `bindings` entry, and
+   reference each submesh's material.
+3. Encode the content, or return an error diagnostic.
 
 ---
 
@@ -397,12 +369,9 @@ Requirements:
 - `GeometryAssetDesc.header.asset_type = AssetType::kGeometry`
 - `GeometryAssetDesc.header.version = kGeometryAssetVersion`
 - `GeometryAssetDesc.header.content_hash` is recorded by `AssetEmitter` over
-  the **complete** finalized descriptor bytes (all buffer indices and material
-  keys patched); the pipeline does not write it
+  the **complete** finalized descriptor bytes; the pipeline does not write it
 - `lod_count = lods.size()`
 - `SubMeshDesc::material_asset_key` populated for each submesh
-- `material_patch_offsets` provides absolute offsets (from payload start) for
-  each submesh material key
 
 ### Source Data No Renderer Can Draw
 
@@ -423,7 +392,7 @@ draws nothing. So the build repairs what it can and warns:
 mesh has its vertex and index buffers and bounds. A skinned mesh adds
 `joint_index_buffer`, `joint_weight_buffer`, `inverse_bind_buffer`,
 `joint_remap_buffer`, `joint_count` and `influences_per_vertex`. The finalizer
-patches the references from the supplied `bindings`. Procedural meshes are cooked
+sets the references from the supplied `bindings`. Procedural meshes are cooked
 by the descriptor job, which writes their parameters; this pipeline refuses them
 with `mesh.procedural_unsupported`.
 

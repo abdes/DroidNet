@@ -56,9 +56,9 @@
 #include <Oxygen/Core/Types/DescriptorExtensions.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Data/AssetReferences.h>
-#include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/BufferResource.h>
 #include <Oxygen/Data/DescriptorStrings.h>
+#include <Oxygen/Data/GeometryEncoder.h>
 #include <Oxygen/Data/LodPolicyValidation.h>
 #include <Oxygen/Data/MeshType.h>
 #include <Oxygen/Data/PakFormat.h>
@@ -68,8 +68,6 @@
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Nursery.h>
 #include <Oxygen/OxCo/ThreadPool.h>
-#include <Oxygen/Serio/MemoryStream.h>
-#include <Oxygen/Serio/Writer.h>
 
 namespace oxygen::content::import {
 
@@ -526,28 +524,76 @@ namespace {
     return authored;
   }
 
-  [[nodiscard]] auto BuildDescriptorBytes(const std::string_view mesh_name,
+  //! The submeshes of `lod`, their names in `strings`.
+  [[nodiscard]] auto SubmeshesOf(
+    const LodBuildData& lod, data::DescriptorStringsBuilder& strings)
+    -> std::vector<data::GeometrySubmesh>
+  {
+    auto submeshes = std::vector<data::GeometrySubmesh> {};
+    submeshes.reserve(lod.submeshes.size());
+    auto next_views = std::span { lod.views };
+    for (const auto& [submesh, name] :
+      std::views::zip(lod.submeshes, lod.submesh_names)) {
+      const auto views = next_views.first(submesh.mesh_view_count);
+      next_views = next_views.subspan(views.size());
+      auto record = submesh;
+      record.name_offset = strings.Add(name);
+      submeshes.push_back({
+        .record = record,
+        .views = { views.begin(), views.end() },
+      });
+    }
+    return submeshes;
+  }
+
+  //! The mesh of `lod`, named `name`, without its buffers.
+  [[nodiscard]] auto MeshOf(const LodBuildData& lod,
+    const std::string_view name, data::DescriptorStringsBuilder& strings)
+    -> data::GeometryMesh
+  {
+    auto record = data::pak::geometry::MeshDesc {};
+    record.name_offset = strings.Add(name);
+    record.mesh_type = static_cast<uint8_t>(lod.mesh_type);
+    if (lod.mesh_type == data::MeshType::kSkinned) {
+      auto& skinned = record.info.skinned;
+      skinned.vertex_buffer = data::kNoResourceReference;
+      skinned.index_buffer = data::kNoResourceReference;
+      skinned.joint_index_buffer = data::kNoResourceReference;
+      skinned.joint_weight_buffer = data::kNoResourceReference;
+      skinned.inverse_bind_buffer = data::kNoResourceReference;
+      skinned.joint_remap_buffer = data::kNoResourceReference;
+      skinned.joint_count = lod.joint_count;
+      skinned.influences_per_vertex = lod.influences_per_vertex;
+      skinned.flags = 0;
+      std::ranges::copy(lod.bounds.min, std::begin(skinned.bounding_box_min));
+      std::ranges::copy(lod.bounds.max, std::begin(skinned.bounding_box_max));
+    } else {
+      auto& standard = record.info.standard;
+      standard.vertex_buffer = data::kNoResourceReference;
+      standard.index_buffer = data::kNoResourceReference;
+      std::ranges::copy(lod.bounds.min, std::begin(standard.bounding_box_min));
+      std::ranges::copy(lod.bounds.max, std::begin(standard.bounding_box_max));
+    }
+    return {
+      .record = record,
+      .procedural_params = {},
+      .submeshes = SubmeshesOf(lod, strings),
+    };
+  }
+
+  //! What the descriptor of the geometry `mesh_name` holds, without the
+  //! buffers of its meshes.
+  [[nodiscard]] auto BuildGeometryContent(const std::string_view mesh_name,
     const std::vector<LodBuildData>& lods, const Bounds3& bounds,
     const GeometryImportDefaults* defaults,
     const data::pak::geometry::LodPolicyRecord& imported_policy,
-    std::vector<MeshBuildPipeline::SurfacePatchOffset>& material_patch_offsets,
     std::vector<ImportDiagnostic>& diagnostics, std::string_view source_id)
-    -> std::vector<std::byte>
+    -> data::GeometryContent
   {
-    using data::pak::geometry::GeometryAssetDesc;
-    using data::pak::geometry::MeshDesc;
-    using data::pak::geometry::MeshViewDesc;
-    using data::pak::geometry::SubMeshDesc;
-
-    GeometryAssetDesc asset_desc {};
-    asset_desc.header.asset_type
-      = static_cast<uint8_t>(data::AssetType::kGeometry);
-    asset_desc.header.version = data::pak::geometry::kGeometryAssetVersion;
-    auto strings = data::DescriptorStringsBuilder {};
-    asset_desc.header.name_offset = strings.Add(mesh_name);
-    asset_desc.lod_count = static_cast<uint32_t>(lods.size());
-    std::ranges::copy(bounds.min, std::begin(asset_desc.bounding_box_min));
-    std::ranges::copy(bounds.max, std::begin(asset_desc.bounding_box_max));
+    auto content = data::GeometryContent {};
+    content.record.header.name_offset = content.strings.Add(mesh_name);
+    std::ranges::copy(bounds.min, std::begin(content.record.bounding_box_min));
+    std::ranges::copy(bounds.max, std::begin(content.record.bounding_box_max));
 
     // The import settings' geometry defaults, when they name this geometry;
     // otherwise the surfaces take the scene schema's, and several LODs the
@@ -563,12 +609,11 @@ namespace {
     const auto authored = defaults != nullptr
       ? AuthoredSurfaces(*defaults, declared, diagnostics, source_id, mesh_name)
       : std::vector<internal::AuthoredSurfaceDefaults> {};
-    const auto surface_table = internal::MakeSurfaceTable(declared, authored);
-    asset_desc.surface_count = static_cast<uint32_t>(surface_table.size());
-    asset_desc.default_lod_policy = imported_policy;
+    content.surfaces = internal::MakeSurfaceTable(declared, authored);
+    content.record.default_lod_policy = imported_policy;
     if (defaults != nullptr && defaults->lod_policy.has_value()) {
       if (data::IsValidLodPolicy(*defaults->lod_policy)) {
-        asset_desc.default_lod_policy = *defaults->lod_policy;
+        content.record.default_lod_policy = *defaults->lod_policy;
       } else {
         diagnostics.push_back(MakeWarningDiagnostic(
           std::string(import_codes::kMeshLodPolicyInvalid),
@@ -578,143 +623,12 @@ namespace {
       }
     }
 
-    serio::MemoryStream stream;
-    serio::Writer writer(stream);
-    const auto pack = writer.ScopedAlignment(1);
-
-    material_patch_offsets.clear();
-    size_t total_submeshes = 0;
+    content.meshes.reserve(lods.size());
     for (const auto& lod : lods) {
-      total_submeshes += lod.submeshes.size();
+      const auto name = lods.size() <= 1U ? mesh_name : lod.lod_name;
+      content.meshes.push_back(MeshOf(lod, name, content.strings));
     }
-    material_patch_offsets.reserve(total_submeshes);
-
-    const auto asset_result = writer.WriteBlob(
-      std::as_bytes(std::span<const GeometryAssetDesc, 1>(&asset_desc, 1)));
-    if (!asset_result.has_value()) {
-      diagnostics.push_back(MakeErrorDiagnostic(
-        std::string(import_codes::kMeshSerializeFailed),
-        "Failed to serialize geometry asset descriptor", source_id, mesh_name));
-      return {};
-    }
-
-    for (const auto& lod : lods) {
-      MeshDesc mesh_desc {};
-      const std::string_view name_view = [&] -> std::string_view {
-        if (lods.size() <= 1U) {
-          return mesh_name;
-        }
-        return lod.lod_name;
-      }();
-      mesh_desc.name_offset = strings.Add(name_view);
-      mesh_desc.mesh_type = static_cast<uint8_t>(lod.mesh_type);
-      mesh_desc.submesh_count = static_cast<uint32_t>(lod.submeshes.size());
-      mesh_desc.mesh_view_count = static_cast<uint32_t>(lod.views.size());
-
-      if (lod.mesh_type == data::MeshType::kSkinned) {
-        mesh_desc.info.skinned.vertex_buffer = data::kNoResourceReference;
-        mesh_desc.info.skinned.index_buffer = data::kNoResourceReference;
-        mesh_desc.info.skinned.joint_index_buffer = data::kNoResourceReference;
-        mesh_desc.info.skinned.joint_weight_buffer = data::kNoResourceReference;
-        mesh_desc.info.skinned.inverse_bind_buffer = data::kNoResourceReference;
-        mesh_desc.info.skinned.joint_remap_buffer = data::kNoResourceReference;
-        mesh_desc.info.skinned.joint_count = lod.joint_count;
-        mesh_desc.info.skinned.influences_per_vertex
-          = lod.influences_per_vertex;
-        mesh_desc.info.skinned.flags = 0;
-        std::ranges::copy(
-          lod.bounds.min, std::begin(mesh_desc.info.skinned.bounding_box_min));
-        std::ranges::copy(
-          lod.bounds.max, std::begin(mesh_desc.info.skinned.bounding_box_max));
-      } else {
-        mesh_desc.info.standard.vertex_buffer = data::kNoResourceReference;
-        mesh_desc.info.standard.index_buffer = data::kNoResourceReference;
-        std::ranges::copy(
-          lod.bounds.min, std::begin(mesh_desc.info.standard.bounding_box_min));
-        std::ranges::copy(
-          lod.bounds.max, std::begin(mesh_desc.info.standard.bounding_box_max));
-      }
-
-      const auto mesh_result = writer.WriteBlob(
-        std::as_bytes(std::span<const MeshDesc, 1>(&mesh_desc, 1)));
-      if (!mesh_result.has_value()) {
-        diagnostics.push_back(
-          MakeErrorDiagnostic(std::string(import_codes::kMeshSerializeFailed),
-            "Failed to serialize mesh descriptor", source_id, mesh_name));
-        return {};
-      }
-
-      if (lod.submesh_surfaces.size() != lod.submeshes.size()
-        || lod.submesh_names.size() != lod.submeshes.size()) {
-        diagnostics.push_back(
-          MakeErrorDiagnostic(std::string(import_codes::kMeshFinalizeFailed),
-            "Submesh surface or name list size does not match submesh count",
-            source_id, mesh_name));
-        return {};
-      }
-
-      size_t view_cursor = 0;
-      for (size_t i = 0; i < lod.submeshes.size(); ++i) {
-        auto sm = lod.submeshes.at(i);
-        sm.name_offset = strings.Add(lod.submesh_names.at(i));
-        const auto submesh_views
-          = std::span(lod.views).subspan(view_cursor, sm.mesh_view_count);
-        view_cursor += sm.mesh_view_count;
-
-        const auto pos = writer.Position();
-        if (!pos) {
-          diagnostics.push_back(MakeErrorDiagnostic(
-            std::string(import_codes::kMeshSerializeFailed),
-            "Failed to query submesh descriptor offset", source_id, mesh_name));
-          return {};
-        }
-
-        const auto offset
-          = pos.value() + offsetof(SubMeshDesc, material_asset_key);
-        if (offset
-          > std::numeric_limits<data::pak::core::DataBlobSizeT>::max()) {
-          diagnostics.push_back(
-            MakeErrorDiagnostic(std::string(import_codes::kMeshSerializeFailed),
-              "Submesh material patch offset exceeds supported range",
-              source_id, mesh_name));
-          return {};
-        }
-        material_patch_offsets.push_back(MeshBuildPipeline::SurfacePatchOffset {
-          .surface = lod.submesh_surfaces.at(i),
-          .material_key_offset
-          = static_cast<data::pak::core::DataBlobSizeT>(offset),
-        });
-
-        const auto sm_result = writer.WriteBlob(
-          std::as_bytes(std::span<const SubMeshDesc, 1>(&sm, 1)));
-        if (!sm_result.has_value()) {
-          diagnostics.push_back(
-            MakeErrorDiagnostic(std::string(import_codes::kMeshSerializeFailed),
-              "Failed to serialize submesh descriptor", source_id, mesh_name));
-          return {};
-        }
-
-        const auto view_result = writer.WriteBlob(std::as_bytes(submesh_views));
-        if (!view_result.has_value()) {
-          diagnostics.push_back(MakeErrorDiagnostic(
-            std::string(import_codes::kMeshSerializeFailed),
-            "Failed to serialize mesh view descriptor", source_id, mesh_name));
-          return {};
-        }
-      }
-    }
-
-    if (!writer.WriteBlob(std::as_bytes(std::span(surface_table)))) {
-      diagnostics.push_back(
-        MakeErrorDiagnostic(std::string(import_codes::kMeshSerializeFailed),
-          "Failed to serialize the surface table", source_id, mesh_name));
-      return {};
-    }
-
-    const auto data = stream.Data();
-    auto bytes = std::vector<std::byte> { data.begin(), data.end() };
-    data::AppendDescriptorStrings(bytes, strings);
-    return bytes;
+    return content;
   }
 
   //! The import settings' defaults for `item`'s geometry, keyed by its anchor.
@@ -1854,11 +1768,8 @@ namespace {
       ? internal::MakeImportedLodPolicy(lods.size())
       : internal::MakeGeneratedLodPolicy(generated_errors, radius);
 
-    auto material_patch_offsets
-      = std::vector<MeshBuildPipeline::SurfacePatchOffset> {};
-    auto descriptor_bytes = BuildDescriptorBytes(item.mesh_name, lods,
-      geom_bounds, GeometryDefaultsOf(item), imported_policy,
-      material_patch_offsets, diagnostics, item.source_id);
+    auto content = BuildGeometryContent(item.mesh_name, lods, geom_bounds,
+      GeometryDefaultsOf(item), imported_policy, diagnostics, item.source_id);
     if (HasAnyError(diagnostics)) {
       return std::nullopt;
     }
@@ -1870,8 +1781,10 @@ namespace {
     cooked_payload.descriptor_relpath = std::move(placement.descriptor_relpath);
     cooked_payload.geometry_key
       = ResolveGeometryKey(item.request, cooked_payload.virtual_path);
-    cooked_payload.descriptor_bytes = std::move(descriptor_bytes);
-    cooked_payload.material_patch_offsets = std::move(material_patch_offsets);
+    cooked_payload.content = std::move(content);
+    for (const auto& lod : lods) {
+      cooked_payload.submesh_surfaces.append_range(lod.submesh_surfaces);
+    }
     cooked_payload.lods.reserve(lods.size());
     for (const auto& lod : lods) {
       cooked_payload.lods.push_back(
