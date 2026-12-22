@@ -942,12 +942,10 @@ namespace {
   };
 
   auto BuildPatchedSceneDescriptor(ImportSession& session,
-    const ImportRequest& request, const SidecarResolvedSceneState& scene_state,
-    const data::SceneAsset& scene, const SceneScriptData& scripts)
-    -> std::optional<std::vector<std::byte>>
+    const ImportRequest& request, const data::SceneAsset& scene,
+    const SceneScriptData& scripts) -> std::optional<std::vector<std::byte>>
   {
-    auto patched = internal::PatchSceneScripts(
-      scene_state.source_scene_descriptor, scene, scripts);
+    auto patched = internal::PatchSceneScripts(scene, scripts);
     if (!patched.has_value()) {
       AddDiagnostic(session, request, ImportSeverity::kError,
         std::string(import_codes::kScriptSidecarScenePatchFailed),
@@ -1106,8 +1104,8 @@ namespace {
     if (!scripts) {
       co_return false;
     }
-    const auto patched = BuildPatchedSceneDescriptor(
-      session, request, resolved_scene_state, scene, *scripts);
+    const auto patched
+      = BuildPatchedSceneDescriptor(session, request, scene, *scripts);
     if (!patched) {
       co_return false;
     }

@@ -493,7 +493,6 @@ namespace oxygen::content::import::import_codes {
   inline constexpr std::string_view kScriptSidecarParamDuplicate = "script.sidecar.param_duplicate";
   inline constexpr std::string_view kScriptSidecarParamInvalid = "script.sidecar.param_invalid";
   inline constexpr std::string_view kScriptSidecarParamNodeOutOfRange = "script.sidecar.param_node_out_of_range";
-  inline constexpr std::string_view kScriptSidecarParamOffsetOverflow = "script.sidecar.param_offset_overflow";
   inline constexpr std::string_view kScriptSidecarParamTypeMismatch = "script.sidecar.param_type_mismatch";
   inline constexpr std::string_view kScriptSidecarParamUndeclared = "script.sidecar.param_undeclared";
   inline constexpr std::string_view kScriptSidecarParseFailed = "script.sidecar.parse_failed";

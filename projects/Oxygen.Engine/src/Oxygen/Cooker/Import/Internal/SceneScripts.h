@@ -11,7 +11,6 @@
 #include <expected>
 #include <map>
 #include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -52,7 +51,8 @@ struct SlotWithParams final {
 //! The script slots of a scene's nodes, by node index.
 using SceneScriptBindings = std::map<uint32_t, std::vector<SlotWithParams>>;
 
-//! The scripts of a scene, laid out as its descriptor holds them.
+//! The scripts of a scene, in the order its descriptor holds them. Each slot
+//! takes the next `params_count` of `params`; the scene encoder places them.
 struct SceneScriptData final {
   std::vector<data::pak::scripting::ScriptingComponentRecord> components;
   std::vector<data::pak::scripting::ScriptSlotRecord> slots;
@@ -94,20 +94,19 @@ OXGN_COOK_NDAPI auto ReadSceneScriptBindings(const data::SceneAsset& scene)
 OXGN_COOK_NDAPI auto ReadSceneInstanceChanges(const data::SceneAsset& scene)
   -> std::vector<InstanceParamChange>;
 
-//! Lays out `bindings` as a descriptor holds them, without instance changes.
+//! Orders `bindings` as a descriptor holds them, without instance changes.
 OXGN_COOK_NDAPI auto SerializeSceneScriptBindings(
   const SceneScriptBindings& bindings)
   -> std::expected<SceneScriptData, SceneScriptsOverflow>;
 
-//! The descriptor `descriptor` of `scene` with `scripts` in place of the
-//! scripts it holds.
+//! The descriptor of `scene` with `scripts` in place of the scripts it holds.
 /*!
  Every other table is kept; the node path tables are written again with the
  paths something still names.
 
  @return The patched descriptor, or why it cannot be written.
 */
-OXGN_COOK_NDAPI auto PatchSceneScripts(std::span<const std::byte> descriptor,
+OXGN_COOK_NDAPI auto PatchSceneScripts(
   const data::SceneAsset& scene, const SceneScriptData& scripts)
   -> std::expected<std::vector<std::byte>, std::string>;
 
@@ -133,7 +132,6 @@ struct CarriedSceneScripts final {
  `diagnostics`, attributed to `source_id`. A node `fresh` scripts itself
  keeps its own scripts.
 
- @param fresh_descriptor The descriptor of `fresh`.
  @param fresh_references The references of `fresh`.
  @return The scene with the scripts it keeps; nullopt when `listed` holds
    none; or why it cannot be written.
@@ -141,9 +139,8 @@ struct CarriedSceneScripts final {
    that is not in its string table.
 */
 OXGN_COOK_NDAPI auto CarrySceneScripts(const data::SceneAsset& listed,
-  const data::SceneAsset& fresh, std::span<const std::byte> fresh_descriptor,
-  const data::AssetReferences& fresh_references, std::string_view source_id,
-  std::vector<ImportDiagnostic>& diagnostics)
+  const data::SceneAsset& fresh, const data::AssetReferences& fresh_references,
+  std::string_view source_id, std::vector<ImportDiagnostic>& diagnostics)
   -> std::expected<std::optional<CarriedSceneScripts>, std::string>;
 
 //! Gives the scene `scene_key` the session re-cooked into `descriptor`, with

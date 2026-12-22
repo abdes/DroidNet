@@ -2,7 +2,7 @@
 
 Status: implemented
 
-Last updated: 2026-11-01
+Last updated: 2026-12-22
 
 Engine tests need cooked content: loose cooked roots, paks, their catalogs and
 browse indexes, the asset descriptors inside them, pak build requests and
@@ -76,8 +76,8 @@ in-memory implementation of the Cooker file system port) or bytes.
 | Builder                 | Produces                                                                | From the product                                                                                                          |
 | ----------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `LooseCookedRoot`       | A loose cooked root: index, descriptors, resource tables and data files | The descriptor builders, resource descriptor structs, the `ResourceDescriptor` codec, the loose index encoder             |
-| `SceneBuilder`          | The descriptor of a scene                                               | `SceneAssetDesc`, the node and component records, `DescriptorStringsBuilder`, `MakeDescriptorBytes`                       |
-| `PhysicsSidecarBuilder` | The bindings of a scene's physics sidecar                               | `PhysicsSceneAssetDesc`, the binding records; the scene's own bytes for its key, node count and hash                      |
+| `SceneBuilder`          | The descriptor of a scene                                               | The scene encoder (`EncodeScene`), the node and component records, `DescriptorStringsBuilder`                             |
+| `PhysicsSidecarBuilder` | The bindings of a scene's physics sidecar                               | The sidecar encoder (`EncodePhysicsScene`), the binding records; the scene's own bytes for its nodes                      |
 | `CookedPak`             | The bytes of a pak of one mount                                         | `PakPlanBuilder` and `PakWriter` over its loose roots, in memory                                                          |
 | `PakWorkspace`          | `PakBuildRequest`s: full or patch, sources, dependencies and bases      | The request types; dependencies and bases read through `PakFile` from built paks; each request a distinct source identity |
 | `PackedPak`             | A read view of a built pak                                              | `PakFile` over a `MemoryFile` or the workspace's storage                                                                  |

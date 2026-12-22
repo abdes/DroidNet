@@ -12,7 +12,6 @@
 #include <cstring>
 #include <iterator>
 #include <memory>
-#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -32,14 +31,13 @@
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/AssetType.h>
-#include <Oxygen/Data/ComponentType.h>
 #include <Oxygen/Data/DescriptorHash.h>
 #include <Oxygen/Data/DescriptorStrings.h>
-#include <Oxygen/Data/PakFormat_core.h>
 #include <Oxygen/Data/PakFormat_geometry.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
 #include <Oxygen/Data/PakFormat_world.h>
 #include <Oxygen/Data/SceneAsset.h>
+#include <Oxygen/Data/SceneEncoder.h>
 #include <Oxygen/Data/SceneIds.h>
 #include <Oxygen/Data/SceneRecordDefaults.h>
 #include <Oxygen/Data/Schema/Generated.SceneComponents.h>
@@ -57,36 +55,6 @@ namespace {
   {
     static std::atomic<uint64_t> next { 1U };
     return SceneBuilderId { next.fetch_add(1U) };
-  }
-
-  auto Append(std::vector<std::byte>& out, std::span<const std::byte> bytes)
-    -> void
-  {
-    out.insert(out.end(), bytes.begin(), bytes.end());
-  }
-
-  //! One component table: its type and its packed records.
-  struct Table final {
-    data::ComponentType type {};
-    uint32_t entry_size = 0;
-    uint32_t count = 0;
-    std::vector<std::byte> bytes;
-  };
-
-  template <typename Record>
-  auto AddTable(std::vector<Table>& tables, const data::ComponentType type,
-    std::span<const Record> records) -> void
-  {
-    if (records.empty()) {
-      return;
-    }
-    const auto bytes = std::as_bytes(records);
-    tables.push_back({
-      .type = type,
-      .entry_size = sizeof(Record),
-      .count = static_cast<uint32_t>(records.size()),
-      .bytes = { bytes.begin(), bytes.end() },
-    });
   }
 
   template <typename Record>
@@ -472,12 +440,6 @@ auto SceneBuilder::Bytes() const -> std::vector<std::byte>
     nodes.push_back(record);
   }
 
-  auto desc = world::SceneAssetDesc {};
-  desc.header.asset_type = static_cast<uint8_t>(data::AssetType::kScene);
-  desc.header.version = world::kSceneAssetVersion;
-  desc.header.name_offset = strings.Add(name_);
-  desc.flags = flags_;
-
   auto paths = NodePathTable {};
   const auto ref_of
     = [&paths](const world::SceneNodeIndexT node,
@@ -544,8 +506,7 @@ auto SceneBuilder::Bytes() const -> std::vector<std::byte>
     return record;
   };
 
-  // Slots are grouped by node, in node order; each parameter array follows
-  // the slot table.
+  // Slots are grouped by node, in node order.
   auto slot_entries = slots_;
   std::ranges::stable_sort(slot_entries, {}, &SlotEntry::node);
   auto slots = std::vector<script::ScriptSlotRecord> {};
@@ -564,7 +525,6 @@ auto SceneBuilder::Bytes() const -> std::vector<std::byte>
     slots.push_back({
       .slot_id = entry.id,
       .script_asset_key = entry.script,
-      .params_array_offset = params.size(),
       .params_count = static_cast<uint32_t>(entry.params.size()),
       .execution_order = entry.execution_order,
       .flags = script::ScriptSlotFlags::kNone,
@@ -598,7 +558,7 @@ auto SceneBuilder::Bytes() const -> std::vector<std::byte>
     changes.push_back(change.record);
   }
 
-  desc.starting_camera = starting_camera_ == world::kNoStartingCamera
+  const auto starting_camera = starting_camera_ == world::kNoStartingCamera
     ? world::NodeRef { .node_index = world::kNoStartingCamera }
     : ref_of(starting_camera_, starting_camera_path_);
 
@@ -622,105 +582,37 @@ auto SceneBuilder::Bytes() const -> std::vector<std::byte>
       < std::tie(rhs.node_index, rhs.sort_priority);
   });
 
-  using data::ComponentType;
-  auto tables = std::vector<Table> {};
-  AddTable<world::RenderableRecord>(
-    tables, ComponentType::kRenderable, renderables);
-  AddTable<world::OverrideRecord>(tables, ComponentType::kOverride, overrides);
-  AddTable<data::pak::geometry::LodPolicyRecord>(
-    tables, ComponentType::kOverrideLodPolicy, lod_policies_);
-  AddTable<world::LocalFogVolumeRecord>(
-    tables, ComponentType::kLocalFogVolume, fog);
-  AddTable<world::PerspectiveCameraRecord>(
-    tables, ComponentType::kPerspectiveCamera, perspective);
-  AddTable<world::OrthographicCameraRecord>(
-    tables, ComponentType::kOrthographicCamera, orthographic);
-  AddTable<world::DirectionalLightRecord>(
-    tables, ComponentType::kDirectionalLight, directional);
-  AddTable<world::PointLightRecord>(tables, ComponentType::kPointLight, point);
-  AddTable<world::SpotLightRecord>(tables, ComponentType::kSpotLight, spot);
-  AddTable<world::SceneInstanceRecord>(
-    tables, ComponentType::kSceneInstance, instances);
-  AddTable<world::StartingInputContextRecord>(
-    tables, ComponentType::kStartingInputContext, contexts_);
-  AddTable<script::ScriptingComponentRecord>(
-    tables, ComponentType::kScripting, components);
-  AddTable<script::ScriptParamOverrideRecord>(
-    tables, ComponentType::kScriptParamOverride, changes);
-  AddTable<world::NodePathRecord>(
-    tables, ComponentType::kNodePath, paths.Records());
-  AddTable<world::NodePathElement>(
-    tables, ComponentType::kNodePathElement, paths.Elements());
-  std::ranges::stable_sort(tables, {}, [](const Table& table) -> uint32_t {
-    return static_cast<uint32_t>(table.type);
+  using data::SceneTable;
+  auto tables = std::vector<SceneTable> {
+    SceneTable::Of<world::RenderableRecord>(renderables),
+    SceneTable::Of<world::OverrideRecord>(overrides),
+    SceneTable::Of<data::pak::geometry::LodPolicyRecord>(lod_policies_),
+    SceneTable::Of<world::LocalFogVolumeRecord>(fog),
+    SceneTable::Of<world::PerspectiveCameraRecord>(perspective),
+    SceneTable::Of<world::OrthographicCameraRecord>(orthographic),
+    SceneTable::Of<world::DirectionalLightRecord>(directional),
+    SceneTable::Of<world::PointLightRecord>(point),
+    SceneTable::Of<world::SpotLightRecord>(spot),
+    SceneTable::Of<world::SceneInstanceRecord>(instances),
+    SceneTable::Of<world::StartingInputContextRecord>(contexts_),
+    SceneTable::Of<script::ScriptingComponentRecord>(components),
+    SceneTable::Of<script::ScriptParamOverrideRecord>(changes),
+    SceneTable::Of<world::NodePathRecord>(paths.Records()),
+    SceneTable::Of<world::NodePathElement>(paths.Elements()),
+  };
+  std::ranges::sort(tables, {}, &SceneTable::type);
+
+  auto bytes = data::EncodeScene({
+    .name = name_,
+    .flags = flags_,
+    .starting_camera = starting_camera,
+    .nodes = nodes,
+    .strings = std::move(strings),
+    .tables = std::move(tables),
+    .script_slots = slots,
+    .script_params = params,
+    .environment = { environment_.begin(), environment_.end() },
   });
-
-  auto offset = uint64_t { sizeof(world::SceneAssetDesc) };
-  desc.nodes = {
-    .offset = offset,
-    .count = static_cast<uint32_t>(nodes.size()),
-    .entry_size = sizeof(world::NodeRecord),
-  };
-  offset += nodes.size() * sizeof(world::NodeRecord);
-  desc.header.strings = {
-    .offset = static_cast<data::pak::core::StringTableOffsetT>(offset),
-    .size = strings.Size(),
-  };
-  offset += strings.Size();
-  auto directory = std::vector<world::SceneComponentTableDesc> {};
-  if (!tables.empty()) {
-    desc.component_table_directory_offset = offset;
-    desc.component_table_count = static_cast<uint32_t>(tables.size());
-    offset += tables.size() * sizeof(world::SceneComponentTableDesc);
-    for (const auto& table : tables) {
-      directory.push_back({
-        .component_type = static_cast<uint32_t>(table.type),
-        .table = {
-          .offset = offset,
-          .count = table.count,
-          .entry_size = table.entry_size,
-        },
-      });
-      offset += table.bytes.size();
-    }
-  }
-  if (!slots.empty()) {
-    desc.script_slots = {
-      .offset = offset,
-      .count = static_cast<uint32_t>(slots.size()),
-      .entry_size = sizeof(script::ScriptSlotRecord),
-    };
-    const auto parameter_base
-      = offset + (slots.size() * sizeof(script::ScriptSlotRecord));
-    for (auto& slot : slots) {
-      slot.params_array_offset = slot.params_count == 0U ? 0U
-                                                         : parameter_base
-          + (slot.params_array_offset * sizeof(script::ScriptParamRecord));
-    }
-  }
-
-  auto bytes = std::vector<std::byte> {};
-  Append(bytes, std::as_bytes(std::span(&desc, 1U)));
-  Append(bytes, std::as_bytes(std::span(nodes)));
-  Append(bytes, strings.Bytes());
-  Append(bytes, std::as_bytes(std::span(directory)));
-  for (const auto& table : tables) {
-    Append(bytes, table.bytes);
-  }
-  Append(bytes, std::as_bytes(std::span(slots)));
-  Append(bytes, std::as_bytes(std::span(params)));
-  // A cooked scene always ends with its environment block, empty or not.
-  auto environment = world::SceneEnvironmentBlockHeader {
-    .byte_size = sizeof(world::SceneEnvironmentBlockHeader),
-    .systems_count = static_cast<uint32_t>(environment_.size()),
-  };
-  for (const auto& record : environment_) {
-    environment.byte_size += static_cast<uint32_t>(record.size());
-  }
-  Append(bytes, std::as_bytes(std::span(&environment, 1U)));
-  for (const auto& record : environment_) {
-    Append(bytes, record);
-  }
   data::StampDescriptorHash(bytes);
 
   detail::CheckWithLoader("scene '" + name_ + "'", bytes, References(),

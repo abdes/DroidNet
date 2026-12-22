@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <exception>
 #include <expected>
 #include <limits>
@@ -17,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <type_traits>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -33,10 +33,10 @@
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/AssetType.h>
-#include <Oxygen/Data/ComponentType.h>
 #include <Oxygen/Data/DescriptorStrings.h>
 #include <Oxygen/Data/PakFormat.h>
 #include <Oxygen/Data/SceneAsset.h>
+#include <Oxygen/Data/SceneEncoder.h>
 #include <Oxygen/Data/SceneIds.h>
 #include <Oxygen/Data/ScriptAsset.h>
 #include <Oxygen/Data/StableId.h>
@@ -48,256 +48,122 @@ namespace {
   namespace world = data::pak::world;
   using SidecarParam = ScriptingSidecarParam;
 
-  class SceneDescriptorPatcher final {
+  //! Whether a patch keeps the table of `Record` as the scene holds it; it
+  //! writes the others again, with the node paths something still names.
+  template <typename Record>
+  inline constexpr bool kKeepsTable
+    = !std::is_same_v<Record, script::ScriptingComponentRecord>
+    && !std::is_same_v<Record, script::ScriptParamOverrideRecord>
+    && !std::is_same_v<Record, world::OverrideRecord>
+    && !std::is_same_v<Record, world::NodePathRecord>
+    && !std::is_same_v<Record, world::NodePathElement>;
+
+  //! Encodes a scene again with other scripts.
+  class ScenePatch final {
   public:
-    SceneDescriptorPatcher(const std::span<const std::byte> descriptor,
-      const data::SceneAsset& scene, const SceneScriptData& scripts)
-      : source_descriptor_(descriptor)
+    ScenePatch(const data::SceneAsset& scene, const SceneScriptData& scripts)
+      : scene_(&scene)
       , scripts_(&scripts)
-      , scene_(&scene)
-      , environment_offset_(
-          descriptor.size() - scene.GetEnvironmentBlockHeader().byte_size)
+      , strings_(scene.GetStrings())
     {
     }
 
-    auto Patch(std::vector<std::byte>& patched_descriptor, std::string& error)
-      -> bool
+    //! The patched descriptor.
+    /*!
+     @throw std::length_error When the scene outgrows its format.
+    */
+    auto Encode() -> std::vector<std::byte>
     {
-      if (!ValidateAndParseSource(error)) {
-        return false;
+      // Paths are interned in this order: overrides, slot parameters,
+      // changes, starting camera.
+      const auto overrides = Overrides();
+      auto params = std::vector<script::ScriptParamRecord> {};
+      params.reserve(scripts_->params.size());
+      for (const auto& param : scripts_->params) {
+        params.push_back(WriteParam(param));
       }
-      if (!CollectExistingComponentPayloads(error)) {
-        return false;
+      const auto changes = Changes();
+      auto starting_camera = world::NodeRef {
+        .node_index = world::kNoStartingCamera,
+      };
+      if (const auto camera = scene_->GetStartingCamera()) {
+        starting_camera = Rebase(*camera);
       }
-      AppendScriptingComponentPayload();
-      CaptureTrailingBytes();
-      return SerializePatchedDescriptor(patched_descriptor, error);
+
+      using data::SceneTable;
+      auto tables = std::vector<SceneTable> {
+        SceneTable::Of<world::OverrideRecord>(overrides),
+        SceneTable::Of<script::ScriptingComponentRecord>(scripts_->components),
+        SceneTable::Of<script::ScriptParamOverrideRecord>(changes),
+        SceneTable::Of<world::NodePathRecord>(node_paths_.Records()),
+        SceneTable::Of<world::NodePathElement>(node_paths_.Elements()),
+      };
+      AddKeptTables(tables, std::type_identity<data::SceneComponentRecords> {});
+      std::ranges::sort(tables, {}, &SceneTable::type);
+
+      auto environment = std::vector<std::span<const std::byte>> {};
+      for (const auto& record : scene_->GetEnvironmentSystemRecords()) {
+        environment.push_back(record.bytes);
+      }
+      return data::EncodeScene({
+        .name = scene_->GetAssetName(),
+        .flags = scene_->IsModelScene() ? world::SceneAssetFlags::kModelScene
+                                        : world::SceneAssetFlags::kNone,
+        .starting_camera = starting_camera,
+        .nodes = scene_->GetNodes(),
+        .strings = strings_,
+        .tables = std::move(tables),
+        .script_slots = scripts_->slots,
+        .script_params = params,
+        .environment = std::move(environment),
+      });
     }
 
   private:
-    struct ComponentPayload final {
-      uint32_t component_type = 0;
-      uint32_t entry_size = 0;
-      std::vector<std::byte> bytes;
-    };
-
-    [[nodiscard]] auto RangeOk(const uint64_t offset, const uint64_t size) const
-      -> bool
+    template <typename... Records>
+    auto AddKeptTables(std::vector<data::SceneTable>& tables,
+      std::type_identity<std::tuple<Records...>> /*types*/) const -> void
     {
-      return offset <= source_descriptor_.size()
-        && size <= (source_descriptor_.size() - offset);
-    }
-
-    auto ValidateAndParseSource(std::string& error) -> bool
-    {
-      using world::SceneAssetDesc;
-
-      if (source_descriptor_.size() < sizeof(SceneAssetDesc)) {
-        error = "Scene descriptor is smaller than SceneAssetDesc";
-        return false;
-      }
-
-      std::memcpy(
-        &source_desc_, source_descriptor_.data(), sizeof(source_desc_));
-
-      node_table_size_ = static_cast<uint64_t>(source_desc_.nodes.count)
-        * static_cast<uint64_t>(source_desc_.nodes.entry_size);
-      if (!RangeOk(source_desc_.nodes.offset, node_table_size_)) {
-        error = "Scene node table range is invalid";
-        return false;
-      }
-
-      try {
-        source_strings_ = data::DescriptorStrings::FromDescriptor(
-          source_descriptor_, source_desc_.header.strings);
-      } catch (const std::invalid_argument&) {
-        error = "Scene string table range is invalid";
-        return false;
-      }
-
-      payload_end_ = static_cast<uint64_t>(sizeof(SceneAssetDesc));
-      payload_end_ = (std::max)(payload_end_,
-        source_desc_.nodes.offset + node_table_size_);
-      payload_end_ = (std::max)(payload_end_,
-        uint64_t { source_desc_.header.strings.offset }
-          + source_desc_.header.strings.size);
-      return true;
-    }
-
-    auto CollectExistingComponentPayloads(std::string& error) -> bool
-    {
-      using data::ComponentType;
-      using world::SceneComponentTableDesc;
-
-      if (source_desc_.component_table_count == 0U) {
-        return true;
-      }
-
-      const auto directory_size
-        = static_cast<uint64_t>(source_desc_.component_table_count)
-        * sizeof(SceneComponentTableDesc);
-      if (!RangeOk(
-            source_desc_.component_table_directory_offset, directory_size)) {
-        error = "Scene component directory range is invalid";
-        return false;
-      }
-
-      payload_end_ = (std::max)(payload_end_,
-        source_desc_.component_table_directory_offset + directory_size);
-
-      for (uint32_t i = 0; i < source_desc_.component_table_count; ++i) {
-        const auto dir_offset
-          = static_cast<size_t>(source_desc_.component_table_directory_offset)
-          + (static_cast<size_t>(i) * sizeof(SceneComponentTableDesc));
-        auto entry = SceneComponentTableDesc {};
-        std::memcpy(
-          &entry, source_descriptor_.subspan(dir_offset).data(), sizeof(entry));
-
-        if (entry.table.count == 0U) {
-          continue;
+      const auto add = [this, &tables]<typename Record> -> void {
+        if constexpr (kKeepsTable<Record>) {
+          tables.push_back(
+            data::SceneTable::Of<Record>(scene_->GetComponents<Record>()));
         }
-
-        const auto table_size = static_cast<uint64_t>(entry.table.count)
-          * static_cast<uint64_t>(entry.table.entry_size);
-        if (!RangeOk(entry.table.offset, table_size)) {
-          error = "Scene component table range is invalid";
-          return false;
-        }
-        payload_end_
-          = (std::max)(payload_end_, entry.table.offset + table_size);
-
-        // The patch writes the scripting tables and the node paths again,
-        // with only the paths something still names.
-        const auto component_type
-          = static_cast<ComponentType>(entry.component_type);
-        if (component_type == ComponentType::kScripting
-          || component_type == ComponentType::kScriptParamOverride
-          || component_type == ComponentType::kNodePath
-          || component_type == ComponentType::kNodePathElement) {
-          continue;
-        }
-        if (component_type == ComponentType::kOverride) {
-          AppendOverridePayload();
-          continue;
-        }
-
-        auto payload = ComponentPayload {
-          .component_type = entry.component_type,
-          .entry_size = entry.table.entry_size,
-          .bytes = {},
-        };
-        payload.bytes.resize(static_cast<size_t>(table_size));
-        std::memcpy(payload.bytes.data(),
-          source_descriptor_.subspan(static_cast<size_t>(entry.table.offset))
-            .data(),
-          payload.bytes.size());
-        component_payloads_.push_back(std::move(payload));
-      }
-
-      return true;
-    }
-
-    auto AppendScriptingComponentPayload() -> void
-    {
-      using data::ComponentType;
-      if (scripts_->components.empty()) {
-        return;
-      }
-
-      auto payload = ComponentPayload {
-        .component_type = static_cast<uint32_t>(ComponentType::kScripting),
-        .entry_size = sizeof(script::ScriptingComponentRecord),
-        .bytes = {},
       };
-      payload.bytes.resize(
-        scripts_->components.size() * sizeof(script::ScriptingComponentRecord));
-      std::memcpy(payload.bytes.data(), scripts_->components.data(),
-        payload.bytes.size());
-      component_payloads_.push_back(std::move(payload));
+      (add.template operator()<Records>(), ...);
     }
 
-    //! The scene's overrides, naming their node paths in the patch's table
+    //! `ref` of the scene, naming its path in the patch's tables.
+    auto Rebase(world::NodeRef ref) -> world::NodeRef
+    {
+      if (ref.node_path != world::kNoNodePath) {
+        ref.node_path = node_paths_.Intern(scene_->GetNodePath(ref));
+      }
+      return ref;
+    }
+
+    //! The scene's overrides, naming their node paths in the patch's tables
     //! and ordered as the scene requires.
-    auto AppendOverridePayload() -> void
+    auto Overrides() -> std::vector<world::OverrideRecord>
     {
       const auto source = scene_->GetComponents<world::OverrideRecord>();
       auto overrides
         = std::vector<world::OverrideRecord>(source.begin(), source.end());
       for (auto& record : overrides) {
-        if (record.target.node_path != world::kNoNodePath) {
-          record.target.node_path
-            = node_paths_.Intern(scene_->GetNodePath(record.target));
-        }
+        record.target = Rebase(record.target);
       }
       std::ranges::sort(
         overrides, {}, [](const world::OverrideRecord& record) -> auto {
           return std::tie(record.target, record.override_id, record.part_id);
         });
-      AppendPayload(data::ComponentType::kOverride,
-        std::span<const world::OverrideRecord>(overrides));
+      return overrides;
     }
 
-    template <typename Record>
-    auto AppendPayload(
-      const data::ComponentType type, std::span<const Record> records) -> void
+    //! The changes of instanced nodes' parameters, ordered by node reference,
+    //! slot and key as the scene requires; a path's index is known only once
+    //! it is interned.
+    auto Changes() -> std::vector<script::ScriptParamOverrideRecord>
     {
-      if (records.empty()) {
-        return;
-      }
-      const auto bytes = std::as_bytes(records);
-      component_payloads_.push_back({
-        .component_type = static_cast<uint32_t>(type),
-        .entry_size = sizeof(Record),
-        .bytes = { bytes.begin(), bytes.end() },
-      });
-    }
-
-    //! The record of `param` with its strings in `strings` and its node path
-    //! in the scene's paths.
-    auto WriteParam(const SidecarParam& param,
-      data::DescriptorStringsBuilder& strings) -> script::ScriptParamRecord
-    {
-      auto record = param.record;
-      record.key_offset = strings.Add(param.key);
-      if (record.type == script::ScriptParamType::kString) {
-        record.value.as_string_offset = strings.Add(param.string_value);
-      }
-      if (record.type == script::ScriptParamType::kNode
-        && !param.node_path.empty()) {
-        record.value.as_node.node_path = node_paths_.Intern(param.node_path);
-      }
-      return record;
-    }
-
-    auto CaptureTrailingBytes() -> void
-    {
-      const auto trailing = source_descriptor_.subspan(environment_offset_);
-      trailing_bytes_.assign(trailing.begin(), trailing.end());
-    }
-
-    auto SerializePatchedDescriptor(
-      std::vector<std::byte>& patched_descriptor, std::string& error) -> bool
-    {
-      using world::SceneComponentTableDesc;
-
-      auto out = std::vector<std::byte> {};
-      out.resize(sizeof(world::SceneAssetDesc));
-
-      auto desc = source_desc_;
-      desc.nodes.offset = sizeof(world::SceneAssetDesc);
-      const auto scene_strings_offset
-        = uint64_t { desc.nodes.offset } + node_table_size_;
-      if (scene_strings_offset
-        > std::numeric_limits<data::pak::core::StringTableOffsetT>::max()) {
-        error = "Scene string table offset overflow";
-        return false;
-      }
-
-      // The slot parameters' strings join the scene's string table; existing
-      // strings keep their offsets.
-      auto strings = data::DescriptorStringsBuilder { source_strings_ };
-      auto params = std::vector<script::ScriptParamRecord> {};
-      params.reserve(scripts_->params.size());
       //! A written change, with its key text for ordering.
       struct KeyedChange final {
         script::ScriptParamOverrideRecord record;
@@ -305,30 +171,19 @@ namespace {
       };
       auto keyed = std::vector<KeyedChange> {};
       keyed.reserve(scripts_->instance_changes.size());
-      try {
-        for (const auto& param : scripts_->params) {
-          params.push_back(WriteParam(param, strings));
-        }
-        for (const auto& change : scripts_->instance_changes) {
-          keyed.push_back({
-            .record = {
-              .target = {
-                .node_index = change.node_index,
-                .node_path = node_paths_.Intern(change.node_path),
-              },
-              .slot_id = change.slot_id,
-              .param = WriteParam(change.param, strings),
+      for (const auto& change : scripts_->instance_changes) {
+        keyed.push_back({
+          .record = {
+            .target = {
+              .node_index = change.node_index,
+              .node_path = node_paths_.Intern(change.node_path),
             },
-            .key = change.param.key,
-          });
-        }
-      } catch (const std::length_error& limit) {
-        error = std::string { "Scene tables exceed the format limit: " }
-          + limit.what();
-        return false;
+            .slot_id = change.slot_id,
+            .param = WriteParam(change.param),
+          },
+          .key = change.param.key,
+        });
       }
-      // The scene orders changes by node reference, slot and key; a path's
-      // index is known only once it is interned.
       std::ranges::sort(keyed, {}, [](const KeyedChange& change) -> auto {
         return std::tie(
           change.record.target, change.record.slot_id, change.key);
@@ -338,108 +193,30 @@ namespace {
       for (const auto& change : keyed) {
         changes.push_back(change.record);
       }
-      AppendPayload(data::ComponentType::kScriptParamOverride,
-        std::span<const script::ScriptParamOverrideRecord>(changes));
-      if (desc.starting_camera.node_path != world::kNoNodePath) {
-        desc.starting_camera.node_path
-          = node_paths_.Intern(scene_->GetNodePath(desc.starting_camera));
-      }
-      AppendPayload(data::ComponentType::kNodePath, node_paths_.Records());
-      AppendPayload(
-        data::ComponentType::kNodePathElement, node_paths_.Elements());
-      std::ranges::sort(component_payloads_,
-        [](const ComponentPayload& lhs, const ComponentPayload& rhs) -> bool {
-          return lhs.component_type < rhs.component_type;
-        });
-      desc.header.strings = {
-        .offset = static_cast<data::pak::core::StringTableOffsetT>(
-          scene_strings_offset),
-        .size = strings.Size(),
-      };
-      desc.component_table_directory_offset = 0;
-      desc.component_table_count = 0;
-
-      const auto append_bytes = [&](std::span<const std::byte> bytes) -> void {
-        out.insert(out.end(), bytes.begin(), bytes.end());
-      };
-
-      const auto source = source_descriptor_;
-      append_bytes(
-        source.subspan(static_cast<size_t>(source_desc_.nodes.offset),
-          static_cast<size_t>(node_table_size_)));
-      append_bytes(strings.Bytes());
-
-      if (!component_payloads_.empty()) {
-        desc.component_table_directory_offset = out.size();
-        desc.component_table_count
-          = static_cast<uint32_t>(component_payloads_.size());
-
-        const auto directory_size
-          = component_payloads_.size() * sizeof(SceneComponentTableDesc);
-        const auto directory_offset = out.size();
-        out.resize(out.size() + directory_size);
-
-        auto directory = std::vector<SceneComponentTableDesc> {};
-        directory.resize(component_payloads_.size());
-        for (size_t i = 0; i < component_payloads_.size(); ++i) {
-          auto& entry = directory.at(i);
-          entry.component_type = component_payloads_.at(i).component_type;
-          entry.table.entry_size = component_payloads_.at(i).entry_size;
-          entry.table.count
-            = static_cast<uint32_t>(component_payloads_.at(i).entry_size == 0U
-                ? 0U
-                : component_payloads_.at(i).bytes.size()
-                  / component_payloads_.at(i).entry_size);
-          entry.table.offset = out.size();
-          append_bytes(component_payloads_.at(i).bytes);
-        }
-
-        std::memcpy(std::span(out).subspan(directory_offset).data(),
-          directory.data(), directory_size);
-      }
-
-      desc.script_slots = {};
-      if (!scripts_->slots.empty()) {
-        if (scripts_->slots.size() > std::numeric_limits<uint32_t>::max()) {
-          error = "Scene script slot count exceeds the format limit";
-          return false;
-        }
-        desc.script_slots = {
-          .offset = out.size(),
-          .count = static_cast<uint32_t>(scripts_->slots.size()),
-          .entry_size = sizeof(script::ScriptSlotRecord),
-        };
-        auto slots = scripts_->slots;
-        const auto parameter_base
-          = out.size() + (slots.size() * sizeof(script::ScriptSlotRecord));
-        for (auto& slot : slots) {
-          if (slot.params_count != 0U) {
-            slot.params_array_offset += parameter_base;
-          } else {
-            slot.params_array_offset = 0;
-          }
-        }
-        append_bytes(std::as_bytes(std::span(slots)));
-        append_bytes(std::as_bytes(std::span(params)));
-      }
-      append_bytes(trailing_bytes_);
-
-      std::memcpy(out.data(), &desc, sizeof(desc));
-      patched_descriptor = std::move(out);
-      return true;
+      return changes;
     }
 
-    std::span<const std::byte> source_descriptor_;
-    observer_ptr<const SceneScriptData> scripts_;
+    //! The record of `param`, with its strings and its node path in the
+    //! patch's.
+    auto WriteParam(const SidecarParam& param) -> script::ScriptParamRecord
+    {
+      auto record = param.record;
+      record.key_offset = strings_.Add(param.key);
+      if (record.type == script::ScriptParamType::kString) {
+        record.value.as_string_offset = strings_.Add(param.string_value);
+      }
+      if (record.type == script::ScriptParamType::kNode
+        && !param.node_path.empty()) {
+        record.value.as_node.node_path = node_paths_.Intern(param.node_path);
+      }
+      return record;
+    }
+
     observer_ptr<const data::SceneAsset> scene_;
-    size_t environment_offset_;
-    world::SceneAssetDesc source_desc_ {};
-    data::DescriptorStrings source_strings_;
-    uint64_t node_table_size_ = 0;
-    uint64_t payload_end_ = 0;
-    std::vector<ComponentPayload> component_payloads_;
-    std::vector<std::byte> trailing_bytes_;
-    internal::NodePathTable node_paths_;
+    observer_ptr<const SceneScriptData> scripts_;
+    //! The scene's strings, which keep their offsets, and the parameters'.
+    data::DescriptorStringsBuilder strings_;
+    NodePathTable node_paths_;
   };
 
   //! The descriptor of the scene `key` the session's cooked root lists, as
@@ -665,8 +442,6 @@ auto ReadSceneInstanceChanges(const data::SceneAsset& scene)
 auto SerializeSceneScriptBindings(const SceneScriptBindings& bindings)
   -> std::expected<SceneScriptData, SceneScriptsOverflow>
 {
-  using data::pak::core::OffsetT;
-
   auto serialized = SceneScriptData {};
   for (const auto& [node_index, slots] : bindings) {
     if (slots.empty()) {
@@ -701,22 +476,13 @@ auto SerializeSceneScriptBindings(const SceneScriptBindings& bindings)
 
     for (const auto& slot_payload : slots) {
       auto slot = slot_payload.slot;
-      const auto param_offset = uint64_t { serialized.params.size() }
-        * sizeof(data::pak::scripting::ScriptParamRecord);
-      if (param_offset > std::numeric_limits<OffsetT>::max()) {
-        return std::unexpected(SceneScriptsOverflow {
-          .code = import_codes::kScriptSidecarParamOffsetOverflow,
-          .message = "Script param offset exceeded OffsetT limits",
-        });
-      }
       if (slot_payload.params.size() > std::numeric_limits<uint32_t>::max()) {
         return std::unexpected(SceneScriptsOverflow {
           .code = import_codes::kScriptSidecarParamCountOverflow,
           .message = "Script param count exceeded uint32 limits",
         });
       }
-      slot.params_array_offset
-        = slot_payload.params.empty() ? 0U : static_cast<OffsetT>(param_offset);
+      slot.params_array_offset = 0U;
       slot.params_count = static_cast<uint32_t>(slot_payload.params.size());
       serialized.slots.push_back(slot);
       serialized.params.insert(serialized.params.end(),
@@ -727,17 +493,15 @@ auto SerializeSceneScriptBindings(const SceneScriptBindings& bindings)
   return serialized;
 }
 
-auto PatchSceneScripts(const std::span<const std::byte> descriptor,
+auto PatchSceneScripts(
   const data::SceneAsset& scene, const SceneScriptData& scripts)
   -> std::expected<std::vector<std::byte>, std::string>
 {
-  auto patched = std::vector<std::byte> {};
-  auto error = std::string {};
-  auto patcher = SceneDescriptorPatcher(descriptor, scene, scripts);
-  if (!patcher.Patch(patched, error)) {
-    return std::unexpected(std::move(error));
+  try {
+    return ScenePatch(scene, scripts).Encode();
+  } catch (const std::exception& error) {
+    return std::unexpected(std::string(error.what()));
   }
-  return patched;
 }
 
 auto AddSceneScriptReferences(
@@ -760,9 +524,7 @@ auto AddSceneScriptReferences(
 }
 
 auto CarrySceneScripts(const data::SceneAsset& listed,
-  const data::SceneAsset& fresh,
-  const std::span<const std::byte> fresh_descriptor,
-  const data::AssetReferences& fresh_references,
+  const data::SceneAsset& fresh, const data::AssetReferences& fresh_references,
   const std::string_view source_id, std::vector<ImportDiagnostic>& diagnostics)
   -> std::expected<std::optional<CarriedSceneScripts>, std::string>
 {
@@ -833,7 +595,7 @@ auto CarrySceneScripts(const data::SceneAsset& listed,
       return ChangeOrder(lhs) < ChangeOrder(rhs);
     });
 
-  auto patched = PatchSceneScripts(fresh_descriptor, fresh, *scripts);
+  auto patched = PatchSceneScripts(fresh, *scripts);
   if (!patched.has_value()) {
     return std::unexpected(std::move(patched.error()));
   }
@@ -872,7 +634,7 @@ auto KeepListedSceneScripts(ImportSession& session,
       = CarrySceneScripts(data::SceneAsset(scene_key,
                             std::span<const std::byte>(*listed_descriptor)),
         data::SceneAsset(scene_key, std::span<const std::byte>(descriptor)),
-        descriptor, references, source_id, diagnostics);
+        references, source_id, diagnostics);
     for (auto& diagnostic : diagnostics) {
       session.AddDiagnostic(std::move(diagnostic));
     }
