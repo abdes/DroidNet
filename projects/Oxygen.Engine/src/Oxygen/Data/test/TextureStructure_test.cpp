@@ -183,8 +183,10 @@ NOLINT_TEST_F(TextureStructureTest, RefusesAMultisampledTexture)
          TextureType::kTexture2DMultiSample,
          TextureType::kTexture2DMultiSampleArray,
        }) {
-    EXPECT_EQ(
-      Refusal(TextureBuilder {}.Type(type)), CookedDefect::kInvalidValue);
+    EXPECT_EQ(RecordRefusal([type](TextureResourceDesc& record) -> void {
+      record.texture_type = static_cast<uint8_t>(type);
+    }),
+      CookedDefect::kInvalidValue);
   }
 }
 
@@ -237,46 +239,36 @@ NOLINT_TEST_F(TextureStructureTest, RefusesAnEmptyExtent)
 
 NOLINT_TEST_F(TextureStructureTest, RefusesExtentsItsTypeDoesNotHave)
 {
-  const auto shapes = std::vector {
-    TextureBuilder {}
-      .Type(TextureType::kTexture1D)
-      .Size({ .width = 4U, .height = 2U }),
-    TextureBuilder {}
-      .Type(TextureType::kTexture1D)
-      .Size({ .width = 4U, .height = 1U })
-      .Layers(2U),
-    TextureBuilder {}
-      .Type(TextureType::kTexture1DArray)
-      .Size({ .width = 4U, .height = 1U, .depth = 2U }),
-    TextureBuilder {}.Size({ .width = 4U, .height = 4U, .depth = 2U }),
-    TextureBuilder {}.Size({ .width = 4U, .height = 4U }).Layers(2U),
-    TextureBuilder {}
-      .Type(TextureType::kTexture2DArray)
-      .Size({ .width = 4U, .height = 4U, .depth = 2U }),
-    TextureBuilder {}
-      .Type(TextureType::kTextureCube)
-      .Size({ .width = 4U, .height = 4U })
-      .Layers(5U),
-    TextureBuilder {}
-      .Type(TextureType::kTextureCube)
-      .Size({ .width = 4U, .height = 4U })
-      .Layers(12U),
-    TextureBuilder {}
-      .Type(TextureType::kTextureCube)
-      .Size({ .width = 4U, .height = 2U })
-      .Layers(6U),
-    TextureBuilder {}
-      .Type(TextureType::kTextureCubeArray)
-      .Size({ .width = 4U, .height = 4U })
-      .Layers(7U),
-    TextureBuilder {}
-      .Type(TextureType::kTexture3D)
-      .Size({ .width = 4U, .height = 4U, .depth = 4U })
-      .Layers(2U),
+  struct Shape final {
+    TextureType type = TextureType::kTexture2D;
+    uint32_t width = 4U;
+    uint32_t height = 4U;
+    uint16_t depth = 1U;
+    uint16_t layers = 1U;
+  };
+  const auto shapes = std::vector<Shape> {
+    { .type = TextureType::kTexture1D, .height = 2U },
+    { .type = TextureType::kTexture1D, .height = 1U, .layers = 2U },
+    { .type = TextureType::kTexture1DArray, .height = 1U, .depth = 2U },
+    { .type = TextureType::kTexture2D, .depth = 2U },
+    { .type = TextureType::kTexture2D, .layers = 2U },
+    { .type = TextureType::kTexture2DArray, .depth = 2U },
+    { .type = TextureType::kTextureCube, .layers = 5U },
+    { .type = TextureType::kTextureCube, .layers = 12U },
+    { .type = TextureType::kTextureCube, .height = 2U, .layers = 6U },
+    { .type = TextureType::kTextureCubeArray, .layers = 7U },
+    { .type = TextureType::kTexture3D, .depth = 4U, .layers = 2U },
   };
 
   for (const auto& shape : shapes) {
-    EXPECT_EQ(Refusal(shape), CookedDefect::kInconsistent);
+    EXPECT_EQ(RecordRefusal([&shape](TextureResourceDesc& record) -> void {
+      record.texture_type = static_cast<uint8_t>(shape.type);
+      record.width = shape.width;
+      record.height = shape.height;
+      record.depth = shape.depth;
+      record.array_layers = shape.layers;
+    }),
+      CookedDefect::kInconsistent);
   }
 }
 

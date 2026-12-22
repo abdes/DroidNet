@@ -14,6 +14,7 @@
 #include <limits>
 #include <memory>
 #include <span>
+#include <stdexcept>
 #include <system_error>
 #include <utility>
 
@@ -59,12 +60,20 @@ public:
 
   //! Fails the `nth` call of `operation` from now (zero is the next) with
   //! `error`.
+  /*!
+   @throw std::invalid_argument When the count of calls ends before that call.
+  */
   auto FailOn(const FaultOperation operation, const uint32_t nth,
-    const std::error_code error) noexcept -> void
+    const std::error_code error) -> void
   {
     const auto index = static_cast<size_t>(operation);
-    schedule_->fail_at.at(index)
-      = schedule_->calls.at(index).load(std::memory_order_relaxed) + nth;
+    const auto calls
+      = schedule_->calls.at(index).load(std::memory_order_relaxed);
+    const auto countable = nth < kNever - calls;
+    if (!countable) {
+      throw std::invalid_argument("the scheduled call is past the last count");
+    }
+    schedule_->fail_at.at(index) = calls + nth;
     schedule_->errors.at(index) = error;
   }
 

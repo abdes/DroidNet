@@ -45,6 +45,17 @@ namespace {
   namespace input = data::pak::input;
   namespace render = data::pak::render;
 
+  //! Checks that the `size` bytes at `offset` lie within `bytes`.
+  auto RequireInBounds(const std::span<const std::byte> bytes,
+    const size_t offset, const size_t size) -> void
+  {
+    const auto in_bounds
+      = offset <= bytes.size() && size <= bytes.size() - offset;
+    if (!in_bounds) {
+      throw std::invalid_argument("the descriptor is too small for its record");
+    }
+  }
+
   //! The record `T` at `offset` of `bytes`.
   template <class T>
   auto ReadRecord(const std::span<const std::byte> bytes, const size_t offset)
@@ -63,9 +74,7 @@ namespace {
   auto WriteRecord(
     std::vector<std::byte>& bytes, const size_t offset, const T& record) -> void
   {
-    if (offset + sizeof(T) > bytes.size()) {
-      throw std::invalid_argument("the descriptor is too small for its record");
-    }
+    RequireInBounds(bytes, offset, sizeof(T));
     std::ranges::copy(std::bit_cast<std::array<std::byte, sizeof(T)>>(record),
       std::span { bytes }.subspan(offset).begin());
     data::StampDescriptorHash(bytes);
@@ -178,6 +187,7 @@ auto DescriptorDefects::ReplaceString(std::vector<std::byte>& descriptor,
   // Each string of the table ends with a NUL; `from` and its NUL name a whole
   // string where they start the table or follow another string's NUL.
   const auto header = ReadRecord<core::AssetHeader>(descriptor, 0U);
+  RequireInBounds(descriptor, header.strings.offset, header.strings.size);
   const auto table = std::span { descriptor }.subspan(
     header.strings.offset, header.strings.size);
   auto wanted = std::vector<std::byte> {};
@@ -373,6 +383,7 @@ auto DescriptorDefects::DropSurfaceDefaults(std::vector<std::byte>& geometry)
     throw std::invalid_argument("the geometry declares no surface defaults");
   }
   const auto last = SurfaceDefaultsOffset(geometry, desc.surface_count - 1U);
+  RequireInBounds(geometry, last, sizeof(mesh::SurfaceDesc));
   const auto entry
     = std::next(geometry.begin(), static_cast<std::ptrdiff_t>(last));
   geometry.erase(entry,
@@ -465,8 +476,9 @@ auto DescriptorDefects::SetScriptSlot(std::vector<std::byte>& scene,
     slot);
 }
 
-auto DescriptorDefects::EnvironmentRecord(std::vector<std::byte>& scene,
-  const world::EnvironmentComponentType type) -> std::span<std::byte>
+auto DescriptorDefects::EnvironmentRecordExtent(
+  const std::span<const std::byte> scene,
+  const world::EnvironmentComponentType type) -> RecordExtent
 {
   const auto block = EnvironmentOffset(scene);
   const auto header
@@ -476,10 +488,8 @@ auto DescriptorDefects::EnvironmentRecord(std::vector<std::byte>& scene,
     const auto record
       = ReadRecord<world::SceneEnvironmentSystemRecordHeader>(scene, cursor);
     if (record.system_type == static_cast<uint32_t>(type)) {
-      if (cursor + record.record_size > scene.size()) {
-        throw std::invalid_argument("the environment record overruns");
-      }
-      return std::span(scene).subspan(cursor, record.record_size);
+      RequireInBounds(scene, cursor, record.record_size);
+      return { .offset = cursor, .size = record.record_size };
     }
     cursor += record.record_size;
   }
@@ -489,19 +499,17 @@ auto DescriptorDefects::EnvironmentRecord(std::vector<std::byte>& scene,
 auto DescriptorDefects::SetEnvironmentRecordSize(std::vector<std::byte>& scene,
   const world::EnvironmentComponentType type, const uint32_t size) -> void
 {
-  const auto record = EnvironmentRecord(scene, type);
-  const auto at = static_cast<size_t>(record.data() - scene.data());
-  EditRecord<world::SceneEnvironmentSystemRecordHeader>(
-    scene, at, [size](auto& header) -> void { header.record_size = size; });
+  EditRecord<world::SceneEnvironmentSystemRecordHeader>(scene,
+    EnvironmentRecordExtent(scene, type).offset,
+    [size](auto& header) -> void { header.record_size = size; });
 }
 
 auto DescriptorDefects::SetEnvironmentRecordType(std::vector<std::byte>& scene,
   const world::EnvironmentComponentType record, const uint32_t type) -> void
 {
-  const auto bytes = EnvironmentRecord(scene, record);
-  const auto at = static_cast<size_t>(bytes.data() - scene.data());
-  EditRecord<world::SceneEnvironmentSystemRecordHeader>(
-    scene, at, [type](auto& header) -> void { header.system_type = type; });
+  EditRecord<world::SceneEnvironmentSystemRecordHeader>(scene,
+    EnvironmentRecordExtent(scene, record).offset,
+    [type](auto& header) -> void { header.system_type = type; });
 }
 
 auto DescriptorDefects::SetEnvironmentRecordCount(
@@ -614,7 +622,9 @@ auto DescriptorDefects::RecordOffset(const std::span<const std::byte> scene,
 {
   const auto entry = ReadRecord<world::SceneComponentTableDesc>(
     scene, TableEntryOffset(scene, type));
-  return ElementOffset(entry.table, index, size, "component");
+  const auto at = ElementOffset(entry.table, index, size, "component");
+  RequireInBounds(scene, at, size);
+  return at;
 }
 
 auto DescriptorDefects::TableEntryOffset(const std::span<const std::byte> scene,
@@ -641,17 +651,18 @@ auto DescriptorDefects::BindingOffset(const std::span<const std::byte> sidecar,
   if (index >= entry.table.count || entry.table.entry_size != size) {
     throw std::invalid_argument("the sidecar has no such binding");
   }
-  if (type != physics::PhysicsBindingType::kSoftBody) {
-    return static_cast<size_t>(entry.table.offset)
-      + (static_cast<size_t>(index) * size);
-  }
   auto at = static_cast<size_t>(entry.table.offset);
-  for (auto i = uint32_t { 0U }; i < index; ++i) {
-    const auto body = ReadRecord<physics::SoftBodyBindingRecord>(sidecar, at);
-    at += sizeof(body)
-      + ((size_t { body.pinned_vertex_count } + body.kinematic_vertex_count)
-        * sizeof(uint32_t));
+  if (type == physics::PhysicsBindingType::kSoftBody) {
+    for (auto i = uint32_t { 0U }; i < index; ++i) {
+      const auto body = ReadRecord<physics::SoftBodyBindingRecord>(sidecar, at);
+      at += sizeof(body)
+        + ((size_t { body.pinned_vertex_count } + body.kinematic_vertex_count)
+          * sizeof(uint32_t));
+    }
+  } else {
+    at += static_cast<size_t>(index) * size;
   }
+  RequireInBounds(sidecar, at, size);
   return at;
 }
 

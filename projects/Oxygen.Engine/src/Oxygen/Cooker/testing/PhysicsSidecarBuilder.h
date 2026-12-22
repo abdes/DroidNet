@@ -102,7 +102,7 @@ public:
   /*!
    @throw std::invalid_argument When a binding names a node the scene does not
    hold, or a wheel names a node without a vehicle.
-   @throw std::logic_error When the product reader refuses the sidecar.
+   @throw std::logic_error When the sidecar loader refuses the sidecar.
   */
   [[nodiscard]] auto Bytes(const data::AssetKey& scene_key,
     std::span<const std::byte> scene_bytes, std::string_view name) const

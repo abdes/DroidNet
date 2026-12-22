@@ -7,6 +7,9 @@
 // Covers: Serio/Testing/FaultInjectingDevice.h
 
 #include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <stdexcept>
 #include <system_error>
 #include <vector>
 
@@ -55,6 +58,26 @@ NOLINT_TEST_F(FaultInjectingDeviceTest, FailsTheScheduledCallOnce)
   ASSERT_FALSE(second);
   EXPECT_EQ(second.error(), Error::kIo);
   EXPECT_TRUE(third);
+}
+
+//! A call past the last one the device counts would wrap to one already made:
+//! it is refused, and the schedule stays as it was.
+NOLINT_TEST_F(FaultInjectingDeviceTest, RefusesACallPastTheLastCount)
+{
+  constexpr auto kLast = std::numeric_limits<uint32_t>::max();
+  ASSERT_TRUE(device_.ReadAt(ByteOffset { 0 }, out_));
+  device_.FailOn(FaultOperation::kRead, 0, make_error_code(Error::kIo));
+
+  EXPECT_THROW(
+    device_.FailOn(FaultOperation::kRead, kLast, make_error_code(Error::kIo)),
+    std::invalid_argument);
+  EXPECT_THROW(device_.FailOn(FaultOperation::kRead, kLast - 1U,
+                 make_error_code(Error::kIo)),
+    std::invalid_argument);
+
+  EXPECT_FALSE(device_.ReadAt(ByteOffset { 0 }, out_));
+  EXPECT_NO_THROW(device_.FailOn(
+    FaultOperation::kRead, kLast - 3U, make_error_code(Error::kIo)));
 }
 
 //! Each operation has its own schedule and its own count.

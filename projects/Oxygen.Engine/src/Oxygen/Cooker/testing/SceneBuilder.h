@@ -294,7 +294,8 @@ public:
 
   //! The descriptor.
   /*!
-   @throw std::logic_error When the product reader refuses the scene.
+   @throw std::logic_error When the scene loader refuses the scene, such as
+     one that binds a texture no field uses.
   */
   [[nodiscard]] auto Bytes() const -> std::vector<std::byte>;
 

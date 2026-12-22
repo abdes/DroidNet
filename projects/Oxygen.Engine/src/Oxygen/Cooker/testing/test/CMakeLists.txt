@@ -4,7 +4,8 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # ===-----------------------------------------------------------------------===#
 
-# The builders are tested before any test uses them, all in memory.
+# The builders are tested before any test uses them, all in memory except the
+# model record, whose product reader takes a file.
 oxygen_cooker_test(
   Testing
   UNIT
@@ -20,4 +21,5 @@ oxygen_cooker_test(
     "PhysicsSidecarBuilder_test.cpp"
     "SceneBuilder_test.cpp"
     "ScriptBuilder_test.cpp"
+    "TextureBuilder_test.cpp"
 )

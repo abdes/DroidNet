@@ -211,20 +211,39 @@ NOLINT_TEST(SceneBuilderTest, EnvironmentAndTexturesReadBack)
   static_cast<void>(main.Node("root"));
   auto fog = world::FogEnvironmentRecord {};
   fog.extinction_sigma_t_per_m = 0.05F;
+  const auto cubemap = main.Texture(oxygen::ResourceIndexT { 3U });
+  fog.inscattering_color_cubemap = cubemap;
   main.Environment(fog);
-  const auto mask = main.Texture(oxygen::ResourceIndexT { 3U });
 
   const auto scene = main.Build(Key("/Game/Main.oscene"));
 
   const auto read = scene->TryGetFogEnvironment();
   ASSERT_HAS_VALUE(read);
   EXPECT_EQ(read->extinction_sigma_t_per_m, 0.05F);
+  EXPECT_EQ(read->inscattering_color_cubemap, cubemap);
   // The references are a value: the span views them only while they live.
   const auto references = main.References();
   const auto resources = references.Resources();
   ASSERT_EQ(resources.size(), 1U);
-  EXPECT_EQ(mask.get(), 0U);
+  EXPECT_EQ(cubemap.get(), 0U);
   EXPECT_EQ(resources[0].index, oxygen::ResourceIndexT { 3U });
+}
+
+//! A texture no field uses, and a field naming a texture the scene does not
+//! bind, are refused where the scene is built, as a mount refuses them.
+NOLINT_TEST(SceneBuilderTest, RefusesTexturesItsFieldsDoNotMatch)
+{
+  auto unused = SceneBuilder { "Unused" };
+  static_cast<void>(unused.Node("root"));
+  static_cast<void>(unused.Texture(oxygen::ResourceIndexT { 3U }));
+  auto unbound = SceneBuilder { "Unbound" };
+  static_cast<void>(unbound.Node("root"));
+  auto fog = world::FogEnvironmentRecord {};
+  fog.inscattering_color_cubemap = data::ResourceReferenceIndex { 0U };
+  unbound.Environment(fog);
+
+  EXPECT_THROW(static_cast<void>(unused.Bytes()), std::logic_error);
+  EXPECT_THROW(static_cast<void>(unbound.Bytes()), std::logic_error);
 }
 
 //! A handle of another builder, a repeated node, flags a cook never writes,

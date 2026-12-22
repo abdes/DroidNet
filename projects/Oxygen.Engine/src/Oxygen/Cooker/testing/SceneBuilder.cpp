@@ -10,7 +10,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <exception>
 #include <iterator>
 #include <memory>
 #include <span>
@@ -24,8 +23,10 @@
 #include <vector>
 
 #include <Oxygen/Base/Sha256.h>
+#include <Oxygen/Content/Loaders/SceneLoader.h>
 #include <Oxygen/Cooker/Import/Internal/AssetReferenceBuilder.h>
 #include <Oxygen/Cooker/Import/Internal/NodePathTable.h>
+#include <Oxygen/Cooker/testing/ProductLoad.h>
 #include <Oxygen/Cooker/testing/SceneBuilder.h>
 #include <Oxygen/Core/Meta/Data/ResourceIndex.h>
 #include <Oxygen/Core/Types/AssetKey.h>
@@ -38,6 +39,7 @@
 #include <Oxygen/Data/PakFormat_geometry.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
 #include <Oxygen/Data/PakFormat_world.h>
+#include <Oxygen/Data/SceneAsset.h>
 #include <Oxygen/Data/SceneIds.h>
 #include <Oxygen/Data/SceneRecordDefaults.h>
 #include <Oxygen/Data/Schema/Generated.SceneComponents.h>
@@ -721,14 +723,8 @@ auto SceneBuilder::Bytes() const -> std::vector<std::byte>
   }
   data::StampDescriptorHash(bytes);
 
-  try {
-    static_cast<void>(
-      data::SceneAsset(data::AssetKey::FromVirtualPath("/" + name_ + ".oscene"),
-        std::span<const std::byte>(bytes)));
-  } catch (const std::exception& refused) {
-    throw std::logic_error(
-      "the reader refuses the scene '" + name_ + "': " + refused.what());
-  }
+  detail::CheckWithLoader("scene '" + name_ + "'", bytes, References(),
+    content::loaders::LoadSceneAsset);
   return bytes;
 }
 

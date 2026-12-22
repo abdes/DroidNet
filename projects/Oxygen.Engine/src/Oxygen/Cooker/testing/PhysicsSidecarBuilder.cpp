@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <exception>
 #include <iterator>
 #include <optional>
 #include <span>
@@ -18,8 +17,10 @@
 #include <utility>
 #include <vector>
 
+#include <Oxygen/Content/Loaders/PhysicsSceneLoader.h>
 #include <Oxygen/Cooker/Import/Internal/AssetReferenceBuilder.h>
 #include <Oxygen/Cooker/testing/PhysicsSidecarBuilder.h>
+#include <Oxygen/Cooker/testing/ProductLoad.h>
 #include <Oxygen/Cooker/testing/SceneBuilder.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/AssetReferences.h>
@@ -326,14 +327,8 @@ auto PhysicsSidecarBuilder::Bytes(const data::AssetKey& scene_key,
   data::AppendDescriptorStrings(bytes, strings);
   data::StampDescriptorHash(bytes);
 
-  try {
-    static_cast<void>(data::PhysicsSceneAsset(
-      data::AssetKey::FromVirtualPath("/" + std::string(name) + ".opscene"),
-      std::span<const std::byte>(bytes)));
-  } catch (const std::exception& refused) {
-    throw std::logic_error("the reader refuses the sidecar '"
-      + std::string(name) + "': " + refused.what());
-  }
+  detail::CheckWithLoader("sidecar '" + std::string(name) + "'", bytes,
+    References(scene_key), content::loaders::LoadPhysicsSceneAsset);
   return bytes;
 }
 

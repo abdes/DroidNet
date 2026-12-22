@@ -9,10 +9,13 @@
 #include <cstring>
 #include <span>
 #include <stdexcept>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include <Oxygen/Base/Sha256.h>
 #include <Oxygen/Cooker/Import/TexturePackingPolicy.h>
+#include <Oxygen/Cooker/testing/ProductRefusal.h>
 #include <Oxygen/Cooker/testing/TextureBuilder.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Core/Types/TextureType.h>
@@ -144,6 +147,10 @@ auto TextureBuilder::Payload() const -> std::vector<std::byte>
   }
   for (std::size_t at = 0U; at < data_bytes; ++at) {
     payload[data_offset + at] = static_cast<std::byte>(at & 0xFFU);
+  }
+  if (const auto refusal = TextureRefusal(Record(payload), payload)) {
+    throw std::logic_error("the loader refuses the texture with CookedDefect "
+      + std::to_string(std::to_underlying(*refusal)));
   }
   return payload;
 }

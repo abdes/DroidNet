@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -24,12 +25,14 @@
 #include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/ComponentType.h>
 #include <Oxygen/Data/CookedFormatError.h>
+#include <Oxygen/Data/DescriptorHash.h>
 #include <Oxygen/Data/PakFormat_physics.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
 #include <Oxygen/Data/PakFormat_world.h>
 #include <Oxygen/Data/PhysicsSceneAsset.h>
 #include <Oxygen/Data/Schema/Generated.SceneComponents.h>
 #include <Oxygen/Data/SurfaceId.h>
+#include <Oxygen/Serio/ByteReader.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace {
@@ -168,14 +171,94 @@ NOLINT_TEST(DescriptorDefectsTest, RecordsReadBackWhereTheyAreWritten)
   DescriptorDefects::SetNode(bytes, 1U, node);
 
   EXPECT_EQ(DescriptorDefects::NodeAt(bytes, 1U).translation[0], 4.0F);
-  EXPECT_EQ(DescriptorDefects::EnvironmentRecord(
-              bytes, world::EnvironmentComponentType::kFog)
-              .size(),
-    sizeof(world::FogEnvironmentRecord));
   EXPECT_THROW(
     static_cast<void>(DescriptorDefects::ComponentAt<world::RenderableRecord>(
       bytes, data::ComponentType::kPointLight, 0U)),
     std::invalid_argument);
+}
+
+//! An environment record edit changes the whole record it names and records
+//! the new content hash, so the scene breaks only the edited rule.
+NOLINT_TEST(DescriptorDefectsTest, EnvironmentEditsKeepTheContentHash)
+{
+  auto bytes = Scene().Bytes();
+  auto edited_size = size_t { 0U };
+
+  DescriptorDefects::EditEnvironmentRecord(bytes,
+    world::EnvironmentComponentType::kFog,
+    [&edited_size](const std::span<std::byte> record) -> void {
+      edited_size = record.size();
+      constexpr auto kType
+        = offsetof(world::SceneEnvironmentSystemRecordHeader, system_type);
+      std::memcpy(record.subspan(kType).data(), &kUnknownEnvironmentType,
+        sizeof(kUnknownEnvironmentType));
+    });
+
+  EXPECT_EQ(edited_size, sizeof(world::FogEnvironmentRecord));
+  EXPECT_NO_THROW(data::CheckDescriptorHash(bytes));
+  EXPECT_EQ(SceneRefusal(bytes), CookedDefect::kInvalidValue);
+  EXPECT_THROW(DescriptorDefects::EditEnvironmentRecord(bytes,
+                 world::EnvironmentComponentType::kSkySphere,
+                 [](const std::span<std::byte> /*record*/) -> void { }),
+    std::invalid_argument);
+}
+
+//! A scene cut before the bytes a defect names is refused, not overrun.
+NOLINT_TEST(DescriptorDefectsTest, SceneEditsStayWithinATruncatedScene)
+{
+  const auto valid = Scene().Bytes();
+  const auto desc = oxygen::serio::CopyAt<world::SceneAssetDesc>(valid);
+  ASSERT_HAS_VALUE(desc);
+  const auto change = DescriptorDefects::ComponentAt<world::OverrideRecord>(
+    valid, data::ComponentType::kOverride, 0U);
+  const auto node = DescriptorDefects::NodeAt(valid, 0U);
+  auto without_tables = valid;
+  without_tables.resize(desc->component_table_directory_offset
+    + (size_t { desc->component_table_count }
+      * sizeof(world::SceneComponentTableDesc)));
+  auto without_strings = valid;
+  without_strings.resize(desc->header.strings.offset);
+  auto without_nodes = valid;
+  without_nodes.resize(sizeof(world::SceneAssetDesc));
+
+  EXPECT_THROW(
+    static_cast<void>(DescriptorDefects::ComponentAt<world::OverrideRecord>(
+      without_tables, data::ComponentType::kOverride, 0U)),
+    std::invalid_argument);
+  EXPECT_THROW(DescriptorDefects::SetComponent(
+                 without_tables, data::ComponentType::kOverride, 0U, change),
+    std::invalid_argument);
+  EXPECT_THROW(
+    DescriptorDefects::ReplaceString(without_strings, "crate", "crane"),
+    std::invalid_argument);
+  EXPECT_THROW(
+    DescriptorDefects::SetNode(without_nodes, 0U, node), std::invalid_argument);
+}
+
+//! A sidecar cut before the binding a defect names is refused, not overrun.
+NOLINT_TEST(DescriptorDefectsTest, BindingEditsStayWithinATruncatedSidecar)
+{
+  auto main = SceneBuilder { "Main" };
+  const auto root = main.Node("root");
+  auto bindings = PhysicsSidecarBuilder {};
+  bindings.RigidBody(root, Key("/Game/Crate.oshape"), Key("/Game/Wood.opmat"));
+  auto bytes
+    = bindings.Bytes(Key("/Game/Main.oscene"), main.Bytes(), "PhysicsScene");
+  const auto body
+    = DescriptorDefects::BindingAt<physics::RigidBodyBindingRecord>(bytes, 0U);
+  const auto desc
+    = oxygen::serio::CopyAt<physics::PhysicsSceneAssetDesc>(bytes);
+  ASSERT_HAS_VALUE(desc);
+  bytes.resize(desc->component_table_directory_offset
+    + (size_t { desc->component_table_count }
+      * sizeof(physics::PhysicsComponentTableDesc)));
+
+  EXPECT_THROW(
+    static_cast<void>(
+      DescriptorDefects::BindingAt<physics::RigidBodyBindingRecord>(bytes, 0U)),
+    std::invalid_argument);
+  EXPECT_THROW(
+    DescriptorDefects::SetBinding(bytes, 0U, body), std::invalid_argument);
 }
 
 //! The sidecar defects break its pairing with its scene, which the sidecar

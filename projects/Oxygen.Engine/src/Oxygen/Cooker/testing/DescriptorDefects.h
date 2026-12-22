@@ -6,12 +6,14 @@
 
 #pragma once
 
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <optional>
 #include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <Oxygen/Core/Types/AssetKey.h>
@@ -251,10 +253,20 @@ struct DescriptorDefects final {
   static auto SetScriptSlot(std::vector<std::byte>& scene, uint32_t index,
     const data::pak::scripting::ScriptSlotRecord& slot) -> void;
 
-  //! The bytes of the scene's environment record of type `type`, its header
-  //! and what its size includes, to damage in place.
-  [[nodiscard]] static auto EnvironmentRecord(std::vector<std::byte>& scene,
-    data::pak::world::EnvironmentComponentType type) -> std::span<std::byte>;
+  //! Lets `edit` damage the bytes of the scene's environment record of type
+  //! `type` in place: its header and what its size includes.
+  /*!
+   @throw std::invalid_argument When the scene has no such record.
+  */
+  template <std::invocable<std::span<std::byte>> Edit>
+  static auto EditEnvironmentRecord(std::vector<std::byte>& scene,
+    data::pak::world::EnvironmentComponentType type, Edit&& edit) -> void
+  {
+    const auto extent = EnvironmentRecordExtent(scene, type);
+    std::forward<Edit>(edit)(
+      std::span(scene).subspan(extent.offset, extent.size));
+    data::StampDescriptorHash(scene);
+  }
 
   //! Records `size` as the size of the scene's environment record of type
   //! `type`, leaving its bytes as they are.
@@ -325,6 +337,12 @@ struct DescriptorDefects final {
   }
 
 private:
+  //! Where a record of variable size lies in its descriptor.
+  struct RecordExtent final {
+    size_t offset = 0U;
+    size_t size = 0U;
+  };
+
   //! The offset of the mesh view `view` of the geometry or, without a view,
   //! the end of its LOD records, where its surface table starts.
   /*!
@@ -343,7 +361,8 @@ private:
   //! The offset of the record `index`, of `size` bytes, of the component
   //! table `type`.
   /*!
-   @throw std::invalid_argument When the scene has no such record.
+   @throw std::invalid_argument When the scene has no such record, or ends
+     before it does.
   */
   [[nodiscard]] static auto RecordOffset(std::span<const std::byte> scene,
     data::ComponentType type, uint32_t index, size_t size) -> size_t;
@@ -355,10 +374,20 @@ private:
   [[nodiscard]] static auto TableEntryOffset(
     std::span<const std::byte> scene, data::ComponentType type) -> size_t;
 
+  //! Where the scene's environment record of type `type` lies.
+  /*!
+   @throw std::invalid_argument When the scene has no such record, or ends
+     before it does.
+  */
+  [[nodiscard]] static auto EnvironmentRecordExtent(
+    std::span<const std::byte> scene,
+    data::pak::world::EnvironmentComponentType type) -> RecordExtent;
+
   //! The offset of the record `index`, of `size` bytes, of the sidecar's
   //! binding table `type`; a soft body's vertex lists follow its record.
   /*!
-   @throw std::invalid_argument When the sidecar has no such record.
+   @throw std::invalid_argument When the sidecar has no such record, or ends
+     before it does.
   */
   [[nodiscard]] static auto BindingOffset(std::span<const std::byte> sidecar,
     data::pak::physics::PhysicsBindingType type, uint32_t index, size_t size)
