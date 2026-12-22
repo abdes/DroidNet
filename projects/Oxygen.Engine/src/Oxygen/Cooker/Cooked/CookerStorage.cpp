@@ -47,12 +47,12 @@ namespace {
     [[nodiscard]] auto Write(const std::span<const std::byte> in) noexcept
       -> Result<void> override
     {
-      return Writer().Stream().Write(in);
+      return writer_ ? writer_->Stream().Write(in) : Spent();
     }
 
     [[nodiscard]] auto Flush() noexcept -> Result<void> override
     {
-      return Writer().Stream().Flush();
+      return writer_ ? writer_->Stream().Flush() : Spent();
     }
 
     [[nodiscard]] auto Position() const noexcept -> serio::ByteOffset override
@@ -63,14 +63,13 @@ namespace {
     [[nodiscard]] auto PatchAt(const serio::ByteOffset at,
       const std::span<const std::byte> in) noexcept -> Result<void> override
     {
-      return Writer().Stream().PatchAt(at, in);
+      return writer_ ? writer_->Stream().PatchAt(at, in) : Spent();
     }
 
     [[nodiscard]] auto Commit() noexcept -> Result<void> override
     {
       if (!writer_) {
-        return ::oxygen::Err(
-          std::make_error_code(std::errc::bad_file_descriptor));
+        return Spent();
       }
       auto writer = std::move(*writer_);
       writer_.reset();
@@ -87,12 +86,14 @@ namespace {
     }
 
   private:
-    auto Writer() noexcept -> serio::AtomicFileWriter&
+    //! What every call on a spent publication returns.
+    static auto Spent() noexcept -> Result<void>
     {
-      // A spent publication streams nowhere: Commit is its last call.
-      return *writer_; // NOLINT(bugprone-unchecked-optional-access)
+      return ::oxygen::Err(
+        std::make_error_code(std::errc::bad_file_descriptor));
     }
 
+    //! Empty once `Commit` spent it.
     std::optional<serio::AtomicFileWriter> writer_;
   };
 

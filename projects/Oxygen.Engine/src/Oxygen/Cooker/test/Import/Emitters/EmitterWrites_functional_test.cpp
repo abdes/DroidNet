@@ -110,6 +110,36 @@ protected:
   std::unique_ptr<ImportEventLoop> loop_;
 };
 
+//=== Publish ===-------------------------------------------------------------//
+
+//! A commit spends its publication: every later call fails and the committed
+//! file stays.
+NOLINT_TEST_F(EmitterWritesTest, SpentPublicationRefusesEveryCall)
+{
+  auto& storage = cooked::RealCookerStorage();
+  const auto path = TempDir() / "descriptor.bin";
+  const auto publication = storage.Publish(path);
+  ASSERT_TRUE(publication);
+  ASSERT_TRUE((*publication)->Write(BytesOf("first")));
+  ASSERT_TRUE((*publication)->Commit());
+
+  const auto written = (*publication)->Write(BytesOf("second"));
+  const auto patched
+    = (*publication)->PatchAt(serio::ByteOffset { 0 }, BytesOf("F"));
+  const auto flushed = (*publication)->Flush();
+  const auto committed = (*publication)->Commit();
+
+  ASSERT_FALSE(written);
+  EXPECT_EQ(written.error(), std::errc::bad_file_descriptor);
+  ASSERT_FALSE(patched);
+  EXPECT_EQ(patched.error(), std::errc::bad_file_descriptor);
+  ASSERT_FALSE(flushed);
+  EXPECT_EQ(flushed.error(), std::errc::bad_file_descriptor);
+  ASSERT_FALSE(committed);
+  EXPECT_EQ(committed.error(), std::errc::bad_file_descriptor);
+  EXPECT_EQ(oxygen::cooker::test::ReadBytes(path), BytesOf("first"));
+}
+
 //=== PublishAsync ===--------------------------------------------------------//
 
 //! A publication replaces the file whole and leaves no sibling behind.
