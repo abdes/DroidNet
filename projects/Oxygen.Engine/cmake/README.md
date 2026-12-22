@@ -1,8 +1,8 @@
 # CMake Helper Notes
 
 For ownership, rationale and change-review principles, see
-[Build System Design](../design/BUILD_SYSTEM.md). This reference documents the
-concrete helper APIs and workflows.
+[Build System Design](../BUILD_SYSTEM.md). This reference documents the concrete
+helper APIs and workflows.
 
 ## Module declarations, diagnostics and IDE headers
 
@@ -230,7 +230,7 @@ workspace inputs now affect tooling but remain outside the component Git scope;
 their lock-derived exported requirements are tracked separately by Conan
 revisions. This is not a complete build-input identity. Extending the scope
 requires matching CMake and Conan changes and their parity tests; see the
-[provenance boundary](../design/BUILD_SYSTEM.md#11-report-provenance-without-inventing-release-policy).
+[provenance boundary](../BUILD_SYSTEM.md#11-report-provenance-without-inventing-release-policy).
 
 The existing string API reports:
 
