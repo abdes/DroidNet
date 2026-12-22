@@ -9,12 +9,46 @@
 #include <cstddef>
 #include <optional>
 #include <span>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <variant>
 
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Content/ContentLoadError.h>
+#include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/CookedFormatError.h>
 #include <Oxygen/Data/PakFormat_core.h>
+#include <Oxygen/Data/SceneAsset.h>
 
 namespace oxygen::cooker::testing {
+
+//! A descriptor a builder of the kit does not return: the product loader
+//! refuses it, with the code it refuses with.
+class DescriptorRefused final : public std::logic_error {
+public:
+  //! The defect of the format, or the rule of the engine, it breaks.
+  using Code = std::variant<data::CookedDefect, content::ContentLoadFailure>;
+
+  DescriptorRefused(const std::string& message, Code code)
+    : std::logic_error(message)
+    , code_(code)
+  {
+  }
+
+  [[nodiscard]] auto Reason() const noexcept -> const Code& { return code_; }
+
+private:
+  Code code_;
+};
+
+//! The defect the content hash check refuses the descriptor `bytes` with,
+//! whatever asset they describe.
+/*!
+ @return No defect when the descriptor records the hash of its bytes.
+*/
+[[nodiscard]] auto ContentHashRefusal(std::span<const std::byte> bytes)
+  -> std::optional<data::CookedDefect>;
 
 //! The defect the product refuses the scene descriptor `bytes` with.
 /*!
@@ -47,14 +81,26 @@ namespace oxygen::cooker::testing {
 [[nodiscard]] auto SidecarRefusal(std::span<const std::byte> bytes)
   -> std::optional<data::CookedDefect>;
 
+//! The defect that keeps the physics sidecar descriptor `sidecar` from
+//! pairing with `scene`.
 /*!
- Reads the geometry descriptor `bytes` with the geometry loader, which a
- mount uses; the meshes' buffers are bound after it, and checked then.
+ @return No defect when the sidecar was cooked for the nodes of `scene`.
+ @throw std::logic_error When the sidecar reader refuses the sidecar itself.
+*/
+[[nodiscard]] auto SidecarTargetRefusal(const data::SceneAsset& scene,
+  std::span<const std::byte> sidecar) -> std::optional<data::CookedDefect>;
+
+//! The defect the product refuses the geometry descriptor `bytes` with.
+/*!
+ Reads `bytes` with the geometry loader, which a mount uses; the meshes'
+ buffers are bound after it, and checked then. Given the `references` a cook
+ recorded, the loader also checks those the geometry uses, as a mount does.
 
  @return No defect when the loader accepts the geometry.
  @throw std::logic_error When the loader refuses without a defect.
 */
-[[nodiscard]] auto GeometryRefusal(std::span<const std::byte> bytes)
+[[nodiscard]] auto GeometryRefusal(std::span<const std::byte> bytes,
+  observer_ptr<const data::AssetReferences> references = {})
   -> std::optional<data::CookedDefect>;
 
 //! The rule of the engine the geometry loader refuses the geometry
@@ -76,6 +122,81 @@ namespace oxygen::cooker::testing {
 */
 [[nodiscard]] auto MaterialRefusal(std::span<const std::byte> bytes)
   -> std::optional<data::CookedDefect>;
+
+//! The defect the product refuses the script descriptor `bytes` with, read
+//! with the script loader, which a mount uses.
+/*!
+ @return No defect when the loader accepts the script.
+ @throw std::logic_error When the loader refuses without a defect.
+*/
+[[nodiscard]] auto ScriptRefusal(std::span<const std::byte> bytes)
+  -> std::optional<data::CookedDefect>;
+
+//! The defect the product refuses the physics material descriptor `bytes`
+//! with, read with the physics material loader, which a mount uses.
+/*!
+ @return No defect when the loader accepts the material.
+ @throw std::logic_error When the loader refuses without a defect.
+*/
+[[nodiscard]] auto PhysicsMaterialRefusal(std::span<const std::byte> bytes)
+  -> std::optional<data::CookedDefect>;
+
+//! The defect the product refuses the collision shape descriptor `bytes`
+//! with, read with the collision shape loader, which a mount uses.
+/*!
+ @return No defect when the loader accepts the shape.
+ @throw std::logic_error When the loader refuses without a defect.
+*/
+[[nodiscard]] auto CollisionShapeRefusal(std::span<const std::byte> bytes)
+  -> std::optional<data::CookedDefect>;
+
+//! The rule of the engine the collision shape loader refuses `bytes` for,
+//! when they follow their format.
+/*!
+ @return No failure when the loader accepts the shape.
+ @throw std::logic_error When the loader refuses for another reason, such as
+   a defect of the format.
+*/
+[[nodiscard]] auto CollisionShapeRuleRefusal(std::span<const std::byte> bytes)
+  -> std::optional<content::ContentLoadFailure>;
+
+//! The defect the product refuses the input action descriptor `bytes` with,
+//! read with the input action loader, which a mount uses.
+/*!
+ @return No defect when the loader accepts the action.
+ @throw std::logic_error When the loader refuses without a defect.
+*/
+[[nodiscard]] auto InputActionRefusal(std::span<const std::byte> bytes)
+  -> std::optional<data::CookedDefect>;
+
+//! The rule of the engine the input action loader refuses `bytes` for, when
+//! they follow their format.
+/*!
+ @return No failure when the loader accepts the action.
+ @throw std::logic_error When the loader refuses for another reason, such as
+   a defect of the format.
+*/
+[[nodiscard]] auto InputActionRuleRefusal(std::span<const std::byte> bytes)
+  -> std::optional<content::ContentLoadFailure>;
+
+//! The defect the product refuses the input mapping context descriptor
+//! `bytes` with, read with the context loader, which a mount uses.
+/*!
+ @return No defect when the loader accepts the context.
+ @throw std::logic_error When the loader refuses without a defect.
+*/
+[[nodiscard]] auto InputContextRefusal(std::span<const std::byte> bytes)
+  -> std::optional<data::CookedDefect>;
+
+//! The rule of the engine the input mapping context loader refuses `bytes`
+//! for, when they follow their format.
+/*!
+ @return No failure when the loader accepts the context.
+ @throw std::logic_error When the loader refuses for another reason, such as
+   a defect of the format.
+*/
+[[nodiscard]] auto InputContextRuleRefusal(std::span<const std::byte> bytes)
+  -> std::optional<content::ContentLoadFailure>;
 
 //! The defect the product refuses the texture row `desc` and its `payload`
 //! with.

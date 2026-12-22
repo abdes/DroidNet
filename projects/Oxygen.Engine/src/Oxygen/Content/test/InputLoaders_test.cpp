@@ -20,6 +20,7 @@
 #include <Oxygen/Content/Loaders/InputMappingContextLoader.h>
 #include <Oxygen/Cooker/testing/AssetDescriptors.h>
 #include <Oxygen/Cooker/testing/DescriptorDefects.h>
+#include <Oxygen/Cooker/testing/ProductRefusal.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/CookedFormatError.h>
@@ -32,39 +33,18 @@
 
 namespace {
 
-using oxygen::content::ContentLoadError;
 using oxygen::content::ContentLoadFailure;
 using oxygen::cooker::testing::DescriptorDefects;
 using oxygen::cooker::testing::InputActionDescriptor;
+using oxygen::cooker::testing::InputActionRefusal;
+using oxygen::cooker::testing::InputActionRuleRefusal;
 using oxygen::cooker::testing::InputContextBuilder;
+using oxygen::cooker::testing::InputContextRefusal;
+using oxygen::cooker::testing::InputContextRuleRefusal;
 using oxygen::data::CookedDefect;
 namespace data = oxygen::data;
 namespace input = oxygen::data::pak::input;
 namespace loaders = oxygen::content::loaders;
-
-//! The defect `load` refuses its descriptor with for a rule of its format;
-//! empty when it throws nothing. Any other exception fails the test.
-auto DefectOf(auto&& load) -> std::optional<CookedDefect>
-{
-  try {
-    load();
-  } catch (const oxygen::data::CookedFormatError& error) {
-    return error.Defect();
-  }
-  return std::nullopt;
-}
-
-//! The failure `load` refuses its descriptor with for a rule of the engine;
-//! empty when it throws nothing. Any other exception fails the test.
-auto FailureOf(auto&& load) -> std::optional<ContentLoadFailure>
-{
-  try {
-    load();
-  } catch (const ContentLoadError& error) {
-    return error.Failure();
-  }
-  return std::nullopt;
-}
 
 auto Key(const char* path) -> data::AssetKey
 {
@@ -95,32 +75,6 @@ auto Read(const std::span<const std::byte> bytes, Load load,
     .dependency_collector = std::move(collector),
     .parse_only = parse_only,
   });
-}
-
-auto ContextDefect(const std::vector<std::byte>& bytes)
-  -> std::optional<CookedDefect>
-{
-  return DefectOf(
-    [&] { (void)Read(bytes, loaders::LoadInputMappingContextAsset); });
-}
-
-auto ContextFailure(const std::vector<std::byte>& bytes)
-  -> std::optional<ContentLoadFailure>
-{
-  return FailureOf(
-    [&] { (void)Read(bytes, loaders::LoadInputMappingContextAsset); });
-}
-
-auto ActionDefect(const std::vector<std::byte>& bytes)
-  -> std::optional<CookedDefect>
-{
-  return DefectOf([&] { (void)Read(bytes, loaders::LoadInputActionAsset); });
-}
-
-auto ActionFailure(const std::vector<std::byte>& bytes)
-  -> std::optional<ContentLoadFailure>
-{
-  return FailureOf([&] { (void)Read(bytes, loaders::LoadInputActionAsset); });
 }
 
 //! A context that maps Jump to Space through one default trigger.
@@ -254,7 +208,7 @@ NOLINT_TEST(InputLoadersTest, LoadInputActionAssetStaleVersionIsADefect)
   DescriptorDefects::SetVersion(
     bytes, static_cast<uint8_t>(input::kInputActionAssetVersion + 1U));
 
-  EXPECT_EQ(ActionDefect(bytes), CookedDefect::kUnsupportedVersion);
+  EXPECT_EQ(InputActionRefusal(bytes), CookedDefect::kUnsupportedVersion);
 }
 
 //! An action descriptor whose header names another asset type is a format
@@ -264,7 +218,7 @@ NOLINT_TEST(InputLoadersTest, LoadInputActionAssetWrongAssetTypeIsADefect)
   auto bytes = InputActionDescriptor("Jump").bytes;
   DescriptorDefects::SetAssetType(bytes, data::AssetType::kInputMappingContext);
 
-  EXPECT_EQ(ActionDefect(bytes), CookedDefect::kWrongMagic);
+  EXPECT_EQ(InputActionRefusal(bytes), CookedDefect::kWrongMagic);
 }
 
 //! A value type no format version defines is a format defect.
@@ -275,7 +229,7 @@ NOLINT_TEST(InputLoadersTest, LoadInputActionAssetInvalidValueTypeIsADefect)
   desc.value_type = static_cast<input::InputActionValueType>(7U);
   DescriptorDefects::SetInputAction(bytes, desc);
 
-  EXPECT_EQ(ActionDefect(bytes), CookedDefect::kInvalidValue);
+  EXPECT_EQ(InputActionRefusal(bytes), CookedDefect::kInvalidValue);
 }
 
 //! A context of another descriptor version is a format defect.
@@ -285,7 +239,7 @@ NOLINT_TEST(InputLoadersTest, LoadInputMappingContextAssetStaleVersionIsADefect)
   DescriptorDefects::SetVersion(
     bytes, static_cast<uint8_t>(input::kInputMappingContextAssetVersion + 1U));
 
-  EXPECT_EQ(ContextDefect(bytes), CookedDefect::kUnsupportedVersion);
+  EXPECT_EQ(InputContextRefusal(bytes), CookedDefect::kUnsupportedVersion);
 }
 
 //! A context descriptor whose header names another asset type is a format
@@ -296,7 +250,7 @@ NOLINT_TEST(
   auto bytes = JumpContext();
   DescriptorDefects::SetAssetType(bytes, data::AssetType::kInputAction);
 
-  EXPECT_EQ(ContextDefect(bytes), CookedDefect::kWrongMagic);
+  EXPECT_EQ(InputContextRefusal(bytes), CookedDefect::kWrongMagic);
 }
 
 //! Context flags are reserved: a descriptor that sets one is a format defect.
@@ -308,7 +262,7 @@ NOLINT_TEST(
   desc.flags = static_cast<input::InputMappingContextFlags>(1U);
   DescriptorDefects::SetInputContext(bytes, desc);
 
-  EXPECT_EQ(ContextDefect(bytes), CookedDefect::kReservedNotZero);
+  EXPECT_EQ(InputContextRefusal(bytes), CookedDefect::kReservedNotZero);
 }
 
 //! A mapping table whose row size is not the record's is a format defect.
@@ -320,7 +274,7 @@ NOLINT_TEST(
   desc.mappings.entry_size += 1U;
   DescriptorDefects::SetInputContext(bytes, desc);
 
-  EXPECT_EQ(ContextDefect(bytes), CookedDefect::kWrongRowSize);
+  EXPECT_EQ(InputContextRefusal(bytes), CookedDefect::kWrongRowSize);
 }
 
 //! A trigger table whose row size is not the record's is a format defect.
@@ -332,7 +286,7 @@ NOLINT_TEST(
   desc.triggers.entry_size += 1U;
   DescriptorDefects::SetInputContext(bytes, desc);
 
-  EXPECT_EQ(ContextDefect(bytes), CookedDefect::kWrongRowSize);
+  EXPECT_EQ(InputContextRefusal(bytes), CookedDefect::kWrongRowSize);
 }
 
 //! A combo step table whose row size is not the record's is a format defect.
@@ -343,7 +297,7 @@ NOLINT_TEST(InputLoadersTest, LoadInputMappingContextAssetComboRowSizeIsADefect)
   desc.trigger_aux.entry_size += 1U;
   DescriptorDefects::SetInputContext(bytes, desc);
 
-  EXPECT_EQ(ContextDefect(bytes), CookedDefect::kWrongRowSize);
+  EXPECT_EQ(InputContextRefusal(bytes), CookedDefect::kWrongRowSize);
 }
 
 //! A context without a string table is a format defect.
@@ -355,7 +309,7 @@ NOLINT_TEST(
   desc.header.strings.size = 0U;
   DescriptorDefects::SetInputContext(bytes, desc);
 
-  EXPECT_EQ(ContextDefect(bytes), CookedDefect::kOutOfBounds);
+  EXPECT_EQ(InputContextRefusal(bytes), CookedDefect::kOutOfBounds);
 }
 
 //! A slot name that starts past the string table is a format defect.
@@ -366,7 +320,7 @@ NOLINT_TEST(InputLoadersTest, LoadInputMappingContextAssetSlotOffsetIsADefect)
   mapping.slot_name_offset = 1000U;
   DescriptorDefects::SetInputMapping(bytes, 0U, mapping);
 
-  EXPECT_EQ(ContextDefect(bytes), CookedDefect::kOutOfBounds);
+  EXPECT_EQ(InputContextRefusal(bytes), CookedDefect::kOutOfBounds);
 }
 
 //! A trigger type no format version defines is a format defect.
@@ -378,7 +332,7 @@ NOLINT_TEST(
   trigger.type = static_cast<input::InputTriggerType>(0xFFU);
   DescriptorDefects::SetInputTrigger(bytes, 0U, trigger);
 
-  EXPECT_EQ(ContextDefect(bytes), CookedDefect::kInvalidValue);
+  EXPECT_EQ(InputContextRefusal(bytes), CookedDefect::kInvalidValue);
 }
 
 //! A trigger behavior no format version defines is a format defect.
@@ -390,7 +344,7 @@ NOLINT_TEST(
   trigger.behavior = static_cast<input::InputTriggerBehavior>(0xFFU);
   DescriptorDefects::SetInputTrigger(bytes, 0U, trigger);
 
-  EXPECT_EQ(ContextDefect(bytes), CookedDefect::kInvalidValue);
+  EXPECT_EQ(InputContextRefusal(bytes), CookedDefect::kInvalidValue);
 }
 
 //! A mapping whose trigger range runs past the trigger table is a format
@@ -403,7 +357,7 @@ NOLINT_TEST(InputLoadersTest,
   mapping.trigger_count += 1U;
   DescriptorDefects::SetInputMapping(bytes, 0U, mapping);
 
-  EXPECT_EQ(ContextDefect(bytes), CookedDefect::kInvalidReference);
+  EXPECT_EQ(InputContextRefusal(bytes), CookedDefect::kInvalidReference);
 }
 
 //! A combo trigger whose step range runs past the step table is a format
@@ -416,7 +370,7 @@ NOLINT_TEST(InputLoadersTest,
   trigger.aux_count += 1U;
   DescriptorDefects::SetInputTrigger(bytes, 0U, trigger);
 
-  EXPECT_EQ(ContextDefect(bytes), CookedDefect::kInvalidReference);
+  EXPECT_EQ(InputContextRefusal(bytes), CookedDefect::kInvalidReference);
 }
 
 //=== Engine rules ===--------------------------------------------------------//
@@ -431,7 +385,7 @@ NOLINT_TEST(InputLoadersTest, LoadInputActionAssetEmptyNameIsInvalidContent)
   desc.header.name_offset = 0U;
   DescriptorDefects::SetInputAction(bytes, desc);
 
-  EXPECT_EQ(ActionFailure(bytes), ContentLoadFailure::kContentInvalid);
+  EXPECT_EQ(InputActionRuleRefusal(bytes), ContentLoadFailure::kContentInvalid);
 }
 
 //! A mapping on a slot the platform does not register breaks an engine rule.
@@ -441,7 +395,8 @@ NOLINT_TEST(
   auto bytes = JumpContext();
   DescriptorDefects::ReplaceString(bytes, "Space", "Spacx");
 
-  EXPECT_EQ(ContextFailure(bytes), ContentLoadFailure::kContentInvalid);
+  EXPECT_EQ(
+    InputContextRuleRefusal(bytes), ContentLoadFailure::kContentInvalid);
 }
 
 //! A mapping that names no action breaks an engine rule.
@@ -453,14 +408,16 @@ NOLINT_TEST(
   mapping.action_asset_key = {};
   DescriptorDefects::SetInputMapping(bytes, 0U, mapping);
 
-  EXPECT_EQ(ContextFailure(bytes), ContentLoadFailure::kContentInvalid);
+  EXPECT_EQ(
+    InputContextRuleRefusal(bytes), ContentLoadFailure::kContentInvalid);
 }
 
 //! A chord trigger that links no action breaks an engine rule.
 NOLINT_TEST(
   InputLoadersTest, LoadInputMappingContextAssetNilChordLinkIsInvalidContent)
 {
-  EXPECT_EQ(ContextFailure(NilLinkedContext(input::InputTriggerType::kChord)),
+  EXPECT_EQ(
+    InputContextRuleRefusal(NilLinkedContext(input::InputTriggerType::kChord)),
     ContentLoadFailure::kContentInvalid);
 }
 
@@ -468,8 +425,8 @@ NOLINT_TEST(
 NOLINT_TEST(
   InputLoadersTest, LoadInputMappingContextAssetNilChainLinkIsInvalidContent)
 {
-  EXPECT_EQ(
-    ContextFailure(NilLinkedContext(input::InputTriggerType::kActionChain)),
+  EXPECT_EQ(InputContextRuleRefusal(
+              NilLinkedContext(input::InputTriggerType::kActionChain)),
     ContentLoadFailure::kContentInvalid);
 }
 
@@ -481,8 +438,8 @@ NOLINT_TEST(
   trigger.type = input::InputTriggerType::kHold;
   trigger.fparams[0] = 2.0F * data::kMaxInputTriggerDurationSeconds;
 
-  EXPECT_EQ(
-    ContextDefect(ContextWithTrigger(trigger)), CookedDefect::kInvalidValue);
+  EXPECT_EQ(InputContextRefusal(ContextWithTrigger(trigger)),
+    CookedDefect::kInvalidValue);
 }
 
 //! An action chain delay that is not a duration is a defect of the cook.
@@ -494,8 +451,8 @@ NOLINT_TEST(
   trigger.linked_action_asset_key = Crouch();
   trigger.fparams[2] = -1.0F;
 
-  EXPECT_EQ(
-    ContextDefect(ContextWithTrigger(trigger)), CookedDefect::kInvalidValue);
+  EXPECT_EQ(InputContextRefusal(ContextWithTrigger(trigger)),
+    CookedDefect::kInvalidValue);
 }
 
 //! An action chain's held-prerequisite switch is 0 or 1.
@@ -507,8 +464,8 @@ NOLINT_TEST(InputLoadersTest,
   trigger.linked_action_asset_key = Crouch();
   trigger.uparams[0] = 2U;
 
-  EXPECT_EQ(
-    ContextDefect(ContextWithTrigger(trigger)), CookedDefect::kInvalidValue);
+  EXPECT_EQ(InputContextRefusal(ContextWithTrigger(trigger)),
+    CookedDefect::kInvalidValue);
 }
 
 //! A combo step longer than the runtime converts is a defect of the cook.
@@ -520,7 +477,7 @@ NOLINT_TEST(InputLoadersTest,
   step.time_to_complete_ns = data::kMaxInputTriggerDurationNs + 1U;
   DescriptorDefects::SetInputTriggerAux(bytes, 0U, step);
 
-  EXPECT_EQ(ContextDefect(bytes), CookedDefect::kInvalidValue);
+  EXPECT_EQ(InputContextRefusal(bytes), CookedDefect::kInvalidValue);
 }
 
 //! A combo step that names no action breaks an engine rule.
@@ -532,7 +489,8 @@ NOLINT_TEST(
   step.action_asset_key = {};
   DescriptorDefects::SetInputTriggerAux(bytes, 0U, step);
 
-  EXPECT_EQ(ContextFailure(bytes), ContentLoadFailure::kContentInvalid);
+  EXPECT_EQ(
+    InputContextRuleRefusal(bytes), ContentLoadFailure::kContentInvalid);
 }
 
 } // namespace

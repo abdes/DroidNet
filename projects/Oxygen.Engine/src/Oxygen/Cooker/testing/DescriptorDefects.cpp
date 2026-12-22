@@ -9,6 +9,7 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <iterator>
 #include <optional>
 #include <span>
@@ -115,6 +116,58 @@ namespace {
       + (static_cast<size_t>(index) * table.entry_size);
   }
 
+  //! Where the parameter declaration `index` of `script` lies.
+  auto ScriptParamOffset(
+    const std::span<const std::byte> script, const uint32_t index) -> size_t
+  {
+    const auto desc = ReadRecord<script::ScriptAssetDesc>(script, 0U);
+    const auto at = ElementOffset(desc.params, index,
+      sizeof(script::ScriptParamRecord), "parameter declaration");
+    RequireInBounds(script, at, sizeof(script::ScriptParamRecord));
+    return at;
+  }
+
+  //! Where the child `index` of the compound shape `shape` lies.
+  auto CompoundChildOffset(
+    const std::span<const std::byte> shape, const uint32_t index) -> size_t
+  {
+    const auto desc = ReadRecord<physics::CollisionShapeAssetDesc>(shape, 0U);
+    const auto& compound = desc.shape_params.compound;
+    const auto has_child = desc.shape_type == physics::ShapeType::kCompound
+      && index < compound.child_count;
+    if (!has_child) {
+      throw std::invalid_argument("the shape has no such compound child");
+    }
+    return size_t { compound.child_byte_offset }
+    + (size_t { index } * sizeof(physics::CompoundShapeChildDesc));
+  }
+
+  //! Where the mesh record of LOD `lod` of `geometry` lies. Each LOD's mesh
+  //! is followed by its procedural parameters, if any, then by its submeshes,
+  //! each followed by its views.
+  auto MeshOffset(const std::span<const std::byte> geometry, const uint32_t lod)
+    -> size_t
+  {
+    const auto desc = ReadRecord<mesh::GeometryAssetDesc>(geometry, 0U);
+    if (lod >= desc.lod_count) {
+      throw std::invalid_argument("the geometry has no such LOD");
+    }
+    auto at = sizeof(desc);
+    for (auto before = uint32_t { 0U }; before < lod; ++before) {
+      const auto lod_mesh = ReadRecord<mesh::MeshDesc>(geometry, at);
+      at += sizeof(lod_mesh);
+      if (lod_mesh.IsProcedural()) {
+        at += lod_mesh.info.procedural.params_size;
+      }
+      for (auto i = uint32_t { 0U }; i < lod_mesh.submesh_count; ++i) {
+        const auto submesh = ReadRecord<mesh::SubMeshDesc>(geometry, at);
+        at += sizeof(submesh)
+          + (size_t { submesh.mesh_view_count } * sizeof(mesh::MeshViewDesc));
+      }
+    }
+    return at;
+  }
+
   //! Where the scene's environment block starts: after the last of its
   //! tables, slots and parameters.
   auto EnvironmentOffset(const std::span<const std::byte> scene) -> size_t
@@ -176,6 +229,61 @@ auto DescriptorDefects::SetVersion(
 {
   EditRecord<core::AssetHeader>(descriptor, 0U,
     [version](auto& header) -> void { header.version = version; });
+}
+
+auto DescriptorDefects::Truncate(
+  std::vector<std::byte>& descriptor, const size_t size) -> void
+{
+  if (size >= descriptor.size()) {
+    throw std::invalid_argument("the descriptor is not longer than its cut");
+  }
+  descriptor.resize(size);
+  if (size >= sizeof(core::AssetHeader)) {
+    data::StampDescriptorHash(descriptor);
+  }
+}
+
+auto DescriptorDefects::UnterminateStrings(std::vector<std::byte>& descriptor)
+  -> void
+{
+  const auto table = ReadRecord<core::AssetHeader>(descriptor, 0U).strings;
+  RequireInBounds(descriptor, table.offset, table.size);
+  if (table.size == 0U) {
+    throw std::invalid_argument("the descriptor has no string table");
+  }
+  std::span { descriptor }.subspan(table.offset, table.size).back()
+    = std::byte { 'x' };
+  data::StampDescriptorHash(descriptor);
+}
+
+auto DescriptorDefects::DropStrings(std::vector<std::byte>& descriptor) -> void
+{
+  EditRecord<core::AssetHeader>(
+    descriptor, 0U, [](auto& header) -> void { header.strings = {}; });
+}
+
+auto DescriptorDefects::SeparateStrings(std::vector<std::byte>& descriptor)
+  -> void
+{
+  auto header = ReadRecord<core::AssetHeader>(descriptor, 0U);
+  const auto ends_the_descriptor
+    = size_t { header.strings.offset } + header.strings.size
+    == descriptor.size();
+  if (!ends_the_descriptor) {
+    throw std::invalid_argument("the string table does not end the descriptor");
+  }
+  descriptor.insert(std::next(descriptor.begin(),
+                      static_cast<std::ptrdiff_t>(header.strings.offset)),
+    std::byte { 0 });
+  ++header.strings.offset;
+  WriteRecord(descriptor, 0U, header);
+}
+
+auto DescriptorDefects::PointNamePastTheStrings(
+  std::vector<std::byte>& descriptor) -> void
+{
+  EditRecord<core::AssetHeader>(descriptor, 0U,
+    [](auto& header) -> void { header.name_offset = header.strings.size; });
 }
 
 auto DescriptorDefects::ReplaceString(std::vector<std::byte>& descriptor,
@@ -294,6 +402,72 @@ auto DescriptorDefects::SetInputTriggerAux(std::vector<std::byte>& context,
     aux);
 }
 
+auto DescriptorDefects::ScriptAt(const std::span<const std::byte> script)
+  -> script::ScriptAssetDesc
+{
+  return ReadRecord<script::ScriptAssetDesc>(script, 0U);
+}
+
+auto DescriptorDefects::SetScript(
+  std::vector<std::byte>& script, const script::ScriptAssetDesc& desc) -> void
+{
+  WriteRecord(script, 0U, desc);
+}
+
+auto DescriptorDefects::ScriptParamAt(const std::span<const std::byte> script,
+  const uint32_t index) -> script::ScriptParamRecord
+{
+  // Its values are a union, which no record reader checks here.
+  auto param = script::ScriptParamRecord {};
+  std::memcpy(&param, script.subspan(ScriptParamOffset(script, index)).data(),
+    sizeof(param));
+  return param;
+}
+
+auto DescriptorDefects::SetScriptParam(std::vector<std::byte>& script,
+  const uint32_t index, const script::ScriptParamRecord& param) -> void
+{
+  WriteRecord(script, ScriptParamOffset(script, index), param);
+}
+
+auto DescriptorDefects::PhysicsMaterialAt(
+  const std::span<const std::byte> material)
+  -> physics::PhysicsMaterialAssetDesc
+{
+  return ReadRecord<physics::PhysicsMaterialAssetDesc>(material, 0U);
+}
+
+auto DescriptorDefects::SetPhysicsMaterial(std::vector<std::byte>& material,
+  const physics::PhysicsMaterialAssetDesc& desc) -> void
+{
+  WriteRecord(material, 0U, desc);
+}
+
+auto DescriptorDefects::CollisionShapeAt(const std::span<const std::byte> shape)
+  -> physics::CollisionShapeAssetDesc
+{
+  return ReadRecord<physics::CollisionShapeAssetDesc>(shape, 0U);
+}
+
+auto DescriptorDefects::SetCollisionShape(std::vector<std::byte>& shape,
+  const physics::CollisionShapeAssetDesc& desc) -> void
+{
+  WriteRecord(shape, 0U, desc);
+}
+
+auto DescriptorDefects::CompoundChildAt(const std::span<const std::byte> shape,
+  const uint32_t index) -> physics::CompoundShapeChildDesc
+{
+  return ReadRecord<physics::CompoundShapeChildDesc>(
+    shape, CompoundChildOffset(shape, index));
+}
+
+auto DescriptorDefects::SetCompoundChild(std::vector<std::byte>& shape,
+  const uint32_t index, const physics::CompoundShapeChildDesc& child) -> void
+{
+  WriteRecord(shape, CompoundChildOffset(shape, index), child);
+}
+
 auto DescriptorDefects::MaterialAt(const std::span<const std::byte> material)
   -> render::MaterialAssetDesc
 {
@@ -344,6 +518,18 @@ auto DescriptorDefects::ClearSurface(
       "the geometry names no surface " + data::to_string(surface));
   }
   data::StampDescriptorHash(geometry);
+}
+
+auto DescriptorDefects::MeshAt(const std::span<const std::byte> geometry,
+  const uint32_t lod) -> mesh::MeshDesc
+{
+  return ReadRecord<mesh::MeshDesc>(geometry, MeshOffset(geometry, lod));
+}
+
+auto DescriptorDefects::SetMesh(std::vector<std::byte>& geometry,
+  const uint32_t lod, const mesh::MeshDesc& mesh) -> void
+{
+  WriteRecord(geometry, MeshOffset(geometry, lod), mesh);
 }
 
 auto DescriptorDefects::MeshViewAt(const std::span<const std::byte> geometry,

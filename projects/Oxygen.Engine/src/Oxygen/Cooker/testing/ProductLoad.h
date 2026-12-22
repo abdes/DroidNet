@@ -14,8 +14,11 @@
 #include <string_view>
 
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Content/ContentLoadError.h>
 #include <Oxygen/Content/LoaderContext.h>
+#include <Oxygen/Cooker/testing/ProductRefusal.h>
 #include <Oxygen/Data/AssetReferences.h>
+#include <Oxygen/Data/CookedFormatError.h>
 #include <Oxygen/Serio/MemoryStream.h>
 #include <Oxygen/Serio/Reader.h>
 
@@ -27,13 +30,18 @@ namespace oxygen::cooker::testing::detail {
  The builders of the kit check their output with it, so a descriptor the
  product refuses fails where it is built, with the loader's message.
 
- @throw std::logic_error When the loader refuses the descriptor.
+ @throw DescriptorRefused When the loader refuses the descriptor with a code.
+ @throw std::logic_error When it refuses without one.
 */
 template <typename Load>
 auto CheckWithLoader(const std::string_view what,
   const std::span<const std::byte> bytes,
   const data::AssetReferences& references, const Load& load) -> void
 {
+  const auto message = [what](const std::exception& refused) -> std::string {
+    return "the loader refuses the " + std::string(what) + ": "
+      + refused.what();
+  };
   auto stream = serio::ReadOnlyMemoryStream { bytes };
   auto reader = serio::Reader<serio::ReadOnlyMemoryStream> { stream };
   try {
@@ -44,9 +52,12 @@ auto CheckWithLoader(const std::string_view what,
       .work_offline = true,
       .parse_only = true,
     }));
+  } catch (const data::CookedFormatError& refused) {
+    throw DescriptorRefused(message(refused), refused.Defect());
+  } catch (const content::ContentLoadError& refused) {
+    throw DescriptorRefused(message(refused), refused.Failure());
   } catch (const std::exception& refused) {
-    throw std::logic_error(
-      "the loader refuses the " + std::string(what) + ": " + refused.what());
+    throw std::logic_error(message(refused));
   }
 }
 

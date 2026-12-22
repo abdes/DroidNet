@@ -59,7 +59,7 @@ public:
 
   //! The descriptor.
   /*!
-   @throw std::logic_error When the product loader refuses it.
+   @throw DescriptorRefused When the product loader refuses it.
   */
   [[nodiscard]] auto Bytes() const -> std::vector<std::byte>;
 

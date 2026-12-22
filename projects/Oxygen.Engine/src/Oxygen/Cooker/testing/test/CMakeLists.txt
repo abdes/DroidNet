@@ -20,6 +20,7 @@ oxygen_cooker_test(
     "ModelRecord_test.cpp"
     "PakWorkspace_test.cpp"
     "PhysicsSidecarBuilder_test.cpp"
+    "ProductRefusal_test.cpp"
     "SceneBuilder_test.cpp"
     "ScriptBuilder_test.cpp"
     "TextureBuilder_test.cpp"

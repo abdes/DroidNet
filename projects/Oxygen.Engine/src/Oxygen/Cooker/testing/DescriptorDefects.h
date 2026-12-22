@@ -38,9 +38,10 @@ namespace oxygen::cooker::testing {
  defect records the descriptor's new content hash, except a defect of that
  hash.
 
- A record defect (`SetNode`, `SetComponent`, `SetScriptSlot`, `SetBinding`)
+ A record defect (`SetNode`, `SetComponent`, `SetMesh`, `SetBinding`, ...)
  writes a record a test read with the matching `*At` and changed in one field; a
- defect of a rule between records, such as their order, writes two.
+ defect of a rule between records, such as their order, writes two. A rule a
+ record defect reaches has no other name here.
 
  ```cpp
  auto scene = SceneBuilder { "Broken" };
@@ -64,6 +65,33 @@ struct DescriptorDefects final {
 
   //! Sets the format version of the descriptor's header.
   static auto SetVersion(std::vector<std::byte>& descriptor, uint8_t version)
+    -> void;
+
+  //! Keeps only the first `size` bytes of the descriptor.
+  /*!
+   A descriptor cut inside its header holds no content hash to record.
+
+   @throw std::invalid_argument When the descriptor is not longer than `size`.
+  */
+  static auto Truncate(std::vector<std::byte>& descriptor, size_t size) -> void;
+
+  //! Makes the descriptor's string table end without the NUL of its last
+  //! string.
+  static auto UnterminateStrings(std::vector<std::byte>& descriptor) -> void;
+
+  //! Makes the descriptor's header record no string table.
+  static auto DropStrings(std::vector<std::byte>& descriptor) -> void;
+
+  //! Puts a byte that belongs to no record between the descriptor's records
+  //! and its string table.
+  /*!
+   @throw std::invalid_argument When the string table does not end the
+   descriptor, as a scene's does not.
+  */
+  static auto SeparateStrings(std::vector<std::byte>& descriptor) -> void;
+
+  //! Makes the descriptor's name start past the end of its string table.
+  static auto PointNamePastTheStrings(std::vector<std::byte>& descriptor)
     -> void;
 
   //! Replaces the string `from` of the descriptor's string table with `to`,
@@ -129,6 +157,60 @@ struct DescriptorDefects final {
   static auto SetInputTriggerAux(std::vector<std::byte>& context,
     uint32_t index, const data::pak::input::InputTriggerAuxRecord& aux) -> void;
 
+  //=== Scripts ===---------------------------------------------------------//
+
+  //! The script's descriptor record.
+  [[nodiscard]] static auto ScriptAt(std::span<const std::byte> script)
+    -> data::pak::scripting::ScriptAssetDesc;
+
+  //! Replaces the script's descriptor record, whatever values it holds, such
+  //! as the place of its parameter declarations.
+  static auto SetScript(std::vector<std::byte>& script,
+    const data::pak::scripting::ScriptAssetDesc& desc) -> void;
+
+  //! The parameter declaration `index` of the script.
+  /*!
+   @throw std::invalid_argument When the script has no such declaration.
+  */
+  [[nodiscard]] static auto ScriptParamAt(std::span<const std::byte> script,
+    uint32_t index) -> data::pak::scripting::ScriptParamRecord;
+
+  //! Replaces the parameter declaration `index` of the script.
+  static auto SetScriptParam(std::vector<std::byte>& script, uint32_t index,
+    const data::pak::scripting::ScriptParamRecord& param) -> void;
+
+  //=== Physics assets ===--------------------------------------------------//
+
+  //! The physics material's descriptor record.
+  [[nodiscard]] static auto PhysicsMaterialAt(
+    std::span<const std::byte> material)
+    -> data::pak::physics::PhysicsMaterialAssetDesc;
+
+  //! Replaces the physics material's descriptor record.
+  static auto SetPhysicsMaterial(std::vector<std::byte>& material,
+    const data::pak::physics::PhysicsMaterialAssetDesc& desc) -> void;
+
+  //! The collision shape's descriptor record.
+  [[nodiscard]] static auto CollisionShapeAt(std::span<const std::byte> shape)
+    -> data::pak::physics::CollisionShapeAssetDesc;
+
+  //! Replaces the collision shape's descriptor record, whatever values it
+  //! holds.
+  static auto SetCollisionShape(std::vector<std::byte>& shape,
+    const data::pak::physics::CollisionShapeAssetDesc& desc) -> void;
+
+  //! The child `index` of the compound collision shape.
+  /*!
+   @throw std::invalid_argument When the shape is no compound or has no such
+   child.
+  */
+  [[nodiscard]] static auto CompoundChildAt(std::span<const std::byte> shape,
+    uint32_t index) -> data::pak::physics::CompoundShapeChildDesc;
+
+  //! Replaces the child `index` of the compound collision shape.
+  static auto SetCompoundChild(std::vector<std::byte>& shape, uint32_t index,
+    const data::pak::physics::CompoundShapeChildDesc& child) -> void;
+
   //=== Materials ===-------------------------------------------------------//
 
   //! The material's descriptor record.
@@ -158,6 +240,18 @@ struct DescriptorDefects final {
   */
   static auto ClearSurface(
     std::vector<std::byte>& geometry, const data::SurfaceId& surface) -> void;
+
+  //! The mesh record of LOD `lod` of the geometry.
+  /*!
+   @throw std::invalid_argument When the geometry has no such LOD.
+  */
+  [[nodiscard]] static auto MeshAt(std::span<const std::byte> geometry,
+    uint32_t lod) -> data::pak::geometry::MeshDesc;
+
+  //! Replaces the mesh record of LOD `lod` of the geometry, whatever values
+  //! it holds; its submeshes stay as they are.
+  static auto SetMesh(std::vector<std::byte>& geometry, uint32_t lod,
+    const data::pak::geometry::MeshDesc& mesh) -> void;
 
   //! The mesh view `index` of the geometry, counting the views of every LOD
   //! in the order the descriptor lists them.

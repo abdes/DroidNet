@@ -23,7 +23,8 @@ namespace oxygen::cooker::testing {
 //! The physics material `name` with the values of `record`, as the physics
 //! material cook writes it; it references nothing.
 /*!
- @throw std::logic_error When the product loader refuses it.
+ @throw std::invalid_argument When `name` is not UTF-8.
+ @throw DescriptorRefused When the product loader refuses it.
 */
 [[nodiscard]] auto PhysicsMaterialDescriptor(std::string_view name,
   data::pak::physics::PhysicsMaterialAssetDesc record = {})
@@ -35,7 +36,7 @@ namespace oxygen::cooker::testing {
  A compound shape is not built: its children follow the record.
 
  @throw std::invalid_argument When `record` is a compound shape.
- @throw std::logic_error When the product loader refuses it, such as a
+ @throw DescriptorRefused When the product loader refuses it, such as a
    shape without a material, or a payload that is not its kind's.
 */
 [[nodiscard]] auto CollisionShapeDescriptor(std::string_view name,
@@ -46,7 +47,7 @@ namespace oxygen::cooker::testing {
 //! children follow the record, and it references its material and the cooked
 //! payload of each child that has one.
 /*!
- @throw std::logic_error When the product loader refuses it, such as a
+ @throw DescriptorRefused When the product loader refuses it, such as a
    compound without children or a child whose payload is not its kind's.
 */
 [[nodiscard]] auto CompoundShapeDescriptor(std::string_view name,
@@ -57,7 +58,7 @@ namespace oxygen::cooker::testing {
 //! The input action `name` with the values of `record`, as the input cook
 //! writes it; it references nothing.
 /*!
- @throw std::logic_error When the product loader refuses it.
+ @throw DescriptorRefused When the product loader refuses it.
 */
 [[nodiscard]] auto InputActionDescriptor(std::string_view name,
   data::pak::input::InputActionAssetDesc record = {}) -> DescriptorFixture;
@@ -103,7 +104,7 @@ public:
 
   //! The descriptor.
   /*!
-   @throw std::logic_error When the product loader refuses it.
+   @throw DescriptorRefused When the product loader refuses it.
   */
   [[nodiscard]] auto Bytes() const -> std::vector<std::byte>;
 
