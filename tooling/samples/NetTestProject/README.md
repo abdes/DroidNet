@@ -1,10 +1,13 @@
 # .Net Test Project Template
 
-NetTestProject is a sample unit testing project for a .NET class library. This project demonstrates how to set up and use unit tests in a .NET environment using MSTest and AwesomeAssertions.
+NetTestProject is a sample unit testing project for a .NET class library. This
+project demonstrates how to set up and use unit tests in a .NET environment
+using MSTest and AwesomeAssertions.
 
 ## Project Setup
 
-The project is set up using a .NET class library with a corresponding unit test project. The main components of the setup include:
+The project is set up using a .NET class library with a corresponding unit test
+project. The main components of the setup include:
 
 - **NetTestProject.Tests.csproj**: The project file for the unit test project.
 - **SampleTest.cs**: A sample test class containing unit tests.
@@ -12,12 +15,15 @@ The project is set up using a .NET class library with a corresponding unit test 
 ### Project File
 
 The project uses `MSTest.Sdk`, pinned by the repository's `global.json`. The SDK
-owns the framework, adapter, analyzers and runner. Common repository settings add
-AwesomeAssertions and TestHelpers; declare only project-specific dependencies here.
+owns the framework, adapter, analyzers and runner. Common repository settings
+add AwesomeAssertions and TestHelpers; declare only project-specific
+dependencies here.
 
 ## Adding Test Cases
 
-Test cases are added using `MSTest` and `AwesomeAssertions`. If mocking is required, `Moq` would be the framework of choice. Here is an example of a test class with test methods:
+Test cases are added using `MSTest` and `AwesomeAssertions`. If mocking is
+required, `Moq` would be the framework of choice. Here is an example of a test
+class with test methods:
 
 ```csharp
 namespace DroidNet.Samples.Tests;
@@ -45,15 +51,12 @@ public class SampleTest
 
 1. **Test Class**: Create a test class and annotate it with `[TestClass]`.
 2. **Test Methods**: Add test methods and annotate them with `[TestMethod]`.
-3. **Data-Driven Tests**: Use `[DataRow]` to provide multiple sets of data to the test method.
+3. **Data-Driven Tests**: Use `[DataRow]` to provide multiple sets of data to
+   the test method.
 4. **Assertions**: Use AwesomeAssertions to assert the expected outcomes.
 
 ## Running Tests
 
-To run the tests, use the test explorer in Visual Studio or run the following command in the terminal:
-
-```sh
-dotnet test
-```
-
-This command will build the project and execute all the tests, providing a summary of the test results.
+Build the project, then use the Test Explorer of Visual Studio, or run the tests
+from the repository root. [Managed code](../../../rules/managed-code.md) has the
+commands.

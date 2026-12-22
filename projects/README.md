@@ -18,13 +18,9 @@ sample code under `samples`.
 
 ## Running tests
 
-```shell
-dotnet test
+```powershell
+traverse Invoke-Tests --start projects/Collections/tests
 ```
 
-Run and produce coverage report using `lcov` format, exploitable by
-`ReportGenerator` or VsCode `Coverage Gutters`:
-
-```shell
-dotnet test /p:CollectCoverage=true /p:CoverletOutputFormat=lcov -p:CoverletOutput=./coverage.lcov.info
-```
+[Build, analyze and package](../tooling/doc/build.md#tests) has the other
+options, and says how to measure [coverage](../tooling/doc/build.md#coverage).

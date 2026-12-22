@@ -3,8 +3,7 @@
 The editor's scene model: a scene, its node hierarchy, the components on each
 node, the overrides of the values an asset supplies, and the data records a
 scene file is written as. It has no UI, no engine and no file system: it can be
-built, edited, saved and compared in memory, in a unit test, without a
-viewport.
+built, edited, saved and compared in memory, in a unit test, without a viewport.
 
 A scene does not know where it is stored, which project opened it or how the
 Scene Explorer arranges it. Whoever holds the scene knows that.
@@ -187,8 +186,8 @@ a change notification only when the value differs.
 
 ### SceneNode
 
-A `SceneNode` is an identity and a container of components, as the engine's
-node is. It belongs to one scene for its whole life and has:
+A `SceneNode` is an identity and a container of components, as the engine's node
+is. It belongs to one scene for its whole life and has:
 
 - `Id`, a `NodeId` written in the file.
 - `Components`, which hold exactly one of each required component, created with
@@ -208,9 +207,8 @@ node is. It belongs to one scene for its whole life and has:
     `ResolveReceivesShadows` give a mode's value and the node it comes from:
     Inherit takes the parent's resolved value, and a root's Inherit the scene
     defaults Shown, On and On. `NodeFlagsData.WithCreationModes` gives a new
-    root Shown/On/On and a new child Inherit.
-    Whether a node is present in the engine is Live Preview's state, not the
-    node's.
+    root Shown/On/On and a new child Inherit. Whether a node is present in the
+    engine is Live Preview's state, not the node's.
 
 `Descendants`, `Ancestors`, `DescendantsAndSelf`, `AncestorsAndSelf`,
 `HierarchyPath` and `Scene.FindByPath` query the hierarchy. `FindByPath` accepts
@@ -239,13 +237,13 @@ In memory a scene links to an asset by its `AssetPath`, such as
 `/Content/Geometry/Crate.ogeo`. In its file it writes a reference spelled from
 the scene's identity: relative in its mount, such as `../Geometry/Crate.ogeo`
 from `/Content/Scenes/Main.oscene`, and by virtual path from another mount.
-`SceneSerializer` is the one place that resolves and spells them, for every field
-of `SceneReferenceFields.All`, script asset parameters included, so a scene read
-at another identity holds other assets and nothing past the serializer sees the
-written text. A reference the grammar refuses, such as an `asset:` URI or its own
-mount by virtual path, fails the read with its field and code.
-`GeometryComponent.Geometry` and a material override's `AssetPath` value are
-required. A link to an asset that does not exist is still a valid link: Live
+`SceneSerializer` is the one place that resolves and spells them, for every
+field of `SceneReferenceFields.All`, script asset parameters included, so a
+scene read at another identity holds other assets and nothing past the
+serializer sees the written text. A reference the grammar refuses, such as an
+`asset:` URI or its own mount by virtual path, fails the read with its field and
+code. `GeometryComponent.Geometry` and a material override's `AssetPath` value
+are required. A link to an asset that does not exist is still a valid link: Live
 Preview and the cook report the missing asset.
 
 The scene holds no facts about the linked asset. Code that needs them asks the
@@ -306,10 +304,10 @@ and carries a layout revision. A material override is an entry of
 | `LayoutRevision` | The inventory revision seen when the override was chosen, so stale assignments can be detected |
 | `Values`         | The overridden properties of the surface; `/material` is the material to use                   |
 
-Because the engine maps the surface to every LOD and submesh it binds, one override
-covers all of them. The editor never derives a surface from a name or an index, so
-a reimport that reorders or renames surfaces cannot silently move an override to
-another part of the mesh.
+Because the engine maps the surface to every LOD and submesh it binds, one
+override covers all of them. The editor never derives a surface from a name or
+an index, so a reimport that reorders or renames surfaces cannot silently move
+an override to another part of the mesh.
 
 ```mermaid
 flowchart LR
@@ -344,9 +342,9 @@ What each module does with an override:
 | `Oxygen.Editor.SceneInspector`  | Lists the mesh's surfaces in the inspector and offers Reassign or Clear for overrides whose surface no longer resolves                                                          |
 
 An override whose surface no longer exists after a reimport is kept, with its
-material and surface context, until it is reassigned or cleared. It blocks only the
-cook of the scenes that hold it. The full identity and reimport contract is in
-[content-pipeline.md §20][surface-identity].
+material and surface context, until it is reassigned or cleared. It blocks only
+the cook of the scenes that hold it. The full identity and reimport contract is
+in [content-pipeline.md §20][surface-identity].
 
 ## Persistence
 
@@ -384,16 +382,16 @@ data record and `Hydrate(data)` restores it. `Scene.CreateAndHydrate`,
 `SceneNode.CreateAndHydrate` and `GameComponent.CreateAndHydrate` create the
 right type from a record. A geometry component converts its overrides with
 `SourceOverridesJson`, which reads each value as the type
-`SceneSchema.Overridable` gives its property. Hydration
-suppresses change notifications.
+`SceneSchema.Overridable` gives its property. Hydration suppresses change
+notifications.
 
 `SceneJsonContext` serializes the records with the source generator, writes
 vectors and quaternions as `{ "X": … }` objects, and omits null values.
-Components carry a `$type` discriminator. Identities are written as
-GUID strings.
+Components carry a `$type` discriminator. Identities are written as GUID
+strings.
 
-A geometry component writes its overrides as an `Overrides` object, omitted
-when empty:
+A geometry component writes its overrides as an `Overrides` object, omitted when
+empty:
 
 ```json
 "Overrides": {
@@ -492,7 +490,7 @@ serialization and the transform conversions.
 ## Related documentation
 
 - [Scene authoring model](../../design/editor/lld/scene-authoring-model.md)
-- [Scenes module](../../design/editor/review/scenes-module.md)
+- [Scenes module](../../design/editor/lld/scenes-module.md)
 - [Editor architecture](../../design/editor/ARCHITECTURE.md)
 
 ## License
@@ -501,4 +499,5 @@ Distributed under the MIT License. See [LICENSE](../../LICENSE) or
 [opensource.org/licenses/MIT](https://opensource.org/licenses/MIT).
 
 [ser]: src/Serialization/README.md
-[surface-identity]: ../../design/editor/lld/content-pipeline.md#20-canonical-surface-identity-and-reimport
+[surface-identity]:
+  ../../design/editor/lld/content-pipeline.md#20-canonical-surface-identity-and-reimport

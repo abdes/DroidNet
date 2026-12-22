@@ -28,7 +28,7 @@ extension methods for common collection patterns.
 
 ## Technology Stack
 
-- **Platform:** .NET 9.0 (cross-platform) and .NET 9.0-windows10.0.26100.0
+- **Platform:** .NET 10.0 (cross-platform) and .NET 10.0-windows10.0.26100.0
   (Windows)
 - **Language:** C# 13 preview with nullable reference types enabled
 - **Core Dependencies:** None (uses only .NET standard libraries)
@@ -258,13 +258,14 @@ collOnly.Dispose();
 Build the entire project:
 
 ```powershell
-dotnet build projects/Collections/Collections.sln
+./tooling/GenerateSolution.ps1 -Scope projects/Collections -NoLaunch
+./tooling/Build.ps1 -Solution projects/Collections/Collections.sln
 ```
 
 Or build just the source:
 
 ```powershell
-dotnet build projects/Collections/src/Collections/Collections.csproj
+./tooling/Build.ps1 -Solution projects/Collections/src/Collections.csproj
 ```
 
 ### Running Tests
@@ -272,15 +273,10 @@ dotnet build projects/Collections/src/Collections/Collections.csproj
 Run all tests in the project:
 
 ```powershell
-dotnet test --project projects/Collections/tests/Collections.Tests/Collections.Tests.csproj
+traverse Invoke-Tests --start projects/Collections/tests
 ```
 
-Run tests with coverage:
-
-```powershell
-dotnet test --project projects/Collections/tests/Collections.Tests/Collections.Tests.csproj `
-  /p:CollectCoverage=true /p:CoverletOutputFormat=lcov
-```
+For coverage, see [coverage](../../tooling/doc/build.md#coverage).
 
 ### Code Style & Standards
 

@@ -94,8 +94,8 @@ implementation must produce new evidence for captured sky and specular lighting.
 - Ten canonical primitives, including Capsule, using shared native recipes and
   the metric centred defaults: horizontal Plane, upright Quad and 1 m outer
   Torus.
-- Stable per-geometry surface identities and independent instance
-  overrides for all existing surfaces; clearing restores the mesh material.
+- Stable per-geometry surface identities and independent instance overrides for
+  all existing surfaces; clearing restores the mesh material.
 - Scalar emission colour/intensity with float32 storage, explicit linear-colour
   conversion and finite HDR bounds in source and cooked records (editing is in
   [ED-M09](ED-M09-v01-gaps-and-blocking-issues.md)).
@@ -209,9 +209,9 @@ capability the editor exposes.
 
 Completed foundations: canonical primitives and axial Physics mapping;
 Local/Inherit native records; atmospheric role records, import and conflict
-validation; captured-sky toggle removal; native surface IDs, inventory validation
-and revision hashing. Their remaining rendered/editor qualification stays in the
-owning later slices.
+validation; captured-sky toggle removal; native surface IDs, inventory
+validation and revision hashing. Their remaining rendered/editor qualification
+stays in the owning later slices.
 
 #### M08.1 remaining increments
 
@@ -456,8 +456,8 @@ Release CPU baseline (2026-09-29, Ryzen 9 9950X, MSVC 14.51 x64):
 
 Each run measures 512 batches of 128 acquisitions and 32 large-payload releases.
 The batch limit bounds bookkeeping; individual CPU payload destruction remains
-synchronous. Byte-weighted budget accounting (CNTT-BUDGET-01) is delivered:
-an entry costs the cooked bytes it holds, per the
+synchronous. Byte-weighted budget accounting (CNTT-BUDGET-01) is delivered: an
+entry costs the cooked bytes it holds, per the
 [cost rule](../../../projects/Oxygen.Engine/src/Oxygen/Content/Docs/eviction_and_residency.md#cost-rule).
 
 Reproduce from the engine root:
@@ -500,7 +500,7 @@ with native provenance in the authored import record. DemoShell and CLI use the
 same Cooker API; no writes beside external inputs or whole-root copies. Validate
 interruption, concurrent publication, settings changes and old-reader lifetime.
 The
-[Cooker owner design](../../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/async_import_pipeline_v2.md#retained-model-publication)
+[Cooker owner design](../../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/async_import_pipeline_v2.md#model-import-publication)
 owns storage and lifecycle details.
 
 Editor persistence, descriptor export and existing command transports move with
@@ -508,10 +508,10 @@ these contracts so upgraded projects remain usable. New inspector/repair UX and
 the general migration/recovery workflow retain M08.4/M08.5 ownership. One-time
 cutover scripts and recoverable backups stay in ignored local output.
 
-Resolve surface identity at import, load, edit and geometry replacement, then use
-the existing indexed render cache. Do not add UUID lookup, provenance hashing or
-extra allocations to draw submission. Separate source declarations retain
-independent bindings even when their default material matches.
+Resolve surface identity at import, load, edit and geometry replacement, then
+use the existing indexed render cache. Do not add UUID lookup, provenance
+hashing or extra allocations to draw submission. Separate source declarations
+retain independent bindings even when their default material matches.
 
 The implementation review uses UE5.7.4 at `F:/Epic Games/UE_5.7`:
 `StaticMesh.h`/`StaticMeshComponent.cpp` for surface/default ownership,
@@ -525,8 +525,8 @@ identity/overrides, camera aspect policy, atmospheric slots and float32
 emission. Schema validation covers shape/range/count limits; semantic validation
 covers identity, references, conflicts and representability.
 
-Implement importer-owned surface inventories/provenance and continuity rules from
-the content contract. Material parameter changes alone keep IDs. Structural
+Implement importer-owned surface inventories/provenance and continuity rules
+from the content contract. Material parameter changes alone keep IDs. Structural
 changes without proven continuity retain explicit repair-required references; no
 name/index guessing rebinds an override. Update native hydration, Inspector
 metadata and catalog output for every new record.
@@ -566,10 +566,10 @@ maps through `height = 2 * (half_height + radius)`. Qualify that relationship,
 including the sphere limit, body/shape transforms and affected maintained source
 recipes, before closing primitive parity.
 
-Checks: schema/round trips; surface continuity and structural changes; nonzero surface
-overrides; Local/Inherit; hidden/off role conflicts; Auto/Fixed records; finite
-HDR precision; primitive bounds/attributes/sidedness; obsolete format rejection.
-Cook and inspect through native tools, never managed binary decoding.
+Checks: schema/round trips; surface continuity and structural changes; nonzero
+surface overrides; Local/Inherit; hidden/off role conflicts; Auto/Fixed records;
+finite HDR precision; primitive bounds/attributes/sidedness; obsolete format
+rejection. Cook and inspect through native tools, never managed binary decoding.
 
 ### M08.F1 — Descriptor-local reference format
 
@@ -1043,8 +1043,8 @@ is therefore a reference-aware project transaction; the contract is
    does not enter scene history.
 6. **Open documents.** No document is reloaded or closed by a rename or move.
    Before the writer is released, each open document that the relocation rewrote
-   or moved updates itself in memory: a scene re-points the geometry and
-   surface material references, surface targets, environment mask and `ExtraAssets` of
+   or moved updates itself in memory: a scene re-points the geometry and surface
+   material references, surface targets, environment mask and `ExtraAssets` of
    the affected nodes only; a material re-points its texture paths, and a moved
    material document re-points its own path and keeps its history. Neither
    change enters undo history or marks the document dirty; the owner records the

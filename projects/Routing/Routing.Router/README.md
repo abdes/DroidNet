@@ -7,14 +7,14 @@ WinUI applications, inspired by Angular's routing architecture. It enables
 navigation between views using both URL-based routing and dynamic router state
 manipulation.
 
-The library is designed for .NET 9.0 and integrates seamlessly with WinUI
+The library is designed for .NET 10.0 and integrates seamlessly with WinUI
 applications, providing a modern and flexible routing solution that maintains
 familiarity for developers coming from Angular while embracing .NET patterns and
 practices.
 
 ## Technology Stack
 
-- **Platform:** WinUI 3 / .NET 9.0 (Windows 10.0.26100.0+)
+- **Platform:** WinUI 3 / .NET 10.0 (Windows 10.0.26100.0+)
 - **Language:** C# 13 (with nullable reference types enabled)
 - **DI Container:** DryIoc 6.0+
 - **Reactive Programming:** System.Reactive (Rx.NET)
@@ -84,7 +84,7 @@ Install-Package DroidNet.Routing.Router
 
 ### Prerequisites
 
-- .NET 9.0 or later
+- The .NET SDK that `global.json` selects
 - WinUI 3 application
 - Microsoft.Extensions.DependencyInjection or DryIoc container
 
@@ -213,14 +213,14 @@ Parse and handle complex URL patterns including:
 Build the specific project:
 
 ```powershell
-dotnet build projects/Routing/Routing.Router/src/Routing.Router.csproj
+./tooling/Build.ps1 -Solution projects/Routing/Routing.Router/src/Routing.Router.csproj
 ```
 
 Or build the Routing solution:
 
 ```powershell
-cd projects/Routing
-dotnet build Routing.sln
+./tooling/GenerateSolution.ps1 -Scope projects/Routing -NoLaunch
+./tooling/Build.ps1 -Solution projects/Routing/Routing.sln
 ```
 
 ### Running Tests
@@ -228,16 +228,10 @@ dotnet build Routing.sln
 Run all tests for Routing.Router:
 
 ```powershell
-dotnet test projects/Routing/Routing.Router/tests/Routing.Router.Tests.csproj
+traverse Invoke-Tests --start projects/Routing/Routing.Router/tests
 ```
 
-With code coverage:
-
-```powershell
-dotnet test projects/Routing/Routing.Router/tests/Routing.Router.Tests.csproj `
-  /p:CollectCoverage=true `
-  /p:CoverletOutputFormat=lcov
-```
+For coverage, see [coverage](../../../tooling/doc/build.md#coverage).
 
 ### Development Best Practices
 
@@ -317,14 +311,13 @@ These snapshots ensure URL parsing results remain consistent across changes.
 Run all tests:
 
 ```powershell
-dotnet test projects/Routing/Routing.Router/tests/Routing.Router.Tests.csproj
+traverse Invoke-Tests --start projects/Routing/Routing.Router/tests
 ```
 
 Run specific test class:
 
 ```powershell
-dotnet test projects/Routing/Routing.Router/tests/Routing.Router.Tests.csproj `
-  --filter "ClassName=DefaultUrlParserTests"
+traverse Invoke-Tests --start projects/Routing/Routing.Router/tests -- --filter ClassName~DefaultUrlParserTests
 ```
 
 ## Contributing

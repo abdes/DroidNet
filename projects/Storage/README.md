@@ -9,7 +9,7 @@ with a focus on path normalization, error handling, and asynchronous operations.
 
 ## Technology Stack
 
-- **Framework**: .NET 9.0 for Windows
+- **Framework**: .NET 10.0 for Windows
 - **Platform**: Windows 10.0.26100.0+
 - **Language**: C# 13 (with preview features)
 - **File System Abstraction**: `IFileSystem` from
@@ -81,7 +81,7 @@ parent verifies the reopened bytes and a subsequent successful save.
 
 ### Prerequisites
 
-- .NET 9.0 SDK or later
+- The .NET SDK that `global.json` selects
 - Windows 10.0.26100.0 or later
 
 ### Installation
@@ -172,7 +172,7 @@ tests/
 Build the project using the solution or directly via project file:
 
 ```powershell
-MSBuild.exe src\Storage.csproj /t:Build /m /v:minimal
+./tooling/Build.ps1 -Solution projects/Storage/src/Storage.csproj
 ```
 
 ### Running Tests
@@ -180,7 +180,7 @@ MSBuild.exe src\Storage.csproj /t:Build /m /v:minimal
 Execute the test suite:
 
 ```powershell
-MSBuild.exe tests\Storage.Tests.csproj /t:Test /m /v:minimal
+traverse Invoke-Tests --start projects/Storage/tests
 ```
 
 ### Code Standards

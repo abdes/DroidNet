@@ -34,8 +34,8 @@ behavior, so they cannot differ between kinds.
   three document layers, and saving and cooking.
 - [document-identity.md](document-identity.md): the document's id, its tab, the
   document area, editor descriptors and the material kind.
-- [editor-shell.md](editor-shell.md): the Shell's document service,
-  placement, prompts and editor contributions.
+- [editor-shell.md](editor-shell.md): the Shell's document service, placement,
+  prompts and editor contributions.
 - [asset-identity.md](asset-identity.md): `AssetPath` and the rules of a virtual
   path.
 - [asset-family-modules.md](asset-family-modules.md): the family models each
@@ -255,8 +255,7 @@ through Projects (5.7), keeping only files on an authoring mount, and asks
   document with it. A file no kind opens fails the open.
 
 The Shell then places the document and creates its editor from the editor
-contribution for that kind
-([editor-shell.md](editor-shell.md#54-contributions),
+contribution for that kind ([editor-shell.md](editor-shell.md#55-contributions),
 [document-identity.md](document-identity.md), section 5.8).
 
 The kind's contract is in `Oxygen.Editor.Documents`, so a domain module

@@ -25,7 +25,7 @@
 ### [4. Path-Based Navigation](#4-path-based-navigation)
 
 - [4.1 Path Syntax and Patterns](#41-path-syntax-and-patterns)
-- [4.2 Absolute vs Relative Paths](#42-absolute-vs-relative-paths)
+- [4.2 Path Syntax Details](#42-path-syntax-details)
 - [4.3 Wildcard Support (* and **)](#43-wildcard-support--and-)
 - [4.4 Path Query Performance](#44-path-query-performance)
 
@@ -97,25 +97,37 @@
 
 ### 1.1 Purpose and Scope
 
-The SceneQuery system provides a high-performance query interface for the Oxygen Engine scene graph, designed to address the core needs of game development workflows. It enables efficient searching, filtering, and collection of scene nodes through predicate-based queries and path-based navigation.
+The SceneQuery system provides a high-performance query interface for the Oxygen
+Engine scene graph, designed to address the core needs of game development
+workflows. It enables efficient searching, filtering, and collection of scene
+nodes through predicate-based queries and path-based navigation.
 
-The system is built on the established `SceneTraversal` infrastructure and follows the same architectural patterns as `Scene::Traverse()`, providing a familiar and consistent API for developers.
+The system is built on the established `SceneTraversal` infrastructure and
+follows the same architectural patterns as `Scene::Traverse()`, providing a
+familiar and consistent API for developers.
 
 ### 1.2 Key Features at a Glance
 
 **✅ Complete Implementation Status:**
 
-- **Core Query Operations**: FindFirst, Collect, Count, Any with const-correct `ConstVisitedNode` access
-- **Batch Execution Framework**: Single-traversal execution of multiple queries via coroutine coordination
-- **Path-Based Navigation**: Absolute/relative paths with wildcard support (`*` and `**`)
-- **Type-Erased Implementation**: Complex logic hidden in .cpp files for reduced header complexity
-- **Reference-Based Output**: User-controlled memory allocation with zero-copy semantics
+- **Core Query Operations**: FindFirst, Collect, Count, Any with const-correct
+  `ConstVisitedNode` access
+- **Batch Execution Framework**: Single-traversal execution of multiple queries
+  via coroutine coordination
+- **Path-Based Navigation**: Absolute/relative paths with wildcard support (`*`
+  and `**`)
+- **Type-Erased Implementation**: Complex logic hidden in .cpp files for reduced
+  header complexity
+- **Reference-Based Output**: User-controlled memory allocation with zero-copy
+  semantics
 - **Scene Lifetime Safety**: `weak_ptr` validation prevents dangling references
-- **Dual Execution Modes**: Automatic routing between immediate and batch execution
+- **Dual Execution Modes**: Automatic routing between immediate and batch
+  execution
 
 ### 1.3 Integration with Scene System
 
-SceneQuery integrates seamlessly with the existing Scene system through the `Scene::Query()` entry point, following established engine patterns:
+SceneQuery integrates seamlessly with the existing Scene system through the
+`Scene::Query()` entry point, following established engine patterns:
 
 ```cpp
 // Entry point following Scene::Traverse() pattern
@@ -146,13 +158,16 @@ auto result2 = query.Collect(enemies, [](const auto& visited) {
 
 ### 2.2 Entry Point: Scene::Query()
 
-The `Scene::Query()` method is the single entry point for all query operations, returning a `SceneQuery` instance configured for the specific scene:
+The `Scene::Query()` method is the single entry point for all query operations,
+returning a `SceneQuery` instance configured for the specific scene:
 
 ```cpp
 auto Query() const -> SceneQuery;
 ```
 
-**Key Design**: Following the established pattern where `Scene::Traverse()` provides access to `SceneTraversal`, the query system provides a single entry point for targeted node searches.
+**Key Design**: Following the established pattern where `Scene::Traverse()`
+provides access to `SceneTraversal`, the query system provides a single entry
+point for targeted node searches.
 
 ### 2.3 Common Query Patterns
 
@@ -190,7 +205,8 @@ query.Any(has_explosions, [](const auto& node) {
 
 ### 3.1 FindFirst - Single Node Queries
 
-**Purpose**: Find the first node matching a predicate with early termination optimization.
+**Purpose**: Find the first node matching a predicate with early termination
+optimization.
 
 ```cpp
 template <std::predicate<const ConstVisitedNode&> Predicate>
@@ -205,7 +221,8 @@ auto FindFirst(std::optional<SceneNode>& output, Predicate&& predicate) const ->
 
 ### 3.2 Collect - Multi-Node Queries
 
-**Purpose**: Collect all nodes matching a predicate into a user-provided container.
+**Purpose**: Collect all nodes matching a predicate into a user-provided
+container.
 
 ```cpp
 template <typename Container, std::predicate<const ConstVisitedNode&> Predicate>
@@ -214,8 +231,10 @@ auto Collect(Container& container, Predicate&& predicate) const noexcept -> Quer
 
 **Key Characteristics**:
 
-- **User-Controlled Memory**: Eliminates forced allocations, enables custom allocators
-- **Container Flexibility**: Supports any container with `emplace_back`-compatible interface
+- **User-Controlled Memory**: Eliminates forced allocations, enables custom
+  allocators
+- **Container Flexibility**: Supports any container with
+  `emplace_back`-compatible interface
 - **Performance**: O(n) with optimal cache locality
 
 ### 3.3 Count - Counting Operations
@@ -263,7 +282,8 @@ struct QueryResult {
 
 **Key Features**:
 
-- **Performance Metrics**: Tracks nodes examined and matched for optimization insights
+- **Performance Metrics**: Tracks nodes examined and matched for optimization
+  insights
 - **Error Handling**: Optional error message for failure cases
 - **Boolean Conversion**: Easy success/failure checking
 
@@ -308,7 +328,8 @@ query.FindFirstByPath(any_player, "World/Player");  // Search from all scene roo
 **Path Separators and Structure**:
 
 - Uses `/` as hierarchical separator
-- Paths are relative to current traversal scope (see Section 5 for scope configuration)
+- Paths are relative to current traversal scope (see Section 5 for scope
+  configuration)
 - Simple paths without wildcards use direct navigation for O(depth) performance
 
 **Root-Level Paths** (starting with "/"):
@@ -349,7 +370,8 @@ query.CollectByPath(all_weapons, "Player/**/Weapon"); // All weapons under Playe
 
 - **Simple Paths**: O(depth) complexity using direct navigation
 - **Wildcard Patterns**: O(n) complexity using filtered traversal
-- **Direct Navigation Optimization**: Bypasses full traversal for non-wildcard paths
+- **Direct Navigation Optimization**: Bypasses full traversal for non-wildcard
+  paths
 
 **Path Parsing Architecture** (internal implementation):
 
@@ -372,7 +394,8 @@ struct PathSegment {
 
 ### 5.1 Batch Execution Concept
 
-The batch execution system allows multiple queries to execute in a single SceneTraversal pass, providing significant performance benefits:
+The batch execution system allows multiple queries to execute in a single
+SceneTraversal pass, providing significant performance benefits:
 
 ```cpp
 // Key benefit: N queries → 1 traversal instead of N traversals
@@ -435,11 +458,15 @@ auto BatchAny(std::optional<bool>& output, Predicate&& pred) const noexcept; // 
 
 **Key Batch Execution Benefits**:
 
-1. **Performance Multiplication**: N queries execute in 1 traversal instead of N traversals
-2. **Coroutine Coordination**: Each operation runs as separate coroutine with BroadcastChannel distribution
-3. **Smart Termination**: Stops when all FindFirst/Any operations complete via coroutine combinators
+1. **Performance Multiplication**: N queries execute in 1 traversal instead of N
+   traversals
+2. **Coroutine Coordination**: Each operation runs as separate coroutine with
+   BroadcastChannel distribution
+3. **Smart Termination**: Stops when all FindFirst/Any operations complete via
+   coroutine combinators
 4. **Cache Efficiency**: Single pass maximizes cache locality
-5. **Zero Overhead**: When not in batch mode, behaves exactly like immediate queries
+5. **Zero Overhead**: When not in batch mode, behaves exactly like immediate
+   queries
 6. **Type Safety**: Lambda capture maintains full type safety
 7. **Memory Control**: User manages all container allocations upfront
 
@@ -448,18 +475,21 @@ auto BatchAny(std::optional<bool>& output, Predicate&& pred) const noexcept; // 
 - **Time Complexity**: O(n) for n nodes regardless of number of queries in batch
 - **Memory**: User-controlled allocation for all result containers
 - **Cache Performance**: Single traversal maximizes cache hit rates
-- **Scalability**: Performance improvement scales linearly with number of queries
+- **Scalability**: Performance improvement scales linearly with number of
+  queries
 
 ### 5.5 Limitations and Constraints
 
-**Critical Architectural Constraint**: Path-based queries (`FindFirstByPath`, `CollectByPath`) are **intentionally excluded** from batch execution by design.
+**Critical Architectural Constraint**: Path-based queries (`FindFirstByPath`,
+`CollectByPath`) are **intentionally excluded** from batch execution by design.
 
 **Rationale**:
 
 - Path queries use optimized direct navigation (O(depth) complexity)
 - Batch operations require full traversal (O(n) complexity)
 - Mixing navigation patterns would eliminate performance benefits
-- Implementation complexity would significantly increase without proportional benefit
+- Implementation complexity would significantly increase without proportional
+  benefit
 
 **Impact**:
 
@@ -471,14 +501,21 @@ auto BatchAny(std::optional<bool>& output, Predicate&& pred) const noexcept; // 
 
 ### 6.1 Understanding Traversal Scope
 
-The SceneQuery system uses a powerful traversal scope mechanism that determines which nodes serve as starting points for **ALL** query operations. This is implemented through the `traversal_scope_` vector of SceneNode objects and affects every type of query - predicate-based, path-based, and batch operations.
+The SceneQuery system uses a powerful traversal scope mechanism that determines
+which nodes serve as starting points for **ALL** query operations. This is
+implemented through the `traversal_scope_` vector of SceneNode objects and
+affects every type of query - predicate-based, path-based, and batch operations.
 
 **Scope Concept**:
 
-- **Empty Scope (default)**: Queries traverse the entire scene starting from all scene root nodes
-- **Configured Scope**: Queries are limited to specific hierarchies defined by `AddToTraversalScope()`
-- **Scope Persistence**: Once configured, scope affects all subsequent operations until explicitly changed
-- **Universal Impact**: Scope applies to FindFirst, Collect, Count, Any, path queries, and batch operations
+- **Empty Scope (default)**: Queries traverse the entire scene starting from all
+  scene root nodes
+- **Configured Scope**: Queries are limited to specific hierarchies defined by
+  `AddToTraversalScope()`
+- **Scope Persistence**: Once configured, scope affects all subsequent
+  operations until explicitly changed
+- **Universal Impact**: Scope applies to FindFirst, Collect, Count, Any, path
+  queries, and batch operations
 
 ### 6.2 Scope Management API
 
@@ -623,11 +660,16 @@ auto batch_result = query.ExecuteBatch([&](auto& q) {
 
 **Implementation Details**:
 
-- **Empty `traversal_scope_`**: Uses `traversal_.Traverse(visitor, order, filter)` for full scene
-- **Non-empty `traversal_scope_`**: Uses `traversal_.TraverseHierarchies(traversal_scope_, visitor, order, filter)` for scoped traversal
+- **Empty `traversal_scope_`**: Uses
+  `traversal_.Traverse(visitor, order, filter)` for full scene
+- **Non-empty `traversal_scope_`**: Uses
+  `traversal_.TraverseHierarchies(traversal_scope_, visitor, order, filter)` for
+  scoped traversal
 - **Scope Validation**: All nodes in scope must belong to the same scene
-- **Performance**: Scoped queries can be significantly faster by eliminating irrelevant subtrees
-- **Memory**: Scope configuration has minimal memory overhead (vector of SceneNode handles)
+- **Performance**: Scoped queries can be significantly faster by eliminating
+  irrelevant subtrees
+- **Memory**: Scope configuration has minimal memory overhead (vector of
+  SceneNode handles)
 
 ## 7. Performance Characteristics
 
@@ -644,7 +686,8 @@ auto batch_result = query.ExecuteBatch([&](auto& q) {
 
 - **Multi-Query Batches**: Single O(n) traversal regardless of query count
 - **Coroutine Overhead**: Minimal suspension/resumption cost during traversal
-- **Memory Efficiency**: Zero additional allocations beyond user-provided containers
+- **Memory Efficiency**: Zero additional allocations beyond user-provided
+  containers
 - **Cache Performance**: Optimal locality through single-pass execution
 
 ### 7.2 Memory Usage Patterns
@@ -725,7 +768,8 @@ std::predicate<const ConstVisitedNode&> Predicate
 
 ### 9.1 Type Erasure Pattern
 
-**Critical Architecture Note**: This is **NOT** a PIMPL pattern - it's a **Type Erasure Pattern** using `std::function`:
+**Critical Architecture Note**: This is **NOT** a PIMPL pattern - it's a **Type
+Erasure Pattern** using `std::function`:
 
 ```cpp
 // Key type alias for type erasure
@@ -747,29 +791,39 @@ auto FindFirstImpl(std::optional<SceneNode>& output,
 
 **Applied Type Erasure Mechanisms**:
 
-1. **Predicate Type Erasure**: `template<Predicate> → QueryPredicate (std::function)`
-2. **Container Type Erasure**: `template<Container> → std::function<void(const SceneNode&)>`
-3. **Batch Function Type Erasure**: `template<BatchFunc> → std::function<void(const SceneQuery&)>`
+1. **Predicate Type Erasure**:
+   `template<Predicate> → QueryPredicate (std::function)`
+2. **Container Type Erasure**:
+   `template<Container> → std::function<void(const SceneNode&)>`
+3. **Batch Function Type Erasure**:
+   `template<BatchFunc> → std::function<void(const SceneQuery&)>`
 
 ### 9.2 Reference-Based Output Design
 
-**Critical Design Decision**: ALL methods take output by reference, not return values.
+**Critical Design Decision**: ALL methods take output by reference, not return
+values.
 
 **Architecture**:
 
-- **Immediate Mode**: `FindFirst(std::optional<SceneNode>& output, predicate) -> QueryResult`
-- **Batch Mode**: `BatchFindFirst(std::optional<SceneNode>& output, predicate) -> void`
-- **Rationale**: Enables direct population during single traversal, consistent API across modes
+- **Immediate Mode**:
+  `FindFirst(std::optional<SceneNode>& output, predicate) -> QueryResult`
+- **Batch Mode**:
+  `BatchFindFirst(std::optional<SceneNode>& output, predicate) -> void`
+- **Rationale**: Enables direct population during single traversal, consistent
+  API across modes
 - **Performance**: Eliminates return value overhead and copying
 
 ### 9.3 Coroutine-Based Batch Execution
 
 **Batch Execution Architecture**:
 
-- **BroadcastChannel Architecture**: Uses `oxygen::co::BroadcastChannel<ConstVisitedNode>` for node distribution
-- **Coroutine Coordination**: Each operation runs as separate coroutine via `BatchQueryExecutor`
+- **BroadcastChannel Architecture**: Uses
+  `oxygen::co::BroadcastChannel<ConstVisitedNode>` for node distribution
+- **Coroutine Coordination**: Each operation runs as separate coroutine via
+  `BatchQueryExecutor`
 - **MinimalEventLoop**: Custom event loop implementation for coroutine execution
-- **AnyOf/AllOf Combinators**: Complex coordination patterns for early termination
+- **AnyOf/AllOf Combinators**: Complex coordination patterns for early
+  termination
 - **Single Traversal**: Streams nodes to all operations simultaneously
 
 **Batch Operation Storage**:
@@ -791,8 +845,10 @@ struct BatchOperation {
 
 **Dual Traversal Systems**:
 
-- **Immediate Mode**: `SceneTraversal<const Scene>` for direct, synchronous queries
-- **Batch Mode**: `AsyncSceneTraversal<const Scene>` for coroutine-based execution
+- **Immediate Mode**: `SceneTraversal<const Scene>` for direct, synchronous
+  queries
+- **Batch Mode**: `AsyncSceneTraversal<const Scene>` for coroutine-based
+  execution
 - **Routing**: `batch_active_` flag with `EnsureCanExecute()` validation
 - **Separation**: Clean architectural boundaries between execution modes
 
@@ -888,8 +944,10 @@ struct BatchResult {
 **Implementation Notes**:
 
 - **Reference-Based Output**: All actual results passed via reference parameters
-- **Metrics in Return Values**: `QueryResult`/`BatchResult` contain only performance data
-- **Immediate Mode**: Returns `QueryResult` with metrics, populates output by reference
+- **Metrics in Return Values**: `QueryResult`/`BatchResult` contain only
+  performance data
+- **Immediate Mode**: Returns `QueryResult` with metrics, populates output by
+  reference
 - **Batch Mode**: Returns `void`, metrics aggregated in final `BatchResult`
 
 ### 10.3 Template Parameters and Concepts
@@ -923,7 +981,8 @@ std::predicate<const ConstVisitedNode&> Predicate
 
 1. **Use Batch Queries**: For multiple queries in the same frame
 2. **Pre-allocate Containers**: Use `reserve()` for known upper bounds
-3. **Early Termination**: Prefer `FindFirst` and `Any` when only existence matters
+3. **Early Termination**: Prefer `FindFirst` and `Any` when only existence
+   matters
 4. **Path Optimization**: Use simple paths without wildcards when possible
 5. **Cache Locality**: Group related queries in batch operations
 
@@ -931,10 +990,13 @@ std::predicate<const ConstVisitedNode&> Predicate
 
 **Memory Best Practices**:
 
-- **User-Controlled Allocation**: Always provide containers to eliminate forced allocations
-- **Custom Allocators**: Integrate with object pools and frame-based memory schemes
+- **User-Controlled Allocation**: Always provide containers to eliminate forced
+  allocations
+- **Custom Allocators**: Integrate with object pools and frame-based memory
+  schemes
 - **Container Pre-sizing**: Use `reserve()` for performance-critical scenarios
-- **RAII Pattern**: Leverage automatic lifetime management through reference counting
+- **RAII Pattern**: Leverage automatic lifetime management through reference
+  counting
 
 ### 11.3 Error Handling Patterns
 
@@ -970,38 +1032,43 @@ if (query_result) {
 
 **Key Architectural Decisions**:
 
-1. **Type Erasure Architecture**: Uses `std::function` rather than template-based implementations
+1. **Type Erasure Architecture**: Uses `std::function` rather than
+   template-based implementations
    - Eliminates template bloat and provides stable ABI
    - Enables runtime composition with negligible overhead (~2-5 CPU cycles)
 
-2. **Reference-Based Output Pattern**: Output parameters instead of return values
+2. **Reference-Based Output Pattern**: Output parameters instead of return
+   values
    - Eliminates copy/move operations and gives complete memory control
    - Maintains consistent API across immediate and batch modes
 
-3. **Coroutine-Based Batch Execution**: Cooperative multitasking without thread overhead
+3. **Coroutine-Based Batch Execution**: Cooperative multitasking without thread
+   overhead
    - Enables interleaved execution during single traversal pass
    - Clean separation between traversal logic and query execution
 
 ### 12.2 Alternative Approaches Considered
 
-**Option 1: Enhanced Direct API on Scene Class**
+#### Option 1: Enhanced Direct API on Scene Class
 
 - **Pros**: Simple to use, direct access
 - **Cons**: Clutters Scene API, always allocates vectors, not extensible
 
-**Option 2: Builder Pattern Query System**
+#### Option 2: Builder Pattern Query System
 
 - **Pros**: Flexible and composable, type-safe
 - **Cons**: Still forces allocation, more complex implementation
 
-**Option 3: True std::ranges Integration**
+#### Option 3: True std::ranges Integration
 
 - **Pros**: C++20 compatibility, composable with standard library
-- **Cons**: Complex iterator infrastructure, performance overhead, allocation issues
+- **Cons**: Complex iterator infrastructure, performance overhead, allocation
+  issues
 
-**Selected Option 4: Single Entry Point with Performance Focus**
+#### Selected Option 4: Single Entry Point with Performance Focus
 
-- **Pros**: Zero-copy performance, user-controlled allocation, follows established patterns
+- **Pros**: Zero-copy performance, user-controlled allocation, follows
+  established patterns
 - **Cons**: Domain-specific interface requiring learning
 
 ### 12.3 Future Enhancement Opportunities

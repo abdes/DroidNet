@@ -14,16 +14,16 @@ with support for extensible project templates.
 
 ## Technology Stack
 
-| Technology                 | Version                          | Purpose                                                            |
-| -------------------------- | -------------------------------- | ------------------------------------------------------------------ |
-| **C#**                     | 13 (preview)                     | Primary language with nullable reference types and implicit usings |
-| **WinUI 3**                | Microsoft.WindowsAppSDK 1.8+     | Windows UI framework for modern desktop applications               |
-| **.NET**                   | 9.0 (net9.0-windows10.0.26100.0) | Target framework                                                   |
-| **CommunityToolkit.Mvvm**  | Latest                           | MVVM pattern implementation and source generators                  |
-| **CommunityToolkit.WinUI** | Latest                           | WinUI extensions and utilities                                     |
-| **System.Reactive**        | Latest                           | Reactive programming support                                       |
-| **DryIoc**                 | 6.0+                             | Dependency injection container                                     |
-| **Testably.Abstractions**  | Latest                           | File system abstraction for testing                                |
+| Technology                 | Version                            | Purpose                                                            |
+| -------------------------- | ---------------------------------- | ------------------------------------------------------------------ |
+| **C#**                     | 13 (preview)                       | Primary language with nullable reference types and implicit usings |
+| **WinUI 3**                | Microsoft.WindowsAppSDK 1.8+       | Windows UI framework for modern desktop applications               |
+| **.NET**                   | 10.0 (net10.0-windows10.0.26100.0) | Target framework                                                   |
+| **CommunityToolkit.Mvvm**  | Latest                             | MVVM pattern implementation and source generators                  |
+| **CommunityToolkit.WinUI** | Latest                             | WinUI extensions and utilities                                     |
+| **System.Reactive**        | Latest                             | Reactive programming support                                       |
+| **DryIoc**                 | 6.0+                               | Dependency injection container                                     |
+| **Testably.Abstractions**  | Latest                             | File system abstraction for testing                                |
 
 ## Project Architecture
 
@@ -57,9 +57,9 @@ Oxygen.Editor.ProjectExplorer/
 
 ### Prerequisites
 
-- .NET 9.0 SDK or later
+- The .NET SDK that `global.json` selects
 - Windows 10/11 with Windows App SDK support
-- Visual Studio 2022 or later (recommended)
+- Visual Studio 2026 (recommended)
 
 ### Installation
 
@@ -82,7 +82,7 @@ Oxygen.Editor.ProjectExplorer/
 3. **Build the project:**
 
    ```powershell
-   dotnet build projects/Oxygen.Editor.ProjectExplorer/src/Oxygen.Editor.ProjectExplorer.csproj
+   ./tooling/Build.ps1 -Solution projects/Oxygen.Editor.ProjectExplorer/src/Oxygen.Editor.ProjectExplorer.csproj
    ```
 
 ### Configuration
@@ -233,7 +233,7 @@ folder):
 
 ```powershell
 # Build the ProjectExplorer module specifically
-dotnet build projects/Oxygen.Editor.ProjectExplorer/src/Oxygen.Editor.ProjectExplorer.csproj
+./tooling/Build.ps1 -Solution projects/Oxygen.Editor.ProjectExplorer/src/Oxygen.Editor.ProjectExplorer.csproj
 
 # Build all projects (from projects/ directory)
 cd projects
@@ -244,12 +244,10 @@ cd projects
 
 ```powershell
 # Run all ProjectExplorer tests
-dotnet test projects/Oxygen.Editor.ProjectExplorer/tests/Oxygen.Editor.ProjectExplorer.Tests.csproj
-
-# Run with coverage
-dotnet test projects/Oxygen.Editor.ProjectExplorer/tests/Oxygen.Editor.ProjectExplorer.Tests.csproj `
-  /p:CollectCoverage=true /p:CoverletOutputFormat=lcov
+traverse Invoke-Tests --start projects/Oxygen.Editor.ProjectExplorer/tests
 ```
+
+For coverage, see [coverage](../../tooling/doc/build.md#coverage).
 
 ### Clean Build
 

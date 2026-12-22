@@ -13,7 +13,7 @@ clean separation between data models and UI presentation logic.
 
 ## Technology Stack
 
-- **Framework**: .NET 9.0 (net9.0-windows10.0.26100.0)
+- **Framework**: .NET 10.0 (net10.0-windows10.0.26100.0)
 - **Platform**: Windows 10 (Build 26100.0)
 - **UI Framework**: WinUI 3 / Microsoft.WindowsAppSDK
 - **Testing**: MSTest with AwesomeAssertions
@@ -53,9 +53,9 @@ Converters/
 
 ### Prerequisites
 
-- [.NET 9.0 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) or later
+- The .NET SDK that `global.json` selects
 - Windows 10 (Build 26100.0) or later for runtime execution
-- Visual Studio 2022 (recommended) or VS Code with C# DevKit
+- Visual Studio 2026 (recommended) or VS Code with C# DevKit
 
 ### Installation
 
@@ -79,13 +79,11 @@ Add a project reference in your `.csproj` file:
 
 ```bash
 # Clone the repository and navigate to the Converters project
-cd projects/Converters
-
 # Build the library
-dotnet build src/Converters.csproj
+./tooling/Build.ps1 -Solution projects/Converters/src/Converters.csproj
 
 # Run tests
-dotnet test tests/Converters.UI.Tests.csproj
+traverse Invoke-Tests --start projects/Converters/tests
 ```
 
 ## Project Structure
@@ -205,21 +203,21 @@ public class StringByKeyConverter : DictionaryValueConverter<string> { }
 
 ```bash
 # Build the library only
-dotnet build projects/Converters/src/Converters.csproj
+./tooling/Build.ps1 -Solution projects/Converters/src/Converters.csproj
 
 # Build with tests
-dotnet build projects/Converters/
+./tooling/GenerateSolution.ps1 -Scope projects/Converters -NoLaunch
+./tooling/Build.ps1 -Solution projects/Converters/Converters.sln
 ```
 
 ### Testing
 
 ```bash
 # Run unit tests
-dotnet test projects/Converters/tests/Converters.UI.Tests.csproj
-
-# Run with coverage
-dotnet test projects/Converters/tests/Converters.UI.Tests.csproj /p:CollectCoverage=true
+traverse Invoke-Tests --start projects/Converters/tests
 ```
+
+For coverage, see [coverage](../../tooling/doc/build.md#coverage).
 
 ### Code Generation
 

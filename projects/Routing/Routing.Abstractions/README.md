@@ -35,8 +35,8 @@ provides a clear contract for extensibility.
 
 - **Language**: C# 13 (with nullable reference types enabled)
 - **.NET Target Frameworks**:
-  - .NET 9.0
-  - .NET 9.0-Windows 10.0.26100.0 (Windows-specific APIs)
+  - .NET 10.0
+  - .NET 10.0-Windows 10.0.26100.0 (Windows-specific APIs)
 - **Platform**: WinUI 3 / Windows App SDK 1.8+
 - **Key Dependencies**:
   - `Destructurama.Attributed` (v5.1.0): Attribute-driven destructuring for
@@ -138,10 +138,10 @@ await router.NavigateByUrl("/home");
 
 ### Prerequisites
 
-- .NET 9.0 SDK or later
+- The .NET SDK that `global.json` selects
 - WinUI 3 capable Windows development environment (Windows 10 Build 26100 or
   later)
-- Visual Studio 2022 17.12 or later (recommended)
+- Visual Studio 2026 (recommended)
 
 ## Project Structure
 
@@ -387,14 +387,11 @@ tests in the concrete implementations (`Routing.Router.Tests`,
 
 ### Running Tests
 
-```bash
-# Run all routing-related tests
-dotnet test projects/Routing/Routing.Router/tests/Routing.Router.Tests/Routing.Router.Tests.csproj
-
-# Run with coverage
-dotnet test projects/Routing/Routing.Router/tests/Routing.Router.Tests/Routing.Router.Tests.csproj `
-    /p:CollectCoverage=true /p:CoverletOutputFormat=lcov
+```powershell
+traverse Invoke-Tests --start projects/Routing
 ```
+
+For coverage, see [coverage](../../../tooling/doc/build.md#coverage).
 
 See [rules/csharp-tests.md](../../../rules/csharp-tests.md) for MSTest
 conventions.

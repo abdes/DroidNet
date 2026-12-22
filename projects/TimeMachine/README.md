@@ -14,7 +14,7 @@ asynchronously.
 ## Technology
 
 - **Language:** C# 13 (preview)
-- **Target frameworks:** .NET 9.0, .NET 9.0-windows10.0.26100.0
+- **Target frameworks:** .NET 10.0, .NET 10.0-windows10.0.26100.0
 - **Testing:** MSTest + AwesomeAssertions (+ Moq)
 
 ## Concepts
@@ -339,12 +339,12 @@ if (historyKeeper.CanRedo)
 
 `ReplayToAsync(undoCount)` undoes or redoes, as one operation, until the undo
 stack holds `undoCount` entries: `0` undoes everything, and the count of both
-stacks redoes everything. The history stays busy until it ends, so no other
-undo or redo runs in between. A change that throws stops it there: that change
-stays on its stack, the entries replayed before it stay replayed, and the
-exception propagates. A change that applies without recording its inverse is a
-defect of that change: the walk stops and throws `InvalidOperationException`
-naming the entry.
+stacks redoes everything. The history stays busy until it ends, so no other undo
+or redo runs in between. A change that throws stops it there: that change stays
+on its stack, the entries replayed before it stay replayed, and the exception
+propagates. A change that applies without recording its inverse is a defect of
+that change: the walk stops and throws `InvalidOperationException` naming the
+entry.
 
 ```csharp
 // Go back to the state after the first two entries.
@@ -439,13 +439,13 @@ public sealed class CustomAsyncChange : Change
 Run tests:
 
 ```bash
-dotnet test -c Release --project projects/TimeMachine/tests/TimeMachine.Tests.csproj
+traverse Invoke-Tests --start projects/TimeMachine/tests --configuration Release
 ```
 
 ## Build
 
 ```bash
-dotnet build -c Release projects/TimeMachine/src/TimeMachine.csproj
+./tooling/Build.ps1 -Solution projects/TimeMachine/src/TimeMachine.csproj -Configuration Release
 ```
 
 ## License

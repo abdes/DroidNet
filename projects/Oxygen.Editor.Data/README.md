@@ -3,7 +3,7 @@
 [![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/)
 [![EF Core](https://img.shields.io/badge/EF%20Core-10.0-512BD4)](https://learn.microsoft.com/ef/core/)
 [![SQLite](https://img.shields.io/badge/SQLite-3-003B57)](https://www.sqlite.org/)
-[![License](https://img.shields.io/badge/License-MIT-green.svg)](../../../LICENSE)
+[![License](https://img.shields.io/badge/License-MIT-green.svg)](../../LICENSE)
 
 **Persistence layer for the Oxygen Editor**, providing data storage and
 retrieval for editor settings, project usage history, and template usage
@@ -586,10 +586,10 @@ tests/                       # (Future: unit and integration tests)
 
 ```powershell
 # Build the project
-dotnet build projects/Oxygen.Editor.Data/src
+./tooling/Build.ps1 -Solution projects/Oxygen.Editor.Data/src/Oxygen.Editor.Data.csproj
 
 # Build with detailed logging
-dotnet build projects/Oxygen.Editor.Data/src -v detailed
+./tooling/Build.ps1 -Solution projects/Oxygen.Editor.Data/src/Oxygen.Editor.Data.csproj -Verbosity detailed
 ```
 
 ### Code Style
@@ -634,14 +634,13 @@ filesystem
 
 ```powershell
 # Run all tests
-dotnet test projects/Oxygen.Editor.Data/tests
+traverse Invoke-Tests --start projects/Oxygen.Editor.Data/tests
 
 # Run generator tests only
-dotnet test projects/Oxygen.Editor.Data/Generators/tests
-
-# Run with coverage
-dotnet test projects/Oxygen.Editor.Data/tests /p:CollectCoverage=true
+traverse Invoke-Tests --start projects/Oxygen.Editor.Data/Generators/tests
 ```
+
+For coverage, see [coverage](../../tooling/doc/build.md#coverage).
 
 ## Contributing
 
@@ -661,7 +660,7 @@ Contributions are welcome! This project follows DroidNet repository conventions.
      tests:
 
      ```powershell
-     dotnet test projects/Oxygen.Editor.Data/Generators/tests
+     traverse Invoke-Tests --start projects/Oxygen.Editor.Data/Generators/tests
      ```
 
 3. **Add tests** (when test infrastructure exists)
@@ -675,7 +674,7 @@ Contributions are welcome! This project follows DroidNet repository conventions.
 5. **Build and verify:**
 
    ```powershell
-   dotnet build projects/Oxygen.Editor.Data/src
+   ./tooling/Build.ps1 -Solution projects/Oxygen.Editor.Data/src/Oxygen.Editor.Data.csproj
    ```
 
 6. **Commit and push:**

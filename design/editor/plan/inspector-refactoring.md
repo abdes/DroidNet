@@ -11,7 +11,7 @@ This is a scoped maintenance implementation, not a reopening of delivered ED-M04
 or a replacement for ED-M07A/07B/M08. It preserves existing authoring behavior
 and does not qualify previously incomplete native capabilities.
 
-### Completion ledger
+## Completion ledger
 
 `validated` below closes the named work only; a slice stays open until all its
 acceptance gates are closed. IR-01–05 were committed as `1a0c8976d` with

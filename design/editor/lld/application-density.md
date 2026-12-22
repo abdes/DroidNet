@@ -98,7 +98,7 @@ Terms used below:
   ([DynamicTree.cs](../../../projects/Controls/DynamicTree/src/DynamicTree/DynamicTree.cs)),
   and its row, font, icon and indent defaults are dependency-property constants.
   `PropertyCard.MeasureQualifier` uses a fixed `FontSize = 12`
-  ([PropertyCard.cs](../../../projects/Oxygen.Editor.Controls/src/Inspector/PropertyCard.cs));
+  ([PropertyCard.cs](../../../projects/Oxygen.Editor.Controls/src/PropertyEditors/PropertyCard.cs));
   `NumberBox` places its compact label with fixed margins; the ContentExplorer's
   `TilesLayoutView` adds a fixed `CaptionHeight = 66` to its tile height, and
   `CodeEditorService` builds elements with fixed margins.

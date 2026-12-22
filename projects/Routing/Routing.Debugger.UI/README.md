@@ -38,7 +38,7 @@ Aura components.
 ## Technology Stack
 
 - **Language**: C# 13 (with nullable reference types enabled)
-- **.NET Target Framework**: .NET 9.0 Windows (`net9.0-windows10.0.26100.0`)
+- **.NET Target Framework**: .NET 10.0 Windows (`net10.0-windows10.0.26100.0`)
 - **UI Framework**: WinUI 3 with Microsoft.WindowsAppSDK 1.8+
 - **Architecture Pattern**: MVVM (Model-View-ViewModel)
 
@@ -112,8 +112,8 @@ DataContext binding boilerplate.
 
 ### Prerequisites
 
-- .NET 9.0 or later
-- Visual Studio 2022 (or later) with WinUI development support
+- The .NET SDK that `global.json` selects
+- Visual Studio 2026 with WinUI development support
 - Windows SDK 26100.0 or later
 
 ### Setup Instructions
@@ -129,7 +129,7 @@ DataContext binding boilerplate.
 2. **Build the project**:
 
    ```powershell
-   dotnet build projects/Routing/Routing.Debugger.UI/src/Routing.Debugger.UI.csproj
+   ./tooling/Build.ps1 -Solution projects/Routing/Routing.Debugger.UI/src/Routing.Debugger.UI.csproj
    ```
 
 3. **Open in Visual Studio**:
@@ -225,13 +225,14 @@ src/
 Build only this project for faster iteration:
 
 ```powershell
-dotnet build projects/Routing/Routing.Debugger.UI/src/Routing.Debugger.UI.csproj
+./tooling/Build.ps1 -Solution projects/Routing/Routing.Debugger.UI/src/Routing.Debugger.UI.csproj
 ```
 
 Or build the entire Routing module:
 
 ```powershell
-dotnet build projects/Routing/Routing.Debugger.UI/src/Routing.Debugger.UI.csproj
+./tooling/GenerateSolution.ps1 -Scope projects/Routing -NoLaunch
+./tooling/Build.ps1 -Solution projects/Routing/Routing.sln
 ```
 
 ### Running the Debugger Application
@@ -240,7 +241,7 @@ The Routing.Debugger.UI library is consumed by the Routing.Debugger application.
 To run the full debugger:
 
 ```powershell
-dotnet run --project projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
+dotnet run --no-build --project projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
 ```
 
 ### File Organization
@@ -255,7 +256,7 @@ dotnet run --project projects/Routing/Routing.Debugger/src/Routing.Debugger.cspr
 
 This project follows the DroidNet repository coding standards:
 
-- **C# 13** with nullable reference types enabled
+- **The latest C#** with nullable reference types enabled
 - **Explicit access modifiers** required (`public`, `private`, `internal`, etc.)
 - **`this.`** prefix for instance members
 - **Composition** over inheritance; small, well-justified APIs
@@ -301,8 +302,8 @@ guidelines:
 ## License
 
 This project is part of the DroidNet framework and is distributed under the
-**MIT License**. See the [LICENSE](../../../../LICENSE) file in the repository
-root for details.
+**MIT License**. See the [LICENSE](../../../LICENSE) file in the repository root
+for details.
 
 ---
 

@@ -1,6 +1,9 @@
 # Database Maintenance Guide
 
-This guide provides comprehensive instructions for managing the Oxygen Editor's persistent store using Entity Framework Core and related tooling. It covers database migrations, schema updates, troubleshooting, and best practices for developers.
+This guide provides comprehensive instructions for managing the Oxygen Editor's
+persistent store using Entity Framework Core and related tooling. It covers
+database migrations, schema updates, troubleshooting, and best practices for
+developers.
 
 ## Table of Contents
 
@@ -75,11 +78,12 @@ If you're setting up the project for the first time:
 2. **Build the project:**
 
    ```powershell
-   cd projects/Oxygen.Editor.Data/src
-   dotnet build
+   ./tooling/Build.ps1 -Solution projects/Oxygen.Editor.Data/src/Oxygen.Editor.Data.csproj
    ```
 
-3. **The database will be created automatically** when the application first runs. EF Core will apply all pending migrations automatically via `context.Database.Migrate()`.
+3. **The database will be created automatically** when the application first
+   runs. EF Core will apply all pending migrations automatically via
+   `context.Database.Migrate()`.
 
 ### For Database Schema Changes
 
@@ -92,11 +96,14 @@ When you modify data model classes:
 
 ## Understanding the Design-Time Factory
 
-The `DesignTimePersistentStateFactory` class enables `dotnet ef` to create a `PersistentState` DbContext at design time without running the full application. This is essential for migrations and other EF Core tools.
+The `DesignTimePersistentStateFactory` class enables `dotnet ef` to create a
+`PersistentState` DbContext at design time without running the full application.
+This is essential for migrations and other EF Core tools.
 
 ### Factory Command-Line Arguments
 
-The factory supports three mutually exclusive modes for specifying the database location:
+The factory supports three mutually exclusive modes for specifying the database
+location:
 
 | Argument             | Description                                                    | Use Case                           |
 | -------------------- | -------------------------------------------------------------- | ---------------------------------- |
@@ -104,7 +111,8 @@ The factory supports three mutually exclusive modes for specifying the database 
 | `--use-in-memory-db` | Creates in-memory SQLite database                              | Safe migration generation, testing |
 | `--db-path <path>`   | Explicit path to database file                                 | CI/CD, custom database location    |
 
-**Important:** Only use ONE of these options at a time. Using multiple will throw an `ArgumentException`.
+**Important:** Only use ONE of these options at a time. Using multiple will
+throw an `ArgumentException`.
 
 ### Why Use In-Memory for Migrations?
 
@@ -121,7 +129,8 @@ You can then apply migrations to the actual database file later.
 
 ### Creating Migrations
 
-**Scenario:** You've added a new property to an entity or created a new entity class.
+**Scenario:** You've added a new property to an entity or created a new entity
+class.
 
 **Recommended approach (in-memory):**
 
@@ -154,7 +163,8 @@ dotnet ef migrations add <DescriptiveName> `
   -- --db-path="F:\path\to\PersistentState.db"
 ```
 
-**Result:** A new migration file is created in `projects/Oxygen.Editor.Data/src/Migrations/` with a timestamp prefix.
+**Result:** A new migration file is created in
+`projects/Oxygen.Editor.Data/src/Migrations/` with a timestamp prefix.
 
 ### Reviewing Migrations
 
@@ -215,7 +225,9 @@ dotnet ef migrations remove `
   --startup-project projects/Oxygen.Editor.Data/src
 ```
 
-**Warning:** This only works if the migration hasn't been applied to any database. If applied, you must first roll back the database (see [Rolling Back Migrations](#rolling-back-migrations)).
+**Warning:** This only works if the migration hasn't been applied to any
+database. If applied, you must first roll back the database (see
+[Rolling Back Migrations](#rolling-back-migrations)).
 
 ### Rolling Back Migrations
 
@@ -317,7 +329,8 @@ Use descriptive, action-oriented names:
 
 ### Creating Initial Database
 
-**The database is created automatically** when the application runs for the first time via:
+**The database is created automatically** when the application runs for the
+first time via:
 
 ```csharp
 context.Database.Migrate();
@@ -356,8 +369,10 @@ dotnet ef database update `
 
 The database file location is determined by:
 
-1. **Development mode (`--mode=dev`)**: `PathFinder` resolves to development data directory
-2. **Production mode (`--mode=real`)**: `PathFinder` resolves to production data directory
+1. **Development mode (`--mode=dev`)**: `PathFinder` resolves to development
+   data directory
+2. **Production mode (`--mode=real`)**: `PathFinder` resolves to production data
+   directory
 3. **Explicit path (`--db-path`)**: Use specified path directly
 
 **Finding your database:**
@@ -414,7 +429,8 @@ options.UseSqlite($"Data Source={dbPath}");
 
 **Solution:**
 
-1. Build the project directly: `dotnet build projects/Oxygen.Editor.Data/src`
+1. Build the project directly:
+   `./tooling/Build.ps1 -Solution projects/Oxygen.Editor.Data/src/Oxygen.Editor.Data.csproj`
 2. Fix any compilation errors
 3. Retry migration command
 
@@ -450,8 +466,10 @@ options.UseSqlite($"Data Source={dbPath}");
 
 ### Development Workflow
 
-1. **Always create migrations in isolation** — Make one logical change per migration
-2. **Test migrations on a copy** — Never test destructive migrations on production data
+1. **Always create migrations in isolation** — Make one logical change per
+   migration
+2. **Test migrations on a copy** — Never test destructive migrations on
+   production data
 3. **Review generated SQL** — Use `migrations script` to verify changes
 4. **Use descriptive names** — Future developers will thank you
 5. **Commit migrations with code changes** — Keep them in sync
@@ -626,17 +644,22 @@ migrationBuilder.CreateIndex(
 
 ### Artifacts Output
 
-This repository uses .NET 8+ simplified artifacts output (`UseArtifactsOutput=true`):
+This repository uses .NET 8+ simplified artifacts output
+(`UseArtifactsOutput=true`):
 
-- All build outputs and intermediate files are under `artifacts/` at repository root
+- All build outputs and intermediate files are under `artifacts/` at repository
+  root
 - Structure: `artifacts/{bin|obj|package|publish}/<ProjectName>/<pivot>/`
-- The SDK automatically manages intermediate paths, no manual `--msbuildprojectextensionspath` configuration needed
+- The SDK automatically manages intermediate paths, no manual
+  `--msbuildprojectextensionspath` configuration needed
 
-See [`tooling/ARTIFACTS-README.md`](../../../tooling/ARTIFACTS-README.md) for details.
+See [`tooling/ARTIFACTS-README.md`](../../../tooling/ARTIFACTS-README.md) for
+details.
 
 ### Target Framework
 
-The data project targets `net10.0-windows10.0.26100.0`. When running EF tools, specify:
+The data project targets `net10.0-windows10.0.26100.0`. When running EF tools,
+specify:
 
 ```powershell
 --framework net10.0-windows10.0.26100.0
@@ -644,7 +667,8 @@ The data project targets `net10.0-windows10.0.26100.0`. When running EF tools, s
 
 ### Path Conventions
 
-All commands assume repository root is `f:\projects\DroidNet`. Adjust paths for your environment.
+All commands assume repository root is `f:\projects\DroidNet`. Adjust paths for
+your environment.
 
 ## Additional Resources
 

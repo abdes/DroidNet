@@ -17,9 +17,9 @@ Current implementation status snapshot:
    `InputImportPipeline`, async routing, manifest `type: "input"` integration,
    and ImportTool input command wiring.
 2. Implemented: runtime `EnumerateMountedInputContextsAsync()` +
-   `HydrateInputContext()` APIs, including trigger hydration and
-   mounted-context metadata extraction. Slot names are the Platform registry's
-   names only (Section 7.4.4); hydration builds a context all or nothing.
+   `HydrateInputContext()` APIs, including trigger hydration and mounted-context
+   metadata extraction. Slot names are the Platform registry's names only
+   (Section 7.4.4); hydration builds a context all or nothing.
 3. Implemented: scene-binding infrastructure removal in native tooling/runtime
    (`INPT` and `input_context_bindings` paths removed) and shipped input JSON
    schema (`src/Oxygen/Cooker/Import/Schemas/oxygen.input.schema.json`) with
@@ -372,8 +372,7 @@ Validation invariants:
 2. `virtual_path` must be present (`import.manifest.virtual_path_missing`).
 3. manifest jobs must not include input asset semantic fields (Section 7.3 delta
    #5 list).
-4. manifest jobs must not include CLI-only keys: `name`, `verbose`,
-   `report`.
+4. manifest jobs must not include CLI-only keys: `name`, `verbose`, `report`.
 5. allowed `input` job keys are exactly: `id`, `type`, `source`, `virtual_path`,
    `depends_on`, `output`, `layout`, `source_key`. Any other key is rejected
    with diagnostic `manifest.schema_validation_failed`.
@@ -409,7 +408,8 @@ Batch execution is dependency-aware:
      `manifest.job_id_duplicate`).
    - every `depends_on` target exists in the manifest (diagnostic:
      `manifest.dependency_missing`).
-   - no cycles in the dependency graph (diagnostic: `manifest.dependency_cycle`).
+   - no cycles in the dependency graph (diagnostic:
+     `manifest.dependency_cycle`).
 3. Jobs are dispatched only when all predecessors have succeeded.
 4. If a predecessor job fails, all transitive dependents are skipped with
    deterministic diagnostics (failure propagation). Skipped jobs report
@@ -711,12 +711,12 @@ Binary mapping:
 
 The `slot` field in mappings must be the name of a slot the Platform registry
 registers (`platform::InputSlots::FindByName`,
-[Input.h](src/Oxygen/Platform/Input.h)). The JSON Schema enumerates exactly
-those names (a cooker test pins the equality). Aliases are not accepted:
-`UpArrow`, `Alpha1`, `LeftControl` and `Print` are schema errors at cook, and
-a cooked mapping naming a slot the registry lacks fails its load with
-`ContentLoadFailure::kContentInvalid`. `InputSlots::None` is not registered
-and cannot be mapped.
+[Input.h](../../src/Oxygen/Platform/Input.h)). The JSON Schema enumerates
+exactly those names (a cooker test pins the equality). Aliases are not accepted:
+`UpArrow`, `Alpha1`, `LeftControl` and `Print` are schema errors at cook, and a
+cooked mapping naming a slot the registry lacks fails its load with
+`ContentLoadFailure::kContentInvalid`. `InputSlots::None` is not registered and
+cannot be mapped.
 
 Registered slot names, by category:
 
@@ -738,11 +738,11 @@ Registered slot names, by category:
 
 **Keyboard — Alphanumeric:** `0`..`9`, `A`..`Z`
 
-**Keyboard — Symbols:** `!` (not `Exclaim`), `DoubleQuote`, `Hash`, `Dollar`, `Percent`,
-`Ampersand`, `Quote`, `LeftParen`, `RightParen`, `Asterisk`, `Plus`, `Comma`,
-`Minus`, `Period`, `Slash`, `Colon`, `Semicolon`, `Less`, `Equals`, `Greater`,
-`Question`, `At`, `LeftBracket`, `Backslash`, `RightBracket`, `Caret`,
-`Underscore`, `BackQuote`
+**Keyboard — Symbols:** `!` (not `Exclaim`), `DoubleQuote`, `Hash`, `Dollar`,
+`Percent`, `Ampersand`, `Quote`, `LeftParen`, `RightParen`, `Asterisk`, `Plus`,
+`Comma`, `Minus`, `Period`, `Slash`, `Colon`, `Semicolon`, `Less`, `Equals`,
+`Greater`, `Question`, `At`, `LeftBracket`, `Backslash`, `RightBracket`,
+`Caret`, `Underscore`, `BackQuote`
 
 **Keyboard — Modifiers:** `NumLock`, `CapsLock`, `ScrollLock`, `RightShift`,
 `LeftShift`, `RightCtrl`, `LeftCtrl`, `RightAlt`, `LeftAlt`, `LeftMeta`,
@@ -810,8 +810,7 @@ Binary mapping:
 
 #### 7.4.6 Combo Step Contract
 
-Each `combo_actions[]` item, a step of a combo, cooked as a trigger aux
-record:
+Each `combo_actions[]` item, a step of a combo, cooked as a trigger aux record:
 
 1. `action`: required action reference (local name or virtual path).
 2. `completion_states`: optional uint32, default `0`.
@@ -1141,8 +1140,8 @@ Scene input binding records are not authored or emitted.
    - `trigger` shorthand expansion (string → full trigger record).
    - slot name validation against registered `InputSlots`.
 3. Manifest:
-   - key whitelist enforcement (reject `name`, `verbose`, asset
-     fields) and the required `virtual_path`.
+   - key whitelist enforcement (reject `name`, `verbose`, asset fields) and the
+     required `virtual_path`.
    - dependency DAG ordering, cycles, missing targets.
    - failure propagation (predecessor fail -> skip dependents).
 4. Runtime:
@@ -1165,8 +1164,8 @@ Scene input binding records are not authored or emitted.
 1. Input import path is exclusively `InputImportJob -> InputImportPipeline`.
 2. All scene-bound context association infrastructure is fully removed (no
    struct, no enum, no component type, no parsing, no packing).
-3. `EnumerateMountedInputContextsAsync` + `HydrateInputContext` provide a complete,
-   app-driven context lifecycle (no implicit bootstrap service).
+3. `EnumerateMountedInputContextsAsync` + `HydrateInputContext` provide a
+   complete, app-driven context lifecycle (no implicit bootstrap service).
 4. Loose-cooked outputs are consistent with new ownership model and remain
    PAK-compatible.
 5. Runtime and tooling diagnostics are explicit and deterministic.

@@ -63,7 +63,7 @@ Routing.DemoApp/
 ### Prerequisites
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
-- Visual Studio 2022 with WinUI 3 support, or VS Code with C# extension
+- Visual Studio 2026 with WinUI 3 support, or VS Code with C# extension
 - Windows 10/11 with Windows App SDK 1.8+
 
 ### Building the Application
@@ -71,14 +71,14 @@ Routing.DemoApp/
 To build the demo application, use:
 
 ```powershell
-dotnet build projects/Routing/Routing.DemoApp/src/Routing.Demo.App.csproj
+./tooling/Build.ps1 -Solution projects/Routing/Routing.DemoApp/src/Routing.Demo.App.csproj
 ```
 
 Or build from the Routing solution:
 
 ```powershell
-cd projects/Routing
-dotnet build
+./tooling/GenerateSolution.ps1 -Scope projects/Routing -NoLaunch
+./tooling/Build.ps1 -Solution projects/Routing/Routing.sln
 ```
 
 ### Running the Application
@@ -86,7 +86,7 @@ dotnet build
 Execute the built application:
 
 ```powershell
-dotnet run --project projects/Routing/Routing.DemoApp/src/Routing.Demo.App.csproj
+dotnet run --no-build --project projects/Routing/Routing.DemoApp/src/Routing.Demo.App.csproj
 ```
 
 Or run directly from the artifacts directory after building.
@@ -189,14 +189,13 @@ source-generated binding, eliminating boilerplate and ensuring type safety.
 - **Build the project:**
 
   ```powershell
-  dotnet build projects/Routing/Routing.DemoApp/src/Routing.Demo.App.csproj
+  ./tooling/Build.ps1 -Solution projects/Routing/Routing.DemoApp/src/Routing.Demo.App.csproj
   ```
 
 - **Regenerate the Routing solution** (if modifying multiple projects):
 
   ```powershell
-  cd projects/Routing
-  dotnet slngen -d . -o Routing.sln --folders false .\**\*.csproj
+  ./tooling/GenerateSolution.ps1 -Scope projects/Routing -NoLaunch
   ```
 
 ### Adding New Pages
@@ -260,7 +259,7 @@ This project is part of the DroidNet repository and is distributed under the
 
 ## See Also
 
-- [DroidNet Routing Framework Documentation](../README.md)
+- [DroidNet Routing for WinUI](../Routing.WinUI/README.md)
 - [WinUI 3 Documentation](https://docs.microsoft.com/en-us/windows/apps/winui/winui3/)
 - [.NET Generic Host](https://docs.microsoft.com/en-us/dotnet/core/extensions/generic-host)
 - [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet)

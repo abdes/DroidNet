@@ -1,6 +1,8 @@
 # Settings Batch Operations
 
-The settings system provides batch operations to efficiently save multiple settings atomically. Changes within a batch are validated and committed as a single database transaction, ensuring consistency and reducing I/O overhead.
+The settings system provides batch operations to efficiently save multiple
+settings atomically. Changes within a batch are validated and committed as a
+single database transaction, ensuring consistency and reducing I/O overhead.
 
 ## Overview
 
@@ -16,7 +18,8 @@ Batch operations provide several key benefits:
 
 ### Manual Batch with Descriptors
 
-Use `BeginBatch()` to create a batch and `QueuePropertyChange<T>()` to add settings with their descriptors:
+Use `BeginBatch()` to create a batch and `QueuePropertyChange<T>()` to add
+settings with their descriptors:
 
 ```csharp
 var manager = serviceProvider.GetRequiredService<EditorSettingsManager>();
@@ -36,13 +39,15 @@ await using (batch)
 **Key Points:**
 
 - Descriptors are **required** - they provide validation rules and metadata
-- Each `QueuePropertyChange()` call requires a `SettingDescriptor<T>` and typed value
+- Each `QueuePropertyChange()` call requires a `SettingDescriptor<T>` and typed
+  value
 - Batch commits automatically on disposal via `DisposeAsync()`
 - On error, the entire batch rolls back - no partial commits
 
 ### Automatic Batch Detection with ModuleSettings
 
-`ModuleSettings` subclasses automatically detect active batches through AsyncLocal context:
+`ModuleSettings` subclasses automatically detect active batches through
+AsyncLocal context:
 
 ```csharp
 var manager = serviceProvider.GetRequiredService<EditorSettingsManager>();
@@ -100,7 +105,9 @@ All settings queued in a scoped batch inherit the specified context.
 
 ### Thread Safety with AsyncLocal
 
-The batch system uses `AsyncLocal<SettingsBatch>` to provide execution context isolation. Each execution context (thread, async continuation, Task.Run) gets its own batch instance:
+The batch system uses `AsyncLocal<SettingsBatch>` to provide execution context
+isolation. Each execution context (thread, async continuation, Task.Run) gets
+its own batch instance:
 
 ```csharp
 var manager = serviceProvider.GetRequiredService<EditorSettingsManager>();
@@ -127,14 +134,16 @@ await Task.Run(async () =>
 
 **AsyncLocal Behavior:**
 
-- Each `Task.Run()` creates a new execution context with its own AsyncLocal storage
+- Each `Task.Run()` creates a new execution context with its own AsyncLocal
+  storage
 - Batches don't leak across execution contexts
 - Sequential batches in the same context are isolated
 - **Nested batches are forbidden** and will throw `InvalidOperationException`
 
 ### Database Concurrency
 
-The settings system is configured with **SQLite WAL (Write-Ahead Logging)** mode for improved concurrency:
+The settings system is configured with **SQLite WAL (Write-Ahead Logging)** mode
+for improved concurrency:
 
 ```csharp
 // DatabaseTests.cs
@@ -154,7 +163,8 @@ using (var walCommand = this.dbConnection.CreateCommand())
    - Use one connection per thread for best concurrency
    - Batches in different scopes will serialize at the database level
 
-2. **Scoped Registration**: The `PersistentState` DbContext is registered with `Reuse.Scoped`:
+2. **Scoped Registration**: The `PersistentState` DbContext is registered with
+   `Reuse.Scoped`:
 
    ```csharp
    // DI Container setup
@@ -162,9 +172,12 @@ using (var walCommand = this.dbConnection.CreateCommand())
    container.Register<EditorSettingsManager>(Reuse.Scoped);
    ```
 
-   This ensures each DI scope gets its own DbContext instance. Since EF Core's DbContext is **not thread-safe**, this registration pattern is critical for concurrent operations.
+   This ensures each DI scope gets its own DbContext instance. Since EF Core's
+   DbContext is **not thread-safe**, this registration pattern is critical for
+   concurrent operations.
 
-3. **Separate Scopes for Concurrency**: Create separate DI scopes to get isolated DbContext instances
+3. **Separate Scopes for Concurrency**: Create separate DI scopes to get
+   isolated DbContext instances
 
    ```csharp
    await Task.WhenAll(
@@ -183,9 +196,13 @@ using (var walCommand = this.dbConnection.CreateCommand())
    );
    ```
 
-   Each `CreateScope()` call creates a new scope, and due to the `Reuse.Scoped` registration, each scope gets its own `PersistentState` DbContext instance and database connection from the pool. This provides true thread-safe concurrency.
+   Each `CreateScope()` call creates a new scope, and due to the `Reuse.Scoped`
+   registration, each scope gets its own `PersistentState` DbContext instance
+   and database connection from the pool. This provides true thread-safe
+   concurrency.
 
-4. **Sequential Pattern**: For sequential batches, use separate `Task.Run` calls to ensure proper AsyncLocal isolation:
+4. **Sequential Pattern**: For sequential batches, use separate `Task.Run` calls
+   to ensure proper AsyncLocal isolation:
 
    ```csharp
    var scope = serviceProvider.CreateScope();
@@ -206,11 +223,14 @@ using (var walCommand = this.dbConnection.CreateCommand())
    }
    ```
 
-   **Important**: Sequential batches within the same async method can have AsyncLocal context flow issues. Use `Task.Run` for proper isolation, or use separate methods.
+   **Important**: Sequential batches within the same async method can have
+   AsyncLocal context flow issues. Use `Task.Run` for proper isolation, or use
+   separate methods.
 
 ### Nested Batches Not Supported
 
-**Nested batches are explicitly forbidden** and will throw `InvalidOperationException`:
+**Nested batches are explicitly forbidden** and will throw
+`InvalidOperationException`:
 
 ```csharp
 var outerBatch = manager.BeginBatch();
@@ -223,7 +243,10 @@ await using (outerBatch)
 }
 ```
 
-**Reason**: AsyncLocal behavior with async/await contexts makes it impossible to reliably restore outer batch state after inner batch disposal. Attempting to support nested batches leads to subtle bugs where the wrong batch receives property changes.
+**Reason**: AsyncLocal behavior with async/await contexts makes it impossible to
+reliably restore outer batch state after inner batch disposal. Attempting to
+support nested batches leads to subtle bugs where the wrong batch receives
+property changes.
 
 **Alternative**: Complete the current batch before starting a new one:
 
@@ -285,28 +308,37 @@ await using (batch)
 
 **Validation Rules:**
 
-- Descriptors define validation via `ValidationAttribute` (e.g., `[Range]`, `[PointBounds]`)
+- Descriptors define validation via `ValidationAttribute` (e.g., `[Range]`,
+  `[PointBounds]`)
 - All items validated before transaction begins
 - Single validation failure rolls back entire batch
 - Validation errors reported via `ValidationException` with detailed results
 
 ## Best Practices
 
-1. **Always Use Descriptors**: Descriptors provide validation and metadata - they're required for batch operations
+1. **Always Use Descriptors**: Descriptors provide validation and metadata -
+   they're required for batch operations
 
-2. **Prefer Automatic Detection**: Let `ModuleSettings` automatically queue to batches instead of manual `QueuePropertyChange()` calls
+2. **Prefer Automatic Detection**: Let `ModuleSettings` automatically queue to
+   batches instead of manual `QueuePropertyChange()` calls
 
-3. **Scope Appropriately**: Use `SettingContext` to separate application, project, and user settings
+3. **Scope Appropriately**: Use `SettingContext` to separate application,
+   project, and user settings
 
-4. **Handle Exceptions**: Wrap batch operations in try-catch to handle validation or persistence errors
+4. **Handle Exceptions**: Wrap batch operations in try-catch to handle
+   validation or persistence errors
 
-5. **Sequential for Simplicity**: For non-concurrent scenarios, use sequential batches in a single scope - simpler and avoids SQLite concurrency limitations
+5. **Sequential for Simplicity**: For non-concurrent scenarios, use sequential
+   batches in a single scope - simpler and avoids SQLite concurrency limitations
 
-6. **Separate Scopes for Concurrency**: When truly concurrent operations are needed, create separate DI scopes to get separate DbContext instances
+6. **Separate Scopes for Concurrency**: When truly concurrent operations are
+   needed, create separate DI scopes to get separate DbContext instances
 
-7. **Never Nest Batches**: Complete the current batch before starting a new one. Nesting is explicitly forbidden and will throw an exception
+7. **Never Nest Batches**: Complete the current batch before starting a new one.
+   Nesting is explicitly forbidden and will throw an exception
 
-8. **Test Isolation**: Use AsyncLocal isolation to test batch behavior without complex threading
+8. **Test Isolation**: Use AsyncLocal isolation to test batch behavior without
+   complex threading
 
 ## Example: Complex Batch Operation
 
@@ -434,6 +466,6 @@ internal async Task CommitBatchAsync(IReadOnlyList<BatchItem> items, ...)
 
 ## See Also
 
-- [Settings Overview](./settings-overview.md)
-- [Validation](./validation.md)
-- [Scopes and Contexts](./scopes.md)
+- [Settings Overview](./settings-management.md#overview)
+- [Validation](./settings-management.md#validation)
+- [Scopes and Contexts](./settings-management.md#scoped-settings)

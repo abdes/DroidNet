@@ -40,7 +40,7 @@ This tool is essential for:
 ## Technology Stack
 
 - **Language**: C# 13 (with nullable reference types enabled)
-- **.NET Target Framework**: .NET 9.0 Windows (`net9.0-windows10.0.26100.0`)
+- **.NET Target Framework**: .NET 10.0 Windows (`net10.0-windows10.0.26100.0`)
 - **UI Framework**: WinUI 3 with Microsoft.WindowsAppSDK 1.8+
 - **Key DroidNet Components**:
   - `Routing.Router`: Core routing engine
@@ -143,8 +143,8 @@ The Routing.Debugger application follows a modular, layered architecture:
 
 ### Prerequisites
 
-- **.NET 9.0 SDK** or later
-- **Visual Studio 2022** 17.12 or later (recommended)
+- The .NET SDK that `global.json` selects
+- **Visual Studio 2026** (recommended)
 - **Windows 10 Build 26100** or later for WinUI 3
 - **PowerShell 7+** for build scripts
 
@@ -171,13 +171,13 @@ The Routing.Debugger application follows a modular, layered architecture:
 3. **Build the project**:
 
    ```powershell
-   dotnet build projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
+   ./tooling/Build.ps1 -Solution projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
    ```
 
 4. **Run the application**:
 
    ```powershell
-   dotnet run --project projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
+   dotnet run --no-build --project projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
    ```
 
 ### Configuration
@@ -268,13 +268,14 @@ project and contains:
 **Targeted build** (recommended for iterative development):
 
 ```powershell
-dotnet build projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
+./tooling/Build.ps1 -Solution projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
 ```
 
 **Full solution build**:
 
 ```powershell
-dotnet build projects/Projects.sln
+./tooling/GenerateSolution.ps1 -Scope projects -NoLaunch
+./tooling/Build.ps1 -Solution projects/Projects.sln
 ```
 
 ### Running
@@ -282,13 +283,13 @@ dotnet build projects/Projects.sln
 **Debug run**:
 
 ```powershell
-dotnet run --project projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
+dotnet run --no-build --project projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
 ```
 
 **Release run**:
 
 ```powershell
-dotnet run --project projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj --configuration Release
+dotnet run --no-build --project projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj --configuration Release
 ```
 
 ### Debugging
@@ -388,11 +389,8 @@ public class UrlParsingTests
 }
 ```
 
-To run tests:
-
-```powershell
-dotnet test projects/Routing/Routing.Debugger.Tests/Routing.Debugger.Tests.csproj
-```
+The debugger has no test project yet. Create one with
+[the WinUI test template](../../../tooling/samples/AppSdkWinUITestProject/README.md).
 
 ## Contributing
 
@@ -406,7 +404,7 @@ When contributing to this project:
 6. **Run tests** before submitting changes:
 
    ```powershell
-   dotnet build projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
+   ./tooling/Build.ps1 -Solution projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
    ```
 
 ### Adding New Debug Features
@@ -430,8 +428,8 @@ for details.
 
 - [AGENTS.md](../../../AGENTS.md) - Repository architecture and patterns
 - [C# style](../../../AGENTS.md#design-and-code) - C# coding standards
-- [projects/Routing/](../Routing/) - Core routing system documentation
-- [projects/Hosting/README.md](../Hosting/README.md) - Hosting and DI setup
+- [projects/Routing/](../) - Core routing system documentation
+- [projects/Hosting/README.md](../../Hosting/README.md) - Hosting and DI setup
   patterns
-- [projects/Mvvm.Generators/README.md](../Mvvm.Generators/README.md) - MVVM
+- [projects/Mvvm.Generators/README.md](../../Mvvm.Generators/README.md) - MVVM
   source generator documentation

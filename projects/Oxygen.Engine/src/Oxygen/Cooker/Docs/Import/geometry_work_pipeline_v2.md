@@ -10,10 +10,10 @@ root. Geometry descriptors may reference existing `.obuf` sidecars in that root;
 foreign-root sidecars are rejected with `geometry.buffer.foreign_root`. Copying
 their numeric indices would address unrelated buffers in the destination.
 
-Reuse another mount's geometry asset when sharing a complete mesh. To create
-new geometry from external source data, import its raw buffers into the
-destination root. Ordinary glTF/FBX import and references to another mount's
-geometry retain these workflows. Cross-root raw-buffer borrowing is not an authoring capability.
+Reuse another mount's geometry asset when sharing a complete mesh. To create new
+geometry from external source data, import its raw buffers into the destination
+root. Ordinary glTF/FBX import and references to another mount's geometry retain
+these workflows. Cross-root raw-buffer borrowing is not an authoring capability.
 
 ## Surface provenance
 
@@ -49,20 +49,20 @@ also warns where something still names its surface:
 
 Limits: two slots renamed in one import get new IDs, since nothing says which is
 which. A surface renamed from a name that later returns keeps the ID, so that
-name gets another. A renamed mesh is another geometry anchor, and an unnamed mesh
-`mesh_<ordinal>` follows file order, so either gets new IDs. Two materials of one
-name swap IDs when their order in the mesh swaps.
+name gets another. A renamed mesh is another geometry anchor, and an unnamed
+mesh `mesh_<ordinal>` follows file order, so either gets new IDs. Two materials
+of one name swap IDs when their order in the mesh swaps.
 
 The model import record owns provenance. Cooking returns candidate provenance to
 the publication owner and never overwrites source settings itself. The owner
 commits provenance and compatible geometry/scene outputs together. Runtime
 geometry stores SurfaceIds and bindings, not declaration keys.
 
-The built-in catalog's surface inventory describes its authored `asset_uri` and the
-exact native runtime geometry. Its separate `virtual_path` and descriptor
-describe the cooked contribution. Both preserve the same semantic SurfaceIds; scene
-cooking resolves them against the contribution and records its current layout
-revision. Live edits validate the authored geometry's own revision.
+The built-in catalog's surface inventory describes its authored `asset_uri` and
+the exact native runtime geometry. Its separate `virtual_path` and descriptor
+describe the cooked contribution. Both preserve the same semantic SurfaceIds;
+scene cooking resolves them against the contribution and records its current
+layout revision. Live edits validate the authored geometry's own revision.
 
 UE5.7 reference: `Engine/Classes/Engine/StaticMesh.h` separates imported slot
 names from material objects; `UnrealEd/Private/Fbx/FbxStaticMeshImport.cpp`
@@ -82,8 +82,8 @@ cooking (vertex/index expansion, attribute policy application, tangent and
 normal generation, and creation of buffer payloads and descriptor content) is
 performed by the **MeshBuildPipeline**. The `GeometryPipeline` is a
 descriptor-finalization stage that binds the buffers once all their indices are
-known and encodes the descriptor. It does not hash the
-descriptor; `AssetEmitter` records the header `content_hash` when it emits it.
+known and encodes the descriptor. It does not hash the descriptor;
+`AssetEmitter` records the header `content_hash` when it emits it.
 
 Core properties:
 
@@ -93,8 +93,8 @@ Core properties:
 - **No I/O**: does not write files or emit buffers – it produces finalized
   descriptor bytes; `BufferEmitter` / `AssetEmitter` still perform writes.
 - **Job-scoped**: created per job and started in the job’s child nursery.
-- **Synchronous**: finalization only binds and encodes; it uses no `co::ThreadPool`
-  and has no hash step.
+- **Synchronous**: finalization only binds and encodes; it uses no
+  `co::ThreadPool` and has no hash step.
 - **Strict failure policy**: finalization failures surface as explicit
   diagnostics; no silent fallbacks are performed.
 - **Planner‑gated**: the planner submits finalization work only after buffer
@@ -105,8 +105,7 @@ Core properties:
 ## Alignment With Current Architecture
 
 The pipeline-agnostic concurrency and lifetime model is defined in the parent
-document
-[design/async_import_pipeline_v2.md](design/async_import_pipeline_v2.md) under
+document [design/async_import_pipeline_v2.md](async_import_pipeline_v2.md) under
 **Concurrency, Ownership, and Lifetime (Definitive)**.
 
 ### Pipeline vs Emitter Responsibilities
@@ -150,9 +149,9 @@ identities; no cooked index or already-published identity is patched in place.
 
 MeshBuildPipeline applies the bake to the source's corners, before the normals
 and tangents it generates, which then follow the baked surface, and before
-bounds and descriptors: positions use the affine transform, authored normals
-use inverse transpose, and authored tangent directions use the linear transform.
-A tangent or bitangent without a direction stays so for the frame repair. Negative
+bounds and descriptors: positions use the affine transform, authored normals use
+inverse transpose, and authored tangent directions use the linear transform. A
+tangent or bitangent without a direction stays so for the frame repair. Negative
 baked determinants reverse triangle indices exactly once to preserve the
 authored exterior. Retained node transforms do not change shared mesh winding;
 the runtime renderer owns their determinant correction.
@@ -174,8 +173,7 @@ assigned. A GeometryPipeline work item contains the following logical fields:
   includes the descriptor's `content`, with its material keys set, and the
   cooked buffer payloads for each LOD.
 - `bindings`: a vector of buffer bindings (one binding per LOD) that supplies
-  the resource indices each mesh references
-  (vertex/index/joint buffers).
+  the resource indices each mesh references (vertex/index/joint buffers).
 - `on_started` / `on_finished`: optional callbacks invoked when a worker
   begins/finishes processing the item.
 - `stop_token`: cancellation token scanned by the pipeline; cancellation must
@@ -212,8 +210,8 @@ Notes:
 The implemented `GeometryPipeline` exposes the usual pipeline control functions
 and a public helper for descriptor finalization:
 
-- `Config` — configuration with `queue_capacity` (default 32) and
-  `worker_count` (default 1 in the implementation).
+- `Config` — configuration with `queue_capacity` (default 32) and `worker_count`
+  (default 1 in the implementation).
 - `explicit GeometryPipeline(std::optional<Config> config = {})` — create the
   pipeline.
 - `Start(co::Nursery&)` — starts worker coroutines.
@@ -248,14 +246,15 @@ For each work item the worker performs:
    - Sets each mesh's buffer fields, by `mesh_type`, to the references of the
      buffers in its binding: vertex and index, and for a skinned mesh its joint,
      weight, inverse bind and remap buffers. A procedural mesh has none.
-   - Encodes the content, or returns `std::nullopt` with
-     `mesh.finalize_failed` when the format cannot hold it.
+   - Encodes the content, or returns `std::nullopt` with `mesh.finalize_failed`
+     when the format cannot hold it.
 4. Load the finalized descriptor with the runtime's own loader to read the
    surface inventory for provenance. A descriptor it refuses is an error,
    `mesh.descriptor_invalid`.
 5. Determine `success = finalized.has_value() && diagnostics.empty()`.
 6. Assemble and send a `WorkResult` containing the `source_id`, optional
-   `cooked` payload (present on success), `descriptor`, any diagnostics, `telemetry` (e.g., `cook_duration`) and the `success` flag.
+   `cooked` payload (present on success), `descriptor`, any diagnostics,
+   `telemetry` (e.g., `cook_duration`) and the `success` flag.
 7. Invoke `on_finished()` if provided.
 
 All errors are reported as `ImportDiagnostic` entries; no exceptions cross async
@@ -273,7 +272,8 @@ boundaries.
 
 2. **Corner expansion**
    - Expand each triangle to its corners, dropping or repairing what no renderer
-     can draw (see [Source Data No Renderer Can Draw](#source-data-no-renderer-can-draw)).
+     can draw (see
+     [Source Data No Renderer Can Draw](#source-data-no-renderer-can-draw)).
      Adapters have already converted coordinates to engine space.
    - Apply the transform bake, then weld the corners of the source's own
      surfaces: this is what LOD simplification reads.
@@ -284,20 +284,19 @@ boundaries.
      Emit diagnostics for missing prerequisites.
    - Weld the result: corners left equal share a vertex, and a hard edge or a
      faceted surface keeps its corners apart.
-   - Validate authored tangent frames: a triangle's frame follows its UVs
-     when its tangent lies within 45 degrees of dP/dU and its bitangent of
-     dP/dV. A mesh whose authored frames follow them on less than 90% of its
-     triangles is compared with generated frames; when those follow them on
-     at least 10 points more, it warns `mesh.tangents_unusable`, and the
-     `generate` policy generates its frames while `preserve` keeps them.
-     Authored frames that no generated frame improves on stay: where vertex
-     normals lean far from their faces, no frame follows the UVs.
+   - Validate authored tangent frames: a triangle's frame follows its UVs when
+     its tangent lies within 45 degrees of dP/dU and its bitangent of dP/dV. A
+     mesh whose authored frames follow them on less than 90% of its triangles is
+     compared with generated frames; when those follow them on at least 10
+     points more, it warns `mesh.tangents_unusable`, and the `generate` policy
+     generates its frames while `preserve` keeps them. Authored frames that no
+     generated frame improves on stay: where vertex normals lean far from their
+     faces, no frame follows the UVs.
    - Frames are generated by the reference MikkTSpace implementation
-     (`Import/Internal/mikktspace`, unmodified), the basis normal-map bakers
-     use and glTF prescribes. Fed V-down UVs, its bitangent
-     `sign * cross(N, T)` runs along +dP/dV, so it is the engine's B and
-     w = -sign. It welds corners itself and splits them at mirror seams.
-     Every frame is then made
+     (`Import/Internal/mikktspace`, unmodified), the basis normal-map bakers use
+     and glTF prescribes. Fed V-down UVs, its bitangent `sign * cross(N, T)`
+     runs along +dP/dV, so it is the engine's B and w = -sign. It welds corners
+     itself and splits them at mirror seams. Every frame is then made
      orthonormal: the tangent in the surface plane, B = -cross(N, T) * w with
      its handedness, and w = +1 without a usable bitangent.
 
@@ -323,8 +322,8 @@ boundaries.
    - **Not split.** Skinned and morphed submeshes stay one view: deformation can
      move triangles outside a run's bind-pose bounds.
    - **Unchanged by the split.** The output is deterministic for the same
-     source. Submeshes, surfaces and material ranges are unchanged; only the view
-     table grows.
+     source. Submeshes, surfaces and material ranges are unchanged; only the
+     view table grows.
 
 6. **Buffer payloads**
    - Build `CookedBufferPayload`s for vertex/index buffers and optional
@@ -368,8 +367,8 @@ Requirements:
 
 - `GeometryAssetDesc.header.asset_type = AssetType::kGeometry`
 - `GeometryAssetDesc.header.version = kGeometryAssetVersion`
-- `GeometryAssetDesc.header.content_hash` is recorded by `AssetEmitter` over
-  the **complete** finalized descriptor bytes; the pipeline does not write it
+- `GeometryAssetDesc.header.content_hash` is recorded by `AssetEmitter` over the
+  **complete** finalized descriptor bytes; the pipeline does not write it
 - `lod_count = lods.size()`
 - `SubMeshDesc::material_asset_key` populated for each submesh
 
@@ -486,31 +485,32 @@ coverage.
   - Create one `TriangleRange` per material slot in the mesh (sorted).
   - Map `ufbx_material` index to `material_keys`.
 - **Axes**
-  - ufbx converts units in the geometry but leaves the axis change as a
-    rotation on the top-level nodes. The adapter moves it into the geometry,
-    as the glTF adapter does: vertices, normals and tangents are rotated into
-    Oxygen axes (Z up, forward -Y), and every node's local transform is
-    re-expressed for them, so a geometry is upright without its model's nodes.
+  - ufbx converts units in the geometry but leaves the axis change as a rotation
+    on the top-level nodes. The adapter moves it into the geometry, as the glTF
+    adapter does: vertices, normals and tangents are rotated into Oxygen axes (Z
+    up, forward -Y), and every node's local transform is re-expressed for them,
+    so a geometry is upright without its model's nodes.
   - Cameras and directional or spot lights keep their frames on a child node
     whose local rotation is that axis change.
 - **LOD mapping**
-  - An FBX LodGroup node is one geometry, named after the group and shown by
-    the group's node: its children, in order, are LOD0, LOD1, …. Sibling
-    meshes named `<base>_LOD<n>` (`LOD` in any case, `n` from 0) are one
-    geometry named `<base>`, shown by the `_LOD0` node; they need a usable
-    LOD0 and LOD1. Level nodes are not imported as scene nodes.
+  - An FBX LodGroup node is one geometry, named after the group and shown by the
+    group's node: its children, in order, are LOD0, LOD1, …. Sibling meshes
+    named `<base>_LOD<n>` (`LOD` in any case, `n` from 0) are one geometry named
+    `<base>`, shown by the `_LOD0` node; they need a usable LOD0 and LOD1. Level
+    nodes are not imported as scene nodes.
   - A level is usable when it holds a static mesh, directly or on its geometry
     transform helper, and has no children, camera or light. A group keeps its
     levels up to the first missing or unusable one, at most 8, and reports each
-    level it leaves out (`import.lod.level_skipped`); a group with no usable LOD0
-    imports as separate nodes (`import.lod_group.ignored`).
+    level it leaves out (`import.lod.level_skipped`); a group with no usable
+    LOD0 imports as separate nodes (`import.lod_group.ignored`).
   - Each level's transform into the group's space is its `MeshLod`
     `bake_transform`. With `bake_transforms_into_meshes`, the host node's own
     transform bakes into the whole geometry and the host keeps an identity
-    transform, under the same rules as any mesh's node. Coarser LODs renumber their material slots to LOD0's by
-    material, so a material is one surface with a binding per LOD.
-  - FBX level distances are not mapped. A model geometry with several LODs
-    takes a Screen-space error policy: boundary `i` enters its finer LOD at a
+    transform, under the same rules as any mesh's node. Coarser LODs renumber
+    their material slots to LOD0's by material, so a material is one surface
+    with a binding per LOD.
+  - FBX level distances are not mapped. A model geometry with several LODs takes
+    a Screen-space error policy: boundary `i` enters its finer LOD at a
     projected radius of 256 / 2^i pixels and its coarser LOD at 0.8 of that
     (`MakeImportedLodPolicy`); a single LOD keeps the schema's Fixed LOD0.
   - Any other mesh is a single `LOD0` entry.
@@ -535,8 +535,9 @@ coverage.
 - **Attributes**
   - Required: `POSITION`.
   - Optional: `NORMAL`, `TEXCOORD_0`, `TEXCOORD_1`, `COLOR_0`.
-  - `TANGENT` is `vec4`; glTF's bitangent, `cross(normal, tangent.xyz) *
-tangent.w`, points up the image, so the engine's is its negation.
+  - `TANGENT` is `vec4`; glTF's bitangent,
+    `cross(normal, tangent.xyz) * tangent.w`, points up the image, so the
+    engine's is its negation.
 - **Skinning**
   - Use `JOINTS_0`/`WEIGHTS_0` as `uvec4`/`vec4` (4 influences).
   - If more than 4 influences exist, trim + renormalize and emit diagnostic.
@@ -733,9 +734,9 @@ Pipeline tracks submitted/completed/failed counts and exposes
 ## Coordinate Conversion Policy (Definitive)
 
 The engine space is **right-handed, Z-up, forward = -Y** as defined in
-[src/Oxygen/Core/Constants.h](../src/Oxygen/Core/Constants.h). Coordinate
-conversion must be **one-shot** and applied **only if** the importer declares
-that the source space differs from engine space.
+[src/Oxygen/Core/Constants.h](../../../Core/Constants.h). Coordinate conversion
+must be **one-shot** and applied **only if** the importer declares that the
+source space differs from engine space.
 
 Rules:
 

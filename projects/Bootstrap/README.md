@@ -2,7 +2,7 @@
 
 ![Bootstrap](https://img.shields.io/badge/module-Bootstrap-informational)
 ![C# 13](https://img.shields.io/badge/language-C%2313-green)
-![.NET 9+](https://img.shields.io/badge/.NET-9%2B-blue)
+![.NET 10+](https://img.shields.io/badge/.NET-10-blue)
 ![WinUI 3](https://img.shields.io/badge/platform-WinUI%203-orange)
 
 An opinionated, reusable bootstrapping module that manages the application
@@ -21,7 +21,7 @@ clean, predictable order.
 
 - **Language:** C# 13 (preview features enabled)
 - **Platform:** Windows (WinUI 3)
-- **Target Framework:** .NET 9.0
+- **Target Framework:** .NET 10.0
 - **Runtime Requirements:** Windows 10.0.26100.0 or later
 - **Dependency Injection:** DryIoc 6.0 (preview),
   Microsoft.Extensions.DependencyInjection/Hosting 10.0
@@ -84,9 +84,9 @@ The Bootstrap module orchestrates these core DroidNet subsystems:
 
 ### Prerequisites
 
-- .NET 9 SDK or later
+- The .NET SDK that `global.json` selects
 - Windows 10 version 22H2 or later (Windows 10.0.26100.0+)
-- Visual Studio 2022 or VS Code with C# support
+- Visual Studio 2026 or VS Code with C# support
 
 ### Installation
 
@@ -232,19 +232,21 @@ This sets up the .NET SDK, restores tools, and configures pre-commit hooks.
 #### Build the specific Bootstrap module
 
 ```powershell
-dotnet build projects/Bootstrap/src/Bootstrap.csproj
+./tooling/Build.ps1 -Solution projects/Bootstrap/src/Bootstrap.csproj
 ```
 
 #### Build entire Bootstrap solution
 
 ```powershell
-dotnet build projects/Bootstrap/Bootstrap.sln
+./tooling/GenerateSolution.ps1 -Scope projects/Bootstrap -NoLaunch
+./tooling/Build.ps1 -Solution projects/Bootstrap/Bootstrap.sln
 ```
 
 #### Build all projects (from repository root)
 
 ```powershell
-dotnet build AllProjects.sln
+./tooling/GenerateSolution.ps1 -NoLaunch
+./tooling/Build.ps1 -Solution AllProjects.sln
 ```
 
 ### Running Tests
@@ -252,21 +254,17 @@ dotnet build AllProjects.sln
 #### Run Bootstrap tests only
 
 ```powershell
-dotnet test --project projects/Bootstrap/tests/Bootstrap.UI.Tests.csproj
+traverse Invoke-Tests --start projects/Bootstrap/tests
 ```
 
 #### Run with code coverage
 
-```powershell
-dotnet test --project projects/Bootstrap/tests/Bootstrap.UI.Tests.csproj `
-    /p:CollectCoverage=true `
-    /p:CoverletOutputFormat=lcov
-```
+See [coverage](../../tooling/doc/build.md#coverage).
 
 #### Run all tests
 
 ```powershell
-dotnet test
+traverse Invoke-Tests --start projects/Bootstrap/tests
 ```
 
 ### Preferred Development Commands
@@ -275,10 +273,10 @@ For faster iteration, use targeted commands rather than full solution builds:
 
 ```powershell
 # Quick rebuild
-dotnet build projects/Bootstrap/src/Bootstrap.csproj
+./tooling/Build.ps1 -Solution projects/Bootstrap/src/Bootstrap.csproj
 
 # Quick test run
-dotnet test --project projects/Bootstrap/tests/Bootstrap.UI.Tests.csproj
+traverse Invoke-Tests --start projects/Bootstrap/tests
 
 # Clean build artifacts (all projects)
 .\clean.ps1
@@ -387,14 +385,13 @@ Examples:
 
 ```powershell
 # Run all Bootstrap tests
-dotnet test projects/Bootstrap/tests/Bootstrap.UI.Tests.csproj
+traverse Invoke-Tests --start projects/Bootstrap/tests
 
 # Run specific test class
-dotnet test projects/Bootstrap/tests/Bootstrap.UI.Tests.csproj `
-    --filter "ClassName=DroidNet.Bootstrap.Tests.BootstrapperTests"
+traverse Invoke-Tests --start projects/Bootstrap/tests -- --filter ClassName~BootstrapperTests
 
 # With detailed output
-dotnet test projects/Bootstrap/tests/Bootstrap.UI.Tests.csproj -v detailed
+traverse Invoke-Tests --start projects/Bootstrap/tests -- --output Detailed
 ```
 
 ### Test Project Conventions
@@ -507,8 +504,10 @@ bootstrap.Run();
 1. Follow the C# coding standards in [C# style](../../AGENTS.md#design-and-code)
 2. Write tests for new functionality following AAA pattern and naming
    conventions
-3. Ensure all tests pass: `dotnet test`
-4. Build without warnings: `dotnet build`
+3. Ensure all tests pass:
+   `traverse Invoke-Tests --start projects/Bootstrap/tests`
+4. Build without warnings:
+   `./tooling/Build.ps1 -Solution projects/Bootstrap/src/Bootstrap.csproj`
 
 ### Adding New Features
 
@@ -538,5 +537,5 @@ for details.
 - [C# Coding Style Guide](../../AGENTS.md#design-and-code)
 - [MSTest Conventions](../../rules/csharp-tests.md)
 - [Hosting Module](../Hosting/README.md)
-- [Routing Module](../Routing/README.md)
+- [Routing Module](../Routing/Routing.WinUI/README.md)
 - [MVVM Module](../Mvvm/README.md)

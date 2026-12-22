@@ -1,26 +1,35 @@
 # Aura Multi-Window Sample
 
-This sample demonstrates Aura's comprehensive multi-window management capabilities for WinUI 3 applications, including the new WindowBackdropService for visual effects.
+This sample demonstrates Aura's comprehensive multi-window management
+capabilities for WinUI 3 applications, including the new WindowBackdropService
+for visual effects.
 
 ## Features Demonstrated
 
 ### 🪟 Multi-Window Management
 
 - **Window Factory Pattern** - Create windows using dependency injection
-- **Window Lifecycle Tracking** - Monitor creation, activation, and closure events
-- **Window Context Management** - Track metadata, state, and window relationships
+- **Window Lifecycle Tracking** - Monitor creation, activation, and closure
+  events
+- **Window Context Management** - Track metadata, state, and window
+  relationships
 
 ### 🎨 Theme Synchronization
 
-- **Centralized Theme Coordination** - WindowManagerService manages all theme changes
-- **Automatic Theme Application** - New windows receive current theme on creation
-- **Cross-Window Theme Updates** - Theme changes propagate instantly to all open windows
-- **Zero-Configuration Windows** - Individual windows don't need theme-handling code
+- **Centralized Theme Coordination** - WindowManagerService manages all theme
+  changes
+- **Automatic Theme Application** - New windows receive current theme on
+  creation
+- **Cross-Window Theme Updates** - Theme changes propagate instantly to all open
+  windows
+- **Zero-Configuration Windows** - Individual windows don't need theme-handling
+  code
 - **Thread-Safe Updates** - Theme changes marshaled to UI thread automatically
 
 ### 🌈 Window Backdrop Effects (NEW)
 
-- **WindowBackdropService** - Automatic backdrop application via event subscription
+- **WindowBackdropService** - Automatic backdrop application via event
+  subscription
 - **Multiple Backdrop Types** - None, Mica, MicaAlt, and Acrylic materials
 - **Per-Window Configuration** - Select different backdrops for each window
 - **Visual Material System** - Leverage WinUI 3's SystemBackdrop APIs
@@ -48,8 +57,8 @@ the sample's tab source (`IManagedWindow.DocumentTabSource`).
   metadata sets `IsPinnedHint` and `IsPinLockedHint`: it has no pin button, the
   user cannot unpin it, and it cannot be dragged out.
 - **Close** - Closing a tab raises `DocumentClosing`, whose veto the sample
-  turns into a confirmation in that window (unless the close is forced, or
-  "Ask before closing documents" is off). Closing a window closes its documents
+  turns into a confirmation in that window (unless the close is forced, or "Ask
+  before closing documents" is off). Closing a window closes its documents
   first, asking about each one there; Cancel keeps the window open. A document
   window closes by itself once its last tab was closed or moved away.
 
@@ -63,18 +72,19 @@ the sample's tab source (`IManagedWindow.DocumentTabSource`).
 
 ### Prerequisites
 
-- .NET 9.0 SDK or later
+- The .NET SDK that `global.json` selects
 - Windows 10 version 1809 (build 17763) or later
-- Visual Studio 2022 (17.14 or later) recommended
+- Visual Studio 2026 recommended
 
 ### Build and Run
 
 ```powershell
-# From the MultiWindow directory
-dotnet run
+./tooling/Build.ps1 -Solution projects/Aura/samples/MultiWindow/Aura.MultiWindow.App.csproj
+dotnet run --no-build --project projects/Aura/samples/MultiWindow/Aura.MultiWindow.App.csproj
 ```
 
-Or set `Aura.MultiWindow.App` as the startup project in Visual Studio and press F5.
+Or set `Aura.MultiWindow.App` as the startup project in Visual Studio and press
+F5.
 
 ## Architecture
 
@@ -128,13 +138,15 @@ serviceCollection.AddWindow<RoutedWindow>();
 
 ### Menu System
 
-The sample demonstrates how to create and register menu providers for use in window decorations:
+The sample demonstrates how to create and register menu providers for use in
+window decorations:
 
 #### Menu Configuration
 
 Menus are configured in a dedicated `MenuConfiguration.cs` file that provides:
 
-- **Main Menu** - Full application menu with File, Window, View, and Help sections
+- **Main Menu** - Full application menu with File, Window, View, and Help
+  sections
 - **Window Menu** - Simplified menu for tool windows with Close and Options
 
 ```csharp
@@ -228,7 +240,8 @@ var toolContext = await windowManager.CreateWindowAsync<ToolWindow>(
 **Main Menu Features:**
 
 - File menu with New Document/Tool Window commands and Exit
-- Window menu with Close All, Backdrop Style selection, and layout options (Cascade, Tile)
+- Window menu with Close All, Backdrop Style selection, and layout options
+  (Cascade, Tile)
 - View menu with toolbar/status bar toggles, Refresh, and Full Screen
 - Help menu with Documentation and About
 
@@ -237,11 +250,13 @@ var toolContext = await windowManager.CreateWindowAsync<ToolWindow>(
 - Close command with Alt+F4 accelerator
 - Options submenu with Always on Top and Transparent toggles
 
-All menu items include appropriate icons and keyboard accelerators for enhanced usability.
+All menu items include appropriate icons and keyboard accelerators for enhanced
+usability.
 
 ### Backdrop Service Usage
 
-The WindowBackdropService automatically observes window lifecycle events and applies backdrops based on window decoration settings:
+The WindowBackdropService automatically observes window lifecycle events and
+applies backdrops based on window decoration settings:
 
 ```csharp
 // Create a decoration with a specific backdrop
@@ -327,7 +342,9 @@ This sample integrates with several Aura components:
 
 ### Centralized Theme Management
 
-**Important Architecture Note:** Theme synchronization is handled entirely by the `WindowManagerService`. Individual windows do NOT need to subscribe to theme changes or handle theme application themselves.
+**Important Architecture Note:** Theme synchronization is handled entirely by
+the `WindowManagerService`. Individual windows do NOT need to subscribe to theme
+changes or handle theme application themselves.
 
 - **WindowManagerService** - Automatically applies themes to all windows:
   - Subscribes to `AppearanceSettings.PropertyChanged`
@@ -335,11 +352,15 @@ This sample integrates with several Aura components:
   - Propagates theme changes to all open windows instantly
   - Thread-safe with automatic UI thread marshaling
 
-- **AppThemeModeService** - Low-level theme application API (called by WindowManagerService)
+- **AppThemeModeService** - Low-level theme application API (called by
+  WindowManagerService)
 
-- **AppearanceSettingsService** - Persists theme preferences and fires PropertyChanged events
+- **AppearanceSettingsService** - Persists theme preferences and fires
+  PropertyChanged events
 
-**Best Practice:** Window implementations should remain simple and focused on their specific UI. Don't add theme subscription code to individual windows - let WindowManagerService handle it centrally. This ensures:
+**Best Practice:** Window implementations should remain simple and focused on
+their specific UI. Don't add theme subscription code to individual windows - let
+WindowManagerService handle it centrally. This ensures:
 
 - Single source of truth for theme coordination
 - No duplicate subscriptions or race conditions
@@ -404,9 +425,11 @@ serviceCollection.WithAura(options => options
 ## Related Documentation
 
 - [Aura README](../../README.md) - Main Aura documentation
-- [DroidNet.Routing](../../../Routing/README.md) - Navigation framework
+- [DroidNet.Routing](../../../Routing/Routing.WinUI/README.md) - Navigation
+  framework
 - [DroidNet.Hosting](../../../Hosting/README.md) - Application hosting
 
 ## License
 
-This sample is part of the DroidNet.Aura project and is licensed under the MIT License.
+This sample is part of the DroidNet.Aura project and is licensed under the MIT
+License.

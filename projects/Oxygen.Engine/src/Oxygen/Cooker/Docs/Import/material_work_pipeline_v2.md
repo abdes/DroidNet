@@ -43,8 +43,7 @@ Core properties:
 ## Alignment With Current Architecture
 
 The pipeline-agnostic concurrency and lifetime model is defined in the parent
-document
-[design/async_import_pipeline_v2.md](design/async_import_pipeline_v2.md) under
+document [design/async_import_pipeline_v2.md](async_import_pipeline_v2.md) under
 **Concurrency, Ownership, and Lifetime (Definitive)**.
 
 ### Pipeline vs Emitter Responsibilities
@@ -58,10 +57,11 @@ document
 
 ### WorkItem
 
-A work item carries a `MaterialSource` (`Import/Internal/MaterialSource.h`), which
-owns the material's semantics: its domain, alpha mode, scalar `MaterialInputs`,
-`MaterialTextureBindings`, ORM policy, ambient occlusion mode, procedural grid and
-shader requests. Descriptors and model adapters produce the same type.
+A work item carries a `MaterialSource` (`Import/Internal/MaterialSource.h`),
+which owns the material's semantics: its domain, alpha mode, scalar
+`MaterialInputs`, `MaterialTextureBindings`, ORM policy, ambient occlusion mode,
+procedural grid and shader requests. Descriptors and model adapters produce the
+same type.
 
 Notes:
 
@@ -76,8 +76,8 @@ Notes:
   another reads set 0 with `material.uv_dropped`.
 - `shader_requests` is optional; when empty, the pipeline synthesizes default
   stage bindings for the resolved domain and flags.
-- `orm_policy` controls `kMaterialFlag_GltfOrmPacked`, the only thing that says a
-  texture is packed; slots holding the same texture do not.
+- `orm_policy` controls `kMaterialFlag_GltfOrmPacked`, the only thing that says
+  a texture is packed; slots holding the same texture do not.
 - Values that are not finite are refused with `material.input_not_finite`; model
   adapters replace them by their defaults first, with that code as a warning.
   Emissive is HDR and is **not** clamped.
@@ -151,16 +151,18 @@ For each work item:
    - `virtual_path = request.ModelProductVirtualPath(storage_material_name, ".omat")`,
      flat under the model (`/Cooked/Ship.glb/Paint.omat`), or a material
      descriptor job's identity
-   - `descriptor_relpath`: that virtual path under the mount (`Ship.glb/Paint.omat`)
+   - `descriptor_relpath`: that virtual path under the mount
+     (`Ship.glb/Paint.omat`)
    - `material_key = xxHash3-128(canonical virtual_path)`
 3. Normalize scalar inputs:
    - Apply `roughness_as_glossiness` inversion first, so `roughness` is always a
      roughness; with a roughness texture, also set
-     `kMaterialFlag_GlossinessTexture`, whose samples the shader reads as glossiness
+     `kMaterialFlag_GlossinessTexture`, whose samples the shader reads as
+     glossiness
    - Clamp base color and scalar factors to [0, 1]
    - Clamp `alpha_cutoff` (0 stays 0: it keeps every pixel), `specular_factor`,
-     `clearcoat_factor`,
-     `clearcoat_roughness`, `transmission_factor`, and `thickness_factor`
+     `clearcoat_factor`, `clearcoat_roughness`, `transmission_factor`, and
+     `thickness_factor`
    - Clamp `ior` to `>= 1.0` and `attenuation_distance` to `>= 0`
    - Preserve emissive HDR (no clamp)
 4. Resolve domain + alpha:
@@ -181,14 +183,14 @@ For each work item:
    - Resolve ORM packing using metallic+roughness compatibility:
      - `OrmPolicy::kForcePacked` requires _metallic_ and _roughness_ to be
        `assigned=true` and to share the same `source_id` and exact `uv_set`,
-       `uv_transform` and `sampler`; otherwise the pipeline emits a blocking diagnostic
-       (`material.orm_policy`) and the item fails.
+       `uv_transform` and `sampler`; otherwise the pipeline emits a blocking
+       diagnostic (`material.orm_policy`) and the item fails.
      - `OrmPolicy::kAuto` enables packing when metallic and roughness are both
-       assigned and share the same `source_id`, UV transform and sampler; ambient
-       occlusion is not required to enable packing (if AO is present but has a
-       different source it remains a separate texture). If packing succeeds,
-       `kMaterialFlag_GltfOrmPacked` is set and metallic/roughness indices are
-       set to the packed index.
+       assigned and share the same `source_id`, UV transform and sampler;
+       ambient occlusion is not required to enable packing (if AO is present but
+       has a different source it remains a separate texture). If packing
+       succeeds, `kMaterialFlag_GltfOrmPacked` is set and metallic/roughness
+       indices are set to the packed index.
 7. Bind textures:
    - Copy texture indices into `MaterialAssetDesc` for all slots
    - If ORM packed, set the metallic and roughness references to the packed
@@ -290,11 +292,12 @@ Contract:
 - glTF: `texCoord`, `KHR_texture_transform` and the texture's sampler. An
   undefined filter is linear. `minFilter` gives min and mip; `LINEAR` and
   `NEAREST` mean no mips, as authored.
-- FBX: `wrap_u`, `wrap_v`, default filters, and `uv_set` by name. A binding reads
-  set 1 when it names a set other than the first of the first mesh using the
-  material. A later mesh keeping that set elsewhere warns `mesh.uv_set_conflict`.
-  `uv_to_texture` is conjugated by the V flip import applies at the vertex; a
-  shear warns `material.uv_dropped` and keeps the nearest scale and rotation.
+- FBX: `wrap_u`, `wrap_v`, default filters, and `uv_set` by name. A binding
+  reads set 1 when it names a set other than the first of the first mesh using
+  the material. A later mesh keeping that set elsewhere warns
+  `mesh.uv_set_conflict`. `uv_to_texture` is conjugated by the V flip import
+  applies at the vertex; a shear warns `material.uv_dropped` and keeps the
+  nearest scale and rotation.
 
 Renderer convention:
 
@@ -354,42 +357,40 @@ Importer/orchestrator responsibilities:
 - **FBX**:
   - Diffuse/albedo → `base_color`
   - Emissive → `emissive_factor`
-  - Specular by shader: Blender's specular level (`SpecularFactor`) as it is;
-    a PBR shader's specular weight as 0.5 × weight; FBX Phong or Lambert
-    specular shapes a highlight, so it is not imported and its texture is
-    reported
+  - Specular by shader: Blender's specular level (`SpecularFactor`) as it is; a
+    PBR shader's specular weight as 0.5 × weight; FBX Phong or Lambert specular
+    shapes a highlight, so it is not imported and its texture is reported
   - Shininess/glossiness → `roughness` (invert and clamp to [0,1])
   - Opacity → `kAlphaBlended` with the opacity as base colour alpha. The
     material's shading model (`FbxShadingModel::Opacity`) states it:
     - A classic material (Lambert, Phong, or a shader ufbx reads as Phong)
       states how much of its surface is missing with `TransparentColor` T and
-      `TransparencyFactor` f, which ufbx also gives as transmission: its
-      opacity is 1 − f × T, never transmission. A map on either replaces that
-      value and the other scales it, so its alpha is one minus the map,
-      scaled; a map that nothing scales (factor 0, stated or by default)
-      takes nothing away and is reported for that reason. A
-      `TransparentColor` map is transparency, white where the surface is
-      missing, as FBX defines it, though some exporters write an opacity map
-      there.
-    - A PBR shader states its own opacity, such as 3ds Max's cut-out map, and
-      a map holds the alpha as it is. A PBR shader that states none is
-      opaque, whatever legacy FBX transparency it also carries. Its
-      transmission stays transmission, unless it passes light straight
-      through (IOR 1, no roughness, no depth): that is transparency, as 3ds
-      Max's glTF export states it, so it scales the opacity (1 − factor ×
-      colour), or its map becomes the opacity map when there is no other.
+      `TransparencyFactor` f, which ufbx also gives as transmission: its opacity
+      is 1 − f × T, never transmission. A map on either replaces that value and
+      the other scales it, so its alpha is one minus the map, scaled; a map that
+      nothing scales (factor 0, stated or by default) takes nothing away and is
+      reported for that reason. A `TransparentColor` map is transparency, white
+      where the surface is missing, as FBX defines it, though some exporters
+      write an opacity map there.
+    - A PBR shader states its own opacity, such as 3ds Max's cut-out map, and a
+      map holds the alpha as it is. A PBR shader that states none is opaque,
+      whatever legacy FBX transparency it also carries. Its transmission stays
+      transmission, unless it passes light straight through (IOR 1, no
+      roughness, no depth): that is transparency, as 3ds Max's glTF export
+      states it, so it scales the opacity (1 − factor × colour), or its map
+      becomes the opacity map when there is no other.
     - Blender's FBX reads an alpha map on `TransparencyFactor` or
       `TransparentColor` as it is.
   - An opacity map becomes the alpha of the base colour map, cooked from both
     images as one texture (`TexturePipeline::CoverageSource`) whose identity
     names both images and the mapping, and blends the material; the material's
     opacity value scales it. An opacity value of 0 warns
-    `fbx.material_fully_transparent` and is taken as 1, since exporters write
-    it for opaque materials as often as for invisible ones; an opacity map
-    still applies. Without a base colour map sampled alike (same UV
-    set, UV transform and wrap) it is reported as dropped. A transparency map
-    the coverage cannot also apply, such as a classic factor map beside a
-    colour map, is reported as dropped
+    `fbx.material_fully_transparent` and is taken as 1, since exporters write it
+    for opaque materials as often as for invisible ones; an opacity map still
+    applies. Without a base colour map sampled alike (same UV set, UV transform
+    and wrap) it is reported as dropped. A transparency map the coverage cannot
+    also apply, such as a classic factor map beside a colour map, is reported as
+    dropped
 
 ---
 

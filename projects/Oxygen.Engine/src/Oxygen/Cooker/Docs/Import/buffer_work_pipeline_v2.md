@@ -1,17 +1,16 @@
 # Buffer Pipeline (v2)
 
-**Status:** Implemented (Reference)
-**Date:** 2026-01-26
-**Parent:** [async_import_pipeline_v2.md](async_import_pipeline_v2.md)
+**Status:** Implemented (Reference) **Date:** 2026-01-26 **Parent:**
+[async_import_pipeline_v2.md](async_import_pipeline_v2.md)
 
 ---
 
 ## Overview
 
 This document describes the **BufferPipeline** as implemented in
-`src/Oxygen/Cooker/Import/Internal/Pipelines/BufferPipeline.*`.
-The pipeline is compute-only and is responsible for the SHA‑256
-SHA‑256 computation for buffer payloads used by async imports.
+`src/Oxygen/Cooker/Import/Internal/Pipelines/BufferPipeline.*`. The pipeline is
+compute-only and is responsible for the SHA‑256 SHA‑256 computation for buffer
+payloads used by async imports.
 
 Core properties:
 
@@ -25,17 +24,18 @@ Core properties:
   `cooked.data`, a `HashedBytes` (`Cooker/Import/HashedBytes.h`): the bytes plus
   their SHA‑256, computed when constructed and immutable after. No import reads
   a data file again to hash it.
-- **Bounded queues**: input/output queues have a bounded capacity (`Config::queue_capacity`);
-  `Submit` may suspend when full, `TrySubmit` is provided for non-blocking submits.
+- **Bounded queues**: input/output queues have a bounded capacity
+  (`Config::queue_capacity`); `Submit` may suspend when full, `TrySubmit` is
+  provided for non-blocking submits.
 
 ---
 
 ## Alignment With Current Architecture
 
-Refer to [design/async_import_pipeline_v2.md](design/async_import_pipeline_v2.md)
-for the canonical concurrency and lifetime model. The `BufferPipeline` follows
-that pattern: producers submit `WorkItem`s, worker coroutines run on the
-import thread and offload CPU-bound hashing to the `co::ThreadPool`.
+Refer to [design/async_import_pipeline_v2.md](async_import_pipeline_v2.md) for
+the canonical concurrency and lifetime model. The `BufferPipeline` follows that
+pattern: producers submit `WorkItem`s, worker coroutines run on the import
+thread and offload CPU-bound hashing to the `co::ThreadPool`.
 
 ### Pipeline vs Emitter Responsibilities
 
@@ -44,10 +44,10 @@ import thread and offload CPU-bound hashing to the `co::ThreadPool`.
   `buffers.data` / `buffers.table`. It refuses an empty payload
   (`std::invalid_argument`); the buffer container job refuses an empty buffer
   source with `buffer.container.source_empty`.
-- **Deduplication**: a buffer reuses an existing table row only when every
-  field of the row but its offset matches (usage flags, stride, format, size,
-  SHA‑256) and the existing row's offset satisfies the requested alignment;
-  otherwise it gets a new row at an aligned offset.
+- **Deduplication**: a buffer reuses an existing table row only when every field
+  of the row but its offset matches (usage flags, stride, format, size, SHA‑256)
+  and the existing row's offset satisfies the requested alignment; otherwise it
+  gets a new row at an aligned offset.
 - **Buffer table**: written when the last import session of the cooked root's
   cohort ends.
 
@@ -73,8 +73,8 @@ struct WorkItem {
 
 Notes:
 
-- `cooked` carries metadata only; the pipeline hashes `bytes` on the thread
-  pool into `cooked.data`.
+- `cooked` carries metadata only; the pipeline hashes `bytes` on the thread pool
+  into `cooked.data`.
 - The planner/orchestrator must submit only finalized payloads.
 
 ### WorkResult
@@ -91,8 +91,8 @@ struct WorkResult {
 
 Notes:
 
-- `success == false` indicates the item was canceled or failed; a cancelled
-  item has an empty `cooked.data`.
+- `success == false` indicates the item was canceled or failed; a cancelled item
+  has an empty `cooked.data`.
 - Any errors during processing are surfaced as `ImportDiagnostic` entries.
 
 ---
@@ -125,23 +125,22 @@ auto OutputQueueSize() const noexcept -> size_t;        // Current queued result
   input queue.
 - For each `WorkItem`:
   1. If the item was cancelled (`stop_token`), invoke `on_finished()` (if
-     provided) and enqueue a `WorkResult` with `success = false`;
-     `on_started()` is not invoked.
+     provided) and enqueue a `WorkResult` with `success = false`; `on_started()`
+     is not invoked.
   2. Invoke `on_started()` (if provided) on the import thread.
-  3. Offload SHA-256 computation over `bytes` to the shared
-     `co::ThreadPool`, which stores the bytes and digest into
-     `CookedBufferPayload::data`.
+  3. Offload SHA-256 computation over `bytes` to the shared `co::ThreadPool`,
+     which stores the bytes and digest into `CookedBufferPayload::data`.
   4. If the hash did not complete or a stop arrived meanwhile, report it as
      cancelled, as in step 1, even when its bytes were hashed.
   5. Capture per-item telemetry, invoke `on_finished()` and enqueue a successful
      `WorkResult` for collection.
 
-- The last worker to end closes the output queue, so `CollectNext` can drain what
-  is queued and then end. A job submitting several buffers collects while it
-  submits: the queues are bounded, and submitting first would block forever.
+- The last worker to end closes the output queue, so `CollectNext` can drain
+  what is queued and then end. A job submitting several buffers collects while
+  it submits: the queues are bounded, and submitting first would block forever.
 
-- All errors are converted to `ImportDiagnostic`; exceptions are not allowed
-  to propagate across async boundaries.
+- All errors are converted to `ImportDiagnostic`; exceptions are not allowed to
+  propagate across async boundaries.
 
 ---
 
@@ -160,15 +159,15 @@ auto OutputQueueSize() const noexcept -> size_t;        // Current queued result
 - The pipeline does not provide a direct cancel API; cancel the job nursery and
   provide per-item `stop_token`s.
 - `Close()` closes the input queue and allows workers to drain, but it does
-  **not** cancel ThreadPool tasks that are already running. A canceled work
-  item results in `success = false`.
+  **not** cancel ThreadPool tasks that are already running. A canceled work item
+  results in `success = false`.
 
 ---
 
 ## Progress & Telemetry
 
-- The pipeline maintains atomic counters for `submitted`, `completed`,
-  `failed`, and `pending` items and exposes them via `GetProgress()`.
+- The pipeline maintains atomic counters for `submitted`, `completed`, `failed`,
+  and `pending` items and exposes them via `GetProgress()`.
 - Per-item telemetry is returned in `WorkResult::telemetry` and the pipeline
   supports `InputQueueSize`/`OutputQueueSize` and capacity introspection.
 
@@ -176,10 +175,10 @@ auto OutputQueueSize() const noexcept -> size_t;        // Current queued result
 
 ## Implementation Notes
 
-- The class is non-copyable and non-movable and is constructed with a
-  reference to a shared `co::ThreadPool`.
-- Internal helper coroutines include `Worker()`, `ComputeContentHash(...)`,
-  and `ReportCancelled(...)` (implementation details are in the source files).
+- The class is non-copyable and non-movable and is constructed with a reference
+  to a shared `co::ThreadPool`.
+- Internal helper coroutines include `Worker()`, `ComputeContentHash(...)`, and
+  `ReportCancelled(...)` (implementation details are in the source files).
 
 ---
 

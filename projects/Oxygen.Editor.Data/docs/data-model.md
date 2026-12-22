@@ -1,13 +1,16 @@
 # Oxygen Editor Data Model
 
-This document describes the relational data model used by the Oxygen Editor's persistence layer, implemented using Entity Framework Core with SQLite.
+This document describes the relational data model used by the Oxygen Editor's
+persistence layer, implemented using Entity Framework Core with SQLite.
 
 ## Overview
 
 The Oxygen Editor persistent store manages three primary data domains:
 
-1. **Project Usage Tracking** — Maintains history and state for recently opened projects
-2. **Template Usage Tracking** — Records template usage for the new project wizard
+1. **Project Usage Tracking** — Maintains history and state for recently opened
+   projects
+2. **Template Usage Tracking** — Records template usage for the new project
+   wizard
 3. **Module Settings** — Flexible key-value storage for per-module configuration
 
 ## Database Technology
@@ -15,7 +18,8 @@ The Oxygen Editor persistent store manages three primary data domains:
 - **Provider**: SQLite
 - **ORM**: Entity Framework Core 10.0.12
 - **Target Framework**: net10.0-windows10.0.26100.0
-- **Database File Location**: Configured via `DroidNet.Config.PathFinder` (dev/production modes)
+- **Database File Location**: Configured via `DroidNet.Config.PathFinder`
+  (dev/production modes)
 
 ## Entity Relationship Diagram
 
@@ -76,7 +80,8 @@ Tracks usage statistics and state for projects opened in the editor.
 **Business Rules:**
 
 - Name and Location cannot be empty or whitespace
-- Updates occur on project open, rename/move, scene change, and content explorer state change
+- Updates occur on project open, rename/move, scene change, and content explorer
+  state change
 - Records are soft-deleted (removed explicitly via API, not cascaded)
 
 **Use Cases:**
@@ -128,7 +133,8 @@ Flexible key-value storage for module-specific settings with JSON serialization.
 
 **Indexes:**
 
-- Unique index on `(SettingsModule, Name, Scope, ScopeId)` — one setting per module+name+scope combination
+- Unique index on `(SettingsModule, Name, Scope, ScopeId)` — one setting per
+  module+name+scope combination
 
 **Business Rules:**
 
@@ -149,7 +155,8 @@ Flexible key-value storage for module-specific settings with JSON serialization.
 Common patterns via base classes:
 
 - **`ModuleSettings`** — Generic settings with `[Persisted]` attribute marking
-- **`WindowedModuleSettings`** — Extends ModuleSettings with `WindowPosition` (Point) and `WindowSize` (Size)
+- **`WindowedModuleSettings`** — Extends ModuleSettings with `WindowPosition`
+  (Point) and `WindowSize` (Size)
 
 Example JSON values:
 
@@ -190,7 +197,8 @@ The data layer implements multi-level caching for performance:
 - **Context Lifetime:**
   - `EditorSettingsManager` — Uses injected singleton context
   - `ProjectUsageService` — Uses injected singleton context
-  - `TemplateUsageService` — Uses factory pattern (`Func<PersistentState>`) to create context per operation
+  - `TemplateUsageService` — Uses factory pattern (`Func<PersistentState>`) to
+    create context per operation
 
 - **Optimistic Concurrency:** Not implemented (single-user desktop application)
 - **Transaction Scope:** Per-operation via `SaveChangesAsync()`
@@ -233,10 +241,12 @@ LIMIT 1
 ### Migration Strategy
 
 - **Development:** Use `--use-in-memory-db` for schema-only migrations
-- **Production:** Apply migrations via `dotnet ef database update` with explicit `--db-path`
+- **Production:** Apply migrations via `dotnet ef database update` with explicit
+  `--db-path`
 - **Rollback:** Supported via `database update <PreviousMigration>`
 
-See [`db-maintenance.md`](./db-maintenance.md) for detailed migration procedures.
+See [`db-maintenance.md`](./db-maintenance.md) for detailed migration
+procedures.
 
 ## Design Considerations
 
@@ -250,18 +260,24 @@ See [`db-maintenance.md`](./db-maintenance.md) for detailed migration procedures
 
 ### Schema Design Decisions
 
-1. **Composite Unique Keys** — `(Location, Name)` for projects ensures no duplicates while supporting renames
-2. **Generous String Lengths** — 2048 chars for paths accommodates deep directory structures
-3. **JSON Flexibility** — Settings table avoids rigid schema for per-module configuration
-4. **Timestamp Tracking** — `LastUsedOn` enables MRU sorting; `CreatedAt`/`UpdatedAt` support auditing
-5. **No Foreign Keys** — Entities are independent; Settings table uses Module as logical reference only
+1. **Composite Unique Keys** — `(Location, Name)` for projects ensures no
+   duplicates while supporting renames
+2. **Generous String Lengths** — 2048 chars for paths accommodates deep
+   directory structures
+3. **JSON Flexibility** — Settings table avoids rigid schema for per-module
+   configuration
+4. **Timestamp Tracking** — `LastUsedOn` enables MRU sorting;
+   `CreatedAt`/`UpdatedAt` support auditing
+5. **No Foreign Keys** — Entities are independent; Settings table uses Module as
+   logical reference only
 
 ### Performance Characteristics
 
 - **Index Coverage:** All queries use unique indexes (no table scans)
 - **Read-Heavy Workload:** Caching layer reduces DB hits by ~90%
 - **Write Latency:** Sub-millisecond for typical operations (local SSD)
-- **Database Size:** < 1 MB for typical usage (100 projects, 50 templates, 200 settings)
+- **Database Size:** < 1 MB for typical usage (100 projects, 50 templates, 200
+  settings)
 
 ## Data Lifecycle
 
@@ -274,23 +290,29 @@ See [`db-maintenance.md`](./db-maintenance.md) for detailed migration procedures
 ### Normal Operations
 
 - **Project Open:** Upsert ProjectsUsage (increment counter, update timestamp)
-- **Template Use:** Upsert TemplatesUsageRecords (increment counter, update timestamp)
+- **Template Use:** Upsert TemplatesUsageRecords (increment counter, update
+  timestamp)
 - **Settings Change:** Upsert Settings (JSON serialization, update timestamp)
 
 ### Cleanup
 
 - **Manual Deletion:** Projects/templates removed via explicit API calls
-- **No Automatic Purging:** Records persist indefinitely (design choice for historical data)
-- **Future Enhancement:** Could add archive/purge logic based on age or usage thresholds
+- **No Automatic Purging:** Records persist indefinitely (design choice for
+  historical data)
+- **Future Enhancement:** Could add archive/purge logic based on age or usage
+  thresholds
 
 ## Validation Rules
 
 All validation enforced at multiple layers:
 
-1. **Data Annotations** — `[Required]`, `[StringLength]`, `[MinLength]` on entity properties
+1. **Data Annotations** — `[Required]`, `[StringLength]`, `[MinLength]` on
+   entity properties
 2. **EF Core Model Builder** — Index uniqueness constraints
-3. **Service Layer** — Explicit validation (e.g., `ValidateProjectNameAndLocation()`)
-4. **Database Constraints** — SQLite enforces NOT NULL, UNIQUE, CHECK constraints
+3. **Service Layer** — Explicit validation (e.g.,
+   `ValidateProjectNameAndLocation()`)
+4. **Database Constraints** — SQLite enforces NOT NULL, UNIQUE, CHECK
+   constraints
 
 **Example Validation Flow:**
 
@@ -305,11 +327,15 @@ The data model supports future expansion:
 - **Add Columns:** New nullable columns are backward-compatible
 - **New Tables:** Additional entities can coexist independently
 - **Settings Schema:** JSON format allows arbitrary structure evolution
-- **Inheritance:** `ModuleSettings` base class supports custom settings types via `[Persisted]` attributes
+- **Inheritance:** `ModuleSettings` base class supports custom settings types
+  via `[Persisted]` attributes
 
 ## Related Documentation
 
-- [Database Maintenance Guide](./db-maintenance.md) — EF Core tooling and migration workflows
+- [Database Maintenance Guide](./db-maintenance.md) — EF Core tooling and
+  migration workflows
 - [Project README](../README.md) — Module overview and API documentation
-- [EditorSettingsManager API](../src/EditorSettingsManager.cs) — Settings management implementation
-- [ProjectUsageService API](../src/ProjectUsageService.cs) — Project usage tracking implementation
+- [EditorSettingsManager API](../src/Services/EditorSettingsManager.cs) —
+  Settings management implementation
+- [ProjectUsageService API](../src/Services/ProjectUsageService.cs) — Project
+  usage tracking implementation

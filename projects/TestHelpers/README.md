@@ -14,7 +14,7 @@ create a cohesive testing experience.
 
 ## Technology Stack
 
-- **Runtime:** .NET 9.0 and .NET 9.0 Windows
+- **Runtime:** .NET 10.0 and .NET 10.0 Windows
 - **Testing Framework:** MSTest 4.0
 - **Dependency Injection:** DryIoc 6.0 (preview)
 - **Logging:** Serilog with Console and Debug sinks
@@ -241,7 +241,7 @@ public void EventSubscription_RegistersAndUnregisters()
 Build just the TestHelpers project:
 
 ```powershell
-dotnet build projects/TestHelpers/src/TestHelpers.csproj
+./tooling/Build.ps1 -Solution projects/TestHelpers/src/TestHelpers.csproj
 ```
 
 ### Running Tests
@@ -249,24 +249,17 @@ dotnet build projects/TestHelpers/src/TestHelpers.csproj
 Execute the TestHelpers test suite:
 
 ```powershell
-dotnet test projects/TestHelpers/tests/TestHelpers.Tests.csproj
+traverse Invoke-Tests --start projects/TestHelpers/tests
 ```
 
-For coverage reporting:
-
-```powershell
-dotnet test projects/TestHelpers/tests/TestHelpers.Tests.csproj `
-  /p:CollectCoverage=true `
-  /p:CoverletOutputFormat=lcov
-```
+For coverage, see [coverage](../../tooling/doc/build.md#coverage).
 
 ### Generating Solution
 
 To regenerate and open the TestHelpers solution in Visual Studio:
 
 ```powershell
-cd projects
-.\open.cmd TestHelpers
+.\projects\TestHelpers\open.cmd
 ```
 
 Or open the dedicated solution:

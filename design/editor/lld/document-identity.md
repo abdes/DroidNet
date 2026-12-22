@@ -9,9 +9,8 @@ Last Updated: 2026-10-20 01:32
 Define how an open document is identified, shown as a tab, found, and reached by
 the parts that work on it. It sits between
 [document-kinds.md](document-kinds.md) (what a document is, without windows) and
-[editor-shell.md](editor-shell.md) (the frame that places documents).
-Who owns a document and its history is in
-[editor-documents.md](editor-documents.md).
+[editor-shell.md](editor-shell.md) (the frame that places documents). Who owns a
+document and its history is in [editor-documents.md](editor-documents.md).
 
 An open document has one identity, one tab and one registry. A tab is a
 read-only view of its document, panels reach the documents of their window
@@ -34,8 +33,8 @@ changes nothing else.
   and content contracts.
 - [editor-documents.md](editor-documents.md): the three document layers, the
   Shell's document service, `IUnsavedDocuments`.
-- [editor-shell.md](editor-shell.md): scopes, window kinds,
-  contributions and the context service.
+- [editor-shell.md](editor-shell.md): scopes, window kinds, contributions and
+  the context service.
 - [asset-family-modules.md](asset-family-modules.md): the `Material` model.
 - [editor-module-architecture.md](editor-module-architecture.md): module
   placement and the `CookedInspector` feature.
@@ -206,19 +205,19 @@ its own window without knowing a `WindowId`.
 
 A document's tab is in at most one area. `ShowAsync` for a document whose tab is
 in another window selects it there and brings that window forward. Moving a tab
-between areas is Aura's detach and attach, which Aura's document transfers drive.
-A tab dragged out of its window detaches its document, which stays open with its
-editor and history. The strip the tab is dropped on attaches it; a tab dropped
-outside every strip goes to a new document window
-([editor-shell.md](editor-shell.md#52-window-kinds)), and a document
-that no window takes goes back where it came from. Only the editor's view is
-created again, in the window that shows the tab. A pinned tab never moves, so the
-scene stays in the workspace window. A document window closes once its last tab
-has left it, closed or moved to another window.
-The workspace close prepares every document of the window, and its prompt lists
-each document's asset. A `Document` closes in `OpenDocuments` only through the
-area's close; editors never call `OpenDocuments.Close`. An editor's
-`IDocumentCloseParticipant` keeps its engine and view teardown.
+between areas is Aura's detach and attach, which Aura's document transfers
+drive. A tab dragged out of its window detaches its document, which stays open
+with its editor and history. The strip the tab is dropped on attaches it; a tab
+dropped outside every strip goes to a new document window
+([editor-shell.md](editor-shell.md#52-window-kinds)), and a document that no
+window takes goes back where it came from. Only the editor's view is created
+again, in the window that shows the tab. A pinned tab never moves, so the scene
+stays in the workspace window. A document window closes once its last tab has
+left it, closed or moved to another window. The workspace close prepares every
+document of the window, and its prompt lists each document's asset. A `Document`
+closes in `OpenDocuments` only through the area's close; editors never call
+`OpenDocuments.Close`. An editor's `IDocumentCloseParticipant` keeps its engine
+and view teardown.
 
 The area is built over the Shell's tab service, the window's id and the window
 manager's activation, which the composition root gives it. Features never see
@@ -236,20 +235,20 @@ The input committer (`IDocumentInputCommitter`), the close prompt,
 service ([editor-documents.md](editor-documents.md#51-decisions), decision 2).
 They act on the part's window, so they take no `WindowId`, and they take the
 `DocumentTab`; the close prompt shows each document's asset. A document whose
-file changed on disk is resolved by the document service for every kind
-(Reload, Keep Mine, Save a Copy), from the document area's banner or from the
-close prompt; editors have no conflict handling of their own.
+file changed on disk is resolved by the document service for every kind (Reload,
+Keep Mine, Save a Copy), from the document area's banner or from the close
+prompt; editors have no conflict handling of their own.
 
 `IDocumentArea` is the first part of the Shell's context service
-([editor-shell.md](editor-shell.md#55-services-offered-to-parts)),
-beside the active part and the active window.
+([editor-shell.md](editor-shell.md#56-services-offered-to-parts)), beside the
+active part and the active window.
 
 ### 5.8 Editors per kind
 
 Each kind has a
 `DocumentEditorDescriptor(IDocumentKind kind, Func<DocumentTab, object> createEditor)`,
-the editor contribution of
-[editor-shell.md](editor-shell.md#54-contributions), keyed by the kind:
+the editor contribution of [editor-shell.md](editor-shell.md#55-contributions),
+keyed by the kind:
 
 - the kind it edits;
 - `IsClosable` (the scene's tab is not) and `IconUri`;
@@ -265,8 +264,8 @@ module that edits the kind contributes its descriptor through an
 document service creates an editor from `tab.Editor`; it has no switch over
 kinds and no `Create*Editor` per kind. The editor contract is `IAsyncSaveable`
 and `IDocumentCloseParticipant`, keyed by `DocumentId` in the document service
-and the close coordinator. The coordinator's check that a document changed while it was being
-saved reads the tab's `IsDirty`, which is `Document.IsDirty`, after
+and the close coordinator. The coordinator's check that a document changed while
+it was being saved reads the tab's `IsDirty`, which is `Document.IsDirty`, after
 `SaveForCloseAsync`: `Document.SaveAsync` records the history position its
 capture saw, so an edit made during the write keeps the document dirty.
 
@@ -322,15 +321,15 @@ Materials are documents of the material kind. The model is `Material` in
   relocations `DocumentRelocations.Map` maps
   (`Oxygen.Editor.ContentPipeline.Relocation`).
 - New Material goes through ContentPipeline's asset authoring with
-  `MaterialTemplates.Asset`, whose content is `MaterialTemplates.New(name)`.
-  The Content Explorer's `AuthoredAssetCreation` offers "New Material" beside
-  "New Scene", then opens it through the Shell's placement.
+  `MaterialTemplates.Asset`, whose content is `MaterialTemplates.New(name)`. The
+  Content Explorer's `AuthoredAssetCreation` offers "New Material" beside "New
+  Scene", then opens it through the Shell's placement.
 
 File versions, save against the version read, conflicts, Keep Mine, quiet
 reload, follow a relocation, save a copy and dirty come from `Document`; the
-material has no document service of its own. Its rebinding on
-`ContentReplaced`, and its `Activate`/`Deactivate` when its view leaves the
-document area, stay in the editor.
+material has no document service of its own. Its rebinding on `ContentReplaced`,
+and its `Activate`/`Deactivate` when its view leaves the document area, stay in
+the editor.
 
 ### 5.10 The cook's view of open documents
 
@@ -364,8 +363,8 @@ about the open scene's unsaved edits (`PrepareCloseAsync`), reads the incoming
 scene before the current one closes so a file that does not open keeps the
 current scene, then commits the close and shows the new scene; a newer request
 supersedes an older one that has not shown its scene. What only scenes need
-stays with the scene editor (`SceneDocumentLifetime`): the project remembers
-its last scene, and a scene that failed to replace the one it closed leaves the
+stays with the scene editor (`SceneDocumentLifetime`): the project remembers its
+last scene, and a scene that failed to replace the one it closed leaves the
 window without a scene, from which the previous one opens again. Closability
 comes from the descriptor (5.8), not from a document type string.
 

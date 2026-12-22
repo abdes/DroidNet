@@ -75,7 +75,7 @@ compiler pipeline:
 ### Prerequisites
 
 - .NET 10+ SDK (or compatible .NET Standard 2.0 consuming project)
-- Visual Studio 2022 or VS Code with C# extension
+- Visual Studio 2026 or VS Code with C# extension
 - Basic understanding of MVVM patterns and WinUI
 
 ### Installation
@@ -223,14 +223,14 @@ Build the generator and tests locally:
 
 ```powershell
 # Build generator and attributes
-dotnet build projects/Mvvm.Generators/src/Mvvm.Generators.csproj
-dotnet build projects/Mvvm.Generators.Attributes/src/Mvvm.Generators.Attributes.csproj
+./tooling/Build.ps1 -Solution projects/Mvvm.Generators/src/Mvvm.Generators.csproj
+./tooling/Build.ps1 -Solution projects/Mvvm.Generators.Attributes/src/Mvvm.Generators.Attributes.csproj
 
 # Build unit tests
-dotnet build projects/Mvvm.Generators/tests/Unit/Mvvm.Generators.Tests.csproj
+./tooling/Build.ps1 -Solution projects/Mvvm.Generators/tests/Unit/Mvvm.Generators.Tests.csproj
 
 # Build integration tests (WinUI app-level)
-dotnet build projects/Mvvm.Generators/tests/Integration/Mvvm.Generators.Integration.UI.Tests.csproj
+./tooling/Build.ps1 -Solution projects/Mvvm.Generators/tests/Integration/Mvvm.Generators.Integration.UI.Tests.csproj
 ```
 
 ### Testing
@@ -239,14 +239,13 @@ The project uses **MSTest** with snapshot testing:
 
 ```powershell
 # Run unit tests with snapshot verification
-dotnet test projects/Mvvm.Generators/tests/Unit/Mvvm.Generators.Tests.csproj
+traverse Invoke-Tests --start projects/Mvvm.Generators/tests/Unit
 
 # Run integration tests
-dotnet test projects/Mvvm.Generators/tests/Integration/Mvvm.Generators.Integration.UI.Tests.csproj
-
-# Run with coverage
-dotnet test projects/Mvvm.Generators/tests/Unit/Mvvm.Generators.Tests.csproj /p:CollectCoverage=true /p:CoverletOutputFormat=lcov
+traverse Invoke-Tests --start projects/Mvvm.Generators/tests/Integration
 ```
+
+For coverage, see [coverage](../../tooling/doc/build.md#coverage).
 
 ### Debugging Generators
 

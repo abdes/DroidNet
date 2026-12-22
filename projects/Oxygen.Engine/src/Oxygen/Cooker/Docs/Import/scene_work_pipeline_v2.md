@@ -38,8 +38,7 @@ Core properties:
 ## Alignment With Current Architecture
 
 The pipeline-agnostic concurrency and lifetime model is defined in the parent
-document
-[async_import_pipeline_v2.md](async_import_pipeline_v2.md) under
+document [async_import_pipeline_v2.md](async_import_pipeline_v2.md) under
 **Concurrency, Ownership, and Lifetime (Definitive)**.
 
 ### Pipeline vs Emitter Responsibilities
@@ -266,8 +265,8 @@ follows this behavior (implementation notes & diagnostics below):
    stage failed without diagnostics the pipeline emits `scene.stage_failed`.
 5. On stage success the pipeline:
    - Sorts all component arrays by `node_index`.
-   - Places the scene: a scene descriptor job's placement, or, for a model,
-     the model's stem under the model (`Ship.glb/Ship.oscene`,
+   - Places the scene: a scene descriptor job's placement, or, for a model, the
+     model's stem under the model (`Ship.glb/Ship.oscene`,
      `ImportRequest::ModelProductVirtualPath`). The asset key derives from the
      resulting `virtual_path`.
    - Serializes the payload (packed alignment=1) to an in-memory buffer in this
@@ -314,19 +313,18 @@ Adapter responsibilities (the adapter's `BuildSceneStage` must do these):
   with `node_index` referring to the node table. The camera, light and local fog
   records are value-initialized: the adapter writes every field, starting from
   `MakeDefaultRecord<Record>()` (`Data/SceneRecordDefaults.h`), which holds the
-  scene schema's defaults, for each property its source does not state. A
-  model import (glTF, FBX) commits each camera and light value it reads
-  through the property's generated range: a value outside a range the schema
-  declares `commit: clamp` takes the nearest bound, and any other invalid
-  value keeps the schema default with a `scene.import.property_invalid`
-  warning. Rules across properties (near before far, the spot cone pair)
-  still fail the import. A scene descriptor is scene data and is never
-  clamped: it takes the same defaults for an omitted property and rejects a
-  value outside the schema's range or members with
-  `scene.descriptor.property_out_of_range`, naming the property. The
-  descriptor JSON schema states types and structure only: it requires no
-  component property but `node`, and declares no default, bound or integer
-  member list.
+  scene schema's defaults, for each property its source does not state. A model
+  import (glTF, FBX) commits each camera and light value it reads through the
+  property's generated range: a value outside a range the schema declares
+  `commit: clamp` takes the nearest bound, and any other invalid value keeps the
+  schema default with a `scene.import.property_invalid` warning. Rules across
+  properties (near before far, the spot cone pair) still fail the import. A
+  scene descriptor is scene data and is never clamped: it takes the same
+  defaults for an omitted property and rejects a value outside the schema's
+  range or members with `scene.descriptor.property_out_of_range`, naming the
+  property. The descriptor JSON schema states types and structure only: it
+  requires no component property but `node`, and declares no default, bound or
+  integer member list.
 - Ensure the string table begins with a leading NUL byte.
 
 Pipeline responsibilities (performed by `ScenePipeline`):
@@ -399,8 +397,8 @@ Notes:
   - Provide a string table that starts with a leading NUL byte.
 
 - **Pipeline**:
-  - Sort component tables by `node_index`; overrides by node, override id
-    and part.
+  - Sort component tables by `node_index`; overrides by node, override id and
+    part.
   - Serialize `SceneAssetDesc` and trailing payload with packed alignment.
   - Validate and append the SceneEnvironment block; reject invalid system
     records.
@@ -434,37 +432,37 @@ property, with one code per reason:
 
 **Physics that follows its scene.** A scene and its physics sidecar are one
 regeneration unit (`Data/Docs/physics.md`, Contract V-2). When the job cooks a
-scene with other nodes than the cooked root holds, it cooks again each
-physics sidecar the root lists for that scene, from the file the sidecar
-records as its source, against the scene in flight. Each sidecar cooks in a
-companion session of the job (`ImportJob::CompanionSession`) that joins the
-scene's commit, so the root publishes both or neither:
+scene with other nodes than the cooked root holds, it cooks again each physics
+sidecar the root lists for that scene, from the file the sidecar records as its
+source, against the scene in flight. Each sidecar cooks in a companion session
+of the job (`ImportJob::CompanionSession`) that joins the scene's commit, so the
+root publishes both or neither:
 
 - A sidecar that no longer cooks, for example because a body's node is gone,
   fails the import with its own diagnostics, and the root keeps the pair it
   held.
-- A sidecar whose source is in no mount of the import, or cannot be read,
-  fails it with `scene.descriptor.physics_source_unlocated` or
+- A sidecar whose source is in no mount of the import, or cannot be read, fails
+  it with `scene.descriptor.physics_source_unlocated` or
   `scene.descriptor.physics_source_read_failed`.
-- A sidecar with no file of its own (bindings given inline) records its
-  scene's source and cannot follow; the commit refuses the changed scene with
+- A sidecar with no file of its own (bindings given inline) records its scene's
+  source and cannot follow; the commit refuses the changed scene with
   `physics.sidecar.stale` until both are cooked together.
 
-A sidecar binds to its scene's node layout: each node's ID and parent, in
-order. A scene cooked with the same nodes keeps its sidecar as it is, whatever
-else changed: transforms, components, the environment, or the scripts a
-scripting sidecar adds.
+A sidecar binds to its scene's node layout: each node's ID and parent, in order.
+A scene cooked with the same nodes keeps its sidecar as it is, whatever else
+changed: transforms, components, the environment, or the scripts a scripting
+sidecar adds.
 
 ### Scripts That Follow Their Scene
 
 A scripting sidecar writes its scripts into the cooked scene descriptor; the
-scene source does not hold them. So every scene cook, from a scene descriptor
-or a model, keeps the scripts of the scene the cooked root lists at its
-identity (`KeepListedSceneScripts` in `SceneScripts.h`) before it emits:
+scene source does not hold them. So every scene cook, from a scene descriptor or
+a model, keeps the scripts of the scene the cooked root lists at its identity
+(`KeepListedSceneScripts` in `SceneScripts.h`) before it emits:
 
 - Script slots, their parameters and the changes of instanced nodes' script
-  parameters move to the same nodes, matched by ID, whatever their index now.
-  A node value names the same node.
+  parameters move to the same nodes, matched by ID, whatever their index now. A
+  node value names the same node.
 - Scripts of a node the scene no longer holds are dropped, as are changes of
   such a node; a node value naming such a node is unset. Each is a warning, and
   the scene cooks:
@@ -526,8 +524,8 @@ Pipeline tracks submitted/completed/failed counts and exposes
 5. `header.content_hash` covers the entire descriptor payload including the
    environment block. The emitter guarantees it: `AssetEmitter::Emit` and
    `EmitSync` record it in every descriptor they emit, and loaders and
-   `content::ValidateAssetDescriptor` refuse a descriptor that does not carry
-   it (`kMissingDigest` / `kDigestMismatch`).
+   `content::ValidateAssetDescriptor` refuse a descriptor that does not carry it
+   (`kMissingDigest` / `kDigestMismatch`).
 
 Diagnostic codes emitted by the pipeline include (non-exhaustive):
 
@@ -544,9 +542,9 @@ Diagnostic codes emitted by the pipeline include (non-exhaustive):
 ## Coordinate Conversion Policy (Definitive)
 
 The engine space is **right-handed, Z-up, forward = -Y** (see
-[src/Oxygen/Core/Constants.h](../src/Oxygen/Core/Constants.h)). Coordinate
-conversion is **one-shot** and must be applied by the adapter during its
-`BuildSceneStage` when the source space differs from engine space.
+[src/Oxygen/Core/Constants.h](../../../Core/Constants.h)). Coordinate conversion
+is **one-shot** and must be applied by the adapter during its `BuildSceneStage`
+when the source space differs from engine space.
 
 Rules:
 
@@ -578,8 +576,8 @@ item).
   their place: such a change hands their IDs to each other, and every import of
   them warns (`import.node_names_ambiguous`). The remedy is to rename them in
   the source and add node continuity (`Mirror_L` continues `Mirror`, `Mirror_R`
-  continues `Mirror[2]`). Continuity alone cannot repair a shift: an entry
-  whose earlier anchor is still in the file is dropped
+  continues `Mirror[2]`). Continuity alone cannot repair a shift: an entry whose
+  earlier anchor is still in the file is dropped
   (`import.node_continuity_conflict`).
 - A scene descriptor's node takes the `id` the descriptor gives it.
 
@@ -610,8 +608,8 @@ source places it, except the last:
 
 An FBX scene's implicit root is not a node of the model: the file's top-level
 nodes are the model's roots, as in a glTF scene. It stays, as `#root`, only if
-the file attaches content to it. A scale helper ufbx adds for a node that ignores
-its parent's scale does not appear in its children's anchors.
+the file attaches content to it. A scale helper ufbx adds for a node that
+ignores its parent's scale does not appear in its children's anchors.
 
 ---
 

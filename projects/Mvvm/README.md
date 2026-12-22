@@ -55,13 +55,13 @@ Package references are declared in the project file (`src/Mvvm.csproj`).
 
 - Interface-driven: `IViewFor`, `IViewFor<T>`, `IViewLocator`
 - Default view resolution strategy: `DefaultViewLocator` resolves views using a
-  series of heuristics (see code comments):
-  1.  Look up `IViewFor<T>` for the runtime ViewModel type or explicit ViewModel
-      type
-  2.  Convert ViewModel name to a candidate View type name (default: `ViewModel`
-      → `View`) and look up the view type
-  3.  Toggle between interface/class names (e.g., `IMyView` ↔ `MyView`) where
-      appropriate
+  series of heuristics, in this order (see code comments):
+  - Look up `IViewFor<T>` for the runtime ViewModel type or explicit ViewModel
+    type
+  - Convert ViewModel name to a candidate View type name (default: `ViewModel` →
+    `View`) and look up the view type
+  - Toggle between interface/class names (e.g., `IMyView` ↔ `MyView`) where
+    appropriate
 - Integration with DI: views should be registered with the DI container (DryIoc)
   as either `IViewFor<T>` or concrete view types
 - XAML support: `ViewModelToView` converter uses `IViewLocator` to resolve a
@@ -83,7 +83,7 @@ Example of `DefaultViewLocator` heuristics and behavior is implemented in
 
 Prerequisites:
 
-- .NET 9 SDK
+- The .NET SDK that `global.json` selects
 - WinUI 3 (Microsoft.WindowsAppSDK)
 
 Quick start (register services and converter)
@@ -156,7 +156,8 @@ Refer to the `tests/` folder for example usages and registration patterns.
 
 - Build and test with the repository workflows in
   [tooling/doc/build.md](../../tooling/doc/build.md): generate the solution with
-  `open.cmd -NoLaunch`, build it with 64-bit MSBuild, then run the built tests:
+  `open.cmd -NoLaunch`, build it with `tooling/Build.ps1`, then run the built
+  tests:
 
 ```pwsh
 traverse Invoke-Tests --start projects/Mvvm/tests --configuration Debug

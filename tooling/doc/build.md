@@ -109,6 +109,19 @@ declared framework unless `--framework` selects one. UI tests may open a test
 window. Failures and timeouts fail the command; the default timeout is 300
 seconds per process. Forward runner-specific options after `--`.
 
+### Coverage
+
+Coverage is switched on when the test project is built, then asked for when the
+tests run:
+
+```powershell
+.\tooling\Build.ps1 -Solution projects\Storage\tests\Storage.Tests.csproj -Arguments '/p:EnableMicrosoftTestingExtensionsCodeCoverage=true'
+traverse Invoke-Tests --start projects/Storage/tests -- --coverage --coverage-output-format cobertura
+```
+
+The run prints the path of the report. The next ordinary build switches coverage
+off again.
+
 ### WinUI hosting
 
 UI test projects use the shared unpackaged MTP host, consistently locally and in

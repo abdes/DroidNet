@@ -14,7 +14,7 @@ view resolution, and comprehensive error handling for development.
 
 ## Technology Stack
 
-- **Target Framework:** .NET 9.0 (Windows 10.0.26100.0)
+- **Target Framework:** .NET 10.0 (Windows 10.0.26100.0)
 - **UI Framework:**
   [WinUI 3](https://learn.microsoft.com/windows/apps/winui/winui3/)
 - **Architecture:** MVVM (Model-View-ViewModel)
@@ -74,9 +74,9 @@ A base class for view models that host content in multiple outlets:
 
 ### Prerequisites
 
-- .NET 9.0 SDK or later
+- The .NET SDK that `global.json` selects
 - Windows 10 Build 22000 or later
-- Visual Studio 2022 (recommended)
+- Visual Studio 2026 (recommended)
 
 ### Installation
 
@@ -210,7 +210,7 @@ Routing.WinUI/
 
 Follow the repository workflows in
 [tooling/doc/build.md](../../../tooling/doc/build.md): generate the solution
-with `open.cmd -NoLaunch` and build it with 64-bit MSBuild.
+with `open.cmd -NoLaunch` and build it with `tooling/Build.ps1`.
 
 ### Running Tests
 
@@ -367,21 +367,20 @@ When contributing to this project:
 5. Use the MVVM pattern consistently
 6. Document public APIs with XML comments
 
-For detailed contribution guidelines, see
-[CONTRIBUTING.md](../../CONTRIBUTING.md).
+For detailed contribution guidelines, see [AGENTS.md](../../../AGENTS.md).
 
 ## License
 
-This project is distributed under the MIT License. See [LICENSE](../../LICENSE)
-for details.
+This project is distributed under the MIT License. See
+[LICENSE](../../../LICENSE) for details.
 
 ## Related Projects
 
 - [Routing.Router](../Routing.Router/) - Core routing engine
 - [Routing.Abstractions](../Routing.Abstractions/) - Routing interfaces and
   abstractions
-- [Mvvm](../Mvvm/) - MVVM base classes and utilities
-- [Docking](../Docking/) - Docking window framework that works with Routing
+- [Mvvm](../../Mvvm/) - MVVM base classes and utilities
+- [Docking](../../Docking/) - Docking window framework that works with Routing
 
 ## Further Reading
 

@@ -1,12 +1,11 @@
 # Modular Renderer Architecture
 
-**Date:** 2026-04-13
-**Status:** Design / Architecture
+**Date:** 2026-04-13 **Status:** Design / Architecture
 
-This document captures the stable conceptual model for the modular renderer.
-It defines architectural boundaries, ownership, capability families, and
-architectural commitments across phases. It avoids implementation sequencing
-and task-level planning.
+This document captures the stable conceptual model for the modular renderer. It
+defines architectural boundaries, ownership, capability families, and
+architectural commitments across phases. It avoids implementation sequencing and
+task-level planning.
 
 Related:
 
@@ -154,14 +153,10 @@ Important exclusion:
 
 Useful source anchors for this inventory:
 
-- `Renderer` owned state in
-  [src/Oxygen/Renderer/Renderer.h](../src/Oxygen/Renderer/Renderer.h)
-- eager/full initialization in
-  [src/Oxygen/Renderer/Renderer.cpp](../src/Oxygen/Renderer/Renderer.cpp)
-  (`OnAttached`, `EnsureOffscreenFrameServicesInitialized`,
-  `BeginFrameServices`)
-- scene preparation state in
-  [src/Oxygen/Renderer/ScenePrep/ScenePrepState.h](../src/Oxygen/Renderer/ScenePrep/ScenePrepState.h)
+- `Renderer` owned state in `src/Oxygen/Renderer/Renderer.h`
+- eager/full initialization in `src/Oxygen/Renderer/Renderer.cpp` (`OnAttached`,
+  `EnsureOffscreenFrameServicesInitialized`, `BeginFrameServices`)
+- scene preparation state in `src/Oxygen/Renderer/ScenePrep/ScenePrepState.h`
 
 ## 4. Stable Contracts
 
@@ -189,8 +184,8 @@ change without invalidating the architecture defined here.
 
 ## 5. Phase-1 Structural Model (delivered)
 
-Phase-1 distinguished three different kinds of architectural parts.
-All of the following are delivered and stable.
+Phase-1 distinguished three different kinds of architectural parts. All of the
+following are delivered and stable.
 
 ### 5.1 Baseline Substrate
 
@@ -222,16 +217,16 @@ Rules:
 
 Important architectural rules:
 
-- `Scene Preparation` is not universal; it is required only for
-  scene-derived rendering scenarios
+- `Scene Preparation` is not universal; it is required only for scene-derived
+  rendering scenarios
 - `Lighting Data` and `Shadowing` are separate families
 - `Final Output Composition` is an explicit family, not an implicit side effect
 
 ## 5.4 Phase-2 Structural Evolution: Capability-Family Services
 
-Phase 1 established the capability-family vocabulary. The `Renderer` class
-knows which families are present and gates pipeline binding on them. However,
-the `Renderer` class still physically owns all member variables, initialization,
+Phase 1 established the capability-family vocabulary. The `Renderer` class knows
+which families are present and gates pipeline binding on them. However, the
+`Renderer` class still physically owns all member variables, initialization,
 publication, per-view management, and shutdown for every family. This means the
 monolith is ~4,800 lines and ~65 member variables.
 
@@ -244,8 +239,7 @@ A capability-family service is a class that encapsulates everything a single
 capability family needs to operate:
 
 - all member variables (managers, passes, configs, per-view state, tracking)
-- initialization (called once when the renderer attaches to the graphics
-  device)
+- initialization (called once when the renderer attaches to the graphics device)
 - per-frame setup (called at frame start, including publisher lifecycle)
 - per-view state contribution during scene prep / current-view binding
 - per-view publication (called when the renderer publishes bindings for a view)
@@ -253,9 +247,9 @@ capability family needs to operate:
 - shutdown (called when the renderer detaches)
 - debug/runtime toggle ownership for the family
 
-The renderer holds a `unique_ptr` to the service, gated by `HasCapability`.
-When the capability is absent, the pointer is null and the renderer skips all
-calls to it.
+The renderer holds a `unique_ptr` to the service, gated by `HasCapability`. When
+the capability is absent, the pointer is null and the renderer skips all calls
+to it.
 
 ### 5.4.2 Ownership Rules for Extracted Services
 
@@ -263,12 +257,12 @@ calls to it.
    destroys it.
 2. The service **does not** hold a back-pointer to the full `Renderer`. It
    receives only the specific dependencies it needs (e.g., `Graphics&`,
-   publication substrate references, view identity) through its constructor
-   or through per-call parameters.
+   publication substrate references, view identity) through its constructor or
+   through per-call parameters.
 3. The service **owns** its optional-family publishers and advances their
    per-frame lifecycle. The renderer still owns the generic publication
-   substrate concept, but the service owns the concrete publisher instances,
-   the environment-specific source data contribution, and the `Publish()` calls.
+   substrate concept, but the service owns the concrete publisher instances, the
+   environment-specific source data contribution, and the `Publish()` calls.
 4. The service **owns** any passes that are logically part of the family (e.g.,
    sky capture, atmosphere LUT computation, IBL computation for the
    `Environment Lighting` family). These passes are service-managed, not
@@ -286,8 +280,8 @@ because:
 
 - it has the most member variables of any optional family (~15 variables, ~6
   public methods)
-- it has no cyclical dependency on other optional families (Shadowing depends
-  on the depth pre-pass chain; Environment does not)
+- it has no cyclical dependency on other optional families (Shadowing depends on
+  the depth pre-pass chain; Environment does not)
 - it already owns three renderer-held passes that should be service-owned
 - it has per-view state (`per_view_atmo_luts_`) that demonstrates the per-view
   management pattern
@@ -331,23 +325,22 @@ delegations:
 
 Phase-2 bridge rule:
 
-- Existing pass/pipeline entry points on `Renderer` may remain as thin
-  one-line forwards in phase 2 when that avoids broad pass churn. The goal of
-  the extraction is to remove environment implementation ownership from
-  `Renderer`, not to force every environment-related public symbol to disappear
-  in the same phase.
+- Existing pass/pipeline entry points on `Renderer` may remain as thin one-line
+  forwards in phase 2 when that avoids broad pass churn. The goal of the
+  extraction is to remove environment implementation ownership from `Renderer`,
+  not to force every environment-related public symbol to disappear in the same
+  phase.
 
 ### 5.4.4 Future Extraction Candidates
 
-After Environment Lighting, the following families are candidates for
-extraction in priority order:
+After Environment Lighting, the following families are candidates for extraction
+in priority order:
 
-1. **Diagnostics and Profiling** — self-contained, no cross-family coupling,
-   ~5 member variables.
-2. **Shadowing** — higher complexity due to depth-chain coupling and
-   draw-record buffers, but already has `ShadowManager` as partial precedent.
-3. **Lighting Data** — once shadowing is clean, lighting is a natural
-   follow-on.
+1. **Diagnostics and Profiling** — self-contained, no cross-family coupling, ~5
+   member variables.
+2. **Shadowing** — higher complexity due to depth-chain coupling and draw-record
+   buffers, but already has `ShadowManager` as partial precedent.
+3. **Lighting Data** — once shadowing is clean, lighting is a natural follow-on.
 
 ## 6. Ownership Split
 
@@ -359,8 +352,8 @@ Renderer owns:
 - `RenderContext` allocation, reset, and materialization
 - upload/staging services
 - asset/resource binding services
-- capability-family service instances (held as `unique_ptr`, gated by
-  capability availability)
+- capability-family service instances (held as `unique_ptr`, gated by capability
+  availability)
 - publication substrate
 - non-runtime facade infrastructure
 - canonical runtime state
@@ -386,37 +379,32 @@ design.
 Beyond the existing phase hooks, a pipeline should be considered valid only if
 it satisfies the following minimum contract:
 
-1. **Capability declaration**
-   It declares the coarse capability families it requires and the ones it may
-   opportunistically consume.
+1. **Capability declaration** It declares the coarse capability families it
+   requires and the ones it may opportunistically consume.
 
-2. **Policy ownership**
-   It owns its pass set, pass instances, default pass configs, staged settings,
-   and render-graph construction logic.
+2. **Policy ownership** It owns its pass set, pass instances, default pass
+   configs, staged settings, and render-graph construction logic.
 
-3. **Deterministic phase behavior**
-   It applies staged settings deterministically and only at the intended phase
-   boundaries.
+3. **Deterministic phase behavior** It applies staged settings deterministically
+   and only at the intended phase boundaries.
 
-4. **View intent production**
-   If the scenario is view-based, it can describe or publish the views it wants
-   rendered through the bridged renderer-owned view APIs.
+4. **View intent production** If the scenario is view-based, it can describe or
+   publish the views it wants rendered through the bridged renderer-owned view
+   APIs.
 
-5. **Graph registration**
-   It can register the render graph work it wants executed for its views, or
-   explicitly choose to register none.
+5. **Graph registration** It can register the render graph work it wants
+   executed for its views, or explicitly choose to register none.
 
-6. **Final handoff**
-   If the scenario uses final composition, it can produce a valid
-   `CompositionSubmission`-style payload, or explicitly choose to produce none.
+6. **Final handoff** If the scenario uses final composition, it can produce a
+   valid `CompositionSubmission`-style payload, or explicitly choose to produce
+   none.
 
-7. **Boundary discipline**
-   It does not directly own canonical renderer runtime state such as
-   `RenderContext` lifecycle, runtime `ViewId` storage, or late composition
-   execution.
+7. **Boundary discipline** It does not directly own canonical renderer runtime
+   state such as `RenderContext` lifecycle, runtime `ViewId` storage, or late
+   composition execution.
 
-8. **Optional capability tolerance**
-   It must degrade coherently when optional capability families are absent.
+8. **Optional capability tolerance** It must degrade coherently when optional
+   capability families are absent.
 
 What this contract deliberately does **not** require:
 
@@ -494,8 +482,8 @@ The current implementation history exposed these useful architectural signals:
 ## 8. Dependency Direction Rules
 
 1. Renderer should not own one baked pass sequence.
-2. Pipeline depends on renderer capabilities, not on one monolithic
-   “full renderer” assumption.
+2. Pipeline depends on renderer capabilities, not on one monolithic “full
+   renderer” assumption.
 3. Render graphs may branch through normal coroutine logic.
 4. Passes depend on `RenderContext` plus config and required published data.
 5. Adding a new pass should normally extend graph vocabulary, not force a
@@ -514,31 +502,30 @@ The package introduces `RendererCapabilityFamily`, but the existing
 
 They serve different levels:
 
-- `RendererCapabilityFamily`
-  structural/runtime availability of coarse renderer families
-- `PipelineFeature`
-  pipeline discovery/advertised rendering features
+- `RendererCapabilityFamily` structural/runtime availability of coarse renderer
+  families
+- `PipelineFeature` pipeline discovery/advertised rendering features
 
 Working rule:
 
 - `GetCapabilityRequirements()` does not replace `GetSupportedFeatures()`
 - both may coexist on a pipeline
-- capability requirements answer:
-  "can this pipeline legally run on this renderer assembly?"
-- supported features answer:
-  "what rendering features does this pipeline advertise/support?"
+- capability requirements answer: "can this pipeline legally run on this
+  renderer assembly?"
+- supported features answer: "what rendering features does this pipeline
+  advertise/support?"
 
 ## 8.1 Injection Boundaries
 
 The architecture distinguishes between:
 
-- **high-level runtime injection**
-  Example: `FrameContext`, scene source, view intent, surface topology
-- **low-level non-runtime staged injection**
-  Example: frame session, output target, resolved view, prepared frame, core
-  shader-input override, explicit render-graph input
-- **authoritative execution context**
-  `RenderContext`, which remains the only pass-execution context
+- **high-level runtime injection** Example: `FrameContext`, scene source, view
+  intent, surface topology
+- **low-level non-runtime staged injection** Example: frame session, output
+  target, resolved view, prepared frame, core shader-input override, explicit
+  render-graph input
+- **authoritative execution context** `RenderContext`, which remains the only
+  pass-execution context
 
 Phase-1 runtime rule:
 
@@ -583,18 +570,13 @@ This heuristic helps keep future changes in the right architectural layer:
 
 Examples:
 
-- disabling atmosphere in a runtime profile:
-  renderer composition concern
+- disabling atmosphere in a runtime profile: renderer composition concern
 - switching between two shadow strategies with the same assembled capability
-  availability:
-  pipeline policy or render-graph concern
-- omitting `SkyPass` in one debug graph branch:
-  render-graph concern
-- adjusting `ToneMapPassConfig`:
-  render-pass config concern
-- introducing a new `SSRPass`:
-  new pass type plus possible `KnownPassTypes` extension if typed cross-pass
-  lookup is needed
+  availability: pipeline policy or render-graph concern
+- omitting `SkyPass` in one debug graph branch: render-graph concern
+- adjusting `ToneMapPassConfig`: render-pass config concern
+- introducing a new `SSRPass`: new pass type plus possible `KnownPassTypes`
+  extension if typed cross-pass lookup is needed
 
 ## 8.3 Boundary Heuristic
 
@@ -620,8 +602,8 @@ Phase-1 answer:
 Meaning:
 
 - scenario factories choose which capability families are assembled
-- internal implementation of each family remains free to use direct concrete
-  C++ structure and compile-time techniques where helpful
+- internal implementation of each family remains free to use direct concrete C++
+  structure and compile-time techniques where helpful
 
 ## 10. Inter-View Dependency Model
 
