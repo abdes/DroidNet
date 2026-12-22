@@ -10,11 +10,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <optional>
 #include <span>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -24,33 +22,26 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include <Oxygen/Base/Sha256.h>
-#include <Oxygen/Cooker/Cooked/CookedContent.h>
-#include <Oxygen/Cooker/Cooked/CookerStorage.h>
-#include <Oxygen/Cooker/Cooked/Validate.h>
 #include <Oxygen/Cooker/Tools/Common/ToolApp.h>
 #include <Oxygen/Cooker/Tools/Inspector/GeometryMetadata.h>
-#include <Oxygen/Cooker/test/Support/JsonSchema.h>
+#include <Oxygen/Cooker/Tools/Inspector/test/InspectorReportTest.h>
+#include <Oxygen/Cooker/test/Support/FileIo.h>
 #include <Oxygen/Cooker/testing/DescriptorDefects.h>
 #include <Oxygen/Cooker/testing/GeometryBuilder.h>
 #include <Oxygen/Cooker/testing/LooseCookedRoot.h>
 #include <Oxygen/Cooker/testing/MaterialBuilder.h>
 #include <Oxygen/Cooker/testing/Materialize.h>
 #include <Oxygen/Cooker/testing/PakWorkspace.h>
-#include <Oxygen/Cooker/testing/SceneBuilder.h>
 #include <Oxygen/Core/Meta/Data/ResourceIndex.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/PakFormat_geometry.h>
-#include <Oxygen/Data/PakFormat_world.h>
-#include <Oxygen/Data/Schema/Generated.SceneComponents.h>
 #include <Oxygen/Data/StableId.h>
 #include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Data/SurfaceInventory.h>
 #include <Oxygen/Data/Vertex.h>
 #include <Oxygen/Testing/GTest.h>
-#include <Oxygen/Testing/ScopedTempDir.h>
-#include <Oxygen/Testing/TempDirTest.h>
 
 namespace {
 
@@ -66,20 +57,10 @@ auto RunGeometryMetadataReport(const GeometryMetadataOptions& options) -> int
   });
 }
 
-//! Throws when the loose cooked root `root` is not one the runtime loads.
-auto ValidateRoot(const std::filesystem::path& root) -> void
-{
-  using oxygen::content::cooked::CookedContent;
-  using oxygen::content::cooked::RealCookerStorage;
-  using oxygen::content::cooked::Validate;
-  Validate(CookedContent::Open(RealCookerStorage(), root));
-}
-
 using oxygen::cooker::testing::LooseAsset;
 using oxygen::cooker::testing::LooseCookedRoot;
 using oxygen::cooker::testing::Materialize;
 using oxygen::cooker::testing::PakWorkspace;
-using oxygen::cooker::testing::SceneBuilder;
 using oxygen::data::AssetKey;
 using oxygen::data::SurfaceId;
 
@@ -183,12 +164,12 @@ auto GeometryAsset(const GeometryFixture& fixture) -> LooseAsset
   return asset;
 }
 
-auto WriteGeometryRoot(const std::filesystem::path& root,
-  const GeometryFixture& fixture = {}) -> void
+//! The library that holds the inspection geometry `fixture` describes.
+auto LibraryOf(const GeometryFixture& fixture = {}) -> LooseCookedRoot
 {
   auto library = ContentRoot();
   library.Add(GeometryAsset(fixture));
-  Materialize(library.Files(), root);
+  return library;
 }
 
 auto ExpectedLayoutRevision() -> oxygen::base::Sha256Digest
@@ -217,86 +198,47 @@ auto ExpectedLayoutRevision() -> oxygen::base::Sha256Digest
   return oxygen::data::ComputeSurfaceLayoutRevision(surfaces).value();
 }
 
-//! Rewrites the root with the geometry and a scene overriding one of its
-//! surfaces on the scene's only renderable node.
-auto WriteOverrideScene(const std::filesystem::path& root,
-  const oxygen::data::SurfaceId surface,
-  const oxygen::base::Sha256Digest& layout_revision) -> void
-{
-  auto value = oxygen::data::pak::world::OverrideValue {};
-  value.as_asset
-    = AssetKey::FromVirtualPath("/Content/Materials/Override.omat");
-  auto scene = SceneBuilder { "Inspection" };
-  const auto node = scene.Node("Root");
-  scene.Renderable(node, AssetKey::FromVirtualPath(kGeometryPath));
-  scene.Override(node,
-    oxygen::data::schema::OverrideId::kGeometrySurfaceMaterial, value, surface,
-    layout_revision);
-  auto library = ContentRoot();
-  library.Add(GeometryAsset({}));
-  library.Scene("Scenes/Inspection.oscene", scene);
-  Materialize(library.Files(), root);
-}
-
-class InspectorGeometryMetadataTest : public oxygen::testing::TempDirTest {
+class InspectorGeometryMetadataTest
+  : public oxygen::content::inspection::testing::InspectorReportTest {
 protected:
-  //! A report beside the cooked root, which is `TempDir()`.
-  [[nodiscard]] auto ReportPath(const std::string_view name) const
-    -> std::filesystem::path
-  {
-    return reports_.Path() / name;
-  }
-
-  auto Report() -> int
+  //! Reports `source`, a root or a pak, or only its geometry `virtual_path`,
+  //! as `name`; returns the exit code.
+  auto Report(const std::filesystem::path& source,
+    const std::string_view virtual_path = {},
+    const std::string_view name = "geometries.json") -> int
   {
     return RunGeometryMetadataReport({
-      .cooked_root = TempDir().string(),
-      .output = ReportPath("geometries.json").string(),
-      .virtual_path = {},
+      .cooked_root = source.string(),
+      .output = ReportPath(name).string(),
+      .virtual_path = std::string(virtual_path),
     });
   }
 
-  auto ReadReport() -> nlohmann::json
+  [[nodiscard]] auto ReadReport(
+    const std::string_view name = "geometries.json") const -> nlohmann::json
   {
-    std::ifstream input(ReportPath("geometries.json"));
-    auto report = nlohmann::json::parse(input);
-    static const auto schema = oxygen::cooker::test::LoadSchema(
-      "Tools/Inspector/Schemas/oxygen.cooked-geometries.schema.json");
-    EXPECT_THAT(
-      oxygen::cooker::test::ValidateJson(schema, report), ::testing::IsEmpty());
+    auto report = ReadJson({
+      .name = name,
+      .schema = "oxygen.cooked-geometries.schema.json",
+    });
     EXPECT_EQ(report.at("schema_version"),
       oxygen::content::inspection::kGeometryMetadataSchemaVersion);
     return report;
   }
-
-  //! The report holds the root's one geometry, which could not be read.
-  auto ExpectFailedRow() -> void
-  {
-    const auto report = ReadReport();
-    EXPECT_EQ(report.at("complete"), false);
-    ASSERT_EQ(report.at("geometries").size(), 1U);
-    const auto& row = report.at("geometries").at(0);
-    EXPECT_EQ(row.at("complete"), false);
-    EXPECT_FALSE(row.at("diagnostic").get<std::string>().empty());
-    EXPECT_TRUE(row.at("surfaces").empty());
-  }
-
-private:
-  oxygen::testing::ScopedTempDir reports_;
 };
 
 NOLINT_TEST_F(InspectorGeometryMetadataTest, ReportsSeparateSurfacesAcrossLods)
 {
-  WriteGeometryRoot(TempDir());
-  EXPECT_NO_THROW(ValidateRoot(TempDir()));
-  ASSERT_EQ(Report(), 0);
+  const auto root = WriteRoot(LibraryOf().Files());
+  ASSERT_EQ(Report(root), 0);
   const auto report = ReadReport();
   ASSERT_EQ(report.at("geometries").size(), 1U);
   const auto& row = report.at("geometries").front();
   EXPECT_EQ(row.at("geometry_asset_key"),
     oxygen::data::to_string(
       AssetKey::FromVirtualPath("/Content/Geometry/Inspection.ogeo")));
-  EXPECT_NE(row.at("layout_revision"), std::string(64, '0'));
+  EXPECT_EQ(row.at("layout_revision"),
+    oxygen::base::ToHexString(ExpectedLayoutRevision()));
   EXPECT_EQ(row.at("lod_policy"),
     nlohmann::json({ { "type", "fixed" }, { "lod_index", 1 } }));
   const auto& surfaces = row.at("surfaces");
@@ -324,72 +266,61 @@ NOLINT_TEST_F(InspectorGeometryMetadataTest, ReportsSeparateSurfacesAcrossLods)
       EXPECT_EQ(binding.at("triangle_count"), kTriangleSize / 3U);
     }
   }
-  ASSERT_EQ(Report(), 0);
+  ASSERT_EQ(Report(root), 0);
   EXPECT_EQ(ReadReport(), report);
 }
 
-NOLINT_TEST_F(InspectorGeometryMetadataTest, RejectsRetiredGeometryVersion)
+//! A geometry that cannot be read is an incomplete row that says why, and
+//! fails the report.
+NOLINT_TEST_F(
+  InspectorGeometryMetadataTest, UnreadableGeometryIsAnIncompleteRow)
 {
-  WriteGeometryRoot(TempDir(), { .version = 1 });
-  EXPECT_THROW(ValidateRoot(TempDir()), std::runtime_error);
-  EXPECT_EQ(Report(), 2);
-  ExpectFailedRow();
+  for (const auto& fixture : {
+         GeometryFixture { .version = 1 },
+         GeometryFixture { .first_surface = {} },
+       }) {
+    // Act
+    const auto exit_code = Report(WriteRoot(LibraryOf(fixture).Files()));
+
+    // Assert
+    EXPECT_EQ(exit_code, 2);
+    const auto report = ReadReport();
+    EXPECT_EQ(report.at("complete"), false);
+    ASSERT_EQ(report.at("geometries").size(), 1U);
+    const auto& row = report.at("geometries").at(0);
+    EXPECT_EQ(row.at("complete"), false);
+    EXPECT_FALSE(row.at("diagnostic").get<std::string>().empty());
+    EXPECT_TRUE(row.at("surfaces").empty());
+  }
 }
 
 NOLINT_TEST_F(InspectorGeometryMetadataTest, FiltersByNativeVirtualPath)
 {
-  WriteGeometryRoot(TempDir());
-  EXPECT_EQ(RunGeometryMetadataReport({
-              .cooked_root = TempDir().string(),
-              .output = ReportPath("geometries.json").string(),
-              .virtual_path = "/Content/Geometry/Absent.ogeo",
-            }),
-    0);
+  const auto root = WriteRoot(LibraryOf().Files());
+
+  EXPECT_EQ(Report(root, "/Content/Geometry/Absent.ogeo"), 0);
   EXPECT_TRUE(ReadReport().at("geometries").empty());
 }
 
-NOLINT_TEST_F(InspectorGeometryMetadataTest, RejectsNilSurfaceIdentity)
-{
-  WriteGeometryRoot(TempDir(), { .first_surface = {} });
-  EXPECT_THROW(ValidateRoot(TempDir()), std::runtime_error);
-  EXPECT_EQ(Report(), 2);
-  ExpectFailedRow();
-}
-
+//! A report never replaces a file of the root it reads.
 NOLINT_TEST_F(InspectorGeometryMetadataTest, DoesNotOverwriteSourceDescriptor)
 {
-  WriteGeometryRoot(TempDir());
-  EXPECT_EQ(
-    RunGeometryMetadataReport({
-      .cooked_root = TempDir().string(),
-      .output = TempPath("Descriptors/Geometry/Inspection.ogeo").string(),
-      .virtual_path = {},
-    }),
-    1);
-  EXPECT_NO_THROW(ValidateRoot(TempDir()));
-}
+  // Arrange
+  const auto library = LibraryOf();
+  const auto files = library.Files();
+  const auto stored = library.StoredPath("Geometry/Inspection.ogeo");
+  const auto root = WriteRoot(files);
 
-NOLINT_TEST_F(InspectorGeometryMetadataTest, AcceptsLocalSurfaceOverride)
-{
-  WriteGeometryRoot(TempDir());
-  WriteOverrideScene(TempDir(), MakeSurfaceId(2), ExpectedLayoutRevision());
-  EXPECT_NO_THROW(ValidateRoot(TempDir()));
-}
+  // Act
+  const auto exit_code = RunGeometryMetadataReport({
+    .cooked_root = root.string(),
+    .output = (root / stored).string(),
+    .virtual_path = {},
+  });
 
-NOLINT_TEST_F(InspectorGeometryMetadataTest, RejectsUnknownLocalSurfaceOverride)
-{
-  WriteGeometryRoot(TempDir());
-  WriteOverrideScene(TempDir(), MakeSurfaceId(3), ExpectedLayoutRevision());
-  EXPECT_THROW(ValidateRoot(TempDir()), std::runtime_error);
-}
-
-NOLINT_TEST_F(InspectorGeometryMetadataTest, RejectsStaleLocalSurfaceLayout)
-{
-  WriteGeometryRoot(TempDir());
-  auto revision = ExpectedLayoutRevision();
-  revision.front() ^= 1U;
-  WriteOverrideScene(TempDir(), MakeSurfaceId(2), revision);
-  EXPECT_THROW(ValidateRoot(TempDir()), std::runtime_error);
+  // Assert
+  EXPECT_EQ(exit_code, 1);
+  EXPECT_EQ(oxygen::cooker::test::ReadBytes(root / stored), files.at(stored));
 }
 
 //! A pak reports the same surface inventory as the loose root it was packed
@@ -397,34 +328,21 @@ NOLINT_TEST_F(InspectorGeometryMetadataTest, RejectsStaleLocalSurfaceLayout)
 NOLINT_TEST_F(InspectorGeometryMetadataTest, ReportsSurfacesFromAPak)
 {
   // Arrange
-  const auto loose = TempPath("loose");
-  auto library = ContentRoot();
-  library.Add(GeometryAsset({}));
+  auto library = LibraryOf();
   library.Material("Materials/Shared.omat",
     oxygen::cooker::testing::MaterialBuilder { "Shared" });
-  Materialize(library.Files(), loose);
+  ASSERT_EQ(Report(WriteRoot(library.Files()), {}, "loose.json"), 0);
   auto workspace = PakWorkspace {};
   workspace.PackOrThrow(workspace.FullRequest({ workspace.Add(library) }));
   const auto pak = TempPath("content.pak");
   Materialize(workspace.Storage().Bytes(PakWorkspace::PakPath("out.pak")), pak);
-  ASSERT_EQ(RunGeometryMetadataReport({
-              .cooked_root = loose.string(),
-              .output = ReportPath("loose.json").string(),
-              .virtual_path = {},
-            }),
-    0);
 
   // Act
-  const auto exit_code = RunGeometryMetadataReport({
-    .cooked_root = pak.string(),
-    .output = ReportPath("geometries.json").string(),
-    .virtual_path = "/Content/Geometry/Inspection.ogeo",
-  });
+  const auto exit_code = Report(pak, kGeometryPath);
 
   // Assert
   ASSERT_EQ(exit_code, 0);
-  std::ifstream expected(ReportPath("loose.json"));
-  EXPECT_EQ(ReadReport(), nlohmann::json::parse(expected));
+  EXPECT_EQ(ReadReport(), ReadReport("loose.json"));
 }
 
 } // namespace

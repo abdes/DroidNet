@@ -5,7 +5,7 @@
 # ===-----------------------------------------------------------------------===#
 
 # The builders are tested before any test uses them, all in memory except the
-# model record, whose product reader takes a file.
+# model record, whose product reader takes a file, and what writes files.
 oxygen_cooker_test(
   Testing
   UNIT
@@ -15,6 +15,7 @@ oxygen_cooker_test(
     "CookedPak_test.cpp"
     "DescriptorDefects_test.cpp"
     "LooseCookedRoot_test.cpp"
+    "Materialize_test.cpp"
     "MemoryFileSystem_test.cpp"
     "ModelRecord_test.cpp"
     "PakWorkspace_test.cpp"

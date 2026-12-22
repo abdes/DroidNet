@@ -401,69 +401,99 @@ namespace {
     return row;
   }
 
-  NOLINT_TEST_F(SceneDescriptorImportJobTest,
-    MeteringMaskUsesCurrentSourceLocalTextureReference)
+  //! The scene `MaskScene`, whose exposure is metered by the mask
+  //! `Textures/Meter.otex` of its own root.
+  auto MaskedScene() -> SceneDescriptor
   {
-
-    const auto root = TempDir() / "mask_reference";
-    std::filesystem::create_directories(root);
-    auto mask_scene = SceneDescriptor { "/Cooked/Scenes/MaskScene.oscene" };
-    mask_scene.Reference(
+    auto scene = SceneDescriptor { "/Cooked/Scenes/MaskScene.oscene" };
+    scene.Reference(
       "/environment/post_process_volume/auto_exposure_metering_mask",
       "/Cooked/Textures/Meter.otex");
+    return scene;
+  }
+
+  //! A mask of the scene's own root binds the table row it lives in.
+  NOLINT_TEST_F(SceneDescriptorImportJobTest, MeteringMaskBindsItsTextureRow)
+  {
+    // Arrange
+    const auto root = TempDir() / "root";
     const auto mask_row = MaterializeMeteringMask(root, Format::kRGBA8UNorm);
-    const auto success = Import(MakeRequest(root, mask_scene));
-    ASSERT_HAS_VALUE(success);
-    ASSERT_TRUE(success->success);
-    const auto bytes = ReadBytes(CookedFile(root, "Scenes/MaskScene.oscene"));
-    const auto scene = data::SceneAsset(data::AssetKey {}, bytes);
+
+    // Act
+    const auto report = Import(MakeRequest(root, MaskedScene()));
+
+    // Assert
+    ASSERT_HAS_VALUE(report);
+    ASSERT_TRUE(report->success);
+    const auto scene = data::SceneAsset(data::AssetKey {},
+      ReadBytes(CookedFile(root, "Scenes/MaskScene.oscene")));
     const auto exposure = scene.TryGetPostProcessVolumeEnvironment();
-    ASSERT_HAS_VALUE(exposure) << "Expected exposure to contain a value";
+    ASSERT_HAS_VALUE(exposure);
     EXPECT_EQ(exposure->auto_exposure_metering_mask.get(), 0U);
     const auto index = lc::LooseCookedIndex::LoadFromRoot(root);
-    const auto scene_key
-      = index.FindAssetKeyByVirtualPath("/Cooked/Scenes/MaskScene.oscene");
-    ASSERT_HAS_VALUE(scene_key);
-    const auto references = index.FindAssetReferences(*scene_key);
+    const auto references = index.FindAssetReferences(
+      data::AssetKey::FromVirtualPath("/Cooked/Scenes/MaskScene.oscene"));
     ASSERT_HAS_VALUE(references);
     EXPECT_THAT(references->Resources(),
       ::testing::ElementsAre(data::ResourceBinding {
         .kind = data::ResourceKind::kTexture,
         .index = mask_row,
       }));
+  }
 
+  //! Metering reads linear weights, so an sRGB mask is refused.
+  NOLINT_TEST_F(SceneDescriptorImportJobTest, MeteringMaskOfAnSrgbFormatFails)
+  {
+    const auto root = TempDir() / "root";
     MaterializeMeteringMask(root, Format::kRGBA8UNormSRGB);
-    const auto srgb = Import(MakeRequest(root, mask_scene));
-    ASSERT_HAS_VALUE(srgb);
-    EXPECT_FALSE(srgb->success);
-    EXPECT_TRUE(HasDiagnosticCode(
-      srgb->diagnostics, import_codes::kSceneDescriptorMaskFormatInvalid));
-    // A descriptor that names no table row is a root its index cannot vouch
-    // for: opening it refuses the root.
-    MaterializeMeteringMask(root, Format::kRGBA8UNorm, true);
-    const auto absent = Import(MakeRequest(root, mask_scene));
-    ASSERT_HAS_VALUE(absent);
-    EXPECT_FALSE(absent->success);
-    EXPECT_TRUE(HasDiagnosticCode(
-      absent->diagnostics, import_codes::kSceneDescriptorIndexLoadFailed));
 
-    // A deleted mask, a root that keeps the texture but no longer describes
-    // it, leaves the scene without one, with a warning.
+    const auto report = Import(MakeRequest(root, MaskedScene()));
+
+    ASSERT_HAS_VALUE(report);
+    EXPECT_FALSE(report->success);
+    EXPECT_TRUE(HasDiagnosticCode(
+      report->diagnostics, import_codes::kSceneDescriptorMaskFormatInvalid));
+  }
+
+  //! A descriptor that names no table row is a root its index cannot vouch
+  //! for: opening it refuses the root.
+  NOLINT_TEST_F(SceneDescriptorImportJobTest, MeteringMaskWithoutARowFails)
+  {
+    const auto root = TempDir() / "root";
+    MaterializeMeteringMask(root, Format::kRGBA8UNorm, true);
+
+    const auto report = Import(MakeRequest(root, MaskedScene()));
+
+    ASSERT_HAS_VALUE(report);
+    EXPECT_FALSE(report->success);
+    EXPECT_TRUE(HasDiagnosticCode(
+      report->diagnostics, import_codes::kSceneDescriptorIndexLoadFailed));
+  }
+
+  //! A deleted mask, a root that keeps the texture but no longer describes
+  //! it, leaves the scene without one, with a warning.
+  NOLINT_TEST_F(SceneDescriptorImportJobTest, DeletedMeteringMaskIsAWarning)
+  {
+    // Arrange
+    const auto root = TempDir() / "root";
     auto undescribed = LooseCookedRoot { "Cooked" };
     static_cast<void>(undescribed.AddTexture(SeedBytes(1U)));
     Materialize(undescribed.Files(), root);
-    std::filesystem::remove(root / "Textures/Meter.otex");
-    const auto deleted = Import(MakeRequest(root, mask_scene));
-    ASSERT_HAS_VALUE(deleted);
-    EXPECT_TRUE(deleted->success);
-    EXPECT_TRUE(HasDiagnosticCode(deleted->diagnostics,
+
+    // Act
+    const auto report = Import(MakeRequest(root, MaskedScene()));
+
+    // Assert
+    ASSERT_HAS_VALUE(report);
+    EXPECT_TRUE(report->success);
+    EXPECT_TRUE(HasDiagnosticCode(report->diagnostics,
       import_codes::kSceneDescriptorTextureDescriptorMissing));
-    const auto unmasked = data::SceneAsset(
+    const auto exposure = data::SceneAsset(
       data::AssetKey {}, ReadBytes(CookedFile(root, "Scenes/MaskScene.oscene")))
                             .TryGetPostProcessVolumeEnvironment();
-    ASSERT_HAS_VALUE(unmasked);
+    ASSERT_HAS_VALUE(exposure);
     EXPECT_EQ(
-      unmasked->auto_exposure_metering_mask, data::kNoResourceReference);
+      exposure->auto_exposure_metering_mask, data::kNoResourceReference);
   }
 
   //! A mask a cooked context root holds binds by key, and its format is still

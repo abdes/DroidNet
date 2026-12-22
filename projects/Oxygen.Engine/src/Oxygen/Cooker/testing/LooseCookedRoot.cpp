@@ -33,6 +33,7 @@
 #include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/LooseCookedIndexEncoder.h>
 #include <Oxygen/Data/LooseCookedIndexFormat.h>
+#include <Oxygen/Data/LooseCookedPaths.h>
 #include <Oxygen/Data/LooseCookedResources.h>
 #include <Oxygen/Data/PakCatalog.h>
 #include <Oxygen/Data/PakFormat_core.h>
@@ -49,6 +50,7 @@ namespace oxygen::cooker::testing {
 namespace {
 
   namespace lc = data::loose_cooked;
+  namespace layout = content::import::internal::loose_layout;
 
   //! The asset name a descriptor carries: its file name without extension.
   auto NameOf(const std::string_view leaf) -> std::string
@@ -56,23 +58,38 @@ namespace {
     return std::filesystem::path(leaf).stem().generic_string();
   }
 
-  //! The files of a root and the index records that describe them.
+  //! The kinds and the layout paths of a resource table and its data file.
+  struct TableFiles final {
+    lc::FileKind table_kind = lc::FileKind::kUnknown;
+    std::string_view table_path;
+    lc::FileKind data_kind = lc::FileKind::kUnknown;
+    std::string_view data_path;
+  };
+
+  //! The files of a root and the index records that describe them, placed and
+  //! named as `LooseCookedWriter` does.
   class RootFiles final {
   public:
-    //! Adds a member file and its record.
-    auto AddFile(const lc::FileKind kind, const std::string& relpath,
+    //! Adds a member file, by its layout path, and its record.
+    auto AddFile(const lc::FileKind kind, const std::string_view layout_relpath,
       const std::span<const std::byte> bytes, const std::string& virtual_path)
       -> void
     {
+      // A data file keeps its name and has no digest; its rows hold their
+      // payloads' digests. Any other file has the name of its content.
+      const auto is_data_file = lc::IsResourceDataFile(kind);
+      const auto digest
+        = is_data_file ? base::Sha256Digest {} : base::ComputeSha256(bytes);
+      const auto relpath = is_data_file
+        ? std::string(layout_relpath)
+        : lc::ContentRelPath(layout_relpath, digest);
       files_.insert_or_assign(
         relpath, std::vector<std::byte>(bytes.begin(), bytes.end()));
       records_.push_back({
         .kind = kind,
         .relpath = relpath,
         .size = bytes.size(),
-        // A data file has no digest; its rows hold their payloads' digests.
-        .sha256 = lc::IsResourceDataFile(kind) ? base::Sha256Digest {}
-                                               : base::ComputeSha256(bytes),
+        .sha256 = digest,
         .virtual_path = virtual_path,
         // A texture descriptor or a sidecar has a producing source beside it.
         .source_path
@@ -83,15 +100,14 @@ namespace {
     //! Adds the table and the data file of a table with a row of its own,
     //! or kept empty.
     template <class Table>
-    auto AddTable(const Table& table, const lc::FileKind table_kind,
-      const lc::FileKind data_kind, const std::string& name) -> void
+    auto AddTable(const Table& table, const TableFiles& placed) -> void
     {
       if (table.rows.size() == 1U && !table.keep) {
         return;
       }
-      AddFile(
-        table_kind, name + ".table", std::as_bytes(std::span(table.rows)), {});
-      AddFile(data_kind, name + ".data", table.data, {});
+      AddFile(placed.table_kind, placed.table_path,
+        std::as_bytes(std::span(table.rows)), {});
+      AddFile(placed.data_kind, placed.data_path, table.data, {});
     }
 
     //! Adds the descriptor file of `asset`, padded to its recorded size when
@@ -103,11 +119,13 @@ namespace {
       if (asset.recorded_size && *asset.recorded_size > bytes.size()) {
         bytes.resize(static_cast<size_t>(*asset.recorded_size));
       }
-      // An asset of another mount keeps its descriptor apart from the
-      // root's own, whose leaves may repeat.
-      const auto relpath = asset.mount.empty()
-        ? "Descriptors/" + asset.leaf
-        : "Descriptors/" + asset.mount + "/" + asset.leaf;
+      // The descriptor lies at its virtual path below the mount, under the
+      // name of the bytes stored, whatever the index records of them. No
+      // writer places another mount's: its folder keeps equal leaves apart.
+      const auto digest = base::ComputeSha256(bytes);
+      const auto relpath = lc::ContentRelPath(
+        asset.mount.empty() ? asset.leaf : asset.mount + "/" + asset.leaf,
+        digest);
       assets_.push_back({
         .key
         = asset.key.value_or(data::AssetKey::FromVirtualPath(virtual_path)),
@@ -115,8 +133,7 @@ namespace {
         .virtual_path = virtual_path,
         .descriptor_relpath = relpath,
         .descriptor_size = asset.recorded_size.value_or(bytes.size()),
-        .descriptor_sha256
-        = asset.recorded_sha256.value_or(base::ComputeSha256(bytes)),
+        .descriptor_sha256 = asset.recorded_sha256.value_or(digest),
         .references = asset.references,
         .source_path = virtual_path + ".json",
         .requirements = asset.requirements,
@@ -143,8 +160,7 @@ namespace {
       }
       const auto index = stream.Take();
       const auto bytes = index.Bytes();
-      files_.insert_or_assign(
-        std::string(content::import::internal::loose_layout::kIndexFileName),
+      files_.insert_or_assign(std::string(layout::kIndexFileName),
         std::vector<std::byte>(bytes.begin(), bytes.end()));
       return std::move(files_);
     }
@@ -394,6 +410,12 @@ auto LooseCookedRoot::DescribeBuffer(
     }));
 }
 
+auto LooseCookedRoot::TextureRow(const ResourceIndexT row) const
+  -> data::pak::core::TextureResourceDesc
+{
+  return textures_.rows.at(row.get());
+}
+
 auto LooseCookedRoot::BufferRow(const ResourceIndexT row) const
   -> data::pak::core::BufferResourceDesc
 {
@@ -451,14 +473,34 @@ auto LooseCookedRoot::Files() const
   -> std::map<std::string, std::vector<std::byte>>
 {
   auto files = RootFiles {};
-  files.AddTable(textures_, lc::FileKind::kTexturesTable,
-    lc::FileKind::kTexturesData, "textures");
-  files.AddTable(buffers_, lc::FileKind::kBuffersTable,
-    lc::FileKind::kBuffersData, "buffers");
-  files.AddTable(scripts_, lc::FileKind::kScriptsTable,
-    lc::FileKind::kScriptsData, "scripts");
-  files.AddTable(physics_, lc::FileKind::kPhysicsTable,
-    lc::FileKind::kPhysicsData, "physics");
+  files.AddTable(textures_,
+    {
+      .table_kind = lc::FileKind::kTexturesTable,
+      .table_path = layout::kTexturesTable,
+      .data_kind = lc::FileKind::kTexturesData,
+      .data_path = layout::kTexturesData,
+    });
+  files.AddTable(buffers_,
+    {
+      .table_kind = lc::FileKind::kBuffersTable,
+      .table_path = layout::kBuffersTable,
+      .data_kind = lc::FileKind::kBuffersData,
+      .data_path = layout::kBuffersData,
+    });
+  files.AddTable(scripts_,
+    {
+      .table_kind = lc::FileKind::kScriptsTable,
+      .table_path = layout::kScriptsTable,
+      .data_kind = lc::FileKind::kScriptsData,
+      .data_path = layout::kScriptsData,
+    });
+  files.AddTable(physics_,
+    {
+      .table_kind = lc::FileKind::kPhysicsTable,
+      .table_path = layout::kPhysicsTable,
+      .data_kind = lc::FileKind::kPhysicsData,
+      .data_path = layout::kPhysicsData,
+    });
   for (const auto& file : members_) {
     files.AddFile(file.kind, file.relpath, file.bytes, file.virtual_path);
   }
@@ -466,6 +508,20 @@ auto LooseCookedRoot::Files() const
     files.AddAsset(asset, VirtualPathOf(asset));
   }
   return files.Finish(source_key_);
+}
+
+auto LooseCookedRoot::StoredPath(const std::string_view layout_relpath) const
+  -> std::string
+{
+  for (const auto& [relpath, bytes] : Files()) {
+    if (relpath == layout_relpath
+      || relpath
+        == lc::ContentRelPath(layout_relpath, base::ComputeSha256(bytes))) {
+      return relpath;
+    }
+  }
+  throw std::invalid_argument(
+    "the root holds no file '" + std::string(layout_relpath) + "'");
 }
 
 auto LooseCookedRoot::OnePixelTexture() -> data::pak::core::TextureResourceDesc

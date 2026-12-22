@@ -84,6 +84,7 @@ m_gtest_program(
     "AssetLoader_test_fixture.cpp"
     "AssetLoader_test.h"
     "LooseCookedIndex_test.cpp"
+    "LooseCookedIntegrity_test.cpp"
     "LooseCookedSource_test.cpp"
     "VirtualPathResolver_test.cpp"
 )

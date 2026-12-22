@@ -239,7 +239,9 @@ NOLINT_TEST(PakCompactionTest, BufferWithoutGeometryWarnsWithItsSidecar)
   const auto warnings = WithCode(planned.diagnostics, kSidecarBufferCode);
   ASSERT_EQ(warnings.size(), 1U);
   EXPECT_EQ(warnings.front().severity, pak::PakDiagnosticSeverity::kWarning);
-  EXPECT_EQ(warnings.front().path.filename(), "Orphan.obuf");
+  EXPECT_EQ(warnings.front().path.filename(),
+    std::filesystem::path(content.StoredPath("Buffers/Orphan.obuf"))
+      .filename());
   EXPECT_THAT(planned.diagnostics, ::testing::Not(HasDiagnostic(kDroppedCode)));
 }
 
@@ -265,14 +267,17 @@ NOLINT_TEST(PakCompactionTest, DroppedBufferWarnsForEverySidecarOfItsRow)
   ASSERT_THAT(planned.diagnostics, HasNoErrors());
   const auto warnings = WithCode(planned.diagnostics, kSidecarBufferCode);
   ASSERT_EQ(warnings.size(), 2U);
-  const auto names_of = [&warnings](const std::string_view name) -> bool {
+  const auto warns_of
+    = [&warnings, &content](const std::string_view layout_relpath) -> bool {
+    const auto name
+      = std::filesystem::path(content.StoredPath(layout_relpath)).filename();
     return std::ranges::any_of(
-      warnings, [name](const pak::PakDiagnostic& warning) -> bool {
+      warnings, [&name](const pak::PakDiagnostic& warning) -> bool {
         return warning.path.filename() == name;
       });
   };
-  EXPECT_TRUE(names_of("First.obuf"));
-  EXPECT_TRUE(names_of("Second.obuf"));
+  EXPECT_TRUE(warns_of("Buffers/First.obuf"));
+  EXPECT_TRUE(warns_of("Buffers/Second.obuf"));
 }
 
 //! A patch over a compacted base packs only the resources its changed assets

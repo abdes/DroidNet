@@ -14,6 +14,7 @@
 #include <Oxygen/Base/Sha256.h>
 #include <Oxygen/Content/LooseCookedIndex.h>
 #include <Oxygen/Cooker/Cooked/CookedContent.h>
+#include <Oxygen/Cooker/Import/Internal/LooseCookedLayout.h>
 #include <Oxygen/Cooker/testing/CookedBytes.h>
 #include <Oxygen/Cooker/testing/LooseCookedRoot.h>
 #include <Oxygen/Cooker/testing/MaterialBuilder.h>
@@ -22,6 +23,7 @@
 #include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/CookedSource.h>
 #include <Oxygen/Data/LooseCookedIndexFormat.h>
+#include <Oxygen/Data/LooseCookedPaths.h>
 #include <Oxygen/Data/PakFormat_core.h>
 #include <Oxygen/Data/PakFormat_physics.h>
 #include <Oxygen/Data/PakFormat_render.h>
@@ -42,6 +44,7 @@ using oxygen::serio::testing::BytesEqual;
 namespace cooked = oxygen::content::cooked;
 namespace base = oxygen::base;
 namespace data = oxygen::data;
+namespace layout = oxygen::content::import::internal::loose_layout;
 namespace serio = oxygen::serio;
 
 class LooseCookedRootTest : public ::testing::Test {
@@ -224,10 +227,59 @@ NOLINT_TEST_F(LooseCookedRootTest, EmptyTablesAreLeftOutUnlessKept)
   static_cast<void>(game.Material("Materials/Wood.omat"));
   game.AddEmptyTable(oxygen::cooker::testing::ResourceTable::kBuffers);
 
-  const auto files = game.Files();
+  EXPECT_NO_THROW(static_cast<void>(game.StoredPath(layout::kBuffersTable)));
+  EXPECT_NO_THROW(static_cast<void>(game.StoredPath(layout::kBuffersData)));
+  EXPECT_THROW(static_cast<void>(game.StoredPath(layout::kTexturesTable)),
+    std::invalid_argument);
+  EXPECT_THROW(static_cast<void>(game.StoredPath(layout::kTexturesData)),
+    std::invalid_argument);
+}
 
-  EXPECT_TRUE(files.contains("buffers.table"));
-  EXPECT_FALSE(files.contains("textures.table"));
+//! The index records a forged size and digest; the descriptor is padded to
+//! the size, under the name of the bytes stored.
+NOLINT_TEST_F(LooseCookedRootTest, IndexRecordsAForgedDescriptor)
+{
+  constexpr auto kForgedSize = uint64_t { 4096U };
+  auto forged_digest = base::Sha256Digest {};
+  forged_digest.fill(0xABU);
+  auto game = LooseCookedRoot { "Game" };
+  const auto key = game.Add({
+    .type = data::AssetType::kMaterial,
+    .leaf = "Materials/Wood.omat",
+    .descriptor = oxygen::cooker::testing::MaterialBuilder { "Wood" }.Bytes(),
+    .recorded_size = kForgedSize,
+    .recorded_sha256 = forged_digest,
+  });
+
+  auto files = game.Files();
+  const auto index = oxygen::content::lc::LooseCookedIndex::LoadFromBytes(
+    CookedBytes::Index(files));
+
+  EXPECT_EQ(index.FindDescriptorSize(key), kForgedSize);
+  const auto digest = index.FindDescriptorSha256(key);
+  ASSERT_HAS_VALUE(digest);
+  EXPECT_TRUE(std::ranges::equal(*digest, forged_digest));
+  EXPECT_EQ(
+    files.at(game.StoredPath("Materials/Wood.omat")).size(), kForgedSize);
+}
+
+//! A file is stored under the name of its content; a data file and the index
+//! keep their names.
+NOLINT_TEST_F(LooseCookedRootTest, StoredPathNamesTheFileOfALayoutPath)
+{
+  auto game = LooseCookedRoot { "Game" };
+  static_cast<void>(game.Material("Materials/Wood.omat"));
+  static_cast<void>(game.AddBuffer(SeedBytes(5U)));
+
+  const auto files = game.Files();
+  const auto material = game.StoredPath("Materials/Wood.omat");
+
+  ASSERT_TRUE(files.contains(material));
+  EXPECT_EQ(material,
+    data::loose_cooked::ContentRelPath(
+      "Materials/Wood.omat", base::ComputeSha256(files.at(material))));
+  EXPECT_EQ(game.StoredPath(layout::kBuffersData), layout::kBuffersData);
+  EXPECT_EQ(game.StoredPath(layout::kIndexFileName), layout::kIndexFileName);
 }
 
 } // namespace

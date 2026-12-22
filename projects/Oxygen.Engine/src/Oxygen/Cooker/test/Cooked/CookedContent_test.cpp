@@ -646,7 +646,7 @@ NOLINT_TEST_F(CookedContentTest, SidecarsBelongToLooseRootsOnly)
   // Assert
   ASSERT_EQ(content.Sidecars().size(), 1U);
   const auto& sidecar = content.Sidecars().front();
-  EXPECT_EQ(sidecar.name, "Buffers/Mesh.obuf");
+  EXPECT_EQ(sidecar.name, library.StoredPath("Buffers/Mesh.obuf"));
   EXPECT_EQ(sidecar.stored.range.count.get(), SeedBytes(7U).size());
   EXPECT_TRUE(OpenAs(Flavor::kPak).Sidecars().empty());
 }
