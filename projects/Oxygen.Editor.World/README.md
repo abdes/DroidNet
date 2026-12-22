@@ -489,9 +489,9 @@ serialization and the transform conversions.
 
 ## Related documentation
 
-- [Scene authoring model](../../design/editor/lld/scene-authoring-model.md)
-- [Scenes module](../../design/editor/lld/scenes-module.md)
-- [Editor architecture](../../design/editor/ARCHITECTURE.md)
+- [Scene authoring model](../Oxygen.Editor/design/scenes/scene-authoring-model.md)
+- [Scenes module](../Oxygen.Editor/design/scenes/scenes-module.md)
+- [Editor architecture](../Oxygen.Editor/ARCHITECTURE.md)
 
 ## License
 
@@ -500,4 +500,4 @@ Distributed under the MIT License. See [LICENSE](../../LICENSE) or
 
 [ser]: src/Serialization/README.md
 [surface-identity]:
-  ../../design/editor/lld/content-pipeline.md#20-canonical-surface-identity-and-reimport
+  ../Oxygen.Editor/design/assets/content-pipeline.md#20-canonical-surface-identity-and-reimport

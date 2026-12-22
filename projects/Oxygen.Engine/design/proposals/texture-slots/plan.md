@@ -77,8 +77,8 @@ has moved on.
   appears nowhere else, and the D3D12 backend fills `D3D12_SAMPLER_DESC` itself.
 - **The editor knows none of this:** `Oxygen.Editor.Materials` and
   `Oxygen.Editor.MaterialEditor` have no UV or sampler field.
-  `MaterialSourceWriter` keeps a binding's other fields when it changes its
-  path (`:121`).
+  `MaterialSourceWriter` keeps a binding's other fields when it changes its path
+  (`:121`).
 
 ## Decisions
 
@@ -106,11 +106,11 @@ further through graphs and per-texture settings.
 
 The transform keeps the glTF convention the shader already has: scale, then
 counter-clockwise rotation, then offset, with the UV origin at the image's upper
-left. The extension's matrix expands to
-`x' = c*x - s*y, y' = s*x + c*y`, which is `ApplyMaterialUv` today. FBX flips V
-at the vertex (`FbxAdapter.cpp:734`), so its `uv_to_texture` matrix is conjugated
-by that flip, then decomposed into scale, rotation and offset. A shear that does
-not decompose warns `material.uv_dropped` and keeps the nearest transform.
+left. The extension's matrix expands to `x' = c*x - s*y, y' = s*x + c*y`, which
+is `ApplyMaterialUv` today. FBX flips V at the vertex (`FbxAdapter.cpp:734`), so
+its `uv_to_texture` matrix is conjugated by that flip, then decomposed into
+scale, rotation and offset. A shear that does not decompose warns
+`material.uv_dropped` and keeps the nearest transform.
 
 `MaterialShadingConstants` grows from 112 to 272 bytes. It lives in a structured
 buffer, so its `kRootConstantsMaxSize` assertion goes, and with it the constant,
@@ -181,8 +181,8 @@ optional and defaults to today's behaviour:
 **Bindless ABI** (`Core/Meta/Bindless.yaml`, its schema and `BindlessCodeGen`).
 A `static_sampler_tables` entry names a base slot and a count, here slot 4 and
 108, and generates `kTextureSamplerTableIndex`. Graphics creates the table in a
-loop after the four static samplers, and the repeat, linear, linear, linear entry
-matches `linear_wrap`.
+loop after the four static samplers, and the repeat, linear, linear, linear
+entry matches `linear_wrap`.
 
 ## Slices
 
@@ -200,8 +200,8 @@ The vertex format changes, and a material's single `uv_set` starts to work.
   (`GltfAdapter.cpp:2043-2098`). The FBX adapter reads the mesh's two sets with
   the naming rule above and their authored tangents.
 - `MeshBuildPipeline`: fill set 1 from set 0 when absent, zero bad values under
-  `kMeshInvalidUvs`, drop no vertex for them. `MeshOptimization.cpp:99` must weld
-  on set 1, which S1 proves by test. `LodGeneration` gets a `texcoords1`
+  `kMeshInvalidUvs`, drop no vertex for them. `MeshOptimization.cpp:99` must
+  weld on set 1, which S1 proves by test. `LodGeneration` gets a `texcoords1`
   attribute, set only when a surface's sets differ, so seams survive
   simplification.
 - `TriangleRange` gains the normal's UV set, and `GeometryPipeline_tangents`
@@ -209,16 +209,16 @@ The vertex format changes, and a material's single `uv_set` starts to work.
 - Procedural generators and the `Async`, `VortexBasic` and `Physics` examples
   fill set 1.
 - `waterbottle_waterbottle_p0_vb.bin`, the only prebuilt vertex buffer in the
-  Showcase, is rewritten at stride 80 with set 1 equal to set 0, and its manifest
-  updated.
+  Showcase, is rewritten at stride 80 with set 1 equal to set 0, and its
+  manifest updated.
 - All vertex passes pass `float4 uv`. `ApplyMaterialUv` selects by `uv_set`,
   which removes its TODO.
 - `mesh.uv_sets_dropped` and the FBX drop at `DroppedSourceFeatures.cpp:420` now
   fire past two sets. `mesh.uv_set_conflict` no longer fires for glTF.
 
 Tests: Vertex layout and equality; welding keeps vertices that differ only in
-set 1; LOD seam; tangents on set 1; glTF and FBX fixtures with two sets, with one
-set, and with a third; the existing `MaterialUvGpu_test` with `uv_set` 1.
+set 1; LOD seam; tangents on set 1; glTF and FBX fixtures with two sets, with
+one set, and with a third; the existing `MaterialUvGpu_test` with `uv_set` 1.
 
 ### S2. The renderer samples each slot on its own
 
@@ -240,20 +240,20 @@ single transform, with the default sampler.
   `kRootConstantsMaxSize` in `Core/Constants.h`.
 
 Tests: `MaterialSlotSamplingGpu_test` runs the production material function on
-constants it writes itself, through `MaterialSurfaceProbe.hlsl`, a compute shader
-whose 2x2 thread groups give texture sampling its derivatives. One texture per
-slot, each on its own set, transform and sampler. Clamp does not wrap, mirror
-mirrors, nearest stays sharp, no-mip does not minify. A rotated and a mirrored
-normal map match their unrotated reference. `MaterialUvGpu_test` checks the
-record's basis against the independent reference.
+constants it writes itself, through `MaterialSurfaceProbe.hlsl`, a compute
+shader whose 2x2 thread groups give texture sampling its derivatives. One
+texture per slot, each on its own set, transform and sampler. Clamp does not
+wrap, mirror mirrors, nearest stays sharp, no-mip does not minify. A rotated and
+a mirrored normal map match their unrotated reference. `MaterialUvGpu_test`
+checks the record's basis against the independent reference.
 
 ### S3. Cooked format, descriptors and importers
 
 Authored state reaches the renderer. This closes issue #113 and the engine's
 share of issue #107.
 
-- `PakFormat_render.h`, `MaterialLoader.h`, `MaterialAsset`, `MaterialDescriptor`
-  validation and PakDump. The material asset version moves.
+- `PakFormat_render.h`, `MaterialLoader.h`, `MaterialAsset`,
+  `MaterialDescriptor` validation and PakDump. The material asset version moves.
 - Schema; `MaterialSource` reads `sampler`. `IsOrmPacked` and `SameUvs` compare
   the whole record, and `ReplaceNonFiniteInputs` already covers transforms.
 - `BuildMaterialUvTransformDesc` goes, and `MaterialPipeline` writes each slot.
@@ -267,7 +267,8 @@ share of issue #107.
   with FBX's drops of wrap and transform.
 - Importer revisions and goldens: gltf, fbx and material_descriptor.
 - `oxygen.material-descriptor.editor.schema.json` and the managed reader follow,
-  as a row in the portable-references plan's S7. The engine does not wait for it.
+  as a row in the portable-references plan's S7. The engine does not wait for
+  it.
 
 Tests: schema accept and reject cases with error substrings; `MaterialSource`
 and `MaterialPipeline` per-slot cases, including one image under two samplers
@@ -277,23 +278,25 @@ and a transform; `DroppedSourceFeatures_test` flipped to no warning; load tests
 reading the record through `Support/CookedRecords.h`.
 
 Done when, beyond the rules: the Chronograph Watch imports with no
-`mesh.uv_set_conflict`, `mesh.uv_sets_dropped` or `import.source_feature_dropped`
-for UVs or sampling, and its band renders where authored. The file exercises set
-1, per-slot transforms and clamp. NewSponza and BurgerPiz are not in this tree,
-so the owner imports them.
+`mesh.uv_set_conflict`, `mesh.uv_sets_dropped` or
+`import.source_feature_dropped` for UVs or sampling, and its band renders where
+authored. The file exercises set 1, per-slot transforms and clamp. NewSponza and
+BurgerPiz are not in this tree, so the owner imports them.
 
 Proof order, because the material record's version moves and readers refuse the
 old one, so all cooked content is stale until this runs:
 
-1. Build Release, then run the Data, Content, Cooker, Vortex and SceneSync lanes.
-2. Remove the Showcase cooked root, recook it, and pak it. Each warning is traced.
+1. Build Release, then run the Data, Content, Cooker, Vortex and SceneSync
+   lanes.
+2. Remove the Showcase cooked root, recook it, and pak it. Each warning is
+   traced.
 3. Play every scene of `Examples.json` and capture it after exposure settles.
    Differences from S2's captures are traced: a glTF sampler or a per-slot
    transform now takes effect, so some are expected. A filter of no mips is
    honoured as authored.
 4. Import the Chronograph Watch and check the warnings above and its band.
-5. A clean recook removes the transient Sponza, Bistro and Sun Temple imports, so
-   they are imported again and played.
+5. A clean recook removes the transient Sponza, Bistro and Sun Temple imports,
+   so they are imported again and played.
 6. The owner checks the renders, then runs tidy, then the slice is committed.
 
 ### S4. Material Editor
@@ -303,10 +306,11 @@ formats.
 
 S4 touches the engine once: the grid's default thicknesses become the ground
 grid's 0.02, 0.04 and 0.06. A render showed that 1, 2 and 2 at a spacing of 1
-flood the surface with the minor color. Every material record holds these values,
-so the glTF, FBX and material descriptor importers move a revision, and the S3
-proof order applies. S4's own proof is one material authored in the editor with a
-non-default sampler, cooked through the editor's import and played.
+flood the surface with the minor color. Every material record holds these
+values, so the glTF, FBX and material descriptor importers move a revision, and
+the S3 proof order applies. S4's own proof is one material authored in the
+editor with a non-default sampler, cooked through the editor's import and
+played.
 
 - Each texture slot shows and edits UV set, transform, wrap U, wrap V and the
   three filters, with undo, dirty state, save and reload.
@@ -315,8 +319,8 @@ non-default sampler, cooked through the editor's import and played.
   format, model and writer.
 - `MaterialEdits`, `MaterialValidation`, `MaterialDescriptors` and
   `MaterialSourceWriter`, using the existing Inspector controls.
-- An assigned slot's sampling can be applied to every other assigned slot, as one
-  undo.
+- An assigned slot's sampling can be applied to every other assigned slot, as
+  one undo.
 - Tests: round trip of every field, no field written when it holds its default,
   and the view lane. The owner runs the editor tests.
 
@@ -324,17 +328,17 @@ See the [Material Editor layout](#material-editor-layout).
 
 ## Rules for every slice
 
-- The owner builds and runs oxytidy. I run filtered Release lanes, with GPU lanes
-  at `-j 1`.
+- The owner builds and runs oxytidy. I run filtered Release lanes, with GPU
+  lanes at `-j 1`.
 - Proof: clean recook of the whole Showcase, pak with no warnings, all scenes
-  play, the owner checks renders. S1 and S2 must render as before; any difference
-  is traced to its cause.
+  play, the owner checks renders. S1 and S2 must render as before; any
+  difference is traced to its cause.
 - Each warning in the logs is traced to its code.
 - Docs change with the slice that changes the fact:
   `material_work_pipeline_v2.md`, `geometry_work_pipeline_v2.md`,
   `material-cooking-architecture.md`, `geometry-cooking-architecture.md`,
-  `design/editor/lld/content-pipeline.md:875`, and the Vortex shader contracts
-  LLD.
+  `projects/Oxygen.Editor/design/assets/content-pipeline.md:875`, and the Vortex
+  shader contracts LLD.
 - Maintained content recooks; no reader keeps an old form.
 
 ## What goes away
@@ -367,9 +371,9 @@ Counted by search, not yet edited.
 ## Material Editor layout
 
 The owner chose this layout from the mockups
-[texture slots](../../../../../design/editor/lld/mockups/material-editor-texture-slots.svg)
+[texture slots](../../../../Oxygen.Editor/design/asset-editors/mockups/material-editor-texture-slots.svg)
 and
-[procedural grid](../../../../../design/editor/lld/mockups/material-editor-procedural-grid.svg),
+[procedural grid](../../../../Oxygen.Editor/design/asset-editors/mockups/material-editor-procedural-grid.svg),
 which give the reason for each decision. Each assigned slot has a collapsed
 Sampling row that names only what differs from the default, and each value shows
 what it is with the editor's own units and qualifiers.

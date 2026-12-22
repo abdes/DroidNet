@@ -1,37 +1,34 @@
 # Oxygen ImGui: Architecture, Backends, and Assets
 
 This directory provides the engine's ImGui module, UI assets and generic
-widgets. It links engine, platform, console and graphics-common, never
-Vortex; Vortex has no ImGui dependency.
+widgets. It links engine, platform, console and graphics-common, never Vortex;
+Vortex has no ImGui dependency.
 
 ## Why This Exists
 
-ImGui state is global per ImGui runtime instance (`GImGui`).
-In multi-DLL builds, each DLL can end up with a different ImGui global unless
-the runtime is unified. This affects how APIs must be designed and called.
+ImGui state is global per ImGui runtime instance (`GImGui`). In multi-DLL
+builds, each DLL can end up with a different ImGui global unless the runtime is
+unified. This affects how APIs must be designed and called.
 
 ## Runtime Architecture
 
-- `Oxygen.Graphics.Direct3D12`:
-  owns D3D12 ImGui backend implementation (`D3D12ImGuiGraphicsBackend`),
-  creates and destroys the ImGui context, and renders draw data.
-- `Oxygen.Platform`:
-  knows nothing about ImGui. It offers a backend-independent UI surface: a UI
-  event filter (`Platform::RegisterUiEventFilter`, fed with `platform::UiEvent`),
-  per-window size and display scale, and `Platform::Ui()` for the clipboard,
-  mouse cursor, mouse capture and text input placement.
-- `Oxygen.ImGui`:
-  owns `ImGuiModule` (context binding, window binding, frame start/end,
-  style/fonts), the platform backend (`PlatformBackend`), UI assets and generic
-  widgets. It never touches the windowing backend (SDL, Win32...) directly.
-- `Oxygen.Vortex`:
-  knows only surface layer sources
-  ([multi-view composition §12.4](../../../design/vortex/lld/multi-view-composition.md#124-surface-layer-sources)):
-  it owns the layer texture, records the source into it and blends it over
-  the composed surface.
-- `Oxygen.Host`:
-  `ImGuiLayer` adapts the module to a Vortex surface layer source; it is the
-  only code that sees both.
+- `Oxygen.Graphics.Direct3D12`: owns D3D12 ImGui backend implementation
+  (`D3D12ImGuiGraphicsBackend`), creates and destroys the ImGui context, and
+  renders draw data.
+- `Oxygen.Platform`: knows nothing about ImGui. It offers a backend-independent
+  UI surface: a UI event filter (`Platform::RegisterUiEventFilter`, fed with
+  `platform::UiEvent`), per-window size and display scale, and `Platform::Ui()`
+  for the clipboard, mouse cursor, mouse capture and text input placement.
+- `Oxygen.ImGui`: owns `ImGuiModule` (context binding, window binding, frame
+  start/end, style/fonts), the platform backend (`PlatformBackend`), UI assets
+  and generic widgets. It never touches the windowing backend (SDL, Win32...)
+  directly.
+- `Oxygen.Vortex`: knows only surface layer sources
+  ([multi-view composition §12.4](../../../design/vortex/multi-view-composition.md#124-surface-layer-sources)):
+  it owns the layer texture, records the source into it and blends it over the
+  composed surface.
+- `Oxygen.Host`: `ImGuiLayer` adapts the module to a Vortex surface layer
+  source; it is the only code that sees both.
 
 ## Lifecycle and Frame Flow
 
@@ -41,8 +38,8 @@ the runtime is unified. This affects how APIs must be designed and called.
    `Graphics::CreateImGuiGraphicsBackend()` and initializes it (`Init`), which
    creates the ImGui context and initializes `imgui_impl_dx12`, then binds the
    context and applies style/fonts/assets.
-3. `ImGuiModule::SetWindowId` creates `PlatformBackend` for a valid window;
-   no frame starts while no window is bound.
+3. `ImGuiModule::SetWindowId` creates `PlatformBackend` for a valid window; no
+   frame starts while no window is bound.
 4. Each frame:
    - `OnFrameStart`: platform backend `NewFrame`, validate display metrics,
      graphics backend `NewFrame` (calls `ImGui::NewFrame`).
@@ -51,19 +48,19 @@ the runtime is unified. This affects how APIs must be designed and called.
      graphics backend `Render`.
    - `OnFrameEnd`: calls `ImGui::EndFrame` if a frame was started.
 5. Shutdown: the host unregisters `ImGuiLayer`, then the platform backend
-   detaches and the graphics backend shuts down (with deferred GPU-safe
-   cleanup when available).
+   detaches and the graphics backend shuts down (with deferred GPU-safe cleanup
+   when available).
 
 ## Platform Backend
 
-`imgui::PlatformBackend` connects one platform window to the ImGui context
-using only the platform abstraction, so a different windowing backend needs no
-change here. Responsibilities:
+`imgui::PlatformBackend` connects one platform window to the ImGui context using
+only the platform abstraction, so a different windowing backend needs no change
+here. Responsibilities:
 
 - apply DPI scaling (`io.FontGlobalScale` and `style.ScaleAllSizes`) and, each
   frame, the display size, framebuffer scale and time step.
-- register as the platform's UI event filter so ImGui sees input first, and
-  feed it keys, text, mouse motion, buttons and wheel, and focus changes; the
+- register as the platform's UI event filter so ImGui sees input first, and feed
+  it keys, text, mouse motion, buttons and wheel, and focus changes; the
   modifier state is derived from the modifier keys.
 - consume the events ImGui wants (`io.WantCaptureKeyboard`,
   `io.WantCaptureMouse`) so game input never sees them.
@@ -168,20 +165,18 @@ Bundled source assets:
 ## Integration Pointers
 
 - Runtime entry: `ImGuiModule`
-- Renderer seam: `vortex::SurfaceLayerSource`, implemented by `ImGuiLayer`
-  in `Oxygen.Host`
+- Renderer seam: `vortex::SurfaceLayerSource`, implemented by `ImGuiLayer` in
+  `Oxygen.Host`
 - Graphics backend interface:
   `src/Oxygen/Graphics/Common/ImGui/ImGuiGraphicsBackend.h`
-- D3D12 backend impl:
-  `src/Oxygen/Graphics/Direct3D12/ImGui/ImGuiBackend.h`
+- D3D12 backend impl: `src/Oxygen/Graphics/Direct3D12/ImGui/ImGuiBackend.h`
 
 ## Quick Checklist for New Additions
 
 - Is it reusable style/font/icon data? Make it context-free.
-- Does it need global ImGui context access? Keep the call site in
-  `ImGuiModule`.
-- Does it need Vortex data? It belongs in `Oxygen.Host`, which maps the data
-  to a widget's own types; widgets here never include Vortex.
+- Does it need global ImGui context access? Keep the call site in `ImGuiModule`.
+- Does it need Vortex data? It belongs in `Oxygen.Host`, which maps the data to
+  a widget's own types; widgets here never include Vortex.
 - If adding UI widgets in `Oxygen.ImGui`, document linkage/runtime assumptions.
 - For context-bound widgets, require `ImGuiContext*` in draw entry points and
   bind it in the widget implementation.

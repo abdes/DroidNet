@@ -8,15 +8,15 @@ refactoring tasks needed to support **mount points** consistent with the
 
 - The Content Folders pane uses `DroidNet.Controls.DynamicTree` with tree item
   adapters.
-- The Content Folders pane adds a `DroidNet.Controls.ToolBar` **below** the tree for
-  **mount / unmount / rename** actions.
+- The Content Folders pane adds a `DroidNet.Controls.ToolBar` **below** the tree
+  for **mount / unmount / rename** actions.
 - The mount UI offers three choices: **Cooked**, **Build**, **Local Folder**.
   Cooked and Build are output folder nodes, view state that is never a mount; a
   local folder is a `Source` mount. Libraries are added in the Content mounts
   dialog, named by what they hold.
 
-Non-goals (out of scope for this doc): drag/drop,
-filtering/search inside the tree, extra configuration pages.
+Non-goals (out of scope for this doc): drag/drop, filtering/search inside the
+tree, extra configuration pages.
 
 ## Goals
 
@@ -103,8 +103,8 @@ Every folder under the project root is shown in the tree **except** folders
 whose name starts with `.`.
 
 - Dot-prefixed folders are hidden by default.
-- `.cooked` and `.build` are surfaced only through their output folder nodes;
-  no output folder is ever a mount.
+- `.cooked` and `.build` are surfaced only through their output folder nodes; no
+  output folder is ever a mount.
 
 ### Node types
 
@@ -127,8 +127,9 @@ The tree is composed of the following adapter types:
   - Label: `Cooked` or `Build`
   - Children: folders within that output folder
 - **Library node** (`LibraryMountTreeItemAdapter`)
-  - Backing: the engine content pak, or a `Cooked` mount of `ProjectContext.Mounts`
-    bound to a pak, a loose cooked root or a library project's `.cooked` folder
+  - Backing: the engine content pak, or a `Cooked` mount of
+    `ProjectContext.Mounts` bound to a pak, a loose cooked root or a library
+    project's `.cooked` folder
   - Label: the mount's name, which is the library's one root
   - Children: the virtual folders of the assets it holds, read from its
     `LibraryFacts`, so a folder's path is the path of the assets inside it
@@ -168,9 +169,9 @@ Known mounts must be mountable even when the backing folder does not exist yet.
 - Its children are empty until the folder exists (or until content is generated
   by the pipeline).
 
-Important: `.cooked` and `.build` are not shown as regular folders
-under the project root even if they exist on disk, because they are dot-prefixed
-and therefore hidden by default.
+Important: `.cooked` and `.build` are not shown as regular folders under the
+project root even if they exist on disk, because they are dot-prefixed and
+therefore hidden by default.
 
 ### Authoring mount points (persisted)
 
@@ -189,13 +190,13 @@ Authoring mount points are the `Source` mounts of `ProjectInfo.Mounts`
 A declared mount that no `.mounts.json` binds, whose folder or pak file is
 missing, or that breaks a library rule stays in the tree as an
 `UnavailableMountTreeItemAdapter`: dimmed, with `Not bound`, `Folder missing` or
-`Invalid` beside its name, a caution badge whose tooltip names the committed path
-and the folder looked for, or an `Invalid` mount's findings, and no children.
-Opening the project never fails because of it.
+`Invalid` beside its name, a caution badge whose tooltip names the committed
+path and the folder looked for, or an `Invalid` mount's findings, and no
+children. Opening the project never fails because of it.
 
 A loose library that lacks only what it needs stays usable: it is bound, its
-finding `mount.cooked_dependency_missing` shows in the Content mounts dialog, and
-a load of what it names fails. A pak in that state is `Invalid`.
+finding `mount.cooked_dependency_missing` shows in the Content mounts dialog,
+and a load of what it names fails. A pak in that state is `Invalid`.
 
 ### Mount menu
 
@@ -203,8 +204,9 @@ Every mount row has a context menu after its folder actions:
 
 - **Bind to a folder…** for an unbound mount, **Override folder…** for any
   other: picks a folder and writes it to the project's own `.mounts.json`. A
-  `Cooked` mount offers **Bind to a pak file…** and **Bind to a cooked folder…**,
-  or **Override with…** the same: a library's form is a fact of each machine.
+  `Cooked` mount offers **Bind to a pak file…** and **Bind to a cooked
+  folder…**, or **Override with…** the same: a library's form is a fact of each
+  machine.
 - **Remove binding** when the project's own `.mounts.json` binds a mount that
   `Project.oxy` declares.
 - **Open Mounts…** opens the Content mounts dialog.
@@ -218,32 +220,32 @@ Each row shows the mount's name and what `Project.oxy` commits for it (its
 relative path, or `Placeholder`), its kind (`Source`, `Cooked`, `Output`), and
 where it is on this machine: `Committed`, `This machine` with the bound folder,
 `Not bound` or `Folder missing` with a caution, `Invalid` with the finding in
-words and its code, or `Always mounted` for the engine content. A row this machine
-cannot read offers **Bind…** or **Override…**; a readable one offers to change its
-binding, and one the project's own `.mounts.json` binds offers to remove it. A
-binding from a `.mounts.json` above the project is shown and left as it is. Only a
-source folder added in this dialog can be renamed before Apply. Apply writes
-`Project.oxy` and the project's own `.mounts.json` together.
+words and its code, or `Always mounted` for the engine content. A row this
+machine cannot read offers **Bind…** or **Override…**; a readable one offers to
+change its binding, and one the project's own `.mounts.json` binds offers to
+remove it. A binding from a `.mounts.json` above the project is shown and left
+as it is. Only a source folder added in this dialog can be renamed before Apply.
+Apply writes `Project.oxy` and the project's own `.mounts.json` together.
 
 The add form offers **Source folder**, with a typed name; **Library**; and the
 output folders. See the
-[mockup](../../../design/editor/lld/mockups/add-library.svg).
+[mockup](../../Oxygen.Editor/design/assets/mockups/add-library.svg).
 
 **Library** picks a pak file, a cooked folder or a library project's `.cooked`
-folder. Its name is read from its one root and never typed, and the form shows the
-name, the form, what it needs and where it lands:
+folder. Its name is read from its one root and never typed, and the form shows
+the name, the form, what it needs and where it lands:
 
-- It lands above the libraries it needs and below those that need it, so libraries
-  can be added in any order. Declarations follow the priority, because a mount table
-  resolves a library's needs against the mounts declared before it, and Content
-  priority refuses a move that would cross a need.
+- It lands above the libraries it needs and below those that need it, so
+  libraries can be added in any order. Declarations follow the priority, because
+  a mount table resolves a library's needs against the mounts declared before
+  it, and Content priority refuses a move that would cross a need.
 - A need nothing provides warns and the library can be added: a pak is `Invalid`
   until the library arrives, and loose content mounts with the finding.
-- What cannot be read, holds several roots or an external script, or has a name in
-  use is refused with its code, and Add is off.
-- `MountPlacementView` starts on this machine for a location outside the project,
-  whose place is usually a fact of each machine, and in `Project.oxy` for one inside
-  it.
+- What cannot be read, holds several roots or an external script, or has a name
+  in use is refused with its code, and Add is off.
+- `MountPlacementView` starts on this machine for a location outside the
+  project, whose place is usually a fact of each machine, and in `Project.oxy`
+  for one inside it.
 
 ### Local Folder mount dialog
 
@@ -264,11 +266,11 @@ Dialog fields:
 - **Mount point path**: read-only text label showing the selected folder path,
   plus a button to open a folder picker.
 - **Save the folder** (`MountPlacementView`, shared with the Content mounts
-  dialog's add form): in `Project.oxy` as a path relative to the project,
-  shared through the repository, or on this machine only, as a placeholder the
+  dialog's add form): in `Project.oxy` as a path relative to the project, shared
+  through the repository, or on this machine only, as a placeholder the
   project's own `.mounts.json` binds. A folder on the project's drive defaults
-  to `Project.oxy`; one on another drive has no relative path, so it is saved
-  on this machine only.
+  to `Project.oxy`; one on another drive has no relative path, so it is saved on
+  this machine only.
 
 Behavior:
 
@@ -277,8 +279,8 @@ Behavior:
   - Mount point name is non-empty, and
   - A folder path is selected.
 - On OK, the dialog returns `(Name, Path, CommittedPath)` and the folder is
-  added as a `Source` mount. A folder with a cooked index is refused and pointed at
-  the Content mounts dialog: a library's name is what it holds.
+  added as a `Source` mount. A folder with a cooked index is refused and pointed
+  at the Content mounts dialog: a library's name is what it holds.
 - On Cancel, nothing changes.
 
 Collision policy:
@@ -319,8 +321,8 @@ named with its mount and segment rules, and identity is case-sensitive.
 - Folder node under an authoring mount virtual path:
   `/{MountPointName}/{RelativePathWithinMount}`
 
-Virtual folder nodes (`Cooked`, `Build`, Local Folder) do not
-define asset identity and are not required to map to canonical virtual paths.
+Virtual folder nodes (`Cooked`, `Build`, Local Folder) do not define asset
+identity and are not required to map to canonical virtual paths.
 
 Notes:
 
@@ -330,8 +332,8 @@ Notes:
 
 ## Refactoring Tasks
 
-This section lists concrete implementation tasks to bring Content Folders to
-the target behavior.
+This section lists concrete implementation tasks to bring Content Folders to the
+target behavior.
 
 ### A) Introduce mount point adapters
 
@@ -354,8 +356,8 @@ the target behavior.
       `.build`; for Local Folder: an absolute path)
   - Loads children by enumerating folders under the mount root.
   - Must tolerate a missing backing folder for output folder nodes (`.cooked`,
-    `.build`) by showing an empty node (no children) rather than
-    failing or disabling the mount.
+    `.build`) by showing an empty node (no children) rather than failing or
+    disabling the mount.
 
   Implementation:
   `projects/Oxygen.Editor.ContentExplorer/src/Panes/ContentFolders/VirtualFolderMountTreeItemAdapter.cs`.
@@ -449,8 +451,8 @@ Naming rule:
 
 ### D) Move selection identity to virtual paths
 
-- [x] Change Content Folders selection emission so it produces canonical
-      virtual paths (strings at first), not project-relative filesystem paths.
+- [x] Change Content Folders selection emission so it produces canonical virtual
+      paths (strings at first), not project-relative filesystem paths.
   - Near-term: keep `string` but ensure it always conforms to the canonical
     virtual-path rules.
   - Mid-term: migrate to a typed `VirtualPath` when it exists in
@@ -473,15 +475,15 @@ Naming rule:
 ### E) Persistence (MUST)
 
 - [x] Use the existing persisted authoring mount points from
-      `ProjectInfo.Mounts` (`Project.oxy`) as the source of truth for
-      authoring mounts.
+      `ProjectInfo.Mounts` (`Project.oxy`) as the source of truth for authoring
+      mounts.
 
-- [x] Persist the mounted set for **virtual folders**
-      (Cooked/Build/Local Folder) per project so they can be restored.
-  - Do not store these inside `ProjectInfo.Mounts` (those are for
-    authoring mounts / asset identity).
-  - Persist stable identifiers (the output folder in `OutputFolderViews`;
-    name + absolute path for Local Folder).
+- [x] Persist the mounted set for **virtual folders** (Cooked/Build/Local
+      Folder) per project so they can be restored.
+  - Do not store these inside `ProjectInfo.Mounts` (those are for authoring
+    mounts / asset identity).
+  - Persist stable identifiers (the output folder in `OutputFolderViews`; name +
+    absolute path for Local Folder).
 
 ### G) `.build` rename (required)
 

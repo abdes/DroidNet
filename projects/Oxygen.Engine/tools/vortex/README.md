@@ -5,26 +5,26 @@ This directory contains Vortex-specific capture analysis and probe scripts.
 `AnalyzeRenderDocIblProducts.py` checks the VX-IBL-01 constant-cube producer
 fixture: dispatch order, six faces/eight mips, SH and final metadata.
 `-PassName IblSurface` checks the shared evaluator and BRDF lookup in its
-controlled native material fixture. Capture
-and replay commands live in the [milestone validation](../../design/vortex/milestones/VX-IBL-01/validation.md).
+controlled native material fixture. Capture and replay commands live in the
+[milestone validation](../../plan/vortex/VX-IBL-01/validation.md).
 
 `SummarizeIblUpdate.py <run-directory>` checks matching CPU/GPU sample windows
 and reports atmosphere LUT plus IBL producer interval unions. Use
-`IblUpdateBenchmark.DISABLED_ScheduledSunUpdates` for incremental runtime updates
-or `DISABLED_AuthoringSunUpdates` for immediate authoring. The summary checks
-their cost/latency gates and reports first-use wall time, producer GPU work
-(including BRDF upload), and GPU queue span separately. The original
+`IblUpdateBenchmark.DISABLED_ScheduledSunUpdates` for incremental runtime
+updates or `DISABLED_AuthoringSunUpdates` for immediate authoring. The summary
+checks their cost/latency gates and reports first-use wall time, producer GPU
+work (including BRDF upload), and GPU queue span separately. The original
 `DISABLED_CapturedSunUpdates` remains a direct-producer diagnostic. Set
-`OXYGEN_IBL_TIMING_OUTPUT` to a new absolute directory and enable disabled tests.
-These isolated workloads use the existing timing helpers; matched scene runs
-qualify integrated performance.
+`OXYGEN_IBL_TIMING_OUTPUT` to a new absolute directory and enable disabled
+tests. These isolated workloads use the existing timing helpers; matched scene
+runs qualify integrated performance.
 
 `DISABLED_SpecifiedCubeUpdates` reports size scaling through the same benchmark
-and summary tool. Set `OXYGEN_IBL_FACE_SIZE` to 64, 128, 256 or 512 and use a new
-output directory per process. Each run measures 1,800 immediate updates after
-120 warmup frames at 60 Hz, with product storage snapshots and final GPU metadata
-validation. It reports size/cost scaling; the capture performance gates remain
-at the specified 128-face reference.
+and summary tool. Set `OXYGEN_IBL_FACE_SIZE` to 64, 128, 256 or 512 and use a
+new output directory per process. Each run measures 1,800 immediate updates
+after 120 warmup frames at 60 Hz, with product storage snapshots and final GPU
+metadata validation. It reports size/cost scaling; the capture performance gates
+remain at the specified 128-face reference.
 
 ## Proof Automation Contract
 
@@ -54,12 +54,12 @@ recording proof.
   - supported one-command VortexBasic validation entrypoint
   - builds `oxygen-vortex`, `oxygen-graphics-direct3d12`, and
     `oxygen-examples-vortexbasic` in the standard `out/build-ninja` tree
-  - runs a debugger-backed no-capture audit under `cdb.exe` with the D3D12
-    debug layer enabled before any RenderDoc capture is attempted
+  - runs a debugger-backed no-capture audit under `cdb.exe` with the D3D12 debug
+    layer enabled before any RenderDoc capture is attempted
   - launches VortexBasic once with RenderDoc capture enabled
   - runs the environment proof with `--aerial-start-depth 0` and
-    `--aerial-scattering-strength 1` so main-view AP changes Stage-15
-    atmosphere output in the captured frame
+    `--aerial-scattering-strength 1` so main-view AP changes Stage-15 atmosphere
+    output in the captured frame
   - discovers the newly produced capture and feeds it into the existing proof
     wrapper
 
@@ -69,8 +69,8 @@ recording proof.
   - accepts `-RuntimeLogPath` for validation runs, such as RenderScene, where
     application stdout/stderr is redirected outside the debugger transcript
   - fails on breakpoint exceptions, D3D12/DXGI errors, or untriaged warnings
-  - explicitly documents the shutdown `DXGI WARNING: Live IDXGIFactory ...`
-    line as normal and accepted for this audit surface
+  - explicitly documents the shutdown `DXGI WARNING: Live IDXGIFactory ...` line
+    as normal and accepted for this audit surface
 
 - `Verify-VortexBasicRuntimeProof.ps1`
   - lower-level VortexBasic-only wrapper for existing capture + runtime log
@@ -85,9 +85,8 @@ recording proof.
   - the VTX-M04D.5 proof requires:
     - runtime CLI proof for atmosphere, height fog, local fog, volumetric fog,
       and AP controls
-    - environment product publication truth for transmittance,
-      multi-scattering, distant SkyLight, sky-view, camera AP, and integrated
-      scattering
+    - environment product publication truth for transmittance, multi-scattering,
+      distant SkyLight, sky-view, camera AP, and integrated scattering
     - authored SkyLight unavailable state plus volumetric SkyLight injection
     - `stage15_sky_scene_color_changed=true`
     - `stage15_atmosphere_scene_color_changed=true`
@@ -103,9 +102,9 @@ recording proof.
 
 - `AnalyzeRenderDocVortexBasicProducts.py`
   - product analyzer for the current VortexBasic scene/runtime shape
-  - verifies that Stage 3, Stage 9, point/spot/directional Stage 12
-    SceneColor accumulation, Stage 15 sky/atmosphere/fog `SceneColor` deltas,
-    and final present produce the expected non-broken outputs
+  - verifies that Stage 3, Stage 9, point/spot/directional Stage 12 SceneColor
+    accumulation, Stage 15 sky/atmosphere/fog `SceneColor` deltas, and final
+    present produce the expected non-broken outputs
 
 ## Current Local-Light Gate
 
@@ -119,8 +118,8 @@ The durable wrapper currently treats point/spot local lights as:
   - `stage12_spot_scene_color_nonzero=true`
   - `stage12_point_scene_color_nonzero=true`
 
-For the current VortexBasic scene, point and spot now use the truthful
-one-pass bounded-volume Stage 12 path:
+For the current VortexBasic scene, point and spot now use the truthful one-pass
+bounded-volume Stage 12 path:
 
 - one local-light draw per point/spot light
 - zero stencil clears for those lights
@@ -182,10 +181,10 @@ capture and runtime log that need replay. Use the probes when a bug needs
 focused inspection that the durable analyzers do not already explain.
 
 The normal VortexBasic validation combines runtime logs, action-scope counts,
-and products analysis. Capture-only product fields that RenderDoc cannot
-observe reliably in this path, such as bindless SRV consumption, cached LUT
-dispatches, and zero-delta Stage-15 atmosphere/local-fog samples, are emitted
-with `diagnostic_products_` prefixes in the final validation report.
+and products analysis. Capture-only product fields that RenderDoc cannot observe
+reliably in this path, such as bindless SRV consumption, cached LUT dispatches,
+and zero-delta Stage-15 atmosphere/local-fog samples, are emitted with
+`diagnostic_products_` prefixes in the final validation report.
 
 ## Focused Volumetric Fog Proof
 
@@ -201,32 +200,30 @@ with `diagnostic_products_` prefixes in the final validation report.
     Stage-14 compute UAV
   - asserts the Stage-15 fog draw has a captured 672-byte
     `EnvironmentStaticData` payload with a valid
-    `volumetric_fog.integrated_light_scattering_srv`, enabled/valid
-    volumetric flags, nonzero grid dimensions, and valid log-depth grid
-    parameters
+    `volumetric_fog.integrated_light_scattering_srv`, enabled/valid volumetric
+    flags, nonzero grid dimensions, and valid log-depth grid parameters
   - samples the captured `Vortex.Environment.IntegratedLightScattering` 3D
     resource on representative z slices and requires nonzero RGB with
     transmittance alpha in range
 
 The broader `Run-VortexBasicRuntimeValidation.ps1` wrapper now reflects the
 VTX-M04D.4 local-fog ownership split: Stage 14 local-fog tiled culling still
-runs, local fog is injected into volumetric fog, and the old Stage 15
-local-fog compose draw is expected to be absent for the volumetric proof path.
+runs, local fog is injected into volumetric fog, and the old Stage 15 local-fog
+compose draw is expected to be absent for the volumetric proof path.
 `Oxygen.Examples.VortexBasic.exe` also exposes narrow proof controls for
 term-variant captures: `--volumetric-local-fog false` disables local-fog
-injection into the volumetric product, and
-`--sky-light-volumetric-scattering 0` disables the SkyLight volumetric
-ambient term while preserving the rest of the validation scene.
-`--volumetric-directional-shadows false` disables only the directional
-shadow-map visibility multiplier inside volumetric fog so paired captures can
-prove the shadow term separately from surface projected shadows. Focused proof
-runs can also use `--volumetric-temporal-reprojection false` to compare the
-UE-shaped temporal jitter/reprojection/history-miss path against centered
-single-sample volumetric fog. Additive terms can be amplified or isolated with
-`--local-fog-volumetric-max-density`, `--local-fog-emissive-scale`, and
-`--volumetric-fog-emissive-scale`. The local fog clamp defaults to 1 per
-metre so VortexBasic's small volume reads through volumetric fog; pass a
-lower value to reproduce the engine's 0.01 default.
+injection into the volumetric product, and `--sky-light-volumetric-scattering 0`
+disables the SkyLight volumetric ambient term while preserving the rest of the
+validation scene. `--volumetric-directional-shadows false` disables only the
+directional shadow-map visibility multiplier inside volumetric fog so paired
+captures can prove the shadow term separately from surface projected shadows.
+Focused proof runs can also use `--volumetric-temporal-reprojection false` to
+compare the UE-shaped temporal jitter/reprojection/history-miss path against
+centered single-sample volumetric fog. Additive terms can be amplified or
+isolated with `--local-fog-volumetric-max-density`,
+`--local-fog-emissive-scale`, and `--volumetric-fog-emissive-scale`. The local
+fog clamp defaults to 1 per metre so VortexBasic's small volume reads through
+volumetric fog; pass a lower value to reproduce the engine's 0.01 default.
 `Compare-VortexBasicVolumetricTermReports.ps1` compares paired reports and
 requires both the runtime term gates and the expected sampled
 integrated-scattering delta: positive enabled-minus-disabled increase for
@@ -234,12 +231,12 @@ additive terms, and positive disabled-minus-enabled decrease for the
 `directional-shadow` term. The `temporal` term uses an absolute sampled-volume
 delta because temporal reprojection is not an additive lighting contribution.
 
-Current limitation: RenderDoc does not expose the bindless Stage-15 pixel
-shader SRV read for `IntegratedLightScattering` through this analyzer, so the
-focused validation report leaves
-`integrated_light_scattering_consumed_by_fog=false` as a diagnostic instead of
-treating it as a closure gate. The accepted focused proof for Stage-15 wiring
-is the captured static payload plus the fog shader contract that samples
+Current limitation: RenderDoc does not expose the bindless Stage-15 pixel shader
+SRV read for `IntegratedLightScattering` through this analyzer, so the focused
+validation report leaves `integrated_light_scattering_consumed_by_fog=false` as
+a diagnostic instead of treating it as a closure gate. The accepted focused
+proof for Stage-15 wiring is the captured static payload plus the fog shader
+contract that samples
 `ResourceDescriptorHeap[volumetric_fog.integrated_light_scattering_srv]`.
 
 ## Focused Height Fog Proof
@@ -254,16 +251,15 @@ is the captured static payload plus the fog shader contract that samples
     unavailable state, and a nonzero Stage-15 `SceneColor` delta
   - supports `-ExpectDisabled` to assert the disabled fast path removes the
     Stage-15 fog scope/draw
-  - supports `-SkipRuntimeCliCheck` for RenderScene captures that do not use
-    the VortexBasic `Parsed with-height-fog option = ...` log line
+  - supports `-SkipRuntimeCliCheck` for RenderScene captures that do not use the
+    VortexBasic `Parsed with-height-fog option = ...` log line
 
-The VTX-M04D.2 closure path uses paired VortexBasic enabled/disabled captures
-to prove isolated height-fog pass behavior and the city-scale RenderScene
-capture to prove `CityEnvironmentValidation` carries an enabled height-fog
-payload with measurable Stage-15 fog contribution. Height-fog cubemap
-inscattering remains explicitly deferred: the analyzer requires
-`CubemapUsable=false` for the current validated path rather than treating a
-missing cubemap resource path as bound.
+The VTX-M04D.2 closure path uses paired VortexBasic enabled/disabled captures to
+prove isolated height-fog pass behavior and the city-scale RenderScene capture
+to prove `CityEnvironmentValidation` carries an enabled height-fog payload with
+measurable Stage-15 fog contribution. Height-fog cubemap inscattering remains
+explicitly deferred: the analyzer requires `CubemapUsable=false` for the current
+validated path rather than treating a missing cubemap resource path as bound.
 
 ## Focused Aerial Perspective Proof
 
@@ -273,32 +269,21 @@ missing cubemap resource path as bound.
   - runs `AnalyzeRenderDocVortexAerialPerspective.py`
   - asserts the `Vortex.Environment.AtmosphereCameraAerialPerspective` compute
     dispatch, sampled nonzero `64x64x32` camera AP volume, Stage-15 atmosphere
-    draw ordering, captured `EnvironmentViewData`/`EnvironmentStaticData`,
-    valid atmosphere camera-volume SRV, bindless camera-volume consumption, and
+    draw ordering, captured `EnvironmentViewData`/`EnvironmentStaticData`, valid
+    atmosphere camera-volume SRV, bindless camera-volume consumption, and
     nonzero Stage-15 atmosphere `SceneColor` delta
   - supports `-ExpectDisabled` for strength-zero paired captures where the AP
     volume still exists but Stage-15 atmosphere must not change `SceneColor`
-  - supports expected AP strength/start-depth checks and runtime CLI log
-    checks for VortexBasic proof runs
+  - supports expected AP strength/start-depth checks and runtime CLI log checks
+    for VortexBasic proof runs
 
 The VTX-M04D.6 closure path uses paired VortexBasic captures with
 `--aerial-start-depth 0` and `--aerial-scattering-strength 1|0` to prove the
 enabled/disabled main-view AP gate. It also uses a city-scale
-`CityEnvironmentValidation` RenderScene frame-90 capture to prove authored
-scene AP values (`distance_scale=1`, `start_depth=40m`, strength `1`) bind and
-affect Stage-15 output. Reflection/360-view AP remains deferred to the future
+`CityEnvironmentValidation` RenderScene frame-90 capture to prove authored scene
+AP values (`distance_scale=1`, `start_depth=40m`, strength `1`) bind and affect
+Stage-15 output. Reflection/360-view AP remains deferred to the future
 reflection-capture resource path and is not part of this focused proof.
-
-## Historical Frame-10 Closeout Pack
-
-These scripts are preserved only for historical comparison with the older
-03-15 non-runtime closeout flow. They are not the active Phase 03 closure
-surface:
-
-- `Run-DeferredCoreFrame10Capture.ps1`
-- `Analyze-DeferredCoreCapture.ps1`
-- `Assert-DeferredCoreCaptureReport.ps1`
-- `Verify-DeferredCoreCloseout.ps1`
 
 ## Durable Async Validation Path
 
@@ -316,13 +301,12 @@ surface:
     - `AnalyzeRenderDocAsyncCapture.py` for structural/stage-ordering checks
     - `AnalyzeRenderDocAsyncProducts.py` for product-correctness checks
   - gates the combined result in `Assert-AsyncRuntimeProof.ps1`
-  - exports the inspected color/depth products and writes
-    `async_behaviors.md`
+  - exports the inspected color/depth products and writes `async_behaviors.md`
 
 - `AnalyzeRenderDocAsyncCapture.py`
   - structural analyzer for the Async runtime capture
-  - verifies stage scopes (3, 8, 12 directional/spot, 15 sky/atmosphere/fog,
-    22 tonemap), the ImGui surface layer, compositing, and stage ordering
+  - verifies stage scopes (3, 8, 12 directional/spot, 15 sky/atmosphere/fog, 22
+    tonemap), the ImGui surface layer, compositing, and stage ordering
 
 - `AnalyzeRenderDocAsyncProducts.py`
   - product analyzer for the Async runtime capture
@@ -335,8 +319,8 @@ surface:
 - `Assert-AsyncRuntimeProof.ps1`
   - final assertion gate for the Async proof
   - gates on all structural capture checks, all product checks including
-    direct-light nonzero keys, exported color/depth product existence, and
-    Stage 22 input-bundle source contract
+    direct-light nonzero keys, exported color/depth product existence, and Stage
+    22 input-bundle source contract
 
 ### Current Vortex Proof Flow
 
@@ -345,10 +329,11 @@ powershell -NoProfile -File tools/vortex/Run-AsyncRuntimeValidation.ps1 `
   -Output build/artifacts/vortex/phase-4/async/current
 ```
 
-`SummarizeIblScene.py <run-directory>` checks the matched 1080p scene windows from
-`IblSceneBenchmark.DISABLED_Static`, `DISABLED_Runtime` and `DISABLED_Authoring`.
-Use the same output environment variable and disabled-test flag as the isolated
-workload. It checks every frame, capture-only GPU unions, publication latency,
-static reuse and warmed product storage, then reports whole-frame timings.
-HDR pixels are saved after timing; geometry residency is required before the
-measured window. First-use timing describes the first submitted IBL-ready frame.
+`SummarizeIblScene.py <run-directory>` checks the matched 1080p scene windows
+from `IblSceneBenchmark.DISABLED_Static`, `DISABLED_Runtime` and
+`DISABLED_Authoring`. Use the same output environment variable and disabled-test
+flag as the isolated workload. It checks every frame, capture-only GPU unions,
+publication latency, static reuse and warmed product storage, then reports
+whole-frame timings. HDR pixels are saved after timing; geometry residency is
+required before the measured window. First-use timing describes the first
+submitted IBL-ready frame.

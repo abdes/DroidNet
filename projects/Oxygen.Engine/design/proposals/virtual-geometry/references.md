@@ -1,44 +1,45 @@
 # Virtual geometry references
 
 Status: proposal. Reading map for [virtual geometry](README.md). The module
-documents own Oxygen's contracts; references explain mechanisms and tradeoffs.
-A reference implementation is not permission to import its full architecture.
+documents own Oxygen's contracts; references explain mechanisms and tradeoffs. A
+reference implementation is not permission to import its full architecture.
 
 Last updated: 2026-10-28
 
 Read: [Oxygen sources](#oxygen-sources), [UE 5.7](#ue-57), [D3D12](#d3d12),
-[geometry research](#geometry-research), [decision evidence](#decision-evidence).
+[geometry research](#geometry-research),
+[decision evidence](#decision-evidence).
 
 ## Oxygen sources
 
 Reviewed against `master` on 2026-10-24. These are discovery entry points for
 the capabilities the design reuses; none implies the new capability exists.
 
-| Area                 | Source                                                                                                                                                                                                                                                         | Read for                                                               |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Identity retirement  | [IndexReuse](../../../src/Oxygen/Nexus/IndexReuse.h), [RetirementState](../../../src/Oxygen/Nexus/RetirementState.h), [slot retirement](../../../src/Oxygen/Nexus/Docs/slot-retirement.md)                                                                     | Ticketed retirement, owner/use/pin accounting, allocation-free release |
-| Managed resources    | [Registration](../../../src/Oxygen/Graphics/Common/Registration.h), [ResourceRegistry](../../../src/Oxygen/Graphics/Common/ResourceRegistry.h)                                                                                                                 | Ownership, immutable views, pins versus leases, quarantine             |
-| Submission           | [RecordingUseBatch](../../../src/Oxygen/Graphics/Common/RecordingUseBatch.h), [Submission](../../../src/Oxygen/Graphics/Common/Submission.h), [CommandQueueSubmission](../../../src/Oxygen/Graphics/Common/CommandQueueSubmission.cpp)                         | Dependencies, discard, receipts, uncertain execution                   |
-| Budget               | [AllocationBudget](../../../src/Oxygen/Graphics/Common/AllocationBudget.h), [D3D12 Graphics](../../../src/Oxygen/Graphics/Direct3D12/Graphics.cpp)                                                                                                             | Charging at the factory, driver headroom                               |
-| Indirect execution   | [CommandRecorder](../../../src/Oxygen/Graphics/Common/CommandRecorder.h), [D3D12 recorder](../../../src/Oxygen/Graphics/Direct3D12/CommandRecorder.cpp)                                                                                                        | `ExecuteIndirect`, root-less signatures, state transitions             |
-| Upload and feedback  | [Upload LLD](../../vortex/lld/upload.md), [GPU feedback LLD](../../vortex/lld/gpu-feedback.md), [UploadCoordinator](../../../src/Oxygen/Vortex/Upload/UploadCoordinator.h)                                                                                     | Ticket semantics, immutable uploads, bounded feedback                  |
-| Data contract rework | [Immutable inputs and receipt lifetimes](../../vortex/milestones/VX-GPU-01/README.md#target-model)                                                                                                                                                             | The rule that nothing reachable by recorded work is rewritten in place |
-| Stages and depth     | [SceneRenderer](../../../src/Oxygen/Vortex/SceneRenderer/SceneRenderer.cpp), [stage contract](../../vortex/ARCHITECTURE.md#62-runtime-stage-contract), [DepthPrePassPolicy](../../../src/Oxygen/Vortex/SceneRenderer/DepthPrePassPolicy.h)                     | Reserved Stage 4, depth completeness, fixed stage order                |
-| Culling              | [Occlusion LLD](../../vortex/lld/occlusion.md), [IndirectListBuilder](../../../src/Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/IndirectListBuilder.cpp)                                                                                              | Two-phase culling, visibility history, the planned cluster level       |
-| Shadows              | [ShadowCasterDependencies](../../../src/Oxygen/Vortex/Shadows/Internal/ShadowCasterDependencies.cpp), [LocalShadowRequest](../../../src/Oxygen/Vortex/Shadows/Internal/LocalShadowRequest.cpp), [virtual shadow maps](../../vortex/lld/virtual-shadow-maps.md) | Caster dependency reuse rules; the planned VSM page allocation         |
-| Geometry             | [GeometryUploader](../../../src/Oxygen/Vortex/Resources/GeometryUploader.h), [Data overview](../../../src/Oxygen/Data/README.md), [packing discipline](../../../src/Oxygen/Data/Docs/binary_packing_discipline.md)                                             | Existing asset and mesh-LOD ownership; wire rules                      |
-| Cooking              | [Geometry import pipeline](../../../src/Oxygen/Cooker/Docs/Import/geometry_work_pipeline_v2.md)                                                                                                                                                                | Job scheduling, cancellation, resource emission, schemas               |
-| Loading              | [IAssetLoader](../../../src/Oxygen/Content/IAssetLoader.h), [Content overview](../../../src/Oxygen/Content/Docs/overview.md)                                                                                                                                   | Source-scoped typed loading; GPU-independent Content                   |
+| Area                 | Source                                                                                                                                                                                                                                                     | Read for                                                               |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Identity retirement  | [IndexReuse](../../../src/Oxygen/Nexus/IndexReuse.h), [RetirementState](../../../src/Oxygen/Nexus/RetirementState.h), [slot retirement](../../../src/Oxygen/Nexus/Docs/slot-retirement.md)                                                                 | Ticketed retirement, owner/use/pin accounting, allocation-free release |
+| Managed resources    | [Registration](../../../src/Oxygen/Graphics/Common/Registration.h), [ResourceRegistry](../../../src/Oxygen/Graphics/Common/ResourceRegistry.h)                                                                                                             | Ownership, immutable views, pins versus leases, quarantine             |
+| Submission           | [RecordingUseBatch](../../../src/Oxygen/Graphics/Common/RecordingUseBatch.h), [Submission](../../../src/Oxygen/Graphics/Common/Submission.h), [CommandQueueSubmission](../../../src/Oxygen/Graphics/Common/CommandQueueSubmission.cpp)                     | Dependencies, discard, receipts, uncertain execution                   |
+| Budget               | [AllocationBudget](../../../src/Oxygen/Graphics/Common/AllocationBudget.h), [D3D12 Graphics](../../../src/Oxygen/Graphics/Direct3D12/Graphics.cpp)                                                                                                         | Charging at the factory, driver headroom                               |
+| Indirect execution   | [CommandRecorder](../../../src/Oxygen/Graphics/Common/CommandRecorder.h), [D3D12 recorder](../../../src/Oxygen/Graphics/Direct3D12/CommandRecorder.cpp)                                                                                                    | `ExecuteIndirect`, root-less signatures, state transitions             |
+| Upload and feedback  | [Upload LLD](../../vortex/upload.md), [GPU feedback LLD](../../vortex/gpu-feedback.md), [UploadCoordinator](../../../src/Oxygen/Vortex/Upload/UploadCoordinator.h)                                                                                         | Ticket semantics, immutable uploads, bounded feedback                  |
+| Data contract rework | [Immutable inputs and receipt lifetimes](../../../plan/vortex/VX-GPU-01/README.md#target-model)                                                                                                                                                            | The rule that nothing reachable by recorded work is rewritten in place |
+| Stages and depth     | [SceneRenderer](../../../src/Oxygen/Vortex/SceneRenderer/SceneRenderer.cpp), [stage contract](../../vortex/ARCHITECTURE.md#62-runtime-stage-contract), [DepthPrePassPolicy](../../../src/Oxygen/Vortex/SceneRenderer/DepthPrePassPolicy.h)                 | Reserved Stage 4, depth completeness, fixed stage order                |
+| Culling              | [Occlusion LLD](../../vortex/occlusion.md), [IndirectListBuilder](../../../src/Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/IndirectListBuilder.cpp)                                                                                              | Two-phase culling, visibility history, the planned cluster level       |
+| Shadows              | [ShadowCasterDependencies](../../../src/Oxygen/Vortex/Shadows/Internal/ShadowCasterDependencies.cpp), [LocalShadowRequest](../../../src/Oxygen/Vortex/Shadows/Internal/LocalShadowRequest.cpp), [virtual shadow maps](../../vortex/virtual-shadow-maps.md) | Caster dependency reuse rules; the planned VSM page allocation         |
+| Geometry             | [GeometryUploader](../../../src/Oxygen/Vortex/Resources/GeometryUploader.h), [Data overview](../../../src/Oxygen/Data/README.md), [packing discipline](../../../src/Oxygen/Data/Docs/binary_packing_discipline.md)                                         | Existing asset and mesh-LOD ownership; wire rules                      |
+| Cooking              | [Geometry import pipeline](../../../src/Oxygen/Cooker/Docs/Import/geometry_work_pipeline_v2.md)                                                                                                                                                            | Job scheduling, cancellation, resource emission, schemas               |
+| Loading              | [IAssetLoader](../../../src/Oxygen/Content/IAssetLoader.h), [Content overview](../../../src/Oxygen/Content/Docs/overview.md)                                                                                                                               | Source-scoped typed loading; GPU-independent Content                   |
 
 ## UE 5.7
 
-Inspected UE 5.7.4, changelist 51494982, compatible changelist 47537391,
-branch `++UE5+Release-5.7` (`Engine/Build/Build.version`), at
+Inspected UE 5.7.4, changelist 51494982, compatible changelist 47537391, branch
+`++UE5+Release-5.7` (`Engine/Build/Build.version`), at
 `F:/Epic Games/UE_5.7/Engine`. Another licensed checkout works if its
-`Build.version` is recorded. Neither the older `UnrealEngine2` checkout nor
-the current online 5.8 documentation may be substituted while claiming 5.7
-parity, and no UE source is vendored. Paths are relative to the Engine root and
-every file and symbol below was located in that checkout.
+`Build.version` is recorded. Neither the older `UnrealEngine2` checkout nor the
+current online 5.8 documentation may be substituted while claiming 5.7 parity,
+and no UE source is vendored. Paths are relative to the Engine root and every
+file and symbol below was located in that checkout.
 
 | Topic          | File and symbols                                                                                                                                                                                                                                | Lesson                                                                                                                      |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -57,14 +58,14 @@ Facts drawn from the inspection:
 - UE picks victim physical pages on the CPU before I/O, walking an LRU and
   requiring a zero reference count; Oxygen deliberately does not.
 - Root pages share the physical buffer but are allocated separately, are never
-  streaming or LRU candidates, are versioned so stale requests for a reused
-  slot are discarded, and fixups never wait on them. This is the reference for
+  streaming or LRU candidates, are versioned so stale requests for a reused slot
+  are discarded, and fixups never wait on them. This is the reference for
   guaranteed coarse coverage.
-- Installs are bounded (`r.Nanite.Streaming.MaxPendingPages`, default 128) and
-  a pool resize uninstalls all streaming pages and reapplies root fixups.
+- Installs are bounded (`r.Nanite.Streaming.MaxPendingPages`, default 128) and a
+  pool resize uninstalls all streaming pages and reapplies root fixups.
 - UE has no GPU permit protocol: its guarantee is CPU refcount and LRU
-  bookkeeping plus GPU transcode ordering. Oxygen's permit and abstract
-  credits are its own design choice.
+  bookkeeping plus GPU transcode ordering. Oxygen's permit and abstract credits
+  are its own design choice.
 
 Adopt invariants and workload shape, not hidden assumptions. VSM, streamed
 geometry and GPU-generated geometry have different production policies.
@@ -105,8 +106,8 @@ the proposed mechanisms.
 `NaniteClusterCulling.usf` separates hierarchy visit from cluster draw error
 tests and handles streaming leaves, but neither it nor the builder proves
 Oxygen's coverage, capacity or liveness contract. Audit the library's sloppy
-simplification, border dilation and empty-result behavior before adoption.
-Do not copy a recommendation from a paper into a normative constant without its
+simplification, border dilation and empty-result behavior before adoption. Do
+not copy a recommendation from a paper into a normative constant without its
 applicable conditions and a verification case.
 
 Keep reusable tests and compact proof summaries in Git; raw captures, logs,

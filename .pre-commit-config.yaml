@@ -3,7 +3,7 @@ default_install_hook_types:
   - commit-msg
 
 # Immutable capture records and saved-scene fixtures retain their recorded bytes.
-exclude: '^projects/Oxygen\.Engine/(design/vortex/milestones/.*/evidence/|Examples/LightBench/test/Data/)'
+exclude: '^projects/Oxygen\.Engine/(plan/vortex/.*/evidence/|Examples/LightBench/test/Data/)'
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -52,7 +52,7 @@ repos:
         name: Vortex documentation links and evidence
         language: system
         entry: uv run --locked --no-sync --no-active python projects/Oxygen.Engine/tools/vortex/CheckDocumentation.py
-        files: '^projects/Oxygen\.Engine/(design/vortex/|tools/vortex/CheckDocumentation\.py$)'
+        files: '^projects/Oxygen\.Engine/(design/vortex/|plan/vortex/|tools/vortex/CheckDocumentation\.py$)'
         pass_filenames: false
       - id: prettier
         name: Prettier formatting

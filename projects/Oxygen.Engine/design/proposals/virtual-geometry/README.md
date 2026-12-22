@@ -124,8 +124,8 @@ Each decision is binding for this proposal and states its rationale.
    publication are decided on the GPU in bounded passes. There is no production
    CPU planner and no blocking readback in rendering, allocation or reuse.
    Rationale: a CPU planner fed by readback decides a frame late or stalls; the
-   accepted [VSM design](../../vortex/lld/virtual-shadow-maps.md) rejects the
-   same pattern.
+   accepted [VSM design](../../vortex/virtual-shadow-maps.md) rejects the same
+   pattern.
 2. **Bounded software pools.** Pools are fixed-size, budgeted device-local
    buffers or texture arrays with software page lookup. Hardware sparse backing
    and explicit driver residency are separate later optimizations.
@@ -136,7 +136,7 @@ Each decision is binding for this proposal and states its rationale.
    LOD choices cannot guarantee crack-free boundaries.
 4. **One cluster unit with occlusion.** The cluster of this format is the
    cluster of
-   [cluster culling through vertex pulling](../../vortex/lld/occlusion.md#101-cluster-culling-through-vertex-pulling-vx-occ-05),
+   [cluster culling through vertex pulling](../../vortex/occlusion.md#101-cluster-culling-through-vertex-pulling-vx-occ-05),
    about 128 triangles with bounds and a normal cone. A classic mesh compiles to
    the same cluster records with every level resident, so occlusion's cluster
    culling and this proposal share one asset format, one culling level and one
@@ -286,14 +286,14 @@ consumers require C++20. Do not change unrelated APIs.
 Adopting this proposal means reconciling these accepted documents. This proposal
 changes none of them.
 
-| Accepted document                                                                                 | Interaction                                                                                                                                |
-| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| [Occlusion §10.1-10.2](../../vortex/lld/occlusion.md)                                             | Cluster culling and its asset format are this proposal's cluster unit (decision 4); the mesh-shader path waits on Graphics `DispatchMesh`. |
-| [Virtual shadow maps](../../vortex/lld/virtual-shadow-maps.md)                                    | Its page allocation (epoch-age free list, LRU, prefix-scan bucket sort) would consume the shared Nexus kernels (decision 11).              |
-| [Vortex architecture §6.2](../../vortex/ARCHITECTURE.md)                                          | Fills the reserved Stage 4 and the reserved `GeometryVirtualizationService` family.                                                        |
-| [Upload](../../vortex/lld/upload.md), [GPU feedback](../../vortex/lld/gpu-feedback.md)            | Consumed unchanged.                                                                                                                        |
-| [Shadow service](../../vortex/lld/shadow-service.md)                                              | Extends caster dependencies with virtual casters (see [rendering](geometry-rendering.md#shadow-and-temporal-identity)).                    |
-| [Capabilities](../../vortex/milestones/capabilities.md), [open items](../../vortex/OPEN_ITEMS.md) | Geometry virtualization is a reserved family there; scheduling it updates both.                                                            |
+| Accepted document                                                                                      | Interaction                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Occlusion §10.1-10.2](../../vortex/occlusion.md)                                                      | Cluster culling and its asset format are this proposal's cluster unit (decision 4); the mesh-shader path waits on Graphics `DispatchMesh`. |
+| [Virtual shadow maps](../../vortex/virtual-shadow-maps.md)                                             | Its page allocation (epoch-age free list, LRU, prefix-scan bucket sort) would consume the shared Nexus kernels (decision 11).              |
+| [Vortex architecture §6.2](../../vortex/ARCHITECTURE.md)                                               | Fills the reserved Stage 4 and the reserved `GeometryVirtualizationService` family.                                                        |
+| [Upload](../../vortex/upload.md), [GPU feedback](../../vortex/gpu-feedback.md)                         | Consumed unchanged.                                                                                                                        |
+| [Shadow service](../../vortex/shadow-service.md)                                                       | Extends caster dependencies with virtual casters (see [rendering](geometry-rendering.md#shadow-and-temporal-identity)).                    |
+| [Capabilities](../../../plan/vortex/capabilities.md), [open items](../../../plan/vortex/OPEN_ITEMS.md) | Geometry virtualization is a reserved family there; scheduling it updates both.                                                            |
 
 ## Out of scope
 

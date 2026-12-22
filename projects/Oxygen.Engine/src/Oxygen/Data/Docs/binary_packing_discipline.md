@@ -11,12 +11,11 @@ Scope: this document defines binary format layout rules only.
 
 ### Surface records
 
-Geometry descriptors store a non-nil 16-byte `SurfaceId` in each
-`SubMeshDesc`. Repeated IDs explicitly bind one semantic surface across LODs; equal
-labels or default materials never establish identity. The loader builds and
-validates the geometry-owned inventory once, including its canonical layout
-revision. Surface provenance and source-layout witnesses are import data, not
-runtime payloads.
+Geometry descriptors store a non-nil 16-byte `SurfaceId` in each `SubMeshDesc`.
+Repeated IDs explicitly bind one semantic surface across LODs; equal labels or
+default materials never establish identity. The loader builds and validates the
+geometry-owned inventory once, including its canonical layout revision. Surface
+provenance and source-layout witnesses are import data, not runtime payloads.
 
 Scene descriptors store material assignments in a separate component table: node
 index, SurfaceId, material asset key and the last resolved layout revision.
@@ -129,7 +128,7 @@ When adding/modifying PakFormat structures:
 ## Descriptor-local references (M08.F1)
 
 Native producers, readers and packaging implement this layout. The
-[format milestone](../../../../../../design/editor/plan/ED-M08.F1-descriptor-local-references.md)
+[format milestone](../../../../../Oxygen.Editor/plan/ED-M08.F1-descriptor-local-references.md)
 owns the remaining editor authoring and qualification.
 
 [PakFormatVersions.inc](../PakFormatVersions.inc) defines the current container,
@@ -229,11 +228,11 @@ publication.
 | Physics scene         | None                                                                           | Body/collider/character shape and material assets; soft-body topology and joint/vehicle constraint keys target physics resources; target-scene key is logical |
 
 Nil optional keys are omitted. Required-field validation remains with the typed
-owner. Node IDs, surface IDs, source IDs, node indices and
-descriptor-relative offsets are identities/ranges, not external dependency
-edges. Logical references are reported but neither eagerly loaded nor included
-in owning-cycle detection. Their classification does not deliver a missing
-rendering feature or weaken the existing target-scene hash check.
+owner. Node IDs, surface IDs, source IDs, node indices and descriptor-relative
+offsets are identities/ranges, not external dependency edges. Logical references
+are reported but neither eagerly loaded nor included in owning-cycle detection.
+Their classification does not deliver a missing rendering feature or weaken the
+existing target-scene hash check.
 
 ### Scene-local scripts
 
@@ -264,8 +263,8 @@ the final scene descriptor hash, after script updates.
   table. Typed decode rejects absent required fields, out-of-range local
   indices, wrong-kind bindings and incomplete or extraneous inventories.
 - Validate hard key targets and cycles against the selected ordered source set,
-  including declared base sources for patch builds. Independent mounts
-  need not duplicate each other's descriptors. Logical links are not hard edges.
+  including declared base sources for patch builds. Independent mounts need not
+  duplicate each other's descriptors. Logical links are not hard edges.
 - Data owns decoded immutable reference metadata. Content resolves bindings
   through the existing source-instance identity registry and dependency
   ownership before publishing the asset. Preserve generation isolation and
@@ -288,36 +287,36 @@ The packed catalog contains the current catalog version, SourceKey, content
 version, four 32-bit counts (entries, deletions, bases, dependencies) and the
 pak's mount name, followed by entries, deleted keys, ordered base records and
 dependency records, then its SHA-256 digest. A name is an 8-bit byte length and
-its UTF-8 bytes. Entries store AssetKey, 8-bit AssetType and two SHA-256
-digests (descriptor and resource dependencies). A base record stores SourceKey,
-16-bit content version and catalog digest: bases are a patch's exact baseline.
-A dependency record stores a mount name, a 32-bit requirement count and the
-requirements, each an 8-bit `KeyReferenceKind`, a key and an 8-bit AssetType:
-an asset with its type, or a texture with `kUnknown`. Dependencies are the
-mounts whose assets and textures the archive references without containing
-them, such as `Engine`. Canonical serialization sorts entries and deletions by
-key, dependencies by mount and requirements by kind and key, but preserves
-base precedence. The trailing digest covers all preceding canonical bytes,
-excluding itself.
+its UTF-8 bytes. Entries store AssetKey, 8-bit AssetType and two SHA-256 digests
+(descriptor and resource dependencies). A base record stores SourceKey, 16-bit
+content version and catalog digest: bases are a patch's exact baseline. A
+dependency record stores a mount name, a 32-bit requirement count and the
+requirements, each an 8-bit `KeyReferenceKind`, a key and an 8-bit AssetType: an
+asset with its type, or a texture with `kUnknown`. Dependencies are the mounts
+whose assets and textures the archive references without containing them, such
+as `Engine`. Canonical serialization sorts entries and deletions by key,
+dependencies by mount and requirements by kind and key, but preserves base
+precedence. The trailing digest covers all preceding canonical bytes, excluding
+itself.
 
 Entries and deletions are disjoint and duplicate-free; a base identity appears
-once and never names the containing archive; a mount is required once, for
-at least one requirement, and is never the archive's own. The catalog identity
-and key/type inventory must match the PAK header/directory.
-`Data::PakCatalog` owns native encoding, decoding and digest validation; Cooker
-JSON is an inspection representation of that same metadata. Runtime layer
-selection belongs to Content.
+once and never names the containing archive; a mount is required once, for at
+least one requirement, and is never the archive's own. The catalog identity and
+key/type inventory must match the PAK header/directory. `Data::PakCatalog` owns
+native encoding, decoding and digest validation; Cooker JSON is an inspection
+representation of that same metadata. Runtime layer selection belongs to
+Content.
 
 ### Cutover and precedent
 
 Bump the PAK and loose index versions, and the material, geometry, scene and
 script descriptor versions, for their changed reference semantics/layout;
-unchanged key-only layouts retain their own versions. The current numbers
-live only in the version catalog,
-[PakFormatVersions.inc](../PakFormatVersions.inc). All shipping readers accept only the
-new current container formats. Update Serio codecs, native producers/readers,
-Inspector, native fixture writers together, then recook maintained content. Do
-not add legacy decoding or infer a binding table from an old descriptor.
+unchanged key-only layouts retain their own versions. The current numbers live
+only in the version catalog, [PakFormatVersions.inc](../PakFormatVersions.inc).
+All shipping readers accept only the new current container formats. Update Serio
+codecs, native producers/readers, Inspector, native fixture writers together,
+then recook maintained content. Do not add legacy decoding or infer a binding
+table from an old descriptor.
 
 UE5.7's `CoreUObject/Public/Serialization/AsyncLoading2.h` provides the relevant
 precedent: `FPackageImportReference` separates local import indices from

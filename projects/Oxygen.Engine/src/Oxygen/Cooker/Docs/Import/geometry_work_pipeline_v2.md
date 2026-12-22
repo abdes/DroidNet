@@ -317,7 +317,7 @@ boundaries.
      contiguous index range and one contiguous vertex range.
 
    - **Why views.** Each view is one draw and one
-     [occlusion culling unit](../../../../../design/vortex/lld/occlusion.md#21-culling-units-and-records),
+     [occlusion culling unit](../../../../../design/vortex/occlusion.md#21-culling-units-and-records),
      so a large mesh is culled in parts.
    - **Not split.** Skinned and morphed submeshes stay one view: deformation can
      move triangles outside a run's bind-pose bounds.

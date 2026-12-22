@@ -47,16 +47,15 @@ plain text, NFC normalized, with no percent-encoding; a space is a space
 **Anchor.** A relative reference resolves against the parent folder of the
 referring file's identity: `Brick.otex` in `/Content/Materials/Wall.omat`
 resolves to `/Content/Materials/Brick.otex`. The rule is the same for every
-format: a buffer container names its sibling products, a model record names
-its remapped materials, and an input source names an action of its own
-products as `Car.input/Jump.oiact`. A file whose identity is derived from
-another (a physics or scripting sidecar is named after its target scene)
-anchors at its own identity, which the import request carries (see
-[import jobs](#import-jobs)).
+format: a buffer container names its sibling products, a model record names its
+remapped materials, and an input source names an action of its own products as
+`Car.input/Jump.oiact`. A file whose identity is derived from another (a physics
+or scripting sidecar is named after its target scene) anchors at its own
+identity, which the import request carries (see [import jobs](#import-jobs)).
 
-**Resolution** joins the anchor folder and the text, applies the `..`
-segments, and validates the result as a canonical path: an authored path for
-an asset reference, a cooked path for a file reference. It fails with:
+**Resolution** joins the anchor folder and the text, applies the `..` segments,
+and validates the result as a canonical path: an authored path for an asset
+reference, a cooked path for a file reference. It fails with:
 
 | Code                            | When                                                                 |
 | ------------------------------- | -------------------------------------------------------------------- |
@@ -66,9 +65,9 @@ an asset reference, a cooked path for a file reference. It fails with:
 | any canonical path error        | The joined path breaks a canonical path rule (length, case, Unicode) |
 
 **Spelling** is a function of the anchor and the target:
-`RelativeReference(anchor, target)` returns the shortest relative text when
-both share a mount, else the target's absolute path. Every writer spells
-through it, so one target has one written form per referrer.
+`RelativeReference(anchor, target)` returns the shortest relative text when both
+share a mount, else the target's absolute path. Every writer spells through it,
+so one target has one written form per referrer.
 
 **File references** (a texture's `source` and `sources[].file`, a buffer's
 `source`, a geometry's `buffers[].uri`, a model record's `source`) follow the
@@ -85,18 +84,19 @@ deleted: one refusal, one code.
 | File references | `MountTable::LocateReference`                                        | `ProjectContext.LocateReference` (new)                            |
 | Cases           | `Content/VirtualPathCases.json`, new `references` table              | `VirtualPathCasesTests` runs the same table                       |
 
-The `references` table rows are `{anchor, text, rules, resolved | refusal, spelled}`:
-`spelled` is the text `RelativeReference(anchor, resolved)` gives back, so the
-table checks resolution and spelling as one round trip.
+The `references` table rows are
+`{anchor, text, rules, resolved | refusal, spelled}`: `spelled` is the text
+`RelativeReference(anchor, resolved)` gives back, so the table checks resolution
+and spelling as one round trip.
 
 ### Input action references
 
-An input mapping's action field holds either a local action name or a
-reference. The two are told apart by the action suffix: a reference ends with
-`.oiact` (`Car.input/Jump.oiact`, `/Props/Input/Shared.input/Use.oiact`), and a
-local name never does, because the schema refuses an action `name` that ends
-with `.oiact`. `InputActionReference.IsPath` becomes `IsReference` on that
-rule, in both readers and in source analysis.
+An input mapping's action field holds either a local action name or a reference.
+The two are told apart by the action suffix: a reference ends with `.oiact`
+(`Car.input/Jump.oiact`, `/Props/Input/Shared.input/Use.oiact`), and a local
+name never does, because the schema refuses an action `name` that ends with
+`.oiact`. `InputActionReference.IsPath` becomes `IsReference` on that rule, in
+both readers and in source analysis.
 
 ### Reference fields
 
@@ -124,10 +124,10 @@ table fails a test.
 ### Identity from location
 
 An authored file's identity is its mount path minus its authoring suffix. No
-file repeats it. The model import record is the model's authored file, with
-the suffix `.import.json`: `Truck.fbx.import.json` is the authored file of the
-model `Truck.fbx`. The suffix belongs to model records only; no other format
-may end with it.
+file repeats it. The model import record is the model's authored file, with the
+suffix `.import.json`: `Truck.fbx.import.json` is the authored file of the model
+`Truck.fbx`. The suffix belongs to model records only; no other format may end
+with it.
 
 | Removed                                                    | Where                                                                                                           |
 | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -137,13 +137,12 @@ may end with it.
 | `AssetFileType.IdentityField`, `TextureSource.VirtualPath` | Editor type table and texture model                                                                             |
 
 A geometry descriptor's `name` is not an identity: the job writes it into the
-cooked geometry as its display name (`geometry_name`), so it stays. Material
-and geometry descriptors have no identity field in the engine schemas; the
-editor's `IdentityField` rows for them name a property those schemas do not
-have.
+cooked geometry as its display name (`geometry_name`), so it stays. Material and
+geometry descriptors have no identity field in the engine schemas; the editor's
+`IdentityField` rows for them name a property those schemas do not have.
 
-Import manifests keep absolute job identities: a manifest is a cook
-instruction for one project, not authored content.
+Import manifests keep absolute job identities: a manifest is a cook instruction
+for one project, not authored content.
 
 ### Mounts
 
@@ -156,10 +155,10 @@ decides how it is read:
 | A `.pak` file                        | A pak                                                              | Engine, editor  |
 | A library project's `.cooked` folder | The loose generation that `head.json` selects for the mount's root | Editor only     |
 
-The engine never reads `.cooked`: the publication format belongs to the
-editor. Wherever the editor hands the engine a mount (import manifests, the
-Player launch file, the preview engine), it hands over the selected
-generation's folder.
+The engine never reads `.cooked`: the publication format belongs to the editor.
+Wherever the editor hands the engine a mount (import manifests, the Player
+launch file, the preview engine), it hands over the selected generation's
+folder.
 
 `MountState` gains `Invalid`. Every bound `Cooked` mount is inspected when the
 table resolves, from a **library facts** record read without loading assets:
@@ -185,19 +184,18 @@ browse index (see [paks](#paks)).
 A mount with a finding is `Invalid`: it stays in the table and in Content
 Explorer with its finding, contributes no assets, and is never added to a
 cook's, a run's or a preview's cooked roots. A loose root or generation that
-lacks only what it requires stays `Bound` with the finding: the engine mounts it,
-and a load of what it names fails. Findings are warnings for opening a project,
-like `mount.folder_missing`.
+lacks only what it requires stays `Bound` with the finding: the engine mounts
+it, and a load of what it names fails. Findings are warnings for opening a
+project, like `mount.folder_missing`.
 
 Further mount rules this design fixes:
 
 - **One mount-name rule.** The engine's mount table and the editor's
   `MountTableBuilder` call the virtual path mount rule
-  (`content::ValidateMountName`, `VirtualPath.ValidateMountName`), which
-  refuses a leading `.`, and add only the table's own restriction: no reserved
-  name. The schema
-  pattern in `oxygen.mounts.schema.json` and `Project.oxy` follows it. The
-  64-character cap that only the mount table had is gone.
+  (`content::ValidateMountName`, `VirtualPath.ValidateMountName`), which refuses
+  a leading `.`, and add only the table's own restriction: no reserved name. The
+  schema pattern in `oxygen.mounts.schema.json` and `Project.oxy` follows it.
+  The 64-character cap that only the mount table had is gone.
 - **Cooked folders overlap like source folders.** A `Cooked` mount bound to a
   folder inside a `Source` mount, or the reverse, is `mount.folder_overlap`.
   Today only `Source` pairs are compared.
@@ -205,14 +203,14 @@ Further mount rules this design fixes:
   (editor) are `Own` when the canonical folder lies inside the project root,
   else `Shared`, as R1 states. A `Cooked` mount is always `Shared`.
 
-The shared case table `Cooker/test/Import/MountTableCases.json` keeps its
-layout fixtures and gains **library fixture recipes**: a case names a loose
-root or pak by its facts (`{ "library": { "kind": "pak", "root": "Props",
-"format": "current", "requirements": [...] } }`), and each language's harness
-builds the binary from the recipe with its own fixture writer
-(`LooseCookedTestWriter`, `PakTestWriter`; `LooseCookedIndexFixture`,
-`PakFixture`). The `.cooked` binding cases are editor-only and live in the
-editor's mount tests.
+The shared case table `Cooker/test/Import/MountTableCases.json` keeps its layout
+fixtures and gains **library fixture recipes**: a case names a loose root or pak
+by its facts
+(`{ "library": { "kind": "pak", "root": "Props", "format": "current", "requirements": [...] } }`),
+and each language's harness builds the binary from the recipe with its own
+fixture writer (`LooseCookedTestWriter`, `PakTestWriter`;
+`LooseCookedIndexFixture`, `PakFixture`). The `.cooked` binding cases are
+editor-only and live in the editor's mount tests.
 
 ### Paks
 
@@ -225,14 +223,14 @@ The pak catalog format goes to version 4:
 | `dependencies` | `{source_key, content_version, catalog_digest}` | `{library, requirements[]}` with requirement `{kind, key, type}` |
 | `entries`      | Unchanged                                       | Unchanged                                                        |
 
-A requirement's `kind` is the `KeyReferenceKind` the planner resolved: an
-asset (`AssetKey` and `AssetType`) or a texture (texture key). Logical and
-keyed physics references are internal to a pak (the planner resolves a physics
+A requirement's `kind` is the `KeyReferenceKind` the planner resolved: an asset
+(`AssetKey` and `AssetType`) or a texture (texture key). Logical and keyed
+physics references are internal to a pak (the planner resolves a physics
 resource only in the pak's own sources) and are not requirements.
 
 Every pak embeds its browse index; PakTool's `--embed-browse-index` option is
-deleted and the browse index is always written. The `library` name is checked
-at build: every planned entry's virtual path lies under it, else
+deleted and the browse index is always written. The `library` name is checked at
+build: every planned entry's virtual path lies under it, else
 `pak.plan.root_multiple`. A deletion-only patch names the library of its base.
 
 **Checking requirements.** `ContentSourceRegistry::ValidateMount` replaces
@@ -243,9 +241,9 @@ providing layer exists, has the required type, and lies under the required
 `library`. Loose layers can satisfy a requirement; their library is the root of
 the providing entry's virtual path. Patch bases keep their exact identity check
 (`ValidateBaseLayers`). The refusal is a typed `DependencyRequirementError`
-listing each failed requirement, not a `std::invalid_argument` string.
-A loose root records its own requirements in its index and is never refused
-for them: it mounts with its unmet requirements reported
+listing each failed requirement, not a `std::invalid_argument` string. A loose
+root records its own requirements in its index and is never refused for them: it
+mounts with its unmet requirements reported
 ([loose root publication](../cooked-sources/root-publication.md#requirements)).
 
 **Packing a project** requires every library it depends on to be a pak:
@@ -255,8 +253,8 @@ for them: it mounts with its unmet requirements reported
   `.cooked`, before PakTool runs.
 - PakTool reads dependencies only from `--dependency-pak`. A reference that no
   dependency pak resolves stays `pak.plan.asset_reference_missing`, and its
-  message names the library from the reference's root. PakTool has no input
-  that could tell a loose library from a missing one, and needs none.
+  message names the library from the reference's root. PakTool has no input that
+  could tell a loose library from a missing one, and needs none.
 
 The Player catches a requirement refusal at launch and reports
 `player.launch.dependency_missing` with the pak and the failed requirements,
@@ -264,16 +262,16 @@ instead of the generic exception handler.
 
 ### Model import records
 
-A record lives at `<model identity>.import.json` in the model's mount. It
-holds settings, `source_identity`, surface provenance, node continuity,
-published nodes and the fingerprint; it holds no `virtual_path`. Its `source`
-is a file reference: a companion (`Truck.fbx` beside it, or a file in the
-folder that holds that companion), a file elsewhere in the mount
+A record lives at `<model identity>.import.json` in the model's mount. It holds
+settings, `source_identity`, surface provenance, node continuity, published
+nodes and the fingerprint; it holds no `virtual_path`. Its `source` is a file
+reference: a companion (`Truck.fbx` beside it, or a file in the folder that
+holds that companion), a file elsewhere in the mount
 (`../SourceMedia/DCC/Lantern.glb`) or a file in another mount
 (`/RawMedia/Cars/Truck.fbx`).
 
-**Finding records.** A record is found at its identity; nothing scans a
-records folder. The few operations that need every record (source relocation,
+**Finding records.** A record is found at its identity; nothing scans a records
+folder. The few operations that need every record (source relocation,
 `source_identity` uniqueness, Content Explorer rows) enumerate `*.import.json`
 in the bound `Source` mounts, own and shared, through the existing mount
 enumeration (`FileSystemAssetCatalog` in the editor, the mount table in the
@@ -303,21 +301,21 @@ The `record` field is removed.
 ### Data
 
 `PakCatalog` keeps `PakCatalogBase` for `bases` and gains
-`PakCatalogDependency { std::string library; std::vector<PakRequirement> }`
-with `PakRequirement { KeyReferenceKind kind; AssetKey key; AssetType type }`,
+`PakCatalogDependency { std::string library; std::vector<PakRequirement> }` with
+`PakRequirement { KeyReferenceKind kind; AssetKey key; AssetType type }`,
 encoded as an 8-bit kind, the key and an 8-bit type (`kUnknown` for a texture).
 Records are variable length; `EncodeContents` and `Decode` write and read them;
-`ValidateStructure` checks that a library appears once and is not the pak's
-own. `kPakCatalogVersion` becomes 4. `PatchCompatibilityEnvelope` keeps
+`ValidateStructure` checks that a library appears once and is not the pak's own.
+`kPakCatalogVersion` becomes 4. `PatchCompatibilityEnvelope` keeps
 `required_bases` and replaces `required_dependencies` with the dependency
 records. `binary_packing_discipline.md` describes the new records.
 
 ### Import jobs
 
-One resolver replaces the five that exist today
-(`ResolveMountedAssetReference`, `ResolveTextureReference`, geometry's three
-local resolvers, `VirtualPathResolver::ResolveAssetKey` in the sidecars and
-collision shapes, and input's local `Resolve`):
+One resolver replaces the five that exist today (`ResolveMountedAssetReference`,
+`ResolveTextureReference`, geometry's three local resolvers,
+`VirtualPathResolver::ResolveAssetKey` in the sidecars and collision shapes, and
+input's local `Resolve`):
 
 ```cpp
 struct ResolvedReference {
@@ -332,17 +330,17 @@ auto LookupReference(std::span<const MountedCookedSource>, const ImportRequest&,
   -> std::expected<ResolvedAssetReference, AssetReferenceRefused>;
 ```
 
-`ResolveJobReference` lives in `Internal/Utils/VirtualPathResolution.h`, next
-to `PlaceAsset`, and anchors at `request.OutputIdentity()`: the job's identity,
-or for a physics or scripting sidecar the identity of its target scene, which
-lives in the sidecar's folder, so both anchor at the same folder. Readers
+`ResolveJobReference` lives in `Internal/Utils/VirtualPathResolution.h`, next to
+`PlaceAsset`, and anchors at `request.OutputIdentity()`: the job's identity, or
+for a physics or scripting sidecar the identity of its target scene, which lives
+in the sidecar's folder, so both anchor at the same folder. Readers
 (`MaterialSource`, `SceneSource`, `GeometrySource`, `BufferSource`) keep the
 text as written; the job resolves each reference where it uses it, so a reader
 needs no identity and analysis reports both forms. `LookupReference` replaces
-`ResolveMountedAssetReference`: it takes the resolved reference and records
-the descriptor files it looked for, which `DescribeLookup` puts in the
-diagnostic. Every refusal names the written text, the resolved path and the
-files looked for. The per-job codes for an invalid or unmounted reference
+`ResolveMountedAssetReference`: it takes the resolved reference and records the
+descriptor files it looked for, which `DescribeLookup` puts in the diagnostic.
+Every refusal names the written text, the resolved path and the files looked
+for. The per-job codes for an invalid or unmounted reference
 (`*_virtual_path_invalid`, `*_unmounted`, `material_ref_invalid` and the rest)
 collapse into `import.reference_invalid` (`RefuseReference`, which names the
 `vpath.*` code) and `import.reference_unmounted` (`RefuseUnmountedReference`),
@@ -368,9 +366,9 @@ use, called with the resolved path.
 | `EngineContent`                                 | The built-in geometry names its default material relatively                                            |
 
 Schemas: `oxygen.reference.schema.json` defines `reference`, the grammar as a
-pattern, used by asset and file references alike (the cooker applies the
-derived content rule to asset references only); a field that names one asset
-type adds its extension with `allOf`. It is registered in `Cooker/CMakeLists.txt` and
+pattern, used by asset and file references alike (the cooker applies the derived
+content rule to asset references only); a field that names one asset type adds
+its extension with `allOf`. It is registered in `Cooker/CMakeLists.txt` and
 installed with the other schemas. The 20 `canonical_*_path` definitions in
 reference positions are deleted; identity patterns in the asset key map and key
 request schemas stay. The input schema's `action_reference` becomes
@@ -412,9 +410,9 @@ the job identity. The README's record section is rewritten.
 - `ResolveMountTable` reads library facts for bound `Cooked` mounts through a
   `LibraryFacts ReadLibraryFacts(path)` function in `Cooker/Loose/Inspection`
   (loose root or pak, no asset loading) and applies the checks above. The
-  dependency check needs the layers below, so it runs once the table is
-  ordered: `Cooked` mounts are checked in priority order against the resolved
-  view of the mounts below them.
+  dependency check needs the layers below, so it runs once the table is ordered:
+  `Cooked` mounts are checked in priority order against the resolved view of the
+  mounts below them.
 - `MountedCookedSources` takes `Cooked` mounts from the table instead of only
   `cooked_context_roots`, and handles paks, which its comment already claims.
 - PakTool's `ResolveSourceMountFolders` excludes `Invalid` mounts.
@@ -448,14 +446,15 @@ unchanged: the editor passes generation folders and pak files.
 
 The Showcase mount is renamed `Showcase`; every hard-coded `Content` mount name
 in the examples follows it: `DemoMain.cpp`, `VortexBasic/main_impl.cpp`,
-`DemoShell` (`ContentVm`, `FileBrowserService`), `RenderScene/Tools/{cook,play,pak}.ps1`,
-`internal/ExamplesTools.ps1`, `internal/prepare_showcase.py`, `RuntimePaths.cpp`,
-`Showcase.cmake`, `Generators/generate_city.py`, `Examples.json`, the Scripting
-and Cooker test CMake lists that consume Showcase, and `tools/cmake/tests/test_showcase.py`.
+`DemoShell` (`ContentVm`, `FileBrowserService`),
+`RenderScene/Tools/{cook,play,pak}.ps1`, `internal/ExamplesTools.ps1`,
+`internal/prepare_showcase.py`, `RuntimePaths.cpp`, `Showcase.cmake`,
+`Generators/generate_city.py`, `Examples.json`, the Scripting and Cooker test
+CMake lists that consume Showcase, and `tools/cmake/tests/test_showcase.py`.
 
-`cook.ps1 -Check` re-implements the reference and identity rules in
-PowerShell; that check is deleted, and `-Check` runs ImportTool's source
-analysis instead, so the rules have one implementation.
+`cook.ps1 -Check` re-implements the reference and identity rules in PowerShell;
+that check is deleted, and `-Check` runs ImportTool's source analysis instead,
+so the rules have one implementation.
 
 DemoShell's scratch project gets its own writable `Source` mount `Scratch` in
 the scratch folder; scratch imports are records in that mount
@@ -465,9 +464,9 @@ the scratch folder; scratch imports are records in that mount
 
 ### Oxygen.Managed.Core
 
-- `AssetPath.TryResolveReference(anchor, text, rules, ...)` and `ToReference(anchor)`
-  over `VirtualPath.ValidateSegment` for the canonical tail; the two
-  `VirtualPathError` members with codes and messages.
+- `AssetPath.TryResolveReference(anchor, text, rules, ...)` and
+  `ToReference(anchor)` over `VirtualPath.ValidateSegment` for the canonical
+  tail; the two `VirtualPathError` members with codes and messages.
 - `AssetPathJsonConverter` stays the converter of absolute identities (settings,
   templates, manifests). Authored reference fields do not use it (see scene
   documents).
@@ -510,12 +509,12 @@ the project model.
 ### Oxygen.Editor.Models
 
 `ModelImportSettings` loses `RecordsFolder`, `PathFor`, `RelativePathFor`,
-`ProjectRootOf` and `VirtualPath`. `Parse(bytes, identity)` and
-`ToBytes()`; `Source` is a file reference, `ResolveSource(project)` goes
-through `LocateReference`. `ModelImportRecords` is built from the `Source`
-mount enumeration and indexes records by identity; `TryFindBySource` is
-replaced by `TryFind(AssetPath identity)` and `RecordsNaming(source file)`,
-which returns every record of a source.
+`ProjectRootOf` and `VirtualPath`. `Parse(bytes, identity)` and `ToBytes()`;
+`Source` is a file reference, `ResolveSource(project)` goes through
+`LocateReference`. `ModelImportRecords` is built from the `Source` mount
+enumeration and indexes records by identity; `TryFindBySource` is replaced by
+`TryFind(AssetPath identity)` and `RecordsNaming(source file)`, which returns
+every record of a source.
 
 The 28 production call sites of `TryFindBySource` and `ModelRecordLookup` move
 to identity lookup. The ones that start from a file (a model document opened on
@@ -537,8 +536,8 @@ deleted. Manifests declare `Cooked` mounts with the resolved generation folder
 or pak.
 
 **Generated scene descriptors.** `SceneDescriptorGenerator` spells every
-reference through `RelativeReference` against the descriptor's job identity,
-so the engine applies `vpath.reference_self_absolute` without exceptions.
+reference through `RelativeReference` against the descriptor's job identity, so
+the engine applies `vpath.reference_self_absolute` without exceptions.
 
 **Analysis diagnostics.** `CookSourceAnalyzer` resolves material texture
 references against the material identity and reports the written text, the
@@ -546,11 +545,11 @@ resolved path and the file it looked up. A texture in a `Cooked` mount is
 checked against that library's facts instead of being skipped.
 
 **Reference check.** `ReferenceCheck.UnresolvedCode` resolves references into
-`Cooked` mounts against the library's assets, so an asset removed from a
-library is unresolved (`reference.unresolved`); it adds
-`reference.into_project_mount` and the R2 refusals. `.build/references.json`
-version 2 entries are `{file, property, written, resolved, code}`.
-`UnresolvedReference` carries the written text, so Retarget can rewrite it.
+`Cooked` mounts against the library's assets, so an asset removed from a library
+is unresolved (`reference.unresolved`); it adds `reference.into_project_mount`
+and the R2 refusals. `.build/references.json` version 2 entries are
+`{file, property, written, resolved, code}`. `UnresolvedReference` carries the
+written text, so Retarget can rewrite it.
 
 **Relocation** (R8):
 
@@ -576,20 +575,20 @@ into its own mount relative. `oxygen.asset-package.schema.json` lives in
 **Pak build.** `PakBuildService` runs PakTool through
 `EngineContentPipelineToolLocator`, after the R10 check of the mount table
 (`pak.dependency_not_pak`) and a cook of what changed, so a pak never ships a
-stale cook. It packs the project's published cooked root with
-`--dependency-pak` for each library pak, lowest first, and `engine.pak`.
+stale cook. It packs the project's published cooked root with `--dependency-pak`
+for each library pak, lowest first, and `engine.pak`.
 
 ### Oxygen.Editor.World and Oxygen.Editor.Scenes
 
 Scene documents are read and written in one place: `SceneSerializer` in World,
-since the cook reads scenes and Scenes depends on the cook. `SceneFiles` in Scenes
-adds the explorer layout, and `SceneDocumentKind`, `SceneContent`,
+since the cook reads scenes and Scenes depends on the cook. `SceneFiles` in
+Scenes adds the explorer layout, and `SceneDocumentKind`, `SceneContent`,
 `SourceApplication` and `ModelPreviewFiles` call it. Reading takes the scene's
-identity and resolves every field of `SceneReferenceFields.All` and script
-asset parameters into canonical `AssetPath`s before the typed model is built;
-writing spells them back with `ToReference`. The in-memory scene keeps
-canonical absolute paths, so nothing past the serializer changes.
-`AssetPathData.Require` and the `SceneInstanceComponent.Source` docs follow.
+identity and resolves every field of `SceneReferenceFields.All` and script asset
+parameters into canonical `AssetPath`s before the typed model is built; writing
+spells them back with `ToReference`. The in-memory scene keeps canonical
+absolute paths, so nothing past the serializer changes. `AssetPathData.Require`
+and the `SceneInstanceComponent.Source` docs follow.
 
 ### Assets and Content Explorer
 
@@ -608,30 +607,29 @@ canonical absolute paths, so nothing past the serializer changes.
 ### Problems
 
 `ProblemsViewModel` adds Retarget on `UnresolvedReferenceProblem`: the asset
-picker filtered to the field's asset type, searching for the broken name's
-stem, then one `RelocationEdit` that rewrites the written text with
-`ToReference`, committed as an Undo step. A checkbox, on by default, lists the
-other unresolved references with the same written text and includes them in
-that edit.
+picker filtered to the field's asset type, searching for the broken name's stem,
+then one `RelocationEdit` that rewrites the written text with `ToReference`,
+committed as an Undo step. A checkbox, on by default, lists the other unresolved
+references with the same written text and includes them in that edit.
 
 ### Play and Live Preview
 
-`PlaySession` writes the generation folder selected at launch for each
-`.cooked` binding, which the table resolved. `MountsFileWatcher`, which already
-follows `.mounts.json`, also watches the `head.json` of each `.cooked` binding; on a
+`PlaySession` writes the generation folder selected at launch for each `.cooked`
+binding, which the table resolved. `MountsFileWatcher`, which already follows
+`.mounts.json`, also watches the `head.json` of each `.cooked` binding; on a
 change it resolves the table again and applies it as a mount change, so the
 catalogs, the reference check and the preview follow in one transaction, and the
 engine swaps the whole mount set through `PrepareMountsAsync` and
-`CommitPreparedMounts`. A loose generation mounts even when one of its requirements
-is unmet: the mount reports `mount.cooked_dependency_missing`, and the rest of the
-content previews. A generation that would make a pak above it `Invalid` is refused:
-the old one stays, and the finding is published as an operation result.
+`CommitPreparedMounts`. A loose generation mounts even when one of its
+requirements is unmet: the mount reports `mount.cooked_dependency_missing`, and
+the rest of the content previews. A generation that would make a pak above it
+`Invalid` is refused: the old one stays, and the finding is published as an
+operation result.
 
 ## User experience
 
-The new commands reuse the editor's existing dialogs and controls; the plan's
-UX slice produces SVG mockups in the editor's style before any of them is
-built.
+The new commands reuse the editor's existing dialogs and controls; the plan's UX
+slice produces SVG mockups in the editor's style before any of them is built.
 
 | Command              | Where                                                      | Flow                                                                                                                                                                                                                                                                                                                                       |
 | -------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -647,20 +645,20 @@ built.
 Drawn in the editor's dark theme, from the views they extend. Each mockup's
 notes state its decisions and their reasons; open it to read them.
 
-| Command              | Mockup                                                                                        | Extends                                                     |
-| -------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Add library          | [add-library](../../../../../design/editor/lld/mockups/add-library.svg)                       | `ContentMountsView`, `MountPlacementView`                   |
-| Package commands     | [asset-package-commands](../../../../../design/editor/lld/mockups/asset-package-commands.svg) | `AssetsView` Import flyout, asset and folder context menus  |
-| Export package       | [asset-package-export](../../../../../design/editor/lld/mockups/asset-package-export.svg)     | Grouped list with the Problems panel's headers, in a dialog |
-| Import package       | [asset-package-import](../../../../../design/editor/lld/mockups/asset-package-import.svg)     | The same list                                               |
-| Replace with library | [asset-package-replace](../../../../../design/editor/lld/mockups/asset-package-replace.svg)   | The same list                                               |
-| Retarget             | [problems-retarget](../../../../../design/editor/lld/mockups/problems-retarget.svg)           | `ProblemsView` details, `AssetPicker`                       |
-| Build pak            | [build-pak](../../../../../design/editor/lld/mockups/build-pak.svg)                           | `AssetsView` Cook flyout, Cooking panel runs                |
+| Command              | Mockup                                                                                               | Extends                                                     |
+| -------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Add library          | [add-library](../../../../Oxygen.Editor/design/assets/mockups/add-library.svg)                       | `ContentMountsView`, `MountPlacementView`                   |
+| Package commands     | [asset-package-commands](../../../../Oxygen.Editor/design/assets/mockups/asset-package-commands.svg) | `AssetsView` Import flyout, asset and folder context menus  |
+| Export package       | [asset-package-export](../../../../Oxygen.Editor/design/assets/mockups/asset-package-export.svg)     | Grouped list with the Problems panel's headers, in a dialog |
+| Import package       | [asset-package-import](../../../../Oxygen.Editor/design/assets/mockups/asset-package-import.svg)     | The same list                                               |
+| Replace with library | [asset-package-replace](../../../../Oxygen.Editor/design/assets/mockups/asset-package-replace.svg)   | The same list                                               |
+| Retarget             | [problems-retarget](../../../../Oxygen.Editor/design/assets/mockups/problems-retarget.svg)           | `ProblemsView` details, `AssetPicker`                       |
+| Build pak            | [build-pak](../../../../Oxygen.Editor/design/assets/mockups/build-pak.svg)                           | `AssetsView` Cook flyout, Cooking panel runs                |
 
 ## Testing
 
-The plan applies three levels; each slice writes unit and functional tests
-only, and the existing integration tests are fixed together in the last slice.
+The plan applies three levels; each slice writes unit and functional tests only,
+and the existing integration tests are fixed together in the last slice.
 
 | Level       | Definition                                                                                                            |
 | ----------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -672,8 +670,8 @@ Most engine cooker tests named `*_functional_test` write a temp folder and run
 the real import service; they are integration by this definition. New engine
 tests for this work are unit tests over pure functions and in-memory types:
 reference resolution, schema validation, catalog encode and decode, requirement
-checks over fake `IContentSource` layers, library facts over in-memory index
-and pak bytes, and mount table resolution over an in-memory file system port.
+checks over fake `IContentSource` layers, library facts over in-memory index and
+pak bytes, and mount table resolution over an in-memory file system port.
 
 **Single writers.** Every authored format gets one test writer per language,
 which the tests use instead of inline JSON:
@@ -686,8 +684,8 @@ which the tests use instead of inline JSON:
 | Loose root, pak                                                                                                                           | `LooseCookedTestWriter`, `PakTestWriter` with entries, browse index, library and requirements | `LooseCookedIndexFixture`, `PakFixture` with the same                                                                  |
 | Editor scene document                                                                                                                     | n/a                                                                                           | `Oxygen.Editor.Scenes` `testing/TestSceneDocuments` writes through `SceneFiles`                                        |
 
-A builder writes the contract's current form, so a later format change edits
-one builder per language. The three editor record writers
+A builder writes the contract's current form, so a later format change edits one
+builder per language. The three editor record writers
 (`RelocationWorkspace.WriteModel`, `RetainedModelScenario`,
 `ProducedSourceMetadataTests`) and the 16 hand-rolled record sites move to the
 Models kit.
@@ -706,12 +704,13 @@ libraries first, and writes a report of every file it rewrote and every
 reference it could not resolve.
 
 1. Resolve the project's mount table as its author meant it.
-2. Respell every authored reference by R2, scene documents included
-   (`asset:///` URIs become reference text).
+2. Respell every authored reference by R2, scene documents included (`asset:///`
+   URIs become reference text).
 3. Remove identity `virtual_path` fields; make buffer products relative.
-4. Move each `Imports/<Mount>/<path>.import.json` to `<mount folder>/<path>.import.json`,
-   remove `virtual_path`, respell `source`; delete `Imports/` and the derived
-   copies under `.build/cook/*/inputs/Imports/`.
+4. Move each `Imports/<Mount>/<path>.import.json` to
+   `<mount folder>/<path>.import.json`, remove `virtual_path`, respell `source`;
+   delete `Imports/` and the derived copies under
+   `.build/cook/*/inputs/Imports/`.
 5. Rewrite `Project.oxy` to schema version 3; `Pak` mounts become `Cooked`.
 6. Rewrite import manifests: drop model job `record`, rename mounts.
 
@@ -725,14 +724,14 @@ Cases the script handles by rule, from the data:
 | F1 Validation's two `asset:///.cooked/...` references                                 | Reported unresolved; fixed by hand to the authored script and input context                                                                                                                                          |
 | Showcase sources under `SourceMedia/DCC`                                              | Become same-mount file references (`../SourceMedia/DCC/Lantern.glb`); the files stay                                                                                                                                 |
 
-Showcase becomes a library project with mount `Showcase`; its 21 manifests,
-11 records and the examples tooling follow the rename in the same change.
-BurgerPiz stays a game: nothing mounts it.
+Showcase becomes a library project with mount `Showcase`; its 21 manifests, 11
+records and the examples tooling follow the rename in the same change. BurgerPiz
+stays a game: nothing mounts it.
 
 ## Studio example
 
-`Examples/Studio` is a small editor workspace that exercises the scenarios
-no existing project covers:
+`Examples/Studio` is a small editor workspace that exercises the scenarios no
+existing project covers:
 
 | Project              | Kind                              | Shows                                                                                                                          |
 | -------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -746,32 +745,30 @@ window.
 
 ## Decisions
 
-- **One anchor for every format: the referrer's parent folder.** Containers
-  name their products like any other reference; no format needs its own rule.
+- **One anchor for every format: the referrer's parent folder.** Containers name
+  their products like any other reference; no format needs its own rule.
 - **Authored files store reference text, never `asset:///` URIs.** One grammar
   in every file; the URI form stays an in-memory and settings spelling of an
   absolute identity.
 - **Input references end with `.oiact`.** It is the smallest rule that keeps
   local action names and makes relative references unambiguous.
-- **One resolver per language.** Five engine resolvers and two refusal codes
-  for the same rule were the debt that let the F1 failure say nothing about
-  where it looked.
+- **One resolver per language.** Five engine resolvers and two refusal codes for
+  the same rule were the debt that let the F1 failure say nothing about where it
+  looked.
 - **The engine never reads `.cooked`.** The publication format is the editor's;
   the engine receives generation folders, as it does today.
 - **Every pak has a browse index and names its library.** A requirement needs
   the providing asset's root, and an optional index made that fact optional.
-- **Requirements cover assets and textures.** The planner resolves both
-  across layers; recording only assets would leave
-  a removed library texture unchecked.
+- **Requirements cover assets and textures.** The planner resolves both across
+  layers; recording only assets would leave a removed library texture unchecked.
 - **PakTool keeps one dependency input.** The editor names loose libraries
   before PakTool runs; PakTool cannot see them and needs no new option.
 - **Records are found at their identity.** The few whole-project queries
   enumerate the mounts; no index folder exists to fall out of date.
 - **Project schema version 3.** The `Pak` kind and records outside mounts are
   refused as version 2, like version 1 today, with no reader for either.
-- **Mockups before the new commands are built.** Add library, packages,
-  Retarget and Build pak are new UI; the owner decided them on the
-  [mockups](#mockups).
+- **Mockups before the new commands are built.** Add library, packages, Retarget
+  and Build pak are new UI; the owner decided them on the [mockups](#mockups).
 - **Adding a library with a missing dependency warns.** The mount is added
   `Invalid` and recovers when the library is added, so libraries can be added in
   any order.

@@ -55,12 +55,12 @@ If something fails, start with the
 | You want to                                  | Read                                                                                                                                |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | See what the engine can do                   | [The examples](Examples/README.md)                                                                                                  |
-| Know its parts and how they fit together     | [Architecture](src/Oxygen/ARCHITECTURE.md)                                                                                          |
+| Know its parts and how they fit together     | [Architecture](ARCHITECTURE.md)                                                                                                     |
 | Understand how something works, and why      | [The designs](design/README.md)                                                                                                     |
 | Build, package, or change how it builds      | [Build system](BUILD_SYSTEM.md)                                                                                                     |
 | Use the installed SDK in an application      | [SDK guide](cmake/SDK_README.md)                                                                                                    |
 | Use it through Conan, or embed a few modules | [Package consumption](cmake/README.md#consume-oxygen-through-conan), [reusable modules](cmake/README.md#selecting-reusable-modules) |
-| Add a file, a module or a test               | [Project layout](design/PROJECT_LAYOUT.md)                                                                                          |
+| Add a file, a module or a test               | [Project layout](PROJECT_LAYOUT.md)                                                                                                 |
 | Change the code                              | [The rules](AGENTS.md)                                                                                                              |
 | Know what comes next                         | [Roadmap](ROADMAP.md)                                                                                                               |
 

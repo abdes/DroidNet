@@ -6,12 +6,9 @@ Each project keeps its own designs. This folder holds only this page and
 | Project           | Start here                                                                | What comes next                                 |
 | ----------------- | ------------------------------------------------------------------------- | ----------------------------------------------- |
 | **Oxygen.Engine** | [Engine designs](../projects/Oxygen.Engine/design/README.md)              | [Roadmap](../projects/Oxygen.Engine/ROADMAP.md) |
-| **Oxygen.Editor** | [Editor designs](editor/README.md)                                        | [Roadmap](../projects/Oxygen.Editor/ROADMAP.md) |
+| **Oxygen.Editor** | [Editor designs](../projects/Oxygen.Editor/design/README.md)              | [Roadmap](../projects/Oxygen.Editor/ROADMAP.md) |
 | Any other project | Its own `README.md`, then its `docs/` or `design/` folder when it has one | [Roadmap](../ROADMAP.md)                        |
 
 A new design goes in the project it belongs to. When a feature needs both the
 engine and the editor, the engine's part is an engine design, and the editor's
 design links to it. Never the other way round.
-
-The editor's documents are still in `design/editor/`. They will move to
-`projects/Oxygen.Editor/`, which already holds the editor's rules.

@@ -56,8 +56,8 @@ Current request/result contracts:
   - `source_key`
   - `base_catalogs` (patch baseline)
   - `base_textures` (textures the patch baseline holds, with their digests)
-  - `dependencies` (paks the output references without containing: each
-    catalog with the texture keys of its browse index)
+  - `dependencies` (paks the output references without containing: each catalog
+    with the texture keys of its browse index)
   - `PakBuildOptions`
 - `PakBuildResult` already exposes:
   - `output_catalog`
@@ -543,8 +543,8 @@ Required flow:
 5. Persist the staged catalog output.
 6. If the build result contains errors, publish nothing: the final pak, catalog
    and manifest stay those of the earlier release.
-7. Otherwise replace the final targets in a deterministic order, each final
-   file kept as a backup until all are published; when one fails, restore the
+7. Otherwise replace the final targets in a deterministic order, each final file
+   kept as a backup until all are published; when one fails, restore the
    backups, and keep and report any backup that cannot be restored.
 8. Emit the optional diagnostics/build report after publication outcome is
    known.
@@ -733,7 +733,7 @@ separately approved:
 Native packaging uses descriptor-local bindings. Data owns the
 [descriptor-local reference contract](../../../Data/Docs/binary_packing_discipline.md#descriptor-local-references-m08f1).
 The
-[format milestone](../../../../../../../design/editor/plan/ED-M08.F1-descriptor-local-references.md)
+[format milestone](../../../../../../Oxygen.Editor/plan/ED-M08.F1-descriptor-local-references.md)
 owns the remaining editor scene-reference authoring and qualification.
 
 ### Producer and packaging boundary
@@ -774,17 +774,17 @@ External texture bindings name a texture key: a texture a source of the build
 holds joins the asset's closure and digest; otherwise a base or dependency pak
 must hold it (PakTool collects their texture keys from their browse indexes), a
 dependency's texture becomes a requirement of its mount, or planning reports
-`pak.plan.texture_reference_missing`. Logical references appear
-in inspection but do not force inclusion or ownership. The source's typed
-validation establishes descriptor/inventory agreement before publication;
-packaging performs generic graph/table checks rather than introducing another
-descriptor decoder.
+`pak.plan.texture_reference_missing`. Logical references appear in inspection
+but do not force inclusion or ownership. The source's typed validation
+establishes descriptor/inventory agreement before publication; packaging
+performs generic graph/table checks rather than introducing another descriptor
+decoder.
 
 ### Ordered layers and patch baselines
 
 Sources are supplied in increasing priority: the last definition of an AssetKey
-wins. Every build preserves this order and canonicalizes output, never
-input priority. Reject duplicate definitions within a layer and incompatible
+wins. Every build preserves this order and canonicalizes output, never input
+priority. Reject duplicate definitions within a layer and incompatible
 asset-type replacements. Resolve logical asset and keyed physics dependencies
 against the effective layers; relocate numeric resource bindings only within the
 selected descriptor's source. Keep descriptors opaque and unchanged.
@@ -795,14 +795,14 @@ field position remain unchanged. The catalog follows directory/browse metadata
 and precedes the footer. Missing catalogs require recooking, with no legacy
 path.
 
-`Data::PakCatalog` owns the pak's mount, physical entries, deletions,
-ordered base records `{SourceKey, content_version, catalog_digest}` and
-dependency records `{mount, requirements}`. Its native codec and external
-JSON represent the same object. Readers validate the catalog digest, PAK
-identity, entry/directory agreement and non-overlapping bounded storage before
-mounting; this metadata check does not hash every resource payload. Packaging
-verifies entry digests using its existing source measurements. Runtime mounting
-and repacking require no companion metadata files.
+`Data::PakCatalog` owns the pak's mount, physical entries, deletions, ordered
+base records `{SourceKey, content_version, catalog_digest}` and dependency
+records `{mount, requirements}`. Its native codec and external JSON represent
+the same object. Readers validate the catalog digest, PAK identity,
+entry/directory agreement and non-overlapping bounded storage before mounting;
+this metadata check does not hash every resource payload. Packaging verifies
+entry digests using its existing source measurements. Runtime mounting and
+repacking require no companion metadata files.
 
 A patch catalog describes its layer, including deletions. Compose baseline
 catalogs in declared order: replacements overwrite earlier definitions,
@@ -847,9 +847,9 @@ full build takes dependencies and no bases; a patch may take both.
 Every pak holds one mount: the planner names it from the root of every virtual
 path the pak lists (`pak.plan.root_multiple` for several,
 `pak.plan.root_missing` for none), a patch from its base's mount too, and
-refuses a dependency of the same mount (`pak.plan.dependency_mount_conflict`)
-or two dependencies of one mount (`pak.plan.dependency_mount_repeated`).
-Every pak embeds its browse index.
+refuses a dependency of the same mount (`pak.plan.dependency_mount_conflict`) or
+two dependencies of one mount (`pak.plan.dependency_mount_repeated`). Every pak
+embeds its browse index.
 
 This policy follows
 [UE5.7 patch priority](https://dev.epicgames.com/documentation/en-us/unreal-engine/how-to-create-a-patch-in-unreal-engine?application_version=5.7)

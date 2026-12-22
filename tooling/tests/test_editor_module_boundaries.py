@@ -2,7 +2,7 @@
 """The editor's module boundaries, read from the project files.
 
 Checks the layer rules of section 5.2 and the internals rule of decision 4 of
-design/editor/lld/editor-module-architecture.md: which production projects may
+projects/Oxygen.Editor/design/application/editor-module-architecture.md: which production projects may
 reference which, and that a project grants its internals only to its own test
 projects.
 """

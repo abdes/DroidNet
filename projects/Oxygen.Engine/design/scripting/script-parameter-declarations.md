@@ -1,8 +1,8 @@
 # Script parameter declarations — ownership decision
 
-Status: **decided 2026-10-11: option B** (owner decision SD-1). It is the
-basis of [scene script hosting](scene-script-hosting.md) and the editor's
-[script authoring LLD](../../../../design/editor/lld/script-authoring.md).
+Status: **decided 2026-10-11: option B** (owner decision SD-1). It is the basis
+of [scene script hosting](scene-script-hosting.md) and the editor's
+[script authoring LLD](../../../Oxygen.Editor/design/asset-editors/script-authoring.md).
 
 Summary: every surveyed engine except Roblox declares a script's editable
 parameters in the script itself and lets the engine or its toolchain extract
@@ -15,10 +15,10 @@ the script asset, and serves to the editor through one analysis API.
 A script slot carries typed parameter values (`ScriptParamRecord`). Something
 must state which keys a script accepts, their types, defaults and authoring
 hints, so that the inspector can show one field per parameter and the runtime
-can supply defaults. Today nothing does: keys and types exist only in the
-values a sidecar happens to list, scripts hard-code their own fallbacks
-(`scene.param(ctx, "speed") or 1.6`), and `ScriptLoader` always passes the
-asset an empty default list.
+can supply defaults. Today nothing does: keys and types exist only in the values
+a sidecar happens to list, scripts hard-code their own fallbacks
+(`scene.param(ctx, "speed") or 1.6`), and `ScriptLoader` always passes the asset
+an empty default list.
 
 ## 2. Industry practice
 
@@ -34,20 +34,20 @@ asset an empty default list.
 
 The consensus is clear: the script owns its parameter declarations, and the
 engine (or its build toolchain) extracts them. Roblox is the exception and has
-the weaknesses Oxygen shows today: misspelled keys silently read `nil`, and
-each script repeats its defaults in code.
+the weaknesses Oxygen shows today: misspelled keys silently read `nil`, and each
+script repeats its defaults in code.
 
 ## 3. Options
 
 **A. Editor-owned schema.** A descriptor beside the source
-(`Orbit.oscript.json`) lists keys, types, defaults and hints, edited in a
-Script inspector.
+(`Orbit.oscript.json`) lists keys, types, defaults and hints, edited in a Script
+inspector.
 
 **B. Script-declared, statically extracted by the engine (recommended).** The
 script declares its parameters in a literal Luau table. `Oxygen.Scripting`
-parses it with the Luau AST (no execution), reports violations as
-diagnostics, cooks key, type and default into the script asset, and serves the
-full declaration, hints included, to tools.
+parses it with the Luau AST (no execution), reports violations as diagnostics,
+cooks key, type and default into the script asset, and serves the full
+declaration, hints included, to tools.
 
 **C. Script-declared, extracted by executing the script.** Tools run the chunk
 in a sandbox and read the resulting table (the O3DE approach).
@@ -65,8 +65,8 @@ in a sandbox and read the resulting table (the O3DE approach).
 
 Rejected: **A** duplicates the contract outside the code that reads it and
 leaves every non-editor producer without a schema. **C** puts a script VM and
-the binding packs in the cooker and the editor's analysis path to gain
-computed defaults, which authors rarely need.
+the binding packs in the cooker and the editor's analysis path to gain computed
+defaults, which authors rarely need.
 
 ## 4. Recommended declaration
 
@@ -95,31 +95,31 @@ Rules the analyzer enforces, each with its own diagnostic:
    that the chunk returns.
 2. `params` is a table constructor; each entry is
    `name = oxygen.param.<type> { ... }` with a literal argument table.
-3. Field values are literals: numbers (with unary minus), strings, booleans
-   and tables of literals. A computed value is an error pointing at the
-   expression, with help suggesting the literal.
+3. Field values are literals: numbers (with unary minus), strings, booleans and
+   tables of literals. A computed value is an error pointing at the expression,
+   with help suggesting the literal.
 4. Keys are identifiers of at most 63 bytes; strings fit the record limits.
-5. `default` matches the type; `min`, `max` and `step` apply to numeric
-   types; `options` to strings; `color` to `vec3`/`vec4`; `kind` is required
-   for `asset`. Asset and node parameters take no `default`: they are set per
-   slot. A parameter without `default` uses its type's zero value.
+5. `default` matches the type; `min`, `max` and `step` apply to numeric types;
+   `options` to strings; `color` to `vec3`/`vec4`; `kind` is required for
+   `asset`. Asset and node parameters take no `default`: they are set per slot.
+   A parameter without `default` uses its type's zero value.
 
-Types: `bool`, `int`, `float`, `string`, `vec2`, `vec3`, `vec4`, `asset`
-(with a required asset kind) and `node` (a node of the same scene). The asset
-and node types are required for scripts to work as authored: GUID strings
-are invisible to cook dependency closure, packaging and rename retargeting,
-and node names break on rename (see the hosting LLD, section 3).
+Types: `bool`, `int`, `float`, `string`, `vec2`, `vec3`, `vec4`, `asset` (with a
+required asset kind) and `node` (a node of the same scene). The asset and node
+types are required for scripts to work as authored: GUID strings are invisible
+to cook dependency closure, packaging and rename retargeting, and node names
+break on rename (see the hosting LLD, section 3).
 
 At runtime, `oxygen.script` returns the script table and records the same
-declaration, so the hosting layer can validate overrides and fill defaults
-when a script was loaded from source rather than a cooked asset.
+declaration, so the hosting layer can validate overrides and fill defaults when
+a script was loaded from source rather than a cooked asset.
 
 ## 5. Consequences
 
 - `ScriptAssetDesc` gains a declaration table; the script asset version
   increases and maintained content is recooked.
-- The editor reads declarations through Interop from the source on disk, so
-  the inspector reflects an edit as soon as the file is saved, before any cook.
+- The editor reads declarations through Interop from the source on disk, so the
+  inspector reflects an edit as soon as the file is saved, before any cook.
 - Hints (`min`, `max`, `unit`, `description`, `options`, `color`) are tools
   data. They are not cooked; tools read them from source.
 - `scene.param(ctx, key)` and the `ctx` helpers are removed; scripts read

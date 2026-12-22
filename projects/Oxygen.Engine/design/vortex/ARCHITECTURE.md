@@ -13,7 +13,7 @@ Related:
 
 - [PRD.md](PRD.md)
 - [DESIGN.md](DESIGN.md)
-- [PLAN.md](PLAN.md)
+- [PLAN.md](../../plan/vortex/PLAN.md)
 
 Reference:
 
@@ -48,8 +48,8 @@ The intended consumers of this document are:
 
 - designers defining concrete solution shapes for renderer subsystems
 - planners decomposing Vortex into phases, milestones, and validation gates
-- implementers building Renderer Core, SceneRenderer, services, passes, and
-  data products inside the Oxygen engine
+- implementers building Renderer Core, SceneRenderer, services, passes, and data
+  products inside the Oxygen engine
 
 This document defines:
 
@@ -204,11 +204,10 @@ Contract:
 
 ### 2.3 Architectural Implications
 
-The Oxygen integration model imposes these architectural consequences on
-Vortex:
+The Oxygen integration model imposes these architectural consequences on Vortex:
 
-1. Vortex must remain a first-class engine participant, not a detached
-   renderer library.
+1. Vortex must remain a first-class engine participant, not a detached renderer
+   library.
 2. Renderer Core must align with engine phases and `FrameContext`, because that
    is how Oxygen coordinates rendering work.
 3. Applications and examples must continue to express rendering through view
@@ -233,9 +232,9 @@ Within Oxygen, Vortex is:
 ## 3. Architecture Drivers
 
 The architecture in this document is driven by the Vortex PRD and by the way
-rendering must operate inside Oxygen. These drivers explain why the
-architecture is shaped the way it is; they are not themselves the detailed
-rules of the architecture.
+rendering must operate inside Oxygen. These drivers explain why the architecture
+is shaped the way it is; they are not themselves the detailed rules of the
+architecture.
 
 ### 3.1 Deferred-First Desktop Identity
 
@@ -372,24 +371,24 @@ render passes and not a pipeline implementation. Its center of gravity is:
   IndirectLighting, Water)
 
 The dominant contract is **deferred-first**: GBuffer-backed opaque rendering is
-the default desktop path. Forward shading is a special-case for translucency
-and forward-only materials only. Data flows through `SceneTextures` and
-published bindings — not through ownership coupling between subsystems. The
-frame structure is a stable, renderer-owned 23-stage sequence (§6.2).
+the default desktop path. Forward shading is a special-case for translucency and
+forward-only materials only. Data flows through `SceneTextures` and published
+bindings — not through ownership coupling between subsystems. The frame
+structure is a stable, renderer-owned 23-stage sequence (§6.2).
 
 ### 5.1.1 SceneRenderer and RenderGraph Positioning
 
 There is no Pipeline layer. `SceneRenderer` is the single desktop renderer
-authority — a thin dispatcher owning frame ordering, `SceneTextures`, and
-mode selection, but not stage logic. `Renderer Core` is the scenario-agnostic
+authority — a thin dispatcher owning frame ordering, `SceneTextures`, and mode
+selection, but not stage logic. `Renderer Core` is the scenario-agnostic
 execution substrate below it (not the owner of deferred/GBuffer/shadow/
-environment policy). Stage modules and subsystem services hold the actual
-stage rendering logic. `RenderGraph` is a realization mechanism below all of
-them, not the architectural frame owner. Scene-facing composition intent is
-produced from the `SceneRenderer` layer, while `Renderer Core` owns composition
-planning, queueing, target resolution, and compositing execution. Applications
-and tools reach the renderer through Oxygen engine/module seams, view-intent
-descriptors, and the stable non-runtime facades.
+environment policy). Stage modules and subsystem services hold the actual stage
+rendering logic. `RenderGraph` is a realization mechanism below all of them, not
+the architectural frame owner. Scene-facing composition intent is produced from
+the `SceneRenderer` layer, while `Renderer Core` owns composition planning,
+queueing, target resolution, and compositing execution. Applications and tools
+reach the renderer through Oxygen engine/module seams, view-intent descriptors,
+and the stable non-runtime facades.
 
 ```mermaid
 flowchart TB
@@ -419,46 +418,41 @@ flowchart TB
 
 Role definitions:
 
-- `SceneRenderer`
-  owns the desktop frame structure, stage ordering, `SceneTextures`,
-  mode selection, desktop scene configuration policy, and scene-view
-  composition intent. Dispatches stage modules and subsystem services.
-  Does not inline stage logic.
-- `Stage Module`
-  a bounded execution unit for one frame stage. Owns stage-specific passes,
-  types, mesh processors, and execution logic. Dispatched by SceneRenderer.
-  Lives in `SceneRenderer/Stages/`. No full lifecycle — executes within a
-  frame phase.
-- `Subsystem Service`
-  a full-lifecycle domain service. Owns domain-specific passes, managers,
-  types, and GPU work. Dispatched by SceneRenderer. Lives in its own
-  top-level domain directory. Has `Initialize`/`OnFrameStart`/`Shutdown`
+- `SceneRenderer` owns the desktop frame structure, stage ordering,
+  `SceneTextures`, mode selection, desktop scene configuration policy, and
+  scene-view composition intent. Dispatches stage modules and subsystem
+  services. Does not inline stage logic.
+- `Stage Module` a bounded execution unit for one frame stage. Owns
+  stage-specific passes, types, mesh processors, and execution logic. Dispatched
+  by SceneRenderer. Lives in `SceneRenderer/Stages/`. No full lifecycle —
+  executes within a frame phase.
+- `Subsystem Service` a full-lifecycle domain service. Owns domain-specific
+  passes, managers, types, and GPU work. Dispatched by SceneRenderer. Lives in
+  its own top-level domain directory. Has `Initialize`/`OnFrameStart`/`Shutdown`
   lifecycle.
-- `Renderer Core`
-  owns engine-phase participation, `RenderContext`, view assembly and
-  lifecycle, publication, upload, composition planning and queueing,
-  composition target resolution, compositing execution, and non-runtime
-  facades
-- `RenderGraph`
-  realizes rendering work as coroutine orchestration for a view, a tightly
-  bounded stage slice, or other bounded frame-global work. It remains an
+- `Renderer Core` owns engine-phase participation, `RenderContext`, view
+  assembly and lifecycle, publication, upload, composition planning and
+  queueing, composition target resolution, compositing execution, and
+  non-runtime facades
+- `RenderGraph` realizes rendering work as coroutine orchestration for a view, a
+  tightly bounded stage slice, or other bounded frame-global work. It remains an
   execution mechanism, not a frame-ownership layer.
 
 What each must not own:
 
 - `SceneRenderer` must not own engine-module lifecycle, `FrameContext`
-  publication policy, upload/bindless substrate, view assembly, the
-  composition queue, composition target resolution, compositing execution, or
-  stage-specific rendering logic
-- `Stage Module` must not own frame ordering, SceneTextures allocation,
-  or cross-stage policy decisions
-- `Subsystem Service` must not own frame ordering, call back into
-  SceneRenderer, or depend on other services' internals
+  publication policy, upload/bindless substrate, view assembly, the composition
+  queue, composition target resolution, compositing execution, or stage-specific
+  rendering logic
+- `Stage Module` must not own frame ordering, SceneTextures allocation, or
+  cross-stage policy decisions
+- `Subsystem Service` must not own frame ordering, call back into SceneRenderer,
+  or depend on other services' internals
 - `Renderer Core` must not own deferred/GBuffer/shadow/environment
   orchestration, UE5-aligned desktop frame policy, scene-view composition
   policy, or `SceneTextures`
-- `RenderGraph` must not own persistent renderer policy, app-facing settings,
-  or cross-frame subsystem lifetime
+- `RenderGraph` must not own persistent renderer policy, app-facing settings, or
+  cross-frame subsystem lifetime
 
 ### 5.1.2 RenderGraph: Coroutine Identity and UE5 Positioning
 
@@ -490,8 +484,8 @@ UE5 uses a deferred-execution dependency graph: passes and transitions are
 declared, compiled, and executed with automatic barrier coalescing. Oxygen's
 coroutine model is structurally different — logic is written imperatively in
 declaration order with no deferred compilation step, trading automatic barrier
-optimization for direct execution control. Both systems call their mechanism
-a "render graph"; the execution semantics are fundamentally different.
+optimization for direct execution control. Both systems call their mechanism a
+"render graph"; the execution semantics are fundamentally different.
 
 **Architectural implications for Vortex:**
 
@@ -534,26 +528,25 @@ a "render graph"; the execution semantics are fundamentally different.
 
 Oxygen-only architectural families with no strict UE top-level peer:
 
-- `Renderer Core`
-  Oxygen substrate below the renderer, owning engine hooks, `RenderContext`,
-  view assembly, publication, upload, facades, and composition planning,
-  queueing, target resolution, and compositing execution
+- `Renderer Core` Oxygen substrate below the renderer, owning engine hooks,
+  `RenderContext`, view assembly, publication, upload, facades, and composition
+  planning, queueing, target resolution, and compositing execution
 
 Service families with scheduled or deferred activation:
 
-- `GeometryVirtualizationService` — reserved owner of stage 4
-  (Nanite-equivalent geometry virtualization, streaming, and related
-  stateful services). The stage slot is preserved even while the service is
-  inactive.
-- `MaterialCompositionService` — owns material-surface modification stages 7
-  and 11 (DBuffer decals, material classification, deferred decal
-  application). This is surface modification, not illumination, and must never
-  be conflated with `LightingService`.
-- `IndirectLightingService` — owns stage 13. VX-IBL-01 implements diffuse/specular
-  sky lighting using products from `EnvironmentLightingService`. Broader GI,
-  SSR, subsurface and SSAO production remain later activation subsets.
-- `WaterService` — owns stage 16 (single-layer water, caustics). Separate
-  from generic translucency.
+- `GeometryVirtualizationService` — reserved owner of stage 4 (Nanite-equivalent
+  geometry virtualization, streaming, and related stateful services). The stage
+  slot is preserved even while the service is inactive.
+- `MaterialCompositionService` — owns material-surface modification stages 7 and
+  11 (DBuffer decals, material classification, deferred decal application). This
+  is surface modification, not illumination, and must never be conflated with
+  `LightingService`.
+- `IndirectLightingService` — owns stage 13. VX-IBL-01 implements
+  diffuse/specular sky lighting using products from
+  `EnvironmentLightingService`. Broader GI, SSR, subsurface and SSAO production
+  remain later activation subsets.
+- `WaterService` — owns stage 16 (single-layer water, caustics). Separate from
+  generic translucency.
 
 Allowed architectural differences:
 
@@ -569,8 +562,8 @@ UE5.7 separates the visual sky surface from the SkyLight lighting products:
 
 - skybox-style visuals are sky materials processed by `SkyPassRendering` and
   drawn to SceneColor as background content
-- procedural sky/atmosphere rendering is handled by `SkyAtmosphereRendering`
-  and composes before fog in the deferred path
+- procedural sky/atmosphere rendering is handled by `SkyAtmosphereRendering` and
+  composes before fog in the deferred path
 - static specified-cubemap SkyLight starts from a `USkyLightComponent`
   `SLS_SpecifiedCubemap` source, then exposes renderer products for diffuse
   environment lighting and later specular/reflection consumers
@@ -578,15 +571,15 @@ UE5.7 separates the visual sky surface from the SkyLight lighting products:
 Vortex therefore treats these as related but distinct products:
 
 - exactly one authored environment source is selected as the full-frame visible
-  sky background for a view unless a later milestone adds explicit sky
-  blending or layering
+  sky background for a view unless a later milestone adds explicit sky blending
+  or layering
 - `SkySphere` / skybox visual authoring controls the cubemap-background path
   owned by `EnvironmentLightingService` Stage 15
 - procedural `SkyAtmosphere` remains the procedural-background owner when that
   mode is selected, and can still provide atmosphere/fog/aerial-perspective
   participation according to the authored environment policy
-- `SkyLight` specified-cubemap authoring controls environment lighting
-  products generated by an environment-owned processing step
+- `SkyLight` specified-cubemap authoring controls environment lighting products
+  generated by an environment-owned processing step
 - the visual skybox texture may be the same imported cubemap asset used by
   SkyLight, but Vortex must not sample the visual texture directly as diffuse
   SkyLight and call that parity
@@ -601,11 +594,11 @@ Vortex therefore treats these as related but distinct products:
 This split preserves the UE5.7 architecture while keeping Oxygen's current
 ownership boundaries: importer/cooker create and validate cubemap assets,
 Environment owns sky/background and SkyLight product publication, Lighting owns
-direct surface illumination, and IndirectLighting owns indirect surface evaluation.
-The [V0.1 rendering contract](lld/editor-rendering.md) and
-[captured-sky IBL contract](lld/captured-sky-ibl.md) define the scheduled
-ED-M08 extension, algorithms and qualification. Closed VTX-M08 evidence retains
-its original static diffuse-only scope; ED-M08 implementation and rendered gates
+direct surface illumination, and IndirectLighting owns indirect surface
+evaluation. The [V0.1 rendering contract](editor-rendering.md) and
+[captured-sky IBL contract](captured-sky-ibl.md) define the scheduled ED-M08
+extension, algorithms and qualification. Closed VTX-M08 evidence retains its
+original static diffuse-only scope; ED-M08 implementation and rendered gates
 remain distinct from that evidence.
 
 ### 5.1.4 Detailed Renderer Flow Mapping
@@ -614,12 +607,12 @@ remain distinct from that evidence.
 | --- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | `SceneRenderBuilder` / scene renderer bootstrap                                 | Renderer Core bootstrap invokes `SceneRenderBuilder`                                                                                                                               | Renderer Core                              | UE 5.7 uses `FSceneRenderBuilder` and `CreateSceneRenderer(...)` during bootstrap. Vortex mirrors the bootstrap role without making this a per-frame scene stage.                                                                                                                                                                                                                                                                                                                             |
 | 2   | `BeginInitViews` / `SceneVisibility`                                            | `InitViewsModule::Execute`                                                                                                                                                         | InitViewsModule                            | Visibility, scene traversal dispatch via `ScenePrep/`, per-view prepared-scene publication, and culling task orchestration. Renderer Core provides scenario-agnostic view registration and context allocation.                                                                                                                                                                                                                                                                                |
-| 3   | `RenderPrePass` / optional opaque velocity policy slot                          | `OcclusionModule::BuildPhase1`, `DepthPrepassModule::ExecutePhase1`, `ScreenHzbModule::BuildOcclusionPyramid`, `OcclusionModule::BuildPhase2`, `DepthPrepassModule::ExecutePhase2` | OcclusionModule / DepthPrepassModule       | Two-phase occlusion splits the prepass: phase 1 draws last frame's visible draws, the occlusion pyramid is built from that depth, and phase 2 draws the newly visible ones ([occlusion.md](lld/occlusion.md)). Produces `SceneDepth`, `PartialDepth` and the view's draw visibility. Under the current desktop deferred opaque-velocity policy it does not publish opaque `SceneVelocity`; depth-pass velocity remains a future policy option only.                                           |
+| 3   | `RenderPrePass` / optional opaque velocity policy slot                          | `OcclusionModule::BuildPhase1`, `DepthPrepassModule::ExecutePhase1`, `ScreenHzbModule::BuildOcclusionPyramid`, `OcclusionModule::BuildPhase2`, `DepthPrepassModule::ExecutePhase2` | OcclusionModule / DepthPrepassModule       | Two-phase occlusion splits the prepass: phase 1 draws last frame's visible draws, the occlusion pyramid is built from that depth, and phase 2 draws the newly visible ones ([occlusion.md](occlusion.md)). Produces `SceneDepth`, `PartialDepth` and the view's draw visibility. Under the current desktop deferred opaque-velocity policy it does not publish opaque `SceneVelocity`; depth-pass velocity remains a future policy option only.                                               |
 | 4   | `RenderNanite` / virtualized geometry slot                                      | reserved `GeometryVirtualizationService` stage                                                                                                                                     | future GeometryVirtualizationService       | Preserved architecturally even while inactive.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | 5   | `RenderOcclusion` / HZB                                                         | `ScreenHzbModule::Execute`                                                                                                                                                         | ScreenHzbModule                            | Builds the published Screen HZB and its history from complete depth. Occlusion culling runs in stage 3.                                                                                                                                                                                                                                                                                                                                                                                       |
 | 6   | `PrepareForwardLightData` / `ComputeLightGrid` / `LightGridInjection`           | `LightingService::BuildLightGrid`                                                                                                                                                  | LightingService                            | UE 5.7 builds forward light data and the light grid here. Vortex keeps the same shared-data role without making it the frame root.                                                                                                                                                                                                                                                                                                                                                            |
 | 7   | `CompositionLighting::ProcessBeforeBasePass`                                    | reserved `MaterialCompositionService::PreBasePass`                                                                                                                                 | future MaterialCompositionService          | UE stage family includes deferred decals and AO-adjacent work. Vortex maps only the material-surface modification subset here.                                                                                                                                                                                                                                                                                                                                                                |
-| 8   | `FinishInitDynamicShadows` / `RenderShadowDepthMaps`                            | `ShadowService::RenderShadowDepths`                                                                                                                                                | ShadowService                              | Shadow-map production stays distinct from lighting use. Each shadow slice culls its casters with two-phase GPU occlusion and draws indirect lists ([occlusion.md §6.4](lld/occlusion.md#64-shadow-views)).                                                                                                                                                                                                                                                                                    |
+| 8   | `FinishInitDynamicShadows` / `RenderShadowDepthMaps`                            | `ShadowService::RenderShadowDepths`                                                                                                                                                | ShadowService                              | Shadow-map production stays distinct from lighting use. Each shadow slice culls its casters with two-phase GPU occlusion and draws indirect lists ([occlusion.md §6.4](occlusion.md#64-shadow-views)).                                                                                                                                                                                                                                                                                        |
 | 9   | `RenderBasePass`                                                                | `BasePassModule::Execute`                                                                                                                                                          | BasePassModule                             | GBuffer MRT writes, masked/opaque alpha-tested deferred shading, emissive accumulation, and the full opaque `SceneVelocity` producer chain for masked, deformed, skinned, and WPO-capable content. Stage 9 includes the primary base-pass velocity write plus any required motion-vector-world-offset auxiliary path and merge/update step before completion. Deferred default, forward branch only where allowed.                                                                            |
 | 10  | Rebuild scene textures with GBuffers                                            | inline `SceneRenderer::PublishDeferredBasePassSceneTextures(ctx)` (invokes `SceneTextures::RebuildWithGBuffers()`)                                                                 | SceneRenderer                              | ~50 lines. SceneRenderer-owned state transition plus canonical scene-texture publication boundary, not a standalone module. `SceneTextures::RebuildWithGBuffers()` is only the family-local validation helper inside the stage. `SceneColor` and the active GBuffers become consumable only after the full rebuild/promote/refresh/republish seam runs. `SceneVelocity` becomes publishable only after the full stage-9 producer chain, including any auxiliary merge/update work, completes. |
 | 11  | `CompositionLighting::ProcessAfterBasePass`                                     | reserved `MaterialCompositionService::PostBasePass`                                                                                                                                | future MaterialCompositionService          | UE stage family includes deferred decals plus AO-adjacent work. Vortex keeps deferred decal application and material classification here; AO remains with `IndirectLightingService`.                                                                                                                                                                                                                                                                                                          |
@@ -638,18 +631,18 @@ remain distinct from that evidence.
 
 ### 5.2 Layer Model
 
-For the [global exposure delivery](milestones/exposure/README.md),
+For the [global exposure delivery](../../plan/vortex/exposure/README.md),
 PostProcessService also owns the small pre-HDR GPU resolve of frame-pinned P.
 InitViews/Renderer Core route validated settings, source ownership and lifecycle
 events; they do not maintain a separate numerical exposure. Stage 22 updates
 current S, then tonemapping consumes S/P. Shared views pin prior root history,
 while HDR format suitability remains per view. Existing SceneTextures leases,
 allocators and asynchronous status retire resources at the last consuming fence.
-See the [runtime contract](lld/post-process-service.md) and
-[HDR product inventory](lld/scene-textures.md#exposure-hdr-domain-and-format-inventory).
+See the [runtime contract](post-process-service.md) and
+[HDR product inventory](scene-textures.md#exposure-hdr-domain-and-format-inventory).
 
-The Vortex layer model is best understood as an ownership and dependency
-diagram rather than as a taxonomy table. The diagram below is the authoritative
+The Vortex layer model is best understood as an ownership and dependency diagram
+rather than as a taxonomy table. The diagram below is the authoritative
 structural view of Vortex itself.
 
 ```mermaid
@@ -718,13 +711,12 @@ flowchart TB
 
 Reading rules:
 
-- Solid arrows show ownership, construction, dispatch, or realization
-  direction.
+- Solid arrows show ownership, construction, dispatch, or realization direction.
 - Dashed arrows show shared data products and published bindings.
 - `Renderer Core` is the Oxygen-integrated substrate boundary; it does not own
   desktop scene policy.
-- `SceneRenderer` is the desktop frame owner; it dispatches stages and
-  services but does not absorb their internal logic.
+- `SceneRenderer` is the desktop frame owner; it dispatches stages and services
+  but does not absorb their internal logic.
 - Orchestration-only stages such as `InitViews` may remain above the
   `RenderGraph` block; only render-capable work enters RDG realization.
 - `RenderGraph` and `RenderPass` sit below orchestration layers as realization
@@ -754,8 +746,8 @@ Runtime scopes:
 ### 6.2 Runtime Stage Contract
 
 The runtime contract is the authoritative per-stage behavior. The stage numbers
-are fixed. A stage may be active, stubbed, conditional, or split internally,
-but its architectural position must not move.
+are fixed. A stage may be active, stubbed, conditional, or split internally, but
+its architectural position must not move.
 
 | #   | Stage                                                                | Primary Scope                            | Primary Owner                                 | Runtime Realization                                 | UE 5.7 Check                                                                                                                                       | Oxygen Check                                                                                                                                 | Vortex Architecture Finding                                                                                                                                                                                                                                                                                                                                                |
 | --- | -------------------------------------------------------------------- | ---------------------------------------- | --------------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -804,17 +796,17 @@ for implementers to violate while still producing compiling code. These are not
 phase-local preferences; they are architectural constraints that later
 Phase-3/4/5 LLDs must preserve.
 
-| Invariant                                     | Required Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| per-view iteration owner                      | `Renderer Core` owns published-view materialization plus current-view selection/iteration for the runtime shell. Stage 2 (`InitViews`) still runs as the per-frame publisher of per-view prepared-scene packets, but downstream stages in `SceneRenderer` consume only the current view selected in `RenderContext`; they must not silently take over the outer view-selection loop.                                                                                                                       |
-| Stage 10 contract                             | The canonical stage-10 boundary is the SceneRenderer-owned `PublishDeferredBasePassSceneTextures(ctx)` seam: call `SceneTextures::RebuildWithGBuffers()` as the family-local helper, then promote setup state, refresh scene-texture bindings, and republish shared current-view routing metadata. No alternate `TransitionGBuffersToSRV()`-style API may replace or narrow this contract.                                                                                                                 |
-| Stage 12 Phase-3 ownership                    | In Phase 3, stage 12 is temporary inline `SceneRenderer::RenderDeferredLighting(ctx, scene_textures)` orchestration and may carry temporary implementation scaffolding only. In Phase 4A, CPU-side ownership moves to `LightingService`, and the temporary procedural point/spot proxy generation is replaced by persistent service-owned sphere/cone geometry. During both phases, the deferred-light shader family remains owned by the Lighting domain.                                                 |
-| published scene-texture routing               | Passes consume scene textures only through published `SceneTextureBindings` routed by `ViewFrameBindings`. They must not synthesize ad hoc scene-texture bindings locally or bypass the established publication stack.                                                                                                                                                                                                                                                                                     |
-| deferred opaque contract for masked materials | Masked opaque materials participate in the deferred opaque contract. They may participate in depth prepass according to policy, but they still write GBuffers in the base pass with real alpha-clip behavior; they are not a depth-only side path and must not be rerouted into translucency.                                                                                                                                                                                                              |
-| opaque velocity policy ownership              | The active desktop deferred Phase 3 policy is opaque base-pass velocity at stage 9. Stage 3 depth-pass velocity and stage-19 late velocity remain architectural options/reserved owners, but no implementation may silently mix policy semantics or publish `SceneVelocity` from a stage that did not actually produce it.                                                                                                                                                                                 |
-| physics boundary                              | `SceneVelocity` is a renderer-owned screen-space history product, not a Physics-domain linear/angular velocity signal. Physics may influence scene transforms before rendering, but `src/Oxygen/Physics` and `src/Oxygen/PhysicsModule` do not own `SceneVelocity`, its encoding, or its publication policy.                                                                                                                                                                                               |
-| previous-view history validity                | Previous-view history is keyed by the published runtime view identity, rolls forward only after a successful frame completes, and is invalidated on first frame, logical-view recreation, resize/view-rect change, camera cut, scene switch, or projection/stable-projection discontinuity. Invalid previous-view history must seed current values and force zero/fallback camera-motion velocity for that frame.                                                                                          |
-| shadow receiver demand                        | Stage 8 is the single virtual-shadow-map aggregation point. Every receiver family that samples virtual shadow maps publishes its demand product before Stage 8: opaque depth and the receiver stencil bit in Stage 3, depth-only water, front-layer translucency and hair prepasses as Stage 3 sub-passes, froxels in Stage 5. A family without a producer samples coarse pages only and says so in its LLD. See [virtual-shadow-maps.md §1.2.1](lld/virtual-shadow-maps.md#121-receiver-demand-contract). |
+| Invariant                                     | Required Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| per-view iteration owner                      | `Renderer Core` owns published-view materialization plus current-view selection/iteration for the runtime shell. Stage 2 (`InitViews`) still runs as the per-frame publisher of per-view prepared-scene packets, but downstream stages in `SceneRenderer` consume only the current view selected in `RenderContext`; they must not silently take over the outer view-selection loop.                                                                                                                   |
+| Stage 10 contract                             | The canonical stage-10 boundary is the SceneRenderer-owned `PublishDeferredBasePassSceneTextures(ctx)` seam: call `SceneTextures::RebuildWithGBuffers()` as the family-local helper, then promote setup state, refresh scene-texture bindings, and republish shared current-view routing metadata. No alternate `TransitionGBuffersToSRV()`-style API may replace or narrow this contract.                                                                                                             |
+| Stage 12 Phase-3 ownership                    | In Phase 3, stage 12 is temporary inline `SceneRenderer::RenderDeferredLighting(ctx, scene_textures)` orchestration and may carry temporary implementation scaffolding only. In Phase 4A, CPU-side ownership moves to `LightingService`, and the temporary procedural point/spot proxy generation is replaced by persistent service-owned sphere/cone geometry. During both phases, the deferred-light shader family remains owned by the Lighting domain.                                             |
+| published scene-texture routing               | Passes consume scene textures only through published `SceneTextureBindings` routed by `ViewFrameBindings`. They must not synthesize ad hoc scene-texture bindings locally or bypass the established publication stack.                                                                                                                                                                                                                                                                                 |
+| deferred opaque contract for masked materials | Masked opaque materials participate in the deferred opaque contract. They may participate in depth prepass according to policy, but they still write GBuffers in the base pass with real alpha-clip behavior; they are not a depth-only side path and must not be rerouted into translucency.                                                                                                                                                                                                          |
+| opaque velocity policy ownership              | The active desktop deferred Phase 3 policy is opaque base-pass velocity at stage 9. Stage 3 depth-pass velocity and stage-19 late velocity remain architectural options/reserved owners, but no implementation may silently mix policy semantics or publish `SceneVelocity` from a stage that did not actually produce it.                                                                                                                                                                             |
+| physics boundary                              | `SceneVelocity` is a renderer-owned screen-space history product, not a Physics-domain linear/angular velocity signal. Physics may influence scene transforms before rendering, but `src/Oxygen/Physics` and `src/Oxygen/PhysicsModule` do not own `SceneVelocity`, its encoding, or its publication policy.                                                                                                                                                                                           |
+| previous-view history validity                | Previous-view history is keyed by the published runtime view identity, rolls forward only after a successful frame completes, and is invalidated on first frame, logical-view recreation, resize/view-rect change, camera cut, scene switch, or projection/stable-projection discontinuity. Invalid previous-view history must seed current values and force zero/fallback camera-motion velocity for that frame.                                                                                      |
+| shadow receiver demand                        | Stage 8 is the single virtual-shadow-map aggregation point. Every receiver family that samples virtual shadow maps publishes its demand product before Stage 8: opaque depth and the receiver stencil bit in Stage 3, depth-only water, front-layer translucency and hair prepasses as Stage 3 sub-passes, froxels in Stage 5. A family without a producer samples coarse pages only and says so in its LLD. See [virtual-shadow-maps.md §1.2.1](virtual-shadow-maps.md#121-receiver-demand-contract). |
 
 Enforcement rule:
 
@@ -858,8 +850,9 @@ Vortex organizes runtime data around four explicit concerns:
 Within Oxygen, these concerns must plug into a second established distinction:
 
 1. one authoritative execution context (`RenderContext`)
-2. typed per-view published products (`ViewFrameBindings`, `LightingFrameBindings`,
-   `EnvironmentFrameBindings`, `ShadowFrameBindings`, etc.)
+2. typed per-view published products (`ViewFrameBindings`,
+   `LightingFrameBindings`, `EnvironmentFrameBindings`, `ShadowFrameBindings`,
+   etc.)
 3. bindless indirection and publication helpers (`PerViewStructuredPublisher`,
    `upload::TransientConstantBuffer`)
 
@@ -895,9 +888,8 @@ Architectural meaning:
 
 - `RenderContext` is the authoritative per-view execution substrate.
 - `SceneTextures` is the canonical scene-product family.
-- `SceneTextureSetupMode` declares which members of the family are currently
-  set up and bindable in
-  the current stage/frame state.
+- `SceneTextureSetupMode` declares which members of the family are currently set
+  up and bindable in the current stage/frame state.
 - `SceneTextureBindings` is the generated shader-facing binding package derived
   from `SceneTextures` plus the setup mode.
 - typed per-view domain products are published separately from scene textures.
@@ -907,8 +899,8 @@ Architectural meaning:
 Primary architectural rule:
 
 - `SceneTextures` is the owned source of truth.
-- `SceneTextureSetupMode` is the renderer-owned statement of which parts of
-  that source of truth are currently set up and consumable.
+- `SceneTextureSetupMode` is the renderer-owned statement of which parts of that
+  source of truth are currently set up and consumable.
 - `SceneTextureBindings` is a derived, non-owning bindless routing view
   generated from `SceneTextures` plus `SceneTextureSetupMode`.
 - passes consume `SceneTextureBindings`; they do not own, replace, or redefine
@@ -916,8 +908,8 @@ Primary architectural rule:
 
 ### 7.2 RenderContext Contract
 
-In Vortex, `RenderContext` is the authoritative per-view execution substrate.
-It is not a bag of scene products and it is not a hidden service locator.
+In Vortex, `RenderContext` is the authoritative per-view execution substrate. It
+is not a bag of scene products and it is not a hidden service locator.
 
 | Concern                               | UE 5.7 Evidence                                                                                  | Oxygen Evidence                                                                                                 | Vortex Contract                                                                        |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -1001,9 +993,9 @@ primary architectural names in Vortex.
 #### 7.3.3 SceneTextureSetupMode Rules
 
 Vortex uses `SceneTextureSetupMode` to describe which members of the family are
-currently set up and bindable at a given runtime point. This is directly
-aligned with UE 5.7's `ESceneTextureSetupMode`, but the statement here is the
-Vortex rule.
+currently set up and bindable at a given runtime point. This is directly aligned
+with UE 5.7's `ESceneTextureSetupMode`, but the statement here is the Vortex
+rule.
 
 Vortex rule:
 
@@ -1054,13 +1046,11 @@ Bindless architecture rules:
 
 Current Oxygen evidence:
 
-- renderer-owned shared routing/publication:
-  `ViewFrameBindings`, `LightingFrameBindings`, `EnvironmentFrameBindings`,
-  `ShadowFrameBindings`, `PerViewStructuredPublisher`,
-  `upload::TransientConstantBuffer`
-- pass-owned local binding work:
-  `ToneMapPass`, `CompositingPass`, and `SkyPass` allocate pass-local CBV/SRV
-  or RTV/DSV handles for their own execution
+- renderer-owned shared routing/publication: `ViewFrameBindings`,
+  `LightingFrameBindings`, `EnvironmentFrameBindings`, `ShadowFrameBindings`,
+  `PerViewStructuredPublisher`, `upload::TransientConstantBuffer`
+- pass-owned local binding work: `ToneMapPass`, `CompositingPass`, and `SkyPass`
+  allocate pass-local CBV/SRV or RTV/DSV handles for their own execution
 
 Implication for Vortex naming:
 
@@ -1081,8 +1071,8 @@ For onboarding and implementation, the easiest way to read the architecture is:
 - published per-view products = typed domain data exposed for one view during
   execution
 
-These are both usually view-scoped at runtime, but they are not the same kind
-of thing and must not be merged.
+These are both usually view-scoped at runtime, but they are not the same kind of
+thing and must not be merged.
 
 #### 7.4.1 Two Kinds of View Render Products
 
@@ -1116,12 +1106,11 @@ Vortex should preserve this pattern directly.
 
 The publication stack should be read top-down:
 
-1. `ViewConstants`
-   the stable root CBV entry point for one view
-2. `ViewFrameBindings`
-   the top-level routing payload for per-view published systems
-3. typed domain frame bindings
-   the actual domain-owned per-view products exposed to passes
+1. `ViewConstants` the stable root CBV entry point for one view
+2. `ViewFrameBindings` the top-level routing payload for per-view published
+   systems
+3. typed domain frame bindings the actual domain-owned per-view products exposed
+   to passes
 
 This keeps the pass contract easy to teach:
 
@@ -1169,8 +1158,8 @@ Publication rules:
 
 ### 7.5 Forward Light Data Architecture
 
-Forward light data is a stable shared contract owned by `LightingService`.
-Many later systems depend on it:
+Forward light data is a stable shared contract owned by `LightingService`. Many
+later systems depend on it:
 
 - translucency
 - forward-only material paths
@@ -1259,8 +1248,8 @@ separate from each other.
 
 UE 5.7 validates this strongly through `FSceneTextureExtracts` and
 `QueueExtractions(...)`. Oxygen's composition and frame-end handoff model also
-validates the need for an explicit end-of-frame extraction boundary. The
-current Vortex runtime path already implements this boundary through Stage 21
+validates the need for an explicit end-of-frame extraction boundary. The current
+Vortex runtime path already implements this boundary through Stage 21
 `ResolveSceneColor` and Stage 23 `PostRenderCleanup`; Phase 4F deepens
 end-to-end validation of that existing contract instead of introducing those
 stages for the first time.
@@ -1308,8 +1297,8 @@ For implementation:
 
 - queue extraction only during the post-render cleanup/handoff phase
 - keep extraction APIs separate from normal stage execution APIs
-- make extracted artifacts visibly distinct in code from live in-frame
-  execution products
+- make extracted artifacts visibly distinct in code from live in-frame execution
+  products
 
 ### 7.7 Injection Boundaries
 
@@ -1334,8 +1323,8 @@ Boundary selection rules:
 
 1. If the datum is part of the canonical screen-space scene attachment set, it
    belongs to `SceneTextures`.
-2. If the datum says which canonical scene products are currently consumable,
-   it belongs to `SceneTextureSetupMode`.
+2. If the datum says which canonical scene products are currently consumable, it
+   belongs to `SceneTextureSetupMode`.
 3. If the datum tells shaders/passes how to reach canonical scene products via
    bindless indirection, it belongs to `SceneTextureBindings`.
 4. If the datum is typed domain metadata or a per-view service product, it
@@ -1359,8 +1348,8 @@ and 7 already define the overall structure, runtime contract, and data model.
 
 ### 8.1 Designer Entry Point
 
-When introducing new work in Vortex, choose the smallest architectural form
-that matches the real scope of the problem.
+When introducing new work in Vortex, choose the smallest architectural form that
+matches the real scope of the problem.
 
 | If the work is...                                                 | Prefer...                             | Why                                                 |
 | ----------------------------------------------------------------- | ------------------------------------- | --------------------------------------------------- |
@@ -1392,8 +1381,8 @@ Guidance:
 
 - if the work needs long-lived managers or owns a published product family, it
   is probably a service
-- if the work exists only because one stage needs to run, it is probably a
-  stage module
+- if the work exists only because one stage needs to run, it is probably a stage
+  module
 - if the work starts as a stage module and later accumulates cross-frame state,
   split the persistent state into a proper service rather than letting the
   module grow informally
@@ -1423,8 +1412,7 @@ Service design rules:
 1. a service owns one domain family and its stable runtime products
 2. a service may publish typed per-view products, but must not redefine
    `SceneTextures`
-3. a service may depend on Renderer Core substrate and shared canonical
-   products
+3. a service may depend on Renderer Core substrate and shared canonical products
 4. a service must not hold a back-pointer to `SceneRenderer`
 5. a service must not reach into another service's `Internal/`
 
@@ -1462,8 +1450,8 @@ Design constraints:
 - subsystem services depend on Renderer Core substrate and stable shared
   products; they do not depend on another service's `Internal/` unless a
   dependency is made explicit as part of the architecture
-- passes depend on `RenderContext`, config, and published products; they are
-  not hidden service containers
+- passes depend on `RenderContext`, config, and published products; they are not
+  hidden service containers
 - data products may flow across subsystem boundaries; ownership does not
 
 ### 8.5 Current and Reserved Families
@@ -1524,10 +1512,10 @@ Rules:
 1. [DESIGN.md](DESIGN.md) and the LLD set may refine API surfaces, payload
    shapes, and implementation-facing contracts, but they must not change
    architectural ownership without an explicit update here first.
-2. Cross-cutting LLDs may become the authoritative contract for one bounded
-   seam when the architecture already allocates the owner and dependency
-   direction. For example, the ScenePrep -> InitViews -> prepared-scene seam
-   is refined by `lld/sceneprep-refactor.md` without changing the layer model.
+2. Cross-cutting LLDs may become the authoritative contract for one bounded seam
+   when the architecture already allocates the owner and dependency direction.
+   For example, the ScenePrep -> InitViews -> prepared-scene seam is refined by
+   `sceneprep-refactor.md` without changing the layer model.
 3. If a lower-level document needs to change who owns a stage, product family,
    or cross-frame state boundary, this architecture document must be updated
    first.
@@ -1537,8 +1525,8 @@ Rules:
 
 ## 10. Shader Architecture
 
-Section 10 defines the shader-system architecture for Vortex. This is one of
-the most critical contracts in the renderer because it determines:
+Section 10 defines the shader-system architecture for Vortex. This is one of the
+most critical contracts in the renderer because it determines:
 
 - how CPU-owned renderer data reaches shaders
 - where shared shader logic lives
@@ -1547,9 +1535,9 @@ the most critical contracts in the renderer because it determines:
 - how the build pipeline discovers, permutes, compiles, validates, and ships
   shader code
 
-UE 5.7 provides the time-proven family structure and separation patterns.
-Oxygen provides the bindless-only ABI and routing model. Vortex must combine
-those two strengths rather than copy either one blindly.
+UE 5.7 provides the time-proven family structure and separation patterns. Oxygen
+provides the bindless-only ABI and routing model. Vortex must combine those two
+strengths rather than copy either one blindly.
 
 ### 10.1 Shader System Goals
 
@@ -1570,8 +1558,7 @@ The Vortex shader architecture must guarantee all of the following:
    permutations
 8. one authoritative build-time compilation pipeline; runtime never compiles
    shaders
-9. deterministic shader request identity shared by runtime caches and
-   ShaderBake
+9. deterministic shader request identity shared by runtime caches and ShaderBake
 
 ### 10.2 Vortex Shader Architecture Contract
 
@@ -1657,14 +1644,13 @@ infrastructure that Vortex must preserve intact:
    adapters that support it.
 9. Every mesh draw, direct or indirect, carries its `DrawMetadata` index in
    `StartInstanceLocation`: `Draw(count, instances, 0, draw_index)`, or the
-   `StartInstanceLocation` of a `D3D12_DRAW_ARGUMENTS` record. The vertex
-   shader reads it as `SV_StartInstanceLocation` and forwards it to the pixel
-   shader as a `nointerpolation` `DRAW_INDEX` attribute; `SV_InstanceID` still
-   counts from zero within a draw. Indirect draws and dispatches use plain
-   `DRAW` and `DISPATCH` command signatures that never change root arguments,
-   so one signature per kind serves every pipeline. Root constants carry pass
-   data only. The contract is restated in
-   `Vortex/Contracts/Draw/DrawHelpers.hlsli`.
+   `StartInstanceLocation` of a `D3D12_DRAW_ARGUMENTS` record. The vertex shader
+   reads it as `SV_StartInstanceLocation` and forwards it to the pixel shader as
+   a `nointerpolation` `DRAW_INDEX` attribute; `SV_InstanceID` still counts from
+   zero within a draw. Indirect draws and dispatches use plain `DRAW` and
+   `DISPATCH` command signatures that never change root arguments, so one
+   signature per kind serves every pipeline. Root constants carry pass data
+   only. The contract is restated in `Vortex/Contracts/Draw/DrawHelpers.hlsli`.
 
 ### 10.4 Layered Shader Model
 
@@ -1724,9 +1710,8 @@ Mandatory examples implied by this structure:
   `LightDefinitions.h`, `LightGridDefinitions.h`, and
   `VirtualShadowMapDefinitions.h`
 - family-local common libraries analogous to UE `BasePassCommon.ush`,
-  `DeferredShadingCommon.ush`, `LightGridCommon.ush`,
-  `PostProcessCommon.ush`, `ShadowDepthCommon.ush`, and
-  `SkyAtmosphereCommon.ush`
+  `DeferredShadingCommon.ush`, `LightGridCommon.ush`, `PostProcessCommon.ush`,
+  `ShadowDepthCommon.ush`, and `SkyAtmosphereCommon.ush`
 
 ### 10.6 File-Organization Contract
 
@@ -1761,11 +1746,10 @@ Two hard organization rules follow from UE 5.7:
 
 ### 10.7 Shader Family Ownership Rules
 
-UE 5.7 validates family decomposition strongly: `BasePass`,
-`DeferredLighting`, `LightGridInjection`, `SkyAtmosphere`, `HeightFog`,
-`VirtualShadowMaps`, `PostProcess`, `Substrate`, and others are explicit
-families with clear homes. Vortex should mirror that ownership structure at the
-architectural level.
+UE 5.7 validates family decomposition strongly: `BasePass`, `DeferredLighting`,
+`LightGridInjection`, `SkyAtmosphere`, `HeightFog`, `VirtualShadowMaps`,
+`PostProcess`, `Substrate`, and others are explicit families with clear homes.
+Vortex should mirror that ownership structure at the architectural level.
 
 | Owner                       | Shader Family Responsibility                                      | Examples                                                                                                         |
 | --------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -1777,17 +1761,17 @@ Ownership rules:
 
 1. a shader family belongs to the same owner as the runtime domain it serves
 2. shared includes must not silently become domain-owned policy files
-3. no subsystem may hide its actual shader ownership inside a generic
-   `Common/` bucket
+3. no subsystem may hide its actual shader ownership inside a generic `Common/`
+   bucket
 4. if two domains both need the same helper, promote the helper to a stable
    renderer contract/library instead of letting one domain own the other's logic
 5. entrypoint files never become de facto common libraries
 
 ### 10.8 Material, Permutation, and Build-Pipeline Boundary
 
-UE's `MaterialTemplate.ush` is instructive: generated material code is
-injected into renderer-owned shader families through a bounded template layer.
-Vortex must preserve that boundary in Oxygen terms.
+UE's `MaterialTemplate.ush` is instructive: generated material code is injected
+into renderer-owned shader families through a bounded template layer. Vortex
+must preserve that boundary in Oxygen terms.
 
 Material boundary rules:
 
@@ -1796,16 +1780,16 @@ Material boundary rules:
    architecture
 3. base-pass and translucency material outputs are renderer-owned contracts
 4. material code may provide surface evaluation and material-specific branches,
-   but not alternate root binding, alternate scene-texture routing, or
-   alternate frame ownership
+   but not alternate root binding, alternate scene-texture routing, or alternate
+   frame ownership
 
 Permutation and catalog rules:
 
 1. every engine-owned Vortex entrypoint must be declared in
    `EngineShaderCatalog.h`
 2. permutation expansion remains compile-time and deterministic
-3. required-define families and optional boolean permutations remain valid
-   tools for visualization, debug modes, and material-feature branching
+3. required-define families and optional boolean permutations remain valid tools
+   for visualization, debug modes, and material-feature branching
 4. permutation names and shader-request identity remain governed by Oxygen's
    existing canonicalization rules
 5. Vortex must not introduce filesystem-glob-based shader discovery or a second
@@ -1817,8 +1801,7 @@ ShaderBake rules:
 2. include-dependency tracking and per-request dirty analysis remain mandatory
 3. reflection capture and validation remain mandatory
 4. runtime loads the final archive only
-5. loose DXIL/PDB outputs remain developer tooling artifacts, not runtime
-   inputs
+5. loose DXIL/PDB outputs remain developer tooling artifacts, not runtime inputs
 
 ### 10.9 Best Practices and Anti-Patterns
 
@@ -1884,26 +1867,26 @@ Architecture comes first; optimization follows proof and profiling.
 
 ### 11.2 Diagnostics and Observability
 
-Diagnostics are cross-cutting but must not become architecture-owning.
-Vortex must provide observability through explicit contracts, owned debug
-families, and CPU-side validation paths rather than ad hoc one-off hooks.
+Diagnostics are cross-cutting but must not become architecture-owning. Vortex
+must provide observability through explicit contracts, owned debug families, and
+CPU-side validation paths rather than ad hoc one-off hooks.
 
 #### 11.2.1 Observability Lanes
 
 Vortex observability is split into four lanes:
 
-1. **CPU contract checks and logging**
-   Renderer Core, stage modules, and subsystem services validate their own
-   inputs, published bindings, and execution preconditions before dispatch.
-2. **Shader debug modes and visualization variants**
-   Typed debug modes select catalog-backed shader variants or dedicated debug
-   entrypoints for inspectable rendering outputs.
-3. **Dedicated debug passes and GPU-written debug data**
-   Diagnostics-owned passes and helpers collect and present GPU-side debug data
-   without becoming part of the production scene contract.
-4. **Profiling and operator-facing panels**
-   coarse GPU telemetry, Tracy GPU tracing, one-shot exports, and panel/UI
-   consumers expose diagnostics to developers and tools.
+1. **CPU contract checks and logging** Renderer Core, stage modules, and
+   subsystem services validate their own inputs, published bindings, and
+   execution preconditions before dispatch.
+2. **Shader debug modes and visualization variants** Typed debug modes select
+   catalog-backed shader variants or dedicated debug entrypoints for inspectable
+   rendering outputs.
+3. **Dedicated debug passes and GPU-written debug data** Diagnostics-owned
+   passes and helpers collect and present GPU-side debug data without becoming
+   part of the production scene contract.
+4. **Profiling and operator-facing panels** coarse GPU telemetry, Tracy GPU
+   tracing, one-shot exports, and panel/UI consumers expose diagnostics to
+   developers and tools.
 
 No lane is permitted to redefine frame ownership, scene-texture ownership, or
 the bindless ABI.
@@ -1912,23 +1895,22 @@ the bindless ABI.
 
 Vortex must enforce diagnostics at three checkpoints:
 
-1. **build-time shader contract validation**
-   ShaderBake validates request identity, reflection, and archive membership.
-2. **publish-time binding validation**
-   renderer-side publication checks validate descriptor domains, required
-   binding presence, and typed payload integrity before values become visible
-   to shaders.
-3. **dispatch-time pass/service validation**
-   owning passes and services validate required resources, pass ordering
-   assumptions, framebuffer state, and mode compatibility before recording work.
+1. **build-time shader contract validation** ShaderBake validates request
+   identity, reflection, and archive membership.
+2. **publish-time binding validation** renderer-side publication checks validate
+   descriptor domains, required binding presence, and typed payload integrity
+   before values become visible to shaders.
+3. **dispatch-time pass/service validation** owning passes and services validate
+   required resources, pass ordering assumptions, framebuffer state, and mode
+   compatibility before recording work.
 
 CPU logging rules:
 
 1. logs must be emitted by the owning runtime layer: Renderer Core for shared
    publication/execution seams, stage modules for stage-local failures, and
    subsystem services for domain-local failures
-2. diagnostics logs must carry enough scope to localize the fault: frame,
-   view, stage/service family, and when relevant the published slot or mode
+2. diagnostics logs must carry enough scope to localize the fault: frame, view,
+   stage/service family, and when relevant the published slot or mode
 3. required-contract failure is not allowed to silently degrade into
    architecture drift; the failure must become an explicit no-op, explicit
    fallback, or explicit error path
@@ -1942,10 +1924,10 @@ surface and consumed by the relevant stage/service families.
 
 The debug-mode contract is:
 
-1. debug modes are an append-only typed CPU vocabulary mapped to explicit
-   shader catalog variants or dedicated debug shaders
-2. each mode declares its owning family and applicability:
-   light-grid, material, scene-depth, shadow, atmosphere, post, and so on
+1. debug modes are an append-only typed CPU vocabulary mapped to explicit shader
+   catalog variants or dedicated debug shaders
+2. each mode declares its owning family and applicability: light-grid, material,
+   scene-depth, shadow, atmosphere, post, and so on
 3. a mode may switch between:
    - production-family debug variants
    - production-family dedicated debug entrypoints
@@ -1971,16 +1953,13 @@ production shaders.
 
 The required debug-family categories are:
 
-1. **scene/product visualization**
-   scene depth, GBuffer attachments, shadow masks, light-grid occupancy,
-   exposure, and similar renderer products
-2. **family-local analysis shaders**
-   shadow-family visualizers, light-grid visualizers, atmosphere probes,
-   post-process diagnostics, page/allocation visualizers for virtualized
-   systems
-3. **GPU debug primitive rendering**
-   shader-authored lines, crosses, markers, and similar lightweight
-   world-/screen-space primitives
+1. **scene/product visualization** scene depth, GBuffer attachments, shadow
+   masks, light-grid occupancy, exposure, and similar renderer products
+2. **family-local analysis shaders** shadow-family visualizers, light-grid
+   visualizers, atmosphere probes, post-process diagnostics, page/allocation
+   visualizers for virtualized systems
+3. **GPU debug primitive rendering** shader-authored lines, crosses, markers,
+   and similar lightweight world-/screen-space primitives
 
 Dedicated debug-family rules:
 
@@ -1991,8 +1970,8 @@ Dedicated debug-family rules:
    production families must not depend on diagnostics outputs for correctness
 4. debug-only resources and outputs must be clearly marked as optional and
    zero-cost when disabled
-5. producer shaders may emit GPU debug primitives, but `DiagnosticsService`
-   owns the shared infrastructure and presentation path
+5. producer shaders may emit GPU debug primitives, but `DiagnosticsService` owns
+   the shared infrastructure and presentation path
 6. when diagnostics are disabled, GPU debug emission must degrade to a safe
    no-op
 
@@ -2042,8 +2021,8 @@ Diagnostics are intentionally powerful, but they must not:
 1. become the owner of frame ordering
 2. redefine scene-texture ownership or renderer contracts
 3. introduce alternate root-binding conventions
-4. create hidden dependencies where production rendering only works when a
-   debug system is enabled
+4. create hidden dependencies where production rendering only works when a debug
+   system is enabled
 5. collapse family ownership boundaries by moving all debug logic into one
    unbounded subsystem
 
@@ -2060,7 +2039,8 @@ Validation must use three evidence classes:
 Required rules:
 
 1. design and planning artifacts must preserve phase-traceable activation
-2. implementation must preserve ownership and dependency rules from this document
+2. implementation must preserve ownership and dependency rules from this
+   document
 3. deviations must be documented explicitly
 
 #### 11.3.1 RenderDoc Capture and Scripted Analysis
@@ -2099,8 +2079,8 @@ Repository contract:
 
 What this means for Vortex:
 
-1. Vortex pass and service validation may rely on scripted RenderDoc replay,
-   not only on logs or live UI inspection
+1. Vortex pass and service validation may rely on scripted RenderDoc replay, not
+   only on logs or live UI inspection
 2. when a feature family reaches a maturity gate, its validation story should
    define whether capture baselines and analysis scripts are required artifacts
 3. renderer architecture should preserve stable capture observability as a

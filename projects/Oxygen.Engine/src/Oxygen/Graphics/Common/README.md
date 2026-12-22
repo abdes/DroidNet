@@ -65,8 +65,8 @@ Implement concrete, backend-specific subclasses for at least the following
     recording API and must translate the engine's commands (`SetPipelineState`,
     `Draw`, `Dispatch`, `SetViewport`, `BindFrameBuffer`, resource barriers,
     etc.) into native API calls. Implement `ExecuteBarriers()`.
-  - `CommandRecording` owns scope-exit or explicit submission; passes borrow
-    its recorder.
+  - `CommandRecording` owns scope-exit or explicit submission; passes borrow its
+    recorder.
 
 - `DescriptorAllocator` (`src/.../DescriptorAllocator.h`) and allocation
   strategy
@@ -100,8 +100,8 @@ Implement concrete, backend-specific subclasses for at least the following
     textures into staging buffers, tracks the copies by the fence of the one
     queue it reads back on, and owns readback surfaces and their mapped state.
   - Implement three hooks: `PrepareTextureReadbackCopy` (the texture a copy
-    reads, after any resolve of a multisampled source, and its staging
-    layout), `MapReadbackSurfaceBytes` and `UnmapReadbackSurfaceBytes`.
+    reads, after any resolve of a multisampled source, and its staging layout),
+    `MapReadbackSurfaceBytes` and `UnmapReadbackSurfaceBytes`.
 
 ## Descriptor Allocation Strategy
 
@@ -183,8 +183,8 @@ base indices.
 
 ## Recording ownership and submission
 
-`Graphics::AcquireCommandRecorder` returns a move-only `CommandRecording`.
-The internal `Commander` factory binds its lifetime to the device's
+`Graphics::AcquireCommandRecorder` returns a move-only `CommandRecording`. The
+internal `Commander` factory binds its lifetime to the device's
 `DeferredReclaimer`; each recording owns its own submission decision.
 
 ```cpp
@@ -208,10 +208,10 @@ if (!recording.Submit()) {
 
 The value exposes `operator*`, `operator->`, an explicit validity conversion,
 `Submit()` and `Discard()`. `Submit()` reports actual submission success;
-submission is distinct from GPU completion. Both operations resolve once.
-An explicit recording discarded by scope exit never submits. Exception
-unwinding discards under either policy, and destruction does not throw.
-The graphics device and its reclaimer must outlive every recording.
+submission is distinct from GPU completion. Both operations resolve once. An
+explicit recording discarded by scope exit never submits. Exception unwinding
+discards under either policy, and destruction does not throw. The graphics
+device and its reclaimer must outlive every recording.
 
 Passes borrow `CommandRecorder&`. A pass's output can feed later commands in the
 same recording. Commit CPU history or reusable cache readiness through
@@ -226,9 +226,10 @@ without automatic initial-state restoration when the owner must retain the last
 consumer's state at submission.
 
 Backends implement `CreateCommandRecorder(command_list, target_queue)` to return
-an unstarted native recorder. The common factory begins it and returns its owner.
-Callers migrate pointer-specific access and destruction-based submission to the
-value API. There is no hidden pending-submission queue or flush-all operation.
+an unstarted native recorder. The common factory begins it and returns its
+owner. Callers migrate pointer-specific access and destruction-based submission
+to the value API. There is no hidden pending-submission queue or flush-all
+operation.
 
 ## Optional / advanced
 
@@ -236,7 +237,7 @@ value API. There is no hidden pending-submission queue or flush-all operation.
   manager if you need custom memory pooling.
 - Bindless and root signatures: implement bindless root signature creation, root
   binding tables, and pipeline-state setup consistent with `PipelineState`
-  design docs in `design/renderer-core/bindless-rendering-design.md`.
+  design docs in `design/vortex/bindless-rendering-design.md`.
 - PSO caching: implement backend pipeline state object caching keyed by
   `PipelineState` descriptions.
 - Custom `Commander` extensions: while the base `Commander` component is
@@ -247,8 +248,8 @@ value API. There is no hidden pending-submission queue or flush-all operation.
 
 - Descriptor allocator must be installed exactly once per `Graphics` instance
   (see `Graphics::SetDescriptorAllocator`).
-- `DescriptorAllocationHandle` is the active backend slot carrier.
-  Use `AllocateBindless(DomainToken, ResourceViewType)` for semantic bindless
+- `DescriptorAllocationHandle` is the active backend slot carrier. Use
+  `AllocateBindless(DomainToken, ResourceViewType)` for semantic bindless
   ownership and `AllocateRaw(ResourceViewType, DescriptorVisibility)` for
   explicit raw descriptors.
 - Stable backend slots carried by `DescriptorAllocationHandle` are `Graphics`
@@ -262,8 +263,8 @@ value API. There is no hidden pending-submission queue or flush-all operation.
   needed, no offsetting is needed.
 - `ResourceRegistry` expects `GetNativeView()` to produce native, short-lived
   view objects that can be stored in the registry.
-- A shader-visible descriptor that recorded or in-flight work can reach is
-  never rewritten. New content gets a new descriptor; see
+- A shader-visible descriptor that recorded or in-flight work can reach is never
+  rewritten. New content gets a new descriptor; see
   [descriptor lifetime](#descriptor-lifetime).
 - `CommandRecorder` implementations must be thread-safe where specified by the
   engine (the recorder is typically used by a single render thread but created
@@ -339,7 +340,7 @@ value API. There is no hidden pending-submission queue or flush-all operation.
 
 ## Next steps / further reading
 
-- Review design docs in `design/renderer-core/bindless-rendering-design.md`,
+- Review design docs in `design/vortex/bindless-rendering-design.md`,
   `BindlessRenderingRootSignature.md` and `PipelineDesign.md`.
 - Inspect `Examples/D3D12-Renderer` for a sample backend wiring and sample usage
   patterns.
@@ -349,20 +350,21 @@ value API. There is no hidden pending-submission queue or flush-all operation.
 **Implementation home:** `Graphics/Common/ResourceRegistry` methods
 `RegisterManagedTexture` and `RegisterManagedBuffer`, with request/bundle types
 in `Graphics/Common/ManagedResource.h`. The operation composes only Graphics
-registration and view services; renderer wrappers add no policy.
-First adopters are IBL's texture/buffer allocations, captured-sky target setup and
+registration and view services; renderer wrappers add no policy. First adopters
+are IBL's texture/buffer allocations, captured-sky target setup and
 [`ConventionalShadowTargetAllocator`](../../Vortex/Shadows/Internal/ConventionalShadowTargetAllocator.cpp).
 S7.1 uses these registry methods for LUT destinations and staging resources.
 
-- Accept a caller-created, previously unregistered `Texture` or `Buffer` and
-  an explicit list of typed view descriptions with the requested bindless domain. Return the resource,
-  internal `RegistrationOwner` and ordered `ManagedView` results in a move-only
-  bundle. No dimension inference from height, descriptor aliasing, resource cache or new allocator.
+- Accept a caller-created, previously unregistered `Texture` or `Buffer` and an
+  explicit list of typed view descriptions with the requested bindless domain.
+  Return the resource, internal `RegistrationOwner` and ordered `ManagedView`
+  results in a move-only bundle. No dimension inference from height, descriptor
+  aliasing, resource cache or new allocator.
 - Claim a new registration under the registry lock; concurrent initializers
   cannot share a claim. Existing single-resource `RegisterManaged` retains its
   reuse semantics. The caller keeps the allocation private until setup returns.
-  Acquire initial views through the existing registry view cache.
-  Failure unwinds the candidate through managed retirement and exposes no partial
+  Acquire initial views through the existing registry view cache. Failure
+  unwinds the candidate through managed retirement and exposes no partial
   result. Existing identities/cache keys remain authoritative. An external
   `RegistrationLease` is acquired explicitly only where the consumer needs it;
   stored allocation bundles must not retain Graphics through that lease.
@@ -411,13 +413,13 @@ placeholder resource.
 Entries remain at stable descriptor-map addresses. Link only after ownership is
 established, and unlink before moving or erasing an entry. Direct previous/next
 links make removal independent of unrelated resources and identical-view fanout;
-no second registry or per-resource hash table is needed. Full resource retirement
-walks only its owned views. Managed descriptor/resource lifetime remains governed
-by `RegistrationCore` and recorded uses.
+no second registry or per-resource hash table is needed. Full resource
+retirement walks only its owned views. Managed descriptor/resource lifetime
+remains governed by `RegistrationCore` and recorded uses.
 
 Validate collisions, allocation domains, equivalent and aliased views, rehash,
 transactional update failures/retries, replace failures, allocation rollback and
 late managed retirement. `UpdateView` prepares CPU bookkeeping before native
 mutation and preserves the original binding on failure. Backends resolve all
-fallible handles/validation before writing a descriptor slot. Measure
-removal with increasing unrelated resource count and shared-placeholder fanout.
+fallible handles/validation before writing a descriptor slot. Measure removal
+with increasing unrelated resource count and shared-placeholder fanout.

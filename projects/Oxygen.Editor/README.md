@@ -45,10 +45,10 @@ and the .NET SDK that [global.json](../../global.json) selects.
 
 | You want to                              | Read                                                                                    |
 | ---------------------------------------- | --------------------------------------------------------------------------------------- |
-| Know what the editor is meant to do      | [Product requirements](../../design/editor/PRD.md)                                      |
-| Know its parts and how they fit together | [Architecture](../../design/editor/ARCHITECTURE.md)                                     |
-| Understand how a feature works, and why  | [The designs](../../design/editor/README.md)                                            |
-| Know where new code goes                 | [Project layout](../../design/editor/PROJECT-LAYOUT.md)                                 |
+| Know what the editor is meant to do      | [Product requirements](PRD.md)                                                          |
+| Know its parts and how they fit together | [Architecture](ARCHITECTURE.md)                                                         |
+| Understand how a feature works, and why  | [The designs](design/README.md)                                                         |
+| Know where new code goes                 | [Project layout](PROJECT_LAYOUT.md)                                                     |
 | Change the code                          | [The rules](AGENTS.md)                                                                  |
 | Build, test or package                   | [Build workflows](../../tooling/doc/build.md), [the integration tests](tests/README.md) |
 | Know what comes next                     | [Roadmap](ROADMAP.md)                                                                   |

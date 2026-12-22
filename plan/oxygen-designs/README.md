@@ -65,14 +65,14 @@ number in depth, which [the document list](documents.md) marks.
 
 ### What makes the best ones good
 
-| Design                                                                                                           | What it does that I should learn from                                                                                                                                                 |
-| ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Occlusion](../../projects/Oxygen.Engine/design/vortex/lld/occlusion.md)                                         | Gives the safety idea before any mechanism: history only decides in which phase a draw is drawn, never whether it is drawn. Every later section can be checked against that sentence. |
-| [Scene instances](../../design/editor/lld/scene-instances.md)                                                    | Opens with five cars on a quay and a watchtower placed four times. The same Harbor scene then carries every term, rule and decision to the end.                                       |
-| [Bindless architecture](../../projects/Oxygen.Engine/design/renderer-core/bindless-architecture.md)              | Separates three identities people confuse, then gives one question that settles which one you need.                                                                                   |
-| [Cascaded shadows](../../projects/Oxygen.Engine/design/renderer-shadows/conventional-shadow-map-architecture.md) | Teaches the theory with its papers, then says which part Oxygen takes and which attempt failed and how badly.                                                                         |
-| [Asynchronous IO](../../projects/Oxygen.Engine/src/Oxygen/Serio/Docs/async_io.md)                                | Puts each rule beside the lifetime that explains it, then shows a whole class that follows them.                                                                                      |
-| [Input triggers](../../projects/Oxygen.Engine/src/Oxygen/Input/Docs/Triggers/Chain.md)                           | Draws what happens over time. For a chain, the timeline is the design.                                                                                                                |
+| Design                                                                                                          | What it does that I should learn from                                                                                                                                                 |
+| --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Occlusion](../../projects/Oxygen.Engine/design/vortex/occlusion.md)                                            | Gives the safety idea before any mechanism: history only decides in which phase a draw is drawn, never whether it is drawn. Every later section can be checked against that sentence. |
+| [Scene instances](../../projects/Oxygen.Editor/design/scenes/scene-instances.md)                                | Opens with five cars on a quay and a watchtower placed four times. The same Harbor scene then carries every term, rule and decision to the end.                                       |
+| [Bindless architecture](../../projects/Oxygen.Engine/design/vortex/bindless-architecture.md)                    | Separates three identities people confuse, then gives one question that settles which one you need.                                                                                   |
+| [Cascaded shadows](../../projects/Oxygen.Engine/design/vortex/replaced/conventional-shadow-map-architecture.md) | Teaches the theory with its papers, then says which part Oxygen takes and which attempt failed and how badly.                                                                         |
+| [Asynchronous IO](../../projects/Oxygen.Engine/src/Oxygen/Serio/Docs/async_io.md)                               | Puts each rule beside the lifetime that explains it, then shows a whole class that follows them.                                                                                      |
+| [Input triggers](../../projects/Oxygen.Engine/src/Oxygen/Input/Docs/Triggers/Chain.md)                          | Draws what happens over time. For a chain, the timeline is the design.                                                                                                                |
 
 They have no common outline. What they share is an order: a situation, an idea,
 then the mechanism, with the reason beside each choice.
@@ -83,12 +83,12 @@ These are the causes I found, with the place that shows each most clearly.
 
 - **A template that cuts ideas apart.** The editor asks every design for the
   same fifteen sections, and 32 of its designs follow it. In
-  [viewport and tools](../../design/editor/lld/viewport-and-tools.md), looking
-  through and piloting a camera, a lovely piece of design, sits under "Data
-  Contracts", because the outline has no place for it. Scene instances is the
-  clearest of the editor's designs, and it left the outline behind.
+  [viewport and tools](../../projects/Oxygen.Editor/design/scenes/viewport-and-tools.md),
+  looking through and piloting a camera, a lovely piece of design, sits under
+  "Data Contracts", because the outline has no place for it. Scene instances is
+  the clearest of the editor's designs, and it left the outline behind.
 - **Delivery written into the design.**
-  [Post-processing](../../projects/Oxygen.Engine/design/vortex/lld/post-process-service.md)
+  [Post-processing](../../projects/Oxygen.Engine/design/vortex/post-process-service.md)
   has real depth on exposure over time, sharing and recovery. A reader meets
   slice numbers, a past milestone and byte offsets first. Across Vortex, headers
   still say `ready` or `in_progress` with a phase and a deliverable number, even
@@ -102,7 +102,7 @@ These are the causes I found, with the place that shows each most clearly.
   engine documents, milestone records included, link into the editor's designs.
 - **Reasons separated from the system that uses them.** Vortex fits shadow
   cascades to visible receivers and culls with a receiver mask. Its
-  [shadow service](../../projects/Oxygen.Engine/design/vortex/lld/shadow-service.md)
+  [shadow service](../../projects/Oxygen.Engine/design/vortex/shadow-service.md)
   lists the steps. The papers behind them, the first attempt that culled
   nothing, and the reason for a coarse and a fine mask are only in the design of
   the previous renderer, and nothing connects the two. That design also argues
@@ -311,19 +311,19 @@ keeps it. I do not propose to invent one for the engine.
 The rules tried on documents of every kind. A document gets its name when its
 set is worked on.
 
-| Today                                                             | Under the baseline                                                            | Status at its top               |
-| ----------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------- |
-| `design/vortex/lld/occlusion.md`                                  | `design/vortex/occlusion.md`                                                  | Built, not checked yet          |
-| `design/vortex/lld/sceneprep-refactor.md`                         | `design/vortex/scene-preparation.md`                                          | Built, not checked yet          |
-| `design/vortex/lld/temporal-resolve.md`                           | `design/proposals/temporal-resolve/README.md`                                 | Accepted                        |
-| `design/vortex/milestones/VTX-M05D/`                              | `plan/vortex/VTX-M05D/`                                                       | A plan: done                    |
-| `design/renderer-shadows/conventional-shadow-map-architecture.md` | `design/vortex/replaced/cascaded-shadow-maps.md`                              | Replaced, by the shadow service |
-| `design/proposals/cooked-sources/README.md`                       | Beside the Cooker, `Docs/cooked-sources.md`                                   | Built, not checked yet          |
-| `design/proposals/virtual-geometry/`                              | Stays                                                                         | Proposed                        |
-| `src/Oxygen/Input/Docs/Triggers/Chain.md`                         | `src/Oxygen/Input/Docs/triggers/chain.md`                                     | Built, not checked yet          |
-| `src/Oxygen/Cooker/Docs/Import/geometry_work_pipeline_v2.md`      | `src/Oxygen/Cooker/Docs/Import/geometry-pipeline.md`, if it stays separate    | Decided with its twin           |
-| `design/editor/lld/scene-instances.md`                            | `design/scenes/scene-instances.md` in the editor; section 7 to the engine     | To be settled by its set        |
-| `design/editor/plan/scene-explorer-dynamictree-design.md`         | `design/scenes/scene-explorer.md`, read together with the design of that name | To be settled by its set        |
+| Today                                                              | Under the baseline                                                            | Status at its top               |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------- | ------------------------------- |
+| `design/vortex/occlusion.md`                                       | `design/vortex/occlusion.md`                                                  | Built, not checked yet          |
+| `design/vortex/sceneprep-refactor.md`                              | `design/vortex/scene-preparation.md`                                          | Built, not checked yet          |
+| `design/proposals/temporal-resolve/README.md`                      | `design/proposals/temporal-resolve/README.md`                                 | Accepted                        |
+| `design/vortex/milestones/VTX-M05D/`                               | `plan/vortex/VTX-M05D/`                                                       | A plan: done                    |
+| `design/vortex/replaced/conventional-shadow-map-architecture.md`   | `design/vortex/replaced/cascaded-shadow-maps.md`                              | Replaced, by the shadow service |
+| `design/proposals/cooked-sources/README.md`                        | Beside the Cooker, `Docs/cooked-sources.md`                                   | Built, not checked yet          |
+| `design/proposals/virtual-geometry/`                               | Stays                                                                         | Proposed                        |
+| `src/Oxygen/Input/Docs/Triggers/Chain.md`                          | `src/Oxygen/Input/Docs/triggers/chain.md`                                     | Built, not checked yet          |
+| `src/Oxygen/Cooker/Docs/Import/geometry_work_pipeline_v2.md`       | `src/Oxygen/Cooker/Docs/Import/geometry-pipeline.md`, if it stays separate    | Decided with its twin           |
+| `projects/Oxygen.Editor/design/scenes/scene-instances.md`          | `design/scenes/scene-instances.md` in the editor; section 7 to the engine     | To be settled by its set        |
+| `projects/Oxygen.Editor/plan/scene-explorer-dynamictree-design.md` | `design/scenes/scene-explorer.md`, read together with the design of that name | To be settled by its set        |
 
 ## How we will know it works
 

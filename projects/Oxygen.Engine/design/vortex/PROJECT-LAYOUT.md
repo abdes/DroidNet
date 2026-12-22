@@ -1,28 +1,28 @@
 # Vortex Project Layout
 
-> **Module:** `Oxygen.Vortex`
-> **Location:** `src/Oxygen/Vortex/`
-> **CMake target:** `oxygen::vortex`
+> **Module:** `Oxygen.Vortex` **Location:** `src/Oxygen/Vortex/` **CMake
+> target:** `oxygen::vortex`
 
-It refines the engine-wide [project layout](../PROJECT_LAYOUT.md).
+It refines the engine-wide [project layout](../../PROJECT_LAYOUT.md).
 
-This document describes the Vortex module's directory
-structure, file placement rules, and organizational conventions. Every developer
-working on Vortex should read this document before adding files.
+This document describes the Vortex module's directory structure, file placement
+rules, and organizational conventions. Every developer working on Vortex should
+read this document before adding files.
 
 Related:
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — architectural model, frame structure,
   ownership rules
 - [DESIGN.md](DESIGN.md) — concrete solution shapes and service contracts
-- [PLAN.md](PLAN.md) — implementation slices and migration plan
+- [PLAN.md](../../plan/vortex/PLAN.md) — implementation slices and migration
+  plan
 - [PRD.md](PRD.md) — product requirements
 
 ## 1. Directory Tree
 
 Files under this structure are illustrative only. Folder structure is
-authoritative. It is up to implementation phases to place files under the
-proper structure, following the rules and guidelines in this document.
+authoritative. It is up to implementation phases to place files under the proper
+structure, following the rules and guidelines in this document.
 
 ```text
 src/Oxygen/Vortex/
@@ -160,10 +160,10 @@ src/Oxygen/Vortex/
 Every `Internal/` directory, at any nesting level, contains files that are
 **forbidden from appearing in public API headers**. The rule is structural:
 
-- A public header (`OXYGEN_VORTEX_HEADERS` in CMake) must never
-  `#include` an `Internal/` path from outside its own domain.
-- A CI header-dependency linter can enforce this by scanning public
-  header `#include` directives for `Internal/` segments.
+- A public header (`OXYGEN_VORTEX_HEADERS` in CMake) must never `#include` an
+  `Internal/` path from outside its own domain.
+- A CI header-dependency linter can enforce this by scanning public header
+  `#include` directives for `Internal/` segments.
 
 Note: `Internal/` is stricter than a `detail` namespace. A `detail` namespace
 marks symbols as not-for-external-use, but those symbols still ship in public
@@ -173,12 +173,12 @@ they are invisible outside their owning domain at the `#include` level.
 ### 2.1 Domain-Scoped Internal
 
 Each capability-family service has its own `Internal/` directory. Files in
-`Lighting/Internal/` are private to the Lighting service. Files in the
-top-level `Internal/` are private to Renderer Core.
+`Lighting/Internal/` are private to the Lighting service. Files in the top-level
+`Internal/` are private to Renderer Core.
 
-A file in `Lighting/Internal/` must not be included by `Shadows/` headers,
-and vice versa. Cross-domain dependencies flow through public service
-interfaces, not through internal implementation files.
+A file in `Lighting/Internal/` must not be included by `Shadows/` headers, and
+vice versa. Cross-domain dependencies flow through public service interfaces,
+not through internal implementation files.
 
 ## 3. Capability-Family Service Pattern
 
@@ -191,11 +191,11 @@ Each domain sub-directory follows the same template:
 | `Xxx/Passes/`      | Concrete render/compute passes                         |
 | `Xxx/Types/`       | POD structs published via `PerViewStructuredPublisher` |
 
-The renderer orchestrator owns a `unique_ptr<XxxService>` for each
-capability family that is present in the active `CapabilitySet`. More
-precisely: `SceneRenderer` owns subsystem service instances;
-`Renderer` owns substrate services only. Services are created conditionally;
-their absence is a null pointer.
+The renderer orchestrator owns a `unique_ptr<XxxService>` for each capability
+family that is present in the active `CapabilitySet`. More precisely:
+`SceneRenderer` owns subsystem service instances; `Renderer` owns substrate
+services only. Services are created conditionally; their absence is a null
+pointer.
 
 ### 3.1 Adding a New Service
 
@@ -203,11 +203,10 @@ To add a new capability-family service:
 
 1. Create the domain directory at the Vortex root (e.g., `NewDomain/`).
 2. Create `NewDomain/NewDomainService.h` with the public contract.
-3. Create `NewDomain/Internal/`, `NewDomain/Passes/`, `NewDomain/Types/`
-   as needed.
+3. Create `NewDomain/Internal/`, `NewDomain/Passes/`, `NewDomain/Types/` as
+   needed.
 4. Add files to the appropriate CMake source lists in `CMakeLists.txt`.
-5. Wire the service into `SceneRenderer` at the correct
-   frame stage.
+5. Wire the service into `SceneRenderer` at the correct frame stage.
 
 ### 3.2 Adding a New Pass
 
@@ -229,26 +228,25 @@ To add a new stage module:
 4. Wire the module into `SceneRenderer` at the correct frame stage.
 5. Add files to the appropriate CMake source lists.
 
-Stage modules follow the same `Internal/` visibility rules as services:
-files in `Stages/Xxx/Internal/` are private to that stage module.
+Stage modules follow the same `Internal/` visibility rules as services: files in
+`Stages/Xxx/Internal/` are private to that stage module.
 
 ## 4. Single CMake Target
 
 Everything compiles into one library target (`oxygen::vortex`). Domain
-sub-directories are organizational boundaries, not link-time boundaries.
-This avoids premature build-system complexity while keeping code
-ownership clear.
+sub-directories are organizational boundaries, not link-time boundaries. This
+avoids premature build-system complexity while keeping code ownership clear.
 
 ### 4.1 CMake Source List Convention
 
 The `CMakeLists.txt` organizes sources into grouped variables:
 
 - `OXYGEN_VORTEX_HEADERS` — public headers
-- `OXYGEN_VORTEX_PRIVATE_SOURCES` — implementation files and private
-  compilation units
+- `OXYGEN_VORTEX_PRIVATE_SOURCES` — implementation files and private compilation
+  units
 
-Files are listed grouped by directory, in the same order as the directory
-tree above.
+Files are listed grouped by directory, in the same order as the directory tree
+above.
 
 ### 4.2 Export Macros
 
@@ -266,8 +264,8 @@ These are defined in `api_export.h`.
 When adding a new file, use this decision process:
 
 1. **Is it part of the scene-renderer layer?**
-   - Owns desktop frame ordering, `SceneTextures`, or shading-mode dispatch
-     → `SceneRenderer/`
+   - Owns desktop frame ordering, `SceneTextures`, or shading-mode dispatch →
+     `SceneRenderer/`
 
 2. **Is it a type/struct with no domain-specific logic?**
    - Used by multiple subsystems → `Types/`
@@ -323,8 +321,8 @@ To prevent circular dependencies:
 2. Public service headers expose contracts, not private helper types.
 3. Cross-subsystem interaction happens through published data products,
    `SceneTextures`, or stable public contracts, never through back-pointers.
-4. `SceneRenderer` owns service dispatch order; services do not
-   call back into the scene renderer to trigger other services.
+4. `SceneRenderer` owns service dispatch order; services do not call back into
+   the scene renderer to trigger other services.
 5. If two domains start sharing the same POD/config/product, move that type to
    `Types/` rather than letting domains include each other.
 
@@ -419,17 +417,17 @@ src/Oxygen/Graphics/Direct3D12/Shaders/
 
 The shader root exists to make runtime ownership obvious.
 
-1. No Vortex shader family may live directly under
-   `Shaders/Forward/`, `Shaders/Depth/`, `Shaders/Lighting/`,
-   `Shaders/Renderer/`, `Shaders/Compositing/`, or `Shaders/Common/`.
-2. `Ui/` is the only permitted non-Vortex shader family root today because it
-   is engine-owned rather than Vortex-owned.
-3. Renderer-Core-owned shader entrypoints belong under
-   `Vortex/RendererCore/`, not under `Vortex/Services/PostProcess/`.
-   Composition is a Renderer Core responsibility, not a post-process service.
+1. No Vortex shader family may live directly under `Shaders/Forward/`,
+   `Shaders/Depth/`, `Shaders/Lighting/`, `Shaders/Renderer/`,
+   `Shaders/Compositing/`, or `Shaders/Common/`.
+2. `Ui/` is the only permitted non-Vortex shader family root today because it is
+   engine-owned rather than Vortex-owned.
+3. Renderer-Core-owned shader entrypoints belong under `Vortex/RendererCore/`,
+   not under `Vortex/Services/PostProcess/`. Composition is a Renderer Core
+   responsibility, not a post-process service.
 4. Shared structs, frame bindings, descriptor-routing helpers, and typed
-   accessors belong under `Vortex/Contracts/`, not under a generic
-   `Renderer/` bucket.
+   accessors belong under `Vortex/Contracts/`, not under a generic `Renderer/`
+   bucket.
 5. Truly renderer-wide math/helper code belongs under `Vortex/Shared/`.
    Family-local common code stays with its stage or service owner.
 6. Reserved or inactive families may exist only under their final owner
@@ -437,22 +435,22 @@ The shader root exists to make runtime ownership obvious.
 
 ### 7.3 Current Root-to-Owner Mapping
 
-| Current family/root                                                                                                          | Target owner/home                                                                                                               |
-| ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `Forward/ForwardMesh_*.hlsl`, `Forward/ForwardDebug_PS.hlsl`, `Forward/ForwardWireframe_PS.hlsl`, `Forward/ForwardPbr.hlsli` | `Vortex/Stages/Translucency/`                                                                                                   |
-| `Forward/ForwardMaterialEval.hlsli`                                                                                          | `Vortex/Materials/`                                                                                                             |
-| `Depth/DepthPrePass.hlsl`                                                                                                    | replace with `Vortex/Stages/DepthPrepass/DepthPrepass.hlsl`, then remove old file                                               |
-| `Lighting/LightCulling.hlsl`, `Lighting/ClusterLookup.hlsli`                                                                 | `Vortex/Services/Lighting/`                                                                                                     |
-| `Lighting/IblFiltering.hlsl`                                                                                                 | environment-owned family; if retained, move under `Vortex/Services/Environment/`, otherwise remove after parity review          |
-| `Compositing/Compositing_*.hlsl`                                                                                             | `Vortex/RendererCore/Compositing/`                                                                                              |
-| `Compositing/ToneMap_*.hlsl`, `Compositing/AutoExposure_*.hlsl`                                                              | replace with `Vortex/Services/PostProcess/`, then remove old files                                                              |
-| `Renderer/GroundGrid_*.hlsl`                                                                                                 | replace with `Vortex/Services/PostProcess/GroundGrid.hlsl`, then remove old files                                               |
-| `Renderer/ScreenHzbBuild.hlsl`                                                                                               | replace with `Vortex/Stages/Occlusion/ScreenHzbBuild.hlsl`, then remove old file                                                |
-| `Renderer/GpuDebug*.hlsl`, `Renderer/Debug*.hlsli`                                                                           | `Vortex/Services/Diagnostics/`                                                                                                  |
-| `Renderer/ConventionalShadow*.hlsl`, `Renderer/ConventionalShadow*.hlsli`                                                    | `Vortex/Services/Shadows/Conventional/` if retained, otherwise remove                                                           |
-| `Renderer/Vsm/*`                                                                                                             | rewritten in place under `Vortex/Services/Shadows/Vsm/` by [VX-SHADOW-01](milestones/VX-SHADOW-01/review.md#shader-disposition) |
-| `Renderer/*.hlsli` draw/view/frame-binding payloads                                                                          | split into `Vortex/Contracts/`, `Vortex/Shared/`, or the owning stage/service family                                            |
-| `Common/*.hlsli`                                                                                                             | move live reusable helpers to `Vortex/Shared/`; remove unused leftovers                                                         |
+| Current family/root                                                                                                          | Target owner/home                                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `Forward/ForwardMesh_*.hlsl`, `Forward/ForwardDebug_PS.hlsl`, `Forward/ForwardWireframe_PS.hlsl`, `Forward/ForwardPbr.hlsli` | `Vortex/Stages/Translucency/`                                                                                                          |
+| `Forward/ForwardMaterialEval.hlsli`                                                                                          | `Vortex/Materials/`                                                                                                                    |
+| `Depth/DepthPrePass.hlsl`                                                                                                    | replace with `Vortex/Stages/DepthPrepass/DepthPrepass.hlsl`, then remove old file                                                      |
+| `Lighting/LightCulling.hlsl`, `Lighting/ClusterLookup.hlsli`                                                                 | `Vortex/Services/Lighting/`                                                                                                            |
+| `Lighting/IblFiltering.hlsl`                                                                                                 | environment-owned family; if retained, move under `Vortex/Services/Environment/`, otherwise remove after parity review                 |
+| `Compositing/Compositing_*.hlsl`                                                                                             | `Vortex/RendererCore/Compositing/`                                                                                                     |
+| `Compositing/ToneMap_*.hlsl`, `Compositing/AutoExposure_*.hlsl`                                                              | replace with `Vortex/Services/PostProcess/`, then remove old files                                                                     |
+| `Renderer/GroundGrid_*.hlsl`                                                                                                 | replace with `Vortex/Services/PostProcess/GroundGrid.hlsl`, then remove old files                                                      |
+| `Renderer/ScreenHzbBuild.hlsl`                                                                                               | replace with `Vortex/Stages/Occlusion/ScreenHzbBuild.hlsl`, then remove old file                                                       |
+| `Renderer/GpuDebug*.hlsl`, `Renderer/Debug*.hlsli`                                                                           | `Vortex/Services/Diagnostics/`                                                                                                         |
+| `Renderer/ConventionalShadow*.hlsl`, `Renderer/ConventionalShadow*.hlsli`                                                    | `Vortex/Services/Shadows/Conventional/` if retained, otherwise remove                                                                  |
+| `Renderer/Vsm/*`                                                                                                             | rewritten in place under `Vortex/Services/Shadows/Vsm/` by [VX-SHADOW-01](../../plan/vortex/VX-SHADOW-01/review.md#shader-disposition) |
+| `Renderer/*.hlsli` draw/view/frame-binding payloads                                                                          | split into `Vortex/Contracts/`, `Vortex/Shared/`, or the owning stage/service family                                                   |
+| `Common/*.hlsli`                                                                                                             | move live reusable helpers to `Vortex/Shared/`; remove unused leftovers                                                                |
 
 ### 7.4 Shader-Cleanup Rules
 
@@ -466,8 +464,8 @@ Shader-tree cleanup is not a blind move-only exercise.
 3. A file is **dead** if it is not runtime-referenced, is not needed by any
    retained catalog family, and does not map cleanly to a named Vortex owner.
    Dead files should be deleted rather than re-homed.
-4. Duplicate legacy and Vortex implementations must not coexist long term.
-   When a Vortex-owned replacement exists, callers move first and the legacy
+4. Duplicate legacy and Vortex implementations must not coexist long term. When
+   a Vortex-owned replacement exists, callers move first and the legacy
    duplicate is then removed.
 5. New shader work must register only the final target path in
    `EngineShaderCatalog.h`; catalog aliases or doubled registrations are not

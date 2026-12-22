@@ -9,11 +9,11 @@ Read the code you need, and these documents, in this order:
 1. **The project you change.** Find it on the left and read the file on the
    right. If you change several projects, do it for each.
 
-   | Project                                                                                                   | Must read                                  |
-   | --------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-   | The engine: `projects/Oxygen.Engine/`                                                                     | [Engine](projects/Oxygen.Engine/AGENTS.md) |
-   | The editor: `Oxygen.Editor`, every `Oxygen.Editor.*` and `Oxygen.Managed.*` project, and `design/editor/` | [Editor](projects/Oxygen.Editor/AGENTS.md) |
-   | A project not listed above                                                                                | Its `README.md`                            |
+   | Project                                                                             | Must read                                  |
+   | ----------------------------------------------------------------------------------- | ------------------------------------------ |
+   | The engine: `projects/Oxygen.Engine/`                                               | [Engine](projects/Oxygen.Engine/AGENTS.md) |
+   | The editor: every `Oxygen.Editor`, `Oxygen.Editor.*` and `Oxygen.Managed.*` project | [Editor](projects/Oxygen.Editor/AGENTS.md) |
+   | A project not listed above                                                          | Its `README.md`                            |
 
 2. **The kind of work you do.** Several rows can apply; read the file of each.
    Read it once, before you start that kind of work, even when you only propose

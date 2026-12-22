@@ -857,9 +857,8 @@ repoint them. If there are none, remove the references and say so.
 ### S20. Integration tests
 
 This slice has two parts. S20a, everything but the studio tests, is done, and
-the [recovery plan](../../../../../design/editor/plan/v01-recovery-plan.md) has
-its proof. S20b, the studio tests and the full run of the lanes, comes after
-S19.
+the [recovery plan](../../../../Oxygen.Editor/plan/v01-recovery-plan.md) has its
+proof. S20b, the studio tests and the full run of the lanes, comes after S19.
 
 Fixes every editor integration test listed in the [test impact](#test-impact)
 table, through the S1 writers, moving the remaining inline JSON to them; the
@@ -976,7 +975,7 @@ done only when its rows are gone from the code.
 | `Cooker/Docs/Import/async_import_pipeline_v2.md`, ImportTool README                                                                                                                  | S3, S4     |
 | `Data/Docs/physics.md`, `binary_packing_discipline.md`                                                                                                                               | S3, S6     |
 | PakTool README, `paktool_design.md`                                                                                                                                                  | S6         |
-| `design/runtime-core/scene-instantiation-and-player.md`                                                                                                                              | S6         |
+| `design/runtime/scene-instantiation-and-player.md`                                                                                                                                   | S6         |
 | `asset-identity.md`, `project-layout-and-templates.md`, `content-pipeline.md`, `content-explorer-asset-identity.md`                                                                  | S7 to S17  |
 | `project-services.md`, `scene-instances.md`, `model-editor.md`, `asset-family-modules.md`, `texture-editor.md`, `asset-primitives.md`, `scene-authoring-model.md`, `live-preview.md` | S7 to S14  |
 | Module READMEs: Managed.Core, Managed.Assets (and Pak, LooseCooked), Projects (and testing), Models, ContentPipeline, World                                                          | S2 to S13  |

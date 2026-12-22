@@ -3,38 +3,42 @@
 Nexus separates identity retirement from safe index reuse. Graphics consumers
 supply completion; the planned accounting adapter tracks owners, uses and pins.
 
-Read: [core API](#2-types-and-api), [state and synchronization](#3-state-and-synchronization),
+Read: [core API](#2-types-and-api),
+[state and synchronization](#3-state-and-synchronization),
 [accounting adapter](#10-owner-and-use-accounting).
 
 ## 1. Purpose and ownership
 
-Separate invalidating a CPU slot handle from returning its index to an allocator.
-Retirement invalidates the handle immediately. Finalization returns the index only
-after the owning subsystem has finished every use of that allocation.
+Separate invalidating a CPU slot handle from returning its index to an
+allocator. Retirement invalidates the handle immediately. Finalization returns
+the index only after the owning subsystem has finished every use of that
+allocation.
 
 `IndexReuse` owns generation and slot state. Its caller owns resources, the free
 list, use counts and the completion condition. The planned
 [accounting adapter](#10-owner-and-use-accounting) centralizes count bookkeeping
-under the caller's lock; admission and GPU completion remain caller decisions.
-A graphics caller obtains completion from Graphics. Nexus owns no GPU resources
+under the caller's lock; admission and GPU completion remain caller decisions. A
+graphics caller obtains completion from Graphics. Nexus owns no GPU resources
 and inspects no fences.
 
 The implementation extracts the lifecycle code from
 [`FrameDrivenIndexReuse.h`](../FrameDrivenIndexReuse.h) into `IndexReuse.h` and
 retains `FrameDrivenIndexReuse` as its frame-reclamation adapter.
 [`GenerationTracker`](../GenerationTracker.h) remains the generation storage.
-[`FrameDrivenSlotReuse`](../FrameDrivenSlotReuse.h) remains the descriptor-domain
-adapter. `TimelineGatedSlotReuse` keeps its current API and behavior.
+[`FrameDrivenSlotReuse`](../FrameDrivenSlotReuse.h) remains the
+descriptor-domain adapter. `TimelineGatedSlotReuse` keeps its current API and
+behavior.
 
 The rendering integration is specified in
-[Conventional shadow sharing](../../../../design/vortex/lld/conventional-shadow-sharing.md).
+[Conventional shadow sharing](../../../../design/vortex/conventional-shadow-sharing.md).
 
 ## 2. Types and API
 
-Keep `VersionedIndex<IndexType>` and the existing 32-bit generation representation.
-Move its declaration, `IndexLike`, and the existing index-conversion helper into
-`IndexReuse.h`; the frame adapter includes that header.
-Existing includes of `FrameDrivenIndexReuse.h` continue to expose the type.
+Keep `VersionedIndex<IndexType>` and the existing 32-bit generation
+representation. Move its declaration, `IndexLike`, and the existing
+index-conversion helper into `IndexReuse.h`; the frame adapter includes that
+header. Existing includes of `FrameDrivenIndexReuse.h` continue to expose the
+type.
 
 ```cpp
 template <IndexLike IndexType> class RetirementTicket;
@@ -59,30 +63,31 @@ public:
 ```
 
 `RetirementTicket` is move-only. It contains the index, the generation being
-retired, and a shared reference to the issuing core state. It cannot be finalized
-against another strategy instance. It contains no resource pointer, queue, frame
-number, or allocator callback.
+retired, and a shared reference to the issuing core state. It cannot be
+finalized against another strategy instance. It contains no resource pointer,
+queue, frame number, or allocator callback.
 
-The core facade is noncopyable. Moving it transfers the shared state; destruction
-of the moved-from facade performs no close. Destruction of the owning facade calls
-Close. Move assignment closes the destination's old state before transferring the
-source state. Ticket ownership, not a facade address, identifies its issuing state.
+The core facade is noncopyable. Moving it transfers the shared state;
+destruction of the moved-from facade performs no close. Destruction of the
+owning facade calls Close. Move assignment closes the destination's old state
+before transferring the source state. Ticket ownership, not a facade address,
+identifies its issuing state.
 
 `RetireError` distinguishes `kOutOfRange`, `kStale`, `kAlreadyRetiring`, and
 `kUnavailable`. `FinalizeResult` contains a disposition and, only for
-`kReusable`, the index to publish to the owner's free list. The other dispositions
-are `kExhausted`, `kClosed`, and `kAlreadyResolved`.
+`kReusable`, the index to publish to the owner's free list. The other
+dispositions are `kExhausted`, `kClosed`, and `kAlreadyResolved`.
 
-`ActivateSlot` returns a handle only for a reusable index. An invalid index throws
-`std::out_of_range`; a closed core or non-reusable phase throws `std::logic_error`,
-before changing the slot. Storage growth can throw; failed activation
-leaves the previous state intact. The caller still owns an index obtained from its
-allocator until activation succeeds.
-Valid raw indices range from zero through `UINT32_MAX - 1`. Reject negative
-indices and values at or above `UINT32_MAX` before growing storage.
+`ActivateSlot` returns a handle only for a reusable index. An invalid index
+throws `std::out_of_range`; a closed core or non-reusable phase throws
+`std::logic_error`, before changing the slot. Storage growth can throw; failed
+activation leaves the previous state intact. The caller still owns an index
+obtained from its allocator until activation succeeds. Valid raw indices range
+from zero through `UINT32_MAX - 1`. Reject negative indices and values at or
+above `UINT32_MAX` before growing storage.
 
-`TryRetire`, ticket moves, `Finalize`, ticket destruction, and `Close` perform no
-heap allocation and invoke no user callback.
+`TryRetire`, ticket moves, `Finalize`, ticket destruction, and `Close` perform
+no heap allocation and invoke no user callback.
 
 ## 3. State and synchronization
 
@@ -92,7 +97,8 @@ One shared core state contains:
 - A phase for each initialized index: `Reusable`, `Live`, `Retiring`, or
   `Unavailable`.
 - The generation of the outstanding retirement, if any.
-- The unavailable reason: generation exhaustion, abandoned ticket, or closed pool.
+- The unavailable reason: generation exhaustion, abandoned ticket, or closed
+  pool.
 - The open/closed flag and telemetry counters.
 - One mutex protecting generations, phases, resize, and transitions.
 
@@ -100,9 +106,9 @@ Use this mutex for complete transitions. Do not build a second atomic generation
 table or add a lock-free state machine. Allocation and retirement are infrequent
 relative to draw recording; neither operation belongs in the draw loop.
 
-Growth first reserves phase storage, then grows `GenerationTracker`, then exposes
-the new phase entries. A failed allocation must not expose a new index or discard
-an existing generation. Uninitialized capacity is not an active slot.
+Growth first reserves phase storage, then grows `GenerationTracker`, then
+exposes the new phase entries. A failed allocation must not expose a new index
+or discard an existing generation. Uninitialized capacity is not an active slot.
 Construct the replacement generation vector with its size directly. MSVC's
 checked-iterator empty-vector constructor is noexcept but allocates a proxy;
 default construction followed by resize would terminate on that allocation
@@ -118,17 +124,18 @@ failure instead of preserving the strong exception guarantee.
 | Abandon ticket       | Matching `Retiring` slot                       | Set `Unavailable`; consume ticket; never publish index                             |
 | Close                | Any                                            | Reject activation and new handle acquisition; permit existing retirement to finish |
 
-For generation g below `UINT32_MAX`, retirement increments the generation to
-g+1 while holding the mutex. For g equal to `UINT32_MAX`, retirement does not
-increment; phase `Retiring` invalidates the handle. Finalization makes that index
-`Unavailable` with reason `generation exhaustion`. It is never activated again.
+For generation g below `UINT32_MAX`, retirement increments the generation to g+1
+while holding the mutex. For g equal to `UINT32_MAX`, retirement does not
+increment; phase `Retiring` invalidates the handle. Finalization makes that
+index `Unavailable` with reason `generation exhaustion`. It is never activated
+again.
 
-Exhaustion handling is in `IndexReuse`, before calling `GenerationTracker::Bump`.
-This change does not alter the standalone tracker used by `TextureBinder` or the
-existing timeline strategy.
+Exhaustion handling is in `IndexReuse`, before calling
+`GenerationTracker::Bump`. This change does not alter the standalone tracker
+used by `TextureBinder` or the existing timeline strategy.
 
-`TryRetire` distinguishes a duplicate of the outstanding retirement from an older
-stale handle using the stored retiring generation. It makes no preliminary
+`TryRetire` distinguishes a duplicate of the outstanding retirement from an
+older stale handle using the stored retiring generation. It makes no preliminary
 `IsHandleCurrent` call outside the transition lock.
 
 ### 3.1 Finalization order
@@ -151,25 +158,26 @@ when increasing the number of physical slots; recycling must not grow a vector.
 
 ### 3.2 Ticket destruction and closure
 
-Destroying an unresolved ticket abandons its index. It does not infer completion,
-return the index, throw, or allocate. Increment `abandoned_retirements` so an
-owner can detect the programming error. Moving over an unresolved ticket applies
-the same rule to the destination's previous ticket.
+Destroying an unresolved ticket abandons its index. It does not infer
+completion, return the index, throw, or allocate. Increment
+`abandoned_retirements` so an owner can detect the programming error. Moving
+over an unresolved ticket applies the same rule to the destination's previous
+ticket.
 
 `Close` is idempotent. It does not manufacture completion for live or retiring
 slots. Existing live owners can still retire their matching handles after close.
-Finalizing after close returns `kClosed` and publishes no index. Shared core state
-survives the facade until the last ticket is resolved or destroyed.
+Finalizing after close returns `kClosed` and publishes no index. Shared core
+state survives the facade until the last ticket is resolved or destroyed.
 
-Nexus closure does not destroy the owner's physical allocations. The owner closes
-its resources through its own lifetime contract.
+Nexus closure does not destroy the owner's physical allocations. The owner
+closes its resources through its own lifetime contract.
 
 ## 4. Frame-driven adapter
 
-`FrameDrivenIndexReuse<IndexType, ContextType>` retains `ActivateSlot`, `Release`,
-`IsHandleCurrent`, `OnBeginFrame`, and its telemetry interface. Internally it owns
-`IndexReuse<IndexType>` plus prepared frame actions. It no longer owns a separate
-generation/pending implementation.
+`FrameDrivenIndexReuse<IndexType, ContextType>` retains `ActivateSlot`,
+`Release`, `IsHandleCurrent`, `OnBeginFrame`, and its telemetry interface.
+Internally it owns `IndexReuse<IndexType>` plus prepared frame actions. It no
+longer owns a separate generation/pending implementation.
 
 ### 4.1 Reserve before activation
 
@@ -181,19 +189,20 @@ auto PrepareDeferredAction(std::function<void()> action) -> PreparedDeferredActi
 auto CommitDeferredAction(PreparedDeferredAction&& action) noexcept -> void;
 ```
 
-Preparation allocates the action node and its callable storage. Commit links that
-node into a prepared-node list in the observed frame bucket under the existing
-bucket mutex. Commit does not allocate. Keep the current vector storage for
-ordinary `RegisterDeferredAction` calls; those calls do not acquire a new per-action
-node allocation.
+Preparation allocates the action node and its callable storage. Commit links
+that node into a prepared-node list in the observed frame bucket under the
+existing bucket mutex. Commit does not allocate. Keep the current vector storage
+for ordinary `RegisterDeferredAction` calls; those calls do not acquire a new
+per-action node allocation.
 
 Stamp both kinds of enqueue with one bucket-local sequence under that mutex.
 Draining detaches both containers and merges them in enqueue order. Reset the
-bucket's sequence when detaching its containers. Actions registered from a running
-callback enter the next drain. Both containers use the existing frame-completion
-event and callback thread; there is no second reclaimer or second frame delay.
-Catch an ordinary callback exception at dispatch and continue the detached batch.
-Nexus completion callbacks themselves are nonthrowing.
+bucket's sequence when detaching its containers. Actions registered from a
+running callback enter the next drain. Both containers use the existing
+frame-completion event and callback thread; there is no second reclaimer or
+second frame delay. Catch an ordinary callback exception at dispatch and
+continue the detached batch. Nexus completion callbacks themselves are
+nonthrowing.
 
 Each activation in the frame adapter prepares one release payload and action
 before activating the core slot. The payload has space for the retirement ticket
@@ -209,15 +218,16 @@ On `Release(handle, context)`:
 3. Move the returned ticket and context into the claimed payload.
 4. Commit its prepared action. No allocation occurs in steps 1-4.
 
-The adapter lock always precedes the core lock. Deferred execution never acquires
-the adapter lock while holding the core lock.
+The adapter lock always precedes the core lock. Deferred execution never
+acquires the adapter lock while holding the core lock.
 
 ### 4.2 Stable callback targets
 
 The deferred action owns its payload, core ticket, and a shared recycle-target
 state. It captures neither adapter `this` nor a raw resource owner. The target
-state stores the existing recycle function and a closed flag; it does not own the
-adapter or its array of prepared actions. This keeps the ownership graph acyclic.
+state stores the existing recycle function and a closed flag; it does not own
+the adapter or its array of prepared actions. This keeps the ownership graph
+acyclic.
 
 The action finalizes the ticket, then invokes the target only for `kReusable`
 while the target is open. The callback is nonthrowing and publishes to storage
@@ -227,11 +237,12 @@ it and never touches the recycled slot afterward.
 `FrameDrivenSlotReuse` captures its free function by value through this stable
 target. Remove its current callback capture of wrapper `this`.
 
-Owners close their recycle target on the owner thread before destroying free-list
-storage. A target already executing on that thread finishes before closure. A
-committed action that runs later consumes its ticket without accessing a closed
-owner. Worker release may enqueue actions; it may not mutate the owner's free
-list. A callback may reenter allocation after finalization has returned.
+Owners close their recycle target on the owner thread before destroying
+free-list storage. A target already executing on that thread finishes before
+closure. A committed action that runs later consumes its ticket without
+accessing a closed owner. Worker release may enqueue actions; it may not mutate
+the owner's free list. A callback may reenter allocation after finalization has
+returned.
 
 Stop calls into the adapter before destroying its facade. Tickets and committed
 actions may outlive the facade; method calls through a destroyed facade may not.
@@ -247,12 +258,13 @@ is also supported when the owner is destroying the entire pool.
 backend free function if preparation or activation fails. That descriptor was
 never published to a GPU consumer and requires no frame delay.
 
-For direct `FrameDrivenIndexReuse::ActivateSlot(index)` callers, the caller keeps
-the index on failure. Geometry, material, and shadow owners must restore a popped
-free-list entry or undo a newly appended entry before propagating failure.
-Material activation also owns unpublished atlas elements. Atlas growth reserves
-free-list and frame-retirement return capacity before exposing new elements, so
-rolling those elements back cannot fail while unwinding activation failure.
+For direct `FrameDrivenIndexReuse::ActivateSlot(index)` callers, the caller
+keeps the index on failure. Geometry, material, and shadow owners must restore a
+popped free-list entry or undo a newly appended entry before propagating
+failure. Material activation also owns unpublished atlas elements. Atlas growth
+reserves free-list and frame-retirement return capacity before exposing new
+elements, so rolling those elements back cannot fail while unwinding activation
+failure.
 
 ## 5. Completion-controlled integration
 
@@ -272,10 +284,10 @@ Vortex owns the physical-slot record and Nexus ticket. Its completion callback
 publishes the index on the renderer thread. No additional frame-ring delay is
 applied after completion has been established.
 
-An uncertain GPU submission keeps the slot unavailable for reuse by retaining its
-ticket and use pins. A successful drain can authorize finalization. Device loss
-closes the pool; finalization then destroys ownership without publishing indices
-back to the lost device.
+An uncertain GPU submission keeps the slot unavailable for reuse by retaining
+its ticket and use pins. A successful drain can authorize finalization. Device
+loss closes the pool; finalization then destroys ownership without publishing
+indices back to the lost device.
 
 ## 6. Existing callers
 
@@ -290,17 +302,17 @@ back to the lost device.
 | `TimelineGatedSlotReuse`            | Keep its existing API and scheduling; do not route managed shadow use through it                                                                                            |
 
 Update the two dense publishers' statistics to describe emitted records and
-stamps. Do not retain synthetic Nexus allocation/release telemetry for operations
-that no longer use reusable slots.
+stamps. Do not retain synthetic Nexus allocation/release telemetry for
+operations that no longer use reusable slots.
 
 ## 7. Telemetry
 
 Preserve the existing allocation, release, stale rejection, duplicate rejection,
 reclaimed, and pending counters. Add only `exhausted_slots` and
-`abandoned_retirements`. A rejected release does not increase pending. A consumed
-ticket decreases pending once, including close and exhaustion. Snapshot counters
-under the state lock so the relationship between pending and resolved tickets is
-consistent.
+`abandoned_retirements`. A rejected release does not increase pending. A
+consumed ticket decreases pending once, including close and exhaustion. Snapshot
+counters under the state lock so the relationship between pending and resolved
+tickets is consistent.
 
 ## 8. Acceptance tests
 
@@ -328,28 +340,30 @@ starts. Add no public generation setter or configurable production ceiling.
 ## 9. Files and dependency boundary
 
 The owning implementation files are `Nexus/IndexReuse.h`,
-`Nexus/FrameDrivenIndexReuse.h`, `Nexus/FrameDrivenSlotReuse.cpp`, and the existing
-`Graphics/Common/Detail/DeferredReclaimer` files. Tests belong in the corresponding
-Nexus and Graphics Common test directories. Core integration callers are listed
-in section 6; the optional accounting adapter names its adopters in section 10.
+`Nexus/FrameDrivenIndexReuse.h`, `Nexus/FrameDrivenSlotReuse.cpp`, and the
+existing `Graphics/Common/Detail/DeferredReclaimer` files. Tests belong in the
+corresponding Nexus and Graphics Common test directories. Core integration
+callers are listed in section 6; the optional accounting adapter names its
+adopters in section 10.
 
 `IndexReuse.h` includes Base/Core generation and index types, not Graphics queue
-types. The Nexus module already depends on Graphics Common for its frame adapter.
-Graphics Common must not include or link Nexus. Completion callbacks passed from
-Vortex keep the dependency direction `Vortex -> Nexus -> Graphics Common`.
+types. The Nexus module already depends on Graphics Common for its frame
+adapter. Graphics Common must not include or link Nexus. Completion callbacks
+passed from Vortex keep the dependency direction
+`Vortex -> Nexus -> Graphics Common`.
 
 ## 10. Owner and use accounting
 
 [`RetirementState`](../RetirementState.h) implements the accounting adapter;
-[VX-IBL-01.S7.3](../../../../design/vortex/milestones/VX-IBL-01/README.md#s7-work-items)
-owns adopter qualification.
+[VX-IBL-01.S7.3](../../../../plan/vortex/VX-IBL-01/README.md#s7-work-items) owns
+adopter qualification.
 
 **Owner:** a small `Nexus/RetirementState.h` adapter above
 [`IndexReuse`](../IndexReuse.h). Migrate
-[`ProductVersion`](../../Vortex/Environment/Internal/IblGpuProcessor.cpp)
-and [`ShadowSlotCore`](../../Vortex/Shadows/Internal/SharedShadowMap.cpp).
-`IndexReuse` and `RetirementTicket` above continue to own generation invalidation
-and ticket finalization.
+[`ProductVersion`](../../Vortex/Environment/Internal/IblGpuProcessor.cpp) and
+[`ShadowSlotCore`](../../Vortex/Shadows/Internal/SharedShadowMap.cpp).
+`IndexReuse` and `RetirementTicket` above continue to own generation
+invalidation and ticket finalization.
 
 - Embed counts for ordinary owners, ordinary recorded/GPU uses and retained
   pins, plus an optional retirement ticket and resolved state. The caller
@@ -360,32 +374,35 @@ and ticket finalization.
   single owner and shadow construction before its first owner. Owner acquisition
   is allowed while open; ordinary-use and new-pin acquisition additionally
   require at least one ordinary owner. Multiple shadow owners remain supported.
-- Last-owner release seals acquisition and reports a one-time retirement request.
-  The caller obtains and installs the existing `TryRetire` ticket under the same
-  owner lock. Construction rollback after activation, including zero-owner shadow
-  construction, requests retirement too; failed activation does not. A retired
-  identity cannot reopen. Counter underflow/duplicate release is rejected without
-  changing state; no callback is invoked from a count transition.
+- Last-owner release seals acquisition and reports a one-time retirement
+  request. The caller obtains and installs the existing `TryRetire` ticket under
+  the same owner lock. Construction rollback after activation, including
+  zero-owner shadow construction, requests retirement too; failed activation
+  does not. A retired identity cannot reopen. Counter underflow/duplicate
+  release is rejected without changing state; no callback is invoked from a
+  count transition.
 - Finalization consumes the ticket exactly once after all three counts drain.
-  Return the existing `FinalizeResult` and one-time ordinary-drained notification;
-  the caller publishes a reusable index
-  only after that result. If the issuing pool has expired, close without
-  publishing an index. Retirement, release and finalization allocate nothing.
+  Return the existing `FinalizeResult` and one-time ordinary-drained
+  notification; the caller publishes a reusable index only after that result. If
+  the issuing pool has expired, close without publishing an index. Retirement,
+  release and finalization allocate nothing.
 - Expose ordinary-drained separately from fully-drained. IBL releases its normal
-  admission count when owners and ordinary uses drain, even while captures remain.
-  Capture admission/deduplication stays in IBL; an admitted capture pin can outlive
-  ordinary retirement and remains retained by captured recordings. It is not a
-  new ordinary acquisition. Preserve five normal and two captured generations.
+  admission count when owners and ordinary uses drain, even while captures
+  remain. Capture admission/deduplication stays in IBL; an admitted capture pin
+  can outlive ordinary retirement and remains retained by captured recordings.
+  It is not a new ordinary acquisition. Preserve five normal and two captured
+  generations.
 - Shadows retain their read/write/readback exclusion, backing locks, queue
-  dependencies and quarantine. IBL retains pool poisoning on uncertain execution.
-  Graphics `RetainOpaqueUse` callbacks drive use release; Nexus never infers GPU
-  completion. Keep existing external leases separate from internal batch pins.
+  dependencies and quarantine. IBL retains pool poisoning on uncertain
+  execution. Graphics `RetainOpaqueUse` callbacks drive use release; Nexus never
+  infers GPU completion. Keep existing external leases separate from internal
+  batch pins.
 
-**Checks:** retire-before-completion, retained pin after owner release, duplicate
-finalization, stale/exhausted generations, expired/closed pool, rollback and
-allocation-denied release. Run shared-shadow reader/writer, capture, discard and
-fault cases plus IBL queued preemption/two-pinned-capture pressure. No descriptor,
-physical-slot or admission growth after warmup.
+**Checks:** retire-before-completion, retained pin after owner release,
+duplicate finalization, stale/exhausted generations, expired/closed pool,
+rollback and allocation-denied release. Run shared-shadow reader/writer,
+capture, discard and fault cases plus IBL queued preemption/two-pinned-capture
+pressure. No descriptor, physical-slot or admission growth after warmup.
 
 The caller activates accounting only after slot activation, then uses
 `AcquireOwner`/`AcquireUse`/`AcquireRetainedPin` and their matching releases.
@@ -394,6 +411,7 @@ request (including ownerless construction rollback); `SetRetirement` installs
 the caller's ticket or an empty result when its pool is unavailable.
 `TakeOrdinaryDrained` releases ordinary admission once. `Finalize` returns an
 optional `FinalizeResult` only when every count has drained; the caller decides
-whether its pool is still open before publishing the returned index. The state is
-noncopyable and nonmovable, preserving callback identity. Shared-shadow return
-entries are sized before activation, so its finalizer writes existing storage.
+whether its pool is still open before publishing the returned index. The state
+is noncopyable and nonmovable, preserving callback identity. Shared-shadow
+return entries are sized before activation, so its finalizer writes existing
+storage.

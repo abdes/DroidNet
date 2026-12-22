@@ -115,10 +115,10 @@ commands.
 
 ## Where to go next
 
-- [Assets module design](../../design/editor/lld/assets-module.md): ownership,
-  decisions, the publication seam and how changes reach the editor.
-- [Asset identity](../../design/editor/lld/asset-identity.md): identities,
-  references and collisions.
+- [Assets module design](../Oxygen.Editor/design/assets/assets-module.md):
+  ownership, decisions, the publication seam and how changes reach the editor.
+- [Asset identity](../Oxygen.Editor/design/assets/asset-identity.md):
+  identities, references and collisions.
 - [Content pipeline](../Oxygen.Editor.ContentPipeline/README.md): cooking,
   publications, relocation and asset creation.
 - [Pickers](../Oxygen.Editor.Pickers/README.md): the shared asset picker.

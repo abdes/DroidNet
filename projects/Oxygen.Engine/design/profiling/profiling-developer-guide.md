@@ -1,7 +1,6 @@
 # Profiling Developer Guide
 
-**Date:** 2026-04-14
-**Audience:** engine and renderer developers
+**Date:** 2026-04-14 **Audience:** engine and renderer developers
 
 This guide explains how to use Oxygen's profiling system in practice:
 
@@ -210,13 +209,13 @@ collection lease while they show the summary.
 
 ### 7.2 What the GPU Work Summary Sees
 
-The [GPU work summary](../vortex/lld/gpu-work-summary.md) sees:
+The [GPU work summary](../vortex/gpu-work-summary.md) sees:
 
 1. only `kTelemetry` GPU scopes,
 2. stable scope identity based on the base label, plus the `view` and `name`
    variables of per-view root scopes,
-3. hierarchy and durations from the engine-owned telemetry collector, rolled
-   up into per-view work buckets and averaged over a short window.
+3. hierarchy and durations from the engine-owned telemetry collector, rolled up
+   into per-view work buckets and averaged over a short window.
 
 A new telemetry scope needs an entry in the Vortex stage table; until it has
 one, it shows up under "Other" by its label.
@@ -229,19 +228,21 @@ It does not show:
 
 ### 7.3 Export
 
-Set `rndr.gpu_timestamps.export_next_frame` to a file path. The file extension determines the format:
+Set `rndr.gpu_timestamps.export_next_frame` to a file path. The file extension
+determines the format:
 
 - `.csv` — comma-separated values with a timestamp-frequency header.
 - any other extension — JSON (use `.json` by convention).
 
-The export reflects the published built-in timeline model the work summary is built from. It includes per-scope timing, hierarchy, and validity.
+The export reflects the published built-in timeline model the work summary is
+built from. It includes per-scope timing, hierarchy, and validity.
 
 ### 7.4 Recording a native frame window
 
 Use `DiagnosticsService::RequestGpuTimelineRecording(path, frame_count)` after
 renderer frame start, with `kGpuTimeline` and timing collection enabled. The
-request returns whether recording started. Only one recording may be active;
-the window starts at the current engine frame and accepts up to 1,000,000 frames.
+request returns whether recording started. Only one recording may be active; the
+window starts at the current engine frame and accepts up to 1,000,000 frames.
 The JSON output contains the requested window, individual frame records and a
 completion/validity footer. Check both `complete` and `timing_valid` before
 using it for performance acceptance. Unavailable or disabled frames remain
@@ -249,11 +250,11 @@ explicit in the file; they are not replaced with later fast frames. Shutdown
 marks a partial recording incomplete.
 
 Use the `Vortex.Frame` scope for the graphics-frame duration. Nested exposure
-and environment scopes provide attribution; do not add their inclusive times
-to the parent frame time or sum their individual percentiles. `Vortex.Frame`
-does not measure CPU/presentation time or a cross-queue critical path. Account
-for the recorder's bounded worker queue and final drain when qualifying
-profiling overhead. A full export queue cancels the recording explicitly;
+and environment scopes provide attribution; do not add their inclusive times to
+the parent frame time or sum their individual percentiles. `Vortex.Frame` does
+not measure CPU/presentation time or a cross-queue critical path. Account for
+the recorder's bounded worker queue and final drain when qualifying profiling
+overhead. A full export queue cancels the recording explicitly;
 incomplete/invalid output cannot establish a performance result.
 
 ## 8. Tracy
@@ -344,7 +345,8 @@ Avoid:
 1. formatting dynamic labels into the base label string,
 2. using `kTelemetry` for dense per-item scopes,
 3. exposing Tracy APIs directly in renderer or pass code,
-4. adding profiling-only labels to objects that already have a stable debug name,
+4. adding profiling-only labels to objects that already have a stable debug
+   name,
 5. inventing new Tracy-specific compile defines,
 6. linking `TracyClient` outside `Oxygen.Tracy`.
 
@@ -368,11 +370,12 @@ Check:
 
 1. the scope is GPU, not CPU,
 2. the scope uses `kTelemetry`,
-3. collection is on: `rndr.gpu_timestamps` is enabled, a viewer such as the
-   GPU work overlay (`host.ui.gpu_work`) is open, or an export is requested,
-4. the scope's label, or an ancestor's, is in the Vortex stage table;
-   otherwise it appears under "Other",
-5. the per-frame budget has not been exhausted — if overflow diagnostics appear, raise `rndr.gpu_timestamps.max_scopes`.
+3. collection is on: `rndr.gpu_timestamps` is enabled, a viewer such as the GPU
+   work overlay (`host.ui.gpu_work`) is open, or an export is requested,
+4. the scope's label, or an ancestor's, is in the Vortex stage table; otherwise
+   it appears under "Other",
+5. the per-frame budget has not been exhausted — if overflow diagnostics appear,
+   raise `rndr.gpu_timestamps.max_scopes`.
 
 ### 13.2 Scope Missing from Tracy
 

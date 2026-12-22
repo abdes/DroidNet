@@ -1,12 +1,12 @@
 # Built-In GPU Timing Architecture
 
-**Date:** 2026-04-14
-**Status:** Architecture / Reference
-**Owners:** Renderer + Graphics
+**Date:** 2026-04-14 **Status:** Architecture / Reference **Owners:** Renderer +
+Graphics
 
 This document defines the engine-owned GPU timing system that powers:
 
-1. the [GPU work summary](../vortex/lld/gpu-work-summary.md) shown by the in-engine overlay, the player event stream and the editor,
+1. the [GPU work summary](../vortex/gpu-work-summary.md) shown by the in-engine
+   overlay, the player event stream and the editor,
 2. one-shot timing export,
 3. stable per-frame GPU telemetry.
 
@@ -17,7 +17,8 @@ Related documents:
 
 ## 1. Purpose
 
-The built-in GPU timing system exists to provide a curated, structured view of GPU work for Oxygen itself.
+The built-in GPU timing system exists to provide a curated, structured view of
+GPU work for Oxygen itself.
 
 It is intentionally different from Tracy:
 
@@ -31,7 +32,8 @@ It is intentionally different from Tracy:
 3. Reuse a fixed per-frame query budget.
 4. Fail predictably on overflow or incomplete scopes.
 5. Keep renderer code free of backend timestamp details.
-6. Ensure the work summary and export are driven by the same published frame model.
+6. Ensure the work summary and export are driven by the same published frame
+   model.
 
 ## 3. Non-Goals
 
@@ -43,7 +45,8 @@ It is intentionally different from Tracy:
 
 ## 4. System Role in the Wider Profiling Stack
 
-The built-in GPU timing collector is one consumer inside the unified profiling architecture.
+The built-in GPU timing collector is one consumer inside the unified profiling
+architecture.
 
 Its routing rule is simple:
 
@@ -67,7 +70,10 @@ graphics::GpuEventScope scope(recorder, "Renderer.View",
     profiling::Var("name", view_name)));
 ```
 
-The built-in GPU timing system consumes the shared scope metadata, but its identity and aggregation key are the base label only. It additionally keeps the `view` and `name` variables of a scope as its instance id and name, so per-view root scopes can be attributed to their view.
+The built-in GPU timing system consumes the shared scope metadata, but its
+identity and aggregation key are the base label only. It additionally keeps the
+`view` and `name` variables of a scope as its instance id and name, so per-view
+root scopes can be attributed to their view.
 
 ## 6. Architectural Components
 
@@ -189,35 +195,35 @@ at renderer frame start; its end timestamp precedes the frame-tail bulk resolve
 on the same graphics queue. Pass recorders attach that renderer's collector and
 become children of this span. The span includes gaps between pass submissions;
 it is not a sum of pass durations. It excludes CPU/presentation time and the
-profiler's final query resolve, and does not describe a cross-queue critical path.
+profiler's final query resolve, and does not describe a cross-queue critical
+path.
 
 The collector reserves `frame::kFramesInFlight + 1` independent ranges in the
 existing timestamp heap and readback buffer. Query indices and resolve byte
 offsets identify the same range. Capture metadata, timestamp frequency and scope
 names survive until fence completion and consumption; a range cannot be reused
-while its capture remains pending. The collector adds no queue wait and does
-not change the engine's ordinary frame-start synchronization.
+while its capture remains pending. The collector adds no queue wait and does not
+change the engine's ordinary frame-start synchronization.
 
-At the default 4096 scopes, four ranges require 32768 timestamp slots and
-256 KiB of mapped timestamp readback storage. Scope metadata is also bounded
-by these four captures and reuses its vector storage.
+At the default 4096 scopes, four ranges require 32768 timestamp slots and 256
+KiB of mapped timestamp readback storage. Scope metadata is also bounded by
+these four captures and reuses its vector storage.
 
-If all ranges remain pending, that frame reports
-`gpu.timestamp.capture_backlog` instead of overwriting a range. Increasing
-capacity while captures are pending reports
-`gpu.timestamp.reconfigure_pending`; backend allocations grow only after those
-captures complete. Disabling collection still allows pending frames to retire.
-These unavailable samples, failed resolves, overflow and incomplete scopes must
-remain visible in recording results. Performance acceptance rejects incomplete
-populations rather than dropping their slow or unavailable frames. Consumers
-associate records by frame sequence: an unavailable-frame diagnostic can be
-published before an older pending capture completes.
+If all ranges remain pending, that frame reports `gpu.timestamp.capture_backlog`
+instead of overwriting a range. Increasing capacity while captures are pending
+reports `gpu.timestamp.reconfigure_pending`; backend allocations grow only after
+those captures complete. Disabling collection still allows pending frames to
+retire. These unavailable samples, failed resolves, overflow and incomplete
+scopes must remain visible in recording results. Performance acceptance rejects
+incomplete populations rather than dropping their slow or unavailable frames.
+Consumers associate records by frame sequence: an unavailable-frame diagnostic
+can be published before an older pending capture completes.
 
 ### 8.5 Bounded recording
 
-`DiagnosticsService::RequestGpuTimelineRecording(path, frame_count)` records
-the exact sequence window starting at the collector's current frame. Call it
-after renderer frame start with timing enabled. It returns false for an invalid
+`DiagnosticsService::RequestGpuTimelineRecording(path, frame_count)` records the
+exact sequence window starting at the collector's current frame. Call it after
+renderer frame start with timing enabled. It returns false for an invalid
 request, unavailable collection, file-open failure or an existing active
 recording. The maximum window is 1,000,000 frames.
 
@@ -250,16 +256,21 @@ the final drain; file output is not assumed free.
 
 The built-in GPU timing system is deliberately bounded.
 
-The default per-frame scope budget is **4096 telemetry scopes**, configurable via `rndr.gpu_timestamps.max_scopes`.
+The default per-frame scope budget is **4096 telemetry scopes**, configurable
+via `rndr.gpu_timestamps.max_scopes`.
 
 Overflow contract:
 
-1. once the frame budget is exhausted, further telemetry scope admission stops for that frame,
+1. once the frame budget is exhausted, further telemetry scope admission stops
+   for that frame,
 2. the frame is marked overflowed,
 3. a diagnostic is emitted,
 4. the next frame starts clean.
 
-This behavior is architectural, not incidental. If the GPU work summary reports invalid frames from overflow, check that only the scopes the [granularity policy](../vortex/lld/gpu-work-summary.md#7-scope-granularity-policy) lists are telemetry before raising `rndr.gpu_timestamps.max_scopes`.
+This behavior is architectural, not incidental. If the GPU work summary reports
+invalid frames from overflow, check that only the scopes the
+[granularity policy](../vortex/gpu-work-summary.md#7-scope-granularity-policy)
+lists are telemetry before raising `rndr.gpu_timestamps.max_scopes`.
 
 ## 10. Incomplete Scope Handling
 
@@ -272,7 +283,8 @@ If a telemetry scope is left open when the frame is finalized:
 
 ## 11. Backend Contract
 
-The built-in GPU timing architecture is backend-agnostic above the backend timing layer.
+The built-in GPU timing architecture is backend-agnostic above the backend
+timing layer.
 
 Any backend must provide:
 
@@ -312,24 +324,32 @@ The built-in GPU timing system is controlled through renderer console variables:
 | `rndr.gpu_timestamps.max_scopes`        | uint   | `4096`  | Maximum telemetry scope slots per frame. Raise if per-frame overflow diagnostics appear.                                                        |
 | `rndr.gpu_timestamps.export_next_frame` | string | `""`    | Path for a one-shot frame export. File extension determines format: `.csv` produces CSV; any other extension (including `.json`) produces JSON. |
 
-These controls belong to the built-in GPU timing system, not to Tracy. Viewers do not need `rndr.gpu_timestamps`: they hold a collection lease while shown (`DiagnosticsService::AcquireGpuTimeline`), and the in-engine overlay is toggled by `host.ui.gpu_work`.
+These controls belong to the built-in GPU timing system, not to Tracy. Viewers
+do not need `rndr.gpu_timestamps`: they hold a collection lease while shown
+(`DiagnosticsService::AcquireGpuTimeline`), and the in-engine overlay is toggled
+by `host.ui.gpu_work`.
 
 ## 13. Export Contract
 
-Exports are a first-class consumer of the same published timeline frame the GPU work summary is built from.
+Exports are a first-class consumer of the same published timeline frame the GPU
+work summary is built from.
 
 High-level contract:
 
 1. export consumes the published timeline model, not backend-private state,
-2. export keeps the full telemetry hierarchy and validity rules; the summary aggregates the same frames,
-3. export remains limited to telemetry scopes because it is driven by the built-in collector.
+2. export keeps the full telemetry hierarchy and validity rules; the summary
+   aggregates the same frames,
+3. export remains limited to telemetry scopes because it is driven by the
+   built-in collector.
 
-Format selection is determined by the file extension supplied to `rndr.gpu_timestamps.export_next_frame`:
+Format selection is determined by the file extension supplied to
+`rndr.gpu_timestamps.export_next_frame`:
 
 - `.csv` — comma-separated values with a timestamp-frequency header line.
 - any other extension — JSON (use `.json` by convention).
 
-Both formats include per-scope timing, hierarchy depth, validity, and frame sequence metadata.
+Both formats include per-scope timing, hierarchy depth, validity, and frame
+sequence metadata.
 
 ## 14. Architectural Invariants
 

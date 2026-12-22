@@ -38,9 +38,8 @@
   install it.
 - The editor's C++ is C++20. Keep C++23 types out of what it includes, and use
   the Oxygen `Result` at its APIs.
-- Where new code belongs is decided by the
-  [project layout](../../design/editor/PROJECT-LAYOUT.md).
+- Where new code belongs is decided by the [project layout](PROJECT_LAYOUT.md).
 - Maintain one concise milestone validation summary in
-  [IMPLEMENTATION_STATUS.md](../../design/editor/IMPLEMENTATION_STATUS.md), not
-  an execution log. Assign new fixes to named gap-closing milestones; do not
-  reopen or supersede delivered milestones to absorb them.
+  [IMPLEMENTATION_STATUS.md](plan/IMPLEMENTATION_STATUS.md), not an execution
+  log. Assign new fixes to named gap-closing milestones; do not reopen or
+  supersede delivered milestones to absorb them.

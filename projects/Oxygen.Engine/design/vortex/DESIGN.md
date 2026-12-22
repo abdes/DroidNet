@@ -1,32 +1,33 @@
 # Vortex Renderer Design
 
-Status: `stable entry point — detailed LLDs live in lld/`
+Status: `stable entry point — the detailed designs are beside it`
 
 This document is the entry point for Vortex renderer design. It captures
 cross-cutting design decisions, vocabulary types, architectural invariants, and
 the data-flow model that span multiple subsystems. Per-subsystem and per-stage
-low-level designs live in individual LLD documents under [`lld/`](lld/README.md).
+low-level designs live in individual LLD documents under
+[the designs](README.md).
 
 It assumes the stable conceptual model defined in
 [ARCHITECTURE.md](ARCHITECTURE.md).
 
 Related documents:
 
-| Document                               | Purpose                                    |
-| -------------------------------------- | ------------------------------------------ |
-| [PRD.md](PRD.md)                       | Product requirements                       |
-| [ARCHITECTURE.md](ARCHITECTURE.md)     | Stable conceptual architecture             |
-| [PLAN.md](PLAN.md)                     | Phased execution plan                      |
-| [PROJECT-LAYOUT.md](PROJECT-LAYOUT.md) | Authoritative file placement               |
-| [Milestone roadmap](PLAN.md)           | Tracker                                    |
-| [lld/README.md](lld/README.md)         | LLD package index and reserved future LLDs |
+| Document                                       | Purpose                                    |
+| ---------------------------------------------- | ------------------------------------------ |
+| [PRD.md](PRD.md)                               | Product requirements                       |
+| [ARCHITECTURE.md](ARCHITECTURE.md)             | Stable conceptual architecture             |
+| [PLAN.md](../../plan/vortex/PLAN.md)           | Phased execution plan                      |
+| [PROJECT-LAYOUT.md](PROJECT-LAYOUT.md)         | Authoritative file placement               |
+| [Milestone roadmap](../../plan/vortex/PLAN.md) | Tracker                                    |
+| [README.md](README.md)                         | LLD package index and reserved future LLDs |
 
 ## 1. Design Summary
 
 Vortex organizes around:
 
-- a desktop scene renderer orchestrator (`SceneRenderer`) that
-  owns frame-stage dispatch
+- a desktop scene renderer orchestrator (`SceneRenderer`) that owns frame-stage
+  dispatch
 - a `SceneTextures` product that carries GBuffer, depth, color, and velocity
   data across the frame
 - capability-family subsystem services that own domain-specific GPU work
@@ -44,41 +45,41 @@ The design should be read through the scene-renderer mental model:
 
 ## 2. LLD Document Map
 
-All per-subsystem and per-stage designs live in dedicated LLD documents.
-See [`lld/README.md`](lld/README.md) for the full index. The key mappings:
+All per-subsystem and per-stage designs live in dedicated LLD documents. See
+[`README.md`](README.md) for the full index. The key mappings:
 
-| Topic                                        | LLD                                                                                        |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| ScenePrep refactor and publication contract  | [`sceneprep-refactor.md`](lld/sceneprep-refactor.md)                                       |
-| SceneTextures four-part contract             | [`scene-textures.md`](lld/scene-textures.md)                                               |
-| SceneRenderBuilder + SceneRenderer shell     | [`scene-renderer-shell.md`](lld/scene-renderer-shell.md)                                   |
-| Depth prepass (stage 3)                      | [`depth-prepass.md`](lld/depth-prepass.md)                                                 |
-| Base pass (stage 9)                          | [`base-pass.md`](lld/base-pass.md)                                                         |
-| Deferred lighting (stage 12)                 | [`deferred-lighting.md`](lld/deferred-lighting.md)                                         |
-| Shader contracts & directory layout          | [`shader-contracts.md`](lld/shader-contracts.md)                                           |
-| InitViews (stage 2)                          | [`init-views.md`](lld/init-views.md)                                                       |
-| LightingService                              | [`lighting-service.md`](lld/lighting-service.md)                                           |
-| PostProcessService                           | [`post-process-service.md`](lld/post-process-service.md)                                   |
-| ShadowService                                | [`shadow-service.md`](lld/shadow-service.md)                                               |
-| EnvironmentLightingService                   | [`environment-service.md`](lld/environment-service.md)                                     |
-| Cubemap processing for static SkyLight       | [`cubemap-processing.md`](lld/cubemap-processing.md) — VTX-M08 validated reference         |
-| Skybox and static specified-cubemap SkyLight | [`skybox-static-skylight.md`](lld/skybox-static-skylight.md) — VTX-M08 validated reference |
-| DiagnosticsService                           | [`diagnostics-service.md`](lld/diagnostics-service.md)                                     |
-| Translucency (stage 18)                      | [`translucency.md`](lld/translucency.md)                                                   |
-| Occlusion / HZB (stage 5)                    | [`occlusion.md`](lld/occlusion.md)                                                         |
-| Multi-view composition                       | [`multi-view-composition.md`](lld/multi-view-composition.md)                               |
-| Offscreen rendering                          | [`offscreen-rendering.md`](lld/offscreen-rendering.md)                                     |
+| Topic                                        | LLD                                                                                    |
+| -------------------------------------------- | -------------------------------------------------------------------------------------- |
+| ScenePrep refactor and publication contract  | [`sceneprep-refactor.md`](sceneprep-refactor.md)                                       |
+| SceneTextures four-part contract             | [`scene-textures.md`](scene-textures.md)                                               |
+| SceneRenderBuilder + SceneRenderer shell     | [`scene-renderer-shell.md`](scene-renderer-shell.md)                                   |
+| Depth prepass (stage 3)                      | [`depth-prepass.md`](depth-prepass.md)                                                 |
+| Base pass (stage 9)                          | [`base-pass.md`](base-pass.md)                                                         |
+| Deferred lighting (stage 12)                 | [`deferred-lighting.md`](deferred-lighting.md)                                         |
+| Shader contracts & directory layout          | [`shader-contracts.md`](shader-contracts.md)                                           |
+| InitViews (stage 2)                          | [`init-views.md`](init-views.md)                                                       |
+| LightingService                              | [`lighting-service.md`](lighting-service.md)                                           |
+| PostProcessService                           | [`post-process-service.md`](post-process-service.md)                                   |
+| ShadowService                                | [`shadow-service.md`](shadow-service.md)                                               |
+| EnvironmentLightingService                   | [`environment-service.md`](environment-service.md)                                     |
+| Cubemap processing for static SkyLight       | [`cubemap-processing.md`](cubemap-processing.md) — VTX-M08 validated reference         |
+| Skybox and static specified-cubemap SkyLight | [`skybox-static-skylight.md`](skybox-static-skylight.md) — VTX-M08 validated reference |
+| DiagnosticsService                           | [`diagnostics-service.md`](diagnostics-service.md)                                     |
+| Translucency (stage 18)                      | [`translucency.md`](translucency.md)                                                   |
+| Occlusion / HZB (stage 5)                    | [`occlusion.md`](occlusion.md)                                                         |
+| Multi-view composition                       | [`multi-view-composition.md`](multi-view-composition.md)                               |
+| Offscreen rendering                          | [`offscreen-rendering.md`](offscreen-rendering.md)                                     |
 
 ## 3. SceneRenderer Overview
 
 The scene renderer is the scene-layer dispatcher owned by Vortex Renderer Core.
 Renderer Core retains ownership of the frame loop, `RenderContext` allocation,
 view management, upload/staging, publication substrate, and composition
-execution. The scene renderer dispatches stage modules and subsystem services
-in 23-stage order (ARCHITECTURE.md §6).
+execution. The scene renderer dispatches stage modules and subsystem services in
+23-stage order (ARCHITECTURE.md §6).
 
-See [`lld/scene-renderer-shell.md`](lld/scene-renderer-shell.md) for the full
-class shape, dispatch skeleton, and bootstrap via `SceneRenderBuilder`.
+See [`scene-renderer-shell.md`](scene-renderer-shell.md) for the full class
+shape, dispatch skeleton, and bootstrap via `SceneRenderBuilder`.
 
 ### 3.1 Ownership Rules
 
@@ -89,8 +90,8 @@ class shape, dispatch skeleton, and bootstrap via `SceneRenderBuilder`.
 3. Renderer Core hands scene-phase work to the scene renderer after its own
    substrate-level work (context allocation, view management, upload staging).
 4. The scene renderer dispatches stage modules and subsystem services in the
-   correct frame-stage order. Neither stage modules nor subsystems control
-   their own dispatch order.
+   correct frame-stage order. Neither stage modules nor subsystems control their
+   own dispatch order.
 
 ### 3.2 Mode Selection
 
@@ -103,16 +104,16 @@ enum class ShadingMode : std::uint8_t {
 };
 ```
 
-Mode selection is per `CompositionView`. The scene renderer branches at the
-base pass and lighting stages; all other stages (depth, occlusion, shadows,
+Mode selection is per `CompositionView`. The scene renderer branches at the base
+pass and lighting stages; all other stages (depth, occlusion, shadows,
 environment, post-process) are shared.
 
 ## 4. SceneTextures Overview
 
 `SceneTextures` is a concrete class owned by the scene renderer — not an
 abstract interface. It carries GBuffer, depth, color, velocity, and auxiliary
-data across the frame. See [`lld/scene-textures.md`](lld/scene-textures.md)
-for the complete four-part contract (config, setup mode, bindings, extracts).
+data across the frame. See [`scene-textures.md`](scene-textures.md) for the
+complete four-part contract (config, setup mode, bindings, extracts).
 
 ### 4.1 GBuffer Index Vocabulary
 
@@ -141,18 +142,18 @@ GBufferE/F are reserved — deferred to after the initial deferred path works.
 ## 5. Frame Orchestration
 
 The scene renderer's `OnRender` dispatches the 23-stage frame structure from
-ARCHITECTURE.md §6. See [`lld/scene-renderer-shell.md`](lld/scene-renderer-shell.md)
-for the complete dispatch skeleton.
+ARCHITECTURE.md §6. See [`scene-renderer-shell.md`](scene-renderer-shell.md) for
+the complete dispatch skeleton.
 
 ### 5.1 Dispatch Rules
 
 1. Stage numbers correspond to ARCHITECTURE.md §6.2.
 2. Stage modules are dispatched via `Execute(RenderContext&, SceneTextures&)`.
    Subsystem services are dispatched via their domain-specific methods.
-3. Skipped stages (4, 7, 11, 13, 16, 17, 19, 20) are reserved stubs.
-   They become stage module or service dispatches when implemented.
-   Stage 14 is owned by `EnvironmentLightingService` for local and
-   volumetric fog work; parts of that scope are active but not parity-closed.
+3. Skipped stages (4, 7, 11, 13, 16, 17, 19, 20) are reserved stubs. They become
+   stage module or service dispatches when implemented. Stage 14 is owned by
+   `EnvironmentLightingService` for local and volumetric fog work; parts of that
+   scope are active but not parity-closed.
 4. Null subsystem pointers mean the stage is a no-op with zero overhead.
 5. The scene renderer owns stage ordering; it does not delegate ordering to
    stage modules or subsystems.
@@ -169,8 +170,8 @@ for the complete dispatch skeleton.
 |                        | Translucency        |
 |                        | Post-processing     |
 
-See [`lld/multi-view-composition.md`](lld/multi-view-composition.md) for the
-complete per-view iteration model and mixed-mode frame support.
+See [`multi-view-composition.md`](multi-view-composition.md) for the complete
+per-view iteration model and mixed-mode frame support.
 
 ## 6. Subsystem Service Contract Model
 
@@ -192,33 +193,33 @@ methods that match its place in the frame structure.
 
 Per-subsystem detailed designs:
 
-| Service                          | Stage(s)                      | LLD                                                                                                                                        |
-| -------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| LightingService                  | 6, 12                         | [`lighting-service.md`](lld/lighting-service.md)                                                                                           |
-| ShadowService                    | 8                             | [`shadow-service.md`](lld/shadow-service.md)                                                                                               |
-| EnvironmentLightingService       | 14, 15                        | [`environment-service.md`](lld/environment-service.md)                                                                                     |
-| Static cubemap SkyLight / Skybox | pre-stage, 12/13 boundary, 15 | VTX-M08 validated LLDs: [`skybox-static-skylight.md`](lld/skybox-static-skylight.md), [`cubemap-processing.md`](lld/cubemap-processing.md) |
-| PostProcessService               | 22                            | [`post-process-service.md`](lld/post-process-service.md)                                                                                   |
-| DiagnosticsService               | overlay                       | [`diagnostics-service.md`](lld/diagnostics-service.md)                                                                                     |
+| Service                          | Stage(s)                      | LLD                                                                                                                                |
+| -------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| LightingService                  | 6, 12                         | [`lighting-service.md`](lighting-service.md)                                                                                       |
+| ShadowService                    | 8                             | [`shadow-service.md`](shadow-service.md)                                                                                           |
+| EnvironmentLightingService       | 14, 15                        | [`environment-service.md`](environment-service.md)                                                                                 |
+| Static cubemap SkyLight / Skybox | pre-stage, 12/13 boundary, 15 | VTX-M08 validated LLDs: [`skybox-static-skylight.md`](skybox-static-skylight.md), [`cubemap-processing.md`](cubemap-processing.md) |
+| PostProcessService               | 22                            | [`post-process-service.md`](post-process-service.md)                                                                               |
+| DiagnosticsService               | overlay                       | [`diagnostics-service.md`](diagnostics-service.md)                                                                                 |
 
 ## 7. Base Pass and Deferred Lighting
 
 The base pass (stage 9) writes to all active GBuffer targets simultaneously
-using MRT. The deferred lighting pass (stage 12) reads GBuffer SRVs and
-outputs to SceneColor.
+using MRT. The deferred lighting pass (stage 12) reads GBuffer SRVs and outputs
+to SceneColor.
 
-See [`lld/base-pass.md`](lld/base-pass.md) for the MRT write contract,
-material shader interface, and velocity completion sub-pass.
+See [`base-pass.md`](base-pass.md) for the MRT write contract, material shader
+interface, and velocity completion sub-pass.
 
-See [`lld/deferred-lighting.md`](lld/deferred-lighting.md) for the
-directional fullscreen plus bounded-volume local-light deferred-light contract,
-and the shader contracts that support it.
+See [`deferred-lighting.md`](deferred-lighting.md) for the directional
+fullscreen plus bounded-volume local-light deferred-light contract, and the
+shader contracts that support it.
 
 ## 8. Renderer Core Substrate Baseline
 
 Vortex Renderer Core owns the following substrate components and applies the
-local changes needed for Vortex-specific namespaces, exports, include paths,
-and parity validation.
+local changes needed for Vortex-specific namespaces, exports, include paths, and
+parity validation.
 
 | Substrate            | Adaptation                                                      |
 | -------------------- | --------------------------------------------------------------- |
@@ -229,8 +230,8 @@ and parity validation.
 | Non-runtime facades  | Architecturally unchanged; operate against Vortex types         |
 | Upload/staging       | Unchanged                                                       |
 
-See [`lld/offscreen-rendering.md`](lld/offscreen-rendering.md) for the
-three non-runtime facade shapes used by Vortex.
+See [`offscreen-rendering.md`](offscreen-rendering.md) for the three non-runtime
+facade shapes used by Vortex.
 
 ## 9. Capability Declaration
 
@@ -255,9 +256,9 @@ Configurations without that family use Vortex forward-only mode.
 
 ## 10. Shader Module Organization
 
-See [`lld/shader-contracts.md`](lld/shader-contracts.md) for the complete
-shader directory layout, per-file contracts, HLSL code shapes, and
-EngineShaderCatalog registration table.
+See [`shader-contracts.md`](shader-contracts.md) for the complete shader
+directory layout, per-file contracts, HLSL code shapes, and EngineShaderCatalog
+registration table.
 
 ### 10.1 Shader Module Rules
 
@@ -267,19 +268,19 @@ EngineShaderCatalog registration table.
    Vortex shader files must consume it; they must not replace it.
 3. `ShaderCatalogBuilder.h` and `EngineShaderCatalog.h` remain the only
    engine-owned source of truth for shader discovery and permutation expansion.
-4. `Contracts/Definitions/` holds shared numeric/layout vocabulary only:
-   enums, flags, packing constants, and other cross-language definitions.
+4. `Contracts/Definitions/` holds shared numeric/layout vocabulary only: enums,
+   flags, packing constants, and other cross-language definitions.
 5. `Contracts/` holds stable renderer-facing shader contracts and typed routing
    helpers. It is not a dumping ground for service-local policy.
 6. `Shared/` is intentionally narrow. Helpers belong there only if they are
    truly renderer-wide and stable across multiple owners.
 7. Family-local `*Common` or helper files stay beside the owning stage/service
    family under `Stages/` or `Services/`.
-8. `.hlsl` files are entrypoints or multi-entry compute families.
-   `.hlsli` files are include-only libraries and contracts.
+8. `.hlsl` files are entrypoints or multi-entry compute families. `.hlsli` files
+   are include-only libraries and contracts.
 9. `Materials/` is a bounded renderer-owned adaptation layer for material
-   evaluation/output packing. Materials do not define alternate renderer
-   routing contracts.
+   evaluation/output packing. Materials do not define alternate renderer routing
+   contracts.
 10. Every engine-owned Vortex entrypoint must appear in `EngineShaderCatalog.h`.
     No filesystem globbing or second shader registry is allowed.
 11. Permutation identity must reuse Oxygen's canonical request rules from
@@ -292,16 +293,16 @@ EngineShaderCatalog registration table.
 
 ### 11.1 Data Product Dependencies
 
-| Consumer                           | Products Consumed                                                                     | Producer                                                                                                                                                                                                                                                                                                                                              |
-| ---------------------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Occlusion / HZB                    | SceneDepth                                                                            | Depth prepass                                                                                                                                                                                                                                                                                                                                         |
-| Shadow depth                       | Light list, view data                                                                 | LightingService, InitViews                                                                                                                                                                                                                                                                                                                            |
-| Base pass                          | Shadow maps (optional)                                                                | ShadowService                                                                                                                                                                                                                                                                                                                                         |
-| Deferred lighting                  | GBufferNormal/Material/BaseColor/CustomData, SceneDepth, shadow and direct-light data | Base pass, ShadowService and LightingService; Stage 12 is direct only                                                                                                                                                                                                                                                                                 |
-| SkyLight diffuse/specular lighting | Complete captured-sky and specified-cubemap products                                  | EnvironmentLightingService owns generation/publication. The [V0.1 IBL contract](lld/captured-sky-ibl.md) defines Stage 13 indirect evaluation for captured-sky and specified-cubemap diffuse/specular products and removes the Stage 12 ambient bridge. Forward surfaces share the same evaluation helper; no duplicate diffuse contribution remains. |
-| Translucency                       | SceneColor, SceneDepth, forward light data                                            | Prior stages, LightingService                                                                                                                                                                                                                                                                                                                         |
-| Post-process                       | SceneColor, SceneDepth, Velocity                                                      | Prior stages                                                                                                                                                                                                                                                                                                                                          |
-| Diagnostics                        | Any SceneTextures product                                                             | Prior stages                                                                                                                                                                                                                                                                                                                                          |
+| Consumer                           | Products Consumed                                                                     | Producer                                                                                                                                                                                                                                                                                                                                          |
+| ---------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Occlusion / HZB                    | SceneDepth                                                                            | Depth prepass                                                                                                                                                                                                                                                                                                                                     |
+| Shadow depth                       | Light list, view data                                                                 | LightingService, InitViews                                                                                                                                                                                                                                                                                                                        |
+| Base pass                          | Shadow maps (optional)                                                                | ShadowService                                                                                                                                                                                                                                                                                                                                     |
+| Deferred lighting                  | GBufferNormal/Material/BaseColor/CustomData, SceneDepth, shadow and direct-light data | Base pass, ShadowService and LightingService; Stage 12 is direct only                                                                                                                                                                                                                                                                             |
+| SkyLight diffuse/specular lighting | Complete captured-sky and specified-cubemap products                                  | EnvironmentLightingService owns generation/publication. The [V0.1 IBL contract](captured-sky-ibl.md) defines Stage 13 indirect evaluation for captured-sky and specified-cubemap diffuse/specular products and removes the Stage 12 ambient bridge. Forward surfaces share the same evaluation helper; no duplicate diffuse contribution remains. |
+| Translucency                       | SceneColor, SceneDepth, forward light data                                            | Prior stages, LightingService                                                                                                                                                                                                                                                                                                                     |
+| Post-process                       | SceneColor, SceneDepth, Velocity                                                      | Prior stages                                                                                                                                                                                                                                                                                                                                      |
+| Diagnostics                        | Any SceneTextures product                                                             | Prior stages                                                                                                                                                                                                                                                                                                                                      |
 
 ### 11.2 Data Flow Rules
 
@@ -316,7 +317,8 @@ EngineShaderCatalog registration table.
 
 ### 12.1 Fullscreen Deferred Lighting (Phase 1)
 
-Decision: use directional fullscreen deferred lighting plus one-pass bounded-volume local-light deferred lighting for the initial phase.
+Decision: use directional fullscreen deferred lighting plus one-pass
+bounded-volume local-light deferred lighting for the initial phase.
 
 Rationale:
 
@@ -328,8 +330,8 @@ Rationale:
 
 ### 12.2 SceneTextures as Concrete Class (Not Interface)
 
-Decision: `SceneTextures` is a concrete class owned by the scene renderer,
-not an abstract interface.
+Decision: `SceneTextures` is a concrete class owned by the scene renderer, not
+an abstract interface.
 
 Rationale:
 
@@ -339,8 +341,7 @@ Rationale:
 
 ### 12.3 Subsystem Services as Concrete Classes
 
-Decision: each subsystem service is a concrete class, not an abstract
-interface.
+Decision: each subsystem service is a concrete class, not an abstract interface.
 
 Rationale:
 
@@ -355,8 +356,8 @@ as an internal strategy, not at the service-to-renderer boundary.
 
 ### 12.4 No Global Clustered Deferred
 
-Decision: clustered deferred shading is not part of the phase-1 desktop
-lighting plan.
+Decision: clustered deferred shading is not part of the phase-1 desktop lighting
+plan.
 
 Rationale:
 
@@ -377,11 +378,10 @@ The Vortex design is shaped around:
 - directional fullscreen plus bounded-volume local-light deferred lighting as
   the initial approach
 - shared forward light data inside LightingService for translucency consumers
-- Renderer Core substrate (facades, composition, publication, upload)
-  retained with bounded Vortex adaptation
+- Renderer Core substrate (facades, composition, publication, upload) retained
+  with bounded Vortex adaptation
 - shader modules organized by subsystem, mirroring UE5 ownership boundaries
 
-Subsystem and stage designs are documented
-under [`lld/`](lld/README.md). See [PLAN.md](PLAN.md) for phased execution
-and [Milestone roadmap](PLAN.md) for progress
-tracking.
+Subsystem and stage designs are documented under [the designs](README.md). See
+[PLAN.md](../../plan/vortex/PLAN.md) for phased execution and
+[Milestone roadmap](../../plan/vortex/PLAN.md) for progress tracking.

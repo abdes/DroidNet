@@ -201,8 +201,8 @@ The editor host owns the concrete store,
 [OperationResultStore](../Oxygen.Editor.Composition/src/Diagnostics/OperationResultStore.cs):
 a bounded history of the current session that notifies its observers
 synchronously on the publishing thread. See the
-[diagnostics LLD](../../design/editor/lld/diagnostics-operation-results.md) for
-presentation and correlation.
+[diagnostics LLD](../Oxygen.Editor/design/application/diagnostics-operation-results.md)
+for presentation and correlation.
 
 ## Native compatibility
 
@@ -263,8 +263,8 @@ SDK. [Generators/tests/](Generators/tests/) covers the Unicode tables generator.
 ## Related documentation
 
 - [Virtual path rules](../Oxygen.Engine/src/Oxygen/Content/Docs/virtual_paths.md)
-- [Diagnostics and operation results](../../design/editor/lld/diagnostics-operation-results.md)
-- [Editor architecture](../../design/editor/ARCHITECTURE.md)
+- [Diagnostics and operation results](../Oxygen.Editor/design/application/diagnostics-operation-results.md)
+- [Editor architecture](../Oxygen.Editor/ARCHITECTURE.md)
 
 ## License
 

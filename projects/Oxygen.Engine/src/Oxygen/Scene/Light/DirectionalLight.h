@@ -18,7 +18,7 @@ namespace oxygen::scene {
 // TODO(post-v0.1, EV01-ATM-COUNT): More than two atmosphere contributors need
 // coordinated scene, GPU payload, LUT and shader changes. Keep
 // Primary/Secondary. Scope:
-// design/vortex/milestones/ED-M08/deferred-capabilities.md#ev01-atm-count
+// plan/vortex/ED-M08/deferred-capabilities.md#ev01-atm-count
 enum class AtmosphereLightSlot : std::uint8_t {
   kNone,
   kPrimary,
@@ -37,7 +37,7 @@ enum class AtmosphereLightSlot : std::uint8_t {
 // TODO(post-v0.1, EV01-CELESTIAL-MOTION): Celestial orbit/calendar controllers
 // should drive node transforms; the light resolver is not an orbital simulator.
 // Scope:
-// design/vortex/milestones/ED-M08/deferred-capabilities.md#ev01-celestial-motion
+// plan/vortex/ED-M08/deferred-capabilities.md#ev01-celestial-motion
 class DirectionalLight final : public Component {
   OXYGEN_COMPONENT(DirectionalLight)
   OXYGEN_COMPONENT_REQUIRES(detail::TransformComponent)
@@ -167,7 +167,7 @@ private:
   // TODO(post-v0.1, EV01-LIGHT-FINITE-SOURCE): Add finite-source surface
   // shading and variable shadow softness under an explicit renderer contract.
   // Scope:
-  // design/vortex/milestones/ED-M08/deferred-capabilities.md#ev01-light-finite-source
+  // plan/vortex/ED-M08/deferred-capabilities.md#ev01-light-finite-source
   float angular_size_radians_ = 0.0F;
 
   //! Illuminance in lux (lm/m^2).

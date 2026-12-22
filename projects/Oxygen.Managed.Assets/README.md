@@ -43,15 +43,16 @@ source's companions, and each format's reference fields, which a test compares
 with the installed engine schemas.
 
 `EngineSchemaSet` builds the engine schemas an assembly embeds with one
-registry, so a schema's references to the shared name and reference
-definitions resolve to the embedded copies; an assembly embeds every schema its
-schemas reference.
-Scenes link to assets by URI only; this library has no asset object model.
-Native source inspection, import, texture cooking and packaging are coordinated
-by [Oxygen.Editor.ContentPipeline](../Oxygen.Editor.ContentPipeline/README.md)
+registry, so a schema's references to the shared name and reference definitions
+resolve to the embedded copies; an assembly embeds every schema its schemas
+reference. Scenes link to assets by URI only; this library has no asset object
+model. Native source inspection, import, texture cooking and packaging are
+coordinated by
+[Oxygen.Editor.ContentPipeline](../Oxygen.Editor.ContentPipeline/README.md)
 through the shared native tools.
 
-Use the [content pipeline LLD](../../design/editor/lld/content-pipeline.md) for
+Use the
+[content pipeline LLD](../Oxygen.Editor/design/assets/content-pipeline.md) for
 authoring and cooking workflows, and the engine's
 [virtual path rules](../Oxygen.Engine/src/Oxygen/Content/Docs/virtual_paths.md),
 implemented for the editor by `Oxygen.Managed.Core`'s `VirtualPath`, for asset

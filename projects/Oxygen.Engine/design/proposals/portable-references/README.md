@@ -2,21 +2,21 @@
 
 Status: proposal. It changes the reference contract of
 [source mounts](../source-mounts/README.md) and the editor's
-[asset identity](../../../../../design/editor/lld/asset-identity.md),
-[project layout](../../../../../design/editor/lld/project-layout-and-templates.md),
-[content pipeline](../../../../../design/editor/lld/content-pipeline.md) and
-[Content Explorer](../../../../../design/editor/lld/content-explorer-asset-identity.md).
+[asset identity](../../../../Oxygen.Editor/design/assets/asset-identity.md),
+[project layout](../../../../Oxygen.Editor/design/application/project-layout-and-templates.md),
+[content pipeline](../../../../Oxygen.Editor/design/assets/content-pipeline.md)
+and
+[Content Explorer](../../../../Oxygen.Editor/design/assets/content-explorer-asset-identity.md).
 
 Last updated: 2026-11-06
 
-The [design](design.md) gives the component design and the
-[plan](plan.md) the slices and the debt ledger.
+The [design](design.md) gives the component design and the [plan](plan.md) the
+slices and the debt ledger.
 
-Read: [at a glance](#at-a-glance), [the studio](#the-studio),
-[needs](#needs), [rules](#rules), [scenarios](#scenarios),
-[proof](#proof), [today](#today), [other engines](#other-engines),
-[engine](#engine), [editor](#editor), [migration](#migration),
-[tests](#tests), [decisions](#decisions),
+Read: [at a glance](#at-a-glance), [the studio](#the-studio), [needs](#needs),
+[rules](#rules), [scenarios](#scenarios), [proof](#proof), [today](#today),
+[other engines](#other-engines), [engine](#engine), [editor](#editor),
+[migration](#migration), [tests](#tests), [decisions](#decisions),
 [accepted designs this touches](#accepted-designs-this-touches).
 
 ## At a glance
@@ -72,18 +72,16 @@ binds the placeholders once for every game, in the parent
 }
 ```
 
-On this machine a developer of `Vehicles` reads its latest local cook and
-every game reads the shared `Props.pak`. A developer who never opens the
-`Vehicles` project binds `Vehicles` to `//share/oxygen/Vehicles.pak` instead,
-and the build machine binds every library to its pak; the committed
-`Project.oxy` is the same for all of them. A game's own `.mounts.json` wins
-over the parent file. A library project binds nothing for its own mount: it
-has a committed path.
+On this machine a developer of `Vehicles` reads its latest local cook and every
+game reads the shared `Props.pak`. A developer who never opens the `Vehicles`
+project binds `Vehicles` to `//share/oxygen/Vehicles.pak` instead, and the build
+machine binds every library to its pak; the committed `Project.oxy` is the same
+for all of them. A game's own `.mounts.json` wins over the parent file. A
+library project binds nothing for its own mount: it has a committed path.
 
 Libraries are mounted cooked: as a loose cooked root or a pak. Mounting a
-library's source folder works (the `Source` rows below) but is not the
-idiomatic setup: the game then edits the library's files in place and cooks
-them itself.
+library's source folder works (the `Source` rows below) but is not the idiomatic
+setup: the game then edits the library's files in place and cooks them itself.
 
 ## Needs
 
@@ -111,19 +109,20 @@ same library folder is own in its library project and shared in every game.
 A reference field holds an absolute virtual path (`/Vehicles/Truck/Paint.omat`)
 or a relative reference (`Paint.omat`, `../Textures/Brick.otex`,
 `./Brick.otex`): text that does not start with `/`, made of leading `..`
-segments or a single leading `.`, then canonical segments. `.` and `..`
-anywhere else are refused (`vpath.segment.dot`). Every authored file, editor
-scene documents included, stores this text; `asset:///` URIs are not written
-in files. Segments are plain text with no percent-encoding.
+segments or a single leading `.`, then canonical segments. `.` and `..` anywhere
+else are refused (`vpath.segment.dot`). Every authored file, editor scene
+documents included, stores this text; `asset:///` URIs are not written in files.
+Segments are plain text with no percent-encoding.
 
-A relative reference resolves against the parent folder of the referring
-file's identity, for every format: a buffer container names its sibling
-products and an input source names its own action as `Car.input/Jump.oiact`.
-The result must keep the referrer's mount and may not climb above its root
+A relative reference resolves against the parent folder of the referring file's
+identity, for every format: a buffer container names its sibling products and an
+input source names its own action as `Car.input/Jump.oiact`. The result must
+keep the referrer's mount and may not climb above its root
 (`vpath.reference_outside_mount`), and it is checked as an authored canonical
 path. In an input mapping, text ending with `.oiact` is a reference and any
-other text is a local action name; an action's name may not end with `.oiact`. Resolution happens once, when the
-file is read; everything downstream sees canonical absolute paths.
+other text is a local action name; an action's name may not end with `.oiact`.
+Resolution happens once, when the file is read; everything downstream sees
+canonical absolute paths.
 
 One spelling per case:
 
@@ -132,12 +131,12 @@ One spelling per case:
 | An asset in the referrer's mount | Relative, the shortest path. Absolute is refused (`vpath.reference_self_absolute`) |
 | An asset in another mount        | Absolute                                                                           |
 
-File references (a texture's `source`, `sources[].file`, a buffer's `source`,
-a geometry's `buffers[].uri`, a model record's `source`) follow the same
-grammar and resolve to a file through `MountTable::LocateReference`, which
-allows `SourceMedia`. It is re-expressed over the same resolution, so one
-rule has one code: `import.reference_outside_mount` is deleted, and the
-refusal is `import.reference_invalid` naming `vpath.reference_outside_mount`.
+File references (a texture's `source`, `sources[].file`, a buffer's `source`, a
+geometry's `buffers[].uri`, a model record's `source`) follow the same grammar
+and resolve to a file through `MountTable::LocateReference`, which allows
+`SourceMedia`. It is re-expressed over the same resolution, so one rule has one
+code: `import.reference_outside_mount` is deleted, and the refusal is
+`import.reference_invalid` naming `vpath.reference_outside_mount`.
 
 ### R3. Shared content never references own mounts
 
@@ -148,14 +147,13 @@ and every game reads it the same way.
 
 ### R4. Identity comes from location
 
-An authored file's identity is its mount path minus its authoring suffix, and
-no file repeats it: `virtual_path` is removed from the collision shape,
-physics material and texture descriptors and from the model import record,
-and the editor's identity field for every format goes with it. A container
-names its products relative to itself (`"virtual_path": "Truck_p0_vb.obuf"`
-in `Truck.buffers.json`). Import
-manifests keep absolute job identities: a manifest is one project's cook
-instruction and declares its mounts.
+An authored file's identity is its mount path minus its authoring suffix, and no
+file repeats it: `virtual_path` is removed from the collision shape, physics
+material and texture descriptors and from the model import record, and the
+editor's identity field for every format goes with it. A container names its
+products relative to itself (`"virtual_path": "Truck_p0_vb.obuf"` in
+`Truck.buffers.json`). Import manifests keep absolute job identities: a manifest
+is one project's cook instruction and declares its mounts.
 
 ### R5. An imported asset is one authored file at its identity
 
@@ -173,11 +171,11 @@ products are named under its identity (`/Content/Cars/Truck.fbx/Paint.omat`).
 The record's name keeps the source's extension, which gives the model its
 importer.
 
-A source beside its asset with the asset's name, or inside the folder that
-holds that source, is the asset's **companion**: it moves, is renamed, copied
-and deleted with the asset. A source in another mount is a reference: the
-asset never moves, renames or deletes it. Any number of assets may name one
-source, each with its own settings and identity.
+A source beside its asset with the asset's name, or inside the folder that holds
+that source, is the asset's **companion**: it moves, is renamed, copied and
+deleted with the asset. A source in another mount is a reference: the asset
+never moves, renames or deletes it. Any number of assets may name one source,
+each with its own settings and identity.
 
 `Imports/` and its cook-input prefix rule are deleted. A record is found at its
 identity; the few queries that need every record (source relocation,
@@ -191,25 +189,23 @@ A library is an editor project with one source mount named after the library
 (`Vehicles`), mounted under that name by every game. Shared as sources, its
 files are portable by R2 to R4. Shared cooked, its loose root or pak carries
 absolute paths and `AssetKey`s fixed when it was cooked, so a game switches a
-library between `Source` and `Cooked` by editing the mount's `Kind`, and
-between a loose root and a pak by editing only the binding, with no reference
-rewrite. `Cooked` is the idiomatic kind; `Source` is supported but not
-recommended.
+library between `Source` and `Cooked` by editing the mount's `Kind`, and between
+a loose root and a pak by editing only the binding, with no reference rewrite.
+`Cooked` is the idiomatic kind; `Source` is supported but not recommended.
 
 The `Pak` kind is merged into `Cooked`. A `Cooked` mount binds a plain loose
-cooked root (a folder with `container.index.bin`), a library project's
-`.cooked` folder or a `.pak` file; the binding's target decides how it is
-read, and a `Source` mount bound to a file is `mount.path_kind`. A `.cooked`
-folder is the editor's publication format, so only the editor reads it: it
-reads `head.json`, takes the selected publication's root for the mount's
-name, and hands the engine that generation's folder wherever it hands over
-mounts. When the
-library project publishes again, the editor sees `head.json` change and
-replaces the mounted generation with the new one
-(`MountLooseCookedGeneration` with `replaces`), after the R10 check of the
-new view; the Player's launch file receives the generation selected at
-launch. Each generation has a fresh `SourceKey`, so nothing identifies a
-library by `SourceKey`: its identity is its root name (R10).
+cooked root (a folder with `container.index.bin`), a library project's `.cooked`
+folder or a `.pak` file; the binding's target decides how it is read, and a
+`Source` mount bound to a file is `mount.path_kind`. A `.cooked` folder is the
+editor's publication format, so only the editor reads it: it reads `head.json`,
+takes the selected publication's root for the mount's name, and hands the engine
+that generation's folder wherever it hands over mounts. When the library project
+publishes again, the editor sees `head.json` change and replaces the mounted
+generation with the new one (`MountLooseCookedGeneration` with `replaces`),
+after the R10 check of the new view; the Player's launch file receives the
+generation selected at launch. Each generation has a fresh `SourceKey`, so
+nothing identifies a library by `SourceKey`: its identity is its root name
+(R10).
 
 Mount table resolution, in the editor's `MountTableBuilder` and the engine's
 `ResolveMountTable`, checks every bound `Cooked` mount:
@@ -224,25 +220,25 @@ Mount table resolution, in the editor's `MountTableBuilder` and the engine's
 
 Every pak has a browse index and names its library (R10), so no finding is
 needed for a pak that cannot be named by path. A mount with one of these
-findings is `Invalid`. Like `Missing`, it does not
-fail opening: it stays in Content Explorer with its state and finding,
-contributes no assets and is never added to a cook's or run's cooked roots, so
-it cannot mask a game's assets or answer a reference under a wrong name. A
-cooked root with embedded scripts and a pak built by PakTool, which seals
-external scripts, pass. A project's own `.cooked` output is not a library
-mount; `engine.pak` is undeclared and holds `/Engine`.
+findings is `Invalid`. Like `Missing`, it does not fail opening: it stays in
+Content Explorer with its state and finding, contributes no assets and is never
+added to a cook's or run's cooked roots, so it cannot mask a game's assets or
+answer a reference under a wrong name. A cooked root with embedded scripts and a
+pak built by PakTool, which seals external scripts, pass. A project's own
+`.cooked` output is not a library mount; `engine.pak` is undeclared and holds
+`/Engine`.
 
-Adding a `Cooked` mount takes its name from its one root and places
-it above the layers it depends on; the name is never typed, so a mismatch can
-only come from a hand edit or a replaced file.
+Adding a `Cooked` mount takes its name from its one root and places it above the
+layers it depends on; the name is never typed, so a mismatch can only come from
+a hand edit or a replaced file.
 
-A library project declares its library mount instead of `Content`; the rule
-that every project has a `Source` mount (`mount.source_required`) stays.
+A library project declares its library mount instead of `Content`; the rule that
+every project has a `Source` mount (`mount.source_required`) stays.
 
 ### R7. Read-only and writable
 
-`Cooked` mounts are read-only. Shared `Source` mounts are writable,
-and every write into one goes through the newer-on-disk guard, as today.
+`Cooked` mounts are read-only. Shared `Source` mounts are writable, and every
+write into one goes through the newer-on-disk guard, as today.
 
 ### R8. Operations
 
@@ -261,51 +257,51 @@ All operations run as one relocation transaction with Undo and Redo, as today.
 A project sees only its own references. A rename, move or delete in a shared
 mount respells or reports the referrers of the projects open in this editor;
 other games that mount the library are not read and nothing is stored for them.
-The rename, move and delete reviews of an asset in a shared mount say so,
-naming the mount. Another game finds what broke on its next open: its
-reference check reports each reference that no longer resolves, and the
-problem's **Retarget** action repoints that reference through the asset
-picker, and by default the other references that name the same path, listed
-first, as one ordinary edit with Undo.
+The rename, move and delete reviews of an asset in a shared mount say so, naming
+the mount. Another game finds what broke on its next open: its reference check
+reports each reference that no longer resolves, and the problem's **Retarget**
+action repoints that reference through the asset picker, and by default the
+other references that name the same path, listed first, as one ordinary edit
+with Undo.
 
 ### R10. Pak dependencies are what a pak uses
 
 A pak that references assets of another layer (a library pak, `engine.pak`)
-records, per dependency, the library's name (its one root, R6) and what it
-uses there: each asset key with its asset type, each texture key and each
-physics resource key with its type, the three kinds of cross-layer reference
-the planner resolves. The catalog also names the pak's own library, and every
-pak embeds its browse index (`--embed-browse-index` is deleted), so the
-library of a providing asset is always known. A pak is identified by
-`SourceKey` and a loose generation gets a fresh one on every cook, so the
-root name is the one identity both kinds share. It records no content
-version and no catalog digest of the dependency. PakTool's planner already
-resolves every reference into a dependency and checks its type; it writes that
-list into the catalog instead of the dependency's exact identity.
+records, per dependency, the library's name (its one root, R6) and what it uses
+there: each asset key with its asset type, each texture key and each physics
+resource key with its type, the three kinds of cross-layer reference the planner
+resolves. The catalog also names the pak's own library, and every pak embeds its
+browse index (`--embed-browse-index` is deleted), so the library of a providing
+asset is always known. A pak is identified by `SourceKey` and a loose generation
+gets a fresh one on every cook, so the root name is the one identity both kinds
+share. It records no content version and no catalog digest of the dependency.
+PakTool's planner already resolves every reference into a dependency and checks
+its type; it writes that list into the catalog instead of the dependency's exact
+identity.
 
 Mounting a pak checks its requirements against the layers below it as the
 runtime resolves them, patches and tombstones included
-(`PatchResolutionPolicy`): every required key must resolve, below the pak, to
-an asset of the required type in a layer whose root is the required library
-name, a pak, a patch of it or a loose generation alike. Mounting or refreshing a lower layer that would break a
-requirement of a pak above it is refused the same way, so a library patch that
-deletes an asset a game uses is caught before the view changes. A failure
-lists the missing or retyped keys; the editor reports it as
+(`PatchResolutionPolicy`): every required key must resolve, below the pak, to an
+asset of the required type in a layer whose root is the required library name, a
+pak, a patch of it or a loose generation alike. Mounting or refreshing a lower
+layer that would break a requirement of a pak above it is refused the same way,
+so a library patch that deletes an asset a game uses is caught before the view
+changes. A failure lists the missing or retyped keys; the editor reports it as
 `mount.cooked_dependency_missing`.
 
-Patch bases are unchanged: a patch still names the exact layers its deltas
-apply to, by `SourceKey`, content version and catalog digest, because it
-describes a difference from those exact bytes. Dependencies only use keys.
+Patch bases are unchanged: a patch still names the exact layers its deltas apply
+to, by `SourceKey`, content version and catalog digest, because it describes a
+difference from those exact bytes. Dependencies only use keys.
 
-Packing a project, a game or a library that uses another library, requires
-every library it depends on to be a pak. PakTool takes dependencies only as
-paks (`--dependency-pak`). The editor's pak build checks the mount table
-first and fails with `pak.dependency_not_pak`, listing every library mount
-bound to a loose root or a `.cooked` folder, before PakTool runs. PakTool
-never sees a loose library: a reference no dependency pak resolves stays
+Packing a project, a game or a library that uses another library, requires every
+library it depends on to be a pak. PakTool takes dependencies only as paks
+(`--dependency-pak`). The editor's pak build checks the mount table first and
+fails with `pak.dependency_not_pak`, listing every library mount bound to a
+loose root or a `.cooked` folder, before PakTool runs. PakTool never sees a
+loose library: a reference no dependency pak resolves stays
 `pak.plan.asset_reference_missing`, naming the library from the reference's
-root. A shipped pak therefore depends on exactly the library paks it ships
-with; loose libraries are for development.
+root. A shipped pak therefore depends on exactly the library paks it ships with;
+loose libraries are for development.
 
 A game pak is therefore rebuilt only when a library removes or retypes an asset
 the game uses, whether that change ships as a new full pak or as a patch.
@@ -320,16 +316,16 @@ An asset package carries assets from one project into another, whatever their
 kind: scenes, imported models with their records and sources, materials,
 textures, geometry, physics, inputs and scripts. It is how a game promotes an
 asset into a library it cannot write, such as one mounted as a pak. The package
-itself is the record of the promotion: it says what left the game, where it
-goes in the library and what it was when it left.
+itself is the record of the promotion: it says what left the game, where it goes
+in the library and what it was when it left.
 
 **Export** (Content Explorer, on assets or folders of a writable source mount)
-collects the selection and its closure. The package root is the deepest
-folder that holds all of them; export asks for the folder it lands in, a
-library mount name and folder (`/Props/Racer`), and keeps every path below the
-root, so `/Content/Levels/Garage/Garage.oscene` and
-`/Content/Materials/Rust.omat` become `/Props/Racer/Levels/Garage/Garage.oscene`
-and `/Props/Racer/Materials/Rust.omat`. The review lists every asset with its
+collects the selection and its closure. The package root is the deepest folder
+that holds all of them; export asks for the folder it lands in, a library mount
+name and folder (`/Props/Racer`), and keeps every path below the root, so
+`/Content/Levels/Garage/Garage.oscene` and `/Content/Materials/Rust.omat` become
+`/Props/Racer/Levels/Garage/Garage.oscene` and
+`/Props/Racer/Materials/Rust.omat`. The review lists every asset with its
 destination, then export writes one `.zip` file:
 
 | Part           | Contents                                                                                                                                                                                                                                                            |
@@ -342,21 +338,22 @@ destination, then export writes one `.zip` file:
 Because references inside the root are relative (R2) and identities come from
 locations (R4), the files are written as they are; only copied sources are
 respelled. References into the destination mount (a game scene naming
-`/Props/Furniture/Chair.fbx/...`) stay absolute in the package and are
-respelled relative by Import package, as R2 requires inside a mount. A model record keeps its `source_identity`, so the surface overrides
-of the packaged scenes still match their models. An asset in a read-only mount
-cannot be exported: it has no sources.
+`/Props/Furniture/Chair.fbx/...`) stay absolute in the package and are respelled
+relative by Import package, as R2 requires inside a mount. A model record keeps
+its `source_identity`, so the surface overrides of the packaged scenes still
+match their models. An asset in a read-only mount cannot be exported: it has no
+sources.
 
 **Import package** runs in the project that owns the destination mount, the
 library project, and extracts every asset at its destination identity as one
-transaction with Undo, respelling references into its own mount relative. It never overwrites: if any destination file exists, or
-the destination mount is not the project's own writable mount, the import is
-refused and lists why. A dependency the library does not mount is reported as
-an unresolved reference, and by R3 a dependency on a game mount cannot occur.
+transaction with Undo, respelling references into its own mount relative. It
+never overwrites: if any destination file exists, or the destination mount is
+not the project's own writable mount, the import is refused and lists why. A
+dependency the library does not mount is reported as an unresolved reference,
+and by R3 a dependency on a game mount cannot occur.
 
-**Replace with library** runs in the game on the package file, once the
-library is mounted again (as sources or as a new pak). For each asset in
-`package.json`:
+**Replace with library** runs in the game on the package file, once the library
+is mounted again (as sources or as a new pak). For each asset in `package.json`:
 
 | Local asset                                | Library                                              | Result                                                                                   |
 | ------------------------------------------ | ---------------------------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -367,12 +364,12 @@ library is mounted again (as sources or as a new pak). For each asset in
 The review shows the three lists before anything is written, and the replace is
 one transaction with Undo. Running it again with the same package after a later
 library release replaces what has arrived since; nothing else is stored. An
-asset the library team renamed after import shows as not in the library, and
-the game's referrers of it are fixed with Retarget (R9).
+asset the library team renamed after import shows as not in the library, and the
+game's referrers of it are fixed with Retarget (R9).
 
 After a replace the game holds no copy: changes to promoted assets are made in
-the library project, which the library team owns. There is no re-promotion
-over library assets.
+the library project, which the library team owns. There is no re-promotion over
+library assets.
 
 The package format is the editor's; its schema,
 `oxygen.asset-package.schema.json`, lives with the editor's other authoring
@@ -381,8 +378,7 @@ formats.
 ## Scenarios
 
 Each row says where the files sit, what Content Explorer shows and what a
-relocation does. "As today" means behavior the accepted designs already
-define.
+relocation does. "As today" means behavior the accepted designs already define.
 
 ### Libraries
 
@@ -420,8 +416,8 @@ define.
 
 ### Promotion
 
-The idiomatic promotion goes through a package (P4 to P9) and works the same
-for a library mounted as a loose cooked root or a pak. A library mounted as a
+The idiomatic promotion goes through a package (P4 to P9) and works the same for
+a library mounted as a loose cooked root or a pak. A library mounted as a
 writable source can also take a direct move (P1 to P3).
 
 | #   | Scenario                                                                                                          | What happens                                                                                                                                                                                       | References                                                                                                                          |
@@ -480,9 +476,9 @@ from or where it is stored.
 | N6   | A library mounted as a writable source takes the asset by an ordinary move with the closure R3 requires (P1 to P3). Any library takes it as a package: export carries the asset, its closure and its sources with relative references intact and records origin, destination and digests; import lands it unchanged at its destination without overwriting anything; Replace with library switches the game to exactly the assets the library now provides and that were not changed since export, and lists the rest (R11, P4 to P9) |
 | N7   | R8 and R9: companions follow their asset, references are respelled by R2, products follow containers, `source_identity` keeps surface overrides, and one transaction gives Undo and Redo (E1 to E8). Read-only mounts refuse every write (R7)                                                                                                                                                                                                                                                                                         |
 
-The contract does not reach projects that are not open: a rename or delete
-in a shared library breaks other games' references, which R9 makes visible
-at their next open and repairable by Retarget, without storing anything.
+The contract does not reach projects that are not open: a rename or delete in a
+shared library breaks other games' references, which R9 makes visible at their
+next open and repairable by Retarget, without storing anything.
 
 ## Today
 
@@ -562,8 +558,9 @@ A one-time script, kept outside the product, rewrites each project:
 1. respells every authored reference by R2, resolved against the project's own
    mount table as its author meant it;
 2. removes identity `virtual_path` fields and makes buffer products relative;
-3. moves each `Imports/<Mount>/<path>.import.json` to `<mount folder>/<path>.import.json`,
-   removes `virtual_path` and respells `source` by R2, then deletes `Imports/`;
+3. moves each `Imports/<Mount>/<path>.import.json` to
+   `<mount folder>/<path>.import.json`, removes `virtual_path` and respells
+   `source` by R2, then deletes `Imports/`;
 4. respells scene documents' references;
 5. reports every file it rewrote and every reference it could not resolve.
 
@@ -578,13 +575,13 @@ A one-time script, kept outside the product, rewrites each project:
 | `Oxygen Projects/Vortex`                   | `Content`              | No records                                                                                                                                                                                                                                                                                                                          |
 
 `Oxygen Projects` is `%LOCALAPPDATA%/DroidNet/Oxygen Editor/Oxygen Projects`.
-Libraries are migrated before the projects that mount them, and every project
-is then cooked. Five old editor sidecars already sit at new record paths and
-three legacy material sidecars end with `.import.json`; they are a retired
-format and are deleted. F1 Validation references no Showcase asset, so it
-cannot check the library scenarios; the `Examples/Studio` workspace of the
-[design](design.md#studio-example) does. No project in `Oxygen Projects` declares a `Pak` mount; the
-script rewrites any it finds to `Cooked`.
+Libraries are migrated before the projects that mount them, and every project is
+then cooked. Five old editor sidecars already sit at new record paths and three
+legacy material sidecars end with `.import.json`; they are a retired format and
+are deleted. F1 Validation references no Showcase asset, so it cannot check the
+library scenarios; the `Examples/Studio` workspace of the
+[design](design.md#studio-example) does. No project in `Oxygen Projects`
+declares a `Pak` mount; the script rewrites any it finds to `Cooked`.
 
 Every pak is rebuilt with the new catalog format, `engine.pak` and the example
 paks included; no reader of the old catalog is kept.
@@ -627,9 +624,9 @@ paks included; no reader of the old catalog is kept.
 - **A library has one name, the name of its mount.** Cooked paths are fixed at
   cook time; one name lets a game switch kinds with no rewrite, and the checked
   root keeps libraries from masking a game's assets.
-- **A pak is the shippable library.** Its name, dependencies and format are
-  read from the pak itself when it is added, so a downloaded pak and a studio
-  pak are mounted the same way.
+- **A pak is the shippable library.** Its name, dependencies and format are read
+  from the pak itself when it is added, so a downloaded pak and a studio pak are
+  mounted the same way.
 - **A pak depends on the assets it uses, not on its dependency's bytes.** The
   game's cooked data holds only keys of library assets, so an exact digest
   forced rebuilds for every library change while letting a patch remove a used
@@ -639,10 +636,10 @@ paks included; no reader of the old catalog is kept.
   `SourceKey` on every cook, so only the root name identifies a library the same
   way as a loose root and as a pak; a `.cooked` binding follows the library's
   publications, so loose libraries update as paks do.
-- **One cooked kind; the binding picks loose or pak.** `Kind` is committed
-  and the same for every developer, while the form of a library is a machine
-  fact: a library developer reads a local cook, others and the build machine
-  read the pak. A separate `Pak` kind forced a committed change to pack.
+- **One cooked kind; the binding picks loose or pak.** `Kind` is committed and
+  the same for every developer, while the form of a library is a machine fact: a
+  library developer reads a local cook, others and the build machine read the
+  pak. A separate `Pak` kind forced a committed change to pack.
 - **Paks are packed only against library paks.** A shipped game must depend on
   the exact bundles it ships with; the editor refuses a loose library mount
   before PakTool runs, and PakTool only ever reads dependency paks.
@@ -650,21 +647,21 @@ paks included; no reader of the old catalog is kept.
   would be imposed on every game; a library's settings are made in its project.
 - **No new tools.** A library is an editor project; cooking and packing are the
   existing editor cook, ImportTool and PakTool.
-- **Promotion travels as a package, and the package is its record.** It
-  names origin, destination and digests, so Replace with library replaces
-  exactly what arrived unchanged and lists the rest; no state is kept in the
-  game or the library. A package never overwrites library assets: promoted
-  assets are changed in the library project after the replace.
+- **Promotion travels as a package, and the package is its record.** It names
+  origin, destination and digests, so Replace with library replaces exactly what
+  arrived unchanged and lists the rest; no state is kept in the game or the
+  library. A package never overwrites library assets: promoted assets are
+  changed in the library project after the replace.
 - **No legacy code.** Old content is migrated as data.
-- **Other projects are reported, not redirected.** A library rename breaks
-  other games' references visibly, and Retarget repairs them. A redirect
-  table in the library was rejected: it only grows and every reader would
-  carry it forever. Refusing renames from games was rejected: it reduces the
-  surprise, not the breakage.
-- **Rejected: a mount-root form (`~/Textures/Brick.otex`).** It does not
-  survive copying a subfolder into another mount, and adds a second spelling.
-- **Rejected: GUID identities.** The path is the identity and `AssetKey`
-  derives from it; a second identity needs sidecars and a redirect store.
+- **Other projects are reported, not redirected.** A library rename breaks other
+  games' references visibly, and Retarget repairs them. A redirect table in the
+  library was rejected: it only grows and every reader would carry it forever.
+  Refusing renames from games was rejected: it reduces the surprise, not the
+  breakage.
+- **Rejected: a mount-root form (`~/Textures/Brick.otex`).** It does not survive
+  copying a subfolder into another mount, and adds a second spelling.
+- **Rejected: GUID identities.** The path is the identity and `AssetKey` derives
+  from it; a second identity needs sidecars and a redirect store.
 - **Rejected: aliasing a mount's authoring name in `.mounts.json`.** It keeps
   the author's name inside the content and collides with the game's mounts.
 
@@ -676,7 +673,7 @@ paks included; no reader of the old catalog is kept.
 | `src/Oxygen/Content/Docs/virtual_paths.md`                                                                               | References section                                                                                                                                                |
 | `src/Oxygen/Content/Docs/patch_resolution_contract.md`, `src/Oxygen/Cooker/Tools/PakTool/README.md`, `Data/PakCatalog.h` | Dependency requirements (R10) replace exact dependency identities; patch bases unchanged                                                                          |
 | `src/Oxygen/Cooker/Tools/ImportTool/README.md`                                                                           | Records as authored files; buffer products relative                                                                                                               |
-| `design/editor/lld/asset-identity.md`                                                                                    | 5.4 References, 7.1 Identity spellings, 7.4 Model import settings, 7.6 Identity and reference fields                                                              |
-| `design/editor/lld/project-layout-and-templates.md`                                                                      | Own and shared mounts, library projects without `Content`, `Invalid` state, `Imports/` deleted, records                                                           |
-| `design/editor/lld/content-pipeline.md`                                                                                  | 7.4 Engine Content References, 8.4 Asset Relocation, 8.6 Reference Check; model records and the stale "bundles under `Content/SourceMedia/DCC`" rule              |
-| `design/editor/lld/content-explorer-asset-identity.md`                                                                   | 9.5 Asset Relocation (R8), raw source rows, records and companions                                                                                                |
+| `projects/Oxygen.Editor/design/assets/asset-identity.md`                                                                 | 5.4 References, 7.1 Identity spellings, 7.4 Model import settings, 7.6 Identity and reference fields                                                              |
+| `projects/Oxygen.Editor/design/application/project-layout-and-templates.md`                                              | Own and shared mounts, library projects without `Content`, `Invalid` state, `Imports/` deleted, records                                                           |
+| `projects/Oxygen.Editor/design/assets/content-pipeline.md`                                                               | 7.4 Engine Content References, 8.4 Asset Relocation, 8.6 Reference Check; model records and the stale "bundles under `Content/SourceMedia/DCC`" rule              |
+| `projects/Oxygen.Editor/design/assets/content-explorer-asset-identity.md`                                                | 9.5 Asset Relocation (R8), raw source rows, records and companions                                                                                                |

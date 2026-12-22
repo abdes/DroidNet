@@ -25,11 +25,11 @@ documents, and the editor's documents are outside the editor.
 Two slices. Only the maintainer can judge the roadmaps of S1. S2 moves files, so
 tools can check it. The slicing is final.
 
-| Slice             | Result                                                | Needs | Size      | State       | Proof                                                                       |
-| ----------------- | ----------------------------------------------------- | ----- | --------- | ----------- | --------------------------------------------------------------------------- |
-| S1                | Three roadmaps show the projects and their milestones | -     | 1 session | Done        | The maintainer agreed with the roadmaps; document checks pass, no dead link |
-| S2                | Every engine and editor document is in its own place  | S1    | 1 session | Not started | -                                                                           |
-| Full verification | Once, for the whole feature                           | S2    | -         | Not started | -                                                                           |
+| Slice             | Result                                                | Needs | Size      | State                      | Proof                                                                       |
+| ----------------- | ----------------------------------------------------- | ----- | --------- | -------------------------- | --------------------------------------------------------------------------- |
+| S1                | Three roadmaps show the projects and their milestones | -     | 1 session | Done                       | The maintainer agreed with the roadmaps; document checks pass, no dead link |
+| S2                | Every engine and editor document is in its own place  | S1    | 1 session | Done                       | 302 files moved; no dead link; no text lost; boundary tests 6/6             |
+| Full verification | Once, for the whole feature                           | S2    | -         | Waiting for the maintainer | -                                                                           |
 
 ## S1: three roadmaps
 
@@ -67,16 +67,17 @@ tools can check it. The slicing is final.
 
 `design/editor/` moves to `projects/Oxygen.Editor/`:
 
-| Today, in `design/editor/`            | In `projects/Oxygen.Editor/`                |
-| ------------------------------------- | ------------------------------------------- |
-| `ARCHITECTURE.md`, `PRD.md`           | The root                                    |
-| `PROJECT-LAYOUT.md`                   | The root, as `PROJECT_LAYOUT.md`            |
-| `README.md` and `lld/README.md`       | `design/README.md`, one map of the designs  |
-| `DESIGN.md`                           | `design/`                                   |
-| `PLAN.md`, `IMPLEMENTATION_STATUS.md` | `plan/`                                     |
-| `plan/`                               | `plan/`                                     |
-| `lld/`, by subject                    | `design/<subject>/`, as below               |
-| `lld/mockups/` and `ui/`              | `mockups/` beside the designs that use them |
+| Today, in `design/editor/`            | In `projects/Oxygen.Editor/`                                          |
+| ------------------------------------- | --------------------------------------------------------------------- |
+| `ARCHITECTURE.md`, `PRD.md`           | The root                                                              |
+| `PROJECT-LAYOUT.md`                   | The root, as `PROJECT_LAYOUT.md`                                      |
+| `README.md` and `lld/README.md`       | `design/README.md`, one map of the designs                            |
+| `DESIGN.md`                           | `design/`                                                             |
+| `PLAN.md`, `IMPLEMENTATION_STATUS.md` | `plan/`                                                               |
+| `plan/`                               | `plan/`                                                               |
+| `lld/`, by subject                    | `design/<subject>/`, as below                                         |
+| `lld/mockups/`                        | `mockups/` beside the designs that use them                           |
+| `ui/`                                 | Its two designs go to `design/scenes/`, its progress notes to `plan/` |
 
 | Subject          | Its designs                                                                                                                                                                                                                                           |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -89,14 +90,14 @@ tools can check it. The slicing is final.
 
 ### What changes in the engine
 
-| Today, in `projects/Oxygen.Engine/`                                  | Goes to                                              |
-| -------------------------------------------------------------------- | ---------------------------------------------------- |
-| `src/Oxygen/ARCHITECTURE.md`, `design/PROJECT_LAYOUT.md`             | The root                                             |
-| `design/vortex/lld/`, `design/renderer-core/`                        | `design/vortex/`                                     |
-| Camera-relative rendering and temporal resolve, in `vortex/lld/`     | `design/proposals/`: they are accepted and not built |
-| `design/renderer-modular/`, `-multiview/` and `-shadows/`            | `design/vortex/replaced/`                            |
-| `design/content-pipeline/`, `design/runtime-core/`                   | `design/content/`, `design/runtime/`                 |
-| `design/vortex/milestones/`, `PLAN.md`, `STATUS.md`, `OPEN_ITEMS.md` | `plan/vortex/`                                       |
+| Today, in `projects/Oxygen.Engine/`                                  | Goes to                                                             |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `src/Oxygen/ARCHITECTURE.md`, `design/PROJECT_LAYOUT.md`             | The root                                                            |
+| `design/vortex/lld/`, `design/renderer-core/`                        | `design/vortex/`, and what is replaced to `design/vortex/replaced/` |
+| Camera-relative rendering and temporal resolve, in `vortex/lld/`     | `design/proposals/`: they are accepted and not built                |
+| `design/renderer-modular/`, `-multiview/` and `-shadows/`            | `design/vortex/replaced/`                                           |
+| `design/content-pipeline/`, `design/runtime-core/`                   | `design/content/`, `design/runtime/`                                |
+| `design/vortex/milestones/`, `PLAN.md`, `STATUS.md`, `OPEN_ITEMS.md` | `plan/vortex/`                                                      |
 
 ### What must follow the files
 
@@ -105,7 +106,7 @@ tools can check it. The slicing is final.
 - `tools/vortex/CheckDocumentation.py` and the Vortex capture scripts, the path
   of the evidence files in `.gitattributes` and `.pre-commit-config.yaml`, and
   `tooling/tests/test_editor_module_boundaries.py`.
-- Comments in seven engine source files that name a milestone document. Some are
+- Comments in twelve engine source files that name a moved document. Some are
   widely used headers, so the next engine build is a large one. The engine has
   to be built for this branch anyway: its `CMakeLists.txt` changed and was not
   built since.
@@ -120,7 +121,8 @@ document check follow the new paths.
 
 ### S2 is done when
 
-- Git shows each document as a rename, except the two joined indexes.
+- Git shows each document as a rename, except the indexes and those that the
+  formatter also wrapped again.
 - A search for the old folders finds nothing outside the evidence files.
 - No link that worked before is dead.
 - The maintainer finds three documents of their choice without searching.

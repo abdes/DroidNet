@@ -59,8 +59,8 @@ flowchart TB
   `ThreadPool::Run` resumes on the import thread, so emitter and session state
   is mutated from one thread. The table aggregator of a cooked root is shared by
   its jobs and takes its own mutex.
-- The ThreadPool does CPU-bound work only (decoding, mips, BC7, mesh
-  processing, hashing). File reads and cooked writes go through the loop's
+- The ThreadPool does CPU-bound work only (decoding, mips, BC7, mesh processing,
+  hashing). File reads and cooked writes go through the loop's
   `serio::IoDriver`.
 - Pipelines do not write cooked files. They return in-memory results that the
   job hands to an emitter.
@@ -193,9 +193,9 @@ calls `Run()` and waits for the job to complete or for its cancel event.
 
 ### ImportJob
 
-`ImportJob` is a `co::LiveObject` that owns the job nursery. It owns the
-session and any standalone pipelines; they are joined and destroyed before the
-job completes. It provides `StartTask`, `StartPipeline`, `CreatePipeline`,
+`ImportJob` is a `co::LiveObject` that owns the job nursery. It owns the session
+and any standalone pipelines; they are joined and destroyed before the job
+completes. It provides `StartTask`, `StartPipeline`, `CreatePipeline`,
 `StopToken`, progress reporting and the readers and registries a job needs.
 
 Every job reads sources through an `ImportSourceSnapshot`, which decorates the
@@ -208,11 +208,11 @@ cooked root holds one mount, and the writer refuses another with
 
 ### ImportSession
 
-The session is the job's access point to infrastructure and output: the
-reader, the `IoDriver`, the `cooked::ImportStorage`, the nursery the emitters
-write in, the ThreadPool, diagnostics, and the job's participation in the
-cohort of its cooked root. Emitters are created lazily: texture, buffer,
-physics resource, asset and resource-descriptor emitters.
+The session is the job's access point to infrastructure and output: the reader,
+the `IoDriver`, the `cooked::ImportStorage`, the nursery the emitters write in,
+the ThreadPool, diagnostics, and the job's participation in the cohort of its
+cooked root. Emitters are created lazily: texture, buffer, physics resource,
+asset and resource-descriptor emitters.
 
 Diagnostics may be added from any thread. The session's emitters start their
 writes in the job's nursery, so cancelling the job cancels them.
@@ -274,8 +274,8 @@ does not wait for I/O. Rows come from the per-root `ResourceTableAggregator`:
 
 - `Acquire(row, alignment)` reuses a row whose fields (SHA-256 included, every
   field but the offset) match and whose offset satisfies the alignment.
-  Otherwise it reserves the next aligned range of the data file, appends the
-  row and returns the range. A new row's padding and payload are written with
+  Otherwise it reserves the next aligned range of the data file, appends the row
+  and returns the range. A new row's padding and payload are written with
   `AsyncWriteAt` at explicit offsets; ranges never overlap, and writes may
   complete in any order.
 - Each emitter has a `WriteGroup`: writes are tasks of the session's nursery,
@@ -350,17 +350,17 @@ Jobs on one cooked root form a cohort and publish one index commit.
 ### Edits of one descriptor
 
 A job that reads a descriptor of its cooked root to write it again edits it
-under the descriptor's lock (`ImportSession::LockDescriptor`, keyed by asset).
-A scripting sidecar patching its scene does, and so does a re-cooked scene
-keeping the scripts of the scene it replaces.
+under the descriptor's lock (`ImportSession::LockDescriptor`, keyed by asset). A
+scripting sidecar patching its scene does, and so does a re-cooked scene keeping
+the scripts of the scene it replaces.
 
 - It takes the lock before it reads, and holds it until its records are
   registered (step 5 above). It releases it before it ends its participation,
   and when it leaves or aborts, so no cohort waits on a lock.
 - It reads the descriptor its cohort would commit
-  (`ImportSession::FindCohortAsset`). The index on disk is written only when
-  the cohort ends, so it misses the edits and retirements of the other jobs of
-  the cohort.
+  (`ImportSession::FindCohortAsset`). The index on disk is written only when the
+  cohort ends, so it misses the edits and retirements of the other jobs of the
+  cohort.
 - A session holds one lock at most, so no two jobs wait on each other.
 
 Two sidecars of one scene, or a re-cook of a scene and a sidecar of it, keep
@@ -459,7 +459,7 @@ The identity is the record's location (`RecordPathOf`, `IdentityOf`); its
 publication state, kept in the caller's
 `<generations_root>/<source_identity>/head.json`, never in the record. See the
 editor's
-[scene instances](../../../../../../../design/editor/lld/scene-instances.md).
+[scene instances](../../../../../../Oxygen.Editor/design/scenes/scene-instances.md).
 
 Each attempt cooks into a new private directory
 `<generations_root>/<source_identity>/<generation-id>`. The generations root
@@ -467,13 +467,13 @@ belongs to the caller and is never derived from the project. An attempt neither
 modifies a published generation nor copies an earlier root. Staging imports
 reject writes into marked generation roots.
 
-A model record job verifies its sources right before its record publishes:
-after the candidate is validated and before `Publish`. Publication writes the
-record's new provenance, published nodes and fingerprint, then selects the
-generation in `head.json`. A competing change to the record fails the
-expected-revision check and leaves the previous generation selected. A failed or
-interrupted attempt stays unselected and leaves the record unchanged. The
-generation's registries belong to the job.
+A model record job verifies its sources right before its record publishes: after
+the candidate is validated and before `Publish`. Publication writes the record's
+new provenance, published nodes and fingerprint, then selects the generation in
+`head.json`. A competing change to the record fails the expected-revision check
+and leaves the previous generation selected. A failed or interrupted attempt
+stays unselected and leaves the record unchanged. The generation's registries
+belong to the job.
 
 A batch's `model` jobs run the same records but never write them: each report
 returns the fields the import established (`model_import`), and the host commits
@@ -490,7 +490,8 @@ imports are records in its scratch project's own `Scratch` mount, never in the
 read-only examples mount, and their generations live in that project's
 `.cooked/ModelGenerations`. It persists the records it mounts in
 `content.mounts.import_records` and resolves each one's selected generation when
-it restores them, so an external reimport does not strand it on an old directory.
+it restores them, so an external reimport does not strand it on an old
+directory.
 
 Physical I/O uses [Base filesystem paths](../../../Base/Docs/Filesystem.md),
 including parser callbacks and generated output; authored paths and identities
@@ -505,8 +506,8 @@ keep their logical spelling.
 - A ThreadPool exception is rethrown in the awaiting coroutine.
 - Each diagnostic code has one constant. Most are in `ImportCodes.h`
   (`import_codes`), next to the owners of a family such as `mount_codes` and
-  `model_record_codes`. Missing optional inputs warn and recover; a missing file is never fatal for a
-  model.
+  `model_record_codes`. Missing optional inputs warn and recover; a missing file
+  is never fatal for a model.
 
 ## Example
 

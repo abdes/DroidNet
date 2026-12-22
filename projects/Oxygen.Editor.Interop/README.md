@@ -9,8 +9,8 @@ input, and project authored scenes into the runtime.
 The managed entry point for editor features is
 [Oxygen.Editor.Runtime](../Oxygen.Editor.Runtime/README.md). Authoring data,
 document history, project policy, and cook orchestration retain their own module
-owners. See the [editor architecture](../../design/editor/ARCHITECTURE.md) and
-[runtime integration LLD](../../design/editor/lld/runtime-integration.md).
+owners. See the [editor architecture](../Oxygen.Editor/ARCHITECTURE.md) and
+[runtime integration LLD](../Oxygen.Editor/design/preview/runtime-integration.md).
 
 ## Technology and source layout
 
@@ -54,7 +54,7 @@ are in `Oxygen.Interop.World` and `Oxygen.Interop.Input`.
 - `ConfigureLogging` can bridge native log output into a managed logger.
 
 For operation-specific preconditions and completion semantics, use the
-[runtime contract](../../design/editor/lld/runtime-integration.md). In
+[runtime contract](../Oxygen.Editor/design/preview/runtime-integration.md). In
 particular, `SyncOutcome.Accepted` means boundary acceptance; it does not prove
 asset resolution or a visibly presented frame.
 
@@ -243,10 +243,10 @@ severely degrade compile and link times or trigger CLR linker metadata errors.
 
 ## Related documentation
 
-- [Live engine sync](../../design/editor/lld/live-engine-sync.md).
-- [Viewport and tools](../../design/editor/lld/viewport-and-tools.md).
-- [Property pipeline](../../design/editor/lld/property-pipeline.md).
-- [Implementation and validation status](../../design/editor/IMPLEMENTATION_STATUS.md).
+- [Live engine sync](../Oxygen.Editor/design/preview/live-engine-sync.md).
+- [Viewport and tools](../Oxygen.Editor/design/scenes/viewport-and-tools.md).
+- [Property pipeline](../Oxygen.Editor/design/scenes/property-pipeline.md).
+- [Implementation and validation status](../Oxygen.Editor/plan/IMPLEMENTATION_STATUS.md).
 
 ## License
 

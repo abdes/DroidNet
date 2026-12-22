@@ -1,9 +1,9 @@
 # ShaderBake
 
-`ShaderBake` is Oxygen.Engine's build-time Direct3D12 shader compiler and packer.
-It expands the engine shader catalog, compiles concrete shader requests with DXC,
-caches request-scoped intermediary artifacts under a build root, and emits one
-runtime-facing OXSL archive at the requested output path.
+`ShaderBake` is Oxygen.Engine's build-time Direct3D12 shader compiler and
+packer. It expands the engine shader catalog, compiles concrete shader requests
+with DXC, caches request-scoped intermediary artifacts under a build root, and
+emits one runtime-facing OXSL archive at the requested output path.
 
 The runtime contract is intentionally simple:
 
@@ -16,8 +16,7 @@ The runtime contract is intentionally simple:
 
 For a given invocation, `ShaderBake` owns two output classes:
 
-- Final runtime artifact:
-  `shaders.bin` at the explicit `--out` path.
+- Final runtime artifact: `shaders.bin` at the explicit `--out` path.
 - Intermediary build state under `--build-root`:
   - `state/build-state-v1.json`
   - `state/manifest-v1.json`
@@ -45,9 +44,9 @@ shader catalog membership.
 Catalog entries marked `.view_binding=kCamera` compile with
 `OXYGEN_CAMERA_VIEW_ENTRY` defined. The define is in the action key, not the
 request key, so runtime shader lookups are unchanged. The camera view-constants
-header raises `#error` without it, so any other entry that reaches b1 fails
-the bake (see
-[Vortex shader contracts §4.9](../../../../../../design/vortex/lld/shader-contracts.md)).
+header raises `#error` without it, so any other entry that reaches b1 fails the
+bake (see
+[Vortex shader contracts §4.9](../../../../../../design/vortex/shader-contracts.md)).
 
 Correctness does not rely on Ninja depfiles, Visual Studio tracking, or process
 working directory.
@@ -109,17 +108,17 @@ toolchain. `--json` prints them as one object.
 - `--workspace-root <path>`: required repository/workspace root.
 - `--build-root <path>`: required ShaderBake intermediary root.
 - `--out <path>`: required final OXSL archive path.
-- `--shader-root <path>`: optional shader source root.
-  Default: `src/Oxygen/Graphics/Direct3D12/Shaders`
-- `--oxygen-include-root <path>`: optional Oxygen include root.
-  Default: `src/Oxygen`
+- `--shader-root <path>`: optional shader source root. Default:
+  `src/Oxygen/Graphics/Direct3D12/Shaders`
+- `--oxygen-include-root <path>`: optional Oxygen include root. Default:
+  `src/Oxygen`
 - `--include-dir <path>`: optional extra include directory; repeatable.
 - `--verbose`: include cache hits, dirty reasons, paths, reflection details and
   routine-check timing. The existing `-v=1` logging option also enables these.
-- `--config debug|release`: required by `update`, `rebuild` and `bake`.
-  `debug` compiles with `-Od` and PDB sidecars; `release` compiles with `-O3`
-  and no debug info. The ShaderBake executable's own build type never changes
-  the result.
+- `--config debug|release`: required by `update`, `rebuild` and `bake`. `debug`
+  compiles with `-Od` and PDB sidecars; `release` compiles with `-O3` and no
+  debug info. The ShaderBake executable's own build type never changes the
+  result.
 - `--debug-info none|external|embedded`: optional override of the
   configuration's debug info. `external` publishes PDB sidecars under `pdb/`
   whose names match the name each DXIL records; `embedded` keeps the debug info
@@ -149,7 +148,8 @@ inputs and recovers missing artifacts.
 
 The same default applies when CMake runs ShaderBake. Application arguments after
 `oxyrun --`, such as `-v=-1`, do not control the build tool. CMake's own
-`--verbose` prints build commands; it does not forward that option to ShaderBake.
+`--verbose` prints build commands; it does not forward that option to
+ShaderBake.
 
 ### Inspect Command
 
@@ -239,21 +239,23 @@ That split is intentional:
 - Working directory is not part of ShaderBake correctness.
 
 CMake runs `update` whenever the Direct3D12 shader target is built. ShaderBake
-checks its recorded inputs, including HLSL includes outside the shader directory;
-an unchanged build performs the check without compiling shaders or repacking the
-archive. This applies to Visual Studio, Ninja Multi-Config, and single-config Ninja.
+checks its recorded inputs, including HLSL includes outside the shader
+directory; an unchanged build performs the check without compiling shaders or
+repacking the archive. This applies to Visual Studio, Ninja Multi-Config, and
+single-config Ninja.
 
 CMake invocations publishing to the same output directory use a shared file lock
-for the duration of `update`. One invocation waits for the other; C++ compilation
-is not globally serialized. The lock is released when the launcher process exits,
-including on failure. Direct CLI invocations do not participate in this CMake
-lock and should not run against the same output directory concurrently with a build.
+for the duration of `update`. One invocation waits for the other; C++
+compilation is not globally serialized. The lock is released when the launcher
+process exits, including on failure. Direct CLI invocations do not participate
+in this CMake lock and should not run against the same output directory
+concurrently with a build.
 
-The first build in each new configuration cache directory is a cold bake. The old
-`<build-dir>/shaderbake/{state,modules,logs,temp}` directories are no longer used by
-CMake; delete those old subdirectories when you no longer need their cache. Keep
-the new configuration subdirectories. Use the configuration-specific `--build-root`
-shown above when cleaning the active cache.
+The first build in each new configuration cache directory is a cold bake. The
+old `<build-dir>/shaderbake/{state,modules,logs,temp}` directories are no longer
+used by CMake; delete those old subdirectories when you no longer need their
+cache. Keep the new configuration subdirectories. Use the configuration-specific
+`--build-root` shown above when cleaning the active cache.
 
 ## Failure and Diagnostics
 
@@ -289,6 +291,6 @@ shader source and request identity are unchanged.
 
 ## Related Documentation
 
-- [ShaderBake vNext design](../../../../../../design/content-pipeline/shaderbake-vnext-design.md)
+- [ShaderBake vNext design](../../../../../../design/content/shaderbake-vnext-design.md)
 - [Direct3D12 shader layout](../../Shaders/README.md)
-- [Vortex shader contracts](../../../../../../design/vortex/lld/shader-contracts.md)
+- [Vortex shader contracts](../../../../../../design/vortex/shader-contracts.md)

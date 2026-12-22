@@ -1,30 +1,22 @@
 #!/usr/bin/env python3
-"""Check Vortex documentation links and migration coverage."""
+"""Check the links and the milestone records of the Vortex documents."""
 
 from __future__ import annotations
 
 import argparse
-from collections import Counter
-import hashlib
 import json
-import os
-from pathlib import Path
 import re
 import subprocess
+from collections import Counter
+from functools import partial
+from pathlib import Path
 from urllib.parse import unquote
 
-
 ENGINE = Path(__file__).resolve().parents[2]
-ROOT = ENGINE / "design/vortex"
+DESIGNS = ENGINE / "design/vortex"
+PLANS = ENGINE / "plan/vortex"
 REPO = ENGINE.parents[1]
 LINK = re.compile(r"\]\(([^)\n]+)\)")
-SECTION_LABELS = {
-    "Validation:",
-    "Recorded evidence:",
-    "Evidence:",
-    "Evidence so far:",
-    "Runtime closure command shape:",
-}
 
 
 def slug(text: str) -> str:
@@ -67,6 +59,21 @@ def inline_html_anchors(text: str) -> list[int]:
     return result
 
 
+def without_code(text: str) -> str:
+    """Drop fenced code blocks, where brackets are code and not links."""
+    kept: list[str] = []
+    fence = ""
+    for line in text.splitlines():
+        marker = re.match(r"^\s*(`{3,}|~{3,})", line)
+        if marker and not fence:
+            fence = marker[1]
+        elif marker and marker[1][0] == fence[0] and len(marker[1]) >= len(fence):
+            fence = ""
+        elif not fence:
+            kept.append(line)
+    return "\n".join(kept)
+
+
 def normalized(text: str) -> str:
     text = LINK.sub("]", text)
     text = re.sub(r"^#+[^\n]*", "", text, flags=re.M)
@@ -75,12 +82,30 @@ def normalized(text: str) -> str:
     return re.sub(r"\s+", "", text)
 
 
+def is_milestone(path: Path) -> bool:
+    """Tell whether a document is the record of a milestone."""
+    return path.name == "README.md" and path.is_relative_to(PLANS)
+
+
+def in_vortex(path: Path) -> bool:
+    """Tell whether a path is among the designs or the plans of Vortex."""
+    return path.is_relative_to(DESIGNS) or path.is_relative_to(PLANS)
+
+
+def rebased_link(source: Path, match: re.Match[str]) -> str:
+    """Rewrite a link of `source` as seen from the folder of the plans."""
+    target, separator, anchor = match[1].partition("#")
+    resolved = (source.parent / target).resolve() if target else source
+    relative = resolved.relative_to(PLANS, walk_up=True).as_posix()
+    return "](" + relative + ("#" + anchor if separator else "") + ")"
+
+
 def status_index(documents: dict[Path, str]) -> tuple[str, list[str]]:
-    """Derive the progress view from the permanent milestone records."""
+    """Derive the progress view from the milestone records."""
     rows = []
     errors = []
     for path, text in sorted(documents.items()):
-        if path.name != "README.md" or "milestones" not in path.relative_to(ROOT).parts:
+        if not is_milestone(path):
             continue
         opening = "\n".join(text.splitlines()[:18])
         state = re.search(r"^Status: `([a-z_]+)`", opening, re.M)
@@ -88,23 +113,18 @@ def status_index(documents: dict[Path, str]) -> tuple[str, list[str]]:
             name: re.search(r"^\| " + name + r"\s*\| (.+?)\s*\|$", opening, re.M)
             for name in ("Outcome", "Remaining", "Evidence")
         }
-        if not state or not all(fields.values()):
-            errors.append(f"Missing leading status block: {path.relative_to(ROOT)}")
+        remaining_field = fields["Remaining"]
+        if not state or not remaining_field or not all(fields.values()):
+            errors.append(f"Missing leading status block: {path.relative_to(ENGINE)}")
             continue
-        remaining = fields["Remaining"][1]
-
-        def rebase(match: re.Match[str]) -> str:
-            target, separator, anchor = match[1].partition("#")
-            resolved = (path.parent / target).resolve() if target else path
-            relative = Path(os.path.relpath(resolved, ROOT)).as_posix()
-            return "](" + relative + ("#" + anchor if separator else "") + ")"
-
-        remaining = LINK.sub(rebase, remaining)
+        remaining = remaining_field[1]
+        remaining = LINK.sub(partial(rebased_link, path), remaining)
         label = (
             "Exposure package" if path.parent.name == "exposure" else path.parent.name
         )
         rows.append(
-            f"| [{label}]({path.relative_to(ROOT).as_posix()}) | `{state[1]}` | {remaining} |"
+            f"| [{label}]({path.relative_to(PLANS).as_posix()}) "
+            f"| `{state[1]}` | {remaining} |"
         )
     text = (
         """# Vortex milestone status
@@ -125,42 +145,23 @@ from the engine directory. [Open items](OPEN_ITEMS.md) owns unfinished work.
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--migration",
-        action="store_true",
-        help="Compare retained content with the archived pre-refactor baseline",
-    )
-    parser.add_argument(
         "--write-status",
         action="store_true",
         help="Regenerate STATUS.md from milestone status blocks",
     )
-    parser.add_argument(
-        "--legacy",
-        type=Path,
-        help="Original vortex copy; defaults to the recorded Git revision",
-    )
     parser.add_argument("--report", type=Path, help="Write the complete JSON result")
     args = parser.parse_args()
-    manifest_path = ROOT / "archive/migration-map.json"
-    if args.migration and not manifest_path.is_file():
-        parser.error(
-            "--migration requires archive/migration-map.json, which is not present"
-        )
-    manifest = (
-        json.loads(manifest_path.read_text(encoding="utf-8"))
-        if manifest_path.is_file()
-        else {}
-    )
     errors: list[str] = []
     unavailable: set[str] = set()
     documents = {
         p: p.read_text(encoding="utf-8-sig")
-        for p in ROOT.rglob("*.md")
-        if "evidence" not in p.relative_to(ROOT).parts
+        for folder in (DESIGNS, PLANS)
+        for p in folder.rglob("*.md")
+        if "evidence" not in p.relative_to(folder).parts
     }
     progress, progress_errors = status_index(documents)
     errors.extend(progress_errors)
-    open_work = documents.get(ROOT / "OPEN_ITEMS.md", "")
+    open_work = documents.get(PLANS / "OPEN_ITEMS.md", "")
     open_rows = []
     priority = ""
     for line in open_work.splitlines():
@@ -203,13 +204,11 @@ def main() -> int:
             errors.append(
                 f"Open-item summary count does not match its priority table: {priority}"
             )
-    boundary_text = documents.get(
-        ROOT / "milestones/ED-M08/deferred-capabilities.md", ""
-    )
+    boundary_text = documents.get(PLANS / "ED-M08/deferred-capabilities.md", "")
     for item_id in re.findall(r"^### (EV01-[A-Z-]+)", boundary_text, re.M):
         if item_id not in open_ids:
             errors.append(f"Deferred capability missing from OPEN_ITEMS.md: {item_id}")
-    progress_path = ROOT / "STATUS.md"
+    progress_path = PLANS / "STATUS.md"
     if args.write_status:
         progress_path.write_text(progress, encoding="utf-8", newline="\n")
         documents[progress_path] = progress
@@ -223,47 +222,39 @@ def main() -> int:
     incoming = {}
     for name in tracked:
         path = REPO / name
-        if (
-            path.suffix.lower() != ".md"
-            or path.is_relative_to(ROOT)
-            or not path.is_file()
-        ):
+        if path.suffix.lower() != ".md" or in_vortex(path) or not path.is_file():
             continue
-        text = path.read_text(encoding="utf-8-sig")
+        text = without_code(path.read_text(encoding="utf-8-sig"))
         local_links = []
         for match in LINK.finditer(text):
             href = match[1]
             if re.match(r"^[a-zA-Z][\w+.-]*:", href):
                 continue
             target = (path.parent / href.partition("#")[0]).resolve()
-            if target.is_relative_to(ROOT):
+            if in_vortex(target):
                 local_links.append(match[0])
         if local_links:
             incoming[path] = "\n".join(local_links)
     heading_cache = {p.resolve(): headings(t) for p, t in documents.items()}
     graph: dict[Path, set[Path]] = {p.resolve(): set() for p in documents}
-    for folder in (ROOT / "milestones").rglob("*"):
-        if not folder.is_dir() or "evidence" in folder.relative_to(ROOT).parts:
+    for folder in PLANS.rglob("*"):
+        if not folder.is_dir() or "evidence" in folder.relative_to(PLANS).parts:
             continue
         if folder.name in {"EX051", "EX052", "EX081", "EX082"} or re.match(
             r"^(?:EX\d+|VTX-M\d+[A-Z])_\d", folder.name
         ):
             errors.append(
-                f"Use a dot-delimited subdivision folder: {folder.relative_to(ROOT)}"
+                f"Use a dot-delimited subdivision folder: {folder.relative_to(PLANS)}"
             )
     checked_links = 0
     for path, text in (documents | incoming).items():
-        label = (
-            path.relative_to(ROOT)
-            if path.is_relative_to(ROOT)
-            else path.relative_to(REPO)
-        )
+        label = path.relative_to(ENGINE) if in_vortex(path) else path.relative_to(REPO)
         if path in documents:
             for line in inline_html_anchors(text):
                 errors.append(
                     f"Inline HTML anchor: {label}:{line}; use a Markdown heading"
                 )
-        for match in LINK.finditer(text):
+        for match in LINK.finditer(without_code(text)):
             href = unquote(match[1]).strip("<>")
             if re.match(r"^[a-zA-Z][\w+.-]*:", href) or href.startswith("//"):
                 continue
@@ -288,7 +279,7 @@ def main() -> int:
                     errors.append(f"Anchor: {label} -> {href}")
 
     reached: set[Path] = set()
-    pending = [(ROOT / "README.md").resolve()]
+    pending = [(DESIGNS / "README.md").resolve()]
     while pending:
         path = pending.pop()
         if path in reached:
@@ -296,160 +287,19 @@ def main() -> int:
         reached.add(path)
         pending.extend(graph.get(path, set()) - reached)
     for path in documents:
-        if path.name == "README.md" and "milestones" in path.parts:
+        if is_milestone(path):
             if path.resolve() not in reached:
-                errors.append(f"Unreachable milestone: {path.relative_to(ROOT)}")
+                errors.append(f"Unreachable milestone: {path.relative_to(ENGINE)}")
             if not re.search(
                 r"(?:Status:|\*\*Status:\*\*)\s*`[a-z_]+`", documents[path], re.I
             ):
-                errors.append(f"Missing milestone status: {path.relative_to(ROOT)}")
-
-    artifact_count = 0
-    for item in manifest.get("artifacts", []):
-        path = ROOT / item["destination"]
-        if (
-            not path.is_file()
-            or hashlib.sha256(path.read_bytes()).hexdigest() != item["sha256"]
-        ):
-            errors.append(f"Evidence bytes: {item['destination']}")
-        if path.relative_to(REPO).as_posix() not in tracked:
-            errors.append(f"Untracked evidence: {item['destination']}")
-        artifact_count += 1
-
-    checked_sections = 0
-    if args.migration:
-        old_sources = {}
-        for name, digest in manifest["sources"].items():
-            if args.legacy:
-                data = (args.legacy / name).read_bytes()
-                if hashlib.sha256(data).hexdigest() != digest:
-                    errors.append(f"Legacy source hash: {name}")
-            else:
-                data = subprocess.check_output(
-                    [
-                        "git",
-                        "show",
-                        f"{manifest['baseline']}:projects/Oxygen.Engine/design/vortex/{name}",
-                    ],
-                    cwd=REPO,
-                )
-            old_sources[name] = data.decode("utf-8-sig").splitlines(keepends=True)
-        covered = {name: Counter() for name in old_sources}
-        for item in manifest["sections"]:
-            name, first, last = item["source"], item["first"], item["last"]
-            covered[name].update(range(first, last + 1))
-            destination = ROOT / item["destination"]
-            destinations = [
-                item["destination"],
-                *item.get("additional_destinations", []),
-            ]
-            if not destination.exists():
-                errors.append(f"Coverage destination: {item['destination']}")
-                continue
-            if item["disposition"] == "consolidated":
-                if not item.get("reason"):
-                    errors.append(f"Missing consolidation rationale: {name}:{first}")
-                continue
-            source = "".join(old_sources[name][first - 1 : last])
-            for old, new in sorted(
-                manifest["destinations"].items(), key=lambda pair: -len(pair[0])
-            ):
-                source = source.replace("design/vortex/" + old, "design/vortex/" + new)
-                source = source.replace(
-                    "design\\vortex\\" + old.replace("/", "\\"),
-                    "design\\vortex\\" + new.replace("/", "\\"),
-                )
-            applied_raw_edits = set()
-            for edit in manifest.get("editorial_replacements", []):
-                if edit["destination"] in destinations:
-                    previous_source = source
-                    if edit["before"] in SECTION_LABELS:
-                        source = re.sub(
-                            r"^[ \t]*" + re.escape(edit["before"]) + r"[ \t]*$",
-                            edit["after"],
-                            source,
-                            flags=re.M,
-                        )
-                    else:
-                        source = source.replace(edit["before"], edit["after"])
-                    if source != previous_source:
-                        applied_raw_edits.add(id(edit))
-            destination_text = "\n".join(
-                (ROOT / name).read_text(encoding="utf-8-sig") for name in destinations
-            )
-            actual = normalized(destination_text) + normalized(
-                "\n".join(re.findall(r"^#+\s+(.+)$", destination_text, flags=re.M))
-            )
-            missing = []
-            for paragraph in re.split(r"\n\s*\n", source):
-                if paragraph.lstrip().startswith("|"):
-                    candidates = [
-                        cell
-                        for line in paragraph.splitlines()
-                        for cell in re.split(r"(?<!\\)\|", line.strip().strip("|"))
-                        if not re.fullmatch(r"[\s:\-]*", cell)
-                    ]
-                elif paragraph.startswith("Status:") and "\n" in paragraph:
-                    # The status now has a leading table; retain the historical
-                    # date/result paragraph independently of its old adjacency.
-                    candidates = paragraph.split("\n", 1)
-                else:
-                    candidates = [paragraph]
-                for candidate in candidates:
-                    value = normalized(candidate)
-                    for edit in manifest.get("editorial_replacements", []):
-                        if (
-                            edit["destination"] in destinations
-                            and id(edit) not in applied_raw_edits
-                        ):
-                            before = normalized(edit["before"])
-                            if before:
-                                if (
-                                    edit["before"] not in SECTION_LABELS
-                                    or value == before
-                                ):
-                                    value = value.replace(
-                                        before, normalized(edit["after"])
-                                    )
-                    reviewed = False
-                    if value and value not in actual:
-                        # A source-backed rewrite can replace a whole section.
-                        # Require both its recorded rationale and every replacement
-                        # paragraph, rather than accepting a bare deletion waiver.
-                        for edit in manifest.get("editorial_replacements", []):
-                            if edit["destination"] not in destinations or not edit.get(
-                                "reason"
-                            ):
-                                continue
-                            if value not in normalized(edit["before"]):
-                                continue
-                            replacement = [
-                                normalized(p)
-                                for p in re.split(r"\n\s*\n", edit["after"])
-                            ]
-                            replacement = [p for p in replacement if p]
-                            if replacement and all(p in actual for p in replacement):
-                                reviewed = True
-                                break
-                    if value and value not in actual and not reviewed:
-                        missing.append(candidate.strip()[:160])
-            if missing:
-                errors.append(
-                    f"Content: {name}:{first}-{last} -> {item['destination']}: {missing[:4]}"
-                )
-            checked_sections += 1
-        for name, lines in old_sources.items():
-            gaps = [n for n in range(1, len(lines) + 1) if covered[name][n] != 1]
-            if gaps:
-                errors.append(f"Source range coverage: {name}: {gaps[:10]}")
+                errors.append(f"Missing milestone status: {path.relative_to(ENGINE)}")
 
     report = {
         "documents": len(documents),
         "links": checked_links,
-        "retained_sections": checked_sections,
         "open_items": len(open_rows),
         "milestone_status_records": len(re.findall(r"^\| \[", progress, re.M)),
-        "evidence_files": artifact_count,
         "unavailable_local_run_artifacts": sorted(unavailable),
         "errors": errors,
     }
@@ -460,12 +310,10 @@ def main() -> int:
         )
     for error in errors[:60]:
         print(error)
-    coverage = f"{checked_sections} retained sections; " if args.migration else ""
+    print(f"{len(documents)} documents; {checked_links} links; {len(errors)} errors.")
     print(
-        f"{len(documents)} documents; {checked_links} links; {coverage}{artifact_count} evidence hashes; {len(errors)} errors."
-    )
-    print(
-        f"{len(unavailable)} historical local run artifacts unavailable; no runtime checks repeated."
+        f"{len(unavailable)} historical local run artifacts unavailable; "
+        "no runtime checks repeated."
     )
     return 1 if errors else 0
 

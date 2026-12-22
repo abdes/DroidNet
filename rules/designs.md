@@ -215,9 +215,8 @@ section 3. "Tracked by" links the open issues.
 | **Replaced**     | Another design took over. The two link to each other.         | `design/<subject>/replaced/`        |
 | **Rejected**     | The maintainer said no. It says why.                          | `design/proposals/<name>/README.md` |
 
-- `design/` is the one in the project's folder; the editor's is
-  `design/editor/`. [Where designs are](../design/README.md) leads to all of
-  them.
+- `design/` is the one in the project's folder.
+  [Where designs are](../design/README.md) leads to all of them.
 - **Its own place** is beside the code, in the module's `Docs/` or `docs/`, when
   one module is enough to understand it. Otherwise it is `design/<subject>/`. A
   built proposal moves there whole, and says what exists.

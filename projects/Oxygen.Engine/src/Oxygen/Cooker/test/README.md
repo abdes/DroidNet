@@ -1,8 +1,8 @@
 # Cooker tests
 
-How the Cooker tests are organized, how to run them, and where a new test
-goes. The full rationale is in
-[the test suite plan](../../../../design/content-pipeline/cooker-test-suite-plan.md).
+How the Cooker tests are organized, how to run them, and where a new test goes.
+The full rationale is in
+[the test suite plan](../../../../design/content/cooker-test-suite-plan.md).
 
 ## Run
 
@@ -17,11 +17,11 @@ goes. The full rationale is in
 
 Each executable holds tests of one tier. The tier is a CTest label.
 
-- **unit**: in memory, single thread, no file writes, no model assets. Reading
-  a checked-in JSON schema through `SchemaPath()` is allowed.
-- **functional**: anything that writes files, reads model assets, starts
-  threads (thread pool, `AsyncImportService`, `AsyncImporter`), starts a
-  subprocess, or runs several components together.
+- **unit**: in memory, single thread, no file writes, no model assets. Reading a
+  checked-in JSON schema through `SchemaPath()` is allowed.
+- **functional**: anything that writes files, reads model assets, starts threads
+  (thread pool, `AsyncImportService`, `AsyncImporter`), starts a subprocess, or
+  runs several components together.
 - **gpu**: needs a real graphics device. None exist today; register them with
   the `GPU` tier, which also takes the `oxygen_gpu` resource lock.
 
@@ -79,17 +79,15 @@ The ImportTool CLI is also tested by two Python tests,
 
 1. Put it in the file the mapping rule gives. Create the file if it does not
    exist, with its `// Covers:` line.
-2. Add the file to the matching `oxygen_cooker_test(<Area> <TIER> …)` call.
-   Keep source lists alphabetical, one file per line.
+2. Add the file to the matching `oxygen_cooker_test(<Area> <TIER> …)` call. Keep
+   source lists alphabetical, one file per line.
 3. Use the helpers in `Test/Support/` instead of writing new ones:
    `TempDirTest`/`ScopedTempDir`, `ModelPath`, `SchemaPath`, `LoadSchema`,
    `ValidateJson`, `ReadBytes`/`WriteText`, `HasDiagnosticCode`,
    `DiagnosticSummary`.
 4. A Cooker test checks Cooker output. Read it back through
    `cooked::CookedContent`, `cooked::Validate`, Data format types,
-   `content::PakFile` or parse-only
-   loaders. Never use `content::internal` or construct an `AssetLoader`;
-   Content runtime behaviour is tested in Content.
+   `content::PakFile` or parse-only loaders. Never use `content::internal` or
+   construct an `AssetLoader`; Content runtime behaviour is tested in Content.
 5. One behaviour per test. Use `ASSERT_*` before dereferencing anything. No
-   sleeps, and always bound waits. Write only inside the test's temp
-   directory.
+   sleeps, and always bound waits. Write only inside the test's temp directory.

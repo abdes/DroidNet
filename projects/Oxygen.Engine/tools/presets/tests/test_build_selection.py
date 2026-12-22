@@ -1130,7 +1130,6 @@ try {
             "tools/run-test-exes.ps1",
             "tools/csm/Run-ConventionalShadowBaseline.ps1",
             "tools/vortex/Run-AsyncRuntimeValidation.ps1",
-            "tools/vortex/Run-DeferredCoreFrame10Capture.ps1",
             "tools/vortex/Run-VortexBasicDebugViewValidation.ps1",
             "tools/vortex/Run-VortexBasicRuntimeValidation.ps1",
             "tools/vortex/Run-VortexFeatureVariantValidation.ps1",
