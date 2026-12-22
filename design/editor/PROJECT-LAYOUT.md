@@ -35,9 +35,9 @@ design/editor/
 +-- plan/
 ```
 
-Project-local docs may remain near the owning project, but durable
-cross-cutting editor architecture belongs here. Shared engineering rules live in
-[design/oxygen/RULES.md](../oxygen/RULES.md).
+Project-local docs may remain near the owning project, but durable cross-cutting
+editor architecture belongs here. Shared engineering rules live in
+[AGENTS.md](../../projects/Oxygen.Editor/AGENTS.md).
 
 ## 2. Canonical Project Shape
 
@@ -54,11 +54,10 @@ projects/<ProjectName>/
 +-- samples/                 # project-local samples, when useful
 ```
 
-`README.md` is mandatory because the repo build imports it into package
-metadata when the project is packable. `docs/` and `samples/` may be empty or
-absent until needed, but those names are reserved. New project-local design
-documents go under `docs/`; cross-cutting editor architecture goes under
-`design/editor`.
+`README.md` is mandatory because the repo build imports it into package metadata
+when the project is packable. `docs/` and `samples/` may be empty or absent
+until needed, but those names are reserved. New project-local design documents
+go under `docs/`; cross-cutting editor architecture goes under `design/editor`.
 
 Nested support projects follow the same shape under their owning project only
 when they are independently buildable products, for example:
@@ -91,8 +90,8 @@ Project files must follow these rules:
    versions; versions belong in `Directory.packages.props`.
 4. Use `$(ProjectsRoot)` for repository project references.
 5. Do not override `OutputPath`, `IntermediateOutputPath`, package output, or
-   artifacts layout in project files. The repo-level artifacts layout owns
-   build output.
+   artifacts layout in project files. The repo-level artifacts layout owns build
+   output.
 6. Do not add project-local analyzer/style/package boilerplate already supplied
    by the root MSBuild files.
 7. Test projects use the `.Tests` suffix. WinUI UI test projects use
@@ -135,8 +134,8 @@ contract at the owning layer instead of reaching across UI internals.
 
 Some owners listed here are target projects that may not exist yet. If new work
 falls under a target owner, create the project when the new-project rule in
-section 12 is satisfied; do not hide the work in the app or an unrelated
-feature project.
+section 12 is satisfied; do not hide the work in the app or an unrelated feature
+project.
 
 | Project                                  | Owns                                                                                                                                                                                                | Must Not Own                                                                                                            |
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
@@ -171,9 +170,9 @@ feature project.
 
 ## 6. Dependency Rules
 
-1. Domain projects must not depend on UI projects.
-   `Oxygen.Editor.World`, `Oxygen.Managed.Assets`, and `DroidNet.Storage` stay free of
-   WinUI, routing, docking, runtime, and interop.
+1. Domain projects must not depend on UI projects. `Oxygen.Editor.World`,
+   `Oxygen.Managed.Assets`, and `DroidNet.Storage` stay free of WinUI, routing,
+   docking, runtime, and interop.
 2. Feature UI may depend on domain, tooling, and service projects, but feature
    UI must not depend on another feature UI's internals. Reusable
    Oxygen-specific widgets move to `Oxygen.Editor.UI`; reusable behavior moves
@@ -186,8 +185,8 @@ feature project.
    contracts. It exposes capabilities, not policy.
 6. `Oxygen.Editor.Projects` owns project policy. UI projects ask it for
    project/cook decisions instead of duplicating path conventions.
-7. `Oxygen.Managed.Assets` owns reusable asset/cook mechanics. It does not know which
-   editor command or panel triggered them.
+7. `Oxygen.Managed.Assets` owns reusable asset/cook mechanics. It does not know
+   which editor command or panel triggered them.
 8. `Oxygen.Editor.ContentPipeline` owns editor workflow orchestration over
    import/cook/pak/inspect operations. It uses `Oxygen.Managed.Assets`,
    `Oxygen.Editor.Projects`, and native capabilities, but it does not own UI
@@ -207,61 +206,56 @@ not precedent for new code.
 
 Use this before adding a file:
 
-1. **Is it reusable Oxygen Editor UI, but not reusable DroidNet UI?**
-   Put it in `Oxygen.Editor.UI`. If it is useful outside Oxygen Editor, promote
-   it to the appropriate DroidNet controls project instead.
-2. **Is it material authoring?**
-   Put material editor documents and UI in `Oxygen.Editor.MaterialEditor`.
-   Put reusable material asset/import/cook primitives in `Oxygen.Managed.Assets`.
+1. **Is it reusable Oxygen Editor UI, but not reusable DroidNet UI?** Put it in
+   `Oxygen.Editor.UI`. If it is useful outside Oxygen Editor, promote it to the
+   appropriate DroidNet controls project instead.
+2. **Is it material authoring?** Put material editor documents and UI in
+   `Oxygen.Editor.MaterialEditor`. Put reusable material asset/import/cook
+   primitives in `Oxygen.Managed.Assets`.
 3. **Is it physics authoring data used by both physics scenes and scene
-   objects?**
-   Put shared physics domain objects in `Oxygen.Editor.Physics`. Put the
-   physics scene sidecar editor UI and documents in
+   objects?** Put shared physics domain objects in `Oxygen.Editor.Physics`. Put
+   the physics scene sidecar editor UI and documents in
    `Oxygen.Editor.PhysicsEditor`.
 4. **Is it pure scene data, component data, scene serialization, or scene-owned
-   settings?**
-   Put it in `Oxygen.Editor.World`.
-5. **Is it UI or view-model behavior for editing an open scene?**
-   Put it in the scene feature that shows it: `Oxygen.Editor.SceneEditor`
-   (viewports and tools), `Oxygen.Editor.SceneExplorer` (the hierarchy) or
+   settings?** Put it in `Oxygen.Editor.World`.
+5. **Is it UI or view-model behavior for editing an open scene?** Put it in the
+   scene feature that shows it: `Oxygen.Editor.SceneEditor` (viewports and
+   tools), `Oxygen.Editor.SceneExplorer` (the hierarchy) or
    `Oxygen.Editor.SceneInspector` (properties).
 6. **Is it a scene mutation, undo/redo operation, dirty-state transition, or
-   validation trigger?**
-   Put it in `Oxygen.Editor.Scenes`, with the scene's edits and their rules.
+   validation trigger?** Put it in `Oxygen.Editor.Scenes`, with the scene's
+   edits and their rules.
 7. **Is it a reusable asset identity, catalog, import, cook, or loose-index
-   primitive?**
-   Put it in `Oxygen.Managed.Assets`.
+   primitive?** Put it in `Oxygen.Managed.Assets`.
 8. **Is it editor tooling orchestration for import, cook, pak, inspect, asset
-   jobs, or pipeline diagnostics?**
-   Put it in `Oxygen.Editor.ContentPipeline`.
-9. **Is it project-specific content root, cook scope, manifest orchestration,
-   or project settings policy?**
-   Put it in `Oxygen.Editor.Projects`.
+   jobs, or pipeline diagnostics?** Put it in `Oxygen.Editor.ContentPipeline`.
+9. **Is it project-specific content root, cook scope, manifest orchestration, or
+   project settings policy?** Put it in `Oxygen.Editor.Projects`.
 10. **Is it browsing, filtering, picking, or diagnosing assets for the user?**
     Put it in `Oxygen.Editor.ContentExplorer`.
 11. **Is it embedded engine lifecycle, surface/view leasing, runtime settings
-    application, cooked-root mounting, or runtime diagnostics?**
-    Put it in `Oxygen.Editor.Runtime`.
-12. **Is it a native Oxygen Engine operation?**
-    Put the native bridge in `Oxygen.Editor.Interop`. Runtime/live-preview
-    operations are exposed through `Oxygen.Editor.Runtime`; content/cooker/tool
-    operations are exposed through `Oxygen.Editor.ContentPipeline`.
+    application, cooked-root mounting, or runtime diagnostics?** Put it in
+    `Oxygen.Editor.Runtime`.
+12. **Is it a native Oxygen Engine operation?** Put the native bridge in
+    `Oxygen.Editor.Interop`. Runtime/live-preview operations are exposed through
+    `Oxygen.Editor.Runtime`; content/cooker/tool operations are exposed through
+    `Oxygen.Editor.ContentPipeline`.
 13. **Is it app startup, DI, top-level routing, window placement, or shell
-    composition?**
-    Put it in `Oxygen.Editor`.
-14. **Is it the first experience before a project is open?**
-    Put UI in `Oxygen.Editor.ProjectExplorer`; put project persistence/policy in
+    composition?** Put it in `Oxygen.Editor`.
+14. **Is it the first experience before a project is open?** Put UI in
+    `Oxygen.Editor.ProjectExplorer`; put project persistence/policy in
     `Oxygen.Editor.Projects`.
-15. **Is it durable settings infrastructure?**
-    Put infrastructure in `Oxygen.Editor.Data`; put setting ownership and UI in
-    the feature that owns the setting's meaning.
-16. **Is it only a helper shared by two features?**
-    Do not create a generic dumping ground. Move the helper to the lowest
-    existing owner that can own the concept, or define a small contract.
+15. **Is it durable settings infrastructure?** Put infrastructure in
+    `Oxygen.Editor.Data`; put setting ownership and UI in the feature that owns
+    the setting's meaning.
+16. **Is it only a helper shared by two features?** Do not create a generic
+    dumping ground. Move the helper to the lowest existing owner that can own
+    the concept, or define a small contract.
 
 ## 8. Settings Placement
 
-Durable settings follow [settings-architecture.md](lld/settings-architecture.md):
+Durable settings follow
+[settings-architecture.md](lld/settings-architecture.md):
 
 | Setting Scope                                | Placement                                                    |
 | -------------------------------------------- | ------------------------------------------------------------ |
@@ -353,10 +347,10 @@ Most editor features touch several projects. Split them by product:
 | Native engine call                       | `Oxygen.Editor.Interop`                    |
 | Validation result model/presentation     | owner service plus UI presentation         |
 
-Example: a new scene component should not be implemented as one large
-patch to one project. Its domain type goes in `World`; its inspector goes in
-`SceneInspector`; its asset references use `Assets`; its cook policy goes through
-`Projects`; its live operation goes through `Runtime`.
+Example: a new scene component should not be implemented as one large patch to
+one project. Its domain type goes in `World`; its inspector goes in
+`SceneInspector`; its asset references use `Assets`; its cook policy goes
+through `Projects`; its live operation goes through `Runtime`.
 
 ## 11. Feature Module Examples
 
@@ -409,10 +403,9 @@ workflow. Move the workflow test upward.
 
 - Each module is `README.md`, `src` and `tests`, with `tests/Unit`,
   `tests/Integration` and `tests/Benchmarks` projects as needed (`Unit.UI`,
-  `Integration.UI` and `Benchmarks.UI` where the tests need the WinUI host).
-  Its fixtures are its own, in `tests/TestSupport`, or in the module's
-  `testsupport` folder for fixtures and probes that several of its test
-  projects share.
+  `Integration.UI` and `Benchmarks.UI` where the tests need the WinUI host). Its
+  fixtures are its own, in `tests/TestSupport`, or in the module's `testsupport`
+  folder for fixtures and probes that several of its test projects share.
 - A test lives with the module whose behavior it checks. Other modules fake its
   public ports or use the real ones, and never share its fixtures: no test
   project links another module's fixture files.
@@ -424,11 +417,10 @@ workflow. Move the workflow test upward.
 
 A module that other modules test against publishes a test kit,
 `projects/<Module>/testing/<Module>.Testing.csproj`, referenced only by test
-projects, as `TestHelpers` is. A kit holds builders of the module's public
-types and in-memory fakes of its ports; the module maintains it and checks its
-fakes against the real service. Other tests use the kit: they do not hand-build
-the module's types, re-mock its ports in each test or link its `testsupport`
-files.
+projects, as `TestHelpers` is. A kit holds builders of the module's public types
+and in-memory fakes of its ports; the module maintains it and checks its fakes
+against the real service. Other tests use the kit: they do not hand-build the
+module's types, re-mock its ports in each test or link its `testsupport` files.
 
 | Kit                                     | Holds                                                                                                                                                                                  |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -448,9 +440,9 @@ files.
 - **Moq.** A test mocks a port with Moq only when its owner's kit has no fake
   for it and the test needs a few canned answers, a thrown failure or a check
   that a call was made. A port whose kit has a fake is used through the fake. A
-  port that tests mock again and again with the same setups, or that needs
-  state across calls (a store, events, holds), gets a fake in its owner's kit.
-  Moq mocks ports only, never models or the module under test.
+  port that tests mock again and again with the same setups, or that needs state
+  across calls (a store, events, holds), gets a fake in its owner's kit. Moq
+  mocks ports only, never models or the module under test.
 - **File system.** Unit tests of logic over files run on Testably's
   `MockFileSystem`; the real disk is for integration tests (atomic replace,
   watcher timing, locking, native tools). Code takes `IFileSystem`, and a

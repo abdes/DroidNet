@@ -8,16 +8,16 @@ The portable-references plan ends its engine work with S6f. From S7 on, the
 editor is the content pipeline's main consumer: it reads cooked formats in
 `Oxygen.Managed.Assets`, calls the runtime through `Oxygen.Editor.Interop`,
 drives ImportTool, PakTool and Inspector as processes, and validates its own
-files against the schemas the SDK installs. This document splits the engine
-code the editor depends on into review sets for an external review before
-that work starts. Each set lists its files, what the review must establish,
-and the points that decide whether the code is correct.
+files against the schemas the SDK installs. This document splits the engine code
+the editor depends on into review sets for an external review before that work
+starts. Each set lists its files, what the review must establish, and the points
+that decide whether the code is correct.
 
-Paths are relative to `projects/Oxygen.Engine/src/Oxygen/`. The sets cover
-every production file of Serio, Data, Content, Cooker and SceneInstantiation
-plus the Player launch path. Vendored code (`cgltf`, `ufbx`, `stb`,
-`mikktspace`, `bc7enc`) and generated tables are out of scope; their wrappers
-are in scope. Line counts are approximate and exclude tests.
+Paths are relative to `projects/Oxygen.Engine/src/Oxygen/`. The sets cover every
+production file of Serio, Data, Content, Cooker and SceneInstantiation plus the
+Player launch path. Vendored code (`cgltf`, `ufbx`, `stb`, `mikktspace`,
+`bc7enc`) and generated tables are out of scope; their wrappers are in scope.
+Line counts are approximate and exclude tests.
 
 ## Contents
 
@@ -45,33 +45,32 @@ are in scope. Line counts are approximate and exclude tests.
 
 ## How to run a set
 
-- **A code review, not a validation.** A set is handed over only when it
-  builds and every test passes. The reviewer never builds, runs or modifies
-  anything: tests are read as code, for what they prove and for what could
-  break without one failing. A point reading cannot settle is Untested, with
-  the evidence that would settle it.
+- **A code review, not a validation.** A set is handed over only when it builds
+  and every test passes. The reviewer never builds, runs or modifies anything:
+  tests are read as code, for what they prove and for what could break without
+  one failing. A point reading cannot settle is Untested, with the evidence that
+  would settle it.
 - Read the set's documents first, then its public headers, then the
   implementation, then its tests.
 - Report each finding with its file and line, a concrete failing input or
-  sequence, its severity (defect, contract gap, test gap, debt) and the
-  smallest fix. A finding without a failing scenario is a question, not a
-  defect.
+  sequence, its severity (defect, contract gap, test gap, debt) and the smallest
+  fix. A finding without a failing scenario is a question, not a defect.
 - State for each critical point whether it holds, fails or is untested.
-- Review against the engine rules: [Oxygen engineering rules](../../../../design/oxygen/RULES.md),
-  `Core/Constants.h`, the C++ style and test conventions in `.github/instructions`.
+- Review against the engine rules: [Engine rules](../../AGENTS.md),
+  `Core/Constants.h`, the C++ style and test conventions in the engine's
+  `rules/`.
 
 ## Checks for every set
 
-- **Untrusted input.** Every count, offset, size and index read from a file or
-  a JSON document is bounded before use, including multiplication overflow.
-  No read past a buffer, no allocation sized by an unchecked field.
+- **Untrusted input.** Every count, offset, size and index read from a file or a
+  JSON document is bounded before use, including multiplication overflow. No
+  read past a buffer, no allocation sized by an unchecked field.
 - **Typed failures.** Every refusal has a stable diagnostic code with the data
   that explains it (path, object, expected and found). Codes are owned by one
-  place; no two codes name one rule, and no generic error hides a specific
-  one.
+  place; no two codes name one rule, and no generic error hides a specific one.
 - **One owner per rule.** A grammar, a layout or an identity rule has one
-  implementation. Flag copies, fallbacks, legacy branches and converters of
-  old forms.
+  implementation. Flag copies, fallbacks, legacy branches and converters of old
+  forms.
 - **Docs match code.** Each listed document states the behaviour the code has,
   in the current vocabulary (mount, cooked source, loose cooked root, pak,
   generation, requirement); flag stale text and old forms.
@@ -86,21 +85,21 @@ are in scope. Line counts are approximate and exclude tests.
 
 ## Review prompt
 
-A set's prompt for an external reviewer is this template, with the set's
-section filled in for the placeholders. The constraints and the report format
-never change.
+A set's prompt for an external reviewer is this template, with the set's section
+filled in for the placeholders. The constraints and the report format never
+change.
 
 ```markdown
 # Code review: Oxygen engine <set title> (review set <Rn>)
 
-You are an expert C++23 reviewer of <the set's domain>. You review one
-subsystem of the Oxygen game engine before its main consumer, a WinUI
-editor, depends on it. Judge the code on its merits, not on its comments.
+You are an expert C++23 reviewer of <the set's domain>. You review one subsystem
+of the Oxygen game engine before its main consumer, a WinUI editor, depends on
+it. Judge the code on its merits, not on its comments.
 
 ## Context
 
-<What the subsystem does, who calls it, and how the editor depends on it:
-the set's row in "The sets".>
+<What the subsystem does, who calls it, and how the editor depends on it: the
+set's row in "The sets".>
 
 Engine root: `projects/Oxygen.Engine`; paths are relative to
 `projects/Oxygen.Engine/src/Oxygen/` unless they start with `projects/` or
@@ -111,9 +110,9 @@ Engine root: `projects/Oxygen.Engine`; paths are relative to
 <The set's Files, in reading order: docs, public headers, implementation,
 tests.>
 
-Review against `design/oxygen/RULES.md`, `src/Oxygen/Core/Constants.h`,
-`.github/instructions/cpp_coding_style.instructions.md` and
-`unit_tests.instructions.md`.
+Review against `AGENTS.md` of the engine, `src/Oxygen/Core/Constants.h`,
+[projects/Oxygen.Engine/rules/cpp-style.md](../../rules/cpp.md) and
+[projects/Oxygen.Engine/rules/native-tests.md](../../rules/native-tests.md).
 
 ## Objectives
 
@@ -121,34 +120,33 @@ Review against `design/oxygen/RULES.md`, `src/Oxygen/Core/Constants.h`,
 
 ## Critical points
 
-Report each as Holds, Fails or Untested, with file:line evidence and, for
-Fails, a concrete failing input or sequence.
+Report each as Holds, Fails or Untested, with file:line evidence and, for Fails,
+a concrete failing input or sequence.
 
 <The set's Critical points, numbered.>
 
 Across the set, also apply "Checks for every set": untrusted input, typed
-failures, one owner per rule, docs matching code, unfinished capability,
-tests by contract, concurrency.
+failures, one owner per rule, docs matching code, unfinished capability, tests
+by contract, concurrency.
 
 ## Constraints
 
-- This is a code review, not a validation. The set builds and every test
-  passes. Do not build, run or modify anything. Judge the tests by reading
-  them: what each proves, and what could break without a test failing.
-- Never guess. If reading the code cannot settle a point, mark it Untested
-  and say what evidence would settle it.
+- This is a code review, not a validation. The set builds and every test passes.
+  Do not build, run or modify anything. Judge the tests by reading them: what
+  each proves, and what could break without a test failing.
+- Never guess. If reading the code cannot settle a point, mark it Untested and
+  say what evidence would settle it.
 
 ## Report format
 
-1. Summary: at most 5 lines; the verdict and the three most important
-   findings.
-2. Critical points table: number, Holds, Fails or Untested, one-line reason
-   with file:line.
-3. Findings, most severe first: severity (Defect, Contract gap, Test gap,
-   Debt), file:line, the failing scenario, the smallest fix and the test that
-   would prove it.
-4. Questions: what looks wrong but could not be proven, with the evidence
-   that would settle it.
+1. Summary: at most 5 lines; the verdict and the three most important findings.
+2. Critical points table: number, Holds, Fails or Untested, one-line reason with
+   file:line.
+3. Findings, most severe first: severity (Defect, Contract gap, Test gap, Debt),
+   file:line, the failing scenario, the smallest fix and the test that would
+   prove it.
+4. Questions: what looks wrong but could not be proven, with the evidence that
+   would settle it.
 5. Not reviewed: anything in scope skipped, and why.
 ```
 
@@ -183,16 +181,16 @@ come first.
 `Serio/Platform/Windows/*`, `Serio/Platform/Posix/*`; `Serio/README.md`,
 `Serio/Docs/*.md`.
 
-**Objectives.** The byte layer is correct, bounded and crash-safe, and its
-API is the only way the engine reads, writes, hashes and publishes files.
+**Objectives.** The byte layer is correct, bounded and crash-safe, and its API
+is the only way the engine reads, writes, hashes and publishes files.
 
 **Critical points.**
 
-- `AtomicFile` and `Platform/Windows/MoveFileOver.cpp`: a publish either
-  leaves the old file or the complete new one, never a truncated file or a
-  stray temporary sibling, including when the process dies between steps and
-  when the target is open for reading by another process (the editor reads
-  cooked roots while ImportTool writes them).
+- `AtomicFile` and `Platform/Windows/MoveFileOver.cpp`: a publish either leaves
+  the old file or the complete new one, never a truncated file or a stray
+  temporary sibling, including when the process dies between steps and when the
+  target is open for reading by another process (the editor reads cooked roots
+  while ImportTool writes them).
 - `FileLock`: what it locks, which processes honour it, and what happens to a
   lock left by a killed process.
 - `Reader`, `Record`, `ByteReader`: length prefixes are bounded before
@@ -202,8 +200,8 @@ API is the only way the engine reads, writes, hashes and publishes files.
   removed.
 - `Region`, `RegionReader`, `RegionStream`: no read escapes its region; the
   region of a region composes offsets correctly at the 64-bit limit.
-- `Integrity`: hashing around skipped ranges hashes exactly the bytes the
-  format says, in the same order the writer hashed them.
+- `Integrity`: hashing around skipped ranges hashes exactly the bytes the format
+  says, in the same order the writer hashed them.
 - `IoDriver`, `AsyncFile`, `Platform/Windows/IocpBackend.cpp`: a cancelled or
   timed-out read never completes into freed memory; every completion is
   delivered once; shutdown with reads in flight is clean.
@@ -224,39 +222,38 @@ checks only: `Content/PakFile.*`, `Content/LooseCookedIndex.*`,
 `Data/test` and `Content/test`; `Data/Docs/binary_packing_discipline.md`,
 `Content/Docs/loose_cooked_content.md`, `Cooker/Docs/Pak/paktool_design.md`.
 
-**Objectives.** The pak, loose index and sidecar formats are fully specified
-by their headers and docs, so the managed readers of S7 can be written from
-them alone, and every engine reader refuses what it cannot read.
+**Objectives.** The pak, loose index and sidecar formats are fully specified by
+their headers and docs, so the managed readers of S7 can be written from them
+alone, and every engine reader refuses what it cannot read.
 
 **Critical points.**
 
-- Every packed struct has `static_assert`s for size, alignment and the offset
-  of each field the managed side reads; reserved bytes are written zero and
-  checked on read.
-- `PakFormatVersions.inc` is the one source of every format, asset and
-  importer version; no header, tool or doc restates a number that can drift
-  from it. A reader refuses any other version with a typed code; no reader
-  of an older version survives.
+- Every packed struct has `static_assert`s for size, alignment and the offset of
+  each field the managed side reads; reserved bytes are written zero and checked
+  on read.
+- `PakFormatVersions.inc` is the one source of every format, asset and importer
+  version; no header, tool or doc restates a number that can drift from it. A
+  reader refuses any other version with a typed code; no reader of an older
+  version survives.
 - Pak layout: payloads and regions start on `kPakPayloadAlignment` (4096),
-  regions are padded to it, tables, assets, directory, browse index and
-  footer are aligned to 16; the footer's CRC field offset and the CRC range
-  are what the reader checks.
-- Resource rows carry a full SHA-256; a zero digest means "no digest" only
-  where the format says so (loose data files), and nothing falls back to a
-  truncated or non-SHA fingerprint.
+  regions are padded to it, tables, assets, directory, browse index and footer
+  are aligned to 16; the footer's CRC field offset and the CRC range are what
+  the reader checks.
+- Resource rows carry a full SHA-256; a zero digest means "no digest" only where
+  the format says so (loose data files), and nothing falls back to a truncated
+  or non-SHA fingerprint.
 - `ResourceDescriptor`: the single `.otex`/`.obuf` codec encodes and decodes
   both sidecars, each embedding its pak table row (`TextureResourceDesc`,
   `BufferResourceDesc`) unchanged, and round-trips every field.
-- `PakCatalog`, `PatchManifest`: dependency records state requirements of
-  other mounts (R10), not exact identities; tombstones and deletions are
-  encoded once.
+- `PakCatalog`, `PatchManifest`: dependency records state requirements of other
+  mounts (R10), not exact identities; tombstones and deletions are encoded once.
 - String tables (`DescriptorStrings`): offsets and lengths are bounded and
   strings are valid UTF-8 where the format promises it.
 - The `PakFormat_physics.h` and `PakFormat_input.h` `NOLINT` blocks (C arrays,
   macros) are needed by the layout, not a shortcut.
-- `PakFormat_core.h:366` (compression enum TODO) and
-  `PakFormat_geometry.h:174` (skeleton reference): confirm the reserved space
-  lets these land without a format break, or record the break.
+- `PakFormat_core.h:366` (compression enum TODO) and `PakFormat_geometry.h:174`
+  (skeleton reference): confirm the reserved space lets these land without a
+  format break, or record the break.
 
 ## R3. Asset model and descriptor readers
 
@@ -267,46 +264,45 @@ them alone, and every engine reader refuses what it cannot read.
 `Data/StableId.*`, `Data/Schema/*`, `Data/Tools/SceneSchemaCodeGen/*`,
 `Data/LightValidation.h`, `Data/LodPolicyValidation.h`,
 `Data/SurfaceInventory.*`, `Data/AssetRuntimeBindings.h`, `Data/Asset.h`,
-`Data/DescriptorHash.*`,
-`Data/ComponentType.h`, `Data/MaterialDescriptor.*`, `Data/MaterialDomain.h`,
-`Data/MeshType.h`, `Core/Types/ShaderRequestRules.*`,
+`Data/DescriptorHash.*`, `Data/ComponentType.h`, `Data/MaterialDescriptor.*`,
+`Data/MaterialDomain.h`, `Data/MeshType.h`, `Core/Types/ShaderRequestRules.*`,
 `Core/Detail/FormatUtils.*`, `Core/Types/TextureType.h`,
 `Data/ShaderReference.*`, `Data/SourceOrigin.h`, `Data/SurfaceId.h`,
 `Data/Vertex.h`, `Data/HalfFloat.h`, `Data/Unorm16.h`,
 `Data/ToStringConverters.cpp`; `Data/Docs/physics.md`,
 `Data/Docs/material_system.md`, `design/runtime-core/scene-composition.md`.
 
-**Objectives.** Each asset class is a validating reader of untrusted bytes
-and the in-memory model the interop hands to the editor.
+**Objectives.** Each asset class is a validating reader of untrusted bytes and
+the in-memory model the interop hands to the editor.
 
 **Critical points.**
 
-- `SceneAsset`: node, component and script-slot counts and indices are
-  bounded; component tables are checked for the sort order and type order the
-  reader assumes; the header content hash is verified, not trusted;
-  instances, changes and starting state by node path refuse dangling paths.
+- `SceneAsset`: node, component and script-slot counts and indices are bounded;
+  component tables are checked for the sort order and type order the reader
+  assumes; the header content hash is verified, not trusted; instances, changes
+  and starting state by node path refuse dangling paths.
 - `SceneSchemaCodeGen`: `SceneComponents.yaml` is the one source, validated
   against `SceneComponents.schema.json`; generation of the versioned
-  `Generated.SceneComponents.h` and `Generated.SceneChanges.h` is
-  deterministic, and stale checked-in headers cannot go unnoticed;
-  `PropertyRange` limits match the schema.
+  `Generated.SceneComponents.h` and `Generated.SceneChanges.h` is deterministic,
+  and stale checked-in headers cannot go unnoticed; `PropertyRange` limits match
+  the schema.
 - `GeometryAsset.h` (1 300 lines in a header): views are refused with typed
   errors, never aborts, when they draw nothing, leave their buffers or name
   vertices outside the view, including buffers bound after the load; 16- and
   32-bit indices are read without assuming alignment; the remaining vertex
   `reinterpret_cast` rests on the alignment the binding checks.
-- `MaterialDescriptor`, `ShaderReference`: domains, flags, stages and
-  shader references refuse unknown values with typed errors; shader paths and
-  entry points follow the one shader request rule set.
-- `TextureResource`, `BufferResource`: types, formats, extents, layers and
-  usage are refused with typed errors when the format does not define them;
-  each texture subresource holds at least its format's row bytes per row and
-  exactly its rows, from the one row rule in `FormatUtils`.
+- `MaterialDescriptor`, `ShaderReference`: domains, flags, stages and shader
+  references refuse unknown values with typed errors; shader paths and entry
+  points follow the one shader request rule set.
+- `TextureResource`, `BufferResource`: types, formats, extents, layers and usage
+  are refused with typed errors when the format does not define them; each
+  texture subresource holds at least its format's row bytes per row and exactly
+  its rows, from the one row rule in `FormatUtils`.
 - `StableId`, `SceneIds`: identity derivation is stable across platforms and
   documented, because the editor keys scene nodes by it.
-- `PhysicsSceneAsset`: bindings name nodes of the scene they ship with, in
-  the table order lookups rely on; wheel slices and soft body vertex lists
-  stay within their tables and records. Anything else is refused.
+- `PhysicsSceneAsset`: bindings name nodes of the scene they ship with, in the
+  table order lookups rely on; wheel slices and soft body vertex lists stay
+  within their tables and records. Anything else is refused.
 - `Vertex.h:34` (skinned and morph TODO): confirm the vertex format reserves
   what that work needs, or record the break.
 
@@ -318,10 +314,10 @@ and the in-memory model the interop hands to the editor.
 `Content/LooseCookedIndex.*`, `Content/VirtualPath*`,
 `Content/Internal/ContentSource*`, `Content/Internal/IContentSource.*`,
 `Content/Internal/LooseCooked*`, `Content/Internal/PakFileSource.h`,
-`Content/Internal/PatchResolutionPolicy.*`,
-`Content/Internal/ContentIdentity*`, `Player/PlayerModule.cpp` and the
-Player launch schema; `Content/Docs/patch_resolution_contract.md`,
-`Content/Docs/virtual_paths.md`, `Content/Docs/loose_cooked_content.md`,
+`Content/Internal/PatchResolutionPolicy.*`, `Content/Internal/ContentIdentity*`,
+`Player/PlayerModule.cpp` and the Player launch schema;
+`Content/Docs/patch_resolution_contract.md`, `Content/Docs/virtual_paths.md`,
+`Content/Docs/loose_cooked_content.md`,
 `design/runtime-core/scene-instantiation-and-player.md`.
 
 **Objectives.** The mounted set behaves as its contract states under every
@@ -331,30 +327,30 @@ retire, clear, load during a swap.
 **Critical points.**
 
 - `PrepareMountsAsync` and `CommitPreparedMounts` are the only atomic
-  replacement of the whole set: a refused preparation leaves the mounted
-  layers and the current binding view unchanged; a commit is all or nothing.
+  replacement of the whole set: a refused preparation leaves the mounted layers
+  and the current binding view unchanged; a commit is all or nothing.
 - Precedence: newest mount wins, lowest precedence first in a prepared set;
-  `ClearMounts` keeps the engine pak beneath everything; tombstones hide
-  lower layers and nothing else.
+  `ClearMounts` keeps the engine pak beneath everything; tombstones hide lower
+  layers and nothing else.
 - `DependencyRequirementError::Failures()`: every requirement failure kind
   (`kMissing`, `kTombstoned`, `kTypeMismatch`, `kMountMismatch`) is reachable,
   across loose roots and paks, and names the mount and the requirement.
 - `MountLooseCookedGeneration` and `RetireLooseCookedGeneration`: a load in
   flight against a retired generation completes or cancels cleanly and never
   reads the new generation's half-written files.
-- `ContentSourceRegistry`: source-key conflicts, `PruneExpiredSources`, and
-  the binding-view lifetime (`CaptureView`) under concurrent loads.
+- `ContentSourceRegistry`: source-key conflicts, `PruneExpiredSources`, and the
+  binding-view lifetime (`CaptureView`) under concurrent loads.
 - Verified pak mounts (`AssetLoader`): the CRC pass awaits its reads on the
   loop, hashes the handle the mount then maps, and refuses a corrupt or
   unverifiable pak with a typed code.
-- `VirtualPath` and `VirtualPathResolver`: one grammar, shared with the
-  managed side through `VirtualPathCases.json`; the two `reinterpret_cast`s
-  in `VirtualPath.cpp` are safe for every UTF-8 input.
+- `VirtualPath` and `VirtualPathResolver`: one grammar, shared with the managed
+  side through `VirtualPathCases.json`; the two `reinterpret_cast`s in
+  `VirtualPath.cpp` are safe for every UTF-8 input.
 - Open failures of paks and loose indices are typed (`CookedFormatError`), not
   logged and swallowed.
 - `PlayerModule.cpp`: `DependencyRequirementError` at launch becomes
-  `player.launch.dependency_missing`, and the launch file is
-  validated against its installed schema.
+  `player.launch.dependency_missing`, and the launch file is validated against
+  its installed schema.
 - `AssetLoader.cpp` (3 300 lines) and `AssetLoader.h` (1 700 lines): flag
   responsibilities that belong in the internal services already split out.
 
@@ -372,32 +368,31 @@ retire, clear, load during a swap.
 `Content/ContentId.h`, `Content/EvictionEvents.h`,
 `Content/Internal/ResourceTypes.h`, `Content/Loader*.h`,
 `Content/OperationCancelledException.h`, `Content/ResourceKey.*`,
-`Content/ResourceTable.h`, `Content/ResourceTypeList.h`,
-`SceneInstantiation/*`; `Content/Docs/eviction_and_residency.md`,
-`deps_and_cache.md`, `truly-async-asset-loader.md`, `scenes_and_levels.md`.
+`Content/ResourceTable.h`, `Content/ResourceTypeList.h`, `SceneInstantiation/*`;
+`Content/Docs/eviction_and_residency.md`, `deps_and_cache.md`,
+`truly-async-asset-loader.md`, `scenes_and_levels.md`.
 
 **Objectives.** Loads are correct and safe under concurrency, cancellation,
 eviction and mount replacement, which Live Preview exercises constantly.
 
 **Critical points.**
 
-- In-flight deduplication: two loads of one key share one operation; a
-  cancelled waiter does not cancel the others; a failed load is not cached as
-  success.
-- Each loader validates descriptor references against the resource tables
-  (index in range, kind matches) before use, and loose data files are
-  verified per resource from their table rows (S6d).
-- Eviction ordering: a resource is not evicted while a dependent asset holds
-  it; dependency cycles terminate; `ResidencyPin` and `PayloadBudget`
-  accounting stay balanced under failure paths.
-- `ContentReleaseQueue`: GPU-side release is deferred to a safe frame, never
-  run on a loader thread.
+- In-flight deduplication: two loads of one key share one operation; a cancelled
+  waiter does not cancel the others; a failed load is not cached as success.
+- Each loader validates descriptor references against the resource tables (index
+  in range, kind matches) before use, and loose data files are verified per
+  resource from their table rows (S6d).
+- Eviction ordering: a resource is not evicted while a dependent asset holds it;
+  dependency cycles terminate; `ResidencyPin` and `PayloadBudget` accounting
+  stay balanced under failure paths.
+- `ContentReleaseQueue`: GPU-side release is deferred to a safe frame, never run
+  on a loader thread.
 - `SceneInstantiation`: instances, changes and starting state apply in the
-  documented order (environment, composed tree, start state and input
-  contexts, scripts); instantiation is best effort: a bad reference is an
-  issue and the rest of the scene loads. `EnvironmentHydration` applies a
-  closed set of blocks, and the scene refuses an environment record type the
-  format does not define when it is decoded.
+  documented order (environment, composed tree, start state and input contexts,
+  scripts); instantiation is best effort: a bad reference is an issue and the
+  rest of the scene loads. `EnvironmentHydration` applies a closed set of
+  blocks, and the scene refuses an environment record type the format does not
+  define when it is decoded.
 - Docs: `Content/Docs` states current facts only; open Content work lives in
   GitHub issues.
 
@@ -412,14 +407,14 @@ eviction and mount replacement, which Live Preview exercises constantly.
 `design/proposals/cooked-sources/`.
 
 **Objectives.** A loose cooked root is written so that a reader never sees an
-inconsistent state, and `CookedContent` tells the editor exactly what a
-cooked source provides, deletes and requires.
+inconsistent state, and `CookedContent` tells the editor exactly what a cooked
+source provides, deletes and requires.
 
 **Critical points.**
 
-- Publication order: data files before the index, the index as the commit
-  point, through `CookerStorage` publication only; an interrupted cook leaves
-  the previous root readable.
+- Publication order: data files before the index, the index as the commit point,
+  through `CookerStorage` publication only; an interrupted cook leaves the
+  previous root readable.
 - Two cooks writing one root: `StorageLock` and `LooseCookedIndexRegistry`
   serialize them, or the refusal is typed.
 - `ResourceTableAggregator` deduplication uses the full SHA-256 and the
@@ -431,10 +426,10 @@ cooked source provides, deletes and requires.
   `CookedFormatError`; `CookedSummary` (provides, deletes, requires) matches
   what the runtime mounts.
 - `VerifyStorage`, `CheckContent`, `ValidateContent`, `Validate`: every
-  corruption a reader would hit (row out of range, digest mismatch, missing
-  data file, version) is reported with its code before mount.
-- `CookedVersions`: one place states every cooked format and importer
-  revision; a change of an importer's output bumps its revision.
+  corruption a reader would hit (row out of range, digest mismatch, missing data
+  file, version) is reported with its code before mount.
+- `CookedVersions`: one place states every cooked format and importer revision;
+  a change of an importer's output bumps its revision.
 
 ## R7. Source mounts, references and model records
 
@@ -450,48 +445,47 @@ cooked source provides, deletes and requires.
 `design/proposals/portable-references/design.md`,
 `Cooker/Tools/ImportTool/README.md` (records).
 
-**Objectives.** The editor's project model (S8 to S13) is built on these
-rules; each must have one implementation, match its schema, and refuse
-everything outside the rule.
+**Objectives.** The editor's project model (S8 to S13) is built on these rules;
+each must have one implementation, match its schema, and refuse everything
+outside the rule.
 
 **Critical points.**
 
 - `LocateReference`: the anchor is the referrer's parent folder for every
-  format; `./` and `../` are resolved once; a reference that climbs out of
-  its mount is refused by `ResolveReference` in `Content/VirtualPath` with
-  `vpath.reference_outside_mount`, the one grammar code for the rule,
-  reported as `import.reference_invalid` naming that code.
-  Windows-specific inputs are covered: case, drive-relative and UNC paths,
-  `\` separators, trailing dots and spaces, junctions and symbolic links. A
-  mount path names its mount as declared (`import.mount_misspelled`) and a
-  file in it: a link into another mount is `import.source_crosses_mount`.
+  format; `./` and `../` are resolved once; a reference that climbs out of its
+  mount is refused by `ResolveReference` in `Content/VirtualPath` with
+  `vpath.reference_outside_mount`, the one grammar code for the rule, reported
+  as `import.reference_invalid` naming that code. Windows-specific inputs are
+  covered: case, drive-relative and UNC paths, `\` separators, trailing dots and
+  spaces, junctions and symbolic links. A mount path names its mount as declared
+  (`import.mount_misspelled`) and a file in it: a link into another mount is
+  `import.source_crosses_mount`.
 - Mount names: `content::ValidateMountName` (the mount table's rule),
   `oxygen.mounts.schema.json` and `VirtualPath` agree exactly (one rule, no
-  leading `.`); conflicts and folder overlaps are
-  refused, cooked folders included. The name, mount and reference schemas
-  refuse what `VirtualPathCases.json` refuses, except the rows marked
-  `schema_accepts` (the parity test in `Cooker/test/Import/Schemas`).
-- Mount kinds: `Source` and `Cooked` only; a `Cooked` mount accepts a loose
-  root or a pak; an unknown kind is refused, never read as `Source`.
-- `ModelImportRecord`: a record lives at its model's identity, names its
-  source relative to itself, and `Read`, `SelectedGeneration`, `LocateRecord`,
-  `Save` and `Prepare` refuse with a `ModelImportRecordError` carrying a
-  stable code and field (`model_record_codes`); a selected generation that is
-  gone is `import.generation_missing`, never a path. The schema's `settings`
-  are a gltf or fbx job's and its provenance the provenance schema's, so the
-  schema and the reader accept the same records. No `Imports/` path,
-  `virtual_path` field or content-root input survives.
+  leading `.`); conflicts and folder overlaps are refused, cooked folders
+  included. The name, mount and reference schemas refuse what
+  `VirtualPathCases.json` refuses, except the rows marked `schema_accepts` (the
+  parity test in `Cooker/test/Import/Schemas`).
+- Mount kinds: `Source` and `Cooked` only; a `Cooked` mount accepts a loose root
+  or a pak; an unknown kind is refused, never read as `Source`.
+- `ModelImportRecord`: a record lives at its model's identity, names its source
+  relative to itself, and `Read`, `SelectedGeneration`, `LocateRecord`, `Save`
+  and `Prepare` refuse with a `ModelImportRecordError` carrying a stable code
+  and field (`model_record_codes`); a selected generation that is gone is
+  `import.generation_missing`, never a path. The schema's `settings` are a gltf
+  or fbx job's and its provenance the provenance schema's, so the schema and the
+  reader accept the same records. No `Imports/` path, `virtual_path` field or
+  content-root input survives.
 - Reference writers (`EngineContent`, `ModelImportRecord::Serialize`) spell
   references with `content::RelativeReference`, the way `LocateReference`
   resolves them (round trip), relative within a mount and absolute across
   mounts; `AssetReferenceBuilder` interns binary keys and writes no text.
 - `LookupReference` is the one lookup of an asset a reference names, over the
   roots `LoadMountedCookedSources` loads, for every job and sidecar;
-  `TextureReferenceResolver` is its named-texture variant over the same
-  roots. Flag any second lookup path.
-- `Naming`: uniquely named products keep their names across platforms,
-  reimports and reorders; a name that takes a `_N` suffix is
-  `import.name_collision`.
+  `TextureReferenceResolver` is its named-texture variant over the same roots.
+  Flag any second lookup path.
+- `Naming`: uniquely named products keep their names across platforms, reimports
+  and reorders; a name that takes a `_N` suffix is `import.name_collision`.
 
 ## R8. Manifests, requests and source analysis
 
@@ -508,33 +502,33 @@ the other schemas in `Cooker/Import/Schemas`;
 `Cooker/Docs/Import/async_import_pipeline_v2.md`.
 
 **Objectives.** Every file the editor writes for the cooker (manifests,
-descriptors, settings) is validated the same way, and source analysis gives
-the editor complete, located diagnostics without cooking.
+descriptors, settings) is validated the same way, and source analysis gives the
+editor complete, located diagnostics without cooking.
 
 **Critical points.**
 
 - Schema and code parity: each rule in a schema is enforced by the request
-  builder or by schema validation before it, and each code-only rule is
-  either in the schema or documented as semantic. Build a table per schema.
-  A gltf or fbx job, and the model import record's `settings` that follow it,
-  take the keys of `model_job_keys`.
+  builder or by schema validation before it, and each code-only rule is either
+  in the schema or documented as semantic. Build a table per schema. A gltf or
+  fbx job, and the model import record's `settings` that follow it, take the
+  keys of `model_job_keys`.
 - `ImportManifest.cpp` (2 400 lines): unknown keys, duplicate job IDs,
-  `depends_on` cycles and missing dependencies are refused; defaults are
-  stated once.
+  `depends_on` cycles and missing dependencies are refused; defaults are stated
+  once.
 - `ImportOptions`: no `content_hashing` option or manifest key remains; every
   option has a manifest key and a CLI flag or is documented as API-only.
-- Request builders: one per descriptor family, each normalizing the document
-  the same way (references, names, defaults). Change detection hashes the
-  bytes a job reads (`ImportSourceSnapshot`, `CapturedInputSet`, the model
-  record's source fingerprint), never a re-serialized document.
-- `ImportSourceAnalysis.cpp`: every diagnostic carries `source_path` and,
-  where applicable, `object_path`; analysis and cook report the same code for
-  the same defect.
-- `EngineContent`: the engine pak build uses the same manifests and rules as
-  any project; the built-in material reference is relative or explicitly
+- Request builders: one per descriptor family, each normalizing the document the
+  same way (references, names, defaults). Change detection hashes the bytes a
+  job reads (`ImportSourceSnapshot`, `CapturedInputSet`, the model record's
+  source fingerprint), never a re-serialized document.
+- `ImportSourceAnalysis.cpp`: every diagnostic carries `source_path` and, where
+  applicable, `object_path`; analysis and cook report the same code for the same
+  defect.
+- `EngineContent`: the engine pak build uses the same manifests and rules as any
+  project; the built-in material reference is relative or explicitly
   cross-mount.
-- Optional inputs missing: the import warns and continues; only required
-  inputs fail.
+- Optional inputs missing: the import warns and continues; only required inputs
+  fail.
 
 ## R9. Import execution
 
@@ -561,9 +555,9 @@ order, and produce the same output whatever the concurrency.
   per pipeline, and a plan holds one source's data, up to the source limit.
 - `ImportSourceSnapshot`: a source changed during an import is detected, not
   half-read.
-- `ImportReport`: diagnostics, products and telemetry are complete for
-  failed and cancelled jobs, and progress events end with exactly one final
-  event per job.
+- `ImportReport`: diagnostics, products and telemetry are complete for failed
+  and cancelled jobs, and progress events end with exactly one final event per
+  job.
 - Reuse: `ImportSession` is per job, while `AsyncImportService` and its
   `ResourceTableRegistry` and `LooseCookedIndexRegistry` outlive jobs and
   batches; state from one job or batch never leaks into the next.
@@ -575,31 +569,32 @@ order, and produce the same output whatever the concurrency.
 `Cooker/Import/Internal/DdsDecode.*`,
 `Cooker/Import/Internal/TextureSourceAssembly_internal.h`,
 `Cooker/Import/Internal/Pipelines/TexturePipeline.*`,
-`Cooker/Import/Internal/Jobs/Texture*`, `Cooker/Import/Internal/bc7/Bc7Encoder.*`;
+`Cooker/Import/Internal/Jobs/Texture*`,
+`Cooker/Import/Internal/bc7/Bc7Encoder.*`;
 `Cooker/Docs/Import/texture_work_pipeline_v2.md`.
 
-**Objectives.** Every texture kind the engine renders can be imported, and
-the cooked bytes match what the GPU upload path expects.
+**Objectives.** Every texture kind the engine renders can be imported, and the
+cooked bytes match what the GPU upload path expects.
 
 **Critical points.**
 
-- Decode of untrusted images (`ImageDecode.cpp`): dimensions, channel
-  counts and sizes are bounded before allocation; its six `NOLINT`s and three
-  `reinterpret_cast`s are safe for odd widths and unaligned rows. The same
-  holds for DDS headers and payloads in `DdsDecode.cpp`.
-- Color space: sRGB and linear are tracked from source to format; mip
-  filtering is done in linear space; normal maps are renormalized.
+- Decode of untrusted images (`ImageDecode.cpp`): dimensions, channel counts and
+  sizes are bounded before allocation; its six `NOLINT`s and three
+  `reinterpret_cast`s are safe for odd widths and unaligned rows. The same holds
+  for DDS headers and payloads in `DdsDecode.cpp`.
+- Color space: sRGB and linear are tracked from source to format; mip filtering
+  is done in linear space; normal maps are renormalized.
 - Cube maps, arrays and packed channels (`TexturePackingPolicy`) produce the
   layouts the loader and Vortex upload expect, including row pitch and the
   512-byte staging placement.
 - BC7 and other block formats: block alignment for non-multiple-of-4 sizes.
-- The `.otex` sidecar and the texture row's digest are computed from the
-  stored bytes.
+- The `.otex` sidecar and the texture row's digest are computed from the stored
+  bytes.
 
 ## R11. Model adapters and node identity
 
-**Files.** `Cooker/Import/Internal/gltf/Gltf*` (adapter and meshopt
-wrapper), `Cooker/Import/Internal/fbx/{FbxAdapter.*,CoordTransform.h,FbxMaterialTextures.h}`,
+**Files.** `Cooker/Import/Internal/gltf/Gltf*` (adapter and meshopt wrapper),
+`Cooker/Import/Internal/fbx/{FbxAdapter.*,CoordTransform.h,FbxMaterialTextures.h}`,
 `Cooker/Import/Internal/AdapterTypes.h`, `Cooker/Import/Internal/Model*`
 (`ModelNodeIdentity`, `ModelSettings`, model sources),
 `Cooker/Import/Internal/NodePathTable.h`,
@@ -607,12 +602,11 @@ wrapper), `Cooker/Import/Internal/fbx/{FbxAdapter.*,CoordTransform.h,FbxMaterial
 `Cooker/Import/Internal/ImportedLightSemantics.h`,
 `Cooker/Import/Internal/ImportedPropertyCommit.h`,
 `Cooker/Import/Internal/Jobs/ModelImportJob.*` (`GlbImportJob`, `FbxImportJob`),
-`Cooker/Import/SurfaceProvenance.*`,
-`Cooker/Import/SceneImportSettings.*`.
+`Cooker/Import/SurfaceProvenance.*`, `Cooker/Import/SceneImportSettings.*`.
 
-**Objectives.** A reimport of a changed source keeps every identity the
-editor has stored (nodes, surfaces, materials), and both adapters give the
-same engine model for the same scene.
+**Objectives.** A reimport of a changed source keeps every identity the editor
+has stored (nodes, surfaces, materials), and both adapters give the same engine
+model for the same scene.
 
 **Critical points.**
 
@@ -632,19 +626,21 @@ same engine model for the same scene.
 - `SurfaceProvenance`: surface IDs are found by geometry anchor and declaration
   key, the name of the source material, and survive reimport, moving the model,
   editing its vertices, reordering slots and renaming one material.
-- glTF and FBX parity: units, handedness, up axis (`CoordTransform.h`),
-  pivots, negative scales, light units and name-based LOD groups agree; a
-  shared scenario test compares them.
-- `DroppedSourceFeatures`: every feature not imported is reported, not
-  silently dropped.
+- glTF and FBX parity: units, handedness, up axis (`CoordTransform.h`), pivots,
+  negative scales, light units and name-based LOD groups agree; a shared
+  scenario test compares them.
+- `DroppedSourceFeatures`: every feature not imported is reported, not silently
+  dropped.
 - `FbxAdapter.cpp` (3 900 lines) and `GltfAdapter.cpp` (3 400 lines): source
   data is bounds-checked before use, since `ufbx` and `cgltf` hand back
   file-controlled indices.
-- The glTF and FBX importer revisions (`PakFormatVersions.inc`) are bumped by every output change.
+- The glTF and FBX importer revisions (`PakFormatVersions.inc`) are bumped by
+  every output change.
 
 ## R12. Geometry, buffers and materials
 
-**Files.** `Cooker/Import/Internal/{Geometry*,Mesh*,LodGeneration.*,SurfaceAllocation.*,Material*,Buffer*}`,
+**Files.**
+`Cooker/Import/Internal/{Geometry*,Mesh*,LodGeneration.*,SurfaceAllocation.*,Material*,Buffer*}`,
 `Cooker/Import/Internal/Pipelines/{Geometry*,MeshBuild*,Material*,Buffer*}`,
 `Cooker/Import/Internal/Jobs/{Geometry*,Material*,Buffer*}`;
 `Cooker/Docs/Import/geometry_work_pipeline_v2.md`,
@@ -663,8 +659,8 @@ renders is authorable.
   before upload, so they save only disk; LOD policies validate; source data no
   renderer can draw is repaired or dropped with a warning.
 - `BufferSource` JSON input: a product's `virtual_path` resolves against the
-  identity of its container or geometry. `BufferPipeline`: digests come from
-  the bytes stored.
+  identity of its container or geometry. `BufferPipeline`: digests come from the
+  bytes stored.
 - `MaterialPipeline.cpp`: one UV transform per material, with a warning for what
   asks for more until #113; a masked cutoff is tested as authored, and only an
   out-of-range one is clamped and warns.
@@ -678,21 +674,20 @@ renders is authorable.
 `Cooker/Docs/Import/scene_work_pipeline_v2.md`, `Data/Docs/physics.md`.
 
 **Objectives.** Scene descriptors and their physics sidecars cook to exactly
-what the runtime instantiates, and a recook of one invalidates the other
-when it must.
+what the runtime instantiates, and a recook of one invalidates the other when it
+must.
 
 **Critical points.**
 
-- `PhysicsSidecarImportPipeline.cpp` is 2 800 lines: review its structure
-  first and flag functions that mix parsing, validation and emission.
-- Sidecar binding: a sidecar names its scene's key, node count and SHA-256
-  and the cook's logical scene reference; a scene recook that changes the
-  nodes refuses or recooks the stale sidecar (`PhysicsSidecarRecook`).
-- Node references in descriptors resolve by node path once; unknown paths
-  are refused with the path in the diagnostic.
-- Collision shapes and physics materials: identities come from the file
-  path (no `virtual_path`, no `identity_conflict`); shape parameters are
-  range-checked.
+- `PhysicsSidecarImportPipeline.cpp` is 2 800 lines: review its structure first
+  and flag functions that mix parsing, validation and emission.
+- Sidecar binding: a sidecar names its scene's key, node count and SHA-256 and
+  the cook's logical scene reference; a scene recook that changes the nodes
+  refuses or recooks the stale sidecar (`PhysicsSidecarRecook`).
+- Node references in descriptors resolve by node path once; unknown paths are
+  refused with the path in the diagnostic.
+- Collision shapes and physics materials: identities come from the file path (no
+  `virtual_path`, no `identity_conflict`); shape parameters are range-checked.
 - `SceneDescriptorImportJob` cooks into the same layout `SceneBuilder` (R17)
   produces; a test compares them.
 
@@ -708,26 +703,24 @@ when it must.
 `Cooker/Tools/ImportTool/{Script,ScriptingSidecar,Input}Command.*`;
 `Cooker/Docs/Import/scripting_pipelines.md`.
 
-**Objectives.** Script assets, scripting sidecars and input contexts cook
-with typed parameters and resolvable references, scripts survive a scene
-recook, and audio's status is explicit.
+**Objectives.** Script assets, scripting sidecars and input contexts cook with
+typed parameters and resolvable references, scripts survive a scene recook, and
+audio's status is explicit.
 
 **Critical points.**
 
-- `ScriptingSidecarImportPipeline.cpp`: script slots bind by the cooked
-  scene's node index, and node-valued parameters on instanced nodes name an
-  instance root; every out-of-range or wrong-kind binding is refused with a
-  code.
-- Parameter types and defaults are checked against the declarations decoded
-  from the cooked script descriptor; a sidecar for a script whose
-  declarations cannot be read is refused, not cooked untyped.
-- `SceneScripts.cpp`: a scene cooked again keeps its scripts, slots,
-  parameters and instance changes on the same nodes, matched by node ID;
-  what cannot be kept warns with `scene.scripts.*` codes, and an unreadable
-  previous scene fails the import.
-- Input references end with `.oiact`; local action names and relative
-  references are unambiguous (`InputSource.cpp`,
-  `InputImportPipeline.cpp`).
+- `ScriptingSidecarImportPipeline.cpp`: script slots bind by the cooked scene's
+  node index, and node-valued parameters on instanced nodes name an instance
+  root; every out-of-range or wrong-kind binding is refused with a code.
+- Parameter types and defaults are checked against the declarations decoded from
+  the cooked script descriptor; a sidecar for a script whose declarations cannot
+  be read is refused, not cooked untyped.
+- `SceneScripts.cpp`: a scene cooked again keeps its scripts, slots, parameters
+  and instance changes on the same nodes, matched by node ID; what cannot be
+  kept warns with `scene.scripts.*` codes, and an unreadable previous scene
+  fails the import.
+- Input references end with `.oiact`; local action names and relative references
+  are unambiguous (`InputSource.cpp`, `InputImportPipeline.cpp`).
 - Audio is not an import kind in V0.1: no job, plan kind or importer exists. A
   manifest or the CLI cannot request one; confirm it is refused with a code.
 
@@ -739,22 +732,20 @@ recook, and audio's status is explicit.
 `Cooker/Tools/PakTool/*` (with `ScriptSealing`, `StagedSourceStorage`,
 `ArtifactPublication` and the build report schema), `Cooker/Tools/PakDump/*`;
 `Cooker/Tools/PakTool/README.md`, `Cooker/Docs/Pak/paktool_design.md`,
-`paktool_impl_plan.md`, `design/content-pipeline/pak-builder-api-specification.md`.
+`paktool_impl_plan.md`,
+`design/content-pipeline/pak-builder-api-specification.md`.
 
-**Objectives.** Paks are built deterministically from cooked sources,
-validate before they are written, publish atomically, and patch against a
-base correctly.
+**Objectives.** Paks are built deterministically from cooked sources, validate
+before they are written, publish atomically, and patch against a base correctly.
 
 **Critical points.**
 
 - `PakPlanBuilder.cpp` (3 100 lines): the plan states every offset and size;
-  `PakValidation` checks alignment, overlap, table sizes and the CRC field,
-  and `PakWriter` refuses a plan that contradicts itself
-  (`pak.write.*` codes).
+  `PakValidation` checks alignment, overlap, table sizes and the CRC field, and
+  `PakWriter` refuses a plan that contradicts itself (`pak.write.*` codes).
 - Determinism: the same inputs give a byte-identical pak.
 - Patches: base and dependency catalogs, the `identity_conflict` codes in
-  `PakPlanBuilder.cpp` (dependency and base catalogs), deletions and
-  tombstones.
+  `PakPlanBuilder.cpp` (dependency and base catalogs), deletions and tombstones.
 - Requirements: the catalog records requirements of other mounts, and the
   runtime check (R4) reads them the same way.
 - `ScriptSealing.cpp`: it rewrites external-source scripts of loose roots into
@@ -765,8 +756,7 @@ base correctly.
   publish together or not at all. `StagedSourceStorage`: a staged root overlays
   its original, which is never written.
 - The browse index is mandatory (no `embed_browse_index`).
-- `PakDump`: dumpers read through the product readers, not their own
-  layouts.
+- `PakDump`: dumpers read through the product readers, not their own layouts.
 
 ## R16. Tool command lines and SDK contracts
 
@@ -776,17 +766,16 @@ base correctly.
 `Cooker/Tools/Inspector/*` (with `InventoryReport`, `DependencyReport`,
 `AssetKeyMap`, `CookedRootCommand`, the scene, geometry and script metadata and
 `Schemas/`), `Cooker/Tools/Common/*`; the report schemas in
-`Cooker/Import/Schemas/` (`oxygen.source-analysis`,
-`oxygen.import-report`, `oxygen.scene-source-inspection`,
-`oxygen.cooked-dependencies`,
+`Cooker/Import/Schemas/` (`oxygen.source-analysis`, `oxygen.import-report`,
+`oxygen.scene-source-inspection`, `oxygen.cooked-dependencies`,
 `oxygen.asset-key-map`); the schema install rules in
 `projects/Oxygen.Engine/cmake/Install.cmake` and the `Cooker`, `Data`, `Core`,
 `Player`, `PakTool` and `Inspector` `CMakeLists.txt`; the ImportTool, Inspector
 and Common READMEs, `projects/Oxygen.Engine/cmake/SDK_README.md`.
 
 **Objectives.** The editor's process boundary is a stable, versioned,
-schema-validated contract: arguments, exit codes, JSON reports and the
-installed schemas.
+schema-validated contract: arguments, exit codes, JSON reports and the installed
+schemas.
 
 **Critical points.**
 
@@ -794,19 +783,19 @@ installed schemas.
   inventory, dependency report, asset key map, cooked scene, geometry and script
   metadata, pak build report) is validated against its installed schema in a
   test, and every schema has a version the producer writes.
-- Exit codes: success, refusal, cancellation and internal error are
-  distinct and documented; a refusal always has diagnostics in the report.
+- Exit codes: success, refusal, cancellation and internal error are distinct and
+  documented; a refusal always has diagnostics in the report.
 - `StopSignal`: Ctrl+C leaves no partial publication and still writes the
-  report; a hard kill, as the editor's cancel is, writes no report and leaves the
-  root at its last commit.
-- Batch mode with `--no-tui` writes nothing interactive; stdout and stderr
-  carry what the README says.
-- Paths in reports are spelled consistently (absolute file paths, identities
-  as virtual paths), so the editor can map diagnostics back to its files.
+  report; a hard kill, as the editor's cancel is, writes no report and leaves
+  the root at its last commit.
+- Batch mode with `--no-tui` writes nothing interactive; stdout and stderr carry
+  what the README says.
+- Paths in reports are spelled consistently (absolute file paths, identities as
+  virtual paths), so the editor can map diagnostics back to its files.
 - `BatchCommand.cpp` (2 100 lines): flags that duplicate manifest keys follow
   one precedence rule.
-- The SDK installs every schema the editor validates against and nothing it
-  must not depend on (engine build isolation).
+- The SDK installs every schema the editor validates against and nothing it must
+  not depend on (engine build isolation).
 
 ## R17. Test kits
 
@@ -818,22 +807,22 @@ installed schemas.
 `Serio/Testing/*`; `design/proposals/cooked-content-builders/README.md`.
 
 **Objectives.** The tests of every set above can be trusted: the kit builds
-artifacts with the product encoders and fails when the product readers
-refuse them.
+artifacts with the product encoders and fails when the product readers refuse
+them.
 
 **Critical points.**
 
 - Builders encode through the product writers and never restate a layout;
   `Bytes()` fails when the product reader refuses the result.
-- `DescriptorDefects`: each named defect produces exactly one defect, and
-  every reader refusal code has a defect that triggers it.
-- `MemoryFileSystem`: replace, rename, sharing and case behaviour match the
-  real storage port closely enough that atomic publication tests mean
-  something; differences are documented.
+- `DescriptorDefects`: each named defect produces exactly one defect, and every
+  reader refusal code has a defect that triggers it.
+- `MemoryFileSystem`: replace, rename, sharing and case behaviour match the real
+  storage port closely enough that atomic publication tests mean something;
+  differences are documented.
 - `Materialize`: a materialized loose root is the same as a cooked one (index
   version, digests, layout).
 - Every builder, including the script, collision shape, physics material and
-  input descriptors that S6f moved onto the kit, has hardening tests that
-  prove what the product reader accepts and refuses from it.
-- `ProductRefusal`: a refusal assertion checks the product's code, not just
-  that something failed.
+  input descriptors that S6f moved onto the kit, has hardening tests that prove
+  what the product reader accepts and refuses from it.
+- `ProductRefusal`: a refusal assertion checks the product's code, not just that
+  something failed.

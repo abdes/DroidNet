@@ -57,10 +57,10 @@ GOAL-001/006.
 ## 3. Architecture Links
 
 The editor owns authoring, the engine owns execution and the cooked format
-([RULES](../../oxygen/RULES.md#ownership)). Module ownership of the input family
-is in [asset family modules](asset-family-modules.md); identities, references
-and collisions in [asset identity](asset-identity.md). Related LLDs:
-[documents and commands](documents-and-commands.md),
+([editor rules](../../../projects/Oxygen.Editor/AGENTS.md)). Module ownership of
+the input family is in [asset family modules](asset-family-modules.md);
+identities, references and collisions in [asset identity](asset-identity.md).
+Related LLDs: [documents and commands](documents-and-commands.md),
 [property pipeline](property-pipeline.md),
 [content explorer identity](content-explorer-asset-identity.md) (rows, pickers,
 relocation), [content pipeline](content-pipeline.md),
@@ -113,10 +113,10 @@ Engine, verified in source:
   section, are the only way contexts start ([player][player-start]). Contexts
   have no `auto_load` or `auto_activate` flags in the schema, cooker or cooked
   format, so this design has no such fields.
-- **Slots.** 144 names, exactly the Platform registry's: keyboard keys,
-  mouse buttons, `MouseX`/`MouseY`/`MouseXY`, wheel directions and axes and
-  `AnyKey`. Aliases (`UpArrow`, `LeftControl`) are not accepted by the schema,
-  the cooker or the runtime.
+- **Slots.** 144 names, exactly the Platform registry's: keyboard keys, mouse
+  buttons, `MouseX`/`MouseY`/`MouseXY`, wheel directions and axes and `AnyKey`.
+  Aliases (`UpArrow`, `LeftControl`) are not accepted by the schema, the cooker
+  or the runtime.
 
 Editor:
 
@@ -251,10 +251,10 @@ InputActionDecl and InputContextDecl also carry Description?
 ```
 
 Reading normalizes nothing that changes the file: the `trigger` shorthand and
-omitted defaults are remembered so that an unedited file saves identically
-apart from key order and whitespace. Editing an item writes its canonical
-form: the `triggers` array (the shorthand is kept while the mapping still has
-exactly that one default trigger).
+omitted defaults are remembered so that an unedited file saves identically apart
+from key order and whitespace. Editing an item writes its canonical form: the
+`triggers` array (the shorthand is kept while the mapping still has exactly that
+one default trigger).
 
 ### 7.4 Fields
 
@@ -423,8 +423,8 @@ headlessly with the rest.
 
 `InputValidation` runs on load, after every commit and before cook. The source
 reader checks JSON, the schema, duplicate names and undeclared local names, each
-at its position; `InputRules.CheckActionPaths` (Input) checks that every
-action path names an action a project source declares (a path into a cooked library is
+at its position; `InputRules.CheckActionPaths` (Input) checks that every action
+path names an action a project source declares (a path into a cooked library is
 left to the cook); the editor adds input overlaps (section 9.3). Results attach
 to fields and rows; they do not block editing. Errors block that source's cook
 with the same messages.
@@ -752,6 +752,8 @@ request; the user interface items await the owner at ED-M10.1.
 
 [mf]: ../plan/ED-M10-input-authoring.md#must-fix-before-the-input-ui
 [findings]: ../plan/ED-M10-input-authoring.md#findings-from-the-analysis
-[input-cooking]: ../../../projects/Oxygen.Engine/design/content-pipeline/input-cooking-architecture.md
-[player-start]: ../../../projects/Oxygen.Engine/design/runtime-core/scene-instantiation-and-player.md#scene-start-state
+[input-cooking]:
+  ../../../projects/Oxygen.Engine/design/content-pipeline/input-cooking-architecture.md
+[player-start]:
+  ../../../projects/Oxygen.Engine/design/runtime-core/scene-instantiation-and-player.md#scene-start-state
 [aid]: asset-identity.md#5-target-design

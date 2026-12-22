@@ -11,8 +11,9 @@ Status: `validated`
 Read: [scope](#scope-and-ownership), [delivery sequence](#delivery-sequence),
 [DemoShell UI](#demoshell-ui), [validation tools](#validation-tools),
 [lighting acceptance](#acceptance), [S7 plan](#s7--reusable-infrastructure),
-[S8 correctness fixes](#s8--atmosphere-and-fog-correctness). The [IBL design](../../lld/captured-sky-ibl.md) owns
-the algorithms, product formats, scheduling rules and performance targets.
+[S8 correctness fixes](#s8--atmosphere-and-fog-correctness). The
+[IBL design](../../lld/captured-sky-ibl.md) owns the algorithms, product
+formats, scheduling rules and performance targets.
 
 ## Scope and ownership
 
@@ -26,15 +27,16 @@ Environment owns source capture, processing and publication; IndirectLighting
 owns surface evaluation. Graphics supplies existing submission, barriers, fences
 and lifetime tracking. Native/editor authoring supplies transient edit intent.
 Use Nexus `IndexReuse` and retirement tickets for versioned product-slot reuse;
-Graphics supplies completion and managed registration lifetimes.
-No new scheduling controls appear in the Inspector or DemoShell. Keep the job
-queue and admission limit inside Environment; reuse Graphics and profiling.
+Graphics supplies completion and managed registration lifetimes. No new
+scheduling controls appear in the Inspector or DemoShell. Keep the job queue and
+admission limit inside Environment; reuse Graphics and profiling.
 
-This is the native lighting dependency of [ED-M08](../ED-M08/README.md).
-Its editor-wide slice order stays in the
+This is the native lighting dependency of [ED-M08](../ED-M08/README.md). Its
+editor-wide slice order stays in the
 [editor plan](../../../../../../design/editor/plan/ED-M08-runtime-parity-and-standalone-validation.md).
-Clouds, local/volumetric fog capture, geometry reflections, GI/SSR, local probes,
-AO, cubemap blending and new material models remain outside this milestone.
+Clouds, local/volumetric fog capture, geometry reflections, GI/SSR, local
+probes, AO, cubemap blending and new material models remain outside this
+milestone.
 
 ## Delivery sequence
 
@@ -67,29 +69,29 @@ Primary implementation entry points:
 
 **State: `validated`.** All six refactorings and the
 [integrated qualification](validation.md#s7-integrated-qualification) pass.
-Technical contracts stay in the owning documents linked below.
-The starting implementation is `a58b00e0c`; S1–S6 results remain the qualified
-lighting baseline. The distant-sky barrier correction passes native sky checks
-and the authoring timing gate.
-S7.4 registry methods and
+Technical contracts stay in the owning documents linked below. The starting
+implementation is `a58b00e0c`; S1–S6 results remain the qualified lighting
+baseline. The distant-sky barrier correction passes native sky checks and the
+authoring timing gate. S7.4 registry methods and
 [S7.1 immutable uploads](validation.md#s71-immutable-lut-uploads) and
 [S7.3 retirement](validation.md#s73-retirement-accounting) and
 [S7.2 feedback](validation.md#s72-bounded-gpu-feedback) and
-[S7.6 cubemap geometry](validation.md#s76-cubemap-geometry) pass their focused checks.
-[S7.5 reductions](validation.md#s75-group-reductions) and
+[S7.6 cubemap geometry](validation.md#s76-cubemap-geometry) pass their focused
+checks. [S7.5 reductions](validation.md#s75-group-reductions) and
 [performance gates](validation.md#s7-performance-qualification) also pass.
 Capture inspection, installed-SDK C++20 consumers and application smoke checks
 complete the integrated exit.
 
-Read: [work items](#s7-work-items), [execution and exit](#s7-execution-and-exit),
-[C++ guidance](../../../../../../design/oxygen/RULES.md#c).
+Read: [work items](#s7-work-items),
+[execution and exit](#s7-execution-and-exit),
+[C++ guidance](../../../../rules/cpp.md).
 
 ### S7 work items
 
 IDs preserve the six review items. The dependency order starts with the
-distant-sky barrier correction, followed by
-**S7.4 → S7.1 → S7.3 → S7.2 → S7.6 → S7.5**, then the integrated exit.
-Each extraction lands as a buildable, reviewed commit with its adopters and checks.
+distant-sky barrier correction, followed by **S7.4 → S7.1 → S7.3 → S7.2 → S7.6 →
+S7.5**, then the integrated exit. Each extraction lands as a buildable, reviewed
+commit with its adopters and checks.
 
 | ID   | Deliverable / boundary                                                                                                                                                               | Production adopters                                                                                       | Focused exit                                                                                                                                             | State     |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
@@ -110,8 +112,8 @@ These helpers have immediate reuse and useful future consumers:
 
 S7 does not generalize IblGpuJob/IblWorkBudget, add a scheduler/render graph,
 implement terrain/clouds, introduce a universal mip filter, change IBL sample
-counts/precision limits, or add UI controls. Existing frame-transient uploads and
-retained-output pools remain their current mechanisms. Domain policies stay
+counts/precision limits, or add UI controls. Existing frame-transient uploads
+and retained-output pools remain their current mechanisms. Domain policies stay
 local even where two services share storage or transport code.
 [`RetainedTexturePool`](../../../../src/Oxygen/Vortex/Internal/RetainedTexturePool.h)
 and `SceneTextureLeasePool` retain their per-view lifetime contracts; IBL keeps
@@ -128,34 +130,36 @@ its scene-global generations and separately admitted captures.
 2. **Extract with consumers.** Implement the LLD contracts in the order above.
    Remove replaced local bodies in the same item; preserve existing Graphics
    receipts, registration ownership and diagnostic scope attribution. Apply the
-   [C++20/23 guidance](../../../../../../design/oxygen/RULES.md#c):
-   small value/span interfaces, move-only RAII, explicit errors, narrow templates
-   and no new per-dispatch allocation or generic callback/policy framework.
+   [C++20/23 guidance](../../../../rules/cpp.md): small value/span interfaces,
+   move-only RAII, explicit errors, narrow templates and no new per-dispatch
+   allocation or generic callback/policy framework.
 3. **Run focused checks per item.** Use existing CPU/fake/native fixtures. Add
    failure/lifetime cases where the extracted interface creates a new boundary;
    do not build another test platform or repeat unrelated suites. Build/run the
    affected owners in Debug and Release at integration.
 4. **Inspect the actual GPU path.** RenderDoc checks both LUT producers and
    consumers after S7.1; delayed/captured IBL and shadow reads after S7.3/4;
-   reductions, cube orientation and complete-generation publication after S7.5/6.
-   Use the existing analyzers and report resources, barriers and stage use.
-   Extend test-side inspection only where a named gate lacks coverage; production
-   shader diagnostics are unchanged.
+   reductions, cube orientation and complete-generation publication after
+   S7.5/6. Use the existing analyzers and report resources, barriers and stage
+   use. Extend test-side inspection only where a named gate lacks coverage;
+   production shader diagnostics are unchanged.
 5. **Check cost once the refactor is integrated.** Run existing native Release
    static/runtime/authoring scene workloads (120 warmup + 1,800 frames at 60 Hz)
-   and isolated update gates. Preserve [§4.3 limits](../../lld/captured-sky-ibl.md#43-performance-and-latency-gates),
+   and isolated update gates. Preserve
+   [§4.3 limits](../../lld/captured-sky-ibl.md#43-performance-and-latency-gates),
    first-use reporting, zero stable-source work and bounded product/registration
    counts. Record changed CPU recording/poll cost and shader resource/barrier
    statistics. Use Tracy only to explain a measured regression, then recheck
-   native timings. No numerical tuning or repeated runs to chase invisible error.
+   native timings. No numerical tuning or repeated runs to chase invisible
+   error.
 6. **Close the slice.** All six rows validated; no duplicate implementation of
    the extracted operations; the installed SDK's editor-facing include surface
-   and actual Interop consumer compile in C++20. Install matching SDK dev/runtime/
-   data components and verify the consumed shader archive. Native Release shaders
-   contain no qualification probes. Re-run the
-   current material/render-path images and a real DemoShell/editor IBL smoke
-   through the affected owners. Reuse the accepted migration/scene-image evidence
-   where producer inputs and code are unchanged. Update this table, the technical
+   and actual Interop consumer compile in C++20. Install matching SDK
+   dev/runtime/ data components and verify the consumed shader archive. Native
+   Release shaders contain no qualification probes. Re-run the current
+   material/render-path images and a real DemoShell/editor IBL smoke through the
+   affected owners. Reuse the accepted migration/scene-image evidence where
+   producer inputs and code are unchanged. Update this table, the technical
    owners and the adjacent validation record, then remove the tracker item.
 
 Owning check surfaces, not a new suite hierarchy:
@@ -168,10 +172,10 @@ Owning check surfaces, not a new suite hierarchy:
 | S7.5/6 | ShaderBake production catalog; native `Oxygen.Vortex.LightingGpuAbi.Tests` and `Oxygen.Vortex.Exposure.Tests` products, sky, fog, exposure and images; existing independent CPU references.                                                                                         |
 
 Use the existing `validation.md` for concise results and reproduction commands;
-keep reproducible captures and generated artifacts in ignored `out/`. Nexus, Upload, renderer feedback,
-Graphics registration and shader contracts each own their reusable capability; this section
-owns adopter migration, sequence, state and exit. No parallel refactoring plan or
-second progress ledger is introduced.
+keep reproducible captures and generated artifacts in ignored `out/`. Nexus,
+Upload, renderer feedback, Graphics registration and shader contracts each own
+their reusable capability; this section owns adopter migration, sequence, state
+and exit. No parallel refactoring plan or second progress ledger is introduced.
 
 ## S8 — Atmosphere and fog correctness
 
@@ -192,38 +196,39 @@ finite-order multiple-scattering model.
 | S8.6 · P2 | `ComputeAerialPerspectiveLut` returns neutral transmittance below strength=0.0001. Remove this semantic discontinuity: strength scales added radiance only.                                                                               | At strength 0, just below/above the old threshold and 1, sampled T is unchanged and RGB scales continuously. Verify deferred and shared forward/translucent composition.                                                                                                              | validated |
 | S8.7 · P2 | `Sky.hlsl` ignores published atmosphere holdout and forces alpha=1, although the sky LUT already stores transmittance. Implement the approved coverage behavior below using existing `SkyPass` blending.                                  | Check sky/disks, geometry AP, independent height fog, nonblack background and captured IBL. Ordinary sky output stays unchanged.                                                                                                                                                      | validated |
 
-**Approved visible-sky holdout:** zero
-atmosphere/disk RGB and coverage `1-T_atmosphere`; retain AP extinction. Compose
-independent height fog normally, yielding `L_fog` and coverage
-`1-T_fog*T_atmosphere`. Holdout must not darken captured IBL. Oxygen already uses
-premultiplied coverage. Wire the existing fog holdout flag into visible sky and
-geometry composition: suppress fog RGB, retain its extinction, and leave capture
-lighting intact. The flag was published but had no shader consumer. No new global
-alpha mode is needed. All seven fixes are
-included. Further changes to quality, runtime cost or this contract require approval
-before implementation.
+**Approved visible-sky holdout:** zero atmosphere/disk RGB and coverage
+`1-T_atmosphere`; retain AP extinction. Compose independent height fog normally,
+yielding `L_fog` and coverage `1-T_fog*T_atmosphere`. Holdout must not darken
+captured IBL. Oxygen already uses premultiplied coverage. Wire the existing fog
+holdout flag into visible sky and geometry composition: suppress fog RGB, retain
+its extinction, and leave capture lighting intact. The flag was published but
+had no shader consumer. No new global alpha mode is needed. All seven fixes are
+included. Further changes to quality, runtime cost or this contract require
+approval before implementation.
 
-Execution uses three focused batches: volumetric phase; distant-sky slots/factors/
-sampling; AP/holdout composition. Extend `EnvironmentLightingService_test.cpp`
-and the existing native `Exposure/SkyRadiance_test.cpp`, `FogComposition_test.cpp`
-and relevant volumetric fixtures, with test-only probes outside `shaders.bin`.
-Use `Oxygen.Vortex.EnvironmentLightingService.Tests` and
-`Oxygen.Vortex.Exposure.Tests`; run affected CPU/HLSL layout and production shader
-build checks. Format before builds and batch oxytidy across touched C++ files.
+Execution uses three focused batches: volumetric phase; distant-sky
+slots/factors/ sampling; AP/holdout composition. Extend
+`EnvironmentLightingService_test.cpp` and the existing native
+`Exposure/SkyRadiance_test.cpp`, `FogComposition_test.cpp` and relevant
+volumetric fixtures, with test-only probes outside `shaders.bin`. Use
+`Oxygen.Vortex.EnvironmentLightingService.Tests` and
+`Oxygen.Vortex.Exposure.Tests`; run affected CPU/HLSL layout and production
+shader build checks. Format before builds and batch oxytidy across touched C++
+files.
 
 Validate each batch through the production producer/consumer, then run one final
-Debug/Release affected-test pass and a representative visible-sky/fog scene.
-Use RenderDoc only where bindings, coverage or production inputs need inspection;
-keep captures local. Measure warmed Release distant-sky/fog/AP GPU costs at fixed
-settings before/after; use Tracy only to investigate a material regression. Preserve
-64 sky rays, LUT sizes, dispatch count and existing numerical formats. The zero-
-strength AP fix necessarily retains the texture sample needed for extinction.
-Any additional runtime cost or unresolved visible error requires a concrete
-quality/cost choice before expanding this scope.
+Debug/Release affected-test pass and a representative visible-sky/fog scene. Use
+RenderDoc only where bindings, coverage or production inputs need inspection;
+keep captures local. Measure warmed Release distant-sky/fog/AP GPU costs at
+fixed settings before/after; use Tracy only to investigate a material
+regression. Preserve 64 sky rays, LUT sizes, dispatch count and existing
+numerical formats. The zero- strength AP fix necessarily retains the texture
+sample needed for extinction. Any additional runtime cost or unresolved visible
+error requires a concrete quality/cost choice before expanding this scope.
 
 Keep only the compact comparison (configuration, revision, affected-pass timings
-and correctness results) in `validation.md`. Tests and commands provide repeatable
-proof; do not archive logs, captures or source/binary bundles.
+and correctness results) in `validation.md`. Tests and commands provide
+repeatable proof; do not archive logs, captures or source/binary bundles.
 
 ## DemoShell UI
 
@@ -243,9 +248,10 @@ Update `EnvironmentDebugPanel.cpp`, `EnvironmentVm.*`,
 - During incremental work keep the valid lighting visible. Show concise updating
   or failure feedback where needed; generation IDs, age and timings belong in
   existing diagnostics. Do not show normal refresh as unsupported/unavailable.
-- Qualify real widget enable/disable, source switch, light/fog drags, independent
-  diffuse/specular/reflection edits, reset/save/load/reopen and scene replacement.
-  Reuse the existing widget-test integration; add no new test platform or UI panel.
+- Qualify real widget enable/disable, source switch, light/fog drags,
+  independent diffuse/specular/reflection edits, reset/save/load/reopen and
+  scene replacement. Reuse the existing widget-test integration; add no new test
+  platform or UI panel.
 
 ## Validation tools
 
@@ -261,14 +267,16 @@ Use `CpuProfileScope` / `GpuEventScope` through the
 telemetry scopes for the update and diagnostic scopes for its phases. Reuse
 `out/build-ninja` for native Release acceptance and `out/build-tracy-ninja` for
 Tracy attribution. Freeze scene/settings/shader/build identities between paired
-runs, run GPU workloads serially and keep diagnostic readback outside timed work.
-RenderDoc replay timings and Tracy-instrumented FPS are not the acceptance metric.
+runs, run GPU workloads serially and keep diagnostic readback outside timed
+work. RenderDoc replay timings and Tracy-instrumented FPS are not the acceptance
+metric.
 
-Use the existing [RenderScene capture CLI](../../../../Examples/RenderScene/README.md#capture-a-loaded-scene)
-and [Vortex analysis helpers](../../../../tools/vortex/README.md). Choose captures
-from the required generation/readiness state, rather than a hard-coded warmup
-frame. Extend those tools only for the named IBL checks; do not launch a general
-benchmark, capture or telemetry framework project.
+Use the existing
+[RenderScene capture CLI](../../../../Examples/RenderScene/README.md#capture-a-loaded-scene)
+and [Vortex analysis helpers](../../../../tools/vortex/README.md). Choose
+captures from the required generation/readiness state, rather than a hard-coded
+warmup frame. Extend those tools only for the named IBL checks; do not launch a
+general benchmark, capture or telemetry framework project.
 
 ## Acceptance
 
@@ -286,9 +294,9 @@ Qualify town4new with matched camera, sky and fixed exposure: shadowed exterior
 façades retain material detail while direct-sun shadow contrast remains visible.
 
 Run focused native/CPU tests as each slice lands, shader/catalog checks for
-changed HLSL/ABI, and Debug/Release owning gates at integration. Use the existing
-GPU profiling/capture tools for numerical images, barriers, timings and resource
-accounting. Record actual commands, identities and results as work completes.
-Keep useful results and reproduction commands in the adjacent `validation.md`;
-generated captures, traces and logs stay in ignored `out/`. This README owns
-milestone scope and status.
+changed HLSL/ABI, and Debug/Release owning gates at integration. Use the
+existing GPU profiling/capture tools for numerical images, barriers, timings and
+resource accounting. Record actual commands, identities and results as work
+completes. Keep useful results and reproduction commands in the adjacent
+`validation.md`; generated captures, traces and logs stay in ignored `out/`.
+This README owns milestone scope and status.

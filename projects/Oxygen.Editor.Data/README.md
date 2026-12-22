@@ -5,7 +5,9 @@
 [![SQLite](https://img.shields.io/badge/SQLite-3-003B57)](https://www.sqlite.org/)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](../../../LICENSE)
 
-**Persistence layer for the Oxygen Editor**, providing data storage and retrieval for editor settings, project usage history, and template usage tracking using Entity Framework Core with SQLite.
+**Persistence layer for the Oxygen Editor**, providing data storage and
+retrieval for editor settings, project usage history, and template usage
+tracking using Entity Framework Core with SQLite.
 
 ## Table of Contents
 
@@ -25,32 +27,40 @@
 
 ## Overview
 
-`Oxygen.Editor.Data` is a self-contained module within the DroidNet monorepo that provides robust data persistence for the Oxygen game editor. It manages:
+`Oxygen.Editor.Data` is a self-contained module within the DroidNet monorepo
+that provides robust data persistence for the Oxygen game editor. It manages:
 
 - **Project Usage Tracking** — Recently opened projects with session restoration
-- **Template Usage Tracking** — Template usage history for the new project wizard
-- **Module Settings** — Flexible JSON-based configuration storage per editor module
+- **Template Usage Tracking** — Template usage history for the new project
+  wizard
+- **Module Settings** — Flexible JSON-based configuration storage per editor
+  module
 
-The module uses Entity Framework Core with SQLite for local-first, zero-configuration data storage, optimized for single-user desktop applications with multi-level caching for performance.
+The module uses Entity Framework Core with SQLite for local-first,
+zero-configuration data storage, optimized for single-user desktop applications
+with multi-level caching for performance.
 
 ## Features
 
-✅ **Recent Projects Management** — Track and display recently used projects with usage statistics
-✅ **Template History** — Remember frequently used project templates
-✅ **Flexible Settings System** — Store arbitrary module configuration as JSON with type-safe base classes
-✅ **Session Restoration** — Save and restore last opened scene and content explorer state per project
-✅ **Multi-Level Caching** — In-memory caching for high-performance reads
-✅ **Change Notifications** — Subscribe to setting changes for reactive UI updates
-✅ **EF Core Migrations** — Schema versioning and evolution support
-✅ **Design-Time Factory** — Simplified migration workflow with in-memory database support
-✅ **Testable Design** — Uses `Testably.Abstractions.IFileSystem` for filesystem operations
+✅ **Recent Projects Management** — Track and display recently used projects
+with usage statistics ✅ **Template History** — Remember frequently used project
+templates ✅ **Flexible Settings System** — Store arbitrary module configuration
+as JSON with type-safe base classes ✅ **Session Restoration** — Save and
+restore last opened scene and content explorer state per project ✅
+**Multi-Level Caching** — In-memory caching for high-performance reads ✅
+**Change Notifications** — Subscribe to setting changes for reactive UI updates
+✅ **EF Core Migrations** — Schema versioning and evolution support ✅
+**Design-Time Factory** — Simplified migration workflow with in-memory database
+support ✅ **Testable Design** — Uses `Testably.Abstractions.IFileSystem` for
+filesystem operations
 
 ## Technology Stack
 
 ### Core Technologies
 
 - **.NET 10.0** — Target framework (`net10.0-windows10.0.26100.0`)
-- **C# 13** — Language features including primary constructors and collection expressions
+- **C# 13** — Language features including primary constructors and collection
+  expressions
 - **Entity Framework Core 10.0** — ORM and database abstraction
 - **SQLite** — Embedded relational database
 
@@ -127,11 +137,15 @@ flowchart TB
 ### Design Patterns
 
 - **Repository Pattern** — Services abstract data access logic
-- **Factory Pattern** — `TemplateUsageService` uses context factory for concurrency safety
-- **Cache-Aside** — Services implement read-through caching with manual invalidation
+- **Factory Pattern** — `TemplateUsageService` uses context factory for
+  concurrency safety
+- **Cache-Aside** — Services implement read-through caching with manual
+  invalidation
 - **Unit of Work** — EF Core DbContext manages transactions and change tracking
-- **Data Annotations + Fluent API** — Entity configuration via attributes and conventions
-- **Strategy Pattern** — Design-time factory supports multiple database resolution strategies
+- **Data Annotations + Fluent API** — Entity configuration via attributes and
+  conventions
+- **Strategy Pattern** — Design-time factory supports multiple database
+  resolution strategies
 
 ### Key Components
 
@@ -181,7 +195,8 @@ The central EF Core context managing three DbSets:
 ### Prerequisites
 
 - .NET 10.0 SDK selected by the repository's `global.json`
-- (Optional) EF Core CLI tools: `dotnet tool install --global dotnet-ef --version 10.0.12`
+- (Optional) EF Core CLI tools:
+  `dotnet tool install --global dotnet-ef --version 10.0.12`
 
 ### Installation
 
@@ -311,7 +326,8 @@ var theme = await settingsManager.LoadSettingAsync<string>(new Oxygen.Editor.Dat
 var height = await settingsManager.LoadSettingAsync(new Oxygen.Editor.Data.Settings.SettingKey<int>("MyModule", "WindowHeight"), 1080);
 ```
 
-**Custom settings class with [Persisted] attributes (and generated descriptors):**
+**Custom settings class with [Persisted] attributes (and generated
+descriptors):**
 
 ```csharp
 public sealed partial class EditorSettings : ModuleSettings
@@ -392,20 +408,29 @@ using var subscription = settingsManager
 
 ### Settings Source Generator
 
-This project provides a compile-time source generator that automatically builds typed `SettingDescriptor<T>` instances and registers them with the static provider.
+This project provides a compile-time source generator that automatically builds
+typed `SettingDescriptor<T>` instances and registers them with the static
+provider.
 
 Highlights:
 
-- The generator scans `partial` classes that inherit from `ModuleSettings` and require a `private new const string ModuleName` to build keys.
-- For each property annotated with `[Persisted]`, the generator emits a typed `SettingDescriptor<T>` and registers it via a file-scoped module initializer.
-- `Display`, `Category`, and validation attributes are preserved in the generated descriptors.
-- Diagnostic codes: errors like `SETGEN001`/`SETGEN002`/`SETGEN103` and warnings like `SETGEN101`/`SETGEN102`/`SETGEN201` help guide correct usage.
+- The generator scans `partial` classes that inherit from `ModuleSettings` and
+  require a `private new const string ModuleName` to build keys.
+- For each property annotated with `[Persisted]`, the generator emits a typed
+  `SettingDescriptor<T>` and registers it via a file-scoped module initializer.
+- `Display`, `Category`, and validation attributes are preserved in the
+  generated descriptors.
+- Diagnostic codes: errors like `SETGEN001`/`SETGEN002`/`SETGEN103` and warnings
+  like `SETGEN101`/`SETGEN102`/`SETGEN201` help guide correct usage.
 
-See `projects/Oxygen.Editor.Data/docs/source-generator.md` for the full design and `projects/Oxygen.Editor.Data/Generators/README.md` for a compact developer summary.
+See `projects/Oxygen.Editor.Data/docs/source-generator.md` for the full design
+and `projects/Oxygen.Editor.Data/Generators/README.md` for a compact developer
+summary.
 
 ## Data Model
 
-The persistence layer uses three primary tables. For detailed documentation, see [Data Model Documentation](docs/data-model.md).
+The persistence layer uses three primary tables. For detailed documentation, see
+[Data Model Documentation](docs/data-model.md).
 
 ### Quick Reference
 
@@ -480,7 +505,9 @@ Task DeleteTemplateUsageAsync(string location);
 
 ### EF Core Migrations
 
-The project uses Entity Framework Core migrations for schema versioning. For comprehensive migration workflows, see [Database Maintenance Guide](docs/db-maintenance.md).
+The project uses Entity Framework Core migrations for schema versioning. For
+comprehensive migration workflows, see
+[Database Maintenance Guide](docs/db-maintenance.md).
 
 #### Quick Commands
 
@@ -522,7 +549,8 @@ The `DesignTimePersistentStateFactory` supports three database resolution modes:
 | `--use-in-memory-db` | Creates in-memory SQLite database (recommended for migrations)  |
 | `--db-path <path>`   | Explicit path to database file                                  |
 
-Use `--use-in-memory-db` for safe migration generation, then apply to file-based DB for testing.
+Use `--use-in-memory-db` for safe migration generation, then apply to file-based
+DB for testing.
 
 ## Development
 
@@ -575,7 +603,7 @@ This project follows the DroidNet C# coding standards:
 - `this.` qualifier for instance members
 - StyleCop, Roslynator, and Meziantou analyzers enforced
 
-See [`.github/instructions/csharp_coding_style.instructions.md`](../../.github/instructions/csharp_coding_style.instructions.md) for complete guidelines.
+See [C# style](../../AGENTS.md#design-and-code) for complete guidelines.
 
 ## Testing
 
@@ -593,12 +621,14 @@ _Note: Test projects are planned but not yet implemented._
 
 - Descriptor generation for persisted properties
 - Diagnostics produced for invalid classes or properties
-- Integration scenarios to ensure descriptors are registered and validator attributes run at runtime
-  Be sure to run these tests during changes to the generator itself.
+- Integration scenarios to ensure descriptors are registered and validator
+  attributes run at runtime Be sure to run these tests during changes to the
+  generator itself.
 
 **Test framework:** MSTest with AwesomeAssertions
 
-**Mocking:** Moq for service dependencies, `Testably.Abstractions.Testing` for filesystem
+**Mocking:** Moq for service dependencies, `Testably.Abstractions.Testing` for
+filesystem
 
 ### Running Tests (Future)
 
@@ -627,7 +657,8 @@ Contributions are welcome! This project follows DroidNet repository conventions.
 
 2. **Make changes following coding standards**
 
-   - If you modify the source generator or attribute code, run generator unit tests:
+   - If you modify the source generator or attribute code, run generator unit
+     tests:
 
      ```powershell
      dotnet test projects/Oxygen.Editor.Data/Generators/tests
@@ -659,7 +690,7 @@ Contributions are welcome! This project follows DroidNet repository conventions.
 
 ### Coding Standards
 
-- Follow `.github/instructions/csharp_coding_style.instructions.md`
+- Follow [C# style](../../AGENTS.md#design-and-code)
 - Use descriptive migration names (e.g., `AddTemplateUsageTable`)
 - Document public APIs with XML comments
 - Keep service methods focused and testable
@@ -676,14 +707,18 @@ Contributions are welcome! This project follows DroidNet repository conventions.
 
 ## License
 
-This project is licensed under the MIT License. See [LICENSE](../../LICENSE) for details.
+This project is licensed under the MIT License. See [LICENSE](../../LICENSE) for
+details.
 
 ---
 
 ## Additional Resources
 
-- [Data Model Documentation](docs/data-model.md) — Detailed entity schemas and relationships
-- [Database Maintenance Guide](docs/db-maintenance.md) — EF Core tooling and migration workflows
+- [Data Model Documentation](docs/data-model.md) — Detailed entity schemas and
+  relationships
+- [Database Maintenance Guide](docs/db-maintenance.md) — EF Core tooling and
+  migration workflows
 - [DroidNet Repository](https://github.com/abdes/DroidNet) — Parent monorepo
-- [Entity Framework Core Docs](https://learn.microsoft.com/ef/core/) — Official EF Core documentation
+- [Entity Framework Core Docs](https://learn.microsoft.com/ef/core/) — Official
+  EF Core documentation
 - [SQLite Documentation](https://www.sqlite.org/docs.html) — SQLite reference

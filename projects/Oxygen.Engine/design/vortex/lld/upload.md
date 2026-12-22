@@ -1,48 +1,52 @@
 # Renderer upload
 
 Upload owns CPU-to-GPU data preparation and transfer. Existing planning and
-coordinator APIs remain the foundation; immutable texture initialization adds
-a bounded path for renderer-owned lookup products.
+coordinator APIs remain the foundation; immutable texture initialization adds a
+bounded path for renderer-owned lookup products.
 
 [VX-IBL-01.S7](../milestones/VX-IBL-01/README.md#s7--reusable-infrastructure)
 owns implementation state, adopter migration and integration qualification.
 
 Read: [immutable initialization](#immutable-texture-initialization),
-[async ownership](#async-request-ownership), [result ownership](#result-ownership),
-[consumer maintenance](#consumer-maintenance), [ordering and versioning](#ordering-and-versioning),
-[frame retirement](#frame-retirement),
-[C++ guidance](../../../../../design/oxygen/RULES.md#c).
+[async ownership](#async-request-ownership),
+[result ownership](#result-ownership),
+[consumer maintenance](#consumer-maintenance),
+[ordering and versioning](#ordering-and-versioning),
+[frame retirement](#frame-retirement), [C++ guidance](../../../rules/cpp.md).
 
 ## Immutable texture initialization
 
 **Implementation home:** `UploadCoordinator::PrepareImmutableTexture2D` prepares
-the move-only `Vortex/Upload/ImmutableTextureUpload` recording object. Shared row
-packing belongs to `TextureUploadPlan::Pack2D`. Its production users are
+the move-only `Vortex/Upload/ImmutableTextureUpload` recording object. Shared
+row packing belongs to `TextureUploadPlan::Pack2D`. Its production users are
 [`IblBrdfResources::Prepare`](../../../src/Oxygen/Vortex/Environment/Internal/IblBrdfResources.cpp)
-and [`BrdfEnergyResources::Prepare`](../../../src/Oxygen/Vortex/Lighting/Internal/BrdfEnergyResources.cpp).
-Both LUT generators, formats, dimensions and service publication fields are unchanged.
+and
+[`BrdfEnergyResources::Prepare`](../../../src/Oxygen/Vortex/Lighting/Internal/BrdfEnergyResources.cpp).
+Both LUT generators, formats, dimensions and service publication fields are
+unchanged.
 
 - Accept a newly created managed 2D texture, explicit source subresources/row
   pitches and allocation-budget/debug context. Preparation returns a move-only
   upload object owning the packed staging and destination registrations;
   `Record(CommandRecorder&)` records it. The caller obtains the producer
-  `CompletionReceipt` from `SubmitWithReceipt`. S7 supports the
-  two existing 2D LUT consumers; 3D/cube upload remains with `UploadCoordinator`.
-  Initialize full selected subresources using the canonical destination
-  footprint. Boxed updates are rejected; source rows may have their own pitch.
+  `CompletionReceipt` from `SubmitWithReceipt`. S7 supports the two existing 2D
+  LUT consumers; 3D/cube upload remains with `UploadCoordinator`. Initialize
+  full selected subresources using the canonical destination footprint. Boxed
+  updates are rejected; source rows may have their own pitch.
 - `TextureUploadPlan::Pack2D` replaces the local `PackTexture2DToStaging` in
   [`UploadCoordinator.cpp`](../../../src/Oxygen/Vortex/Upload/UploadCoordinator.cpp)
-  and uses `UploadPlanner::PlanTexture2D` layouts. The coordinator calls the same packer;
-  keep its existing tickets, queues, cancellation and 3D behavior unchanged.
+  and uses `UploadPlanner::PlanTexture2D` layouts. The coordinator calls the
+  same packer; keep its existing tickets, queues, cancellation and 3D behavior
+  unchanged.
 - Separate preparation/recording from submission: the caller owns the explicit
   graphics-queue recording, diagnostic scope and timing-failure handling. The
   helper retains managed source/destination registrations in that recording,
   records copies and final SRV transitions, and keeps CPU source bytes only
   through packing. Final transitions remain inside the measured upload scope.
 - The initialization owner publishes a candidate only for `kSubmitted` with a
-  valid receipt. Discard/rejection leaves it unpublished and retryable; uncertain
-  submission follows existing Graphics fault handling. Consumers attach the
-  registration and record the producer dependency without a CPU wait.
+  valid receipt. Discard/rejection leaves it unpublished and retryable;
+  uncertain submission follows existing Graphics fault handling. Consumers
+  attach the registration and record the producer dependency without a CPU wait.
 - `ForwardLightPublisher` retains the BRDF-energy product beside its existing
   `LightingFrameBindings`. Deferred, base and translucent recordings attach its
   registration and producer receipt. CPU ownership does not enlarge the shader
@@ -50,10 +54,11 @@ Both LUT generators, formats, dimensions and service publication fields are unch
   Complete products are cached; stable frames allocate no upload staging and
   issue no LUT upload. There is no new global cache.
 
-**Checks:** pitched/short/overflowing source rows, padding, setup/view/allocation
-failure, discard, rejected/uncertain submission, retry and backend close. Read
-back both real LUTs exactly and execute both lighting consumers after releasing
-initialization CPU temporaries. Exercise existing 2D/3D/coordinator regressions.
+**Checks:** pitched/short/overflowing source rows, padding,
+setup/view/allocation failure, discard, rejected/uncertain submission, retry and
+backend close. Read back both real LUTs exactly and execute both lighting
+consumers after releasing initialization CPU temporaries. Exercise existing
+2D/3D/coordinator regressions.
 
 ## Async request ownership
 
@@ -61,8 +66,8 @@ initialization CPU temporaries. Exercise existing 2D/3D/coordinator regressions.
 owns the request vector and provider. Both remain lazy: packing and submission
 start when the coroutine executes. Source byte views remain borrowed through
 packing; an owning producer capture can carry source storage with the request.
-Producers are const-callable and receive a writable staging span.
-Each copy recording retains its staging backing and destination through Graphics
+Producers are const-callable and receive a writable staging span. Each copy
+recording retains its staging backing and destination through Graphics
 completion, independently of coroutine/provider lifetime. Cancellation remains
 prompt; partial batch failure cannot release resources still used by the GPU.
 Ticket results are published before waking coroutine consumers outside the
@@ -82,11 +87,11 @@ resources independently.
 
 One `make_shared` allocation creates the record, replacing the tracker's former
 map-node allocation. Copying, polling, cancellation and frame progress allocate
-nothing. All records refer to one shared coordinator timeline; success is derived
-from its monotonic completed fence, without a registry or per-frame ticket scan.
-Numeric ticket IDs are diagnostic identifiers, never authority to query another
-coordinator. Tracker and coordinator ownership is non-movable. `UploadTicket`
-declarations remain C++20-compatible.
+nothing. All records refer to one shared coordinator timeline; success is
+derived from its monotonic completed fence, without a registry or per-frame
+ticket scan. Numeric ticket IDs are diagnostic identifiers, never authority to
+query another coordinator. Tracker and coordinator ownership is non-movable.
+`UploadTicket` declarations remain C++20-compatible.
 
 Terminal precedence is explicit failure/cancellation, observed GPU success, then
 tracker shutdown for unfinished work. Closing the timeline never advances the
@@ -96,15 +101,15 @@ or shorten GPU-resource retention.
 
 Record allocation occurs after the submitted-fence highwater has advanced, so
 allocation failure cannot hide issued work from shutdown. Highwater updates use
-max, including out-of-order registrations. Remove whole-tracker pending scans and
-frame-slot cleanup; shutdown waits on physical submission highwater.
+max, including out-of-order registrations. Remove whole-tracker pending scans
+and frame-slot cleanup; shutdown waits on physical submission highwater.
 
 Blocking result waits may return cancellation. Asynchronous GPU-completion waits
 retain tickets before lazy execution and wait for the real fence or timeline
 close; logical cancellation alone does not satisfy a physical wait. Batch
-coroutines own their ticket vector. Progress, close and asynchronous waits run on
-the upload-owner thread; notifications resume coroutines inline and retain the
-timeline across reentrant owner destruction. Unchanged progress sends no
+coroutines own their ticket vector. Progress, close and asynchronous waits run
+on the upload-owner thread; notifications resume coroutines inline and retain
+the timeline across reentrant owner destruction. Unchanged progress sends no
 notification. Polling, cancellation and blocking result waits are thread-safe.
 Resumed coroutine work is not represented as constant-time polling.
 
@@ -112,11 +117,10 @@ Resumed coroutine work is not represented as constant-time polling.
 
 `SceneRenderer::BeginFrame` runs once per frame sequence and slot, so an
 offscreen render inside a host frame shares the host's frame start; each render
-call resets only its own view family. It advances InitViews resource
-maintenance even when there are no scene views. InitViews guards the frame
-sequence/slot so standalone restoration and view preparation cannot spend the
-same budget twice. Environment
-and post-process retirement run first, releasing their frame leases.
+call resets only its own view family. It advances InitViews resource maintenance
+even when there are no scene views. InitViews guards the frame sequence/slot so
+standalone restoration and view preparation cannot spend the same budget twice.
+Environment and post-process retirement run first, releasing their frame leases.
 
 Texture `OnFrameStart` accepts evictions, retires bounded resource/completion
 work and discards stale decoded uploads. `EnsureFrameResources` submits uploads
@@ -135,39 +139,43 @@ The sky-cubemap and exposure-mask binders use the same maintenance/demand split.
 Completion queues contain pending work only and rotate unready items without
 allocation. Every visit counts, including stale and pinned items. Handle/content
 revision and ticket identity checks prevent late publication into replacements.
-Owned ticket snapshots are built on demand; no resident-table scan maintains them.
-Texture byte admission limits remain in force alongside the visit limits.
+Owned ticket snapshots are built on demand; no resident-table scan maintains
+them. Texture byte admission limits remain in force alongside the visit limits.
 
 Geometry eviction replaces the composite asset/LOD identity map with one
-asset-indexed collection of LOD handles; it does not add a second reverse registry.
-Logical invalidation occurs when the render-thread owner accepts and detaches a
-queued eviction, before reclamation or new geometry admission. Detached old asset generations cannot
-admit new reads or publish late completions, and their cleanup cannot erase a
-reload. Reclamation budgets count resident LOD entries, not merely asset events.
-Existing Nexus handle generations and Graphics deferred release remain the
-physical lifetime authorities. Texture eviction work captures the entry identity
-at acceptance; delayed duplicates cannot evict a reload. Pinned
-accepted-revision leases remain usable, while unpinned pending evictions deny new
-ready leases and upload work. Prepare deferred actions before releasing registry
-or entry ownership; failed preparation retains the work for retry.
+asset-indexed collection of LOD handles; it does not add a second reverse
+registry. Logical invalidation occurs when the render-thread owner accepts and
+detaches a queued eviction, before reclamation or new geometry admission.
+Detached old asset generations cannot admit new reads or publish late
+completions, and their cleanup cannot erase a reload. Reclamation budgets count
+resident LOD entries, not merely asset events. Existing Nexus handle generations
+and Graphics deferred release remain the physical lifetime authorities. Texture
+eviction work captures the entry identity at acceptance; delayed duplicates
+cannot evict a reload. Pinned accepted-revision leases remain usable, while
+unpinned pending evictions deny new ready leases and upload work. Prepare
+deferred actions before releasing registry or entry ownership; failed
+preparation retains the work for retry.
 
-Graphics owns [view indexing](../../../src/Oxygen/Graphics/Common/README.md#view-indexing-and-removal)
-and [descriptor lifetime](../../../src/Oxygen/Graphics/Common/README.md#descriptor-lifetime).
+Graphics owns
+[view indexing](../../../src/Oxygen/Graphics/Common/README.md#view-indexing-and-removal)
+and
+[descriptor lifetime](../../../src/Oxygen/Graphics/Common/README.md#descriptor-lifetime).
 Removal touches owned views only. TextureBinder publishes a new index per
 texture version ([ordering and versioning](#ordering-and-versioning)).
 
 Tracy scopes separate geometry acceptance/reclamation/completion and texture
 eviction/publication. Measure native scene replacement and viewless cleanup;
 reproducible CPU baselines isolate registry unrelated-resource growth,
-equivalent-view fanout and a 4,096-asset geometry unload. Frame maintenance polls
-completion and uses deferred release; GPU draining belongs to shutdown.
+equivalent-view fanout and a 4,096-asset geometry unload. Frame maintenance
+polls completion and uses deferred release; GPU draining belongs to shutdown.
 
-**Checks:** delayed polling across arbitrary frame cycles; ticket copies/moves and
-coordinator close; independent timelines with equal numeric IDs; cancellation
-versus physical completion; allocation failure after submission; highwater after
-all tickets are dropped; pending-only budget fairness; paused views; stale
-completion after reload; large multi-LOD eviction and existing texture leases.
-Replay the editor's automatic publication and scene replacement workflow.
+**Checks:** delayed polling across arbitrary frame cycles; ticket copies/moves
+and coordinator close; independent timelines with equal numeric IDs;
+cancellation versus physical completion; allocation failure after submission;
+highwater after all tickets are dropped; pending-only budget fairness; paused
+views; stale completion after reload; large multi-LOD eviction and existing
+texture leases. Replay the editor's automatic publication and scene replacement
+workflow.
 
 ## Ordering and versioning
 
@@ -178,38 +186,37 @@ while an earlier frame may still read it
 - **Material constants.** MaterialBinder records material and procedural-grid
   uploads on the graphics-queue inline transfer path before the frame's first
   pass. Queue order orders them before every reader, and D3D12 serializes
-  separate submissions on one queue, so updating an element in place cannot
-  race an earlier frame. The transfer queue is reserved for producers that
-  publish only after their ticket completes (textures, geometry).
+  separate submissions on one queue, so updating an element in place cannot race
+  an earlier frame. The transfer queue is reserved for producers that publish
+  only after their ticket completes (textures, geometry).
 - **Buffer growth.** Growth creates a new buffer and a new descriptor, copies
   the old contents on the graphics queue, then publishes the new index. The old
-  buffer and its descriptor retire together through Graphics retirement.
-  Callers never re-upload after growth; the in-place `Replace` path does not
-  exist.
+  buffer and its descriptor retire together through Graphics retirement. Callers
+  never re-upload after growth; the in-place `Replace` path does not exist.
 - **Texture versions.** Each loaded texture version has its own descriptor; a
   replaced version retires with its descriptor through Graphics retirement.
-  Placeholder and error bindings are shared, one per shape (2D, cube, 2D
-  array), and an entry falls back to the binding of its own shape. Consumers
-  read the binder's current index when they serialize or publish:
-  MaterialBinder re-serializes a material whose texture indices changed, and
-  per-frame bindings read the index each frame.
-- **Transient records.** Per-frame records (view constants, view-frame
-  bindings, pass inputs) are written once into the current frame partition of
-  a shared staging ring; a later write in the same frame takes a new range, so
-  work recorded against an earlier record keeps reading it.
+  Placeholder and error bindings are shared, one per shape (2D, cube, 2D array),
+  and an entry falls back to the binding of its own shape. Consumers read the
+  binder's current index when they serialize or publish: MaterialBinder
+  re-serializes a material whose texture indices changed, and per-frame bindings
+  read the index each frame.
+- **Transient records.** Per-frame records (view constants, view-frame bindings,
+  pass inputs) are written once into the current frame partition of a shared
+  staging ring; a later write in the same frame takes a new range, so work
+  recorded against an earlier record keeps reading it.
   `TransientStructuredBuffer` publishes such records as structured SRVs and
-  `TransientConstantBuffer` as root-CBV records bound by GPU address. Both
-  place records with `StagingProvider::AllocateAligned` (stride or 256-byte
-  placement) and recycle with the ring's frame slot.
+  `TransientConstantBuffer` as root-CBV records bound by GPU address. Both place
+  records with `StagingProvider::AllocateAligned` (stride or 256-byte placement)
+  and recycle with the ring's frame slot.
 - **Texture staging.** `SubmitTexture2D` and `SubmitTexture3D` place their
-  staging with `AllocateAligned` at `placement_alignment` (512 bytes, the
-  D3D12 placed-footprint rule). The planner aligns region offsets relative to
-  the allocation, so the allocation itself starts on a placement boundary
-  whatever the ring alignment and earlier allocations in the partition.
-- **Retirement.** Releasing a shader-visible resource uses Graphics
-  retirement, which unregisters views and releases the resource after the
-  frames that could read it complete. Immediate unregistration is reserved for
-  resources never published to shaders and for shutdown.
+  staging with `AllocateAligned` at `placement_alignment` (512 bytes, the D3D12
+  placed-footprint rule). The planner aligns region offsets relative to the
+  allocation, so the allocation itself starts on a placement boundary whatever
+  the ring alignment and earlier allocations in the partition.
+- **Retirement.** Releasing a shader-visible resource uses Graphics retirement,
+  which unregisters views and releases the resource after the frames that could
+  read it complete. Immediate unregistration is reserved for resources never
+  published to shaders and for shutdown.
 
 ## Frame retirement
 

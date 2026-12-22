@@ -1,6 +1,7 @@
 # Inspector refactoring with visual fidelity
 
-Status: `landed_needs_validation` — implementation complete; reviewer in-editor validation pending.
+Status: `landed_needs_validation` — implementation complete; reviewer in-editor
+validation pending.
 
 | Outcome                                                                                                                                                                                                                                             | Remaining                                                                                                     | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -13,9 +14,10 @@ and does not qualify previously incomplete native capabilities.
 ### Completion ledger
 
 `validated` below closes the named work only; a slice stays open until all its
-acceptance gates are closed. IR-01–05 were committed as `1a0c8976d` with reviewer
-authorization. The reviewer rebuilt/reinstalled the Debug SDK; this agent has not
-built the native engine. Manual editor appearance acceptance is reviewer-owned.
+acceptance gates are closed. IR-01–05 were committed as `1a0c8976d` with
+reviewer authorization. The reviewer rebuilt/reinstalled the Debug SDK; this
+agent has not built the native engine. Manual editor appearance acceptance is
+reviewer-owned.
 
 | Work                                                                    | State     | Remaining / evidence                                                                                                                                                                                                                                                                                                                                                                |
 | ----------------------------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -42,61 +44,68 @@ built the native engine. Manual editor appearance acceptance is reviewer-owned.
 ## 1. Goal and boundaries
 
 Make the inspector understandable and maintainable without changing its authored
-data, command semantics or established visual behavior. Reduce large files through
-real component boundaries and reuse, not arbitrary file-length limits or additional
-partial classes.
+data, command semantics or established visual behavior. Reduce large files
+through real component boundaries and reuse, not arbitrary file-length limits or
+additional partial classes.
 
-Primary source root: `projects/Oxygen.Editor.WorldEditor/src/Inspector/`.
-Shared property controls: `projects/Oxygen.Editor.Controls/src/Inspector/`.
-Existing numeric controls: `projects/Controls/InPlaceEdit/src/`.
+Primary source root: `projects/Oxygen.Editor.WorldEditor/src/Inspector/`. Shared
+property controls: `projects/Oxygen.Editor.Controls/src/Inspector/`. Existing
+numeric controls: `projects/Controls/InPlaceEdit/src/`.
 
 Preserve:
 
-- All current fields, enum choices, units, diagnostics and asset-reference intent.
+- All current fields, enum choices, units, diagnostics and asset-reference
+  intent.
 - Scene/component selection, expansion, search/scope and diagnostic navigation.
-- Layout, alignment, typography, disclosure, responsiveness and keyboard behavior.
-- One undo entry per gesture; cancel restores captured targets; untouched axes stay
-  unchanged; inspecting, searching and resizing never dirty the scene.
-- Existing command ownership of validation, mutation, dirty state, persistence and
-  live synchronization. Controls do not write components or call the engine.
+- Layout, alignment, typography, disclosure, responsiveness and keyboard
+  behavior.
+- One undo entry per gesture; cancel restores captured targets; untouched axes
+  stay unchanged; inspecting, searching and resizing never dirty the scene.
+- Existing command ownership of validation, mutation, dirty state, persistence
+  and live synchronization. Controls do not write components or call the engine.
 
 Out of scope: docking redesign, new density preferences, new component types,
 physical-camera exposure, component Ctrl-multiselect, new reset commands, engine
 builds, schema changes and renderer work. The web proposal contains these ideas;
-they are not automatically part of this refactor. Keep current atmosphere controls
-available in their current locations; moving them exclusively to Scene Environment
-requires a separate approved UX/contract change.
+they are not automatically part of this refactor. Keep current atmosphere
+controls available in their current locations; moving them exclusively to Scene
+Environment requires a separate approved UX/contract change.
 
 Requirements preserved: REQ-005 through REQ-009, REQ-022/024/026/037 and
 SUCCESS-002/003 from the [Property Inspector LLD](../lld/property-inspector.md).
-This plan protects existing coverage; it does not claim complete requirement delivery.
+This plan protects existing coverage; it does not claim complete requirement
+delivery.
 
 ## 2. Read this before coding
 
-Read in this order, focusing on the named sections rather than loading every design:
+Read in this order, focusing on the named sections rather than loading every
+design:
 
-1. Root `AGENTS.md` and [Oxygen rules](../../oxygen/RULES.md).
+1. Root `AGENTS.md` and
+   [Editor rules](../../../projects/Oxygen.Editor/AGENTS.md).
 2. [Inspector Numeric Editing](../ui/PROPERTY_EDITING.md): existing control and
    layout contracts, color conversion, ownership and established evidence.
-3. [Property Inspector LLD](../lld/property-inspector.md), ownership and relevant
-   field tables; [Property Pipeline LLD](../lld/property-pipeline.md), bindings,
-   sessions and UI surfaces; [Environment Authoring LLD](../lld/environment-authoring.md).
-4. Open <http://127.0.0.1:5178/>, choose **Design brief**, then read **Design intent**,
-   **Component Inspector**, **Light inspectors**, **Scene Inspector**,
-   **Property dependencies**, **WinUI & accessibility**, and **DroidNet control map**.
-   Explore open/closed disclosures and narrow layouts in the workspace.
-5. [MVVM overview](../../../projects/Mvvm/README.md), especially `IViewFor<T>` and
-   `ViewModelChanged`; [VectorBox specification](../../../projects/Controls/InPlaceEdit/src/VectorBox/VectorBox.Spec.md).
-6. [MSTest guidance](../../../.github/prompts/csharp-mstest.prompt.md) and
+3. [Property Inspector LLD](../lld/property-inspector.md), ownership and
+   relevant field tables; [Property Pipeline LLD](../lld/property-pipeline.md),
+   bindings, sessions and UI surfaces;
+   [Environment Authoring LLD](../lld/environment-authoring.md).
+4. Open <http://127.0.0.1:5178/>, choose **Design brief**, then read **Design
+   intent**, **Component Inspector**, **Light inspectors**, **Scene Inspector**,
+   **Property dependencies**, **WinUI & accessibility**, and **DroidNet control
+   map**. Explore open/closed disclosures and narrow layouts in the workspace.
+5. [MVVM overview](../../../projects/Mvvm/README.md), especially `IViewFor<T>`
+   and `ViewModelChanged`;
+   [VectorBox specification](../../../projects/Controls/InPlaceEdit/src/VectorBox/VectorBox.Spec.md).
+6. [MSTest guidance](../../../rules/csharp-tests.md) and
    [build/test workflows](../../../tooling/doc/build.md).
 
 The web brief is presentation guidance, not proof of native implementation. Some
 of its control-map descriptions are older than the current code: `PropertyCard`
 already has responsive layout, `PropertiesExpander` already has `HeaderActions`,
-and NumberBox already parses expressions. The current scene view has **42 cards**,
-including the brief's four additions, not just 38. Do not implement these twice.
-If the local brief is unavailable, ask the reviewer for access; do not invent its
-missing requirements. Record conflicts before making changes.
+and NumberBox already parses expressions. The current scene view has **42
+cards**, including the brief's four additions, not just 38. Do not implement
+these twice. If the local brief is unavailable, ask the reviewer for access; do
+not invent its missing requirements. Record conflicts before making changes.
 
 ### WinUI/XAML essentials for this task
 
@@ -113,23 +122,24 @@ missing requirements. Record conflicts before making changes.
 | `DataTemplate`                | Repeated asset/curve rows; declare `x:DataType` when the row type is known. | Using templates as arbitrary file includes for unique feature sections.                                                       |
 | `ItemsRepeater`               | Existing repeated content with its existing realization lifecycle.          | Assuming it supplies ListView selection/keyboard behavior or automatic virtualization in an unbounded layout.                 |
 
-Use DIPs, not physical pixels. DPI/rasterization scaling and accessible text scaling
-are different inputs and must be checked separately. Use Auto rows, MinHeight and
-padding for wrapping content; do not fix row heights or apply ScaleTransform to
-simulate compactness. Preserve existing control instances during reflow so a drag
-does not lose capture. Keep presentation objects such as brushes and curve points
-in the view layer, not the view model.
+Use DIPs, not physical pixels. DPI/rasterization scaling and accessible text
+scaling are different inputs and must be checked separately. Use Auto rows,
+MinHeight and padding for wrapping content; do not fix row heights or apply
+ScaleTransform to simulate compactness. Preserve existing control instances
+during reflow so a drag does not lose capture. Keep presentation objects such as
+brushes and curve points in the view layer, not the view model.
 
-Keep small code-behind adapters for control-specific edit events, focus, scrolling,
-flyout dismissal and realization. Use Toolkit commands for semantic operations
-(reset, inspect, clear, add/remove). Do not convert every event into a command or
-introduce a behavior package merely to achieve zero code-behind.
+Keep small code-behind adapters for control-specific edit events, focus,
+scrolling, flyout dismissal and realization. Use Toolkit commands for semantic
+operations (reset, inspect, clear, add/remove). Do not convert every event into
+a command or introduce a behavior package merely to achieve zero code-behind.
 
 ## 3. Visual and interaction contract
 
 The native UI tests and current native captures are the preservation baseline.
-The design brief explains intent and helps evaluate improvements; a browser image
-is not a pixel-exact native reference. Freeze a reproducible baseline in IR-01.
+The design brief explains intent and helps evaluate improvements; a browser
+image is not a pixel-exact native reference. Freeze a reproducible baseline in
+IR-01.
 
 | Area               | Preserve and verify                                                                                                                                                                                                                                                                                    |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -143,19 +153,19 @@ is not a pixel-exact native reference. Freeze a reproducible baseline in IR-01.
 | Host layout        | Compact node/component navigator, bounded component list and remaining dock height allocated to the property scroller. No new nested vertical scrollers.                                                                                                                                               |
 | Errors/references  | Inline diagnostics with polite announcement, no duplicate label; disabled/None/missing states stay distinct; Inspect and Clear remain separate actions.                                                                                                                                                |
 
-No unreviewed visual drift is accepted just because tests pass. A deviation may be
-accepted if it improves usability **and** implementation quality. The implementer
-must show before/after, explain the affected state, and obtain reviewer approval.
-Update durable assertions only after that approval. Do not weaken tolerances,
-delete assertions or substitute new screenshots to hide a regression. The known
-Angular diameter degree/radian qualifier mismatch is a candidate correction, not
-permission for unrelated relabeling.
+No unreviewed visual drift is accepted just because tests pass. A deviation may
+be accepted if it improves usability **and** implementation quality. The
+implementer must show before/after, explain the affected state, and obtain
+reviewer approval. Update durable assertions only after that approval. Do not
+weaken tolerances, delete assertions or substitute new screenshots to hide a
+regression. The known Angular diameter degree/radian qualifier mismatch is a
+candidate correction, not permission for unrelated relabeling.
 
 ## 4. Target structure and ownership
 
 Proposed paths below are implementation destinations, not files already present.
-Use a small number of cohesive folders; preserve externally referenced names until
-all actual consumers can migrate in the same slice.
+Use a small number of cohesive folders; preserve externally referenced names
+until all actual consumers can migrate in the same slice.
 
 ```text
 WorldEditor/src/Inspector/
@@ -179,36 +189,39 @@ WorldEditor/src/Inspector/
     InspectorEditSessionCoordinator          # existing common gesture machinery
 ```
 
-Do not require a separate VM for a two-property section unless it has behavior to
-own. PostProcessingSectionView may compose smaller views without separate VMs.
-Directional Light may compose shadow subviews; its binding/selection owner remains
-singular. Retain the existing `Geometry/` boundary.
+Do not require a separate VM for a two-property section unless it has behavior
+to own. PostProcessingSectionView may compose smaller views without separate
+VMs. Directional Light may compose shadow subviews; its binding/selection owner
+remains singular. Retain the existing `Geometry/` boundary.
 
-- `Oxygen.Editor.Controls` owns reusable numeric/card layout composition. A proposed
-  `InspectorNumberField` composes a **PropertyCard containing a NumberBox directly
-  or inside its supported NumberBox/TextBlock panel**, not a UserControl hidden
-  inside PropertyCard.Content. This preserves `UseEditorLabel` recognition.
-- Shared controls accept values, mixed flags, text/diagnostic state and edit events;
-  they do not reference WorldEditor diagnostics, scene commands or schema targets.
+- `Oxygen.Editor.Controls` owns reusable numeric/card layout composition. A
+  proposed `InspectorNumberField` composes a **PropertyCard containing a
+  NumberBox directly or inside its supported NumberBox/TextBlock panel**, not a
+  UserControl hidden inside PropertyCard.Content. This preserves
+  `UseEditorLabel` recognition.
+- Shared controls accept values, mixed flags, text/diagnostic state and edit
+  events; they do not reference WorldEditor diagnostics, scene commands or
+  schema targets.
 - WorldEditor owns field adapters, presentation metadata, color edit policy,
   selection and command routing. Keep RGB composition here initially because its
   existing helpers are feature-owned; move only genuinely reusable mechanics to
   an existing owner when necessary, not speculatively.
-- Schemas owns the existing `PropertyBinding<T>` and canonical descriptors. Prefer
-  a small WorldEditor adapter over changing this contract merely to reduce lines.
+- Schemas owns the existing `PropertyBinding<T>` and canonical descriptors.
+  Prefer a small WorldEditor adapter over changing this contract merely to
+  reduce lines.
 - Parent models create/own/dispose child models. Child views receive existing
   instances; they do not silently create replacement models or resolve services.
-- Extracted views use the existing `[ViewModel]` / `IViewFor<T>` convention where
-  applicable. On ViewModelChanged/Loaded/Unloaded, detach the previous observer,
-  attach at most once to the current model, and settle gestures by existing policy.
-  Unloaded is not permission to dispose a parent-owned model.
+- Extracted views use the existing `[ViewModel]` / `IViewFor<T>` convention
+  where applicable. On ViewModelChanged/Loaded/Unloaded, detach the previous
+  observer, attach at most once to the current model, and settle gestures by
+  existing policy. Unloaded is not permission to dispose a parent-owned model.
 
 ## 5. Implementation sequence
 
-Each slice is reviewable and must leave a buildable, tested inspector. Work in the
-listed order. Within each slice: characterize behavior, make one bounded change,
-run focused tests, compare affected visuals, then request review. Do not postpone
-visual comparisons until the final slice. No automatic commits.
+Each slice is reviewable and must leave a buildable, tested inspector. Work in
+the listed order. Within each slice: characterize behavior, make one bounded
+change, run focused tests, compare affected visuals, then request review. Do not
+postpone visual comparisons until the final slice. No automatic commits.
 
 ### IR-01 — Baseline, inventory and test navigation
 
@@ -220,19 +233,21 @@ this plan. No production changes.
    Do not require a clean tree or overwrite concurrent edits.
 2. Inventory each current field: stable property ID, displayed value/unit,
    conversion, section/disclosure, default expansion, diagnostic and edit owner.
-   Include controls nested in atmosphere-source views and the compensation curve.
-   Confirm 42 scene cards and seven section headers; do not equate cards to scalar
-   property count (one RGB card has three channels).
-3. Read `ResponsivePropertyRowsTests`, `ComponentLayoutTests`, `InspectorBindingTests`,
-   `NumericGesturesTests`, `SelectionGesturesTests`, `DirectionalCompoundTests`,
-   `BackgroundCardTests` and `AerialStartTests`. Use the coverage map in section 7.
+   Include controls nested in atmosphere-source views and the compensation
+   curve. Confirm 42 scene cards and seven section headers; do not equate cards
+   to scalar property count (one RGB card has three channels).
+3. Read `ResponsivePropertyRowsTests`, `ComponentLayoutTests`,
+   `InspectorBindingTests`, `NumericGesturesTests`, `SelectionGesturesTests`,
+   `DirectionalCompoundTests`, `BackgroundCardTests` and `AerialStartTests`. Use
+   the coverage map in section 7.
 4. Create local-only baseline captures for the matrix in section 6. Add focused
-   **durable assertions** for any untested contract that this refactor will touch.
-   Keep new capture scripts and extra capture calls ad hoc and uncommitted.
-5. Locate test helpers using FindName, Tag or direct Content casts. Plan to replace
-   only extraction-sensitive lookups with helpers that locate the actual section
-   or field across child namescopes. Do not modify assertions yet just to fit the
-   proposed tree.
+   **durable assertions** for any untested contract that this refactor will
+   touch. Keep new capture scripts and extra capture calls ad hoc and
+   uncommitted.
+5. Locate test helpers using FindName, Tag or direct Content casts. Plan to
+   replace only extraction-sensitive lookups with helpers that locate the actual
+   section or field across child namescopes. Do not modify assertions yet just
+   to fit the proposed tree.
 
 Exit: reproducible baseline and inventory reviewed; existing failures separated
 from regressions; no unexplained visual state missing from the matrix.
@@ -246,113 +261,128 @@ search/disclosure tests.
 2. Declare Planet & ground, Scattering, Aerial perspective and the four Exposure
    disclosures directly around their existing cards. Copy existing defaults,
    spacing and QuietDisclosure style; do not restyle them.
-3. Remove `OrganizeSceneSections` and `AddDisclosure`. Preserve card indexes needed
-   by the existing filter with explicit references/registration while migrating;
-   do not identify groups by display strings or reparent controls.
+3. Remove `OrganizeSceneSections` and `AddDisclosure`. Preserve card indexes
+   needed by the existing filter with explicit references/registration while
+   migrating; do not identify groups by display strings or reparent controls.
 4. Verify 42 cards, exact headings/order, defaults, repeated open/close, search
-   expansion/restoration, and no dirty/history changes. Compare section captures.
+   expansion/restoration, and no dirty/history changes. Compare section
+   captures.
 
-Exit: actual layout is visible in XAML; no runtime remove/reinsert or label-based
-layout construction; all corresponding UI assertions and visual checks pass.
+Exit: actual layout is visible in XAML; no runtime remove/reinsert or
+label-based layout construction; all corresponding UI assertions and visual
+checks pass.
 
-**IR-02 result — landed_needs_validation.** Runtime section reordering and disclosure creation
-were removed. XAML declares the seven sections and nested groups in their existing
-order/default state. Disclosure field identities are asserted in order; native UI
-Automation repeatedly toggles each realized header and verifies the chevron and
-content visibility. Debug/x64 WorldEditor and Unit.UI builds passed; focused
-section/search/navigation tests passed 4/4 and the responsive/binding subset passed
-57/57. Existing compound/disclosure captures were compared; Background section
-captures show variable vertical clipping/displacement and the ad-hoc nested
-capture attempts did not produce reliable complete content images. These are not
-accepted deviations or full visual acceptance. The reviewer-requested Histogram
-field order, ordered identity assertions, header automation and LF/XAML formatting
-corrections are implemented. The temporary content-shape registration bridge was
-removed in IR-03.
+**IR-02 result — landed_needs_validation.** Runtime section reordering and
+disclosure creation were removed. XAML declares the seven sections and nested
+groups in their existing order/default state. Disclosure field identities are
+asserted in order; native UI Automation repeatedly toggles each realized header
+and verifies the chevron and content visibility. Debug/x64 WorldEditor and
+Unit.UI builds passed; focused section/search/navigation tests passed 4/4 and
+the responsive/binding subset passed 57/57. Existing compound/disclosure
+captures were compared; Background section captures show variable vertical
+clipping/displacement and the ad-hoc nested capture attempts did not produce
+reliable complete content images. These are not accepted deviations or full
+visual acceptance. The reviewer-requested Histogram field order, ordered
+identity assertions, header automation and LF/XAML formatting corrections are
+implemented. The temporary content-shape registration bridge was removed in
+IR-03.
 
 ### IR-03 — Separate search/applicability from the control tree
 
 Dependencies: IR-02. Files: `EnvironmentView.xaml.cs`, proposed `Presentation/`
 types, Environment bindings, Unit and Unit.UI tests.
 
-1. Add typed scope/category values and field presentation entries keyed by existing
-   property identity plus a distinct presentation key where several UI fields edit
-   one property. A vector's channel/gesture identity is not its display label.
-2. Populate explicit label, identifier aliases, description and keywords from the
-   IR-01 inventory. Search must not depend on a realized template, selected enum
-   text or dynamically inserted diagnostic text. Preserve documented aliases; if
-   removal of value-based searching affects a real consumer, seek approval first.
+1. Add typed scope/category values and field presentation entries keyed by
+   existing property identity plus a distinct presentation key where several UI
+   fields edit one property. A vector's channel/gesture identity is not its
+   display label.
+2. Populate explicit label, identifier aliases, description and keywords from
+   the IR-01 inventory. Search must not depend on a realized template, selected
+   enum text or dynamically inserted diagnostic text. Preserve documented
+   aliases; if removal of value-based searching affects a real consumer, seek
+   approval first.
 3. Move query token normalization, matching, applicability message and temporary
    expansion override/restoration into a small observable presentation model.
-   Preserve current query splitting/AND matching before considering improvements.
-4. Declare a help/applicability TextBlock in each affected field composition. Bind
-   text/visibility instead of wrapping Content at runtime. Keep errors distinct
-   from applicability notes.
-5. Delete `CollectSearchTerms`, search-text caches over UI controls and dynamic note
-   construction. Keep focus/BringIntoView in the view, using stable field identity.
-6. Test multi-term/alias/no-match search, mode changes during search, scope changes,
-   inactive Auto/Spot/Manual fields, None tone mapper, expansion restoration and
-   diagnostic focus. Verify hidden controls retain authored values.
+   Preserve current query splitting/AND matching before considering
+   improvements.
+4. Declare a help/applicability TextBlock in each affected field composition.
+   Bind text/visibility instead of wrapping Content at runtime. Keep errors
+   distinct from applicability notes.
+5. Delete `CollectSearchTerms`, search-text caches over UI controls and dynamic
+   note construction. Keep focus/BringIntoView in the view, using stable field
+   identity.
+6. Test multi-term/alias/no-match search, mode changes during search, scope
+   changes, inactive Auto/Spot/Manual fields, None tone mapper, expansion
+   restoration and diagnostic focus. Verify hidden controls retain authored
+   values.
 
-Exit: headless tests cover matching/applicability; native tests prove display and
-focus behavior. Search no longer crawls or mutates the content tree.
+Exit: headless tests cover matching/applicability; native tests prove display
+and focus behavior. Search no longer crawls or mutates the content tree.
 
-**IR-03 result — landed_needs_validation.** Explicit metadata covers the 42 scene
-cards and canonical scene descriptors. Matching retains punctuation/case-insensitive
-AND tokens, original aliases and intentional enum/source keywords. Applicability
-and expansion overrides/restoration are headless presentation policy; notes are
-declared in XAML and bound separately from errors. Registration uses explicit
-card/disclosure references, with no content-tree crawling or runtime wrapping.
-Model replacement detaches the previous observer. Search unit tests pass 9/9;
-binding/focus UI passes 36/36 and replacement/content retention passes 2/2.
-Matched native visual acceptance remains outstanding.
+**IR-03 result — landed_needs_validation.** Explicit metadata covers the 42
+scene cards and canonical scene descriptors. Matching retains
+punctuation/case-insensitive AND tokens, original aliases and intentional
+enum/source keywords. Applicability and expansion overrides/restoration are
+headless presentation policy; notes are declared in XAML and bound separately
+from errors. Registration uses explicit card/disclosure references, with no
+content-tree crawling or runtime wrapping. Model replacement detaches the
+previous observer. Search unit tests pass 9/9; binding/focus UI passes 36/36 and
+replacement/content retention passes 2/2. Matched native visual acceptance
+remains outstanding.
 
 ### IR-04 — Pilot a reusable numeric field
 
 Dependencies: IR-03. Projects: Editor.Controls, WorldEditor, WorldEditor tests.
 
-1. Add the composed `InspectorNumberField` described in section 4. Expose DPs for
-   label, qualifier/prefix, value, mixed state, mask, layout/minimum width, error
-   text/error state and applicability text. Forward the existing NumberBox start,
-   completion and validation event arguments without losing raw expression text.
-2. Internally retain the supported PropertyCard/NumberBox/TextBlock relationship.
-   Apply scoped shared styles to the internal card and number; explicitly forward
-   FontSize and other control metadata where UserControl inheritance is insufficient.
-   Do not add a duplicate static label or forward pointer drags from another label.
-3. Migrate **Perspective Camera only**. Keep near/far related diagnostics and the
-   existing edit coordinator. Update test lookup helpers for the new composition,
-   not the expected alignment, error or gesture outcomes.
+1. Add the composed `InspectorNumberField` described in section 4. Expose DPs
+   for label, qualifier/prefix, value, mixed state, mask, layout/minimum width,
+   error text/error state and applicability text. Forward the existing NumberBox
+   start, completion and validation event arguments without losing raw
+   expression text.
+2. Internally retain the supported PropertyCard/NumberBox/TextBlock
+   relationship. Apply scoped shared styles to the internal card and number;
+   explicitly forward FontSize and other control metadata where UserControl
+   inheritance is insufficient. Do not add a duplicate static label or forward
+   pointer drags from another label.
+3. Migrate **Perspective Camera only**. Keep near/far related diagnostics and
+   the existing edit coordinator. Update test lookup helpers for the new
+   composition, not the expected alignment, error or gesture outcomes.
 4. Run responsive metadata-detachment/rebinding and native caption-drag tests;
-   resize during drag, unload/reload, test Enter/Escape and rejection/correction.
+   resize during drag, unload/reload, test Enter/Escape and
+   rejection/correction.
 5. Only after pilot approval, migrate ordinary scalar fields in Environment and
-   Directional Light in small batches. Leave special curve/vector editors explicit.
+   Directional Light in small batches. Leave special curve/vector editors
+   explicit.
 
 Exit: fewer repeated numeric/diagnostic blocks; same caption instance through
 reflow, same measured positions/text sizes and same command/history semantics.
 Stop and review if the wrapper needs new tree-search infrastructure or a copied
-PropertyCard template. A necessary shared API change belongs to its owning control
-and requires an approved, focused contract/test update first.
+PropertyCard template. A necessary shared API change belongs to its owning
+control and requires an approved, focused contract/test update first.
 
-**IR-04 result — landed_needs_validation.** All 52 declared ordinary scalar fields
-(Camera 4, Environment 29, Directional Light 16, atmosphere-source view 3) compose the existing
-PropertyCard and NumberBox in shared `InspectorNumberField`, with DPs for field
-metadata/value/mixed state/styles/feedback and original edit/validation arguments.
-Command/session and related diagnostic ownership are unchanged. Specialized Aerial
-Start validation/focus and curve/vector editing remain explicit. Scalar non-pointer
-UI tests pass 49/49; the isolated native caption retry passes 7/7, including reflow
+**IR-04 result — landed_needs_validation.** All 52 declared ordinary scalar
+fields (Camera 4, Environment 29, Directional Light 16, atmosphere-source
+view 3) compose the existing PropertyCard and NumberBox in shared
+`InspectorNumberField`, with DPs for field metadata/value/mixed
+state/styles/feedback and original edit/validation arguments. Command/session
+and related diagnostic ownership are unchanged. Specialized Aerial Start
+validation/focus and curve/vector editing remain explicit. Scalar non-pointer UI
+tests pass 49/49; the isolated native caption retry passes 7/7, including reflow
 and reload. Six Light-theme reference/composed cases are pixel-identical at
 260/340/480 DIPs with 100% text, 420 DIPs with 150%, and 480/760 DIPs with 200%.
 Those references reconstruct the original direct card/number panel in the same
-native fixture; they are not historical full-inspector screenshots. Full affected
-inspector visual acceptance remains pending.
+native fixture; they are not historical full-inspector screenshots. Full
+affected inspector visual acceptance remains pending.
 
 Combined verification: Debug/x64 shared Controls, WorldEditor, Unit, Unit.UI,
 Integration.UI and editor app builds passed against installed-SDK references.
-Full refactor suites passed **224/224 Unit** and **226/226 Unit.UI** before final
-defect fixes. The final targeted native run passes **6/6**, covering both role
-assignment policies and all four source-backed/library-only glTF/FBX workflows;
-strict dependency-report unit tests pass **5/5**. Scoped inspector analysis passed.
-Full suites were not rerun after the final fixes. Earlier 214/214, 212/212 and
-221/221 results remain historical only. The reviewer owns in-editor validation.
+Full refactor suites passed **224/224 Unit** and **226/226 Unit.UI** before
+final defect fixes. The final targeted native run passes **6/6**, covering both
+role assignment policies and all four source-backed/library-only glTF/FBX
+workflows; strict dependency-report unit tests pass **5/5**. Scoped inspector
+analysis passed. Full suites were not rerun after the final fixes. Earlier
+214/214, 212/212 and 221/221 results remain historical only. The reviewer owns
+in-editor validation.
 
 ### IR-05 — Extract RGB, curve and picker compositions
 
@@ -361,141 +391,163 @@ Dependencies: IR-04. Files: existing RGB/curve helpers, color view fragments,
 
 1. Extract `InspectorRgbField`: preserve PropertyCard.LeadingContent swatch,
    stacked annotation, configured VectorBox, per-channel events, diagnostics and
-   automation names. Provide an explicit color/multiplier distinction; multipliers
-   never have a gamut-limited picker. Reuse `InspectorRgbPresentation` and
-   `InspectorColorGestures`, including captured EditScopeId protection.
-2. Migrate Background first, then Ground Albedo and light color; compare each before
-   proceeding. Keep per-axis edits target-specific; a full picker edit intentionally
-   changes the complete RGB value. Merely displaying a swatch must not author data.
+   automation names. Provide an explicit color/multiplier distinction;
+   multipliers never have a gamut-limited picker. Reuse
+   `InspectorRgbPresentation` and `InspectorColorGestures`, including captured
+   EditScopeId protection.
+2. Migrate Background first, then Ground Albedo and light color; compare each
+   before proceeding. Keep per-axis edits target-specific; a full picker edit
+   intentionally changes the complete RGB value. Merely displaying a swatch must
+   not author data.
 3. Extract ExposureCompensationCurveEditor and its key/list policy. Retain the
-   160-by-36 preview, current key limit, finite/increasing-EV validation, add/remove,
-   edit grouping, diagnostics and undo. Keep projected Points in the view helper.
-4. Extract duplicated geometry/material picker content as shared presentation with
-   typed row templates. Keep catalog/material services, stable rows and assignment
-   target capture in Geometry's owning model. Texture picker can reuse the content
-   only if its row contract genuinely matches; do not build a universal picker API.
+   160-by-36 preview, current key limit, finite/increasing-EV validation,
+   add/remove, edit grouping, diagnostics and undo. Keep projected Points in the
+   view helper.
+4. Extract duplicated geometry/material picker content as shared presentation
+   with typed row templates. Keep catalog/material services, stable rows and
+   assignment target capture in Geometry's owning model. Texture picker can
+   reuse the content only if its row contract genuinely matches; do not build a
+   universal picker API.
 5. Preserve current picker control type, opening/dismissal, focus and layout. A
-   switch to ListView may be worthwhile, but is a separate reviewed deviation with
-   keyboard/selection tests, not a prerequisite for extraction.
+   switch to ListView may be worthwhile, but is a separate reviewed deviation
+   with keyboard/selection tests, not a prerequisite for extraction.
 
-Exit: RGB values/swatches, curve preview and reference assignment behave identically;
-all affected matrix captures compared. No scene/service dependency enters shared
-Editor.Controls and no async picker completion edits a later selection.
+Exit: RGB values/swatches, curve preview and reference assignment behave
+identically; all affected matrix captures compared. No scene/service dependency
+enters shared Editor.Controls and no async picker completion edits a later
+selection.
 
-**IR-05 result — landed_needs_validation.** RGB colors and multipliers now share the existing
-card/vector composition and captured-owner picker policy. Background, Ground Albedo,
-Directional Light color, Sky Luminance and both disk-scale presentations are migrated.
-The curve editor owns stable key rows and their policy, borrows the existing scene
-edit owner and diagnostics, and preserves view-owned preview points. Geometry/material
-flyouts use shared picker content with typed row templates; services and assignment
-target capture remain with Geometry. The texture layout is intentionally not forced
-into the different geometry/material row contract. RGB focused UI passes 53/53;
-curve/search unit tests pass 17/17 and Inspector binding UI passes 36/36.
-Fourteen new composition/adapter cases pass; typed picker invocations retain the
-original row, and accessory brush/corner/automation changes update without replacing
+**IR-05 result — landed_needs_validation.** RGB colors and multipliers now share
+the existing card/vector composition and captured-owner picker policy.
+Background, Ground Albedo, Directional Light color, Sky Luminance and both
+disk-scale presentations are migrated. The curve editor owns stable key rows and
+their policy, borrows the existing scene edit owner and diagnostics, and
+preserves view-owned preview points. Geometry/material flyouts use shared picker
+content with typed row templates; services and assignment target capture remain
+with Geometry. The texture layout is intentionally not forced into the different
+geometry/material row contract. RGB focused UI passes 53/53; curve/search unit
+tests pass 17/17 and Inspector binding UI passes 36/36. Fourteen new
+composition/adapter cases pass; typed picker invocations retain the original
+row, and accessory brush/corner/automation changes update without replacing
 inputs. Ten color/multiplier image pairs are pixel-identical across 100/150/200%
 font-size cases. Geometry/material list pairs are pixel-identical, including
-notices, None, queued and disabled/missing rows. The curve preview/key composition
-matches the original layout and typography; only 46 rounded-border alpha pixels
-differ by at most 3/255, with no RGB, geometry or text differences. All comparisons
-use Light native fixtures and source-reconstructed direct compositions, not historical
-full-inspector captures. Temporary capture edits are removed. Full affected section
-and native popup/focus visual checks remain under IR-V02.
+notices, None, queued and disabled/missing rows. The curve preview/key
+composition matches the original layout and typography; only 46 rounded-border
+alpha pixels differ by at most 3/255, with no RGB, geometry or text differences.
+All comparisons use Light native fixtures and source-reconstructed direct
+compositions, not historical full-inspector captures. Temporary capture edits
+are removed. Full affected section and native popup/focus visual checks remain
+under IR-V02.
 
 ### IR-06 — Extract Environment sections and their models
 
 Dependencies: IR-03 through IR-05. Files: Environment views/models/observation,
 AtmosphereSourceEditor, view registration/composition, testsupport consumers.
 
-1. Extract one section at a time: Background, Sky Atmosphere, Exposure, Atmosphere
-   Lights, then the smaller post-processing composition. Supply typed child models
-   through the existing view convention. Carry the shared styles into the correct
-   resource scope and verify URI/resource resolution after moving XAML.
+1. Extract one section at a time: Background, Sky Atmosphere, Exposure,
+   Atmosphere Lights, then the smaller post-processing composition. Supply typed
+   child models through the existing view convention. Carry the shared styles
+   into the correct resource scope and verify URI/resource resolution after
+   moving XAML.
 2. Move each section's properties, diagnostics, display-unit adapters and change
-   submission with it. Parent retains scene identity/lifetime, selection and shared
-   document context. Do not maintain forwarding properties on the parent just for
-   old tests; migrate actual consumers and tests in the same bounded change.
-3. Give scene-environment edits one explicit shared edit/diagnostic owner, injected
-   into the child models. Move light-assignment policy/observation and its existing
-   coordinator into AtmosphereLightsSectionViewModel. Do not create competing
-   histories or one new transaction service per child. Child models do not dispose
-   a borrowed coordinator.
-4. Preserve paired exposure bounds/percentile diagnostics, current initial-source
-   reset snapshots, primary/secondary DirectionalLight model instances and source
-   role conflict behavior. Bind selection/context before accepting child input.
-5. Move Aerial Start focus realization into the Sky section; parent asks by stable
-   ID. Clear query/scope, expand the group, wait for realization, scroll/focus and
-   acknowledge only on success. Do not FindName across UserControl namescopes.
+   submission with it. Parent retains scene identity/lifetime, selection and
+   shared document context. Do not maintain forwarding properties on the parent
+   just for old tests; migrate actual consumers and tests in the same bounded
+   change.
+3. Give scene-environment edits one explicit shared edit/diagnostic owner,
+   injected into the child models. Move light-assignment policy/observation and
+   its existing coordinator into AtmosphereLightsSectionViewModel. Do not create
+   competing histories or one new transaction service per child. Child models do
+   not dispose a borrowed coordinator.
+4. Preserve paired exposure bounds/percentile diagnostics, current
+   initial-source reset snapshots, primary/secondary DirectionalLight model
+   instances and source role conflict behavior. Bind selection/context before
+   accepting child input.
+5. Move Aerial Start focus realization into the Sky section; parent asks by
+   stable ID. Clear query/scope, expand the group, wait for realization,
+   scroll/focus and acknowledge only on success. Do not FindName across
+   UserControl namescopes.
 6. Handle model replacement while loaded as well as unload/reload. Remove old
    observers before adding new ones; preserve injected scheduler behavior and
-   cancellation of queued asset callbacks. Test both source and scene replacement.
+   cancellation of queued asset callbacks. Test both source and scene
+   replacement.
 
-Exit: EnvironmentView is composition rather than a field catalog; no parent access
-to child internals to construct layout; 42 cards remain discoverable through test
-helpers; search/reset/diagnostic navigation, scheduling and source dependencies pass.
+Exit: EnvironmentView is composition rather than a field catalog; no parent
+access to child internals to construct layout; 42 cards remain discoverable
+through test helpers; search/reset/diagnostic navigation, scheduling and source
+dependencies pass.
 
-**IR-06 result — validated implementation gates.** The parent owns scene identity and five
-stable section models/views; ordinary scene edits share one explicit edit/diagnostic
-owner. Source role policy, subtree/component observation, initial snapshots and both
-canonical Light editors belong to Atmosphere Lights. Exposure owns the scheduled
-texture catalog and curve model. Each view registers its own controls; the parent
-uses the registry for browsing, not child namescopes to build layout. Sky owns
-Aerial Start realization/focus. All consumers and tests now access section-owned
-properties, with no parent property-forwarding compatibility layer. Final visual
-and native checks are recorded in IR-09.
+**IR-06 result — validated implementation gates.** The parent owns scene
+identity and five stable section models/views; ordinary scene edits share one
+explicit edit/diagnostic owner. Source role policy, subtree/component
+observation, initial snapshots and both canonical Light editors belong to
+Atmosphere Lights. Exposure owns the scheduled texture catalog and curve model.
+Each view registers its own controls; the parent uses the registry for browsing,
+not child namescopes to build layout. Sky owns Aerial Start realization/focus.
+All consumers and tests now access section-owned properties, with no parent
+property-forwarding compatibility layer. Final visual and native checks are
+recorded in IR-09.
 
 ### IR-07 — Reduce scalar binding duplication and split Light presentation
 
-Dependencies: IR-06. Files: PerspectiveCameraViewModel, DirectionalLightViewModel,
-their presentation/views, existing schema binding consumers.
+Dependencies: IR-06. Files: PerspectiveCameraViewModel,
+DirectionalLightViewModel, their presentation/views, existing schema binding
+consumers.
 
-1. Pilot on one camera scalar: bind to a public typed PropertyBinding surface or a
-   small field adapter exposing Value, IsMixed and diagnostics. Remove the duplicate
-   observable value/mixed fields and their manual synchronization only when model
-   refresh and rejected-value restoration are proven equivalent.
+1. Pilot on one camera scalar: bind to a public typed PropertyBinding surface or
+   a small field adapter exposing Value, IsMixed and diagnostics. Remove the
+   duplicate observable value/mixed fields and their manual synchronization only
+   when model refresh and rejected-value restoration are proven equivalent.
 2. Use a generic, disposable registration helper for repeated ValueRequested
-   wiring. It must enforce input-enabled checks, ModelChanged diagnostic semantics,
-   target/context lifetime and detach subscriptions. No reflection, dynamic types,
-   global registry or new abstract-editor hierarchy.
+   wiring. It must enforce input-enabled checks, ModelChanged diagnostic
+   semantics, target/context lifetime and detach subscriptions. No reflection,
+   dynamic types, global registry or new abstract-editor hierarchy.
 3. Keep explicit adapters for kilometres/metres and degrees/radians; keep vector
-   per-axis semantics and sun-direction policy explicit. Do not bind full Vector3
-   replacement to a mixed-axis edit. Use NotifyPropertyChangedFor only for simple
-   computed-property dependencies, not command submission side effects.
+   per-axis semantics and sun-direction policy explicit. Do not bind full
+   Vector3 replacement to a mixed-axis edit. Use NotifyPropertyChangedFor only
+   for simple computed-property dependencies, not command submission side
+   effects.
 4. Extract Light shadow/cascade presentation subviews if still substantial after
-   primitive reuse. Supply the same owning Light model; do not reconstruct it when
-   a disclosure opens. Move pure orientation conversion into a focused existing
-   owner or local collaborator, preserving Z-up, emitted forward -Y and parent rules.
+   primitive reuse. Supply the same owning Light model; do not reconstruct it
+   when a disclosure opens. Move pure orientation conversion into a focused
+   existing owner or local collaborator, preserving Z-up, emitted forward -Y and
+   parent rules.
 5. Present the Angular diameter qualifier correction (rad to degrees) separately
-   for review; verify stored/native values are unchanged and conversion occurs once.
+   for review; verify stored/native values are unchanged and conversion occurs
+   once.
 
 Exit: ordinary field state has one source; less repeated synchronization/wiring;
-near/far, mixed fields, shadows, sun direction and color gestures retain behavior.
-No extension of arithmetic semantics to previously unsupported fields by accident.
+near/far, mixed fields, shadows, sun direction and color gestures retain
+behavior. No extension of arithmetic semantics to previously unsupported fields
+by accident.
 
-**IR-07 result — validated implementation gates.** Camera's four public typed bindings own
-Value/IsMixed directly. Generic disposable registrations route value requests and
-suppress model-refresh echoes, preserving rejection diagnostics and cancellation.
-Light's ordinary scalar adapters use their existing bindings as the sole state;
-per-target vector edits and degree/radian/count conversions remain explicit.
-Shadow/cascade composition receives the existing Light model, while pure orientation
-conversion has a focused owner. The existing `rad` qualifier is intentionally
-unchanged until its separate visual correction is reviewed; stored values and the
-degree adapter remain unchanged. Final qualification is recorded in IR-09.
+**IR-07 result — validated implementation gates.** Camera's four public typed
+bindings own Value/IsMixed directly. Generic disposable registrations route
+value requests and suppress model-refresh echoes, preserving rejection
+diagnostics and cancellation. Light's ordinary scalar adapters use their
+existing bindings as the sole state; per-target vector edits and
+degree/radian/count conversions remain explicit. Shadow/cascade composition
+receives the existing Light model, while pure orientation conversion has a
+focused owner. The existing `rad` qualifier is intentionally unchanged until its
+separate visual correction is reviewed; stored values and the degree adapter
+remain unchanged. Final qualification is recorded in IR-09.
 
 ### IR-08 — Extract Transform sessions and inspector-host collaborators
 
 Dependencies: IR-07. Files: TransformViewModel, InspectorEditSessionCoordinator,
 SceneNodeEditorViewModel and relevant partials; test fixtures/composition.
 
-1. Move Transform's session dictionaries, wheel idle work, gate/pending task lifetime,
-   relative expression policy and cancellation into TransformEditController. Supply
-   captured context/selection and existing command operations. Keep field values
-   and mixed/diagnostic presentation in the VM.
-2. Characterize each terminal path before extraction. Preserve per-target original
-   values, late-event suppression, single terminal submission, pending task draining
-   and safe disposal. Do not make the common coordinator handle relative expressions
-   by adding boolean policy combinations. Share matching mechanics only after tests
-   establish equivalence and a reviewer accepts the boundary.
+1. Move Transform's session dictionaries, wheel idle work, gate/pending task
+   lifetime, relative expression policy and cancellation into
+   TransformEditController. Supply captured context/selection and existing
+   command operations. Keep field values and mixed/diagnostic presentation in
+   the VM.
+2. Characterize each terminal path before extraction. Preserve per-target
+   original values, late-event suppression, single terminal submission, pending
+   task draining and safe disposal. Do not make the common coordinator handle
+   relative expressions by adding boolean policy combinations. Share matching
+   mechanics only after tests establish equivalence and a reviewer accepts the
+   boundary.
 3. Extract editor factory construction from SceneNodeEditorViewModel into an
    inspector-local factory collaborator. Reuse scoped dependencies; no second DI
    container and no global service locator. Preserve cached editor instances.
@@ -503,21 +555,22 @@ SceneNodeEditorViewModel and relevant partials; test fixtures/composition.
    with one explicit callback. Keep component filter transition, selected scene,
    editor enablement and navigation with the host. Leave view realization, draft
    settlement before hiding and scroll-to-top in SceneNodeEditorView.
-5. Test add/remove/replacement, filter switching, pending drag/text, async picker,
-   queued wheel work, document switch, deletion and unload/reload. Inspect still
-   navigates without changing viewport or dirty state.
+5. Test add/remove/replacement, filter switching, pending drag/text, async
+   picker, queued wheel work, document switch, deletion and unload/reload.
+   Inspect still navigates without changing viewport or dirty state.
 
-Exit: Transform VM no longer owns async session machinery; inspector host no longer
-constructs every editor or owns every subscription. Gesture and layout suites pass,
-including resizing/reflow while an edit is active.
+Exit: Transform VM no longer owns async session machinery; inspector host no
+longer constructs every editor or owns every subscription. Gesture and layout
+suites pass, including resizing/reflow while an edit is active.
 
-**IR-08 result — validated implementation gates.** Transform's controller owns sessions,
-original target values, relative expressions, wheel timers, the edit gate, pending
-draining and disposal. The VM retains values/mixed/source feedback. Inspector-local
-factory construction reuses scoped services and the host's cached instances. A
-disposable selected-component/surface observer has one typed callback and
-generation-guards queued work; host navigation/filter/input orchestration stays
-with the host. Final lifetime/native qualification is recorded in IR-09.
+**IR-08 result — validated implementation gates.** Transform's controller owns
+sessions, original target values, relative expressions, wheel timers, the edit
+gate, pending draining and disposal. The VM retains values/mixed/source
+feedback. Inspector-local factory construction reuses scoped services and the
+host's cached instances. A disposable selected-component/surface observer has
+one typed callback and generation-guards queued work; host
+navigation/filter/input orchestration stays with the host. Final lifetime/native
+qualification is recorded in IR-09.
 
 ### IR-09 — Retire duplicates and qualify the result
 
@@ -530,56 +583,65 @@ owning documentation and tests; shared resource consumers as required.
    retire duplicate local controls/templates and their Generic.xaml references.
    Do not delete the live shared versions or unrelated resource aliases.
 2. Review new files for clear ownership, explicit inputs, correct member style,
-   observer/disposal symmetry and absence of compatibility forwarding scaffolding.
-   No hard line limit: explain any large cohesive algorithm; reject cosmetic partials.
+   observer/disposal symmetry and absence of compatibility forwarding
+   scaffolding. No hard line limit: explain any large cohesive algorithm; reject
+   cosmetic partials.
 3. Build the editor and owning tests; run full relevant Unit and Unit.UI suites,
    targeted Integration.UI workflows and opt-in C# analysis. A missing installed
    native SDK is a blocker, not authorization for an engine build.
-4. Repeat the full visual matrix, including live native editor inspection. Obtain
-   approval for deviations; document compact results rather than committing images.
-5. Update owning UI/LLD documentation only where the architecture actually changed.
-   Record final outcome/remaining/checks beside this plan. Link a concise summary
-   from IMPLEMENTATION_STATUS.md without rewriting historical milestone evidence
-   or claiming missing renderer/cooker workflows are now qualified.
+4. Repeat the full visual matrix, including live native editor inspection.
+   Obtain approval for deviations; document compact results rather than
+   committing images.
+5. Update owning UI/LLD documentation only where the architecture actually
+   changed. Record final outcome/remaining/checks beside this plan. Link a
+   concise summary from IMPLEMENTATION_STATUS.md without rewriting historical
+   milestone evidence or claiming missing renderer/cooker workflows are now
+   qualified.
 
-Exit: no duplicate control authority, no unexplained visual deviations, no regression
-in the covered authoring workflows, all required evidence recorded accurately.
+Exit: no duplicate control authority, no unexplained visual deviations, no
+regression in the covered authoring workflows, all required evidence recorded
+accurately.
 
-**IR-09 result — implementation complete; reviewer validation pending.** Repository-wide searches found no live consumer of
-the old local PropertyCard/PropertiesExpander types or resource URIs outside their
-own templates and Generic references. The unused implementations/templates and
-local theme dictionary are removed; Generic now references the shared owner and
+**IR-09 result — implementation complete; reviewer validation pending.**
+Repository-wide searches found no live consumer of the old local
+PropertyCard/PropertiesExpander types or resource URIs outside their own
+templates and Generic references. The unused implementations/templates and local
+theme dictionary are removed; Generic now references the shared owner and
 retains ViewportIcons. The coordinated implementation passes the full Unit suite
-224/224 and full Unit.UI 226/226 before the final defect fixes. The final targeted
-native run passes 6/6 and strict report tests pass 5/5. Scoped analysis found no
-reported diagnostics in the modified inspector production files. No temporary
-capture code remains. The reviewer owns in-editor validation; no broader final
-suite rerun or manual acceptance is claimed.
+224/224 and full Unit.UI 226/226 before the final defect fixes. The final
+targeted native run passes 6/6 and strict report tests pass 5/5. Scoped analysis
+found no reported diagnostics in the modified inspector production files. No
+temporary capture code remains. The reviewer owns in-editor validation; no
+broader final suite rerun or manual acceptance is claimed.
 
 ## 6. Reviewer-owned in-editor validation
 
 The reviewer explicitly ended screenshot/matrix completion as an implementation
-gate. Stop capture work and deliver the implemented editor for the reviewer's own
-in-editor validation. This supersedes earlier per-slice capture and full-matrix
-requirements; it does not authorize ignoring defects or weakening behavioral tests.
+gate. Stop capture work and deliver the implemented editor for the reviewer's
+own in-editor validation. This supersedes earlier per-slice capture and
+full-matrix requirements; it does not authorize ignoring defects or weakening
+behavioral tests.
 
 Implementation qualification retains automated geometry, typography, disclosure,
 search, focus, interaction, mixed/per-axis, undo/cancel, persistence and native
 synchronization checks. Fix failures and report exact causes. Manual appearance,
-OS accessibility/theme and live-editor usability acceptance belong to the reviewer.
-Do not claim those manual checks have been performed on the reviewer's behalf.
+OS accessibility/theme and live-editor usability acceptance belong to the
+reviewer. Do not claim those manual checks have been performed on the reviewer's
+behalf.
 
-Temporary capture code is removed, and any existing images/reference reconstructions
-remain outside Git. Reconstructed references with binding/realization differences
-are not trustworthy historical parity evidence and are not used to close defects.
+Temporary capture code is removed, and any existing images/reference
+reconstructions remain outside Git. Reconstructed references with
+binding/realization differences are not trustworthy historical parity evidence
+and are not used to close defects.
 
 ## 7. Verification map and commands
 
-Run from repository-root PowerShell in a Visual Studio developer shell. Provision
-the pinned environment with `./init.ps1 -NoRestore` when needed; see root AGENTS.md.
-Use the installed Debug native SDK at `projects/Oxygen.Engine/out/install/Debug`.
-Do not build CMake or run engine provisioning as part of this UI refactor. Avoid
-concurrent MSBuild runs sharing outputs.
+Run from repository-root PowerShell in a Visual Studio developer shell.
+Provision the pinned environment with `./init.ps1 -NoRestore` when needed; see
+root AGENTS.md. Use the installed Debug native SDK at
+`projects/Oxygen.Engine/out/install/Debug`. Do not build CMake or run engine
+provisioning as part of this UI refactor. Avoid concurrent MSBuild runs sharing
+outputs.
 
 Example scoped build/run pairs (the runner does not build):
 
@@ -598,10 +660,11 @@ MSBuild.exe projects/Oxygen.Editor.WorldEditor/src/Oxygen.Editor.WorldEditor.csp
 ```
 
 For a single slice replace the filter with the relevant class/scenario. At IR-09
-run the entire built Unit.UI suite by omitting the filter. Include separate shared
-control builds/analysis and affected consumers (for example MaterialEditor) if a
-shared API/resource was changed. Use existing WorldEditor UI tests for the composed
-control initially; do not assume an Editor.Controls test project exists.
+run the entire built Unit.UI suite by omitting the filter. Include separate
+shared control builds/analysis and affected consumers (for example
+MaterialEditor) if a shared API/resource was changed. Use existing WorldEditor
+UI tests for the composed control initially; do not assume an Editor.Controls
+test project exists.
 
 | Concern                                               | Existing tests to read/run; add focused cases rather than replacing them                                                                                                                                                |
 | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -621,16 +684,17 @@ interaction assertions where appropriate. Do not assert a private helper call
 instead of the visible result.
 
 Extraction changes XAML namescopes: root.FindName does not locate names inside a
-child UserControl. Update `testsupport/UI/InspectorControls.cs` and local helpers
-to locate the real section by stable identity/automation metadata and then query
-its own namescope. Preserve meaningful template-part assertions at the shared
-control level. Do not add public forwarding properties, duplicate invisible
-controls or recursive production FindName workarounds solely to keep tests unchanged.
+child UserControl. Update `testsupport/UI/InspectorControls.cs` and local
+helpers to locate the real section by stable identity/automation metadata and
+then query its own namescope. Preserve meaningful template-part assertions at
+the shared control level. Do not add public forwarding properties, duplicate
+invisible controls or recursive production FindName workarounds solely to keep
+tests unchanged.
 
 For changed files run scoped hooks and `git diff --check`; review compiler/XAML
-warnings and opt-in analysis. Hooks do not replace C# analysis. No native screenshot
-review or tests are required to _write_ this plan; they are mandatory to qualify
-its implementation.
+warnings and opt-in analysis. Hooks do not replace C# analysis. No native
+screenshot review or tests are required to _write_ this plan; they are mandatory
+to qualify its implementation.
 
 ## 8. Review gates, risks and progress
 
@@ -660,27 +724,29 @@ assigned by this plan. Implementer is the developer executing a slice.
 | IR-08 | validated               | Transform controller and factory/selection observer implemented; gesture/lifetime checks passed.                                      | Implementer      |
 | IR-09 | landed_needs_validation | Implementation/audit/defect fixes complete. Reviewer performs final in-editor validation; no further capture work.                    | Reviewer         |
 
-Use `in_progress`, `landed_needs_validation`, `blocked` and `validated` accurately.
-IR-06–09 are a coordinated implementation batch at the reviewer's request; do not
-pause at each extraction substep. Retain the ownership and acceptance gates, and
-record each slice's actual result separately. After each slice record only outcome, remaining work, test commands/results,
-reviewed visual states and approved deviations beside that slice. Do not add a
-session diary or claim validation from compilation alone.
+Use `in_progress`, `landed_needs_validation`, `blocked` and `validated`
+accurately. IR-06–09 are a coordinated implementation batch at the reviewer's
+request; do not pause at each extraction substep. Retain the ownership and
+acceptance gates, and record each slice's actual result separately. After each
+slice record only outcome, remaining work, test commands/results, reviewed
+visual states and approved deviations beside that slice. Do not add a session
+diary or claim validation from compilation alone.
 
 ### IR-01 baseline and field inventory
 
-Baseline revision: `77b87e3926c4d9e4dc1f903561786813bbfe3e5f`. The initial working
-tree had a user-edited plan index and this untracked plan; no Inspector production
-files were changed. Windows Debug/x64 used .NET SDK `10.0.401`, Visual Studio
-MSBuild `18.10.1`, and the installed Debug native SDK. The baseline build completed
-with three transient MSB3026 file-lock retries while other MSBuild processes held
-shared outputs; the Inspector UI run passed **155/155** tests with
-`FullyQualifiedName~Inspector`. Existing `InspectorCapture` calls saved local-only
-native WinUI captures for responsive scalar/compound fields, Background, Sky
-Luminance and Light/Dark expanded disclosures. Representative before/after pairs
-were visually compared; the Background row capture shows a small editor-row
-vertical displacement that remains under investigation and is not accepted as a
-deviation. No native editor-window capture was made for this baseline slice.
+Baseline revision: `77b87e3926c4d9e4dc1f903561786813bbfe3e5f`. The initial
+working tree had a user-edited plan index and this untracked plan; no Inspector
+production files were changed. Windows Debug/x64 used .NET SDK `10.0.401`,
+Visual Studio MSBuild `18.10.1`, and the installed Debug native SDK. The
+baseline build completed with three transient MSB3026 file-lock retries while
+other MSBuild processes held shared outputs; the Inspector UI run passed
+**155/155** tests with `FullyQualifiedName~Inspector`. Existing
+`InspectorCapture` calls saved local-only native WinUI captures for responsive
+scalar/compound fields, Background, Sky Luminance and Light/Dark expanded
+disclosures. Representative before/after pairs were visually compared; the
+Background row capture shows a small editor-row vertical displacement that
+remains under investigation and is not accepted as a deviation. No native
+editor-window capture was made for this baseline slice.
 
 The current Environment view declares 42 outer `PropertyCard` instances. A card
 may represent several channel editors; it is not a scalar-property count. `E` is
@@ -742,12 +808,12 @@ Elevation are world-direction projections of node orientation shown in degrees;
 Angular diameter edits the light's `/angular_size_radians` through the degree
 adapter; Disk luminance scale edits `/atmosphere_disk_luminance_scale_rgb` as a
 multiplier; Per-pixel transmittance edits
-`/use_per_pixel_atmosphere_transmittance`. These child controls share the primary
-or secondary `DirectionalLightViewModel`, diagnostics and light edit owner; they
-are not added to the 42 outer scene-card count. The compensation-curve card has a
-160-by-36 view-projected preview and repeated `Metered EV100` / `Compensation EV`
-NumberBoxes; both edit one canonical curve property through the existing grouped
-edit path.
+`/use_per_pixel_atmosphere_transmittance`. These child controls share the
+primary or secondary `DirectionalLightViewModel`, diagnostics and light edit
+owner; they are not added to the 42 outer scene-card count. The
+compensation-curve card has a 160-by-36 view-projected preview and repeated
+`Metered EV100` / `Compensation EV` NumberBoxes; both edit one canonical curve
+property through the existing grouped edit path.
 
 Other component fields in the same inspector host are:
 
@@ -758,13 +824,15 @@ Other component fields in the same inspector host are:
 | Directional Light  | Color `/color` (linear RGB); Illuminance `/intensity_lux` (100000 lux); Angular diameter `/angular_size_radians` (stored radians; this view binds degree presentation while its current qualifier says `rad`); Azimuth/Elevation are derived orientation; Source assignment `/atmosphere_light_slot`; Per-pixel transmittance `/use_per_pixel_atmosphere_transmittance`; Disk scale `/atmosphere_disk_luminance_scale_rgb`; Affects world `/affects_world`; Exposure `/exposure_compensation_ev`; shadows `/casts_shadows`, `/shadow/contact_shadows`, `/shadow/resolution_hint`, `/shadow/bias`, `/shadow/normal_bias`; CSM `/csm/split_mode`, `/csm/cascade_count`, `/csm/max_shadow_distance`, `/csm/distribution_exponent`, `/csm/cascade_distances/0..3`, `/csm/transition_fraction`, `/csm/distance_fadeout_fraction`. | DirectionalLightViewModel bindings and its edit coordinator; direction is target-specific Transform data. Current angular qualifier is a review item in IR-07. |
 | Geometry           | Asset assignment `Geometry:/geometry_uri`; dynamic surface identity (`SurfaceId` + observed geometry/revision) and material reference are specialized asset commands rather than scalar property descriptors.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | GeometryViewModel owns catalog/material services, stable picker rows and captured assignment target.                                                           |
 
-Field descriptors in `SceneEnvironmentDescriptors`, `DirectionalLightDescriptors`,
-`PerspectiveCameraDescriptors`, `TransformDescriptors` and `GeometryDescriptors`
-are the source for these IDs. The table records current DTO defaults, not a request
-to reconcile separate design-contract defaults as part of this maintenance refactor.
+Field descriptors in `SceneEnvironmentDescriptors`,
+`DirectionalLightDescriptors`, `PerspectiveCameraDescriptors`,
+`TransformDescriptors` and `GeometryDescriptors` are the source for these IDs.
+The table records current DTO defaults, not a request to reconcile separate
+design-contract defaults as part of this maintenance refactor.
 
 Final acceptance requires every preserved field mapped to its new owner, every
-visual contract mapped to a UI assertion/manual matrix check, all slice exits met,
-no unreviewed deviations, no temporary captures/code in the diff, and accurate
-documentation/status. Reject a refactor that merely relocates the same monolith,
-copies templates, or adds a speculative metadata-driven editor framework.
+visual contract mapped to a UI assertion/manual matrix check, all slice exits
+met, no unreviewed deviations, no temporary captures/code in the diff, and
+accurate documentation/status. Reject a refactor that merely relocates the same
+monolith, copies templates, or adds a speculative metadata-driven editor
+framework.

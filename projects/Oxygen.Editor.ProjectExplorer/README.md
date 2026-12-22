@@ -274,8 +274,7 @@ This project follows the DroidNet repository C# coding style:
 - **C# 13 Features** - Preview features are enabled; use modern language
   constructs
 
-See `.github/instructions/csharp_coding_style.instructions.md` for detailed
-guidelines.
+See [C# style](../../AGENTS.md#design-and-code) for detailed guidelines.
 
 ### MVVM Patterns
 
@@ -342,7 +341,7 @@ Contributions to the Oxygen.Editor.ProjectExplorer are welcome! When
 contributing:
 
 1. **Follow the coding standards** - Review and adhere to
-   `.github/instructions/csharp_coding_style.instructions.md`
+   [C# style](../../AGENTS.md#design-and-code)
    - Use explicit access modifiers (`public`, `private`, etc.)
    - Always reference instance members with `this.`
    - Enable nullable reference types and strict analysis
@@ -392,8 +391,8 @@ contributing:
   Official WinUI 3 guides and API reference
 - **[MVVM Toolkit](https://learn.microsoft.com/en-us/windows/communitytoolkit/mvvm/)** -
   CommunityToolkit.Mvvm documentation
-- **[C# Coding Style](../../.github/instructions/csharp_coding_style.instructions.md)** -
-  DroidNet C# conventions
+- **[C# Coding Style](../../AGENTS.md#design-and-code)** - DroidNet C#
+  conventions
 - **[MSTest Framework](https://learn.microsoft.com/en-us/dotnet/core/testing/unit-testing-with-mstest)** -
   MSTest documentation and examples
 

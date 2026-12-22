@@ -654,7 +654,7 @@ General rules for every phase:
   name must appear in the slice's rename list in the PR description.
 - Run `oxyformat` on changed C++ before building, and `oxytidy` before asking
   for review. Clear all warnings in touched files
-  ([RULES](../../../../design/oxygen/RULES.md)).
+  ([engine rules](../../AGENTS.md)).
 - Build only the Cooker test targets (`cmake --build <build> --target <exe>`),
   not the whole engine. Then run them with `ctest -R "^Oxygen\.Cooker\."`.
 - Commit only after review approval.

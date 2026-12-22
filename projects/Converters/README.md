@@ -1,10 +1,15 @@
 # DroidNet Converters
 
-A comprehensive collection of `IValueConverter` implementations for WinUI 3 applications, providing essential data transformation utilities for XAML data binding scenarios.
+A comprehensive collection of `IValueConverter` implementations for WinUI 3
+applications, providing essential data transformation utilities for XAML data
+binding scenarios.
 
 ## Project Description
 
-The Converters module is a utility library within the DroidNet mono-repo that provides reusable value converters for WinUI 3 applications. These converters handle common data transformation patterns required in XAML bindings, enabling clean separation between data models and UI presentation logic.
+The Converters module is a utility library within the DroidNet mono-repo that
+provides reusable value converters for WinUI 3 applications. These converters
+handle common data transformation patterns required in XAML bindings, enabling
+clean separation between data models and UI presentation logic.
 
 ## Technology Stack
 
@@ -16,7 +21,8 @@ The Converters module is a utility library within the DroidNet mono-repo that pr
 
 ## Architecture
 
-The project follows a modular architecture consistent with the DroidNet mono-repo:
+The project follows a modular architecture consistent with the DroidNet
+mono-repo:
 
 ```plaintext
 Converters/
@@ -35,10 +41,13 @@ Converters/
 
 ### Design Principles
 
-- **Single Responsibility**: Each converter handles one specific transformation pattern
-- **Stateless**: Converters are stateless objects suitable for XAML static resources
+- **Single Responsibility**: Each converter handles one specific transformation
+  pattern
+- **Stateless**: Converters are stateless objects suitable for XAML static
+  resources
 - **Composable**: Converters can be combined in binding chains
-- **Nullable-Safe**: All converters respect nullable reference type contracts (C# nullable enabled)
+- **Nullable-Safe**: All converters respect nullable reference type contracts
+  (C# nullable enabled)
 
 ## Getting Started
 
@@ -87,14 +96,16 @@ The library is organized around converter functionality:
 
 - **Core Converters**: Implementation files for each converter type
 - **Namespace**: All public types are in the `DroidNet.Converters` namespace
-- **Accessibility**: All types are `public` and include comprehensive XML documentation
+- **Accessibility**: All types are `public` and include comprehensive XML
+  documentation
 
 ### Test Layout (`tests/`)
 
 The test project contains:
 
 - **UI Test Project**: `Converters.UI.Tests.csproj` targeting WinUI test runtime
-- **Test Organization**: Tests organized by converter with AAA (Arrange-Act-Assert) pattern
+- **Test Organization**: Tests organized by converter with AAA
+  (Arrange-Act-Assert) pattern
 - **Test Framework**: MSTest with AwesomeAssertions for fluent assertions
 
 ## Key Features
@@ -103,7 +114,8 @@ The test project contains:
 
 Converts boolean values to Brush objects for UI styling.
 
-**Use Case**: Toggle visual states (enabled/disabled, active/inactive) with brushes
+**Use Case**: Toggle visual states (enabled/disabled, active/inactive) with
+brushes
 
 **Properties**:
 
@@ -126,7 +138,8 @@ Converts null reference checks to visibility states for conditional UI display.
 **Behavior**:
 
 - Returns `Visibility.Visible` when value is not null
-- Returns custom visibility (via parameter) or `Visibility.Collapsed` when value is null
+- Returns custom visibility (via parameter) or `Visibility.Collapsed` when value
+  is null
 - Parameter accepts "Visible", "Collapsed", or "Hidden"
 
 ### 3. ItemClickEventArgsToClickedItemConverter
@@ -140,7 +153,8 @@ Extracts the clicked item from `ItemClickEventArgs` event arguments.
     ItemsSource="{Binding Items}"/>
 ```
 
-**Behavior**: Extracts `ItemClickEventArgs.ClickedItem` and passes it to the command handler
+**Behavior**: Extracts `ItemClickEventArgs.ClickedItem` and passes it to the
+command handler
 
 ### 4. IndexToNavigationItemConverter
 
@@ -211,8 +225,10 @@ dotnet test projects/Converters/tests/Converters.UI.Tests.csproj /p:CollectCover
 
 The project uses source generators indirectly through:
 
-- **XAML Resources**: Converters are typically registered as static XAML resources
-- **No Manual Registration**: Converters are designed as simple instantiable classes
+- **XAML Resources**: Converters are typically registered as static XAML
+  resources
+- **No Manual Registration**: Converters are designed as simple instantiable
+  classes
 
 ### Project Integration
 
@@ -234,22 +250,27 @@ The project adheres to DroidNet repository conventions:
 - **Nullable References**: Enabled (`<Nullable>enable</Nullable>`)
 - **Implicit Usings**: Enabled
 - **Access Modifiers**: Always explicit (`public`, `private`, `internal`)
-- **Instance Member Prefix**: Always use `this.` when referencing instance members
+- **Instance Member Prefix**: Always use `this.` when referencing instance
+  members
 - **Braces**: Required for all control statements, even single-line
 - **Code Analysis**: Full enforcement with `AnalysisMode=All`
 
 ### XAML/WinUI Conventions
 
-- Follow MVVM patterns: converters are utility components supporting ViewModel bindings
+- Follow MVVM patterns: converters are utility components supporting ViewModel
+  bindings
 - Minimize converter logic: complex transformations should occur in ViewModels
 - Theme-Aware: Use theme-aware resources when defining default brushes
 - Documentation: Include XML documentation on all public types and members
 
 ### Naming Conventions
 
-- **Class Names**: `[TransformType]To[TargetType]Converter` (e.g., `BoolToBrushConverter`)
-- **Generic Derivatives**: `[TargetType]ByKeyConverter` for generic converter specializations
-- **Test Classes**: `[ConverterName]Test` (e.g., `NullToVisibilityConverterTest`)
+- **Class Names**: `[TransformType]To[TargetType]Converter` (e.g.,
+  `BoolToBrushConverter`)
+- **Generic Derivatives**: `[TargetType]ByKeyConverter` for generic converter
+  specializations
+- **Test Classes**: `[ConverterName]Test` (e.g.,
+  `NullToVisibilityConverterTest`)
 
 ## Testing
 
@@ -299,8 +320,8 @@ public class NullToVisibilityConverterTest
 
 ### Before You Start
 
-1. Read the [DroidNet Copilot Instructions](./../.github/copilot-instructions.md)
-2. Review the [C# Coding Style Guide](./../.github/instructions/csharp_coding_style.instructions.md)
+1. Read the [Repository rules](../../AGENTS.md)
+2. Review the [C# Coding Style Guide](../../AGENTS.md#design-and-code)
 3. Check existing converters for patterns and conventions
 
 ### Implementation Guidelines
@@ -308,9 +329,12 @@ public class NullToVisibilityConverterTest
 When adding new converters:
 
 1. **Follow Naming Convention**: `[Type1]To[Type2]Converter`
-2. **Implement IValueConverter**: Provide both `Convert` and `ConvertBack` methods
-3. **Add XML Documentation**: Document public members, parameters, return values, and exceptions
-4. **Handle Edge Cases**: Validate input types and gracefully handle invalid conversions
+2. **Implement IValueConverter**: Provide both `Convert` and `ConvertBack`
+   methods
+3. **Add XML Documentation**: Document public members, parameters, return
+   values, and exceptions
+4. **Handle Edge Cases**: Validate input types and gracefully handle invalid
+   conversions
 5. **Create Tests**: Include unit tests following the AAA pattern
 6. **Update Documentation**: Add converter description to this README
 
@@ -340,7 +364,8 @@ public partial class MyTypeToOtherTypeConverter : IValueConverter
 
 ## License
 
-This project is distributed under the MIT License. See [LICENSE](../../LICENSE) for full details.
+This project is distributed under the MIT License. See [LICENSE](../../LICENSE)
+for full details.
 
 ## References
 
@@ -348,4 +373,4 @@ This project is distributed under the MIT License. See [LICENSE](../../LICENSE) 
 - [XAML Data Binding Documentation](https://docs.microsoft.com/en-us/windows/apps/design/controls/xaml-bindings-overview)
 - [IValueConverter Interface](https://docs.microsoft.com/en-us/uwp/api/Windows.UI.Xaml.Data.IValueConverter)
 - [DroidNet Mono-Repo README](../README.md)
-- [DroidNet Copilot Instructions](./../.github/copilot-instructions.md)
+- [Repository rules](../../AGENTS.md)

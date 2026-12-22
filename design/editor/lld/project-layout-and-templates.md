@@ -54,19 +54,20 @@ This LLD does not own:
   refresh are distinct phases.
 - `PROJECT-LAYOUT.md`: repository source-module placement rules. This LLD does
   not use `PROJECT-LAYOUT.md` for user-created project folders.
-- [Oxygen rules](../../oxygen/RULES.md): cooked output is derived and not edited
-  as authoring data; asset references preserve authoring intent.
-- `project-services.md`: project manifest services, active project context,
-  its resolved mount table, and cook-scope facts.
-- `content-explorer-asset-identity.md`: browser projection of source, descriptor,
-  cooked, missing, and broken states.
+- [Editor rules](../../../projects/Oxygen.Editor/AGENTS.md): cooked output is
+  derived and not edited as authoring data; asset references preserve authoring
+  intent.
+- `project-services.md`: project manifest services, active project context, its
+  resolved mount table, and cook-scope facts.
+- `content-explorer-asset-identity.md`: browser projection of source,
+  descriptor, cooked, missing, and broken states.
 - `content-pipeline.md`: import/cook output paths and cooked index policy.
 
 ## 4. Project Layout Contract
 
 The layout below is the V0.1 project contract. New predefined templates, new
-project creation, new authored asset creation, and Content Explorer defaults must
-follow it.
+project creation, new authored asset creation, and Content Explorer defaults
+must follow it.
 
 A folder is authored content when it is in a bound `Source` mount of the
 project's [mount table](#resolved-mount-table), inside or outside the project
@@ -274,16 +275,16 @@ Rules, one validator for every place that writes mounts
 
 - a path is relative to the project root and may leave it (`../Media`); an
   absolute path is refused with `path.absolute_committed`.
-- mount names match `^[A-Za-z_][A-Za-z0-9_-]*$` (`mount.name_invalid`) and
-  are unique ignoring case (`mount.name_duplicate`).
+- mount names match `^[A-Za-z_][A-Za-z0-9_-]*$` (`mount.name_invalid`) and are
+  unique ignoring case (`mount.name_duplicate`).
 - reserved names are refused ignoring case: `project` and `Engine`, the mounts
   every project has, and `Cooked` and `Build`, the Content Explorer's output
   folder nodes (`ProjectAssetFiles.IsReservedMountName`).
 - the project declares a `Source` mount (`mount.source_required`); `Content`
   maps to `Content` in created games; a library template's mount takes the
   project's name.
-- mount folders never overlap, source or cooked (`mount.folder_overlap`), compared
-  on their canonical folders, links resolved.
+- mount folders never overlap, source or cooked (`mount.folder_overlap`),
+  compared on their canonical folders, links resolved.
 - no source mount is in an output folder (`mount.folder_in_output`); see
   [Output Folders](#output-folders).
 - a shared folder is mounted under the same name by every project that uses it,
@@ -297,8 +298,8 @@ The engine content pak is not declared: every project mounts the SDK's
 
 ### Mount Bindings
 
-Git-ignored `.mounts.json` files bind mounts per machine with absolute paths. The
-editor reads the engine's hierarchy, against the installed
+Git-ignored `.mounts.json` files bind mounts per machine with absolute paths.
+The editor reads the engine's hierarchy, against the installed
 `oxygen.mounts.schema.json`:
 
 ```json
@@ -335,14 +336,15 @@ which file bound it, and its state. The merge is the engine's; a case file,
 | `Missing` | The bound folder or pak file is not there (`mount.folder_missing`)          |
 | `Invalid` | A cooked library it cannot use (`mount.cooked_*`); it contributes no assets |
 
-- opening never fails for an unbound, missing or invalid mount: they are warnings, and
-  the mount stays in the Content Explorer with its state and Bind or Override.
+- opening never fails for an unbound, missing or invalid mount: they are
+  warnings, and the mount stays in the Content Explorer with its state and Bind
+  or Override.
 - structural errors (names, overlap, output folders, absolute committed paths)
   fail opening and every mount change.
-- `ProjectAssetFiles` is the only mapper between mount paths and files:
-  `Find` and `FindByFilePath`, which go through a library's facts, `LocateReference`,
-  `ToFileReference` and `SourceFileOf`; no component combines the project root with
-  a mount's path.
+- `ProjectAssetFiles` is the only mapper between mount paths and files: `Find`
+  and `FindByFilePath`, which go through a library's facts, `LocateReference`,
+  `ToFileReference` and `SourceFileOf`; no component combines the project root
+  with a mount's path.
 - a change of any `.mounts.json` of the hierarchy during a session resolves the
   table again; a table that differs is applied as a mount change.
 
@@ -402,15 +404,13 @@ Rules:
   `Build` nodes. They are view state, `OutputFolderViews` in `Project.oxy`, not
   mounts.
 - nothing but the editor writes in an editor project's output folders. A tool
-  cooks into a root it owns, outside the project: RenderScene cooks the
-  examples project into `Examples/RenderScene/.cooked/Content`, and an
-  ImportTool record-only import publishes into its `--output` generations
-  folder.
+  cooks into a root it owns, outside the project: RenderScene cooks the examples
+  project into `Examples/RenderScene/.cooked/Content`, and an ImportTool
+  record-only import publishes into its `--output` generations folder.
 - a model's published generation has one publisher in an editor project, the
-  editor. A `model` job cooks into its mount's generation and returns the
-  record update in its report; the editor commits the update with the
-  publication. The record holds what imports established, never the selected
-  generation.
+  editor. A `model` job cooks into its mount's generation and returns the record
+  update in its report; the editor commits the update with the publication. The
+  record holds what imports established, never the selected generation.
 - each owner collects only its own folders: the editor's maintenance reclaims
   GUID-named generations, publications and operations, nothing else.
 - deleting output folders never deletes authored data; the next cook rebuilds
@@ -420,11 +420,11 @@ Rules:
 
 A model's import record is at `<ProjectRoot>/Imports/<virtual path>.import.json`
 (`/Content/Models/Ship.glb` has `Imports/Content/Models/Ship.glb.import.json`).
-Records are committed state, not output. A record names its source by mount
-path (`"source": "/Content/Models/Ship.glb"`), the same in every project that
-mounts the folder; the editor refuses another form. `Imports/` lies outside
-every authoring mount by convention: a mount whose path is `.` contains it, and
-cook inputs skip it by its prefix.
+Records are committed state, not output. A record names its source by mount path
+(`"source": "/Content/Models/Ship.glb"`), the same in every project that mounts
+the folder; the editor refuses another form. `Imports/` lies outside every
+authoring mount by convention: a mount whose path is `.` contains it, and cook
+inputs skip it by its prefix.
 
 Cooked output mapping:
 
@@ -466,8 +466,8 @@ Project
 
 Required labels:
 
-- authoring mounts: `AUTH`; one a `.mounts.json` binds also shows its folder
-  and a `This machine` badge
+- authoring mounts: `AUTH`; one a `.mounts.json` binds also shows its folder and
+  a `This machine` badge
 - unbound and missing mounts: their state, `Not bound` or `Folder missing`
 - configuration: `CONFIG`
 - packages: `PKG`
@@ -542,8 +542,8 @@ Field rules:
 - `Mounts` is required, follows the mount rules above, and commits no absolute
   path.
 - `StarterScene` is required for built-in V0.1 templates, except a library's. A
-  mount with `"Role": "Library"` replaces `Content`: the template declares no other,
-  and the created project names the mount after itself.
+  mount with `"Role": "Library"` replaces `Content`: the template declares no
+  other, and the created project names the mount after itself.
 - every `StarterContent` entry must be under an authoring mount.
 
 Template metadata is not copied into `Project.oxy` as project identity.
@@ -762,8 +762,8 @@ Project layout/template work is complete when these checks pass:
     `asset:///Content/Materials/<Name>.omat.json`.
 11. Create actions under an extra authoring mount resolve to that mount's
     asset-kind folder and URI.
-12. Create actions under a source mount outside the project use that mount;
-    an unbound or missing mount resolves to the default `Content` asset-kind
+12. Create actions under a source mount outside the project use that mount; an
+    unbound or missing mount resolves to the default `Content` asset-kind
     folder.
 13. Content Explorer shows mounts with their states and bindings, config and
     packages roots, and the optional Cooked and Build nodes, with the required

@@ -31,8 +31,8 @@ this LLD owns the authoring workflow. Physics bindings are out of scope.
 
 REQ-005/006/007/017/043/044; GOAL-001/006. Architecture: the editor owns
 authoring, the engine owns execution, Interop exposes the analyzer
-([RULES](../../oxygen/RULES.md#ownership)). Module ownership of the script
-family (model, slot rules, facts, ports) is in
+([editor rules](../../../projects/Oxygen.Editor/AGENTS.md)). Module ownership of
+the script family (model, slot rules, facts, ports) is in
 [asset family modules](asset-family-modules.md). Related LLDs:
 [property inspector](property-inspector.md),
 [property pipeline](property-pipeline.md),
@@ -383,8 +383,8 @@ not scene data and are never cooked.
 
 ### Starting a session
 
-1. **Save.** When documents the scene uses have unsaved changes, Play asks
-   "Save 2 documents and play?" with **Save and Play** or **Cancel**
+1. **Save.** When documents the scene uses have unsaved changes, Play asks "Save
+   2 documents and play?" with **Save and Play** or **Cancel**
    ([editor-documents.md](editor-documents.md#524-play-with-unsaved-edits)).
    Saving does not touch undo history. Cancel, or a failed save, stops Play
    before it starts.

@@ -17,8 +17,9 @@ This is the implementation plan for
 
 ## 1. Rules of Engagement Compliance
 
-This plan follows `.github/instructions/cpp_coding_style.instructions.md`
-collaboration rules.
+This plan follows
+[projects/Oxygen.Engine/rules/cpp-style.md](../../rules/cpp.md) collaboration
+rules.
 
 1. No shortcuts.
 2. Truthful progress only.
@@ -297,9 +298,9 @@ Tasks:
 7. Enforce input-job whitelist keys only: `id`, `type`, `source`, `depends_on`.
    Reject any other key with diagnostic `manifest.schema_validation_failed`.
    Explicitly rejected keys include but are not limited to: `output`, `name`,
-   `verbose`, `report`, and all source-document fields
-   (`actions`, `contexts`, `mappings`, `triggers`, `trigger`, `slot`,
-   `priority`, `consumes_input`, `auto_load`, `auto_activate`).
+   `verbose`, `report`, and all source-document fields (`actions`, `contexts`,
+   `mappings`, `triggers`, `trigger`, `slot`, `priority`, `consumes_input`,
+   `auto_load`, `auto_activate`).
 8. Update ImportTool README.
 
 Acceptance:

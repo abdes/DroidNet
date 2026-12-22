@@ -10,7 +10,7 @@ Related:
 - [PLAN.md](./PLAN.md)
 - [PROJECT-LAYOUT.md](./PROJECT-LAYOUT.md)
 - [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md)
-- [Oxygen rules](../oxygen/RULES.md)
+- [Editor rules](../../projects/Oxygen.Editor/AGENTS.md)
 - [lld/README.md](./lld/README.md)
 
 Reference:
@@ -19,8 +19,8 @@ Reference:
 
 ## Mandatory Editor Rule
 
-Oxygen Editor V0.1 is the first production-quality vertical slice of the
-editor. It is not a sample shell, a debug UI, or a temporary proof.
+Oxygen Editor V0.1 is the first production-quality vertical slice of the editor.
+It is not a sample shell, a debug UI, or a temporary proof.
 
 Every architecture, LLD, and implementation decision for V0.1 must preserve
 these rules:
@@ -30,14 +30,14 @@ these rules:
    GPU diagnostics.
 3. Cooked products are derived runtime data. They are not edited as source
    authoring data.
-4. The embedded live engine is a runtime projection of editor-authored data,
-   not the source of truth.
+4. The embedded live engine is a runtime projection of editor-authored data, not
+   the source of truth.
 5. Required V0.1 capabilities close end-to-end according to PRD section 8:
    authoring, commands, persistence, live projection, cooked runtime behavior,
    and operation results. A missing required engine API is unfinished work.
-6. Runtime integration must use the managed runtime boundary. Manual file
-   repair workflows and editor-owned copies of engine runtime systems are
-   outside the target architecture.
+6. Runtime integration must use the managed runtime boundary. Manual file repair
+   workflows and editor-owned copies of engine runtime systems are outside the
+   target architecture.
 
 ## Table of Contents
 
@@ -62,10 +62,9 @@ these rules:
 
 ## 1. Purpose and Scope
 
-This document is the architecture contract for Oxygen Editor V0.1. It
-translates [PRD.md](./PRD.md) into stable ownership boundaries, dependency
-direction, runtime integration contracts, data ownership, and workflow
-architecture.
+This document is the architecture contract for Oxygen Editor V0.1. It translates
+[PRD.md](./PRD.md) into stable ownership boundaries, dependency direction,
+runtime integration contracts, data ownership, and workflow architecture.
 
 [PROJECT-LAYOUT.md](./PROJECT-LAYOUT.md) is the repository placement authority
 for editor source projects, folders, and MSBuild shape. It does not define the
@@ -88,8 +87,8 @@ This document defines:
 - which workflows must remain explicit: project open, scene mutation,
   save/reopen, live sync, descriptor generation, cook, mount, preview, and
   standalone load
-- which ownership boundaries are mandatory for editor services and game
-  project workflows
+- which ownership boundaries are mandatory for editor services and game project
+  workflows
 
 This document does not define:
 
@@ -172,10 +171,10 @@ flowchart TB
     Runtime --> Results
 ```
 
-Standalone runtime is outside the editor. It consumes cooked products and
-proves that the editor produced real Oxygen runtime data. Play starts the
-SDK player as a separate process on the project's cooked output and reads its
-event stream; it never runs scripts inside the editor process
+Standalone runtime is outside the editor. It consumes cooked products and proves
+that the editor produced real Oxygen runtime data. Play starts the SDK player as
+a separate process on the project's cooked output and reads its event stream; it
+never runs scripts inside the editor process
 ([script authoring](lld/script-authoring.md#8-play)).
 
 ### 2.2 Editor and Oxygen Engine
@@ -203,8 +202,8 @@ Ownership:
 
 - Vortex owns renderer architecture, scene textures, view rendering, and
   composition work
-- the editor owns viewport intent, editor camera tools, layout, surface
-  leases, and editor-only overlay intent
+- the editor owns viewport intent, editor camera tools, layout, surface leases,
+  and editor-only overlay intent
 
 Contract:
 
@@ -219,9 +218,8 @@ Contract:
 
 Ownership:
 
-- the editor owns source authoring workflow, asset identity selection,
-  generated descriptors/manifests, project cook scope, and user-facing cook
-  results
+- the editor owns source authoring workflow, asset identity selection, generated
+  descriptors/manifests, project cook scope, and user-facing cook results
 - the content pipeline owns editor import/cook/pak/inspect orchestration
 - the cooker owns import/cook execution and cooked product generation
 - the engine content system owns runtime loading and loose cooked root
@@ -229,8 +227,8 @@ Ownership:
 
 Contract:
 
-- procedural descriptors and scoped source import are first-class editor
-  content concepts
+- procedural descriptors and scoped source import are first-class editor content
+  concepts
 - descriptor/manifest generation is explicit and diagnosable
 - cooking includes the current scene and referenced V0.1 assets
 - cooked roots are mounted only after output exists and indexes validate
@@ -244,8 +242,8 @@ preview it live, cook it, and load the cooked scene in standalone runtime
 without manual file repair.
 
 The architecture must therefore connect UI, commands, authoring data,
-persistence, descriptor generation, cooking, runtime mounting, live preview,
-and standalone validation. A feature that exists only in UI or only in engine
+persistence, descriptor generation, cooking, runtime mounting, live preview, and
+standalone validation. A feature that exists only in UI or only in engine
 runtime is not complete editor architecture.
 
 ### 3.2 Authoring Source Of Truth
@@ -269,9 +267,9 @@ operations, viewport tools, live sync, persistence, and undo/redo.
 
 ### 3.4 Live/Cooked Runtime Parity
 
-The embedded preview is valuable only if it represents authored content the
-same way standalone runtime does. Editor-only overlays may differ, but authored
-scene content must be shared by both live and cooked paths.
+The embedded preview is valuable only if it represents authored content the same
+way standalone runtime does. Editor-only overlays may differ, but authored scene
+content must be shared by both live and cooked paths.
 
 This drives:
 
@@ -284,8 +282,8 @@ This drives:
 ### 3.5 Asset Identity And Content Workflow
 
 The content explorer is not a file explorer skin. V0.1 requires source,
-generated/descriptor, and cooked states to be understandable and actionable,
-and asset picking must use identity instead of raw cooked path text.
+generated/descriptor, and cooked states to be understandable and actionable, and
+asset picking must use identity instead of raw cooked path text.
 
 This drives an editor-level asset identity model above filesystem paths and
 below UI selection surfaces.
@@ -302,8 +300,8 @@ evidence, not the primary product surface for user-triggered failures.
 
 1. The Project Explorer is the startup experience when the editor launches.
 2. `Oxygen.Editor.World` owns scene authoring data for V0.1.
-3. Sibling authoring domains may exist for material, physics, and future
-   editors when their dependency sets require separate ownership.
+3. Sibling authoring domains may exist for material, physics, and future editors
+   when their dependency sets require separate ownership.
 4. The embedded engine is a projection target, not an editor datastore.
 5. Cooked data is derived and read-only from the authoring perspective.
 6. Descriptor and manifest generation is a content-pipeline concern, not an
@@ -322,8 +320,8 @@ evidence, not the primary product surface for user-triggered failures.
 2. UI surfaces issue commands or requests; they do not own domain mutations.
 3. Commands own authoring mutation, dirty state, undo/redo participation, and
    live-sync intent.
-4. Live sync is performed by component/domain adapters and runtime services,
-   not by arbitrary view models calling native APIs directly.
+4. Live sync is performed by component/domain adapters and runtime services, not
+   by arbitrary view models calling native APIs directly.
 5. `Oxygen.Editor.Runtime` is the intended managed boundary for engine
    lifecycle, surfaces, views, mounted cooked roots, input translation, and
    native runtime settings.
@@ -343,10 +341,10 @@ evidence, not the primary product surface for user-triggered failures.
 ## 5. Architectural Model
 
 [PROJECT-LAYOUT.md](./PROJECT-LAYOUT.md) owns repository source placement and
-MSBuild folder rules. Oxygen game projects are user-created authoring
-workspaces with their own manifest, authored content roots, project-local
-configuration, and derived output roots. They are not editor repository
-projects and must not be described by repository placement rules.
+MSBuild folder rules. Oxygen game projects are user-created authoring workspaces
+with their own manifest, authored content roots, project-local configuration,
+and derived output roots. They are not editor repository projects and must not
+be described by repository placement rules.
 
 The architectural layers are:
 
@@ -375,8 +373,8 @@ flowchart TB
 
 The concrete dependency graph in section 14 is authoritative. Application
 services orchestrate domain, pipeline, and runtime collaborators; domain models
-do not depend on pipeline or UI implementations. Lower layers must not depend
-on workspace, inspector, content-explorer, or shell implementation details.
+do not depend on pipeline or UI implementations. Lower layers must not depend on
+workspace, inspector, content-explorer, or shell implementation details.
 
 ## 6. Module Ownership
 
@@ -456,14 +454,13 @@ flowchart LR
     Start --> Xaml --> Native --> Root --> Browser --> Open --> Session --> Workspace --> Window --> Restore --> Mount
 ```
 
-Services live in a chain of scopes
-([scope-topology.md](lld/scope-topology.md)): the editor scope for the
-process, one project session scope while a project is open, and a scope per
-window under the session. Opening a project stages it, closes the open
-session's documents (a cancelled close keeps that session), closes the previous
-session, opens the new one and navigates the workspace window into it; the
-window then creates its scope under the session's. A failed workspace
-navigation closes the session it opened.
+Services live in a chain of scopes ([scope-topology.md](lld/scope-topology.md)):
+the editor scope for the process, one project session scope while a project is
+open, and a scope per window under the session. Opening a project stages it,
+closes the open session's documents (a cancelled close keeps that session),
+closes the previous session, opens the new one and navigates the workspace
+window into it; the window then creates its scope under the session's. A failed
+workspace navigation closes the session it opened.
 
 Architectural requirements:
 
@@ -472,8 +469,8 @@ Architectural requirements:
 - Partial restoration failures must be visible.
 - Workspace activation is the first normal engine startup trigger. Process
   discovery/compatibility checks do not start the engine or prevent Project
-  Browser visibility. Native work is disabled visibly until the matched build
-  is available; safe authoring/save is independent of native availability.
+  Browser visibility. Native work is disabled visibly until the matched build is
+  available; safe authoring/save is independent of native availability.
 
 ### 8.2 Scene Load
 
@@ -550,9 +547,9 @@ flowchart LR
     Viewport --> Surface --> Register --> View --> Render --> Compose --> Present
 ```
 
-Surface registration and view creation are related but independent lifecycles.
-A surface is a presentation target leased by UI. A view is render intent
-realized by the engine and targeting a surface.
+Surface registration and view creation are related but independent lifecycles. A
+surface is a presentation target leased by UI. A view is render intent realized
+by the engine and targeting a surface.
 
 ### 8.6 Standalone Runtime Validation
 
@@ -572,8 +569,9 @@ state/images with expectations from verified saved input. Its protocols,
 fixtures, capture instrumentation, process coordination and comparisons reside
 in opt-in development targets. Normal Debug/Release editor, RenderScene and SDK
 packages contain no qualification workflow. Production data/loading/rendering
-fixes stay in their owning modules; the private harness uses the same algorithms.
-The [ED-M08 plan](plan/ED-M08-runtime-parity-and-standalone-validation.md) maps the
+fixes stay in their owning modules; the private harness uses the same
+algorithms. The
+[ED-M08 plan](plan/ED-M08-runtime-parity-and-standalone-validation.md) maps the
 canonical authoring, runtime and qualification contracts to implementation.
 
 ## 9. Data and Persistence Architecture
@@ -586,8 +584,8 @@ major service reads or writes project files through this contract.
 
 Architectural project classes:
 
-- project manifest: stable project identity, display metadata, project
-  category, declared authoring mounts, and local folder mounts
+- project manifest: stable project identity, display metadata, project category,
+  declared authoring mounts, and local folder mounts
 - authored content roots: project-owned or explicitly mounted folders where
   user-authored assets and editor-authored descriptors live
 - project configuration: project-scoped settings that are not authored runtime
@@ -605,8 +603,8 @@ Architectural layout rules:
    under an authored content root, not through a separate top-level scene
    location.
 3. Materials, geometry descriptors, texture descriptors, scripts, prefabs,
-   animation descriptors, and other user-authored runtime assets follow the
-   same authored-content-root rule.
+   animation descriptors, and other user-authored runtime assets follow the same
+   authored-content-root rule.
 4. Raw source media can be stored inside the authored content root when it is
    part of the project, but it remains source media until an import or
    descriptor workflow promotes it into an authored asset.
@@ -619,9 +617,9 @@ Architectural layout rules:
 7. Extra project-relative authoring mounts extend the authored content space.
    They are first-class asset roots and use the same identity rules as the
    default Content root.
-8. Absolute local folder mounts are explicit user-selected authoring roots.
-   They are useful for shared studio libraries and external working folders,
-   but they are not silently chosen as default creation targets.
+8. Absolute local folder mounts are explicit user-selected authoring roots. They
+   are useful for shared studio libraries and external working folders, but they
+   are not silently chosen as default creation targets.
 9. Mount names are part of asset identity. They must be stable, unique within
    the active project, and independent of local absolute paths.
 10. Asset identity is rooted in the declared authoring mount, not in cooked
@@ -632,9 +630,9 @@ Project creation contract:
 - creating a project from a predefined template creates a complete, valid
   project workspace
 - every created project receives a new project identity
-- created projects include a valid manifest, the required authored content
-  root, project configuration location, starter content declared by the
-  template, and enough metadata for the Project Explorer to show the project
+- created projects include a valid manifest, the required authored content root,
+  project configuration location, starter content declared by the template, and
+  enough metadata for the Project Explorer to show the project
 - templates define startup intent, such as the starter scene or empty workspace
   state, without requiring the shell to inspect arbitrary files
 - project creation validates the created project before workspace activation
@@ -744,8 +742,8 @@ defined only in [6. Module Ownership](#6-module-ownership).
 
 The project/workspace contract:
 
-- open/create project opens the project's session; every project-bound
-  service is created for that session and disposed when it closes
+- open/create project opens the project's session; every project-bound service
+  is created for that session and disposed when it closes
 - workspace activation follows successful project selection, and closing the
   session's last workspace window returns to the Project Explorer
 - workspace layout and recent documents are restored where possible
@@ -852,8 +850,8 @@ Rules:
 2. A visible viewport requires both a valid surface lease and a realized view.
 3. Multi-viewport layouts are multiple surface/view pairs.
 4. Each visible viewport must present to the correct surface.
-5. View creation and surface registration may complete on different engine
-   frame phases; APIs must not imply stronger completion than they guarantee.
+5. View creation and surface registration may complete on different engine frame
+   phases; APIs must not imply stronger completion than they guarantee.
 
 ### 11.3 Threading and Frame Phases
 
@@ -868,8 +866,8 @@ Threading rules:
 1. UI thread code may originate user intents, viewport surface handles, and
    layout changes.
 2. UI view models must not block synchronously waiting for a native frame.
-3. Managed runtime services are the marshal point for engine lifecycle,
-   surface, view, input, and mount requests.
+3. Managed runtime services are the marshal point for engine lifecycle, surface,
+   view, input, and mount requests.
 4. Native editor modules own mutations that must occur during engine frame
    phases.
 5. Completion of an async editor operation must state whether the request was
@@ -911,11 +909,11 @@ requires they do not become alternate sources of scene truth.
 `Oxygen.Editor.ContentPipeline` is the named owner of editor import, descriptor,
 manifest, cook, pak, inspect, and pipeline diagnostics orchestration.
 
-`Oxygen.Editor.Projects` owns project metadata, content roots, and project
-cook scope/policy. It does not own cook execution internals.
+`Oxygen.Editor.Projects` owns project metadata, content roots, and project cook
+scope/policy. It does not own cook execution internals.
 
-`Oxygen.Managed.Assets` owns reusable asset identity, catalog, import/cook primitives,
-and loose cooked index utilities.
+`Oxygen.Managed.Assets` owns reusable asset identity, catalog, import/cook
+primitives, and loose cooked index utilities.
 
 Native engine tooling is accessed through adapter boundaries, not from editor
 panels.
@@ -944,8 +942,8 @@ V0.1 supports:
 - scalar material assets
 - scene descriptors/manifests for supported scenes and referenced assets
 
-Descriptor generation must be deterministic, inspectable, and tied to
-operation results.
+Descriptor generation must be deterministic, inspectable, and tied to operation
+results.
 
 ### 12.3 Cooking
 
@@ -1187,9 +1185,9 @@ Architecture compliance is evaluated through three evidence classes:
    and project-layout compliance
 2. implementation evidence: dependency direction, command paths, persistence
    behavior, runtime integration, and operation result flow
-3. validation evidence: automated tests where useful, manual workflow
-   validation where appropriate, embedded preview, cooked output, standalone
-   runtime load, and milestone ledger summary
+3. validation evidence: automated tests where useful, manual workflow validation
+   where appropriate, embedded preview, cooked output, standalone runtime load,
+   and milestone ledger summary
 
 LLDs and milestone plans must reference the relevant `GOAL-XXX`, `REQ-XXX`, and
 `SUCCESS-XXX` IDs. Milestones close only when
@@ -1206,19 +1204,20 @@ target architecture.
 PRD sections 8-10 define capability and qualification scope. The property,
 document, content-pipeline, runtime, and standalone LLDs implement these rules:
 
-1. Authoring commit/revision is synchronous with model changes. Save acknowledges
-   its coherent captured revision; newer edits remain dirty. Atomic replacement
-   preserves the last valid save. External modification is a conflict. Crash
-   recovery is limited to explicit Save; V0.1 has no autosave promise.
+1. Authoring commit/revision is synchronous with model changes. Save
+   acknowledges its coherent captured revision; newer edits remain dirty. Atomic
+   replacement preserves the last valid save. External modification is a
+   conflict. Crash recovery is limited to explicit Save; V0.1 has no autosave
+   promise.
 2. One cook writer per project snapshots saved inputs and hashes, writes private
    staging output, and validates before publication. Authoring may continue;
    later edits mark the successful captured cook stale.
 3. Publication briefly pauses preview, admits the complete immutable root set,
    atomically selects its publication document, then resumes. Existing readers
-   retain their generations until they finish.
-   Failure restores the prior validated output or leaves preview explicitly
-   unavailable with recoverable output retained. Partial publication is never
-   reported current. See content-pipeline section 16 for the transaction.
+   retain their generations until they finish. Failure restores the prior
+   validated output or leaves preview explicitly unavailable with recoverable
+   output retained. Partial publication is never reported current. See
+   content-pipeline section 16 for the transaction.
 4. Async results carry project/document lifetime and operation identity. Stale
    completion cannot replace a later scene, project, or cook publication.
 5. One scene is live at a time. Activation synchronizes its current snapshot;
@@ -1242,12 +1241,14 @@ ED-M07A.0 (#10) confines concrete C++/CLI world/input facades and transport
 conversion to internal Runtime adapters. Feature live-sync/input uses injectable
 managed capability contracts with explicit run/target lifetimes and acceptance
 semantics. No second authoring model or feature policy is moved into Runtime.
-ED-M07A.7 (#6) actively supervises each runtime run and publishes unexpected-exit
-state/diagnostics while preserving the completed #3 shutdown safeguards.
+ED-M07A.7 (#6) actively supervises each runtime run and publishes
+unexpected-exit state/diagnostics while preserving the completed #3 shutdown
+safeguards.
 
-ED-M07B.7 (#11) gives engine/content one authority for procedural recipe parameters,
-bounds, default materials, caching and identity mapping, used by immediate live
-preview and cook generation. Interop does not select generators or construct pak
-format records; editor tooling does not maintain a second set of generator
-constants. Existing authored procedural URIs and #5 native request-generation
-acceptance are preserved. Actual visual parity remains ED-M08 evidence.
+ED-M07B.7 (#11) gives engine/content one authority for procedural recipe
+parameters, bounds, default materials, caching and identity mapping, used by
+immediate live preview and cook generation. Interop does not select generators
+or construct pak format records; editor tooling does not maintain a second set
+of generator constants. Existing authored procedural URIs and #5 native
+request-generation acceptance are preserved. Actual visual parity remains ED-M08
+evidence.

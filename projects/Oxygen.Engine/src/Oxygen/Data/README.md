@@ -8,12 +8,14 @@ extension points, and common pitfalls.
 
 ## 1. Purpose & Scope
 
-The Data module provides the immutable runtime representations of engine
-assets and low-level resources that originate from offline content (PAK files)
-or are generated procedurally at runtime. It covers:
+The Data module provides the immutable runtime representations of engine assets
+and low-level resources that originate from offline content (PAK files) or are
+generated procedurally at runtime. It covers:
 
-- Asset metadata base (`Asset`) + concrete assets (`GeometryAsset`, `MaterialAsset`).
-- Resource wrappers that are NOT first-class assets (`BufferResource`, `TextureResource`, `ShaderReference`).
+- Asset metadata base (`Asset`) + concrete assets (`GeometryAsset`,
+  `MaterialAsset`).
+- Resource wrappers that are NOT first-class assets (`BufferResource`,
+  `TextureResource`, `ShaderReference`).
 - Geometry composition hierarchy (`Mesh`, `SubMesh`, `MeshView`) plus the
   `MeshBuilder` / `SubMeshBuilder` fluent construction API.
 - Procedural primitive generation utilities (`ProceduralMeshes.*` & individual
@@ -41,8 +43,8 @@ Layered model:
 4. Builders & Procedural Generators – Safe assembly + primitive creation.
 5. Tests – Scenario-based invariants ensuring correctness & regression safety.
 
-Relationships:
-`GeometryAsset` → LOD vector of `Mesh` → vector of `SubMesh` → vector of `MeshView` → spans into vertex & index buffers.
+Relationships: `GeometryAsset` → LOD vector of `Mesh` → vector of `SubMesh` →
+vector of `MeshView` → spans into vertex & index buffers.
 
 Resources (`BufferResource`, `TextureResource`) are referenced by index from
 asset descriptors; they are not listed in the asset directory themselves.
@@ -94,10 +96,10 @@ Z-axis recipe: total height 2 m and radius 0.5 m. Its parameters are
 `hemisphere_segments` (default 8, range 1–64), `radial_segments` (default 32,
 range 3–256), `height` and `radius`. Dimensions must be finite, positive and
 representable by non-collapsed float32 vertex coordinates; height must be at
-least the diameter. Equality produces a sphere without a duplicate equator.
-The corresponding Physics capsule uses the same radius and a cylindrical
-`half_height = height / 2 - radius`; that field excludes both hemispheres.
-Both domains use Oxygen's Z axis. Backend shape conventions are adapted inside
+least the diameter. Equality produces a sphere without a duplicate equator. The
+corresponding Physics capsule uses the same radius and a cylindrical
+`half_height = height / 2 - radius`; that field excludes both hemispheres. Both
+domains use Oxygen's Z axis. Backend shape conventions are adapted inside
 Physics, before authored local transforms.
 
 ---
@@ -122,10 +124,10 @@ Physics, before authored local transforms.
 | Procedural params in valid range                                    | Each generator (returns std::nullopt)                  |
 
 A mesh read from its descriptor is built before its buffers load; it shows no
-vertices until `Mesh::SetBufferResources` binds buffers that hold every view.
-A view's indices count from its first vertex, the draw's base vertex. Indices
-are read one at a time (`IndexBufferView::Widened`, `At`), so index bytes can
-start at any address.
+vertices until `Mesh::SetBufferResources` binds buffers that hold every view. A
+view's indices count from its first vertex, the draw's base vertex. Indices are
+read one at a time (`IndexBufferView::Widened`, `At`), so index bytes can start
+at any address.
 
 ---
 
@@ -197,22 +199,26 @@ ctest --preset oxygen-ninja-debug -R '^Oxygen\.Data\.' --output-on-failure
 ```
 
 CTest registers one entry per executable. A GoogleTest case name is not a CTest
-name; use `--gtest_filter` for individual cases. The launcher supplies the selected
-configuration's runtime paths without changing the caller's shell environment.
+name; use `--gtest_filter` for individual cases. The launcher supplies the
+selected configuration's runtime paths without changing the caller's shell
+environment.
 
 ---
 
 ## 9. Writing New Tests
 
-Follow rules in `.github/instructions/unit_tests.instructions.md`:
+Follow rules in
+[projects/Oxygen.Engine/rules/native-tests.md](../../../rules/native-tests.md):
 
 - Include `#include <Oxygen/Testing/GTest.h>` (wrapper) only.
-- Use scenario-based names: `MeshBuilderErrorTest_WithVerticesAfterBuffers_Throws`.
+- Use scenario-based names:
+  `MeshBuilderErrorTest_WithVerticesAfterBuffers_Throws`.
 - Use AAA structure with comments (Arrange / Act / Assert) & blank lines.
 - Place tests in `src/Oxygen/Data/test` – add file to `Test/CMakeLists.txt` if
   not using existing GTest macro (or extend `m_gtest_program` list).
 - For death tests use `EXPECT_DEATH` and keep regex minimal.
-- Use provided matchers (`SizeIs`, `AllOf`, etc.) and helper macros (`NOLINT_TEST`, `NOLINT_TEST_F`).
+- Use provided matchers (`SizeIs`, `AllOf`, etc.) and helper macros
+  (`NOLINT_TEST`, `NOLINT_TEST_F`).
 - Validate both positive and negative paths; prefer consolidating closely
   related error cases into one parameterized-style loop if possible.
 - When asserting on thrown logic_error, check diagnostic substring quality.
@@ -240,7 +246,8 @@ Adding a new asset type:
 Adding a new procedural shape:
 
 1. Add `<Shape>.cpp` under `Procedural/` modeled on existing ones.
-2. Implement `Make<Shape>MeshAsset` returning `optional<pair<vector<Vertex>, vector<uint32_t>>>`.
+2. Implement `Make<Shape>MeshAsset` returning
+   `optional<pair<vector<Vertex>, vector<uint32_t>>>`.
 3. Update dispatch in `ProceduralMeshes.cpp` (`InvokeGenerator` / parsing path).
 4. Add tests: invalid params, minimal geometry counts, bounding box sanity.
 
@@ -253,7 +260,8 @@ Adding skinned / morph mesh support (future):
 Performance tweaks (safe & optional):
 
 - Reserve capacities in generators (e.g., plane, sphere) to reduce reallocs.
-- Cache default/debug materials (singleton) if profiling shows allocation hot spots.
+- Cache default/debug materials (singleton) if profiling shows allocation hot
+  spots.
 
 ---
 
@@ -303,5 +311,5 @@ See [building](#7-building-this-module) for initial setup and
 - Prefer composition (builder + views) over inheritance for geometry.
 - Make extension points obvious (enums + descriptors + builders).
 
-Welcome aboard—start by reading `PakFormat.h`, then skim `GeometryAsset.h`
-and `MeshBuilder` usage in tests to cement the mental model.
+Welcome aboard—start by reading `PakFormat.h`, then skim `GeometryAsset.h` and
+`MeshBuilder` usage in tests to cement the mental model.

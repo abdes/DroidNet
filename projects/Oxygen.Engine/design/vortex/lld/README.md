@@ -1,8 +1,8 @@
 # Vortex low-level designs
 
-These documents own the renderer's technical contracts. For delivery and results,
-use the [milestone roadmap](../PLAN.md). Shared policy and LLD expectations are in
-[Oxygen rules](../../../../../design/oxygen/RULES.md).
+These documents own the renderer's technical contracts. For delivery and
+results, use the [milestone roadmap](../PLAN.md). Shared policy and LLD
+expectations are in [Engine rules](../../../AGENTS.md).
 
 | Topic                                 | Design                                                                                                  |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -47,4 +47,5 @@ use the [milestone roadmap](../PLAN.md). Shared policy and LLD expectations are 
 | Virtual shadow maps                   | [virtual-shadow-maps.md](virtual-shadow-maps.md)                                                        |
 
 The completed [substrate migration](../milestones/VTX-M01/implementation.md) and
-[legacy retirement](../milestones/VTX-M07/migration.md) belong to their milestone records.
+[legacy retirement](../milestones/VTX-M07/migration.md) belong to their
+milestone records.

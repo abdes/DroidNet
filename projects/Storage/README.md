@@ -2,28 +2,39 @@
 
 ## Project Description
 
-DroidNet Storage provides a robust and flexible abstraction for managing storage items such as folders and documents. This module offers a comprehensive set of tools for creating, deleting, moving, copying, and enumerating storage items, with a focus on path normalization, error handling, and asynchronous operations.
+DroidNet Storage provides a robust and flexible abstraction for managing storage
+items such as folders and documents. This module offers a comprehensive set of
+tools for creating, deleting, moving, copying, and enumerating storage items,
+with a focus on path normalization, error handling, and asynchronous operations.
 
 ## Technology Stack
 
 - **Framework**: .NET 9.0 for Windows
 - **Platform**: Windows 10.0.26100.0+
 - **Language**: C# 13 (with preview features)
-- **File System Abstraction**: `IFileSystem` from [Testably.Abstractions](https://github.com/Testably/Abstractions)
+- **File System Abstraction**: `IFileSystem` from
+  [Testably.Abstractions](https://github.com/Testably/Abstractions)
 - **Encoding**: UTF-8 for all text documents
 
 ## Project Architecture
 
-The storage layer follows a contract-based design pattern with clear separation of concerns:
+The storage layer follows a contract-based design pattern with clear separation
+of concerns:
 
-- **Provider Pattern**: `IStorageProvider` abstracts path normalization and item retrieval
-- **Abstraction Interfaces**: `IFolder`, `IDocument`, `IStorageItem`, and `INestedItem` define storage contracts
-- **Native Implementation**: `NativeStorageProvider`, `NativeFolder`, and `NativeFile` implement these contracts using the file system
-- **Error Handling**: Hierarchical exception model with specific exception types for different scenarios
+- **Provider Pattern**: `IStorageProvider` abstracts path normalization and item
+  retrieval
+- **Abstraction Interfaces**: `IFolder`, `IDocument`, `IStorageItem`, and
+  `INestedItem` define storage contracts
+- **Native Implementation**: `NativeStorageProvider`, `NativeFolder`, and
+  `NativeFile` implement these contracts using the file system
+- **Error Handling**: Hierarchical exception model with specific exception types
+  for different scenarios
 
 ### Key Design Principles
 
-- **Minimal Exception Types**: Only throw exceptions when the UI can meaningfully react (`ItemNotFoundException`, `TargetExistsException`) or encapsulate in `StorageException`
+- **Minimal Exception Types**: Only throw exceptions when the UI can
+  meaningfully react (`ItemNotFoundException`, `TargetExistsException`) or
+  encapsulate in `StorageException`
 - **Path Normalization**: All paths are normalized to absolute, canonical form
 - **Asynchronous First**: All I/O operations are async to prevent UI blocking
 - **UTF-8 Standard**: Consistent encoding for all text documents
@@ -33,11 +44,11 @@ The storage layer follows a contract-based design pattern with clear separation 
 ### Atomic authored-file saves
 
 `IStorageProvider.AtomicFiles` exposes `IAtomicFileStore`. Read a `FileSnapshot`
-when opening a file and retain its `FileVersion`. Pass that version on subsequent
-writes; use `FileVersion.Missing` to create a new destination without overwriting
-an existing asset. Versions describe the existence and SHA-256 digest of the
-complete bytes. Document revisions, history and dirty state remain the caller's
-responsibility.
+when opening a file and retain its `FileVersion`. Pass that version on
+subsequent writes; use `FileVersion.Missing` to create a new destination without
+overwriting an existing asset. Versions describe the existence and SHA-256
+digest of the complete bytes. Document revisions, history and dirty state remain
+the caller's responsibility.
 
 The native implementation copies the submitted bytes before its first await,
 acquires an exclusive destination write lease, and compares the baseline before
@@ -131,7 +142,8 @@ tests/
 
 ### Core Storage Operations
 
-- **Item Retrieval**: Get folders and documents by path with normalized resolution
+- **Item Retrieval**: Get folders and documents by path with normalized
+  resolution
 - **Create Operations**: Create folders, documents, or nested hierarchies
 - **Delete Operations**: Remove items with proper error handling
 - **Copy & Move**: Duplicate or relocate items with collision detection
@@ -145,9 +157,12 @@ tests/
 
 ### Error Handling
 
-- **ItemNotFoundException**: Thrown when an operation targets a non-existent item
-- **TargetExistsException**: Thrown when creating/moving to a location where an item already exists
-- **StorageException**: Encapsulates underlying file system errors with original exception details
+- **ItemNotFoundException**: Thrown when an operation targets a non-existent
+  item
+- **TargetExistsException**: Thrown when creating/moving to a location where an
+  item already exists
+- **StorageException**: Encapsulates underlying file system errors with original
+  exception details
 - **InvalidPathException**: Thrown for malformed or invalid paths
 
 ## Development Workflow
@@ -293,9 +308,10 @@ public async Task ExampleUsage()
 
 When contributing to this module:
 
-1. Follow the C# coding standards in `.github/instructions/csharp_coding_style.instructions.md`
+1. Follow the C# coding standards in [C# style](../../AGENTS.md#design-and-code)
 2. Add or update tests for all new functionality using MSTest patterns
-3. Ensure all paths are normalized using `IStorageProvider.Normalize()` or `IStorageProvider.CombineAsync()`
+3. Ensure all paths are normalized using `IStorageProvider.Normalize()` or
+   `IStorageProvider.CombineAsync()`
 4. Implement proper exception handling with specific exception types
 5. Use UTF-8 encoding consistently for text documents
 6. Keep async operations async throughout the call chain
@@ -303,4 +319,5 @@ When contributing to this module:
 
 ## License
 
-This project is part of the DroidNet repository and is licensed under the MIT License. See the LICENSE file in the repository root for details.
+This project is part of the DroidNet repository and is licensed under the MIT
+License. See the LICENSE file in the repository root for details.

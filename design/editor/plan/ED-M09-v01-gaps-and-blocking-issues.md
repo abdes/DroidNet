@@ -9,9 +9,9 @@ owner's order from section 3; the LLD gaps of section 2 start once their
 dependencies are closed. An item is `done` only when the done gate of section 6
 holds; its row then names the commit.
 
-**Next:** the [V0.1 recovery plan](v01-recovery-plan.md) owns the order until the
-portable references branch merges. This ledger resumes at its step 14, with item
-17.8, then item 19, #109: per-view draw bounds and the viewport Show menu.
+**Next:** the [V0.1 recovery plan](v01-recovery-plan.md) owns the order until
+the portable references branch merges. This ledger resumes at its step 14, with
+item 17.8, then item 19, #109: per-view draw bounds and the viewport Show menu.
 
 | Order | Item                                                                                                                                                                                                                                                                                                                                                | Needs          | State | Commit    |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ----- | --------- |
@@ -87,62 +87,62 @@ Ordering decisions:
 - #77 follows its slices (section 2.2). Items 2 to 5 change no behavior:
   materials keep working through the new model. Items 11 to 14 add the new
   capabilities. The commit of the last #77 item carries `Fixes #77`.
-- Items 15 to 17.6 fix bugs that must not ship in V0.1 (#28 and #29, #112,
-  #81, #118) and the source locations they depend on. They need no later
-  item, so they come first. #110 is worked outside this ledger.
+- Items 15 to 17.6 fix bugs that must not ship in V0.1 (#28 and #29, #112, #81,
+  #118) and the source locations they depend on. They need no later item, so
+  they come first. #110 is worked outside this ledger.
 - #81 left the format window (it was item 39) to become items 17 to 17.2,
   designed in the engine's source mounts proposal
   (`projects/Oxygen.Engine/design/proposals/source-mounts/`) and the editor's
   [project layout](../lld/project-layout-and-templates.md#mounts) and
   [content pipeline](../lld/content-pipeline.md) designs: the recorded source
-  becomes the source's mount path. Retiring the outputs a re-cook no longer produces
-  (17.3, #118) is keyed by producer, which is only exact after 17.1. The index
-  version change of 17.1 needs a recook, besides the one after item 42.
+  becomes the source's mount path. Retiring the outputs a re-cook no longer
+  produces (17.3, #118) is keyed by producer, which is only exact after 17.1.
+  The index version change of 17.1 needs a recook, besides the one after
+  item 42.
 - The examples project (17.4, #120,
   `projects/Oxygen.Engine/design/proposals/examples-project/`) needs the mount
   manifests of 17.1 and the source mounts of 17.2. Example cooks then go into
   `Examples/Content/.cooked/tools/Content`.
 - The editor source mounts (17.6, #75, formerly item 56) need the engine's
-  recorded source identity and land after the output folder rule (17.5,
-  #121), because both change `ProjectOutputFolders`. Their UI follows an SVG
-  mockup approved first. Projects that are not open recover from a reference
-  check (also written to `.build/references.json`) and source control
-  history; sessions share files without locks, saving only over the version
-  they read.
-- Items 18 to 32 remove what slows every later slice: broken debugging
-  tools and views, analyzer findings, stale docs, unclear API ownership,
-  runtime path guessing, hand-written units, missing CVar access, the
-  scripting input gap and fog instability. They come before the remaining
-  feature work. #99 precedes the format window, so the properties it adds
-  take their units from the schema.
-- Not in this milestone: #66 needs TAA (#15, Post-V0.1); #48 is a new
-  engine module and its own milestone.
+  recorded source identity and land after the output folder rule (17.5, #121),
+  because both change `ProjectOutputFolders`. Their UI follows an SVG mockup
+  approved first. Projects that are not open recover from a reference check
+  (also written to `.build/references.json`) and source control history;
+  sessions share files without locks, saving only over the version they read.
+- Items 18 to 32 remove what slows every later slice: broken debugging tools and
+  views, analyzer findings, stale docs, unclear API ownership, runtime path
+  guessing, hand-written units, missing CVar access, the scripting input gap and
+  fog instability. They come before the remaining feature work. #99 precedes the
+  format window, so the properties it adds take their units from the schema.
+- Not in this milestone: #66 needs TAA (#15, Post-V0.1); #48 is a new engine
+  module and its own milestone.
 - Item 11 carried the #77 format change. The remaining cooked-format changes
   form one window, items 40 to 42, grouped by the record they change so each
   format and asset version goes up once: texture cooking (40), material and
   geometry (41), the scene (42). The importer revision test pairs each revision
   with its golden digest, so the glTF and FBX revisions go up once per group.
   The owner recooks once after the window, after item 42.
-- The window follows items 33 to 38: area lights and double world
-  translations build on the final light collection and visibility, and item 41
-  reuses item 38's material edit path for the new material fields.
-- Item 42 is the largest: it pulls in the camera-relative rendering it needs
-  and double-precision Jolt, which needs an engine build by the owner. It lands
-  on settled material and geometry formats.
-- #80 (item 55, with #79) follows #86 and #72, whose commands and context
-  menus it runs through, and #106, which replaces its picker rows. It changes no cooked format; its instance overrides, Model
-  Editor and material remap landed with item 14.
-- The schema (item 3) precedes every item that adds or changes a property, so
-  no property is hand-mirrored and then migrated: the Inherit modes, the
-  surface values, the LOD policy and the emission edits are schema entries.
-- The node components (item 4) precede the Inherit modes, which store the
-  flags in `NodeFlagsComponent`.
-- Model instances (item 14) come after the Inherit modes and the surface
-  values, because instanced-node overrides carry both.
+- The window follows items 33 to 38: area lights and double world translations
+  build on the final light collection and visibility, and item 41 reuses item
+  38's material edit path for the new material fields.
+- Item 42 is the largest: it pulls in the camera-relative rendering it needs and
+  double-precision Jolt, which needs an engine build by the owner. It lands on
+  settled material and geometry formats.
+- #80 (item 55, with #79) follows #86 and #72, whose commands and context menus
+  it runs through, and #106, which replaces its picker rows. It changes no
+  cooked format; its instance overrides, Model Editor and material remap landed
+  with item 14.
+- The schema (item 3) precedes every item that adds or changes a property, so no
+  property is hand-mirrored and then migrated: the Inherit modes, the surface
+  values, the LOD policy and the emission edits are schema entries.
+- The node components (item 4) precede the Inherit modes, which store the flags
+  in `NodeFlagsComponent`.
+- Model instances (item 14) come after the Inherit modes and the surface values,
+  because instanced-node overrides carry both.
 - Items 11, 33 and 34 change engine scene preparation in order: surface
-  resolution first, then light collection reads the node visibility that item
-  10 resolves, then the Hide mask skips subtrees, so each engine change is
-  tested against the final resolution rules.
+  resolution first, then light collection reads the node visibility that item 10
+  resolves, then the Hide mask skips subtrees, so each engine change is tested
+  against the final resolution rules.
 - The LLD gaps and the #77 editor capabilities start after #94, as section 3
   requires, and after #76, because their preview checks need a LivePreview that
   reports engine faults.
@@ -177,10 +177,10 @@ inherited bits (`PakFormat_world.h` `NodeRecord`), so the format does not
 change. The work changes the stored value in World source and `SceneNodeData`,
 the Scenes descriptors, the cook's node flags, the Interop `NodePropertyApplier`
 (which sets local values only today) and the inspector, and migrates the
-existing booleans to local values by editing the data. `SceneNodeData`'s
-shadow defaults (off) are replaced by the source-mode creation defaults. With
-issue #77 the flags live in the node's `NodeFlagsComponent`, a schema component
-(section 2.1), and the Rendering section applies to every node.
+existing booleans to local values by editing the data. `SceneNodeData`'s shadow
+defaults (off) are replaced by the source-mode creation defaults. With issue #77
+the flags live in the node's `NodeFlagsComponent`, a schema component (section
+2.1), and the Rendering section applies to every node.
 
 ### 2.1 #77 decision: parts, sources and one property schema
 
@@ -190,9 +190,9 @@ sections 3 to 5; the inspector design is in
 [instance overrides inspector](../ui/instance-overrides-inspector.md). Facts it
 rests on:
 
-- Import allocates one surface per distinct source material of a
-  geometry and one submesh per surface per LOD; separate source objects become
-  separate nodes.
+- Import allocates one surface per distinct source material of a geometry and
+  one submesh per surface per LOD; separate source objects become separate
+  nodes.
 - The editor's scene descriptor omits a renderable's `visible`, so the cooker
   writes `RenderableRecord.visible` as 1; `SceneInstantiation` skips the
   renderable when it is 0.
@@ -203,65 +203,65 @@ rests on:
   `WireVocabulary.h`. The editor's `PropertyDescriptor`s are hand-written per
   component.
 - The engine has no skeleton asset or stable bone IDs (joints are indices).
-- Every engine node is created with `ObjectMetadata` (name), `NodeData`
-  (flags), `GraphData` (hierarchy) and `TransformComponent`
-  (`SceneNodeImpl.cpp`); the editor's `SceneNode` instead holds the name,
-  flags and children as fields.
+- Every engine node is created with `ObjectMetadata` (name), `NodeData` (flags),
+  `GraphData` (hierarchy) and `TransformComponent` (`SceneNodeImpl.cpp`); the
+  editor's `SceneNode` instead holds the name, flags and children as fields.
 - The inspector appends Rendering only in All components mode and only when
   every selected node has geometry or a light
   (`NodeRenderingViewModel.AppliesTo`).
 
 The decision:
 
-- **Surface rename.** `MaterialSlot`, `MaterialSlotId`,
-  `MaterialSlotInventory`, the slot provenance schema and their records become
-  `Surface`, `SurfaceId`, `SurfaceInventory` and surface provenance in the
-  engine, Interop, the content-pipeline LLD and every document that names them.
-- **A node is a container of components.** `SceneNode` keeps only its ID.
-  Name, hierarchy, transform and flags move into required
-  `MetadataComponent`, `HierarchyComponent`, `TransformComponent` and
-  `NodeFlagsComponent`, mirroring the engine; Geometry, Camera, Light,
-  Scripting and the new `ModelInstanceComponent` are optional. Rendering
-  becomes an inspector list entry after Transform for every node.
-- **One scene property schema.** Every authored scene component is declared
-  once in an engine-owned schema with its cardinality, part kinds and
-  properties (key, type, creation default, sources, resolution rule, wire and
-  cooked field). One generator emits the
-  engine field enums and codecs, the Interop and managed wire vocabulary, and
-  the editor's typed property ids. The hand-written mirrors are deleted.
+- **Surface rename.** `MaterialSlot`, `MaterialSlotId`, `MaterialSlotInventory`,
+  the slot provenance schema and their records become `Surface`, `SurfaceId`,
+  `SurfaceInventory` and surface provenance in the engine, Interop, the
+  content-pipeline LLD and every document that names them.
+- **A node is a container of components.** `SceneNode` keeps only its ID. Name,
+  hierarchy, transform and flags move into required `MetadataComponent`,
+  `HierarchyComponent`, `TransformComponent` and `NodeFlagsComponent`, mirroring
+  the engine; Geometry, Camera, Light, Scripting and the new
+  `ModelInstanceComponent` are optional. Rendering becomes an inspector list
+  entry after Transform for every node.
+- **One scene property schema.** Every authored scene component is declared once
+  in an engine-owned schema with its cardinality, part kinds and properties
+  (key, type, creation default, sources, resolution rule, wire and cooked
+  field). One generator emits the engine field enums and codecs, the Interop and
+  managed wire vocabulary, and the editor's typed property ids. The hand-written
+  mirrors are deleted.
 - **Sources and overrides.** Properties without a source store values;
   properties a source supplies (geometry asset, instanced scene) store sparse
-  overrides addressed by node, component, part and key. `GeometryComponent`
-  and `ModelInstanceComponent` hold them. Inherit stays a value. Reset removes an override.
-- **Removed.** `RenderingSlot`, `LightingSlot`, `LevelOfDetailSlot`,
-  `LodPolicy` and its editor subclasses, node-scope slots,
-  `TargetedOverrides`, `GeometryOverrideTarget`, `OverrideSlot`,
-  `OverridableProperty`, `MaterialsSlot`, `SurfaceTarget` as stored data
-  (it remains the surface an edit picks from an inventory), their records,
-  `SceneJsonContext` entries, reference-field paths and tests, and the
-  never-called `LogLodPolicySyncUnsupported`. In the engine:
-  `RenderableRecord.visible`, the index-keyed `SetSubmeshVisible` and
-  `SetMaterialOverride(lod, submesh)` (scripting moves to surface IDs) and
-  `MaterialOverrideRecord`, replaced by the cooked override table.
+  overrides addressed by node, component, part and key. `GeometryComponent` and
+  `ModelInstanceComponent` hold them. Inherit stays a value. Reset removes an
+  override.
+- **Removed.** `RenderingSlot`, `LightingSlot`, `LevelOfDetailSlot`, `LodPolicy`
+  and its editor subclasses, node-scope slots, `TargetedOverrides`,
+  `GeometryOverrideTarget`, `OverrideSlot`, `OverridableProperty`,
+  `MaterialsSlot`, `SurfaceTarget` as stored data (it remains the surface an
+  edit picks from an inventory), their records, `SceneJsonContext` entries,
+  reference-field paths and tests, and the never-called
+  `LogLodPolicySyncUnsupported`. In the engine: `RenderableRecord.visible`, the
+  index-keyed `SetSubmeshVisible` and `SetMaterialOverride(lod, submesh)`
+  (scripting moves to surface IDs) and `MaterialOverrideRecord`, replaced by the
+  cooked override table.
 - **Engine additions.** Per-surface Visibility and Cast Shadows defaults and a
-  default LOD policy in the geometry asset; the cooked override table with
-  typed values, applied by `SceneInstantiation` to owned and instanced parts;
-  one surface-keyed override path in the renderable that survives geometry
+  default LOD policy in the geometry asset; the cooked override table with typed
+  values, applied by `SceneInstantiation` to owned and instanced parts; one
+  surface-keyed override path in the renderable that survives geometry
   replacement; scene preparation resolves surfaces as the LLD states;
   provenance-backed stable IDs for model-scene nodes.
 - **Interop.** One override command carries a part reference and the part's
   whole override state, each override an override id and a typed value; it
-  replaces `SetMaterialOverrideCommand`. `PropertyEntry`'s float-only
-  payload becomes a typed value.
+  replaces `SetMaterialOverrideCommand`. `PropertyEntry`'s float-only payload
+  becomes a typed value.
 - **Data.** The World, Scenes and ContentPipeline fixtures and the
   content-pipeline LLD are edited; the owner recooks.
 
 ### 2.2 #77 implementation slices
 
-Layers: E is the engine (runtime, cooker, pak format), I is Interop (C++/CLI),
-R is the Runtime port and Ed is the managed editor including the cook
-generator. Each slice is one thematic commit or a short series that builds and
-passes on its own.
+Layers: E is the engine (runtime, cooker, pak format), I is Interop (C++/CLI), R
+is the Runtime port and Ed is the managed editor including the cook generator.
+Each slice is one thematic commit or a short series that builds and passes on
+its own.
 
 | Slice                     | Layers         | Content                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Needs               | Recook           |
 | ------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ---------------- |
@@ -286,10 +286,10 @@ recooks after 77.1, 77.5 and 77.8 (at its slice E2).
 ### 2.3 77.5 defaults and ranges
 
 Today a property's default and range are decided in up to seven places (World
-component and DTO initializers, creation paths, descriptor validators,
-inspector views, the cooker's descriptor schema and `SceneSource.cpp`, pak
-record initializers, Interop appliers), and they disagree. In 77.5 each
-consumer reads the generated values instead:
+component and DTO initializers, creation paths, descriptor validators, inspector
+views, the cooker's descriptor schema and `SceneSource.cpp`, pak record
+initializers, Interop appliers), and they disagree. In 77.5 each consumer reads
+the generated values instead:
 
 | Layer | Consumer                                                                                    | Change                                                                                                                                       |
 | ----- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -303,8 +303,8 @@ consumer reads the generated values instead:
 | E     | `PakFormat_world.h` component records                                                       | Authored fields are value-initialized; the cooker writes every field                                                                         |
 | I     | Property appliers, `AttachCameraCommand`, local fog attach                                  | Check the generated field ranges                                                                                                             |
 
-Engine runtime component constructors keep their low-level defaults (scene
-model 5.3).
+Engine runtime component constructors keep their low-level defaults (scene model
+5.3).
 
 Where code and the LLD field tables disagree, the schema takes the LLD value:
 
@@ -331,13 +331,13 @@ The per-property range codes (`PerspectiveCameraNearPlaneNonPositive`,
 `PerspectiveCameraAspectRatioNonPositive`, the three
 `OrthographicCamera*NonPositive`, `CameraExposureNonPositive`,
 `DirectionalLightFieldNotFinite`, `NodeFlagSourceInvalid`, the range uses of
-`LocalLightInvalid`, `LocalFogVolumeInvalid` and `TransformFieldNotFinite`,
-and the literals `PROPERTY_NONFINITE`, `PROPERTY_DEGENERATE_SCALE` and
+`LocalLightInvalid`, `LocalFogVolumeInvalid` and `TransformFieldNotFinite`, and
+the literals `PROPERTY_NONFINITE`, `PROPERTY_DEGENERATE_SCALE` and
 `LIGHT_DISK_SCALE_INVALID`) give way to `PropertyValueNotFinite`,
-`PropertyValueOutOfRange` and `PropertyValueUndefined`. A code is deleted
-once no use remains, and so are the never-used
-`PerspectiveCameraNearFarInvalid` and `OrthographicCameraNearFarInvalid`
-(cross-property failures keep `PropertiesInconsistent`).
+`PropertyValueOutOfRange` and `PropertyValueUndefined`. A code is deleted once
+no use remains, and so are the never-used `PerspectiveCameraNearFarInvalid` and
+`OrthographicCameraNearFarInvalid` (cross-property failures keep
+`PropertiesInconsistent`).
 
 Units (scene model 5.3) are declared in 77.5:
 
@@ -357,14 +357,14 @@ Units (scene model 5.3) are declared in 77.5:
 Today the inspector's unit strings are literals in each view's XAML, and the
 overlay's `x-editor-unit` entries are read by no code. 77.5 removes those
 overlay entries for scene component properties; the editor generator emits
-`SceneSchema.<Component>.Units.<Property>`. Switching the views' literals to
-the generated units, which changes `lux`, `s` and `f` to `lx`, `1/s` and
-`f/`, is [abdes/DroidNet#99](https://github.com/abdes/DroidNet/issues/99).
+`SceneSchema.<Component>.Units.<Property>`. Switching the views' literals to the
+generated units, which changes `lux`, `s` and `f` to `lx`, `1/s` and `f/`, is
+[abdes/DroidNet#99](https://github.com/abdes/DroidNet/issues/99).
 
 Model import settings for the surface defaults and the default LOD policy, with
 their editor UI and wiring, are
-[abdes/DroidNet#98](https://github.com/abdes/DroidNet/issues/98); until then
-the importers write the schema defaults.
+[abdes/DroidNet#98](https://github.com/abdes/DroidNet/issues/98); until then the
+importers write the schema defaults.
 
 The editor Hide engine mask
 ([settings](../lld/settings-architecture.md#51-workspace-visibility-storage-and-lifetime))
@@ -389,8 +389,8 @@ logs that viewport suppression is pending. The work, in order:
 
 ## 3. Blocking Issues
 
-The owner selected these abdes/DroidNet issues; each must be closed before
-V0.1. They are listed in the order of work.
+The owner selected these abdes/DroidNet issues; each must be closed before V0.1.
+They are listed in the order of work.
 
 | Order | Issue | Why it blocks V0.1                                                                                                                                                                |
 | ----- | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -451,9 +451,9 @@ V0.1. They are listed in the order of work.
 Dependencies between the issues:
 
 - The Inherit source modes (section 2) need #77's schema and part model first.
-- #73 (focus) and #72 (tree context menu) build on #86: #86 delivers the
-  context service and the `Edit.*` commands that the context menu entries and
-  the focus rules run through.
+- #73 (focus) and #72 (tree context menu) build on #86: #86 delivers the context
+  service and the `Edit.*` commands that the context menu entries and the focus
+  rules run through.
 - #86 does not need #91 (activity, typed clipboard and drag, context-menu
   contributions, per-window dialogs); #91 follows it, and #92 reads #91's
   context service. The window issues go #89, #90, #88.
@@ -462,15 +462,15 @@ Dependencies between the issues:
   records and version bumps.
 - #80 builds on #86 and #72, and #79 is its scenarios B1 and B2.
 - #28, #29, #112, #81, #118, #120, #121 and #75 are ledger items 15 to 17.6.
-  #118, #120 and #75 need #81; #75 lands after #121. #18 needs #78; #101
-  needs #102.
+  #118, #120 and #75 need #81; #75 lands after #121. #18 needs #78; #101 needs
+  #102.
 
 ## 4. Rules For Every Change In This Milestone
 
 These are the lessons of the asset identity and scope topology work. Each one
-names a way earlier changes created the debt they were meant to remove. Read
-the ones that match a change before its first edit; the per-issue notes in
-section 5 point back here.
+names a way earlier changes created the debt they were meant to remove. Read the
+ones that match a change before its first edit; the per-issue notes in section 5
+point back here.
 
 ### 4.1 Scope and decisions
 
@@ -478,12 +478,12 @@ section 5 point back here.
   deferred, parked behind a pending or allowlist entry, or recorded as "waits
   for" without the owner's approval; an approved deferral is a GitHub issue on
   abdes/DroidNet with **Observed** (each fact marked confirmed or unconfirmed,
-  with files and lines), **Design**, **Recommended course of action** and
-  **Done when**.
+  with files and lines), **Design**, **Recommended course of action** and **Done
+  when**.
 - V0.1 exposes what the engine can do now. Code or docs that exclude or force
   off an engine capability are defects to raise, not scope.
-- A missing seam or a bad API is never worked around (casting to concrete
-  types, reading telemetry as control, time-based guesses, interim paths). Stop,
+- A missing seam or a bad API is never worked around (casting to concrete types,
+  reading telemetry as control, time-based guesses, interim paths). Stop,
   describe the gap, propose the refactor (owner, API shape, cost) and wait.
 - A design question is answered from user scenarios and the engine's actual
   behavior (one rendered scene, one scene document open at a time, AssetLoader
@@ -531,8 +531,8 @@ Inspector rows use icon buttons with descriptive tooltips, not text hyperlinks.
 - Scene edits are serializable id/value records with typed ids and explicit
   targets, callable from any thread ([scene edits](../lld/scene-edits.md)), so
   remote control stays a thin adapter.
-- Show in Editor (eye), Lock and runtime visibility are three independent
-  states ([settings](../lld/settings-architecture.md)); state the distinction in
+- Show in Editor (eye), Lock and runtime visibility are three independent states
+  ([settings](../lld/settings-architecture.md)); state the distinction in
   anything that touches them.
 - Window lifecycle: closing the Project Explorer exits; closing the workspace
   window closes the project and all its windows and returns to the Project
@@ -541,10 +541,9 @@ Inspector rows use icon buttons with descriptive tooltips, not text hyperlinks.
 ### 4.4 Code conventions
 
 - C#: write `.editorconfig`-compliant code from the first edit (`this.`
-  qualification; statics before instance, nested types last). Split methods
-  that trip MA0051 into real private methods; local functions do not count. Fix
-  every warning in files you touch, whatever its origin; fix none in untouched
-  files.
+  qualification; statics before instance, nested types last). Split methods that
+  trip MA0051 into real private methods; local functions do not count. Fix every
+  warning in files you touch, whatever its origin; fix none in untouched files.
 - Logging, in every C# file new or touched (read one `*.Logs.cs` in
   `projects/Aura/src` first):
   - every `[LoggerMessage]` is in `<Type>.Logs.cs` as a multi-line attribute
@@ -561,9 +560,9 @@ Inspector rows use icon buttons with descriptive tooltips, not text hyperlinks.
   unlogged.
 - C++ (engine): trailing return types, checked optionals, trailing commas,
   `observer_ptr`, `_NDAPI`, C++20 headers; follow the
-  [Oxygen engineering rules](../../oxygen/RULES.md). `NodeHandle` is used by the
-  C++/CLI interop, so search `.h` and `.cpp` before calling a managed type
-  unused.
+  [Editor rules](../../../projects/Oxygen.Editor/AGENTS.md). `NodeHandle` is
+  used by the C++/CLI interop, so search `.h` and `.cpp` before calling a
+  managed type unused.
 - Diagnostics: reuse `Oxygen.Managed.Core.Diagnostics` (`DiagnosticCodes`,
   `OXE.*` and per-area codes) and the
   [operation results](../lld/diagnostics-operation-results.md) contract. A
@@ -592,8 +591,8 @@ Inspector rows use icon buttons with descriptive tooltips, not text hyperlinks.
 - A bug fix starts with a deterministic reproduction of the real mechanism where
   one exists.
 - Before handing a change over, sweep the whole repo for every remaining
-  instance of what it fixes (every mock of a port that now has a kit fake,
-  every other `UndoRedo.Default` use) and fix them in the same change.
+  instance of what it fixes (every mock of a port that now has a kit fake, every
+  other `UndoRedo.Default` use) and fix them in the same change.
 
 ### 4.6 Build, run and verify
 
@@ -608,8 +607,8 @@ Inspector rows use icon buttons with descriptive tooltips, not text hyperlinks.
   failure, stop and hand the owner the exact build and `traverse Invoke-Tests`
   commands. Never import Sponza-class scenes.
 - Engine changes (#81, #87 and the light pruning and Hide mask work) follow the
-  [engine instructions](../../../projects/Oxygen.Engine/AGENTS.md): explicit test
-  executables with `--gtest_filter`, no whole-suite reruns, no GPU
+  [engine instructions](../../../projects/Oxygen.Engine/AGENTS.md): explicit
+  test executables with `--gtest_filter`, no whole-suite reruns, no GPU
   device-removal tests (the owner runs those).
 - Never run clang-tidy, oxytidy or analyzer builds unasked. Format with
   `oxyformat` on explicit files, never directories.
@@ -653,24 +652,24 @@ Each note lists what to read first and the traps specific to the issue.
 | #93      | [Assets module](../lld/assets-module.md) section 4, [Content Explorer identity](../lld/content-explorer-asset-identity.md) 7.2                                                                                | Move the members, switch every reader the issue lists (including the explorer's UI test support) and delete the members from `AssetEntry`; no forwarding. Status wording keeps one owner (`AssetStatusText`). Tests assert through `AssetStatusText`. Update both LLDs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | #73      | Issue #86's routing, `DynamicTree` focus support, asset layout code                                                                                                                                           | Lands with or after #86 and must not duplicate its routing. Reuse `DynamicTree` focus support; no key handling in views; the tab order is fixed in one place. Tests use view models and control hooks only.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | #72      | `DroidNet.Controls.Menus`, Scene Explorer's tree menu, `IAssetRelocationWorkflow`, the cook commands                                                                                                          | Build it the way Scene Explorer does: a menu source the view model builds per requested row. Node kinds come from one mount-kind descriptor, never from literal mount names ("Content", "Cooked", "Examples"). Actions call the asset list's workflows. A disabled entry says why. It opens from the keyboard too.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| #87      | [Texture editor](../lld/texture-editor.md), `TextureCooker.cpp`, the descriptor schema, [Oxygen rules](../../oxygen/RULES.md)                                                                                 | Each setting needs its schema key (one owner), request-builder mapping, cooker implementation and native tests. BC4, BC5 and BC6H first. The Texture Editor shows new settings through `inspect-texture` with no editor change; do not add editor code for them. Native tests by explicit executable and filter.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| #87      | [Texture editor](../lld/texture-editor.md), `TextureCooker.cpp`, the descriptor schema, [Editor rules](../../../projects/Oxygen.Editor/AGENTS.md)                                                             | Each setting needs its schema key (one owner), request-builder mapping, cooker implementation and native tests. BC4, BC5 and BC6H first. The Texture Editor shows new settings through `inspect-texture` with no editor change; do not add editor code for them. Native tests by explicit executable and filter.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | #28, #29 | `Devices/DeviceManager.cpp`, `Graphics.cpp` `AllocateResource`, `Allocator/D3D12MemAlloc.cpp`                                                                                                                 | The adapter hints already landed. Check support with `D3D12CreateDevice(..., nullptr)` and create one device. Selection policy: display filter, hints, score, logged with the reason. On a UMA adapter, budget upload and readback heaps against the one local segment; report a budget rejection as a budget rejection, not `E_OUTOFMEMORY`. The integrated-GPU reproducer in #29 must render.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | #112     | `Core/Constants.h` `space::texture`, `Data/Procedural/`, `GeometryPipeline_tangents.h`                                                                                                                        | Write the shared per-triangle dP/dU, dP/dV test first; it confirms which shapes are wrong. Keep caps' and seams' UVs. Update the tests that pin bitangent values.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | #118     | `Cooker/Pak/PakPlanBuilder.cpp`, `LooseCookedWriter.h`, the content pipeline LLD                                                                                                                              | Compaction has one owner, the pak planner: in both modes a resource is packed when an emitted asset binds it or when it is reachable without a binding (keyed textures, the winning keyed physics resource, audio); table counts come from the packed resources, and indices are remapped. Loaders reach resources only through bindings, and a binding to an unpacked resource fails the plan. A dropped buffer that a live `.obuf` sidecar still names is a Warning with its path; other dropped entries are one Information count per source and kind. The loose cooked writer retires the outputs a re-cook of a producer no longer writes (asset descriptors, texture descriptors, sidecars), so the index lists only current outputs; check sidecars that keep a scene's producer first. Fix the documents that say a root rebuild compacts. Tests: stale entries, a texture re-cooked under the same and a new name, a buffer with and without a geometry, a patch over a compacted base.                                                                                                                                                                                                                                                                                                                                                                                                |
 
 ### 5.1 Notes for the LLD gaps in section 2
 
-- **Inherit source modes:** one enum per concept with one owner, shared by World,
-  Scenes, Interop and the cook. Migrate the stored booleans as local values by
-  editing the data. The inspector shows the resolved origin using the existing
-  inspector controls; add what is missing to them. The flags are schema
+- **Inherit source modes:** one enum per concept with one owner, shared by
+  World, Scenes, Interop and the cook. Migrate the stored booleans as local
+  values by editing the data. The inspector shows the resolved origin using the
+  existing inspector controls; add what is missing to them. The flags are schema
   properties, so this starts after #77's schema and part model.
 - **Light collection pruning:** engine change with explicit native tests; keep
   `VisibleFilter` for callers that prune on purpose.
-- **Material emission:** reuse `ColorField` for the colour and
-  `NumberField` for HDR intensity, adding any missing capability to
-  those controls with their own tests; edits are scene-edit style records with
-  history, and Save, cook and preview all carry them.
+- **Material emission:** reuse `ColorField` for the colour and `NumberField` for
+  HDR intensity, adding any missing capability to those controls with their own
+  tests; edits are scene-edit style records with history, and Save, cook and
+  preview all carry them.
 - **Hide mask:** it affects editing views only and is independent of Lock and of
   runtime visibility. Before adding the snapshot publication in step 1, read
   `Vortex/Upload` and `Nexus` for an existing versioned-publication mechanism.
@@ -682,12 +681,12 @@ Each note lists what to read first and the traps specific to the issue.
 A change in this milestone is ready only when all of these hold, and the report
 says which it checked:
 
-1. The contract (LLD section or issue "Done when") is met, and the LLD states the
-   behavior in present tense in the same commit.
+1. The contract (LLD section or issue "Done when") is met, and the LLD states
+   the behavior in present tense in the same commit.
 2. Debt review of the diff: no duplicated helper or idiom, no second owner of an
    identity string, no second property for one value, no dead code, no
-   compatibility reader, no invented convention, no coupling to another
-   module's internals, no new build-time dependency, no stale document.
+   compatibility reader, no invented convention, no coupling to another module's
+   internals, no new build-time dependency, no stale document.
 3. A repo-wide sweep found no remaining instance of what the change fixes.
 4. Logging inventory over every `.Logs.cs` and every `[LoggerMessage]` file in
    the touched modules, not only the new lines.

@@ -2,9 +2,15 @@
 
 ## Project Description
 
-**DroidNet.Routing.Router** is a sophisticated URL-based routing system for WinUI applications, inspired by Angular's routing architecture. It enables navigation between views using both URL-based routing and dynamic router state manipulation.
+**DroidNet.Routing.Router** is a sophisticated URL-based routing system for
+WinUI applications, inspired by Angular's routing architecture. It enables
+navigation between views using both URL-based routing and dynamic router state
+manipulation.
 
-The library is designed for .NET 9.0 and integrates seamlessly with WinUI applications, providing a modern and flexible routing solution that maintains familiarity for developers coming from Angular while embracing .NET patterns and practices.
+The library is designed for .NET 9.0 and integrates seamlessly with WinUI
+applications, providing a modern and flexible routing solution that maintains
+familiarity for developers coming from Angular while embracing .NET patterns and
+practices.
 
 ## Technology Stack
 
@@ -15,7 +21,8 @@ The library is designed for .NET 9.0 and integrates seamlessly with WinUI applic
 - **Logging:** Microsoft.Extensions.Logging.Abstractions
 - **Structured Logging:** Destructurama.Attributed
 - **Testing:** MSTest 4.0, Moq, Serilog (test diagnostics)
-- **Build System:** .NET SDK with centralized package management (`Directory.Packages.props`)
+- **Build System:** .NET SDK with centralized package management
+  (`Directory.Packages.props`)
 
 ## Project Architecture
 
@@ -26,7 +33,8 @@ The Router module is organized around several key abstractions:
 1. **URL Processing Pipeline**
    - `IUrlParser`: Parses URL strings into tree structures
    - `IUrlSerializer`: Serializes router state back to URLs
-   - `DefaultUrlParser`: Robust URL parsing with matrix parameters, outlets, and query params
+   - `DefaultUrlParser`: Robust URL parsing with matrix parameters, outlets, and
+     query params
    - `UrlTree`, `UrlSegmentGroup`, `UrlSegment`: Hierarchical URL representation
 
 2. **Route Matching & Resolution**
@@ -51,8 +59,10 @@ The Router module is organized around several key abstractions:
 The router follows an **outlet-based architecture** similar to Angular:
 
 - **Multiple Outlets:** Support for named outlets (primary, modal, popup, etc.)
-- **Hierarchical Routes:** Nested route definitions with parent-child relationships
-- **Matrix Parameters:** Route-level parameters with syntax like `/path;param=value`
+- **Hierarchical Routes:** Nested route definitions with parent-child
+  relationships
+- **Matrix Parameters:** Route-level parameters with syntax like
+  `/path;param=value`
 - **Query Parameters:** URL query strings for cross-cutting concerns
 - **Lazy Configuration:** Routes and components loaded on demand
 
@@ -231,12 +241,14 @@ dotnet test projects/Routing/Routing.Router/tests/Routing.Router.Tests.csproj `
 
 ### Development Best Practices
 
-- Follow the repository's C# coding style (see `.github/instructions/csharp_coding_style.instructions.md`)
+- Follow the repository's C# coding style (see
+  [C# style](../../../AGENTS.md#design-and-code))
 - Use explicit access modifiers (`public`, `private`, `internal`, `protected`)
 - Use `this.` prefix for instance members
 - Write MSTest-based unit tests with AAA pattern
 - Use `Moq` for mocking external dependencies
-- Keep test class names following pattern: `MethodName_Scenario_ExpectedBehavior`
+- Keep test class names following pattern:
+  `MethodName_Scenario_ExpectedBehavior`
 
 ## Coding Standards
 
@@ -247,7 +259,8 @@ The project follows the DroidNet repository's strict C# coding standards:
 - **Language Features:** C# 13 preview features where appropriate
 - **Nullable Reference Types:** Enabled (`<Nullable>enable</Nullable>`)
 - **Implicit Usings:** Enabled for standard namespaces
-- **Code Analysis:** Strict analyzer rules enforced (StyleCop, Roslynator, Meziantou)
+- **Code Analysis:** Strict analyzer rules enforced (StyleCop, Roslynator,
+  Meziantou)
 - **Access Modifiers:** Always explicit (no implicit `internal`)
 - **Member Prefix:** Use `this.` for all instance member access
 - **Naming:** PascalCase for public APIs, camelCase for locals and parameters
@@ -259,7 +272,8 @@ The project follows the DroidNet repository's strict C# coding standards:
 - **Single responsibility:** Each class has one clear purpose
 - **Dependency injection:** All dependencies injected via constructor
 - **Immutability:** Routes and configuration are immutable
-- **Testability:** All components are independently testable with mockable dependencies
+- **Testability:** All components are independently testable with mockable
+  dependencies
 
 ## Testing
 
@@ -287,7 +301,8 @@ Tests are organized by component:
 
 ### Verified Snapshots
 
-Complex route recognition scenarios use **Verified test snapshots** stored in `tests/Detail/Snapshots/`:
+Complex route recognition scenarios use **Verified test snapshots** stored in
+`tests/Detail/Snapshots/`:
 
 ```text
 RecognizerTests.Recognizer_Match_url=-.verified.txt
@@ -318,14 +333,16 @@ dotnet test projects/Routing/Routing.Router/tests/Routing.Router.Tests.csproj `
 
 1. Review this README and the project structure
 2. Examine `projects/Routing/Routing.Router/src/` for existing patterns
-3. Check `.github/instructions/csharp_coding_style.instructions.md` for code style
+3. Check [C# style](../../../AGENTS.md#design-and-code) for code style
 4. Look at existing tests in `tests/` to understand the testing patterns
 
 ### Making Changes
 
 1. **Small, focused changes:** Keep pull requests limited to a single concern
-2. **Follow existing patterns:** Study the codebase before introducing new abstractions
-3. **Test coverage:** Add tests for new functionality; maintain or improve coverage
+2. **Follow existing patterns:** Study the codebase before introducing new
+   abstractions
+3. **Test coverage:** Add tests for new functionality; maintain or improve
+   coverage
 4. **Documentation:** Update XML doc comments and this README if APIs change
 5. **No broad API changes:** Public API additions require design discussion
 
@@ -340,13 +357,15 @@ dotnet test projects/Routing/Routing.Router/tests/Routing.Router.Tests.csproj `
 
 ## License
 
-This project is part of the DroidNet mono-repo and is distributed under the **MIT License**. See the LICENSE file in the repository root for details.
+This project is part of the DroidNet mono-repo and is distributed under the
+**MIT License**. See the LICENSE file in the repository root for details.
 
 ---
 
 **Related Documentation:**
 
-- Main DroidNet repository: [GitHub - DroidNet](https://github.com/abdes/DroidNet)
-- Repository copilot instructions: `.github/copilot-instructions.md`
-- C# coding standards: `.github/instructions/csharp_coding_style.instructions.md`
+- Main DroidNet repository:
+  [GitHub - DroidNet](https://github.com/abdes/DroidNet)
+- Repository rules: [AGENTS.md](../../../AGENTS.md)
+- C# coding standards: [C# style](../../../AGENTS.md#design-and-code)
 - Routing module overview: `projects/Routing/`

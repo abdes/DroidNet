@@ -19,8 +19,8 @@ structures. Read the [platform behavior](#51-required-platform-behavior), the
 
 Goals:
 
-1. Every shared control (`DroidNet.Controls.*`, Docking, Aura controls)
-   supports both densities.
+1. Every shared control (`DroidNet.Controls.*`, Docking, Aura controls) supports
+   both densities.
 2. Compact uses WinUI's own compact resources and adds library resources where
    WinUI has none. Stock WinUI controls honor the mode with no extra code.
 3. In the editor, density is application-wide and cascades to every window,
@@ -34,15 +34,15 @@ Goals:
 6. The mode changes at runtime from application settings and applies at once.
 
 Non-goals: text scaling and DPI (the OS owns them); theme (Light/Dark);
-width-responsive layout adaptation (§4 terms); per-window or per-module
-density; more than two modes.
+width-responsive layout adaptation (§4 terms); per-window or per-module density;
+more than two modes.
 
 ## 2. PRD Traceability
 
 `REQ-046` (this design). `REQ-022` does not apply: switching density is an
 appearance preference, not an authoring operation (§12).
-[PROGRESS](../ui/PROGRESS.md) lists density qualification as remaining work,
-and [PROPERTY_EDITING](../ui/PROPERTY_EDITING.md) records a Comfortable-density
+[PROGRESS](../ui/PROGRESS.md) lists density qualification as remaining work, and
+[PROPERTY_EDITING](../ui/PROPERTY_EDITING.md) records a Comfortable-density
 selector as outside its focused evidence; this design supplies both.
 
 ## 3. Architecture Links
@@ -51,7 +51,8 @@ selector as outside its focused evidence; this design supplies both.
   direction.
 - [Settings architecture §5](./settings-architecture.md#5-setting-placement):
   owns the Appearance (theme, density) setting row.
-- [Oxygen rules](../../oxygen/RULES.md): documentation and engineering rules.
+- [Editor rules](../../../projects/Oxygen.Editor/AGENTS.md): documentation and
+  engineering rules.
 
 ## 4. Current Baseline
 
@@ -83,11 +84,12 @@ Terms used below:
   [SceneInspectorStyles.xaml](../../../projects/Oxygen.Editor.SceneInspector/src/SceneInspectorStyles.xaml).
   The editor's main panes therefore look Compact today.
 - **Literal sizes in XAML.** Hundreds of literal `FontSize`, `Height`,
-  `MinHeight`, `Padding` and `Margin` values sit in WorldEditor, ContentExplorer,
-  ProjectExplorer, Editor.Controls and MaterialEditor XAML, and in Docking, Aura
-  tabs and several shared controls. `SceneInspectorStyles.xaml` restyles
-  `NumberBox`, `VectorBox` and `PropertyCard` with fixed values. The editor also
-  carries app-scope `Styles/FontSizes.xaml` and `Styles/Thickness.xaml`.
+  `MinHeight`, `Padding` and `Margin` values sit in WorldEditor,
+  ContentExplorer, ProjectExplorer, Editor.Controls and MaterialEditor XAML, and
+  in Docking, Aura tabs and several shared controls. `SceneInspectorStyles.xaml`
+  restyles `NumberBox`, `VectorBox` and `PropertyCard` with fixed values. The
+  editor also carries app-scope `Styles/FontSizes.xaml` and
+  `Styles/Thickness.xaml`.
 - **Sizes set in code.** The main shell sets the title-bar rows and icon margin
   once on `Loaded` from `TitleBarOptions.Height`
   ([MainShellView.xaml.cs](../../../projects/Aura/src/MainShellView.xaml.cs)).
@@ -131,8 +133,8 @@ Terms used below:
   tree. `ActualThemeChanged` subscribers: `OutputConsoleView` and `MenuBar`.
 - **Startup.** `Program.cs` loads settings synchronously and registers the Aura
   appearance and theme services through DI; `App`'s constructor receives them
-  and then calls `InitializeComponent`; navigation to the first window starts
-  in `OnLaunched`. `App.xaml` merges `XamlControlsResources` and library
+  and then calls `InitializeComponent`; navigation to the first window starts in
+  `OnLaunched`. `App.xaml` merges `XamlControlsResources` and library
   dictionaries.
 
 ## 5. Target Design
@@ -198,16 +200,16 @@ the editor or any control library.
   `Application` (unit tests, design time), and is tracked per
   `Application.Resources` instance in a weak table, not with a static flag: a
   static constructor can run before `App.InitializeComponent` replaces the
-  resources, which would drop the registration for good. It inserts at the
-  head, skips a source that is already merged (by an earlier registration or
-  by the application), and is safe during layout.
+  resources, which would drop the registration for good. It inserts at the head,
+  skips a source that is already merged (by an earlier registration or by the
+  application), and is safe during layout.
 - Each library ships a **Compact overlay** (`Density/Compact.xaml`) overriding
   only the keys Compact changes. Libraries do not merge WinUI's
   `DensityStyles/Compact.xaml`; the application's composed overlay does, once,
   and each library README states the pairing.
 - Layout-adaptation flags keep their names and meaning and are never set from
-  density; each control's documentation states that they are layout
-  adaptation, not density.
+  density; each control's documentation states that they are layout adaptation,
+  not density.
 - Code that must read keys imperatively lives in a shared control library,
   subscribes to `DensityManager.Changed` for its loaded lifetime and re-reads
   them. It never caches a key at construction. `Oxygen.Editor.Controls` is the
@@ -226,8 +228,8 @@ contract of §5.3 and of this section. Public types:
 
 - `ControlDensity { Comfortable, Compact }`.
 - `DensityDefaults`: static. `Register(Uri)` performs the registration of §5.3.
-- `DensityManager`: static, because shared controls reach it without
-  dependency injection; its state belongs to the current `Application`.
+- `DensityManager`: static, because shared controls reach it without dependency
+  injection; its state belongs to the current `Application`.
   - `SetOverlays(IReadOnlyList<Uri>)`: the application's composed Compact
     overlay sources.
   - `Apply(ControlDensity)`: adds or removes the overlay dictionaries at
@@ -250,18 +252,18 @@ contract of §5.3 and of this section. Public types:
 
 - **Code-created `Popup`s** (`PopupMenuHost`, and any other in a shared control)
   refresh their child each time they open when `Generation` changed since they
-  last opened, after mirroring the anchor's theme, so the refresh sees the
-  final explicit theme. This also reaches the presenter that `MenuBar` themes,
-  which a walk from the window root never visits because it sits inside the
-  `Popup`. Hosts that build content on every open need nothing.
+  last opened, after mirroring the anchor's theme, so the refresh sees the final
+  explicit theme. This also reaches the presenter that `MenuBar` themes, which a
+  walk from the window root never visits because it sits inside the `Popup`.
+  Hosts that build content on every open need nothing.
 - **Dialogs** go through `IDialogService`, which merges
   `DensityManager.CreateActiveOverlay()` into `dialog.Resources` before showing,
   the mechanism it already uses for `ContentDialogMaxWidth`. `AssetsView`,
   `HomeView` and `NewProjectView` move onto the service, and `NewProjectDialog`
   becomes a content view shown by it (DEN-02).
-- `FlyoutBase` hosts, `ToolTip`, the `ComboBox` dropdown, XAML-declared
-  `Popup`s and new windows need nothing (P6). Menus are not virtualized, so a
-  refreshed presenter has no recycled items.
+- `FlyoutBase` hosts, `ToolTip`, the `ComboBox` dropdown, XAML-declared `Popup`s
+  and new windows need nothing (P6). Menus are not virtualized, so a refreshed
+  presenter has no recycled items.
 
 ### 5.6 Aura
 
@@ -314,16 +316,16 @@ XAML can always contain a literal, so the guarantee is structural, not absolute:
   are deleted; a module has no density setting to override and no access to
   `DroidNet.Density` (§13).
 - Dialogs and menus are shared hosts that apply density themselves, so the
-  supported way to show either one is density-correct. Nothing prevents a
-  module from creating a `ContentDialog` directly; DEN-02 removes the existing
-  cases and review keeps new ones out.
-- Verification is behavioral (§14): every view is realized in both densities
-  and each element governed by a token must measure to that token's value. No
-  test or analyzer scans source.
-- A literal size is acceptable only when it does not depend on density by
-  nature (a glyph tied to a fixed icon, fixed-size media, the engine viewport,
-  window chrome). DEN-04 triages each literal as delete (inherit stock), token,
-  or invariant.
+  supported way to show either one is density-correct. Nothing prevents a module
+  from creating a `ContentDialog` directly; DEN-02 removes the existing cases
+  and review keeps new ones out.
+- Verification is behavioral (§14): every view is realized in both densities and
+  each element governed by a token must measure to that token's value. No test
+  or analyzer scans source.
+- A literal size is acceptable only when it does not depend on density by nature
+  (a glyph tied to a fixed icon, fixed-size media, the engine viewport, window
+  chrome). DEN-04 triages each literal as delete (inherit stock), token, or
+  invariant.
 
 ## 6. Ownership
 
@@ -355,14 +357,14 @@ preference, never scene data.
 
 ## 9. UI Surfaces
 
-A Density radio submenu next to Themes in the shell's Settings menu. V0.1 has
-no generic Settings panel
+A Density radio submenu next to Themes in the shell's Settings menu. V0.1 has no
+generic Settings panel
 ([settings architecture §7](./settings-architecture.md#7-ui-surfaces)).
 
 ## 10. Persistence And Round Trip
 
-The setting persists with the appearance section through `ISettingsService`.
-At startup the persisted density is applied synchronously before any window is
+The setting persists with the appearance section through `ISettingsService`. At
+startup the persisted density is applied synchronously before any window is
 created, so no window renders in the wrong density first. Nothing is written to
 scene documents, history or cooked output.
 
@@ -378,13 +380,13 @@ opened later resolve or refresh themselves (§5.5); the switch is logged.
 - The refresh is synchronous per window. A window closing during a switch is
   unregistered by its lifecycle event; a window created after a switch needs no
   refresh.
-- Theme and density changes are both serialized on the UI thread, so they
-  cannot interleave. `Refresh` restores each element's own `RequestedTheme`, so
-  it never overwrites a theme the theme service set.
+- Theme and density changes are both serialized on the UI thread, so they cannot
+  interleave. `Refresh` restores each element's own `RequestedTheme`, so it
+  never overwrites a theme the theme service set.
 - Controls that register defaults after the first window exists are correct
   (P12).
-- An overlay that fails to load keeps the previous density and logs the error.
-  A missing key is a process-terminating failure (P5) that registered defaults
+- An overlay that fails to load keeps the previous density and logs the error. A
+  missing key is a process-terminating failure (P5) that registered defaults
   prevent for shared controls.
 
 ## 12. Operation Results And Diagnostics
@@ -401,8 +403,8 @@ Allowed: shared control libraries (including `Oxygen.Editor.Controls`) →
 application composition → everything.
 
 Forbidden: `DroidNet.Density` → any control library, Aura, the editor or any
-application type; shared controls → Aura, editor or any application type;
-editor modules → `DroidNet.Density` or `AppDensityService`; module-created
+application type; shared controls → Aura, editor or any application type; editor
+modules → `DroidNet.Density` or `AppDensityService`; module-created
 `ContentDialog`s and module-owned code-created `Popup`s; windows not created
 through Aura's window factory; any code that merges WinUI Compact locally; any
 `{StaticResource}` for a density key; any density key in a library's own
@@ -411,9 +413,9 @@ through Aura's window factory; any code that merges WinUI Compact locally; any
 ## 14. Validation Gates
 
 All gates are behavioral; none scans source text. Every gate that reads a size
-first asserts that the element is loaded, laid out and visible inside the
-window and inside every scroll viewport, and sizes its window so all measured
-content fits at the current DPI.
+first asserts that the element is loaded, laid out and visible inside the window
+and inside every scroll viewport, and sizes its window so all measured content
+fits at the current DPI.
 
 | Gate | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -423,7 +425,7 @@ content fits at the current DPI.
 | V4   | Aura: a setting change refreshes all open windows; the first window after `ApplyInitial()` needs no refresh; a window created later is correct; the persisted value applies before the first window content; a missing or undefined stored value maps to the composition default; the title-bar rows keep `TitleBarOptions.Height` in both densities.                                                                                                                                                                                                                                                                                                                                                                                                         |
 | V5   | Hosts: reused `PopupMenuHost` content (including `MenuBar`'s themed presenter), `DialogService` dialogs and every migrated dialog are correct after a switch.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | V6   | Acceptance in the running editor, run by the owner: toggling density updates every open window, pane, dialog, tooltip and menu with no restart, in both directions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| V7   | Documentation: content coverage, links and formatting per [Oxygen rules](../../oxygen/RULES.md).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| V7   | Documentation: content coverage, links and formatting per [Editor rules](../../../projects/Oxygen.Editor/AGENTS.md).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 ## 15. Decisions And Rejected Alternatives
 
@@ -464,8 +466,8 @@ content fits at the current DPI.
 
 ## 16. Implementation Slices
 
-Each slice lists its work, dependencies and acceptance. Slices validate with
-the owning test projects; the owner builds and runs the editor.
+Each slice lists its work, dependencies and acceptance. Slices validate with the
+owning test projects; the owner builds and runs the editor.
 
 | Slice  | Work                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Depends on     | Acceptance         |
 | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------ |

@@ -1,10 +1,16 @@
 # TestHelpers
 
-A comprehensive .NET testing utility library for the DroidNet platform, providing integrated support for logging, dependency injection, assertion handling, and event handler inspection during unit testing.
+A comprehensive .NET testing utility library for the DroidNet platform,
+providing integrated support for logging, dependency injection, assertion
+handling, and event handler inspection during unit testing.
 
 ## Overview
 
-TestHelpers is a shared testing infrastructure module used across the DroidNet monorepo to standardize test environment setup, reduce boilerplate code, and provide consistent utilities for verifying behavior in unit tests. It integrates industry-standard testing frameworks with DroidNet's preferred dependencies to create a cohesive testing experience.
+TestHelpers is a shared testing infrastructure module used across the DroidNet
+monorepo to standardize test environment setup, reduce boilerplate code, and
+provide consistent utilities for verifying behavior in unit tests. It integrates
+industry-standard testing frameworks with DroidNet's preferred dependencies to
+create a cohesive testing experience.
 
 ## Technology Stack
 
@@ -40,7 +46,8 @@ TestHelpers/
 └── README.md
 ```
 
-This library is consumed by all test projects in the DroidNet suite via the `projects/TestHelpers/` module reference.
+This library is consumed by all test projects in the DroidNet suite via the
+`projects/TestHelpers/` module reference.
 
 ## Key Features
 
@@ -48,23 +55,30 @@ This library is consumed by all test projects in the DroidNet suite via the `pro
 
 Provides a centralized, static test environment with:
 
-- **IoC Container:** DryIoc-backed `TestContainer` for dependency injection across test methods
-- **Logging Infrastructure:** Pre-configured Serilog pipeline with dynamic log-level control
+- **IoC Container:** DryIoc-backed `TestContainer` for dependency injection
+  across test methods
+- **Logging Infrastructure:** Pre-configured Serilog pipeline with dynamic
+  log-level control
 - **Cancellation Support:** Access to test context cancellation tokens
 - **Test Context:** The MSTest `TestContext` of the running test
 
-**Use this** when you need consistent service registration and logging setup across related tests.
+**Use this** when you need consistent service registration and logging setup
+across related tests.
 
-TestHelpers does not reference Verify. Snapshot tests reference `Verify.MSTest` directly, so Verify's build targets apply only to the projects that use it.
+TestHelpers does not reference Verify. Snapshot tests reference `Verify.MSTest`
+directly, so Verify's build targets apply only to the projects that use it.
 
 ### 2. Assertion Capture (`DebugAssertUnitTestTraceListener` & `TestSuiteWithAssertions`)
 
 Intercepts and records `Debug.Assert` failures during tests:
 
-- **DebugAssertUnitTestTraceListener:** A custom `TraceListener` that captures all assertion messages without halting test execution
-- **TestSuiteWithAssertions:** Base class that automatically attaches the listener and provides access via `this.TraceListener`
+- **DebugAssertUnitTestTraceListener:** A custom `TraceListener` that captures
+  all assertion messages without halting test execution
+- **TestSuiteWithAssertions:** Base class that automatically attaches the
+  listener and provides access via `this.TraceListener`
 
-**Use this** when testing code that relies on `Debug.Assert` to verify invariants.
+**Use this** when testing code that relies on `Debug.Assert` to verify
+invariants.
 
 ### 3. Event Handler Inspection (`EventHandlerTestHelper`)
 
@@ -73,7 +87,8 @@ Reflection-based utilities to inspect registered event handlers:
 - **FindAllRegisteredDelegates():** Lists all delegates for a named event
 - **FindRegisteredDelegates():** Filters delegates by target object
 
-**Use this** when verifying that event subscriptions are correctly established or cleaned up.
+**Use this** when verifying that event subscriptions are correctly established
+or cleaned up.
 
 ### 4. Host-Equivalent Containers (`HostContainer`)
 
@@ -89,7 +104,8 @@ resolves under the host's rules instead of DryIoc's defaults.
 
 ### Installation
 
-TestHelpers is available as a NuGet package or as part of the DroidNet source tree:
+TestHelpers is available as a NuGet package or as part of the DroidNet source
+tree:
 
 ```powershell
 # Via NuGet (if published)
@@ -268,10 +284,12 @@ TestHelpers adheres to the DroidNet coding conventions:
 - **Access Modifiers:** Always explicit (`public`, `private`, `internal`)
 - **Instance Members:** Prefixed with `this.`
 - **Style:** Follows StyleCop.Analyzers and Roslynator rules
-- **Testing:** MSTest with `[TestClass]`, `[TestMethod]`, and `[DataRow]` attributes
-- **Patterns:** AAA (Arrange-Act-Assert) with naming `MethodName_Scenario_ExpectedBehavior`
+- **Testing:** MSTest with `[TestClass]`, `[TestMethod]`, and `[DataRow]`
+  attributes
+- **Patterns:** AAA (Arrange-Act-Assert) with naming
+  `MethodName_Scenario_ExpectedBehavior`
 
-See `.github/instructions/csharp_coding_style.instructions.md` for full details.
+See [C# style](../../AGENTS.md#design-and-code) for full details.
 
 ## Testing Strategy
 
@@ -280,7 +298,8 @@ TestHelpers itself is tested with comprehensive MSTest suites:
 - **DebugAssertionTests.cs:** Validates assertion capture in DEBUG/RELEASE modes
 - **EventHandlerTestHelperTests.cs:** Confirms delegate inspection accuracy
 - **TestLoggerProviderTests.cs:** Verifies Serilog provider integration
-- **TraceListenerCollectionExtensionsTests.cs:** Tests TraceListener extension methods
+- **TraceListenerCollectionExtensionsTests.cs:** Tests TraceListener extension
+  methods
 
 All tests use AAA pattern and AwesomeAssertions for fluent assertions.
 
@@ -288,25 +307,34 @@ All tests use AAA pattern and AwesomeAssertions for fluent assertions.
 
 TestHelpers is a foundational utility for the DroidNet testing infrastructure:
 
-- **Shared Base:** Used by all test projects in the monorepo (referenced as `projects/TestHelpers/`)
-- **MSTest Standardization:** Enforces consistent use of MSTest framework across all modules
-- **DI Pattern:** Provides a canonical example of DryIoc integration for test projects
-- **Logging Consistency:** Ensures all tests use Serilog with consistent configuration
+- **Shared Base:** Used by all test projects in the monorepo (referenced as
+  `projects/TestHelpers/`)
+- **MSTest Standardization:** Enforces consistent use of MSTest framework across
+  all modules
+- **DI Pattern:** Provides a canonical example of DryIoc integration for test
+  projects
+- **Logging Consistency:** Ensures all tests use Serilog with consistent
+  configuration
 
-Refer to the parent `.github/copilot-instructions.md` for testing guidelines across the entire DroidNet platform.
+Refer to [C# tests](../../rules/csharp-tests.md) for testing guidelines across
+the entire DroidNet platform.
 
 ## License
 
-TestHelpers is distributed under the **MIT License**. See the [LICENSE](../../LICENSE) file for details.
+TestHelpers is distributed under the **MIT License**. See the
+[LICENSE](../../LICENSE) file for details.
 
 ## Contributing
 
 When extending TestHelpers:
 
-1. **Keep utilities focused:** Add features only if they benefit multiple test projects across the monorepo
+1. **Keep utilities focused:** Add features only if they benefit multiple test
+   projects across the monorepo
 2. **Document patterns:** Provide clear usage examples for new helpers
 3. **Write tests:** All new utilities must have corresponding test coverage
-4. **Follow conventions:** Adhere to DroidNet C# coding standards and MSTest conventions
+4. **Follow conventions:** Adhere to DroidNet C# coding standards and MSTest
+   conventions
 5. **Avoid broad APIs:** Coordinate cross-module changes via the DroidNet team
 
-For detailed contribution guidelines, see the root [README.md](../../README.md) and `.github/copilot-instructions.md`.
+For detailed contribution guidelines, see the root [README.md](../../README.md)
+and [AGENTS.md](../../AGENTS.md).

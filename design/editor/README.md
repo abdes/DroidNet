@@ -17,7 +17,7 @@ and run real Oxygen scenes.
 | [PLAN.md](./PLAN.md)                                   | Milestone roadmap, dependency order, and exit gates.            |
 | [PROJECT-LAYOUT.md](./PROJECT-LAYOUT.md)               | Authoritative project/file placement rules.                     |
 | [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md) | Current state, milestone validation summaries, and known risks. |
-| [Oxygen rules](../oxygen/RULES.md)                     | Non-negotiable engineering rules.                               |
+| [Editor rules](../../projects/Oxygen.Editor/AGENTS.md) | Non-negotiable engineering rules.                               |
 | [lld/README.md](./lld/README.md)                       | Low-level design index for active subsystems.                   |
 | [plan/README.md](./plan/README.md)                     | Detailed milestone plans with implementation slices.            |
 
@@ -30,8 +30,8 @@ engine integration as one coherent product.
 
 ## Current Planning Focus
 
-The immediate program goal is **Oxygen Editor V0.1**. This is not a prototype
-or a temporary proof. It is the first production-quality vertical slice of the
+The immediate program goal is **Oxygen Editor V0.1**. This is not a prototype or
+a temporary proof. It is the first production-quality vertical slice of the
 editor and the foundation for later incremental versions.
 
 V0.1 must establish:
@@ -52,9 +52,9 @@ V0.1 must establish:
 
 The V0.1 scene workflow is deliberately scoped, but it must be real:
 
-1. Create a new scene with any number of engine-supported procedurally
-   generated meshes, procedural materials without textures, camera,
-   directional sun, atmosphere, exposure, and tone mapping.
+1. Create a new scene with any number of engine-supported procedurally generated
+   meshes, procedural materials without textures, camera, directional sun,
+   atmosphere, exposure, and tone mapping.
 2. Inspect and edit all V0.1-supported scene data through production editor UI.
 3. Preview authored changes live in the embedded engine without restarting.
 4. Save, reopen, cook, validate, and mount the scene without manual file repair.

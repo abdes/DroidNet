@@ -10,8 +10,7 @@ with a focus on architecture, usage, and extensibility.
 
 - [Overview](#overview)
 - [Quick Start](#quick-start)
-- [Defining a CLI: The Fluent Builder
-  API](#defining-a-cli-the-fluent-builder-api)
+- [Defining a CLI: The Fluent Builder API](#defining-a-cli-the-fluent-builder-api)
 - [Parsing Logic and Architecture](#parsing-logic-and-architecture)
 - [Advanced Features](#advanced-features)
 - [Testing and Extending](#testing-and-extending)
@@ -209,11 +208,11 @@ determined by the type of token encountered. The main states are:
   command option, the command option takes precedence. Help output lists global
   options in a separate section before command options.
 - **Theme Selection**: Set a predictable output style via
-  `CliBuilder::WithTheme(CliTheme::Plain())` (or `Dark()`/`Light()`) for help and
-  usage formatting. To allow users to select a theme at runtime, enable the
+  `CliBuilder::WithTheme(CliTheme::Plain())` (or `Dark()`/`Light()`) for help
+  and usage formatting. To allow users to select a theme at runtime, enable the
   pre-configured global option with `CliBuilder::WithThemeSelectionOption()`.
-- **Notifiers**: Register callbacks for option values using
-  `CallOnEachValue` (per occurrence) and `CallOnFinalValue` (after parsing).
+- **Notifiers**: Register callbacks for option values using `CallOnEachValue`
+  (per occurrence) and `CallOnFinalValue` (after parsing).
 - **Usage Footer**: Add a help footer with `CliBuilder::Footer("...")`.
 - **Custom Value Semantics**: Extend `ValueSemantics` to support custom
   parsing/validation logic.
@@ -254,21 +253,17 @@ determined by the type of token encountered. The main states are:
 
 ## FAQ
 
-**Q: How do I add a new command or option?**
-A: Use the builder API (`WithCommand`, `WithOption`, etc.) and chain methods to
-configure your CLI.
+**Q: How do I add a new command or option?** A: Use the builder API
+(`WithCommand`, `WithOption`, etc.) and chain methods to configure your CLI.
 
-**Q: How do I access parsed values?**
-A: After parsing, use `context.ovm.ValuesOf("option_name")` and `GetAs<T>()` to
-retrieve values.
+**Q: How do I access parsed values?** A: After parsing, use
+`context.ovm.ValuesOf("option_name")` and `GetAs<T>()` to retrieve values.
 
-**Q: How do I add custom validation?**
-A: Implement a custom `ValueSemantics` class and attach it to your option via
-the builder.
+**Q: How do I add custom validation?** A: Implement a custom `ValueSemantics`
+class and attach it to your option via the builder.
 
-**Q: How do I test my CLI?**
-A: Add tests in the `test/` directory, following the scenario-based, AAA-pattern
-required by the project.
+**Q: How do I test my CLI?** A: Add tests in the `test/` directory, following
+the scenario-based, AAA-pattern required by the project.
 
 ---
 
@@ -276,12 +271,8 @@ required by the project.
 
 - [Oxygen Engine Main README](../../../../README.md)
 - [Design Documents](../../../design/)
-- [Unit Test
-  Instructions](../../../../.github/instructions/unit_tests.instructions.md)
-- [C++ Coding
-  Style](../../../../.github/instructions/cpp_coding_style.instructions.md)
-- [Doxygen Doc
-  Comments](../../../../.github/instructions/doc_comments.instructions.md)
+- [Unit Test Instructions](../../../rules/native-tests.md)
+- [C++ Coding Style](../../../rules/cpp.md)
 
 ---
 

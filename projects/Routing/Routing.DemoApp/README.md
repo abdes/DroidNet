@@ -1,6 +1,9 @@
 # Routing Demo Application
 
-A comprehensive demonstration application showcasing the DroidNet Routing framework—an Angular-inspired URL-based navigation system for WinUI 3 applications. This demo illustrates key navigation patterns including outlets, matrix parameters, nested routes, and dynamic page transitions.
+A comprehensive demonstration application showcasing the DroidNet Routing
+framework—an Angular-inspired URL-based navigation system for WinUI 3
+applications. This demo illustrates key navigation patterns including outlets,
+matrix parameters, nested routes, and dynamic page transitions.
 
 ## Technology Stack
 
@@ -16,7 +19,9 @@ A comprehensive demonstration application showcasing the DroidNet Routing framew
 
 ## Project Overview
 
-The Routing Demo Application demonstrates practical implementation of URL-based navigation in a WinUI 3 desktop application. It serves as a working reference for:
+The Routing Demo Application demonstrates practical implementation of URL-based
+navigation in a WinUI 3 desktop application. It serves as a working reference
+for:
 
 - Setting up the DroidNet routing framework in a WinUI application
 - Implementing MVVM-based navigation views and view models
@@ -90,7 +95,8 @@ Or run directly from the artifacts directory after building.
 
 ### 1. **Navigation-Based UI**
 
-The demo implements URL-based routing where each page corresponds to a route, enabling:
+The demo implements URL-based routing where each page corresponds to a route,
+enabling:
 
 - Direct navigation via URL paths (e.g., `/1`, `/2`, `/settings`)
 - Browser-like back/forward navigation patterns
@@ -159,11 +165,13 @@ await host.RunAsync();
 
 **ViewModels** inherit from or implement routing-aware interfaces:
 
-- Implement `IRoutingAware` to receive navigation lifecycle events (`OnNavigatedToAsync`)
+- Implement `IRoutingAware` to receive navigation lifecycle events
+  (`OnNavigatedToAsync`)
 - Access the current route via `IActiveRoute` parameter
 - Support relative navigation via `IRouter.NavigateAsync()`
 
-**Views** use the `[ViewModel(typeof(TViewModel))]` attribute for source-generated binding, eliminating boilerplate and ensuring type safety.
+**Views** use the `[ViewModel(typeof(TViewModel))]` attribute for
+source-generated binding, eliminating boilerplate and ensuring type safety.
 
 ### Navigation Flow
 
@@ -224,11 +232,14 @@ This project follows the repository's C# style guidelines:
 - Implicit usings (C# 10+)
 - StyleCop and Roslynator analyzers enabled
 
-See [C# Coding Style Guide](./../../../.github/instructions/csharp_coding_style.instructions.md) for full conventions.
+See [C# Coding Style Guide](../../../AGENTS.md#design-and-code) for full
+conventions.
 
 ## Testing
 
-The demo includes no formal tests; it is an executable reference implementation. For testing the Routing framework itself, see `projects/Routing/Routing.Router` or other test projects in the Routing solution.
+The demo includes no formal tests; it is an executable reference implementation.
+For testing the Routing framework itself, see `projects/Routing/Routing.Router`
+or other test projects in the Routing solution.
 
 ## Dependencies & Project References
 
@@ -239,11 +250,13 @@ The application references several DroidNet modules:
 - **Aura** — Window decoration and theming
 - **Bootstrap** — Application bootstrapping utilities
 - **Converters** — Value converters for XAML binding
-- **Mvvm.Generators** — Source generators for View-ViewModel binding (analyzer reference)
+- **Mvvm.Generators** — Source generators for View-ViewModel binding (analyzer
+  reference)
 
 ## License
 
-This project is part of the DroidNet repository and is distributed under the **MIT License**. See the root LICENSE file for details.
+This project is part of the DroidNet repository and is distributed under the
+**MIT License**. See the root LICENSE file for details.
 
 ## See Also
 

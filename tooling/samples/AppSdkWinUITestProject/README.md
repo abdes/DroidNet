@@ -1,28 +1,55 @@
-# Realized WinUI control tests
+# WinUI test project
 
-Copy this repository template into `projects/<module>/tests`, rename the
-`.UI.Tests.csproj` and application namespace, and reference the module under test.
-The root configuration supplies the pinned MSTest SDK and common packages.
+The template of every test project that needs WinUI. This one tests real
+controls: layout, focus, templates, visual states and interaction.
 
-The application inherits `UITests.Shared`'s host. Derive control tests from
-`VisualUserInterfaceTests`, dispatch with `EnqueueAsync`, and await
-`LoadTestContentAsync` before asserting layout, focus or visual state. A single
-800×600 window is created on demand and reused; fixture cleanup unloads its
-content. Discovery creates no visible window. See `SampleTest.cs`.
+When the tests need only the UI thread, start from
+[the template without a window](../AppSdkNoWindowTestProject/README.md) instead.
+[C# tests](../../../rules/csharp-tests.md) says how to write the tests.
 
-The host is unpackaged both locally and in CI. It needs no MSIX manifest or
-package logos. Keep actual test images and resources, and deploy them explicitly.
-Tests of package identity belong in a deliberately packaged integration host.
+## Create the project
 
-From the repository root, after `./init.ps1`, in an x64 VS developer shell.
-Use only [64-bit Windows build tools](../../doc/build.md#windows-tool-policy):
+1. Copy this folder to `projects/<Module>/tests/Unit.UI/`, or
+   `tests/Integration.UI/` for integration tests. Leave out `README.md`,
+   `Properties/GlobalSuppressions.cs` and `Properties/PublishProfiles/`.
+2. Name the project `<Module>.Unit.UI.Tests.csproj`, or
+   `<Module>.Integration.UI.Tests.csproj`. Change the assembly name and the
+   namespaces, in `App.xaml` too.
+3. Set `<DroidNetTestTier>` to `Unit` or `Integration` in the project. Without
+   it, the tests count as `Unit`.
+4. Reference the module under test. Add another package, such as Moq, only when
+   a test needs it: the root configuration supplies the common ones.
 
-```powershell
-& "$env:VSINSTALLDIR\MSBuild\Current\Bin\amd64\MSBuild.exe" projects\<module>\tests\<module>.UI.Tests.csproj /restore /m /p:Configuration=Debug /p:Platform=x64 /p:PreferredToolArchitecture=x64
-traverse Invoke-Tests --start projects/<module>/tests
-traverse Invoke-Tests --start projects/<module>/tests -- --filter FullyQualifiedName~MyControl
+Keep the import of `UITests.Shared.projitems` and
+`[assembly: DoNotParallelize]`: the tests share one window.
+
+## Write a test
+
+Derive the class from `VisualUserInterfaceTests`, run the test on the UI thread
+with `EnqueueAsync`, and await `LoadTestContentAsync` before you look at the
+control:
+
+```csharp
+[TestMethod]
+public Task ControlIsRealizedInTheSharedWindow() => EnqueueAsync(async () =>
+{
+    var grid = new Grid { Width = 160, Height = 80 };
+    await LoadTestContentAsync(grid).ConfigureAwait(true);
+
+    _ = grid.ActualWidth.Should().BeGreaterThan(0);
+});
 ```
 
-Visual Studio Test Explorer uses the same host. The test process closes its
-window and returns the runner's exit code on completion. For suite-wide migration
-status, see [the migration plan](../../doc/test-migration.md).
+The shared host opens one window of 800×600 when a test first needs it, reuses
+it for all of them, unloads its content after each test, and closes it at the
+end. Do not create another application or window. Finding the tests opens none.
+
+The host is unpackaged: it needs no manifest, logo or signing. Tests of the
+package identity itself belong in a packaged integration project. Keep the
+images and other resources that the tests use, and deploy them explicitly.
+
+## Build and run
+
+[Managed code](../../../rules/managed-code.md) has the commands, and what is
+different for WinUI tests. The Test Explorer of Visual Studio uses the same
+host.

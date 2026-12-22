@@ -34,7 +34,8 @@ typography/layout roles.
 
 Other required references:
 
-- [Oxygen engineering rules](../../oxygen/RULES.md) and repository AGENTS.md.
+- [Editor rules](../../../projects/Oxygen.Editor/AGENTS.md) and repository
+  AGENTS.md.
 - [Scene Explorer LLD](../lld/scene-explorer.md),
   [scene authoring model](../lld/scene-authoring-model.md),
   [documents and commands](../lld/documents-and-commands.md).
@@ -48,7 +49,7 @@ Other required references:
   and its actual public APIs/tests. The README contains examples that do not
   match every current API; source is authoritative for what already exists.
 - [Build/test workflows](../../../tooling/doc/build.md) and
-  [MSTest guidance](../../../.github/prompts/csharp-mstest.prompt.md).
+  [MSTest guidance](../../../rules/csharp-tests.md).
 
 This plan is scoped design implementation, not a reopening of delivered ED-M03
 or a competing ED-M08.4–M08.6 viewport milestone. It owns Explorer/control work
@@ -871,12 +872,12 @@ Clipboard and selection context are landed: `ISceneSelectionService` now carries
 a typed `SceneSelectionContext` (scene/folder/node/mixed kind plus primary
 identity) published by the Explorer alongside the node subset, and
 `DuplicateNodesAsync` deep-copies node hierarchies with fresh node/component
-identities while preserving asset and surface references. Copy captures
-authored DTO/world-pose snapshots, Cut stages source root identities as a move,
-and Paste duplicates or moves at the resolved destination. Scene name search is
-landed (`SearchAsync`/`ClearSearchAsync`): it matches node and folder names
-through the scene index, expands matching nodes' scene ancestry to reveal
-collapsed descendants, and restores the prior expansion on clear.
+identities while preserving asset and surface references. Copy captures authored
+DTO/world-pose snapshots, Cut stages source root identities as a move, and Paste
+duplicates or moves at the resolved destination. Scene name search is landed
+(`SearchAsync`/`ClearSearchAsync`): it matches node and folder names through the
+scene index, expands matching nodes' scene ancestry to reveal collapsed
+descendants, and restores the prior expansion on clear.
 
 Step 6 is complete: `MoveFolderToParentAsync` (grouping-only folder reparent),
 `ReorderNodesAsync`/`MoveNodeToSiblingIndex` (layout-only sibling insertion with
