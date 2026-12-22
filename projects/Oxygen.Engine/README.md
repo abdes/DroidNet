@@ -62,7 +62,7 @@ If something fails, start with the
 | Use it through Conan, or embed a few modules | [Package consumption](cmake/README.md#consume-oxygen-through-conan), [reusable modules](cmake/README.md#selecting-reusable-modules) |
 | Add a file, a module or a test               | [Project layout](design/PROJECT_LAYOUT.md)                                                                                          |
 | Change the code                              | [The rules](AGENTS.md)                                                                                                              |
-| Know what is being built in the renderer     | [Vortex plan](design/vortex/PLAN.md)                                                                                                |
+| Know what comes next                         | [Roadmap](ROADMAP.md)                                                                                                               |
 
 ## License
 

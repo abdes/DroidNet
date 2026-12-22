@@ -2,14 +2,16 @@
 
 Status: `active planning index`
 
-This folder contains the detailed milestone plans listed below.
-[../PLAN.md](../PLAN.md) owns order and milestone outcomes. Each active
-execution milestone has one detailed plan; earlier delivery plans remain records.
+This folder contains the detailed milestone plans listed below. The
+[roadmap](../../../projects/Oxygen.Editor/ROADMAP.md) owns the order of the
+work, and [../PLAN.md](../PLAN.md) the outcomes of the milestones. Each active
+execution milestone has one detailed plan; earlier delivery plans remain
+records.
 
-`PLAN.md` owns the top-level milestone order and exit gates. Files in this
-folder own implementation sequencing, touch points, risks, and validation plans
-for a specific milestone, using numbered implementation slices inside its plan.
-Shared contracts live in the LLDs; delivery gates belong to named milestones.
+`PLAN.md` owns the exit gates of the milestones. Files in this folder own
+implementation sequencing, touch points, risks, and validation plans for a
+specific milestone, using numbered implementation slices inside its plan. Shared
+contracts live in the LLDs; delivery gates belong to named milestones.
 Issue-specific repair notes may also live here. They do not replace milestone
 plans or establish milestone completion.
 
@@ -39,8 +41,9 @@ Detailed milestone plans should include:
   through UI tests and local-only screenshot comparisons. This does not reopen
   ED-M04 or replace milestone delivery plans.
 - [Scene Explorer and generic DynamicTree design implementation](./scene-explorer-dynamictree-design.md):
-  three large slices implementing the brief/showcase, reusable control extensions,
-  atomic hierarchy authoring and workspace protection. No old-UI baseline stage.
+  three large slices implementing the brief/showcase, reusable control
+  extensions, atomic hierarchy authoring and workspace protection. No old-UI
+  baseline stage.
 
 ## Milestone Plans
 

@@ -1,6 +1,6 @@
 # ED-M10 - Input Authoring
 
-Status: `planned; M10.1 decided 2026-10-11; M10.2 next`
+Status: `planned; M10.1 decided 2026-10-11`
 
 Last Updated: 2026-10-20 01:32
 

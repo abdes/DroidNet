@@ -25,6 +25,8 @@ for developing WinUI applications. Its focus on automation and quality
 assurance, combined with its modular architecture, makes it a powerful tool for
 any developer working with WinUI and WinAppSDK. Happy coding!
 
+The projects we work on are in the [roadmap](ROADMAP.md).
+
 ## Key Features
 
 "DroidNet" has been designed with a focus on the following features:

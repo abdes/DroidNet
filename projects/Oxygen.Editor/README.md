@@ -51,7 +51,7 @@ and the .NET SDK that [global.json](../../global.json) selects.
 | Know where new code goes                 | [Project layout](../../design/editor/PROJECT-LAYOUT.md)                                 |
 | Change the code                          | [The rules](AGENTS.md)                                                                  |
 | Build, test or package                   | [Build workflows](../../tooling/doc/build.md), [the integration tests](tests/README.md) |
-| Know what comes next                     | [The order of work to V0.1](../../design/editor/plan/v01-recovery-plan.md)              |
+| Know what comes next                     | [Roadmap](ROADMAP.md)                                                                   |
 
 ## How the code is organized
 

@@ -1,6 +1,6 @@
 # Oxygen Editor V0.1 Plan
 
-Status: `active top-level plan`
+Status: `active record of the milestones`
 
 Last Updated: 2026-10-20 01:32
 
@@ -16,9 +16,11 @@ Related:
 
 ## 1. Purpose
 
-This document is the top-level execution plan for Oxygen Editor V0.1. It defines
-milestone order, milestone outcomes, LLD timing, and the handoff from design
-into detailed implementation plans.
+This document defines the milestones of Oxygen Editor V0.1: their outcomes, LLD
+timing, and the handoff from design into detailed implementation plans.
+
+It does not say what comes next. The
+[roadmap](../../projects/Oxygen.Editor/ROADMAP.md) owns the order of the work.
 
 It is not the live progress ledger. Progress is tracked in
 [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md).
@@ -86,12 +88,10 @@ flowchart LR
     M03 --> M04 --> M05 --> M06 --> M06A --> M07 --> M07A --> M07B --> M08 --> M09 --> M10 --> M10A --> M11
 ```
 
-`ED-M02` is validated; its supported-viewport evidence is recorded. The current
-execution sequence is ED-M08 -> ED-M09 -> ED-M10 -> ED-M10A -> ED-M11; ED-M10A starts
-when issue #69 is done. ED-M07A and ED-M07B are
-validated. Earlier milestones retain their delivery records; source-identified
-omissions are assigned to 07A/07B, with no new M04 closure action. M08 still
-requires its joint review with the recorded ED-M02 evidence.
+`ED-M02` is validated; its supported-viewport evidence is recorded. ED-M07A and
+ED-M07B are validated. Earlier milestones retain their delivery records;
+source-identified omissions are assigned to 07A/07B, with no new M04 closure
+action. M08 still requires its joint review with the recorded ED-M02 evidence.
 
 Within ED-M08, execute M08.1 →
 [M08.F1 descriptor-local references](plan/ED-M08.F1-descriptor-local-references.md)
@@ -105,37 +105,37 @@ rendering and view behavior is validated and closed on 2026-10-08. M08.V0
 viewport robustness, M08.V1 multi-viewport layouts and M08.V2 viewport state
 persistence are validated and closed on 2026-10-08. The 2026-10-08 rescope
 retires the development-only parity harness and adds the viewport editing tools
-and the Content Browser redesign, including reference-aware
-rename/move. M08.3 viewport HUD, M08.4 picking, selection outline and framing,
-M08.5 transform gizmos and snapping, and M08.6 scene helpers and orientation,
-and the M08.7 Content Browser redesign are validated on 2026-10-08; M08.8 asset
-relocation on 2026-10-09. M08.9 viewport performance and per-frame editor work
-on 2026-10-09. M08.10 engine capability parity in the editor is in progress: fog
-and the sky (M08.10a–d) were delivered on 2026-10-09, the ground grid settings
+and the Content Browser redesign, including reference-aware rename/move. M08.3
+viewport HUD, M08.4 picking, selection outline and framing, M08.5 transform
+gizmos and snapping, and M08.6 scene helpers and orientation, and the M08.7
+Content Browser redesign are validated on 2026-10-08; M08.8 asset relocation on
+2026-10-09. M08.9 viewport performance and per-frame editor work on 2026-10-09.
+M08.10 engine capability parity in the editor was closed on 2026-10-15: fog and
+the sky (M08.10a–d) were delivered on 2026-10-09, the ground grid settings
 (M08.10e) on 2026-10-10, eye adaptation in editor panes (M08.10f) and physical
-camera controls (M08.10g) and the scripting design (M08.10h) on 2026-10-11; the
-scripting engine and editor slices (M08.10i–q) follow.
+camera controls (M08.10g) and the scripting design (M08.10h) on 2026-10-11, and
+the scripting engine and editor slices (M08.10i–q) after it.
 
 ## 4. Milestone Roadmap
 
-| ID        | Milestone                                        | Outcome                                                                                                                                                                                                            | Primary LLDs                                                                                                                                                                                  | Detailed Plan                               |
-| --------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| `ED-M00`  | Design package and execution baseline            | `design/editor` is canonical, reviewed, traceable, and ready to drive implementation.                                                                                                                              | all LLD scaffolds; top-level docs                                                                                                                                                             | required before close                       |
-| `ED-M01`  | Project Browser and workspace activation         | Project Browser startup, project open/create, invalid project handling, workspace transition, and restoration failure visibility work as product behavior.                                                         | `project-workspace-shell`, `project-services`, `diagnostics-operation-results`                                                                                                                | required before implementation              |
-| `ED-M02`  | Live viewport stabilization                      | Embedded Vortex preview, surface/view lifecycle, native runtime discovery, runtime settings, and viewport presentation are stable.                                                                                 | `runtime-integration`, `viewport-and-tools`, `diagnostics-operation-results`                                                                                                                  | required before validation                  |
-| `ED-M03`  | Authoring foundation                             | Scene documents, commands, dirty state, undo/redo, selection model, scene explorer, operation results, and save/reopen form a reliable authoring core.                                                             | `documents-and-commands`, `scene-authoring-model`, `scene-explorer`, `diagnostics-operation-results`                                                                                          | required before implementation              |
-| `ED-M04`  | Scene editing UX and component inspectors        | V0.1 scene components except real material asset authoring have production-ready inspectors, defaults, validation, and live-sync requests.                                                                         | `property-inspector`, `environment-authoring`, `settings-architecture`, `live-engine-sync`, `runtime-integration`                                                                             | required before implementation              |
-| `ED-M05`  | Scalar material authoring                        | Users can create/open/edit scalar material assets and assign them to geometry through real editor UI; a minimum material cook/preview slice is defined and validated.                                              | `material-editor`, `content-explorer-asset-identity`, `asset-primitives`, `content-pipeline`                                                                                                  | required before implementation              |
-| `ED-M06`  | Asset identity and content browser               | Source, generated, descriptor, cooked, missing, broken, and runtime-availability overlay states are visible and selectable by identity; authoritative mounted state is deferred to `ED-M07`.                       | `content-explorer-asset-identity`, `asset-primitives`, `project-services`, `diagnostics-operation-results`                                                                                    | required before implementation              |
-| `ED-M06A` | Game project layout and template standardization | Newly created projects, predefined templates, scene/material creation targets, content-root navigation, source-media placement, and derived-root presentation match the accepted game-project filesystem contract. | `project-layout-and-templates`, `project-services`, `project-workspace-shell`, `content-explorer-asset-identity`, `material-editor`, `scene-authoring-model`, `diagnostics-operation-results` | required before implementation              |
-| `ED-M07`  | Content pipeline and cooking                     | Descriptor/manifest generation, cook, inspect, cooked validation, catalog refresh, and mount refresh work as explicit workflows.                                                                                   | `content-pipeline`, `project-services`, `asset-primitives`, `runtime-integration`, `diagnostics-operation-results`                                                                            | required before implementation              |
-| `ED-M07A` | Authoring integrity and runtime convergence      | Identified background, gesture, field-diagnostic, sync-lifetime and save-integrity gaps close with concrete UI/native evidence.                                                                                    | `property-pipeline`, `property-inspector`, `environment-authoring`, `documents-and-commands`, `material-editor`, `settings-architecture`, `live-engine-sync`                                  | detailed plan exists                        |
-| `ED-M07B` | Safe content publication and compatibility       | Intuitive content discovery/use, consistent status, incremental cooking, saved snapshots, safe publication, complete native mappings, matched builds and reproducible import work.                                 | `content-cooking-workflows`, `content-explorer-asset-identity`, `material-editor`, `content-pipeline`, `runtime-integration`, `project-services`, `asset-primitives`                          | Validated; complete workflow audit recorded |
-| `ED-M08`  | Runtime parity and authoring workspace           | Canonical engine/editor authoring, multi-viewport layouts, viewport picking/gizmos/snapping/helpers, and a Content Browser with previews, reference-aware relocation and drag-and-drop.                            | Detailed plan's implementation document map                                                                                                                                                   | In progress                                 |
-| `ED-M09`  | V0.1 gaps and blocking issues                    | Designed behaviors that are not built and the issues that block V0.1 are fixed.                                                                                                                                    |
-| `ED-M10`  | Input authoring                                  | Users create and edit input actions and mapping contexts in the editor.                                                                                                                                            | [input-authoring.md](lld/input-authoring.md)                                                                                                                                                  | Design approved; awaiting final re-review   |
-| `ED-M10A` | Workspace title bar, History and Texture Editor  | A collapsible menu bar of every command, panels reopened from View, a project switcher, the History panel, and the Texture Editor.                                                                                 | [workspace-title-bar.md](lld/workspace-title-bar.md), [history-panel.md](lld/history-panel.md), [texture-editor.md](lld/texture-editor.md)                                                    | Planned; starts after issue #69             |
-| `ED-M11`  | V0.1 acceptance                                  | The full PRD V0.1 workflow completes end-to-end without manual repair.                                                                                                                                             | all V0.1 LLDs                                                                                                                                                                                 | required before validation                  |
+| ID        | Milestone                                        | Outcome                                                                                                                                                                                                            | Primary LLDs                                                                                                                                                                                  | Detailed Plan                                              |
+| --------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `ED-M00`  | Design package and execution baseline            | `design/editor` is canonical, reviewed, traceable, and ready to drive implementation.                                                                                                                              | all LLD scaffolds; top-level docs                                                                                                                                                             | required before close                                      |
+| `ED-M01`  | Project Browser and workspace activation         | Project Browser startup, project open/create, invalid project handling, workspace transition, and restoration failure visibility work as product behavior.                                                         | `project-workspace-shell`, `project-services`, `diagnostics-operation-results`                                                                                                                | required before implementation                             |
+| `ED-M02`  | Live viewport stabilization                      | Embedded Vortex preview, surface/view lifecycle, native runtime discovery, runtime settings, and viewport presentation are stable.                                                                                 | `runtime-integration`, `viewport-and-tools`, `diagnostics-operation-results`                                                                                                                  | required before validation                                 |
+| `ED-M03`  | Authoring foundation                             | Scene documents, commands, dirty state, undo/redo, selection model, scene explorer, operation results, and save/reopen form a reliable authoring core.                                                             | `documents-and-commands`, `scene-authoring-model`, `scene-explorer`, `diagnostics-operation-results`                                                                                          | required before implementation                             |
+| `ED-M04`  | Scene editing UX and component inspectors        | V0.1 scene components except real material asset authoring have production-ready inspectors, defaults, validation, and live-sync requests.                                                                         | `property-inspector`, `environment-authoring`, `settings-architecture`, `live-engine-sync`, `runtime-integration`                                                                             | required before implementation                             |
+| `ED-M05`  | Scalar material authoring                        | Users can create/open/edit scalar material assets and assign them to geometry through real editor UI; a minimum material cook/preview slice is defined and validated.                                              | `material-editor`, `content-explorer-asset-identity`, `asset-primitives`, `content-pipeline`                                                                                                  | required before implementation                             |
+| `ED-M06`  | Asset identity and content browser               | Source, generated, descriptor, cooked, missing, broken, and runtime-availability overlay states are visible and selectable by identity; authoritative mounted state is deferred to `ED-M07`.                       | `content-explorer-asset-identity`, `asset-primitives`, `project-services`, `diagnostics-operation-results`                                                                                    | required before implementation                             |
+| `ED-M06A` | Game project layout and template standardization | Newly created projects, predefined templates, scene/material creation targets, content-root navigation, source-media placement, and derived-root presentation match the accepted game-project filesystem contract. | `project-layout-and-templates`, `project-services`, `project-workspace-shell`, `content-explorer-asset-identity`, `material-editor`, `scene-authoring-model`, `diagnostics-operation-results` | required before implementation                             |
+| `ED-M07`  | Content pipeline and cooking                     | Descriptor/manifest generation, cook, inspect, cooked validation, catalog refresh, and mount refresh work as explicit workflows.                                                                                   | `content-pipeline`, `project-services`, `asset-primitives`, `runtime-integration`, `diagnostics-operation-results`                                                                            | required before implementation                             |
+| `ED-M07A` | Authoring integrity and runtime convergence      | Identified background, gesture, field-diagnostic, sync-lifetime and save-integrity gaps close with concrete UI/native evidence.                                                                                    | `property-pipeline`, `property-inspector`, `environment-authoring`, `documents-and-commands`, `material-editor`, `settings-architecture`, `live-engine-sync`                                  | detailed plan exists                                       |
+| `ED-M07B` | Safe content publication and compatibility       | Intuitive content discovery/use, consistent status, incremental cooking, saved snapshots, safe publication, complete native mappings, matched builds and reproducible import work.                                 | `content-cooking-workflows`, `content-explorer-asset-identity`, `material-editor`, `content-pipeline`, `runtime-integration`, `project-services`, `asset-primitives`                          | Validated; complete workflow audit recorded                |
+| `ED-M08`  | Runtime parity and authoring workspace           | Canonical engine/editor authoring, multi-viewport layouts, viewport picking/gizmos/snapping/helpers, and a Content Browser with previews, reference-aware relocation and drag-and-drop.                            | Detailed plan's implementation document map                                                                                                                                                   | In progress                                                |
+| `ED-M09`  | V0.1 gaps and blocking issues                    | Designed behaviors that are not built and the issues that block V0.1 are fixed.                                                                                                                                    | [scene-authoring-model.md](lld/scene-authoring-model.md), [material-editor.md](lld/material-editor.md)                                                                                        | [In progress](plan/ED-M09-v01-gaps-and-blocking-issues.md) |
+| `ED-M10`  | Input authoring                                  | Users create and edit input actions and mapping contexts in the editor.                                                                                                                                            | [input-authoring.md](lld/input-authoring.md)                                                                                                                                                  | Design approved; awaiting final re-review                  |
+| `ED-M10A` | Workspace title bar, History and Texture Editor  | A collapsible menu bar of every command, panels reopened from View, a project switcher, the History panel, and the Texture Editor.                                                                                 | [workspace-title-bar.md](lld/workspace-title-bar.md), [history-panel.md](lld/history-panel.md), [texture-editor.md](lld/texture-editor.md)                                                    | Planned                                                    |
+| `ED-M11`  | V0.1 acceptance                                  | The full PRD V0.1 workflow completes end-to-end without manual repair.                                                                                                                                             | all V0.1 LLDs                                                                                                                                                                                 | required before validation                                 |
 
 ## 5. Milestone Details
 
@@ -387,9 +387,9 @@ pass/fail cases; implementation starts with those fixes, not another audit.
 
 Exit gate: native background truth, gesture sessions, scoped field diagnostics,
 revision/lifetime-aware replay, scene/material save integrity and complete
-actual control/native evidence pass the named task gates, including issues
-#6/#7/#9/#10. Earlier milestone evidence is retained; ED-M07A gets its own
-validation row.
+actual control/native evidence pass the named task gates, including the issues
+numbered 6, 7, 9 and 10. Earlier milestone evidence is retained; ED-M07A gets
+its own validation row.
 
 ### ED-M07B - Safe Content Publication And Compatibility
 
@@ -421,9 +421,9 @@ ED-M07A/07B are validated. The
 [detailed plan](plan/ED-M08-runtime-parity-and-standalone-validation.md) owns
 the slices: canonical data and rendering (M08.1, M08.F1, M08.2), viewport
 layouts and persistence (M08.V0–V2), the viewport HUD and editing tools
-(M08.3–M08.6), and the Content Browser redesign, asset
-relocation, viewport performance, engine capability parity, thumbnails and
-drag-and-drop (M08.7–M08.12). The
+(M08.3–M08.6), and the Content Browser redesign, asset relocation, viewport
+performance, engine capability parity, thumbnails and drag-and-drop
+(M08.7–M08.12). The
 [V0.1 authoring contract](lld/scene-authoring-model.md#12-v01-capability-boundary)
 defines the final property surface and exclusions.
 
@@ -438,9 +438,9 @@ walkthrough in the normal Release editor.
 ### ED-M09 - V0.1 Gaps And Blocking Issues
 
 Purpose: build the LLD behaviors the design pack audit found missing (Inherit
-source modes, light collection pruning, material emission editing and the
-editor Hide mask) and fix the abdes/DroidNet issues that block V0.1. Sequence
-and gates: [plan](plan/ED-M09-v01-gaps-and-blocking-issues.md).
+source modes, light collection pruning, material emission editing and the editor
+Hide mask) and fix the abdes/DroidNet issues that block V0.1. Sequence and
+gates: [plan](plan/ED-M09-v01-gaps-and-blocking-issues.md).
 
 ### ED-M10 - Input Authoring
 
@@ -453,9 +453,10 @@ M10.1; the engine input fixes (M10.2) come first.
 
 Purpose: the features designed during issue #69 and kept out of it, so that #69
 stays a refactoring: the workspace title bar (collapsible menu bar, project
-switcher, Project information), the History panel, and the Texture Editor,
-whose design is the milestone's first Texture Editor slice. It starts when #69
-is done. Sequence and gates: [plan](plan/ED-M10A-workspace-chrome-history-textures.md).
+switcher, Project information), the History panel, and the Texture Editor, whose
+design is the milestone's first Texture Editor slice. It starts when #69 is
+done. Sequence and gates:
+[plan](plan/ED-M10A-workspace-chrome-history-textures.md).
 
 ### ED-M11 - V0.1 Acceptance
 

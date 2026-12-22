@@ -1,6 +1,6 @@
 # ED-M09 - V0.1 Gaps And Blocking Issues
 
-Status: `planned`
+Status: `active`
 
 ## Completion Ledger
 
@@ -9,9 +9,8 @@ owner's order from section 3; the LLD gaps of section 2 start once their
 dependencies are closed. An item is `done` only when the done gate of section 6
 holds; its row then names the commit.
 
-**Next:** the [V0.1 recovery plan](v01-recovery-plan.md) owns the order until
-the portable references branch merges. This ledger resumes at its step 14, with
-item 17.8, then item 19, #109: per-view draw bounds and the viewport Show menu.
+The [roadmap](../../../projects/Oxygen.Editor/ROADMAP.md) says when this work
+comes. Within it, the items are done in the order of this table.
 
 | Order | Item                                                                                                                                                                                                                                                                                                                                                | Needs          | State | Commit    |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ----- | --------- |
@@ -65,7 +64,7 @@ item 17.8, then item 19, #109: per-view draw bounds and the viewport Show menu.
 | 37    | Hide mask step 4: editor dispatch and checks                                                                                                                                                                                                                                                                                                        | #76, 36        | open  | -         |
 | 38    | Material emission editing                                                                                                                                                                                                                                                                                                                           | 3, #95, #76    | open  | -         |
 | 40    | Format window C: #87 texture cooker formats and settings, #117 bump maps to normal maps                                                                                                                                                                                                                                                             | 17             | open  | -         |
-| 41    | Format window B: material and geometry (#114, #107, #113, #111, #98)                                                                                                                                                                                                                                                                                | 38, 40         | open  | -         |
+| 41    | Format window B: material and geometry (#114, #111, #98; #107 and #113 are done), and the packed occlusion, roughness and metalness map that an FBX Specular slot drops                                                                                                                                                                             | 38, 40         | open  | -         |
 | 42    | Format window A: scene (#49 double world transforms, #116 area lights, #115 material variants)                                                                                                                                                                                                                                                      | 33, 41         | open  | -         |
 | 43    | #97 moved output group retires old cooked outputs                                                                                                                                                                                                                                                                                                   | -              | open  | -         |
 | 44    | #86 consistent editing commands across parts                                                                                                                                                                                                                                                                                                        | -              | open  | -         |

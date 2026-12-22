@@ -1,6 +1,6 @@
 # ED-M10A - Workspace Title Bar, History And Texture Editor
 
-Status: `planned; starts when issue #69 is done`
+Status: `planned`
 
 ## 1. Purpose
 
@@ -22,8 +22,8 @@ modules #69 creates (Shell, feature modules, ProjectExplorer, Textures).
 
 ## 3. Required LLDs
 
-- [workspace-title-bar.md](../lld/workspace-title-bar.md), approved
-  2026-10-21, with its mockups.
+- [workspace-title-bar.md](../lld/workspace-title-bar.md), approved 2026-10-21,
+  with its mockups.
 - [history-panel.md](../lld/history-panel.md), approved 2026-10-21, with its
   mockup.
 - [texture-editor.md](../lld/texture-editor.md), approved 2026-10-21, with its
@@ -46,14 +46,14 @@ modules #69 creates (Shell, feature modules, ProjectExplorer, Textures).
 - New cooker texture features (BC4, BC5, BC6H, maximum size, alpha handling,
   channel packing): [#87](https://github.com/abdes/DroidNet/issues/87).
 - A settings page; the gear's Settings item stays as it is.
-- Anything issue #69 owns, including the Shell's window kinds (S5.3), which
-  the title bar's start-window navigation uses as they are when it lands.
+- Anything issue #69 owns, including the Shell's window kinds (S5.3), which the
+  title bar's start-window navigation uses as they are when it lands.
 
 ## 6. Implementation Sequence
 
-The title bar comes first: the History panel is reached from its View menu.
-Each slice hands its visible changes to the owner for acceptance in the
-running editor before it is committed.
+The title bar comes first: the History panel is reached from its View menu. Each
+slice hands its visible changes to the owner for acceptance in the running
+editor before it is committed.
 
 | Slice   | Content                                                                                                                                                                                                                                            | Gate                                                                       |
 | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
@@ -68,23 +68,24 @@ running editor before it is committed.
 | M10A.9  | Textures: import with the detected preset and face sources, `TextureDocumentKind`; the import dialog deleted.                                                                                                                                      | Textures tests                                                             |
 | M10A.10 | The `Oxygen.Editor.TextureEditor` module: settings pane, texture view, cube layouts and face slots.                                                                                                                                                | TextureEditor tests; owner's acceptance of scenarios 1 to 11 in the editor |
 
-M10A.7 to M10A.10 are in that order, and independent of M10A.1 to M10A.6. The History code written
-before its design was approved is kept on the local branch
+M10A.7 to M10A.10 are in that order, and independent of M10A.1 to M10A.6. The
+History code written before its design was approved is kept on the local branch
 `wip/history-panel-code`; M10A.6 takes from it only what matches the approved
 design, and the branch is deleted when M10A.6 lands.
 
 ## 7. Project And File Touch Points
 
-- `projects/Aura/src`: `Decoration/`, `Settings/WindowDecorationSettingsService.cs`,
-  `MainShellView.xaml(.cs)`, `MainShellViewModel.cs`.
+- `projects/Aura/src`: `Decoration/`,
+  `Settings/WindowDecorationSettingsService.cs`, `MainShellView.xaml(.cs)`,
+  `MainShellViewModel.cs`.
 - `projects/Controls/Menus/src`: `ExpandableMenuBar*`, `IMenuSource.cs`,
   `MenuSource.cs`, `MenuBar*`.
 - `projects/Oxygen.Editor/src`: `Program.cs` (decorations, providers),
   `Assets/OxygenLogo.svg`.
 - `projects/Oxygen.Editor.Shell/src`: `Menus/` (new), `Commands/`,
   `Layout/DockingPlacementService.cs`, `Layout/DockingWorkspaceViewModel.cs`.
-- `projects/Oxygen.Editor.ProjectExplorer/src`: the switcher and the
-  information dialog.
+- `projects/Oxygen.Editor.ProjectExplorer/src`: the switcher and the information
+  dialog.
 - `projects/Oxygen.Editor.ContentExplorer`, `SceneEditor`, `SceneExplorer`:
   command categories, new commands and their buttons.
 - `projects/TimeMachine/src/HistoryKeeper.cs`,

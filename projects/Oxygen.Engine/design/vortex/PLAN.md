@@ -1,8 +1,8 @@
-# Vortex milestone roadmap
+# Vortex milestones
 
 The milestone links below own scope, status, acceptance and validation. This
-roadmap records sequence and dependencies; update the milestone when work
-changes.
+page lists them with what each one depends on. The [roadmap](../../ROADMAP.md)
+says what comes next.
 
 See [STATUS.md](STATUS.md) for progress and [OPEN_ITEMS.md](OPEN_ITEMS.md) for
 pending, incomplete and deferred work.

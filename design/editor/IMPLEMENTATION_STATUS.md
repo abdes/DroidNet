@@ -52,28 +52,20 @@ evidence; no milestone status or historical delivery totals change.
 | `deferred`  | Explicitly outside V0.1 or moved out by decision.                                       |
 | `pending`   | Validation ledger placeholder used before a milestone has recorded validation evidence. |
 
-## 2. Current Focus
+## 2. Notes On The Recorded Status
 
-Current program target: **Oxygen Editor V0.1**, with the closed capability/UI,
-explicit-Save recovery, publication-pause and small-project qualification
-choices in PRD sections 8-10.
+What comes next is in the [roadmap](../../projects/Oxygen.Editor/ROADMAP.md).
+This document records what each milestone delivered and what proved it.
 
-Current execution:
-
-1. ED-M02 is validated; its single-viewport resize and launch/discovery evidence
-   is recorded in the ledger. ED-M07B is validated: all 19 content journeys and
-   the original UI findings are reconciled, covering content discovery/use,
-   publication/recovery and native import. The material-sidedness/ recovery
-   correction is validated: 148 engine and 33 editor request tests pass, native
-   demo and editor rendering are verified, and material recovery survives
-   cooking in the same scene session plus Undo/Redo and Save/reopen.
-2. The Vortex milestone
-   [VX-GPU-01](../../projects/Oxygen.Engine/design/vortex/milestones/VX-GPU-01/README.md)
-   (CPU→GPU data contract integrity) is validated; M08.10 is closed and ED-M08
-   continues with M08.11, then M08.12.
-3. Continue through the ED-M08 authoring-workspace slices, the ED-M09 gaps
-   and blocking issues, ED-M10 input authoring and the ED-M11 release qualification plan. No later milestone is an
-   entry dependency of an earlier one.
+ED-M02 is validated; its single-viewport resize and launch/discovery evidence is
+recorded in the ledger. ED-M07B is validated: all 19 content journeys and the
+original UI findings are reconciled, covering content discovery/use,
+publication/recovery and native import. The material-sidedness/recovery
+correction is validated: 148 engine and 33 editor request tests pass, native
+demo and editor rendering are verified, and material recovery survives cooking
+in the same scene session plus Undo/Redo and Save/reopen. The Vortex milestone
+[VX-GPU-01](../../projects/Oxygen.Engine/design/vortex/milestones/VX-GPU-01/README.md)
+(CPU→GPU data contract integrity) is validated.
 
 [ED-M07A](plan/ED-M07A-authoring-integrity-and-runtime-convergence.md) is
 validated as of 2026-09-11: packaged control/native tests pass 137/137, and the
@@ -341,13 +333,13 @@ geometry through real editor UI.
 
 Current note: the corrective ED-M05 implementation pass is landed. Material
 source descriptors are created under the Content authoring mount, cooked output
-uses the active project's mount generation in `.cooked/generations`, geometry material picker
-refreshes on open, and the Material Editor UI uses shared editor property
-controls plus DroidNet number controls. The Material Editor identity section
-shows asset URI and editor-side asset GUID copy affordances. ED-M05 validation
-closed after `ED-M06A` confirmed project template layout, material create
-targets, and Content Browser/picker refresh behavior under the accepted project
-filesystem contract.
+uses the active project's mount generation in `.cooked/generations`, geometry
+material picker refreshes on open, and the Material Editor UI uses shared editor
+property controls plus DroidNet number controls. The Material Editor identity
+section shows asset URI and editor-side asset GUID copy affordances. ED-M05
+validation closed after `ED-M06A` confirmed project template layout, material
+create targets, and Content Browser/picker refresh behavior under the accepted
+project filesystem contract.
 
 - [x] Required LLDs are reviewed: `material-editor`,
       `content-explorer-asset-identity`, `asset-primitives`, `content-pipeline`.
@@ -1260,17 +1252,18 @@ its original scope. The development-only qualification harness is post-V0.1.
 
 ### ED-M09 - V0.1 Gaps And Blocking Issues
 
-Status: `planned; blocking issue list pending owner review`
+Status: `active`
 
 Builds the LLD behaviors that are designed but not built (Inherit source modes,
 light collection pruning, material emission editing, the editor Hide mask) and
 fixes the issues that block V0.1.
 
-Plan: [ED-M09-v01-gaps-and-blocking-issues.md](plan/ED-M09-v01-gaps-and-blocking-issues.md).
+Plan:
+[ED-M09-v01-gaps-and-blocking-issues.md](plan/ED-M09-v01-gaps-and-blocking-issues.md).
 
 ### ED-M10 - Input Authoring
 
-Status: `planned; M10.1 decided 2026-10-11; M10.2 next`
+Status: `planned; M10.1 decided 2026-10-11`
 
 The plan's findings list the engine input defects that M10.2 fixes before any
 input UI: name-based identity and references, consumption that blocks all input,
@@ -1329,10 +1322,10 @@ recorded in section 5.
 | [ED-M07-content-pipeline-and-cooking.md](plan/ED-M07-content-pipeline-and-cooking.md)                                           | `ED-M07`      | `validated`   | Recorded validation is retained. Section 11 closes UI scope decisions; new publication/mapping guarantees execute in ED-M07B.                                                                                                                                                   |
 | [ED-M07A-authoring-integrity-and-runtime-convergence.md](plan/ED-M07A-authoring-integrity-and-runtime-convergence.md)           | `ED-M07A`     | `validated`   | All automated and user-confirmed viewport gates pass.                                                                                                                                                                                                                           |
 | [ED-M07B-safe-content-publication-and-compatibility.md](plan/ED-M07B-safe-content-publication-and-compatibility.md)             | `ED-M07B`     | `validated`   | Complete workflow audit, native publication/import, browser/picker/status, recovery and compact inspector evidence recorded.                                                                                                                                                    |
-| [ED-M08-runtime-parity-and-standalone-validation.md](plan/ED-M08-runtime-parity-and-standalone-validation.md)                   | `ED-M08`      | `in_progress` | M08.1, M08.F1, M08.2, M08.V0–V2 and M08.3–M08.10 validated; M08.10 closed 2026-10-15. Execute M08.11, then M08.12.                                                                                                                                                              |
+| [ED-M08-runtime-parity-and-standalone-validation.md](plan/ED-M08-runtime-parity-and-standalone-validation.md)                   | `ED-M08`      | `in_progress` | M08.1, M08.F1, M08.2, M08.V0–V2 and M08.3–M08.10 validated; M08.10 closed 2026-10-15. M08.11 and M08.12 remain.                                                                                                                                                                 |
 | [ED-M08.F1-descriptor-local-references.md](plan/ED-M08.F1-descriptor-local-references.md)                                       | `ED-M08.F1`   | `validated`   | Closed on 2026-10-06. User editor/reference/mount checks and Main PAK rendering pass; existing focused native origin/binding/cache tests pass 5/5. Final managed/UI qualification and load-cost measurement are non-blocking by approved user decision. No remaining F1 action. |
-| [ED-M09-v01-gaps-and-blocking-issues.md](plan/ED-M09-v01-gaps-and-blocking-issues.md)                                           | `ED-M09`      | `planned`     | Blocking issue list pending owner review.                                                                                                                                                                                                                                       |
-| [ED-M10-input-authoring.md](plan/ED-M10-input-authoring.md)                                                                     | `ED-M10`      | `planned`     | M10.1 decided; M10.2 engine input fixes next.                                                                                                                                                                                                                                   |
+| [ED-M09-v01-gaps-and-blocking-issues.md](plan/ED-M09-v01-gaps-and-blocking-issues.md)                                           | `ED-M09`      | `active`      | The plan has the state of each item.                                                                                                                                                                                                                                            |
+| [ED-M10-input-authoring.md](plan/ED-M10-input-authoring.md)                                                                     | `ED-M10`      | `planned`     | M10.1 decided.                                                                                                                                                                                                                                                                  |
 | [ED-M11-v01-release-qualification.md](plan/ED-M11-v01-release-qualification.md)                                                 | `ED-M11`      | `planned`     | Qualify the matched build and selected small-project workload.                                                                                                                                                                                                                  |
 | DynamicTree rename commit hook                                                                                                  | `post-ED-M03` | `deferred`    | Replace ED-M03's loaded-adapter label-change bridge with a first-class DynamicTree rename commit hook/override; this must not block ED-M03 closure.                                                                                                                             |
 
@@ -1358,8 +1351,8 @@ rows. Do not add running notes; update the owning plan instead.
 | `ED-M07B`   | `validated`   | 2026-09-15 | All 19 journeys and original UI findings reconciled. ContentPipeline 449/449; final Cooking/reading/Main/import/recovery group 32/32; imported/native inspector group 34/34; browser UI 36/36 and Content Browser 134/134; scaled groups 33/33 and 18/18; isolated feedback 4/4. Native import profiles and copied sources pass in Debug/Release. Document transitions pass 30 cycles each at 60/10 FPS. Current Debug editor builds; both SDKs installed. Relevant executable changes/tests are analyzer/IDE clean. User-confirmed preview, built-in, browser and shutdown behavior is retained above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `ED-M08`    | `in_progress` | 2026-10-09 | M08.1, M08.F1, M08.2 and M08.3–M08.10 validated; M08.10 (fog, sky, ground grid, eye adaptation, physical camera, scripting and Play from the editor) closed 2026-10-15; M08.11–M08.12 remain open. Native rendering and editor/standalone qualification retain their later owners.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `ED-M08.F1` | `validated`   | 2026-10-06 | Format cutover, reference tables/scoped bindings and generic packaging delivered. Prior evidence: Release install and 28 native test programs pass; 16 maintained scenes and four models recooked; SDK/Interop consumers compiled; descriptors 40/40, typed-reference discovery/cook 2/2, texture integration 2/2, ContentBrowser 151/151, WorldEditor Unit 405/405, World 77/77, extra-asset interaction 1/1 and InspectorBindingTests 37/37. User confirms editor reference/mount workflows; mount/router regressions pass 7/7. Final package proof: the saved Main/Lantern generation plus Examples produces a PAK with 158 assets/65 resources and zero warnings/errors; Main loads from that PAK alone in installed Release RenderScene with hash checking/debug layer, and the user confirms seeing the scene. Five existing procedural/scalar-material/texture/identity origin/cache cases pass. No new tests or engine build. Five foreground and two Environment caption hit-testing failures, unrun follow-up managed cases and unmeasured load cost remain recorded; final managed/UI qualification and load-cost measurement are non-blocking by user decision. [Final evidence and reproduction](plan/ED-M08.F1-descriptor-local-references.md#closure-verification). |
-| `ED-M09`    | `planned`     | -          | LLD gaps moved from ED-M08; blocking issues pending.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `ED-M10`    | `planned`     | -          | Input authoring; design approved (M10.1); M10.2 next.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `ED-M09`    | `active`      | -          | LLD gaps moved from ED-M08. The plan has the state of each item.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `ED-M10`    | `planned`     | -          | Input authoring; design approved (M10.1).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `ED-M11`    | `pending`     | -          | Not validated.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 ## 6. Decision And Blocker Register

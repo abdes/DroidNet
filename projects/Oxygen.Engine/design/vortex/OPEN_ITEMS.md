@@ -1,7 +1,7 @@
 # Vortex open work
 
-Start with the active delivery. Review the engineering follow-ups next; select
-additional capabilities through their owning milestone plans.
+What is not finished in the renderer, grouped by kind. The
+[roadmap](../../ROADMAP.md) says what comes next.
 
 | Priority                                                       | Focus                                                                           | Items |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------- | ----: |
@@ -18,7 +18,7 @@ responsible subsystems. [Milestone status](STATUS.md) tracks delivery.
 
 | Item       | State        | Work and next step                                                                                                                                                                                                     | Owner / references                                                                                                                                                                                                                         |
 | ---------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| VX-ED-01   | `incomplete` | **Editor integration.** M08.1, M08.F1, M08.2, M08.V0–V2 and M08.3–M08.9 are validated; M08.10a–e (fog, sky, ground grid) are delivered. Next: M08.10f per-pane view state, then M08.10g–i and M08.11–M08.12.           | [Editor delivery](../../../../design/editor/plan/ED-M08-runtime-parity-and-standalone-validation.md) · [Progress](../../../../design/editor/IMPLEMENTATION_STATUS.md#ed-m08---runtime-parity-and-authoring-workspace)                      |
+| VX-ED-01   | `incomplete` | **Editor integration.** M08.1, M08.F1, M08.2, M08.V0–V2 and M08.3–M08.10 are validated. Remaining: M08.11 and M08.12.                                                                                                  | [Editor delivery](../../../../design/editor/plan/ED-M08-runtime-parity-and-standalone-validation.md) · [Progress](../../../../design/editor/IMPLEMENTATION_STATUS.md#ed-m08---runtime-parity-and-authoring-workspace)                      |
 | VX-VIEW-03 | `pending`    | **Camera-relative rendering (V0.1).** Translated-world rendering for every view, with views and records built in double on the CPU. Decisions recorded. Remaining: S1–S9. Prerequisite of VX-POST-02 and VX-SHADOW-01. | Renderer core · [Plan](milestones/VX-VIEW-03/README.md) · [Design](lld/camera-relative-rendering.md) · [abdes/DroidNet#49](https://github.com/abdes/DroidNet/issues/49) · [abdes/DroidNet#58](https://github.com/abdes/DroidNet/issues/58) |
 
 ## P2 — Engineering follow-ups

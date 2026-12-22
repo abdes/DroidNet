@@ -51,18 +51,17 @@ ledger: every old form found in the code, with the slice that removes it.
 | S17   | Not started                                                    |
 | S18   | Done, committed                                                |
 | S19   | Script written, `Oxygen Projects` migrated; rest not started   |
-| S20   | Not started                                                    |
+| S20   | S20a done; S20b not started                                    |
 | S21   | Not started                                                    |
 
 ## Rules for every slice
 
 - **Delete, do not adapt.** A slice that replaces a form deletes the old one in
-  the same slice: no reader, flag, fallback or converter of an old form
-  survives it. Its ledger rows are closed when the slice ends.
+  the same slice: no reader, flag, fallback or converter of an old form survives
+  it. Its ledger rows are closed when the slice ends.
 - **Tests by level.** A slice writes unit and functional tests, as the design
-  defines them, from the contract and with codes. It writes no integration
-  test, unless its row names one with the reason no lower level reaches the
-  behaviour.
+  defines them, from the contract and with codes. It writes no integration test,
+  unless its row names one with the reason no lower level reaches the behaviour.
 - **One writer per format.** Tests write authored files through the format's
   test writer (S1), never as inline JSON.
 - **Integration tests wait for S20.** Integration tests that a slice's contract
@@ -124,14 +123,16 @@ flowchart LR
 S18 (mockups) has no code dependency and starts with S1, so the owner's UX
 decisions are in before S14.
 
-The remaining slices run in the order of the
-[V0.1 recovery plan](../../../../../design/editor/plan/v01-recovery-plan.md), which
-interleaves them with the remaining engine reviews and splits S20.
+The remaining slices run in this order: S17, S19, S20, S21. S20 has two parts:
+S20a, everything but the studio tests, is done. S20b, the studio tests and the
+full run of the lanes, needs the studio example of S19. The branch merges to
+`master` when that full run still holds after S21, and #81 closes with it.
 
 S6a to S6e finish the engine side of S6 and of the
-[Serio](../../../src/Oxygen/Serio/README.md) and [cooked sources](../cooked-sources/README.md)
-work. They change no editor code; editor work they require is a task of the
-editor slice named in their rows. The engine slice S2 of review set R6,
+[Serio](../../../src/Oxygen/Serio/README.md) and
+[cooked sources](../cooked-sources/README.md) work. They change no editor code;
+editor work they require is a task of the editor slice named in their rows. The
+engine slice S2 of review set R6,
 [loose root publication](../cooked-sources/root-publication.md), lands and is
 installed before S7: its loose index version 9 is the one the editor slices
 consume. Review set R16, the tool command lines and SDK contracts, lands and is
@@ -145,28 +146,28 @@ interop work and touches the engine only incidentally.
 ### S0. Baseline
 
 Run, filtered to the suites this plan touches, the engine `Oxygen.Content`,
-`Oxygen.Data`, `Oxygen.Cooker` and PakTool tests, and the editor's Core,
-Assets, Projects, Models, Textures, ContentPipeline Unit, World, Scenes,
-ContentExplorer and Problems unit lanes. Record the failures. Each failure
-gets its own fix before S1, as an ordinary fix with its own commit. Done when
-every lane above passes.
+`Oxygen.Data`, `Oxygen.Cooker` and PakTool tests, and the editor's Core, Assets,
+Projects, Models, Textures, ContentPipeline Unit, World, Scenes, ContentExplorer
+and Problems unit lanes. Record the failures. Each failure gets its own fix
+before S1, as an ordinary fix with its own commit. Done when every lane above
+passes.
 
 ### S1. Test writers
 
 No behaviour change. Adds the single writers of the design's
-[testing](design.md#testing) table, each writing today's contract, and moves
-the **unit and functional** tests to them. A writer is added when a test uses
-it, so none is unused:
+[testing](design.md#testing) table, each writing today's contract, and moves the
+**unit and functional** tests to them. A writer is added when a test uses it, so
+none is unused:
 
-- Engine: `Cooker/test/Support/AuthoredFiles.h`, one builder per authored
-  format with its own identity; `SpellReference` is the only place a reference
-  is spelled. The scripting sidecar keeps `ScriptImportTestSupport.h` as its
+- Engine: `Cooker/test/Support/AuthoredFiles.h`, one builder per authored format
+  with its own identity; `SpellReference` is the only place a reference is
+  spelled. The scripting sidecar keeps `ScriptImportTestSupport.h` as its
   writer. The engine record builder lands in S20, the first slice whose tests
   write records, and `TestPaths` cooked mounts in S20, with the integration
   tests that use them (S5's mount tests run over an in-memory file system).
 - Editor: `Oxygen.Managed.Assets.Testing` `AuthoredFiles`; new
-  `Oxygen.Editor.Models.Testing` `ModelRecords`; `TestProject.ManifestJson`
-  and `TestProject.BindMounts`, the one test writer of `Project.oxy` and of
+  `Oxygen.Editor.Models.Testing` `ModelRecords`; `TestProject.ManifestJson` and
+  `TestProject.BindMounts`, the one test writer of `Project.oxy` and of
   `.mounts.json`, replacing the local copies in the Projects tests.
 - Unit and functional tests moved: the engine schema tests and the material,
   geometry, buffer and scene source tests; `MaterialSourceTests`,
@@ -175,8 +176,8 @@ it, so none is unused:
   `ProjectValidationAndContextTests`, `AssetRelocationTests`,
   `SharedMountTests`, `UnsavedCookInputsTests`. Tests whose subject is a
   spelling (a malformed document, a source position) keep that text.
-- Mislabelled tests: the 34 classes of ContentPipeline `tests/Unit` that use
-  the disk or processes, directly or through the cook output lease, move to
+- Mislabelled tests: the 34 classes of ContentPipeline `tests/Unit` that use the
+  disk or processes, directly or through the cook output lease, move to
   `tests/Integration`; five merge into the Integration class of the same name.
   The README's tier text states the three levels.
 
@@ -199,17 +200,17 @@ when both languages pass the shared table.
 Deletes: the five resolvers, the `canonical_*_path` reference definitions, the
 three identity checks, the texture descriptor identity source, the per-job
 invalid/unmounted reference codes. Adds: `ResolveJobReference`,
-`LookupReference`, `oxygen.reference.schema.json`,
-the `.oiact` input rule, relative buffer products, written and resolved forms
-in source analysis, the relative built-in geometry material.
+`LookupReference`, `oxygen.reference.schema.json`, the `.oiact` input rule,
+relative buffer products, written and resolved forms in source analysis, the
+relative built-in geometry material.
 
 Unit tests: the schema tests with relative, absolute, self-absolute and
 outside-mount samples; `BufferSource_test`, `ScriptImportRequestBuilder_test`
 and `InputImportRequestBuilder_test`, which are unit tests and are fixed here;
-resolver tests over an in-memory
-`ImportRequest`; input rule tests; `ImportSourceAnalysis` dependency
-comparison as a pure function. Docs: `async_import_pipeline_v2.md`,
-ImportTool README job rules, `physics.md` reference layers.
+resolver tests over an in-memory `ImportRequest`; input rule tests;
+`ImportSourceAnalysis` dependency comparison as a pure function. Docs:
+`async_import_pipeline_v2.md`, ImportTool README job rules, `physics.md`
+reference layers.
 
 Integration tests broken and left for S20: the descriptor, manifest, sidecar,
 geometry, buffer, input and source-analysis `*_functional_test` files and the
@@ -219,8 +220,8 @@ ImportTool CLI tests in the [test impact](#test-impact) table.
 
 Deletes: `kRecordsFolder`, `RecordRelativePath`, `PathFor`, `ContentRootOf`,
 `RootOfRecord`, the `Imports/` scan, the record `virtual_path`, the manifest
-`record` field, the content root inputs, `import.reference_outside_mount`.
-Adds: `RecordPathOf`, `IdentityOf`, `ScanRecords(MountTable)`,
+`record` field, the content root inputs, `import.reference_outside_mount`. Adds:
+`RecordPathOf`, `IdentityOf`, `ScanRecords(MountTable)`,
 `kModelGenerationsFolder`, the record `LocateReference` path,
 `MountTable::LocateReference` over `ResolveReference`,
 `ModelImportRecordCases.json`.
@@ -233,7 +234,8 @@ description.
 Integration tests left for S20: `ModelImportRecord_functional_test`,
 `SceneImportRequestBuilder_functional_test`, the model scenario tests, the
 ImportTool record CLI tests, DemoShell `ContentVm_test`, and the texture
-descriptor file references of `TextureDescriptorImportRequestBuilder_functional_test`. DemoShell's scratch
+descriptor file references of
+`TextureDescriptorImportRequestBuilder_functional_test`. DemoShell's scratch
 mount (design) lands here so the examples build.
 
 ### S5. Engine mounts
@@ -259,12 +261,12 @@ flat `dependency_types` map, `--embed-browse-index` and the optional browse
 index. Adds: catalog version 4, dependency records with requirements, the
 registry requirement check, `DependencyRequirementError`, the Player launch
 error, PakDump output, a pak's root and requirements in its library facts and
-`mount.cooked_dependency_missing` with pak recipes in `MountTableCases.json`
-(a version 3 catalog names neither). Rebuilds `engine.pak` and the examples pak.
+`mount.cooked_dependency_missing` with pak recipes in `MountTableCases.json` (a
+version 3 catalog names neither). Rebuilds `engine.pak` and the examples pak.
 
 Unit tests: `PakCatalog_test` (encode, decode, structure), the catalog schema
-and sidecar IO tests, requirement checks over fake `IContentSource` layers
-with patches and tombstones, `RequestPreparation` over its fake file system,
+and sidecar IO tests, requirement checks over fake `IContentSource` layers with
+patches and tombstones, `RequestPreparation` over its fake file system,
 `CliBuilder`. One integration test is added and named here:
 `PakBuilderDependencyTest` builds a library pak and a dependent pak and mounts
 both through `AssetLoader`, because only a real build proves the planner writes
@@ -275,35 +277,35 @@ the requirements the registry checks. Docs: PakTool README, `paktool_design.md`,
 Integration tests left for S20, to move to the
 [cooked content builders](../cooked-content-builders/README.md): the Pak and
 PakTool functional tests whose fixtures build a pak with no content or patch
-bases of another library than their content (24 Pak, 10 PakTool, all failing
-on the one-library rule). The `AssetLoader_generation_test` dependency cases
-and the `PakBuilder_functional_test` dependency fixture moved to requirements
-in this slice.
+bases of another library than their content (24 Pak, 10 PakTool, all failing on
+the one-library rule). The `AssetLoader_generation_test` dependency cases and
+the `PakBuilder_functional_test` dependency fixture moved to requirements in
+this slice.
 
 ### S6a. Serio API completion
 
 Closes the gaps consumers worked around, in Serio itself, and moves every
-duplicate of a Serio facility onto it, so the API is complete and consistent
-and Serio is the one IO stack. The design is the
+duplicate of a Serio facility onto it, so the API is complete and consistent and
+Serio is the one IO stack. The design is the
 [Serio documentation](../../../src/Oxygen/Serio/README.md).
 
 Deletes:
 
-- Content: `Internal/BlockingReads.h`, `Internal/RegionReader.h`, the
-  no-driver branches of `LooseCookedSource` and `PakFile`, the verified pak
-  mount's blocking CRC pass on a thread pool worker, and the path-keyed index
-  mutex (`LockFileShared`, `LockFileExclusive`).
+- Content: `Internal/BlockingReads.h`, `Internal/RegionReader.h`, the no-driver
+  branches of `LooseCookedSource` and `PakFile`, the verified pak mount's
+  blocking CRC pass on a thread pool worker, and the path-keyed index mutex
+  (`LockFileShared`, `LockFileExclusive`).
 - Data: the hand-written span copies into a `ByteBuffer` (`TextureResource`,
-  `BufferResource`, the test kit's `StagePayload`), the `reinterpret_cast`
-  views of one as `uint8_t`, the span constructors of `TextureResource` and
+  `BufferResource`, the test kit's `StagePayload`), the `reinterpret_cast` views
+  of one as `uint8_t`, the span constructors of `TextureResource` and
   `BufferResource`, the `memcpy` header parsing of `TextureResource`, and the
   `std::vector<uint8_t>` payloads of `ScriptResource` and `PhysicsResource`.
-- Cooker: `RealCookerStorage::Move`'s rename and its check-then-act
-  pre-checks; `IAsyncFileWriter`, `WindowsFileReader`, `WindowsFileWriter`,
-  `FileError`, `FileErrorInfo` and their tests; the emitters' callbacks,
-  pending counts and polling flush; `PakSourceDevices::Read`'s vector; the
-  PakDump helpers `ReadDescriptorBytes`, `TryReadAssetHeader`,
-  `ReadStructAt`, `ReadRecordAt` and the scene dumper's buffer copies.
+- Cooker: `RealCookerStorage::Move`'s rename and its check-then-act pre-checks;
+  `IAsyncFileWriter`, `WindowsFileReader`, `WindowsFileWriter`, `FileError`,
+  `FileErrorInfo` and their tests; the emitters' callbacks, pending counts and
+  polling flush; `PakSourceDevices::Read`'s vector; the PakDump helpers
+  `ReadDescriptorBytes`, `TryReadAssetHeader`, `ReadStructAt`, `ReadRecordAt`
+  and the scene dumper's buffer copies.
 - Engine and others: `ScriptCompilationService`'s stream records,
   `PublishCacheFile` and its `MoveFileExW`; `ScriptSourceBlob`'s vector;
   `ExternalFileResolver`'s `ifstream` read; `ControlServer`'s hand-written
@@ -312,14 +314,14 @@ Deletes:
 
 Adds, in Serio:
 
-- `IoDriver::CreateInline()`, the inline backend, and every async suite run
-  once per backend. Only a driver makes a file awaitable; `MappedFile` is
-  never awaitable.
+- `IoDriver::CreateInline()`, the inline backend, and every async suite run once
+  per backend. Only a driver makes a file awaitable; `MappedFile` is never
+  awaitable.
 - `ByteBuffer::CopyOf`, `Unsigned()`, `AsUnsigned`; `ReadAll` and
   `AsyncReadAll`.
-- `RegionReader<D>` and `RegionWriter<D>`, each an `AnyReader` or
-  `AnyWriter`, viewing or owning their device; `RegionReadStream` caps its
-  buffer at its region.
+- `RegionReader<D>` and `RegionWriter<D>`, each an `AnyReader` or `AnyWriter`,
+  viewing or owning their device; `RegionReadStream` caps its buffer at its
+  region.
 - `MoveFileOver` and `FileReplacement` in `Platform/<os>/`; `kIsDirectory`;
   durability on `WriteFileAtomically`; `AsyncWriteFileAtomically`;
   `FileLock::Acquire`.
@@ -328,60 +330,57 @@ Adds, in Serio:
   `NativeFile::Open` of a folder is `kIsDirectory` on every platform.
 
 Moves onto it: the loader and its sources (one driver, never null);
-`CookerStorage` (`Move` is `MoveFileOver`, `LockExclusive` serializes the
-loose index's writers, `Open` maps sharing writes) and its import role
-`ImportStorage` (`PublishAsync`, `OpenData`), which only the real and the
-in-memory storages implement; the import (one driver on its loop,
-`FileSourceReader` behind `IAsyncFileReader`, emitters writing through
-`CookerStorage` in the session nursery, `std::error_code` errors); the
-verified pak mount (async CRC on the loop); `ScriptQueryService`; the
-texture, buffer, script and physics resources and their producers;
-`PakPlanBuilder`; PakDump; the bytecode cache; `ExternalFileResolver`;
-`ControlServer`; `Console::Registry`; the loose index (a blocking file lock
-on `container.index.lock`, which the R6 S2 writer lease,
+`CookerStorage` (`Move` is `MoveFileOver`, `LockExclusive` serializes the loose
+index's writers, `Open` maps sharing writes) and its import role `ImportStorage`
+(`PublishAsync`, `OpenData`), which only the real and the in-memory storages
+implement; the import (one driver on its loop, `FileSourceReader` behind
+`IAsyncFileReader`, emitters writing through `CookerStorage` in the session
+nursery, `std::error_code` errors); the verified pak mount (async CRC on the
+loop); `ScriptQueryService`; the texture, buffer, script and physics resources
+and their producers; `PakPlanBuilder`; PakDump; the bytecode cache;
+`ExternalFileResolver`; `ControlServer`; `Console::Registry`; the loose index (a
+blocking file lock on `container.index.lock`, which the R6 S2 writer lease,
 `container.writer.lock`, replaces).
 
-Unit tests: each new API's own tests in Serio (conformance where it is a
-device or backend), and the moved consumers' tests migrated with them,
-including the emitter, import session and job tests onto the in-memory
-storage. Docs: the Serio README and `Serio/Docs`, the Content
-and Cooker import READMEs.
+Unit tests: each new API's own tests in Serio (conformance where it is a device
+or backend), and the moved consumers' tests migrated with them, including the
+emitter, import session and job tests onto the in-memory storage. Docs: the
+Serio README and `Serio/Docs`, the Content and Cooker import READMEs.
 
 ### S6b. Pak format 11 tests
 
 `PakWriter`'s own tests lay out plans by hand with 256-byte payload offsets,
 which the planner no longer produces. Moves them to format 11 layouts: every
 payload on a 4 KiB boundary and every region padded to one, as
-`pak.plan.*_payload_alignment_mismatch` checks. Deletes the 256-byte layouts
-of `PakWriterTestSupport.h`. Unit tests: the writer tests, which keep proving
-the writer lays out a given plan. Docs: `binary_packing_discipline.md` if it
-states the old offsets.
+`pak.plan.*_payload_alignment_mismatch` checks. Deletes the 256-byte layouts of
+`PakWriterTestSupport.h`. Unit tests: the writer tests, which keep proving the
+writer lays out a given plan. Docs: `binary_packing_discipline.md` if it states
+the old offsets.
 
 ### S6c. DemoShell content panel
 
 Rebuilds the DemoShell content panel, now documented in the
 [DemoShell README](../../../Examples/DemoShell/README.md#content-loader): the
-Scenes, Mounts, Import and Log tabs and the shared status strip, on a mount
-list of cooked sources applied through `PrepareMountsAsync` and
-`CommitPreparedMounts`, with summaries, refusals and model record states in
-the view model. Source folders of the scratch project are added and removed
-in its `.mounts.json`; Import file imports a model from anywhere by adding
-its folder.
+Scenes, Mounts, Import and Log tabs and the shared status strip, on a mount list
+of cooked sources applied through `PrepareMountsAsync` and
+`CommitPreparedMounts`, with summaries, refusals and model record states in the
+view model. Source folders of the scratch project are added and removed in its
+`.mounts.json`; Import file imports a model from anywhere by adding its folder.
 
-Deletes identifying a loose source by `<root>/container.index.bin`
-(DemoShell and RenderScene's `kLooseCookedIndexFileName`), "library" in the
-panel, view model, services, commands and settings keys (`BrowseForLibrary`,
+Deletes identifying a loose source by `<root>/container.index.bin` (DemoShell
+and RenderScene's `kLooseCookedIndexFileName`), "library" in the panel, view
+model, services, commands and settings keys (`BrowseForLibrary`,
 `BrowseTarget::kLibraryFile`, `MakeLibraryBrowserConfig`, `content.library.*`),
-the four old tabs, the whole-panel disable and the diagnostic markers. The
-saved `content.library.*` values are dropped: nothing reads them, and the
-developer adds their sources once. Every import option and the importer
-configuration the panel edits are persisted. RenderScene's mount hooks report
-refusals to the view model instead of logging and pruning them.
+the four old tabs, the whole-panel disable and the diagnostic markers. The saved
+`content.library.*` values are dropped: nothing reads them, and the developer
+adds their sources once. Every import option and the importer configuration the
+panel edits are persisted. RenderScene's mount hooks report refusals to the view
+model instead of logging and pruning them.
 
 Unit tests: `ContentVm_test`, `SettingsService_test` and a new
-`ContentLoaderPanel_test`, with cooked sources from the cooked content
-builders. Functional tests: UiRunner cases for loading from search, a refused
-pak's details and log detail navigation. Docs: the DemoShell README and the
+`ContentLoaderPanel_test`, with cooked sources from the cooked content builders.
+Functional tests: UiRunner cases for loading from search, a refused pak's
+details and log detail navigation. Docs: the DemoShell README and the
 RenderScene guide's Load content section; the panel's proposal is deleted.
 
 ### S6d. Resource digests
@@ -392,22 +391,22 @@ data file again. Deletes: the 8-byte truncated `content_hash` of texture and
 buffer descriptors (and of the `.otex` sidecar), the whole-file digest of
 `*.data` files and `LooseCookedWriter::Finish`'s hash pass over them,
 `content_hashing` everywhere (`ImportOptions::with_content_hashing`, the
-manifest key, the schemas, descriptor overrides, the ImportTool flags, the
-asset header hash switches) and every non-SHA fingerprint fallback used when
-a hash was zero. Adds: the widened table entries, with a format version bump;
-full verification of loose data files per resource from their table entries
+manifest key, the schemas, descriptor overrides, the ImportTool flags, the asset
+header hash switches) and every non-SHA fingerprint fallback used when a hash
+was zero. Adds: the widened table entries, with a format version bump; full
+verification of loose data files per resource from their table entries
 (`CheckContent`, `ValidateContent`, `CookedContent::VerifyStorage`, verified
-mounts); the producers' digests (texture and buffer emitters and pipelines,
-mesh build, script pipeline, `BufferSource` JSON input, the table aggregators'
-dedup signatures). The inventory, about 70 production and 40 test files, is
-`resource-digest-inventory.md` of the loose index session. Editor: the
-managed loose index reader, `.otex` reader and inventory fixture follow the
-format in S7.
+mounts); the producers' digests (texture and buffer emitters and pipelines, mesh
+build, script pipeline, `BufferSource` JSON input, the table aggregators' dedup
+signatures). The inventory, about 70 production and 40 test files, is
+`resource-digest-inventory.md` of the loose index session. Editor: the managed
+loose index reader, `.otex` reader and inventory fixture follow the format in
+S7.
 
 Unit and functional tests: the encoder and readers of the widened entries,
-per-resource verification and its refusals, each producer's digest; the
-Vortex fixtures that key textures by `content_hash`. Docs: the Data format
-docs, ImportTool README, the import manifest schema docs.
+per-resource verification and its refusals, each producer's digest; the Vortex
+fixtures that key textures by `content_hash`. Docs: the Data format docs,
+ImportTool README, the import manifest schema docs.
 
 ### S6e. Cooked content builders
 
@@ -415,16 +414,15 @@ By the owner's decision, the last engine code slice. Implements steps 5 and 6 of
 the [cooked content builders](../cooked-content-builders/README.md): the
 descriptor builders (`SceneBuilder`, `PhysicsSidecarBuilder` with bindings,
 `DescriptorDefects`) and `ModelRecord`, each with its hardening tests; moves
-every test the proposal's "What it replaces" table lists onto them and
-deletes the hand-written builders (the scene builders of the AssetLoader,
-Pak, Import, Inspector and ModelImport tests, the sidecar of
-`AssetLoader_physics_test` and `PhysicsLoaderTestFixtures.h`, the forged
-`.otex` files of the material and scene descriptor import job tests, the
-hand-written model records); reviews the test bodies migrated in steps 1 to
-4; moves the engine integration tests (`AssetLoader` mounting, the Player,
-the examples) onto the builders and `Materialize`. Done when no engine test
-lays out a cooked artifact or a descriptor by hand outside a format's own
-reader tests.
+every test the proposal's "What it replaces" table lists onto them and deletes
+the hand-written builders (the scene builders of the AssetLoader, Pak, Import,
+Inspector and ModelImport tests, the sidecar of `AssetLoader_physics_test` and
+`PhysicsLoaderTestFixtures.h`, the forged `.otex` files of the material and
+scene descriptor import job tests, the hand-written model records); reviews the
+test bodies migrated in steps 1 to 4; moves the engine integration tests
+(`AssetLoader` mounting, the Player, the examples) onto the builders and
+`Materialize`. Done when no engine test lays out a cooked artifact or a
+descriptor by hand outside a format's own reader tests.
 
 ### S6f. Engine examples and docs
 
@@ -435,25 +433,25 @@ passes after S6d and S6e.
 
 - **Showcase mount `Showcase`.** The mount is renamed from `Content`, its
   identities become `/Showcase/...`, and every hard-coded `Content` mount name
-  and `.cooked/Content` path in the examples follows, as the design's
-  "Examples and tools" lists them: `Project.oxy`'s mount entry, the 21
-  manifests and 11 records, the scene and descriptor sources,
-  `Examples.json`, the `Tools/Generators` scripts, `fetch.ps1` and the tool
-  schemas, `RenderScene/Tools/{cook,play,pak}.ps1`,
-  `internal/ExamplesTools.ps1`, `internal/prepare_showcase.py`,
-  `RuntimePaths`, `Showcase.cmake`, `DemoMain`, `VortexBasic`, the Scripting
-  and Cooker test CMake lists and sources that consume Showcase, and
-  `tools/cmake/tests/test_showcase.py`. Turning `Project.oxy` into a library
-  project (project schema version 3) stays in S19, with the editor's schema.
-- **One check.** `cook.ps1 -Check` loses `Test-ExamplesProject`, its
-  PowerShell copy of the identity and reference rules, and runs ImportTool's
-  source analysis over the manifests instead; only the manifest-per-example
-  and scene-file checks, which no engine rule covers, stay.
+  and `.cooked/Content` path in the examples follows, as the design's "Examples
+  and tools" lists them: `Project.oxy`'s mount entry, the 21 manifests and 11
+  records, the scene and descriptor sources, `Examples.json`, the
+  `Tools/Generators` scripts, `fetch.ps1` and the tool schemas,
+  `RenderScene/Tools/{cook,play,pak}.ps1`, `internal/ExamplesTools.ps1`,
+  `internal/prepare_showcase.py`, `RuntimePaths`, `Showcase.cmake`, `DemoMain`,
+  `VortexBasic`, the Scripting and Cooker test CMake lists and sources that
+  consume Showcase, and `tools/cmake/tests/test_showcase.py`. Turning
+  `Project.oxy` into a library project (project schema version 3) stays in S19,
+  with the editor's schema.
+- **One check.** `cook.ps1 -Check` loses `Test-ExamplesProject`, its PowerShell
+  copy of the identity and reference rules, and runs ImportTool's source
+  analysis over the manifests instead; only the manifest-per-example and
+  scene-file checks, which no engine rule covers, stay.
 - **The last hand-laid descriptors.** The cooked script, collision shape,
   physics material and input descriptors that S6e left built by hand in some
-  tests move onto the kit, with a builder for each format that needs one.
-  First inventory them: tests that construct asset objects in memory are not
-  layouts and stay.
+  tests move onto the kit, with a builder for each format that needs one. First
+  inventory them: tests that construct asset objects in memory are not layouts
+  and stay.
 - **Engine docs.** The engine documents of the docs ledger and every engine
   document that still states an old form: `source-mounts/README.md`
   (`.cooked/Content` output, `Imports/` records), `examples-project/README.md`,
@@ -463,14 +461,14 @@ passes after S6d and S6e.
   ImportTool README. The proposal's accepted engine parts move into the engine
   documents its "Accepted designs this touches" table lists.
 - **Engine sweep.** The S21 sweep, run over `projects/Oxygen.Engine`:
-  `Imports/`, the `"Pak"` mount kind, `identity_conflict`, `canonical_*_path`
-  in reference positions, `asset:///` in authored files,
-  `--embed-browse-index`, `container.index.bin` naming a source. What remains
-  must be a test of a refusal or a reader of the URI spelling.
+  `Imports/`, the `"Pak"` mount kind, `identity_conflict`, `canonical_*_path` in
+  reference positions, `asset:///` in authored files, `--embed-browse-index`,
+  `container.index.bin` naming a source. What remains must be a test of a
+  refusal or a reader of the URI spelling.
 
 Done when Showcase, every example scene and the engine content cook under the
-`Showcase` mount, the full engine suite passes, `cook.ps1 -Check` has no rule
-of its own, and the sweep finds no old form in the engine tree. Tests: the
+`Showcase` mount, the full engine suite passes, `cook.ps1 -Check` has no rule of
+its own, and the sweep finds no old form in the engine tree. Tests: the
 `test_showcase.py` and preset tooling tests, the moved descriptor tests, the
 builders' hardening tests.
 
@@ -512,33 +510,33 @@ reports and refuses. Each item below belongs to the slice named.
 Requires the S3 and R16 SDK installs, and does the first three rows of
 [what R16 leaves for the editor](#what-r16-leaves-for-the-editor) and the
 omitted light range and surface provenance rows of
-[what R11 leaves for the editor](#what-r11-leaves-for-the-editor). Deletes: `IdentityField`, `TextureSource.VirtualPath`,
+[what R11 leaves for the editor](#what-r11-leaves-for-the-editor). Deletes:
+`IdentityField`, `TextureSource.VirtualPath`,
 `TextureSourceCodes.VirtualPathInvalid`, `Path.IsPathRooted` image resolution,
 `InputActionReference.IsPath`. Adds: identity parameters on every reader and
 writer, `IFileReferenceLocator`, the record suffix in `AssetFileTypes`
 (`ToIdentity`, `SourcesOf`, `CompanionsOf`), the schema conformance test of
 `AssetReferenceField`. Follows the S6d and R6 S2 formats: the managed
-`LooseCookedIndex` reads version 9 (commit, retired and requirement records)
-and accepts only a zero digest for resource data files; it, `CookedIndexSnapshot`,
+`LooseCookedIndex` reads version 9 (commit, retired and requirement records) and
+accepts only a zero digest for resource data files; it, `CookedIndexSnapshot`,
 `CookedInventoryReport` and `CookRootImage` treat `container.writer.lock` and
-`.leases` as reserved, and retired files as listed;
-`TextureDescriptorFile` reads version 3 with the 63-byte row, and
-`NativeInventoryFixture` lists data files without a digest and reports the
-`resource_*` and `uncommitted*` reasons.
+`.leases` as reserved, and retired files as listed; `TextureDescriptorFile`
+reads version 3 with the 63-byte row, and `NativeInventoryFixture` lists data
+files without a digest and reports the `resource_*` and `uncommitted*` reasons.
 
 The 10 production reader call sites and `AuthoredReferenceFormat`'s identity
 field use are changed in this slice so it compiles; their behaviour change is
 S10 and S12. Because a saved material now spells its references relatively,
 `AuthoredReferenceFormat` resolves engine-format references against the file's
 identity and respells them when the file moves or is copied; without that a
-rename would miss its referrers until S12. `ProjectContext.LocateReference` lands
-here too, as the one implementation of `IFileReferenceLocator` that S7's callers
-need. S8 extends it to pak and generation mounts, and S12 keeps the rest of
-relocation. Editing a texture binding, the occlusion mode and the grid in the
+rename would miss its referrers until S12. `ProjectContext.LocateReference`
+lands here too, as the one implementation of `IFileReferenceLocator` that S7's
+callers need. S8 extends it to pak and generation mounts, and S12 keeps the rest
+of relocation. Editing a texture binding, the occlusion mode and the grid in the
 Material Editor is texture-slots S4; this slice gives them their format, model,
 writer and overlay annotations. The managed pak reader, which no slice named,
-moves to format 12 here, and `CookedFormatConformanceTests` compares every managed
-cooked reader with the installed version table.
+moves to format 12 here, and `CookedFormatConformanceTests` compares every
+managed cooked reader with the installed version table.
 
 Integration tests left by this slice, of 565 in ContentPipeline: 65 fail because
 a model record still writes `virtual_path` (S9); 36 because
@@ -558,9 +556,9 @@ Requires the S5 and S6 SDK installs. Deletes: `MountKind.Pak`,
 `ProjectAssetFiles`, `AssetCatalog` and Content Explorer, the typed library
 name, `SourceMountPathOf` and `LocateSourceMountPath`. Adds: `Invalid`,
 findings, roles, library facts (a loose root's requirements from its index
-records), the `.cooked` resolution, `ProjectContext.LocateReference`,
-project schema version 3, the library template, the publication reader types
-in Managed.Assets.
+records), the `.cooked` resolution, `ProjectContext.LocateReference`, project
+schema version 3, the library template, the publication reader types in
+Managed.Assets.
 
 Unit and functional tests: `MountTableCasesTests` with library recipes,
 `.cooked` binding tests over `MockFileSystem` with publication fixtures,
@@ -570,14 +568,14 @@ Unit and functional tests: `MountTableCasesTests` with library recipes,
 `project-layout-and-templates.md` mounts, `project-services.md`.
 
 Beyond this text: the engine's table treated a requirement of `/Engine/...` as
-unprovided, which would mark any library using an engine material `Invalid`; both
-tables now take the engine's content as below every mount, with a shared case.
-`SourceFileOf` and the `CookPaths` mount path stay until S9 and S10 replace a
-record's `source` and the cook path with references; `ToFileReference` is S9's to
-call. `ResolvedMount.Location` is what is read and `BoundTo` what the mount names.
-With one root per library, a library can no longer hold a copy of a project's
-asset: the two tests of that case are deleted, and the code is S14's (see the
-ledger).
+unprovided, which would mark any library using an engine material `Invalid`;
+both tables now take the engine's content as below every mount, with a shared
+case. `SourceFileOf` and the `CookPaths` mount path stay until S9 and S10
+replace a record's `source` and the cook path with references; `ToFileReference`
+is S9's to call. `ResolvedMount.Location` is what is read and `BoundTo` what the
+mount names. With one root per library, a library can no longer hold a copy of a
+project's asset: the two tests of that case are deleted, and the code is S14's
+(see the ledger).
 
 Integration tests this slice breaks, for S20: eight bind a cooked mount whose
 index holds another root, or expect a stale library in `Unreadable` rather than
@@ -588,35 +586,36 @@ index holds another root, or expect a stale library in `Unreadable` rather than
 `LocalInspectionUsesTheDeclaredRootWithoutInventingSourceOwnership`,
 `MaterialCookUsesDeclaredCookedLibraryTexture`,
 `LibraryGeometryUsesProjectPriorityForTheSameNativeMaterialKey` and
-`ALibraryScriptReportsItsCookedDeclarations`. They move to library fixtures whose
-root is the mount's name. ContentPipeline integration stands at 132 of 566: 65
-record (S9), 36 refused references (S10), 7 cooked names and these 8 (S20), and 16
-that assert on a failed cook without printing why (S20 diagnoses them).
+`ALibraryScriptReportsItsCookedDeclarations`. They move to library fixtures
+whose root is the mount's name. ContentPipeline integration stands at 132 of
+566: 65 record (S9), 36 refused references (S10), 7 cooked names and these 8
+(S20), and 16 that assert on a failed cook without printing why (S20 diagnoses
+them).
 
 ### S9. Editor records
 
 Deletes: `RecordsFolder`, `PathFor`, `RelativePathFor`, `ProjectRootOf`,
 `ModelImportSettings.VirtualPath`, `TryFindBySource`, `ModelRecordLookup`'s
-source lookups, the "record lives under Imports" checks. Adds: `Parse(bytes,
-identity)`, records indexed by identity from the mount enumeration,
-`RecordsNaming(source)`.
+source lookups, the "record lives under Imports" checks. Adds:
+`Parse(bytes, identity)`, records indexed by identity from the mount
+enumeration, `RecordsNaming(source)`.
 
 Also does the continuity circles and continued nodes rows of
 [what R11 leaves for the editor](#what-r11-leaves-for-the-editor), with a
 `ModelImportSettingsTests` case for a renamed-back node and for a longer chain.
 
-All 28 production call sites move here, because removing the members breaks
-them at compile: Assets, ContentExplorer, ContentPipeline, ModelEditor, Scenes.
-Each call site's behaviour test is its module's existing functional test,
-moved to the Models kit in S1. Docs: `Oxygen.Editor.Models/README.md`,
-`model-editor.md`, `scene-instances.md` NGN14, `asset-family-modules.md`.
+All 28 production call sites move here, because removing the members breaks them
+at compile: Assets, ContentExplorer, ContentPipeline, ModelEditor, Scenes. Each
+call site's behaviour test is its module's existing functional test, moved to
+the Models kit in S1. Docs: `Oxygen.Editor.Models/README.md`, `model-editor.md`,
+`scene-instances.md` NGN14, `asset-family-modules.md`.
 
 Beyond this text, because the record now lives in the mount:
 
 - `ModelImportRecords.TryRead` reads a record at its identity without listing,
   so a row or a lookup does not walk the mounts.
-- `CookInputResolver` takes a model's source from its record, and a scan cooks
-  a model once: from its file, or from its record where no file is at its
+- `CookInputResolver` takes a model's source from its record, and a scan cooks a
+  model once: from its file, or from its record where no file is at its
   identity. The record itself as the cook input stays S10's.
 - `ModelRecordLookup.RelativePath` is deleted: a record's cook path is its mount
   path, through `CookPaths.Of`. The prefix rule of `CookDependencyDiscovery` and
@@ -625,43 +624,44 @@ Beyond this text, because the record now lives in the mount:
   and respells its source. Delete counts the record as the model's file. S12
   keeps companions, copies and shared mounts.
 - `ProjectDocumentFiles` opens a model on the source its record names, at the
-  model's identity. A row of a model whose source is elsewhere still renames that
-  source, not the record: S12 owns that, with the other moves of members.
+  model's identity. A row of a model whose source is elsewhere still renames
+  that source, not the record: S12 owns that, with the other moves of members.
 - A replacement reads the reviewed folder again after saving the record's
   settings, since the record now lies in it.
 - A second model of one source is allowed: the import refuses only a record at
   the identity that names another source.
 
 Integration tests this slice leaves, for S20: the import integration tests and
-`ProducedSourceMetadataTests` in the test impact table. Record sites only changed
-to compile. ContentPipeline integration stands at 130 of 566: 52 fail native
-source analysis because the installed manifest schema refuses a model job's
-`record`, which S10 removes, so end-to-end model imports wait for S10; 9 are
-`ProducedSourceMetadataTests`, whose fixture provenance the schema refuses and
-whose paths are project-relative (S20); the other 69 are the refused references,
-cooked names, library fixtures and unexplained failures of the S8 count.
+`ProducedSourceMetadataTests` in the test impact table. Record sites only
+changed to compile. ContentPipeline integration stands at 130 of 566: 52 fail
+native source analysis because the installed manifest schema refuses a model
+job's `record`, which S10 removes, so end-to-end model imports wait for S10; 9
+are `ProducedSourceMetadataTests`, whose fixture provenance the schema refuses
+and whose paths are project-relative (S20); the other 69 are the refused
+references, cooked names, library fixtures and unexplained failures of the S8
+count.
 
 ### S10. Cook and reference check
 
 Deletes: the `Imports/` cook path branch, `ContentImportJob.Record`, absolute
-spelling in `SceneDescriptorGenerator`, the "non-source mount resolves"
-shortcut in `ReferenceCheck`. Adds: model
-cook input from the record, manifests with `Cooked` mounts, analysis
-diagnostics with written, resolved and looked-up forms, library-aware
-reference check, `reference.into_project_mount`, written forms in
-`references.json`, at its next version.
-Also does the inventory reasons, job status, failed report rows and Inspector
-refusals rows of [what R16 leaves for the editor](#what-r16-leaves-for-the-editor).
+spelling in `SceneDescriptorGenerator`, the "non-source mount resolves" shortcut
+in `ReferenceCheck`. Adds: model cook input from the record, manifests with
+`Cooked` mounts, analysis diagnostics with written, resolved and looked-up
+forms, library-aware reference check, `reference.into_project_mount`, written
+forms in `references.json`, at its next version. Also does the inventory
+reasons, job status, failed report rows and Inspector refusals rows of
+[what R16 leaves for the editor](#what-r16-leaves-for-the-editor).
 
 Unit and functional tests: the import report reader for each status and exit
 code, the inventory report and repair decision for a root with uncommitted
 files, the geometry and script report readers for a failed row, a missing and a
 corrupt library through `CookedLibraryReadSet`, `CookPathsTests`,
-`ContentCookAssetKindsTests`,
-`ReferenceCheck` over a fake library catalog, `CookSourceAnalyzer` texture
-diagnostics with a fake project, `SceneDescriptorGenerator` spelling as a pure
-function over a scene model, `CookIncrementalPlanner` reuse of an unchanged
-output whose content-named descriptor path the index records. Docs: `content-pipeline.md` 7.2, 7.4, 7.5, 8.6.
+`ContentCookAssetKindsTests`, `ReferenceCheck` over a fake library catalog,
+`CookSourceAnalyzer` texture diagnostics with a fake project,
+`SceneDescriptorGenerator` spelling as a pure function over a scene model,
+`CookIncrementalPlanner` reuse of an unchanged output whose content-named
+descriptor path the index records. Docs: `content-pipeline.md` 7.2, 7.4, 7.5,
+8.6.
 
 Beyond this text, because the cook could not run without them:
 
@@ -678,129 +678,133 @@ Beyond this text, because the cook could not run without them:
   the relative spelling, as the scene-model tests of that spelling.
 
 Integration tests left for S20: the cooking, import, inspection and publication
-integration tests in the test impact table. ContentPipeline integration stands at
-60 of 577, down from 130. By first message: 15 are library fixtures that declare a
-library under another name than its root; 10 write a reference the grammar refuses
-or assert an older diagnostic; 9 are `ProducedSourceMetadataTests`; 6 expect a
-cooked file at its old name; 2 are descriptor expectations past the first one
-fixed; 18 report only that the cook did not publish, and their fixtures need the
-same review.
+integration tests in the test impact table. ContentPipeline integration stands
+at 60 of 577, down from 130. By first message: 15 are library fixtures that
+declare a library under another name than its root; 10 write a reference the
+grammar refuses or assert an older diagnostic; 9 are
+`ProducedSourceMetadataTests`; 6 expect a cooked file at its old name; 2 are
+descriptor expectations past the first one fixed; 18 report only that the cook
+did not publish, and their fixtures need the same review.
 
 ### S11. Scene documents
 
-Deletes: the four scene (de)serialization paths outside `SceneFiles`, `asset:///`
-in scene files. Adds: `SceneFiles` as the one reader and writer with the scene
-identity, resolution and spelling of `SceneReferenceFields.All` and script
-parameters. Unit tests: World and Scenes serialization tests with relative,
-cross-mount and refused references. Docs: `Oxygen.Editor.World/README.md` and
-`Serialization/README.md`, `scene-authoring-model.md`.
+Deletes: the four scene (de)serialization paths outside `SceneFiles`,
+`asset:///` in scene files. Adds: `SceneFiles` as the one reader and writer with
+the scene identity, resolution and spelling of `SceneReferenceFields.All` and
+script parameters. Unit tests: World and Scenes serialization tests with
+relative, cross-mount and refused references. Docs:
+`Oxygen.Editor.World/README.md` and `Serialization/README.md`,
+`scene-authoring-model.md`.
 
 Beyond this text:
 
-- The resolving and spelling is in World's `SceneSerializer`, since the cook reads
-  scenes and Scenes depends on the cook; `SceneFiles` adds the explorer layout.
-- `AuthoredReferenceFormat` reads scenes and previews as the engine's formats, from
-  the file's identity, so relocation respells them and the reference check lists
-  their refused references. A preview spells from its own identity, so relocation
-  reads it the same way.
-- An existing project's scenes hold `asset:///` URIs, which now refuse to open with
-  their field and code, until the migration script (S19) respells them.
+- The resolving and spelling is in World's `SceneSerializer`, since the cook
+  reads scenes and Scenes depends on the cook; `SceneFiles` adds the explorer
+  layout.
+- `AuthoredReferenceFormat` reads scenes and previews as the engine's formats,
+  from the file's identity, so relocation respells them and the reference check
+  lists their refused references. A preview spells from its own identity, so
+  relocation reads it the same way.
+- An existing project's scenes hold `asset:///` URIs, which now refuse to open
+  with their field and code, until the migration script (S19) respells them.
 
 ### S12. Relocation
 
-Deletes: identity-field rewriting, the model copy
-and member-move blockers, the folder-wide model delete. Adds: companions,
-respelling by new identity, the R3 closure and refusal, roles in writable
-mounts, shared-mount review text, copy with new `source_identity`, delete that
-spares shared sources. Functional tests: `AssetRelocationTests` and
-`SharedMountTests` rows for every R8 row and E1 to E8, on `MockFileSystem`.
-Docs: `content-explorer-asset-identity.md` 9.5, `content-pipeline.md` 8.4.
+Deletes: identity-field rewriting, the model copy and member-move blockers, the
+folder-wide model delete. Adds: companions, respelling by new identity, the R3
+closure and refusal, roles in writable mounts, shared-mount review text, copy
+with new `source_identity`, delete that spares shared sources. Functional tests:
+`AssetRelocationTests` and `SharedMountTests` rows for every R8 row and E1 to
+E8, on `MockFileSystem`. Docs: `content-explorer-asset-identity.md` 9.5,
+`content-pipeline.md` 8.4.
 
 Beyond this text:
 
-- A model's preview is beside its record, so `ModelPreviewFiles` finds it from the
-  model's identity and relocation moves it with the record.
+- A model's preview is beside its record, so `ModelPreviewFiles` finds it from
+  the model's identity and relocation moves it with the record.
 - `PreviewAsync` plans without changing anything, so the workflow can review a
   closure or a shared mount before the move. Undo and redo skip the review.
 - The refusal to part files stays only for what a move cannot carry: renaming a
   member, and a file another model also reads. Moving a member moves its model.
 - A closure asset goes to its path below the target mount; a collision refuses.
 - Delete recycles a model's files, not its folder, so an emptied folder stays.
-- P3's offer, which this slice's text did not list, is here: the review offers to
-  copy a source in another mount in as a companion or keep the reference. The
+- P3's offer, which this slice's text did not list, is here: the review offers
+  to copy a source in another mount in as a companion or keep the reference. The
   transaction journals the copies, and an undo removes them and restores the
   reference, refusing when a copy has changed.
-- `PreviewAsync` returns `AssetRelocationReview`, a plain record, so the workflow's
-  review has unit tests.
+- `PreviewAsync` returns `AssetRelocationReview`, a plain record, so the
+  workflow's review has unit tests.
 
 ### S13. Import
 
-Deletes: identity from the source's own path, destinations in shared mounts,
-the always-copy texture import. Adds: own-mount destinations, referencing a
-source in a mount, raw source rows with Import, texture import by reference.
-Functional tests: `ImportWorkflow` planning over a fake project, `TextureImportTests`
-by reference and by copy, `AssetFeed` rows for records, companions and raw
-sources. Docs: `content-pipeline.md` 17, ContentPipeline README.
+Deletes: identity from the source's own path, destinations in shared mounts, the
+always-copy texture import. Adds: own-mount destinations, referencing a source
+in a mount, raw source rows with Import, texture import by reference. Functional
+tests: `ImportWorkflow` planning over a fake project, `TextureImportTests` by
+reference and by copy, `AssetFeed` rows for records, companions and raw sources.
+Docs: `content-pipeline.md` 17, ContentPipeline README.
 
 Beyond this text:
 
-- A raw source stays a row when a record elsewhere references it: scenarios V1 and
-  V4 need it, so `design.md`'s table now says so.
-- An image is a raw source too: an image beside a texture that names it is no row,
-  and any other is a row with Import. The row and the toolbar menu gain Import.
-- A source in an own mount starts its review beside itself, so the default makes it
-  a companion; moving the destination makes it a reference.
-- A model of the requested name reading another source refuses until it is renamed;
-  only a model copied in has a folder to replace.
+- A raw source stays a row when a record elsewhere references it: scenarios V1
+  and V4 need it, so `design.md`'s table now says so.
+- An image is a raw source too: an image beside a texture that names it is no
+  row, and any other is a row with Import. The row and the toolbar menu gain
+  Import.
+- A source in an own mount starts its review beside itself, so the default makes
+  it a companion; moving the destination makes it a reference.
+- A model of the requested name reading another source refuses until it is
+  renamed; only a model copied in has a folder to replace.
 
 ### S14. Libraries in the editor
 
 Follows the S18 mockups. Deletes: the typed-name library add, library rename,
 re-rooting under the mount name, library copies of a project's asset
-(`OverriddenCookedSources`, `ProjectSourceWins`), which one root per library leaves
-unreachable. Adds: Add library, `Invalid` presentation as the third state of
-`UnavailableMountTreeItemAdapter` beside Not bound and Folder missing (design.md's
-editor table), `.cooked` follow in Live Preview and Play,
+(`OverriddenCookedSources`, `ProjectSourceWins`), which one root per library
+leaves unreachable. Adds: Add library, `Invalid` presentation as the third state
+of `UnavailableMountTreeItemAdapter` beside Not bound and Folder missing
+(design.md's editor table), `.cooked` follow in Live Preview and Play,
 generation swap with `replaces`; a loose generation with unmet requirements
-mounts and its mount reports `mount.cooked_dependency_missing`. Functional tests: `ContentMountsViewModelTests`,
-`CookedLibraryFoldersTests`, `PreviewSession` swap over a fake engine port,
-`PlaySession` launch roots. Docs: `content-folders-ui.md`, `live-preview.md`.
+mounts and its mount reports `mount.cooked_dependency_missing`. Functional
+tests: `ContentMountsViewModelTests`, `CookedLibraryFoldersTests`,
+`PreviewSession` swap over a fake engine port, `PlaySession` launch roots. Docs:
+`content-folders-ui.md`, `live-preview.md`.
 
 Beyond this text: the engine's and the editor's tables made a loose root with an
-unmet requirement `Invalid`, against the design's preview and the runtime, so both
-leave it `Bound` with the finding, with a shared case; the engine's finding no longer
-says it contributes no assets. The swap uses the existing whole-set commit through
-`MountsFileWatcher`, not `MountLooseCookedGeneration`: the session, catalogs and
-reference check already follow it, and it needs no interop. Mount declarations now
-follow the content priority, because a table checks needs against the mounts declared
-before it. Loose libraries are tree nodes over their virtual folders, like paks,
-so a tree folder is the path of what it holds; `VirtualFolderMountTreeItemAdapter`
-is output folders only, and its rename and the unsaved-mounts path it fed are
-deleted. Tree Local Folder adds source folders only. Dialog buttons stay Apply and
-Cancel with an inline Add library, not the mockup's footer, as every add is staged.
+unmet requirement `Invalid`, against the design's preview and the runtime, so
+both leave it `Bound` with the finding, with a shared case; the engine's finding
+no longer says it contributes no assets. The swap uses the existing whole-set
+commit through `MountsFileWatcher`, not `MountLooseCookedGeneration`: the
+session, catalogs and reference check already follow it, and it needs no
+interop. Mount declarations now follow the content priority, because a table
+checks needs against the mounts declared before it. Loose libraries are tree
+nodes over their virtual folders, like paks, so a tree folder is the path of
+what it holds; `VirtualFolderMountTreeItemAdapter` is output folders only, and
+its rename and the unsaved-mounts path it fed are deleted. Tree Local Folder
+adds source folders only. Dialog buttons stay Apply and Cancel with an inline
+Add library, not the mockup's footer, as every add is staged.
 
-Also beyond this text, found while checking S14 in the editor: the editor knew no
-buffer container, though S7 read the references to its products. The reference check
-reported every buffer one names as missing, and a geometry using one could not cook.
-`.buffers.json` is now a file type and a cook input: a geometry's cook brings in the
-container that names its buffers, the check counts what containers and geometries
-name, and relocation respells a container's fields. `BufferContainerCookTests` is
-an integration test because only the native cook reaches this.
+Also beyond this text, found while checking S14 in the editor: the editor knew
+no buffer container, though S7 read the references to its products. The
+reference check reported every buffer one names as missing, and a geometry using
+one could not cook. `.buffers.json` is now a file type and a cook input: a
+geometry's cook brings in the container that names its buffers, the check counts
+what containers and geometries name, and relocation respells a container's
+fields. `BufferContainerCookTests` is an integration test because only the
+native cook reaches this.
 
 ### S15. Retarget
 
 Adds the Problems command, with its option for the other references of the same
-text. Unit tests: `ProblemsViewModelTests` with a fake
-picker and relocation port; the edit and its Undo as a functional test over
-`MockFileSystem`.
+text. Unit tests: `ProblemsViewModelTests` with a fake picker and relocation
+port; the edit and its Undo as a functional test over `MockFileSystem`.
 
 ### S16. Pak build
 
 Adds `PakBuildService`, the mount pre-check, the cook before packing, its dialog
-and the Cook button's command. Functional
-tests: the pre-check over resolved tables; the PakTool command line built from
-a project, with a fake process port. Docs: `content-pipeline.md` publication
-and packing.
+and the Cook button's command. Functional tests: the pre-check over resolved
+tables; the PakTool command line built from a project, with a fake process port.
+Docs: `content-pipeline.md` publication and packing.
 
 Beyond this text: the project keeps its pak's identity in its settings
 (`PakIdentity`: the source key its first build created and the last content
@@ -810,16 +814,16 @@ PakTool's report is read through the SDK's schema, and a preparation failure
 from its exit code and standard error. The pak packs the project's own source
 mounts only; PakTool gets a mounts file of the source mounts, since it would
 otherwise read the project's `.mounts.json`, whose library bindings are no
-source mounts. The two ContentPipeline integration
-tests of a script library, which S20a handed here, build the library as a pak
-with this service: a loose library may not hold external scripts.
+source mounts. The two ContentPipeline integration tests of a script library,
+which S20a handed here, build the library as a pak with this service: a loose
+library may not hold external scripts.
 
 ### S17. Asset packages
 
 Adds export, import and replace with the schema. Functional tests on
 `MockFileSystem`: the package root and destinations, copied and respelled
-sources, digests, refusal on any existing file, the three Replace lists, Undo,
-a second run after a later release. Docs: `content-explorer-asset-identity.md`.
+sources, digests, refusal on any existing file, the three Replace lists, Undo, a
+second run after a later release. Docs: `content-explorer-asset-identity.md`.
 
 ### S18. UX mockups
 
@@ -832,45 +836,47 @@ decisions. Linked from `design.md`, with the decisions under its Decisions.
 Writes `tooling/migrations/portable_references/` with unit tests over in-memory
 project trees for every rule of the design's migration table, plus R16's: the
 `schema_version` key in every authored file it rewrites, and the orphaned
-`.build/cache/cooked-dependencies-v3` folder deleted. Runs it on
-every project in `Oxygen Projects`, libraries first; reviews each report;
-fixes F1's two `.cooked` references by hand. Makes Showcase, whose mount S6f
-renamed, a library project with project schema version 3. Adds
-`Examples/Studio`. Done when every
+`.build/cache/cooked-dependencies-v3` folder deleted. Runs it on every project
+in `Oxygen Projects`, libraries first; reviews each report; fixes F1's two
+`.cooked` references by hand. Makes Showcase, whose mount S6f renamed, a library
+project with project schema version 3. Adds `Examples/Studio`. Done when every
 migrated project opens with no unexpected problem, and Showcase, F1 Validation,
 Instancing and Racer cook.
 
 The script and its in-memory tests exist, and the owner's `Oxygen Projects` were
-migrated with S14, backed up beside them in `Oxygen Projects.pre-portable-references`.
-It handles what those projects hold: `Project.oxy`, `.mounts.json`, records, retired
-sidecars, scenes, materials and textures. Still to do here: the other descriptor
-kinds and import manifests when Showcase needs them, Showcase as a library project,
-`Examples/Studio`, and the cooks of the done-when. F1 Validation's two cubemaps,
-`/Content/Textures/skybox.otex` and `pisa.otex`, name assets its project never had;
-the check reports them, and they are the owner's to repoint.
+migrated with S14, backed up beside them in
+`Oxygen Projects.pre-portable-references`. It handles what those projects hold:
+`Project.oxy`, `.mounts.json`, records, retired sidecars, scenes, materials and
+textures. Still to do here: the other descriptor kinds and import manifests when
+Showcase needs them, Showcase as a library project, `Examples/Studio`, and the
+cooks of the done-when. F1 Validation's two cubemaps,
+`/Content/Textures/skybox.otex` and `pisa.otex`, name assets its project never
+had; the check reports them. Look for their sources, in the backup first, and
+repoint them. If there are none, remove the references and say so.
 
 ### S20. Integration tests
 
-The [V0.1 recovery plan](../../../../../design/editor/plan/v01-recovery-plan.md)
-runs this slice in two parts: S20a, everything but the studio tests, before S16;
-S20b, the studio tests and the full lane run, after S19.
+This slice has two parts. S20a, everything but the studio tests, is done, and
+the [recovery plan](../../../../../design/editor/plan/v01-recovery-plan.md) has
+its proof. S20b, the studio tests and the full run of the lanes, comes after
+S19.
 
 Fixes every editor integration test listed in the [test impact](#test-impact)
 table, through the S1 writers, moving the remaining inline JSON to them; the
-engine column was fixed by S6a to S6e. The count of
-failing tests before the fix is compared with the table; a failure the table
-does not predict is diagnosed before it is fixed. Adds the integration tests
-the studio example can run without a window (L4, L9, L10, S9). Done when every
-lane of every touched module passes, WinUI lanes included.
+engine column was fixed by S6a to S6e. The count of failing tests before the fix
+is compared with the table; a failure the table does not predict is diagnosed
+before it is fixed. Adds the integration tests the studio example can run
+without a window (L4, L9, L10, S9). Done when every lane of every touched module
+passes, WinUI lanes included.
 
 ### S21. Docs sweep
 
 Updates every remaining editor doc of the ledger, moves the proposal's accepted
 editor parts into the documents it lists under "Accepted designs this touches"
 (S6f moved the engine ones), and checks the repository outside
-`projects/Oxygen.Engine`, which S6f swept, for any remaining old form (`Imports/`, `"Pak"`,
-`identity_conflict`, `IdentityField`, `canonical_*_path` in reference
-positions, `asset:///` in authored files, `--embed-browse-index`).
+`projects/Oxygen.Engine`, which S6f swept, for any remaining old form
+(`Imports/`, `"Pak"`, `identity_conflict`, `IdentityField`, `canonical_*_path`
+in reference positions, `asset:///` in authored files, `--embed-browse-index`).
 
 ## Debt ledger
 
@@ -998,8 +1004,8 @@ Counts are test cases.
 
 ## Commits
 
-Each slice is committed on the feature branch when its unit and functional
-lanes pass. A slice that leaves integration lanes broken names them in its
-commit body, as the [test impact](#test-impact) table lists them; no other lane
-may fail. The branch is merged only after S20, when every lane of every touched
+Each slice is committed on the feature branch when its unit and functional lanes
+pass. A slice that leaves integration lanes broken names them in its commit
+body, as the [test impact](#test-impact) table lists them; no other lane may
+fail. The branch is merged only after S20, when every lane of every touched
 module passes.
