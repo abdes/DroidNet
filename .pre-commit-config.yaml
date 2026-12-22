@@ -58,10 +58,23 @@ repos:
         name: Prettier formatting
         language: node
         entry: prettier --write
+        language_version: "24.24.0"
         additional_dependencies: ["prettier@3.9.8"]
         types: [file]
         files: '\.(css|html|json|jsonc|md|ts|tsx|yaml|yml)$'
         stages: [pre-commit]
+        require_serial: true
+      # On demand only, never on commit:
+      #   pre-commit run markdownlint --hook-stage manual --files <paths>
+      - id: markdownlint
+        name: Markdown lint
+        language: node
+        entry: markdownlint
+        language_version: "24.24.0"
+        additional_dependencies: ["markdownlint-cli@0.50.1"]
+        types: [file]
+        files: '\.md$'
+        stages: [manual]
         require_serial: true
       - id: oxyformat
         name: Oxygen C++ formatting
