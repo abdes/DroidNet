@@ -149,8 +149,9 @@ auto TextureBuilder::Payload() const -> std::vector<std::byte>
     payload[data_offset + at] = static_cast<std::byte>(at & 0xFFU);
   }
   if (const auto refusal = TextureRefusal(Record(payload), payload)) {
-    throw std::logic_error("the loader refuses the texture with CookedDefect "
-      + std::to_string(std::to_underlying(*refusal)));
+    throw DescriptorRefused("the loader refuses the texture with CookedDefect "
+        + std::to_string(std::to_underlying(*refusal)),
+      *refusal);
   }
   return payload;
 }

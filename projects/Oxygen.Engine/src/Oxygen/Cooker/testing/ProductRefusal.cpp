@@ -5,6 +5,7 @@
 //===----------------------------------------------------------------------===//
 
 #include <cstddef>
+#include <cstdint>
 #include <exception>
 #include <optional>
 #include <span>
@@ -25,6 +26,8 @@
 #include <Oxygen/Content/Loaders/SceneLoader.h>
 #include <Oxygen/Content/Loaders/ScriptLoader.h>
 #include <Oxygen/Content/Loaders/TextureLoader.h>
+#include <Oxygen/Content/LooseCookedIndex.h>
+#include <Oxygen/Content/PakFile.h>
 #include <Oxygen/Cooker/testing/ProductRefusal.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/AssetReferences.h>
@@ -33,7 +36,9 @@
 #include <Oxygen/Data/PakFormat_core.h>
 #include <Oxygen/Data/PhysicsSceneAsset.h>
 #include <Oxygen/Data/SceneAsset.h>
+#include <Oxygen/Serio/AnyDevice.h>
 #include <Oxygen/Serio/ByteBuffer.h>
+#include <Oxygen/Serio/MemoryFile.h>
 #include <Oxygen/Serio/MemoryStream.h>
 #include <Oxygen/Serio/Reader.h>
 
@@ -113,6 +118,15 @@ namespace {
         .parse_only = true,
       });
     });
+  }
+
+  //! Opens the pak `bytes` hold, from memory, without checking its CRC.
+  auto OpenPak(const std::span<const std::byte> bytes) -> content::PakFile
+  {
+    return {
+      serio::AnyDevice(serio::MemoryFile::FromBytes(bytes).value()),
+      "memory.pak",
+    };
   }
 
 } // namespace
@@ -284,6 +298,38 @@ auto BufferRowRefusal(const std::span<const std::byte> row)
         .work_offline = true,
         .parse_only = true,
       }));
+  });
+}
+
+auto PakRefusal(const std::span<const std::byte> bytes)
+  -> std::optional<data::CookedDefect>
+{
+  return RefusalOf(
+    "the pak reader", [bytes] -> void { static_cast<void>(OpenPak(bytes)); });
+}
+
+auto PakCrcRefusal(const std::span<const std::byte> bytes)
+  -> std::optional<data::CookedDefect>
+{
+  const auto pak = OpenPak(bytes);
+  return RefusalOf(
+    "the pak's CRC check", [&pak] -> void { pak.ValidateCrc32Integrity(); });
+}
+
+auto BrowseIndexRefusal(const std::span<const std::byte> bytes,
+  const uint32_t texture_count) -> std::optional<data::CookedDefect>
+{
+  return RefusalOf("the browse index decoder", [bytes, texture_count] -> void {
+    static_cast<void>(
+      content::PakFile::DecodeBrowseIndex(bytes, texture_count));
+  });
+}
+
+auto LooseIndexRefusal(const std::span<const std::byte> bytes)
+  -> std::optional<data::CookedDefect>
+{
+  return RefusalOf("the loose cooked index reader", [bytes] -> void {
+    static_cast<void>(content::lc::LooseCookedIndex::LoadFromBytes(bytes));
   });
 }
 

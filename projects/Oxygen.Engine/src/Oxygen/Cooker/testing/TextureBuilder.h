@@ -54,9 +54,9 @@ public:
 
   //! The payload: header, subresource layouts and data.
   /*!
-   @throw std::logic_error When the texture loader refuses the texture, such as
-     a cube of one layer; a test of such a texture edits the row or payload of
-     a valid one.
+   @throw DescriptorRefused When the texture loader refuses the texture, such
+     as a cube of one layer; a test of such a texture edits the row or payload
+     of a valid one.
   */
   [[nodiscard]] auto Payload() const -> std::vector<std::byte>;
 

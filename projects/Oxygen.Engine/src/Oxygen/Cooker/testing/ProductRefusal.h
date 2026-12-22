@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -23,7 +24,7 @@
 
 namespace oxygen::cooker::testing {
 
-//! A descriptor a builder of the kit does not return: the product loader
+//! An artifact a builder of the kit does not return: the product loader
 //! refuses it, with the code it refuses with.
 class DescriptorRefused final : public std::logic_error {
 public:
@@ -41,6 +42,26 @@ public:
 private:
   Code code_;
 };
+
+//! The code the product refuses with what `build` builds; none when it
+//! builds. An exception without a code leaves this function.
+/*!
+ ```cpp
+ EXPECT_EQ(BuildRefusal([&wood] -> auto { return wood.Bytes(); }),
+   DescriptorRefused::Code(CookedDefect::kInvalidValue));
+ ```
+*/
+template <typename Build>
+[[nodiscard]] auto BuildRefusal(const Build& build)
+  -> std::optional<DescriptorRefused::Code>
+{
+  try {
+    static_cast<void>(build());
+  } catch (const DescriptorRefused& refused) {
+    return refused.Reason();
+  }
+  return std::nullopt;
+}
 
 //! The defect the content hash check refuses the descriptor `bytes` with,
 //! whatever asset they describe.
@@ -228,6 +249,42 @@ private:
  @throw std::logic_error When the loader refuses without a defect.
 */
 [[nodiscard]] auto BufferRowRefusal(std::span<const std::byte> row)
+  -> std::optional<data::CookedDefect>;
+
+//! The defect the pak `bytes` hold is refused with when `content::PakFile`
+//! opens it, without checking its CRC, so a test of a rule needs no new CRC.
+/*!
+ @return No defect when the pak opens.
+ @throw std::logic_error When it is refused without a defect.
+*/
+[[nodiscard]] auto PakRefusal(std::span<const std::byte> bytes)
+  -> std::optional<data::CookedDefect>;
+
+//! The defect the CRC check refuses the pak `bytes` hold with, once open.
+/*!
+ @return No defect when the CRC matches, or the pak records none.
+ @throw data::CookedFormatError When the pak does not open.
+ @throw std::logic_error When the check fails without a defect.
+*/
+[[nodiscard]] auto PakCrcRefusal(std::span<const std::byte> bytes)
+  -> std::optional<data::CookedDefect>;
+
+//! The defect decoding the browse index `bytes`, of a pak of `texture_count`
+//! texture rows, is refused with.
+/*!
+ @return No defect when it decodes.
+ @throw std::logic_error When it is refused without a defect.
+*/
+[[nodiscard]] auto BrowseIndexRefusal(std::span<const std::byte> bytes,
+  uint32_t texture_count) -> std::optional<data::CookedDefect>;
+
+//! The defect the loose cooked index `bytes` is refused with when
+//! `content::lc::LooseCookedIndex` loads it.
+/*!
+ @return No defect when the index loads.
+ @throw std::logic_error When it is refused without a defect.
+*/
+[[nodiscard]] auto LooseIndexRefusal(std::span<const std::byte> bytes)
   -> std::optional<data::CookedDefect>;
 
 } // namespace oxygen::cooker::testing

@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -24,6 +25,7 @@
 #include <Oxygen/Cooker/testing/LooseCookedRoot.h>
 #include <Oxygen/Cooker/testing/MaterialBuilder.h>
 #include <Oxygen/Cooker/testing/Materialize.h>
+#include <Oxygen/Cooker/testing/ProductRefusal.h>
 #include <Oxygen/Cooker/testing/Seeds.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/BufferResource.h>
@@ -43,15 +45,17 @@
 namespace {
 
 using oxygen::content::PakFile;
+using oxygen::cooker::testing::BrowseIndexRefusal;
 using oxygen::cooker::testing::CookedBytes;
 using oxygen::cooker::testing::CookedPak;
 using oxygen::cooker::testing::EncodeBrowseIndex;
 using oxygen::cooker::testing::LooseCookedRoot;
 using oxygen::cooker::testing::Materialize;
+using oxygen::cooker::testing::PakCrcRefusal;
+using oxygen::cooker::testing::PakRefusal;
 using oxygen::cooker::testing::SeedBytes;
 using oxygen::cooker::testing::SourceKeyOf;
 using oxygen::data::CookedDefect;
-using oxygen::data::CookedFormatError;
 using oxygen::serio::testing::BytesEqual;
 
 constexpr auto kMount = "Tests";
@@ -67,18 +71,6 @@ auto Open(const std::vector<std::byte>& bytes) -> PakFile
   return { oxygen::serio::AnyDevice(
              oxygen::serio::MemoryFile::FromBytes(bytes).value()),
     "test.pak" };
-}
-
-//! The rule the pak `bytes` hold is refused for.
-auto OpenDefect(const std::vector<std::byte>& bytes) -> CookedDefect
-{
-  try {
-    std::ignore = Open(bytes);
-  } catch (const CookedFormatError& error) {
-    return error.Defect();
-  }
-  ADD_FAILURE() << "the pak was accepted";
-  return {};
 }
 
 //! The CRC32 of `bytes` except the footer's CRC field, computed here
@@ -133,20 +125,6 @@ auto BrowseIndex(const uint32_t texture_index = 1U) -> std::vector<std::byte>
       .virtual_path = kTexturePath,
     }, },
   });
-}
-
-//! The rule decoding the browse index `bytes`, of a pak of `textures`
-//! texture rows, is refused for.
-auto BrowseDefect(const std::vector<std::byte>& bytes, const uint32_t textures)
-  -> CookedDefect
-{
-  try {
-    std::ignore = PakFile::DecodeBrowseIndex(bytes, textures);
-  } catch (const CookedFormatError& error) {
-    return error.Defect();
-  }
-  ADD_FAILURE() << "the browse index was accepted";
-  return {};
 }
 
 //! A root of the mount with two materials that bind the same texture, so
@@ -220,7 +198,7 @@ NOLINT_TEST(PakFileTest, RefusesADeviceWithoutAView)
 //! Bytes too few to hold a pak header are no pak.
 NOLINT_TEST(PakFileTest, RefusesTooFewBytesForAHeader)
 {
-  EXPECT_EQ(OpenDefect(std::vector<std::byte>(4)), CookedDefect::kTooSmall);
+  EXPECT_EQ(PakRefusal(std::vector<std::byte>(4)), CookedDefect::kTooSmall);
 }
 
 //! Every directory entry records its own position, not another row's.
@@ -246,7 +224,7 @@ NOLINT_TEST(PakFileTest, RefusesAnIncorrectDirectoryEntryOffset)
   for (const auto offset : offsets) {
     auto bytes = valid;
     CookedBytes::SetDirectoryEntryOffset(bytes, 1U, offset);
-    EXPECT_EQ(OpenDefect(bytes), CookedDefect::kInconsistent) << offset;
+    EXPECT_EQ(PakRefusal(bytes), CookedDefect::kInconsistent) << offset;
   }
 }
 
@@ -259,7 +237,7 @@ NOLINT_TEST(PakFileTest, DescriptorOverlapPrecedesInvalidReference)
   CookedBytes::MoveDescriptorOntoDirectory(bytes);
 
   // Act & Assert
-  EXPECT_EQ(OpenDefect(bytes), CookedDefect::kOverlap);
+  EXPECT_EQ(PakRefusal(bytes), CookedDefect::kOverlap);
 }
 
 //! Table row sizes are validated before resource region alignment.
@@ -271,7 +249,7 @@ NOLINT_TEST(PakFileTest, TableRowSizePrecedesRegionAlignment)
   CookedBytes::MisalignTextureRegion(bytes);
 
   // Act & Assert
-  EXPECT_EQ(OpenDefect(bytes), CookedDefect::kWrongRowSize);
+  EXPECT_EQ(PakRefusal(bytes), CookedDefect::kWrongRowSize);
 }
 
 //! Reference inventories start immediately after the final descriptor.
@@ -282,7 +260,7 @@ NOLINT_TEST(PakFileTest, RefusesADisplacedReferenceInventory)
   CookedBytes::DisplaceReferenceInventory(bytes);
 
   // Act & Assert
-  EXPECT_EQ(OpenDefect(bytes), CookedDefect::kOverlap);
+  EXPECT_EQ(PakRefusal(bytes), CookedDefect::kOverlap);
 }
 
 //! Inventories of successive assets cannot name the same block.
@@ -293,7 +271,7 @@ NOLINT_TEST(PakFileTest, RefusesOverlappingReferenceInventories)
   CookedBytes::ShareReferenceInventory(bytes);
 
   // Act & Assert
-  EXPECT_EQ(OpenDefect(bytes), CookedDefect::kOverlap);
+  EXPECT_EQ(PakRefusal(bytes), CookedDefect::kOverlap);
 }
 
 //! An empty reference inventory names no bytes of the pak.
@@ -304,7 +282,7 @@ NOLINT_TEST(PakFileTest, RefusesALocatedEmptyReferenceInventory)
   CookedBytes::LocateEmptyReferenceInventory(bytes);
 
   // Act & Assert
-  EXPECT_EQ(OpenDefect(bytes), CookedDefect::kInvalidReference);
+  EXPECT_EQ(PakRefusal(bytes), CookedDefect::kInvalidReference);
 }
 
 //! Asset and texture browse paths share one namespace.
@@ -315,7 +293,7 @@ NOLINT_TEST(PakFileTest, BrowseRefusesAnAssetTexturePathCollision)
   CookedBytes::AliasBrowseTextureToFirstEntry(bytes);
 
   // Act & Assert
-  EXPECT_EQ(BrowseDefect(bytes, 2U), CookedDefect::kDuplicate);
+  EXPECT_EQ(BrowseIndexRefusal(bytes, 2U), CookedDefect::kDuplicate);
 }
 
 //! The texture index is checked before the texture's path: a texture
@@ -328,7 +306,7 @@ NOLINT_TEST(PakFileTest, BrowseTextureIndexPrecedesItsPath)
     bytes, std::numeric_limits<uint32_t>::max());
 
   // Act & Assert
-  EXPECT_EQ(BrowseDefect(bytes, 2U), CookedDefect::kOutOfBounds);
+  EXPECT_EQ(BrowseIndexRefusal(bytes, 2U), CookedDefect::kOutOfBounds);
 }
 
 //! The product's browse index decodes to its entries.
@@ -353,16 +331,16 @@ NOLINT_TEST(PakFileTest, BrowseRefusesTrailingBytes)
   bytes.push_back(std::byte { 0x7F });
 
   // Act & Assert
-  EXPECT_EQ(BrowseDefect(bytes, 2U), CookedDefect::kSizeMismatch);
+  EXPECT_EQ(BrowseIndexRefusal(bytes, 2U), CookedDefect::kSizeMismatch);
 }
 
-struct PakRefusal final {
+struct BrokenPak final {
   std::string name;
   std::function<void(std::vector<std::byte>&)> apply;
   CookedDefect defect;
 };
 
-class PakFileRefusalTest : public ::testing::TestWithParam<PakRefusal> { };
+class PakFileRefusalTest : public ::testing::TestWithParam<BrokenPak> { };
 
 //! A pak that breaks one rule of the format is refused at open, before
 //! anything in it is exposed, naming that rule. CRC verification is off, so
@@ -373,128 +351,128 @@ NOLINT_TEST_P(PakFileRefusalTest, RefusesTheBrokenRule)
 
   GetParam().apply(bytes);
 
-  EXPECT_EQ(OpenDefect(bytes), GetParam().defect);
+  EXPECT_EQ(PakRefusal(bytes), GetParam().defect);
 }
 
 INSTANTIATE_TEST_SUITE_P(Rules, PakFileRefusalTest,
   ::testing::Values(
-    PakRefusal {
+    BrokenPak {
       .name = "HeaderMagic",
       .apply = &CookedBytes::BreakPakMagic,
       .defect = CookedDefect::kWrongMagic,
     },
-    PakRefusal {
+    BrokenPak {
       .name = "FormatVersion",
       .apply = [](std::vector<std::byte>& bytes) -> void {
         CookedBytes::SetPakVersion(bytes, kUnknownFormatVersion);
       },
       .defect = CookedDefect::kUnsupportedVersion,
     },
-    PakRefusal {
+    BrokenPak {
       .name = "FooterMagic",
       .apply = &CookedBytes::BreakFooterMagic,
       .defect = CookedDefect::kTruncated,
     },
-    PakRefusal {
+    BrokenPak {
       .name = "HeaderReserved",
       .apply = &CookedBytes::SetHeaderReserved,
       .defect = CookedDefect::kReservedNotZero,
     },
-    PakRefusal {
+    BrokenPak {
       .name = "FooterReserved",
       .apply = &CookedBytes::SetFooterReserved,
       .defect = CookedDefect::kReservedNotZero,
     },
-    PakRefusal {
+    BrokenPak {
       .name = "DirectoryEntryReserved",
       .apply = &CookedBytes::SetDirectoryEntryReserved,
       .defect = CookedDefect::kReservedNotZero,
     },
-    PakRefusal {
+    BrokenPak {
       .name = "NoCatalog",
       .apply = &CookedBytes::DropCatalog,
       .defect = CookedDefect::kMissingPart,
     },
-    PakRefusal {
+    BrokenPak {
       .name = "CatalogOutsideTheBody",
       .apply = &CookedBytes::OverrunCatalog,
       .defect = CookedDefect::kOutOfBounds,
     },
-    PakRefusal {
+    BrokenPak {
       .name = "CatalogOfAnotherIdentity",
       .apply = [](std::vector<std::byte>& bytes) -> void {
         CookedBytes::SetHeaderIdentity(bytes, SourceKeyOf(kOtherIdentitySeed));
       },
       .defect = CookedDefect::kInconsistent,
     },
-    PakRefusal {
+    BrokenPak {
       .name = "DirectoryOutsideThePak",
       .apply = &CookedBytes::MoveDirectoryOutside,
       .defect = CookedDefect::kOutOfBounds,
     },
-    PakRefusal {
+    BrokenPak {
       .name = "NoBrowseIndex",
       .apply = &CookedBytes::DropBrowseIndex,
       .defect = CookedDefect::kMissingPart,
     },
-    PakRefusal {
+    BrokenPak {
       .name = "OverlappingRegions",
       .apply = &CookedBytes::OverlapAudioRegionWithTextures,
       .defect = CookedDefect::kOverlap,
     },
-    PakRefusal {
+    BrokenPak {
       .name = "MisalignedRegion",
       .apply = &CookedBytes::MisalignTextureRegion,
       .defect = CookedDefect::kMisaligned,
     },
-    PakRefusal {
+    BrokenPak {
       .name = "TableOfAnotherRowSize",
       .apply = &CookedBytes::GrowTextureEntrySize,
       .defect = CookedDefect::kWrongRowSize,
     },
-    PakRefusal {
+    BrokenPak {
       .name = "UnknownBindingKind",
       .apply = &CookedBytes::BreakReferenceKind,
       .defect = CookedDefect::kInvalidReference,
     },
-    PakRefusal {
+    BrokenPak {
       .name = "RowWithoutDigest",
       .apply = &CookedBytes::ClearTextureDigest,
       .defect = CookedDefect::kMissingDigest,
     },
-    PakRefusal {
+    BrokenPak {
       .name = "PayloadOutsideItsRegion",
       .apply = &CookedBytes::MoveTexturePayloadOutsideRegion,
       .defect = CookedDefect::kOutOfBounds,
     },
-    PakRefusal {
+    BrokenPak {
       .name = "PayloadOffItsBoundary",
       .apply = &CookedBytes::MisalignTexturePayload,
       .defect = CookedDefect::kMisaligned,
     },
-    PakRefusal {
+    BrokenPak {
       .name = "UnknownCompression",
       .apply = [](std::vector<std::byte>& bytes) -> void {
         CookedBytes::SetTextureCompression(bytes, 0xEEU);
       },
       .defect = CookedDefect::kInvalidValue,
     },
-    PakRefusal {
+    BrokenPak {
       .name = "BrowsePathNotUtf8",
       .apply = &CookedBytes::BreakBrowsePathUtf8,
       .defect = CookedDefect::kInvalidPath,
     },
-    PakRefusal {
+    BrokenPak {
       .name = "BrowsePathDotSegment",
       .apply = &CookedBytes::BreakBrowsePathDotSegment,
       .defect = CookedDefect::kInvalidPath,
     },
-    PakRefusal {
+    BrokenPak {
       .name = "BrowsePathOfAnotherMount",
       .apply = &CookedBytes::ChangeBrowseMount,
       .defect = CookedDefect::kInconsistent,
     },
-    PakRefusal {
+    BrokenPak {
       .name = "BrowseAssetNotInThePak",
       .apply = [](std::vector<std::byte>& bytes) -> void {
         CookedBytes::SetBrowseAssetKey(
@@ -502,7 +480,7 @@ INSTANTIATE_TEST_SUITE_P(Rules, PakFileRefusalTest,
       },
       .defect = CookedDefect::kInconsistent,
     }),
-  [](const ::testing::TestParamInfo<PakRefusal>& info) -> std::string {
+  [](const ::testing::TestParamInfo<BrokenPak>& info) -> std::string {
     return info.param.name;
   });
 
@@ -514,9 +492,7 @@ NOLINT_TEST(PakFileTest, Crc32ValidationPassesWhenItMatches)
   CookedBytes::CorruptCrc(bytes);
   CookedBytes::SetCrc(bytes, PlainCrc32(bytes));
 
-  const auto pak = Open(bytes);
-
-  NOLINT_EXPECT_NO_THROW(pak.ValidateCrc32Integrity());
+  EXPECT_EQ(PakCrcRefusal(bytes), std::nullopt);
 }
 
 NOLINT_TEST(PakFileTest, Crc32ValidationFailsWhenAByteChanges)
@@ -527,14 +503,7 @@ NOLINT_TEST(PakFileTest, Crc32ValidationFailsWhenAByteChanges)
     = static_cast<size_t>(Open(bytes).Directory().front().desc_offset);
   bytes.at(descriptor_at) ^= std::byte { 1 };
 
-  const auto pak = Open(bytes);
-
-  try {
-    pak.ValidateCrc32Integrity();
-    ADD_FAILURE() << "the CRC32 validated";
-  } catch (const CookedFormatError& error) {
-    EXPECT_EQ(error.Defect(), CookedDefect::kDigestMismatch);
-  }
+  EXPECT_EQ(PakCrcRefusal(bytes), CookedDefect::kDigestMismatch);
 }
 
 NOLINT_TEST(PakFileTest, Crc32ValidationSkippedWhenZero)
@@ -542,9 +511,7 @@ NOLINT_TEST(PakFileTest, Crc32ValidationSkippedWhenZero)
   auto bytes = ValidPak();
   CookedBytes::SetCrc(bytes, 0U);
 
-  const auto pak = Open(bytes);
-
-  NOLINT_EXPECT_NO_THROW(pak.ValidateCrc32Integrity());
+  EXPECT_EQ(PakCrcRefusal(bytes), std::nullopt);
 }
 
 //! A descriptor is a view of the entry's bytes in the pak.
