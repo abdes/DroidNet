@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from unittest.mock import patch
 
@@ -25,6 +25,66 @@ from tooling.scripts.traversal.tasks.invoke_tests import invoke_tests
 from tooling.scripts.traversal.tasks.new_package import new_package
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+WINDOWS_POWERSHELL = unittest.skipUnless(
+    os.name == "nt" and shutil.which("pwsh"), "Windows PowerShell 7 required"
+)
+
+
+class BuildWrapper:
+    """A copy of tooling/Build.ps1 in an empty repository with fake tools."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        (root / "tooling").mkdir()
+        shutil.copy(ROOT / "tooling/Build.ps1", root / "tooling")
+
+    def installation(self, edition: str, msbuild: str = "amd64/MSBuild.exe") -> Path:
+        """Create a Visual Studio folder that holds only MSBuild."""
+        folder = self.root / "Microsoft Visual Studio" / "18" / edition
+        executable = folder / "MSBuild/Current/Bin" / msbuild
+        executable.parent.mkdir(parents=True, exist_ok=True)
+        executable.touch()
+        return folder
+
+    def built_with(self, installation: Path, configuration: str, time: int) -> None:
+        """Leave the compiler log of a C++ build, in capitals as MSBuild does."""
+        log = (
+            self.root
+            / f"artifacts/obj/Native/{configuration}/Native.tlog/CL.read.1.tlog"
+        )
+        log.parent.mkdir(parents=True)
+        header = str(installation / "VC/Tools/MSVC/include/vector").upper()
+        log.write_text(f"^{self.root}\\A.CPP\n{header}\n", encoding="utf-16")
+        os.utime(log, (time, time))
+
+    def preview(self, *arguments: str, shell: Path) -> subprocess.CompletedProcess[str]:
+        """Run the wrapper in a shell opened for an installation, without building."""
+        script = str(self.root / "tooling/Build.ps1")
+        return subprocess.run(
+            [
+                "pwsh",
+                "-NoProfile",
+                "-File",
+                script,
+                "-Solution",
+                "Probe.csproj",
+                "-WhatIf",
+                *arguments,
+            ],
+            env={**os.environ, "VSINSTALLDIR": str(shell)},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+
+@contextlib.contextmanager
+def build_wrapper() -> Iterator[BuildWrapper]:
+    """Give a wrapper whose repository is deleted afterwards."""
+    with tempfile.TemporaryDirectory() as directory:
+        yield BuildWrapper(Path(directory).resolve())
 
 
 class WindowsBuildTools(unittest.TestCase):
@@ -70,41 +130,59 @@ class WindowsBuildTools(unittest.TestCase):
             visual_studio_tool("msbuild")
         self.assertEqual(run.call_count, 1)
 
-    @unittest.skipUnless(
-        os.name == "nt" and shutil.which("pwsh"), "Windows PowerShell 7 required"
-    )
+    @WINDOWS_POWERSHELL
     def test_build_wrapper_has_no_32bit_fallback(self):
-        with tempfile.TemporaryDirectory() as directory:
-            installation = Path(directory)
-            host = installation / "MSBuild/Current/Bin"
-            host.mkdir(parents=True)
-            (host / "MSBuild.exe").touch()
-            environment = {**os.environ, "VSINSTALLDIR": str(installation)}
-            command = [
-                "pwsh",
-                "-NoProfile",
-                "-File",
-                str(ROOT / "tooling/Build.ps1"),
-                "-Solution",
-                "Probe.csproj",
-                "-WhatIf",
-            ]
-            rejected = subprocess.run(
-                command, env=environment, capture_output=True, text=True, check=False
-            )
+        with build_wrapper() as wrapper:
+            shell = wrapper.installation("Shell", msbuild="MSBuild.exe")
+            rejected = wrapper.preview(shell=shell)
             self.assertNotEqual(rejected.returncode, 0)
             self.assertIn(
                 "64-bit MSBuild was not found", rejected.stdout + rejected.stderr
             )
-            (host / "amd64").mkdir()
-            executable = host / "amd64/MSBuild.exe"
-            executable.touch()
-            accepted = subprocess.run(
-                command, env=environment, capture_output=True, text=True, check=False
-            )
+            wrapper.installation("Shell")
+            accepted = wrapper.preview(shell=shell)
             self.assertEqual(accepted.returncode, 0, accepted.stdout + accepted.stderr)
-            self.assertIn(str(executable), accepted.stdout)
+            self.assertIn(str(shell / "MSBuild/Current/Bin/amd64"), accepted.stdout)
             self.assertIn("PreferredToolArchitecture=x64", accepted.stdout)
+
+    @WINDOWS_POWERSHELL
+    def test_build_wrapper_uses_the_visual_studio_of_the_last_build(self):
+        with build_wrapper() as wrapper:
+            shell = wrapper.installation("Shell")
+            older = wrapper.installation("Older")
+            newer = wrapper.installation("Newer")
+            wrapper.built_with(newer, "Debug", time=2_000_000_000)
+            wrapper.built_with(older, "Release", time=1_000_000_000)
+            self.assertIn(
+                f"Visual Studio: {newer}".lower(),
+                wrapper.preview(shell=shell).stdout.lower(),
+            )
+
+    @WINDOWS_POWERSHELL
+    def test_build_wrapper_uses_the_requested_visual_studio(self):
+        with build_wrapper() as wrapper:
+            requested = wrapper.installation("Requested")
+            last = wrapper.installation("Last")
+            wrapper.built_with(last, "Debug", time=2_000_000_000)
+            result = wrapper.preview("-VisualStudio", str(requested), shell=last)
+            self.assertIn(f"Visual Studio: {requested} (requested)", result.stdout)
+
+    @WINDOWS_POWERSHELL
+    def test_build_wrapper_passes_more_arguments_to_msbuild(self):
+        with build_wrapper() as wrapper:
+            shell = wrapper.installation("Shell")
+            result = wrapper.preview("-Arguments", "/t:Pack", shell=shell)
+            self.assertIn("PreferredToolArchitecture=x64) /t:Pack", result.stdout)
+
+    @WINDOWS_POWERSHELL
+    def test_build_wrapper_uses_the_shell_when_the_last_one_was_removed(self):
+        with build_wrapper() as wrapper:
+            shell = wrapper.installation("Shell")
+            wrapper.built_with(shell.with_name("Removed"), "Debug", time=2_000_000_000)
+            self.assertIn(
+                f"Visual Studio: {shell} (from this shell)",
+                wrapper.preview(shell=shell).stdout,
+            )
 
     @unittest.skipUnless(os.name == "nt", "Visual Studio MSBuild required")
     def test_native_default_and_guard_reject_host_overrides_without_building(self):
