@@ -487,33 +487,11 @@ traverse Invoke-Tests --start projects/Config/tests
 
 ### Running Tests with Code Coverage
 
-Use the provided `cover.ps1` helper script to run tests with coverage and
-generate an HTML report (recommended):
-
-From the `projects\Config` directory run:
-
-```powershell
-# Get Help
-Get-Help .\cover.ps1
-
-# Run tests and produce Cobertura XML (no HTML unless reportgenerator is installed)
-.\cover.ps1
-
-# Run and install ReportGenerator if needed, then generate and open HTML report
-.\cover.ps1 -InstallReportGenerator
-
-# Run with Release configuration
-.\cover.ps1 -Configuration Release
-```
-
-The script will place intermediate results in `./TestResults` under the
-`projects\Config` folder and will generate an HTML report in
-`./TestResults/CoverageReport/index.html` when ReportGenerator is available.
-
-To do it by hand, follow [coverage](../../tooling/doc/build.md#coverage), then:
+Follow [coverage](../../tooling/doc/build.md#coverage), with
+`projects/Config/tests/Config.Tests.csproj` as the project. ReportGenerator
+turns the report into HTML:
 
 ```powershell
-# (optional) Generate HTML report with ReportGenerator (install first if needed)
 dotnet tool install -g dotnet-reportgenerator-globaltool
 reportgenerator -reports:"<path-to-coverage.cobertura.xml>" -targetdir:"<target-html-folder>" -reporttypes:Html
 ```
@@ -521,7 +499,7 @@ reportgenerator -reports:"<path-to-coverage.cobertura.xml>" -targetdir:"<target-
 ### Viewing Coverage in VS Code
 
 1. Install the **Coverage Gutters** extension.
-2. Run `cover.ps1` (or the dotnet command) to produce a Cobertura XML file.
+2. Run the tests with coverage to produce a Cobertura XML file.
 3. Open the generated Cobertura file or use the extension's "Watch" feature to
    show coverage in the editor gutter.
 
