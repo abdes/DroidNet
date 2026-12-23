@@ -42,8 +42,7 @@ image combine, which materials are refused, and how the set of parameters grows.
 
 Out of scope, and who owns it:
 
-- How source files are imported and cooked: the
-  [Cooker](../../src/Oxygen/Cooker/Docs/Import).
+- How source files are imported and cooked: the [Cooker](../cooking).
 - How a material and its textures are loaded, and what a caller sees when that
   fails: the [asset loader](asset-loader.md).
 - How a material is named, and how it names its textures:

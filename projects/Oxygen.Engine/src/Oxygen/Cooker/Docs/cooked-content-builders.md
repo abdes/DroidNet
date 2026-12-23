@@ -11,7 +11,7 @@ the product's own serde routines, so a format change edits the product, never
 the tests. The builders work in memory: they never write or read a file.
 
 It uses the vocabulary of
-[cooked sources](../../../../design/content/cooked-sources/README.md): a
+[cooked sources](../../../../design/cooking/cooked-sources/README.md): a
 **mount** is the first segment of a virtual path (`Game`, `Engine`, `Props`), a
 **cooked source** is a loose cooked root or a pak holding one mount's content,
 whether a game's or a shared pack's.
@@ -213,7 +213,7 @@ write or read it.
    test hands it a `MemoryFile`. It parses its metadata in place and has no
    per-read streams.
 2. **The Cooker reads and publishes through one port**, `CookerStorage`
-   ([cooked sources](../../../../design/content/cooked-sources/README.md)): the
+   ([cooked sources](../../../../design/cooking/cooked-sources/README.md)): the
    pak pipeline, the catalog IO, the cooked content view and summary, the import
    service's loose writer, and PakTool's artifacts, reports and staged sealing.
 3. **The loose index encoder streams.**

@@ -1,7 +1,6 @@
 # Material pipeline
 
-**Parent:**
-[importing content](../../../../../design/content/importing/README.md)
+**Parent:** [importing content](importing/README.md)
 
 Read: [emission contract](#emission-contract), [data model](#data-model),
 [architecture](#alignment-with-current-architecture).
@@ -44,7 +43,7 @@ Core properties:
 ## Alignment With Current Architecture
 
 The concurrency and lifetime model of all pipelines is defined in
-[import jobs](../../../../../design/content/importing/import-jobs.md).
+[import jobs](importing/import-jobs.md).
 
 ### Pipeline vs Emitter Responsibilities
 

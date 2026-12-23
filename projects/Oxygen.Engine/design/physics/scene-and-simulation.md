@@ -41,7 +41,7 @@ In scope: who moves an object, when in a frame, how positions pass between the
 scene and the simulation, and what is drawn. Out of scope, and who owns it:
 
 - How the physics of a scene is described and loaded:
-  [cooked physics](cooked-physics.md).
+  [physics scene](physics-scene.md).
 - What each setting of a body means: [physics authoring](physics-authoring.md).
 - The frame, the clocks and how positions pass from parent to child:
   [phases](../runtime/phases.md),
@@ -366,9 +366,9 @@ start at the origin.
 too. _Not built:_ taking the body from a node that stays.
 
 **The physics module starts the physics of a scene.** It gets the scene and its
-[cooked physics](cooked-physics.md), and creates bodies first, then what ties
-them together. If one fails, nothing stays. The code that loads a scene only
-hands it over. _Not built:_ the examples
+[physics scene](physics-scene.md), and creates bodies first, then what ties them
+together. If one fails, nothing stays. The code that loads a scene only hands it
+over. _Not built:_ the examples
 [do this themselves](../../Examples/DemoShell/Services/SceneLoaderService.cpp),
 and after a failure
 [part of it stays](https://github.com/abdes/DroidNet/issues/163).

@@ -229,8 +229,8 @@ record never says more than what is published.
 
 ## Limits
 
-- An identity must lie in a [mount of sources](../source-mounts.md), because
-  that is where the record is written.
+- An identity must lie in a [mount of sources](../../content/source-mounts.md),
+  because that is where the record is written.
 - Finding a moved file reads all records of the mounts, and the whole file once.
 - A generation holds the complete model. Each import needs the space for one
   more until the old ones are removed.

@@ -9,7 +9,7 @@
 **Nothing of it is built**, and it is the only design we have for animation. The
 schema versions in it are those of February 2026; check them before you start.
 Physics on its own is built, and has
-[its own format](../../physics/cooked-physics.md).
+[its own format](../../physics/physics-scene.md).
 
 **Target File:** `src/Oxygen/Data/PakFormat.h` **Container Version:** `v7`
 (in-place update)

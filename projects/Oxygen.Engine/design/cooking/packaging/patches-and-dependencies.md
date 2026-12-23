@@ -22,7 +22,7 @@ relies on the exact bytes of its bases. A game relies only on finding a certain
 box and a certain material in the engine.
 
 What the runtime does with these records is in
-[patch resolution](../patch-resolution.md).
+[patch resolution](../../content/patch-resolution.md).
 
 ## Why
 

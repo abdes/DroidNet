@@ -70,7 +70,7 @@ restores imported assignments by name. Oxygen retains opaque identity because
 duplicate names are valid and must remain independently editable.
 
 **Status:** Complete Design (Phase 5) **Date:** 2026-01-15 **Parent:**
-[importing content](../../../../../design/content/importing/README.md)
+[importing content](importing/README.md)
 
 ---
 
@@ -105,7 +105,7 @@ Core properties:
 ## Alignment With Current Architecture
 
 The concurrency and lifetime model of all pipelines is defined in
-[import jobs](../../../../../design/content/importing/import-jobs.md).
+[import jobs](importing/import-jobs.md).
 
 ### Pipeline vs Emitter Responsibilities
 
@@ -316,7 +316,7 @@ boundaries.
      contiguous index range and one contiguous vertex range.
 
    - **Why views.** Each view is one draw and one
-     [occlusion culling unit](../../../../../design/vortex/occlusion.md#21-culling-units-and-records),
+     [occlusion culling unit](../vortex/occlusion.md#21-culling-units-and-records),
      so a large mesh is culled in parts.
    - **Not split.** Skinned and morphed submeshes stay one view: deformation can
      move triangles outside a run's bind-pose bounds.
@@ -733,9 +733,9 @@ Pipeline tracks submitted/completed/failed counts and exposes
 ## Coordinate Conversion Policy (Definitive)
 
 The engine space is **right-handed, Z-up, forward = -Y** as defined in
-[src/Oxygen/Core/Constants.h](../../../Core/Constants.h). Coordinate conversion
-must be **one-shot** and applied **only if** the importer declares that the
-source space differs from engine space.
+[src/Oxygen/Core/Constants.h](../../src/Oxygen/Core/Constants.h). Coordinate
+conversion must be **one-shot** and applied **only if** the importer declares
+that the source space differs from engine space.
 
 Rules:
 

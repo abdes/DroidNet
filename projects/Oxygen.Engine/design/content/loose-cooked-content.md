@@ -93,9 +93,9 @@ lock primitive is owned by
 [Serio](../../src/Oxygen/Serio/Docs/publication.md#file-locks).
 
 A plain loose root is published by commits
-([loose root publication](cooked-sources/root-publication.md)): its index is the
-only commit, every other file but a data file has a content name, and a data
-file's committed length is the size its index records. A writer holds
+([loose root publication](../cooking/cooked-sources/root-publication.md)): its
+index is the only commit, every other file but a data file has a content name,
+and a data file's committed length is the size its index records. A writer holds
 `container.writer.lock` for its whole session, so a root has one writer at a
 time. A mounted plain root holds the reader lease of the commit it mapped,
 `.leases/<commit>.lock`, shared, for the source's life

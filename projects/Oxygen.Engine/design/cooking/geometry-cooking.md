@@ -760,7 +760,7 @@ generator revision) fails the load instead of aborting it, and the
 A geometry supplies the asset defaults of its surfaces' `Visibility` and
 `CastsShadows` and of its geometry component's `LodPolicy`, the values a scene
 uses unless it overrides them
-([scene model 5.3](../../../../../../Oxygen.Editor/design/scenes/scene-authoring-model.md#53-the-scene-property-schema)).
+([scene model 5.3](../../../Oxygen.Editor/design/scenes/scene-authoring-model.md#53-the-scene-property-schema)).
 The descriptor spells them as the scene schema keys:
 
 ```json
@@ -957,7 +957,7 @@ static_assert(sizeof(MeshViewDesc) == 40);
 ```
 
 Each mesh view is one draw and the
-[occlusion culling unit](../../../../../design/vortex/occlusion.md#21-culling-units-and-records),
+[occlusion culling unit](../vortex/occlusion.md#21-culling-units-and-records),
 so it carries its own bounds. The view bounds are:
 
 - **Model imports.** Computed tightly from the view's triangles; the

@@ -94,12 +94,13 @@ the [roadmap](../../../ROADMAP.md#open-items-of-physics) lists it.
 
 ## Where to go next
 
-| You want to                                           | Read                                                                    |
-| ----------------------------------------------------- | ----------------------------------------------------------------------- |
-| Say how the objects of a scene behave                 | [Physics authoring](../../../design/physics/physics-authoring.md)       |
-| Know what the cook makes of it, and when it refuses   | [Cooked physics](../../../design/physics/cooked-physics.md)             |
-| Move objects, or know when their places change        | [Scene and simulation](../../../design/physics/scene-and-simulation.md) |
-| Hear about contacts, cast a ray, use a zone           | [Contact and queries](../../../design/physics/contact-and-queries.md)   |
-| Work on this module, or put another library behind it | [Physics backends](../../../design/physics/physics-backends.md)         |
-| Use physics from a script                             | [Physics scripting](../../../design/scripting/physics-scripting-api.md) |
-| See a small program that does all this in code        | [Physics example](../../../Examples/Physics/README.md)                  |
+| You want to                                                          | Read                                                                    |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Say how the objects of a scene behave                                | [Physics authoring](../../../design/physics/physics-authoring.md)       |
+| Know what the physics of a scene is, and how it is tied to its nodes | [Physics scene](../../../design/physics/physics-scene.md)               |
+| Know how physics files are cooked, and what is refused               | [Cooking physics](../../../design/cooking/physics.md)                   |
+| Move objects, or know when their places change                       | [Scene and simulation](../../../design/physics/scene-and-simulation.md) |
+| Hear about contacts, cast a ray, use a zone                          | [Contact and queries](../../../design/physics/contact-and-queries.md)   |
+| Work on this module, or put another library behind it                | [Physics backends](../../../design/physics/physics-backends.md)         |
+| Use physics from a script                                            | [Physics scripting](../../../design/scripting/physics-scripting-api.md) |
+| See a small program that does all this in code                       | [Physics example](../../../Examples/Physics/README.md)                  |

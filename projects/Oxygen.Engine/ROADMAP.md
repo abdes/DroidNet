@@ -292,7 +292,6 @@ link named "Design" leads to it.
 | [Cooker tests that can wait for ever]              | 🐞  | Fault             | 25 waits in six test files have no time limit, 14 of them in `AsyncImportService_functional_test.cpp`.                                                            |
 | [A missing library asset is named by key only]     | 🐞  | Fault             | A pak build that lacks an asset of a library does not say which library.                                                                                          |
 | [Two tools read cooked content past the file port] | 🐞  | Fault             | PakDump, and the Inspector's inventory report.                                                                                                                    |
-| [The physics cooking design is out of date]        | 🐞  | Fault             | It describes a schema that does not exist.                                                                                                                        |
 | [No warning for content that uses a local mount]   | 🧩  | Partly&nbsp;built | Such content cannot be opened on another machine.                                                                                                                 |
 | [Three reviews without a record]                   | 🔍  | Unproven          | R1 (reading and writing files), R2 (binary formats) and R7 (source folders and references) were corrected, but nobody recorded which findings were closed.        |
 | [More from PakTool]                                | 💤  | Put&nbsp;off      | Commands that only plan or only validate, a richer terminal display, more outputs for other programs than the build report, and building several paks in one run. |
@@ -892,8 +891,8 @@ Windows, their files would have the same name.
 - The pages of the [triggers](src/Oxygen/Input/Docs/Triggers) say that an input
   counts at or above the threshold. The code asks for above it
   (`ActionValue.h:128`).
-- [Input cooking](src/Oxygen/Cooker/Docs/Import/input-cooking.md) says that a
-  mapping without triggers always fires. In the code it never does
+- [Input cooking](design/cooking/input-cooking.md) says that a mapping without
+  triggers always fires. In the code it never does
   (`InputActionMapping.cpp:251`).
 - Input cooking has two rules for a broken context: skip it, or refuse the whole
   file. This one is not confirmed.
@@ -1014,20 +1013,12 @@ asset requires, which can supply it.
 
 ### Two tools read cooked content past the file port
 
-[Cooked sources](design/content/cooked-sources/README.md#cooker-file-system)
+[Cooked sources](design/cooking/cooked-sources/README.md#cooker-file-system)
 asks that every Cooker read of cooked content go through its file system port,
 and lists PakDump among the readers of `CookedContent`. PakDump opens the pak
 with `content::PakFile` and loads its assets with `AssetLoader`
 (`PakDumpCommand.cpp`). The Inspector's inventory report reads the index and the
 descriptor headers from the disk (`InventoryReport.cpp`).
-
-### The physics cooking design is out of date
-
-The [design](src/Oxygen/Cooker/Docs/Import/physics-cooking.md) describes physics
-resource descriptors that cook to `.opres` files, with the schema
-`oxygen.physics-resource-descriptor.schema.json`. That schema does not exist.
-Its table of soft bodies may be out of date too; compare it with
-`oxygen.physics-sidecar.schema.json`.
 
 ### No warning for content that uses a local mount
 
@@ -1073,18 +1064,18 @@ original text is in Git:
 [residency]: src/Oxygen/Content/Docs/eviction-and-residency.md
 [residency issues]:
   src/Oxygen/Content/Docs/eviction-and-residency.md#suspected-issues
-[Publishing a root]: design/content/cooked-sources/root-publication.md
+[Publishing a root]: design/cooking/cooked-sources/root-publication.md
 [Source mounts]: design/content/source-mounts.md
-[Import planner]: design/content/importing/cooking-a-model.md
-[Asynchronous import]: design/content/importing/import-jobs.md
-[Textures]: src/Oxygen/Cooker/Docs/Import/texture-cooking.md
-[Scenes]: src/Oxygen/Cooker/Docs/Import/scene-pipeline.md
-[Geometry]: src/Oxygen/Cooker/Docs/Import/geometry-cooking.md
-[materials]: src/Oxygen/Cooker/Docs/Import/material-cooking.md
-[Physics]: src/Oxygen/Cooker/Docs/Import/physics-cooking.md
-[Scripts]: src/Oxygen/Cooker/Docs/Import/scripting-pipelines.md
-[input]: src/Oxygen/Cooker/Docs/Import/input-cooking.md
-[PakTool]: design/content/packaging/README.md
+[Import planner]: design/cooking/importing/cooking-a-model.md
+[Asynchronous import]: design/cooking/importing/import-jobs.md
+[Textures]: design/cooking/texture-cooking.md
+[Scenes]: design/cooking/scene-pipeline.md
+[Geometry]: design/cooking/geometry-cooking.md
+[materials]: design/cooking/material-cooking.md
+[Physics]: design/cooking/physics.md
+[Scripts]: design/cooking/scripting-pipelines.md
+[input]: design/cooking/input-cooking.md
+[PakTool]: design/cooking/packaging/README.md
 [ImportTool]: src/Oxygen/Cooker/Tools/ImportTool/README.md
 [Inspector]: src/Oxygen/Cooker/Tools/Inspector/README.md
 [Cooker tests]: src/Oxygen/Cooker/test/README.md
@@ -1162,8 +1153,6 @@ original text is in Git:
   #a-missing-library-asset-is-named-by-key-only
 [Two tools read cooked content past the file port]:
   #two-tools-read-cooked-content-past-the-file-port
-[The physics cooking design is out of date]:
-  #the-physics-cooking-design-is-out-of-date
 [No warning for content that uses a local mount]:
   #no-warning-for-content-that-uses-a-local-mount
 [Three reviews without a record]: #three-reviews-without-a-record

@@ -21,7 +21,7 @@ deciding anything.
 
 What a patch leaves out is the subject of
 [patches and dependencies](patches-and-dependencies.md). The layout of the file
-is in [pak format](../pak-format.md).
+is in [pak format](../../content/pak-format.md).
 
 ## Why
 
@@ -165,7 +165,7 @@ flowchart LR
   (`pak.plan.binding_target_unpacked`), never a wrong picture.
 
 This is why a new type of asset needs no change here, as long as it uses the
-[reference inventory](../asset-references.md).
+[reference inventory](../../content/asset-references.md).
 
 ### Checked before it is written
 
@@ -187,9 +187,9 @@ plan says, the build fails.
 
 ### Written once, front to back
 
-The sections follow the order of the [format](../pak-format.md): header,
-payloads, tables, descriptors, reference inventories, directory, browse index,
-catalog, footer. The runtime finds the footer at the end of the file, and
+The sections follow the order of the [format](../../content/pak-format.md):
+header, payloads, tables, descriptors, reference inventories, directory, browse
+index, catalog, footer. The runtime finds the footer at the end of the file, and
 everything else through it.
 
 - **Gaps are zeros.** Alignment leaves gaps, and they are written as zeros.
@@ -241,7 +241,7 @@ grow.
 
 1. Add its records to the header of its domain in
    [`Data`](../../../src/Oxygen/Data), by the
-   [packing rules](../binary-packing.md).
+   [packing rules](../../content/binary-packing.md).
 2. Let its cook step list what it uses in the reference inventory.
 3. Nothing changes in the planner's layout or in the writer. Add checks only for
    a rule that concerns several assets, as for a scene and its physics.

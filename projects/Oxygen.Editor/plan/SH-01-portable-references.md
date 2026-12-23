@@ -128,10 +128,10 @@ full run of the lanes, needs the studio example of S19. The branch merges to
 
 S6a to S6e finish the engine side of S6 and of the
 [Serio](../../Oxygen.Engine/src/Oxygen/Serio/README.md) and
-[cooked sources](../../Oxygen.Engine/design/content/cooked-sources/README.md)
+[cooked sources](../../Oxygen.Engine/design/cooking/cooked-sources/README.md)
 work. They change no editor code; editor work they require is a task of the
 editor slice named in their rows. The engine slice S2 of review set R6,
-[loose root publication](../../Oxygen.Engine/design/content/cooked-sources/root-publication.md),
+[loose root publication](../../Oxygen.Engine/design/cooking/cooked-sources/root-publication.md),
 lands and is installed before S7: its loose index version 9 is the one the
 editor slices consume. Review set R16, the tool command lines and SDK contracts,
 lands and is installed before S7 too: it changed the reports the editor reads

@@ -147,8 +147,8 @@ is not followed blindly:
 - A path on a server is refused by its text alone, unless the model lies on the
   same server. Merely asking whether such a file exists makes the machine
   introduce itself to that server.
-- When the import has a [mount table](../source-mounts.md), the file must lie in
-  a mount of sources.
+- When the import has a [mount table](../../content/source-mounts.md), the file
+  must lie in a mount of sources.
 - Without one, local paths are allowed: the person imported a file of their own
   machine.
 

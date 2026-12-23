@@ -107,8 +107,8 @@ this gap for each cooked folder, before the library sees it:
   not tell where things lay on somebody's disk.
 
 The source is found by its mount path, `/<Mount>/<path in the mount>`, in the
-folder of that [source mount](../source-mounts.md). There is one folder for a
-name, and no search. A path that leaves its mount is refused.
+folder of that [source mount](../../content/source-mounts.md). There is one
+folder for a name, and no search. A path that leaves its mount is refused.
 
 The cooked folder is never written. What sealing changes, a few descriptors, the
 script tables and the index, goes into a staged folder beside the output. For

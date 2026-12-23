@@ -749,8 +749,7 @@ request; the user interface items await the owner at ED-M10.1.
 
 [mf]: ../../plan/ED-M10-input-authoring.md#must-fix-before-the-input-ui
 [findings]: ../../plan/ED-M10-input-authoring.md#findings-from-the-analysis
-[input-cooking]:
-  ../../../Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/input-cooking.md
+[input-cooking]: ../../../Oxygen.Engine/design/cooking/input-cooking.md
 [player-start]:
   ../../../Oxygen.Engine/design/runtime/scene-instantiation-and-player.md#scene-start-state
 [aid]: ../assets/asset-identity.md#5-target-design

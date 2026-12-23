@@ -40,9 +40,9 @@ Out of scope, and who owns it:
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | How content is cooked                                | [Importing content](../importing/README.md)                                                              |
 | How a cooked folder or a pak is read                 | [Cooked sources](../cooked-sources/README.md)                                                            |
-| The bytes of a pak                                   | [Pak format](../pak-format.md)                                                                           |
-| Which mounted pak wins, and which mounts are refused | [Patch resolution](../patch-resolution.md)                                                               |
-| How an asset names other assets and its data         | [Asset references](../asset-references.md)                                                               |
+| The bytes of a pak                                   | [Pak format](../../content/pak-format.md)                                                                |
+| Which mounted pak wins, and which mounts are refused | [Patch resolution](../../content/patch-resolution.md)                                                    |
+| How an asset names other assets and its data         | [Asset references](../../content/asset-references.md)                                                    |
 | The commands and options of the tool                 | `Oxygen.Cooker.PakTool --help`, and its [user guide](../../../src/Oxygen/Cooker/Tools/PakTool/README.md) |
 
 ## What happens

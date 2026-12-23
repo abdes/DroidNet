@@ -36,8 +36,10 @@ right, and nobody can say later why it works.
 In scope: the choices of an author, what each means, its unit and usual value,
 and which setting wins. Out of scope, and who owns it:
 
-- How these choices are cooked, checked and tied to nodes:
-  [cooked physics](cooked-physics.md).
+- How these choices are kept, shared and tied to nodes:
+  [physics scene](physics-scene.md).
+- How the files are cooked, and what is refused:
+  [cooking physics](../cooking/physics.md).
 - Who moves an object, and when:
   [scene and simulation](scene-and-simulation.md).
 - What the game learns when objects touch:
@@ -91,7 +93,7 @@ flowchart TD
 ## Terms
 
 _Binding_, _collision shape_, _physics material_ and _backend_ are explained in
-[cooked physics](cooked-physics.md#terms). This page adds:
+[physics scene](physics-scene.md#terms). This page adds:
 
 - **Centre of mass**: the point about which a free body turns.
 - **Inertia**: how much a body resists being turned, as mass is how much it
@@ -112,8 +114,8 @@ _Binding_, _collision shape_, _physics material_ and _backend_ are explained in
 | [Physics of a scene](../../src/Oxygen/Cooker/Import/Schemas/oxygen.physics-sidecar.schema.json)           | What each object does            | Where the object is  |
 
 Each file promises that what it says means the same wherever it is used. The
-cook [refuses](cooked-physics.md#what-the-cook-refuses) what is out of range, or
-has no use in the chosen kind.
+cook [refuses](../cooking/physics.md#what-the-cook-refuses) what is out of
+range, or has no use in the chosen kind.
 
 ### Which setting wins
 
@@ -161,7 +163,7 @@ node is. To give the gate a zone that notices, put the zone on another node.
 ### Its form
 
 Choose the simplest form that a player cannot tell from the truth.
-[Forms made of numbers](cooked-physics.md#shapes-numbers-or-prepared-data) are
+[Forms made of numbers](physics-scene.md#shapes-numbers-or-prepared-data) are
 the cheapest to test, then hulls, then meshes.
 
 | Form           | Use it for              | Know that                              |
@@ -251,8 +253,8 @@ axes, and turn about Z.
 **The starting state** is awake. A stack that starts asleep costs almost
 nothing, and stands still until something touches it.
 
-A fast body needs [`linear_cast`](cooked-physics.md#what-a-designer-can-say).
-The chassis and wheels of a vehicle never use it, and the log says so.
+A fast body needs [`linear_cast`](physics-scene.md#what-a-designer-can-say). The
+chassis and wheels of a vehicle never use it, and the log says so.
 
 ### Whom it touches
 
@@ -337,7 +339,7 @@ So the flag has small edge and shear values, and a large one for bending.
 - **Pinned points** stay where they are in the world. They do not follow a mast
   that moves ([#139](https://github.com/abdes/DroidNet/issues/139)). **Kinematic
   points** are held too, but the game moves them. Both obey the
-  [rules for pins](cooked-physics.md#soft-bodies).
+  [rules for pins](../cooking/physics.md#soft-bodies).
 - **Tethers** keep a long cloth from sagging. A free point stays within its
   first distance of the nearest held one: straight through the air
   (`euclidean`), or along the cloth (`geodesic`), for a cloth that starts
@@ -402,8 +404,8 @@ as one. Only the block for Jolt
 
 ### Not obeyed yet
 
-[Cooked physics](cooked-physics.md#what-has-no-effect-yet) lists most of what
-does nothing yet, or is refused until it works. Beside these:
+[Physics scene](physics-scene.md#what-has-no-effect-yet) lists most of what does
+nothing yet, or is refused until it works. Beside these:
 
 - **Tethers** are
   [never created](../../src/Oxygen/Cooker/Import/Internal/Pipelines/PhysicsSidecarImportPipeline.cpp)
@@ -560,7 +562,7 @@ the text says so.
 | `bits_per_sample`                                | 8          | 1 to 8; fewer: less exact  |
 | `collision_own_layer`, `collision_target_layers` | All        | Not used by Jolt           |
 
-[heights]: cooked-physics.md#units-axes-and-defaults
+[heights]: physics-scene.md#units-axes-and-defaults
 
 ### Rigid body and collider
 

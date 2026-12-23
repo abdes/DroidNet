@@ -4,8 +4,7 @@
 
 **Last updated:** 2026-12-10
 
-**Parent:**
-[importing content](../../../../../design/content/importing/README.md)
+**Parent:** [importing content](importing/README.md)
 
 Two pipelines cook scripting content:
 
@@ -106,7 +105,7 @@ node and slot are refused while the document is read.
 1. Read and validate the document.
 2. Mount the request's cooked root and its context roots, and lock the target
    scene's descriptor until the patched scene is registered (see
-   [Two jobs change one scene](../../../../../design/content/importing/publishing-results.md#two-jobs-change-one-scene)).
+   [Two jobs change one scene](importing/publishing-results.md#two-jobs-change-one-scene)).
 3. Find the target scene: an in-flight scene of the same import first, then a
    mounted context root, then the scene the cohort of the cooked root would
    commit, which holds the edits of the cohort's other jobs.

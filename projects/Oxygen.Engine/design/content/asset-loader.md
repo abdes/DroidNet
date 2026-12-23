@@ -45,7 +45,7 @@ Out of scope, and who owns it:
 
 | Subject                                                     | Owner                                                                                                      |
 | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Turning source formats (PNG, glTF, FBX) into cooked content | The [Cooker](../../src/Oxygen/Cooker/Docs)                                                                 |
+| Turning source formats (PNG, glTF, FBX) into cooked content | [Cooking](../cooking/README.md)                                                                            |
 | GPU upload and residency                                    | [Vortex](../../src/Oxygen/Vortex/Upload), as the [content model](content-model.md#explicit-non-goals) says |
 | Which mount wins, and what a mount must satisfy             | [Patch resolution](patch-resolution.md)                                                                    |
 | How cooked folders are published, replaced and retired      | [Loose cooked content](loose-cooked-content.md#published-generations)                                      |

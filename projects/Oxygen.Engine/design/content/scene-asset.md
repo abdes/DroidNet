@@ -48,7 +48,7 @@ Out of scope, and who owns it:
 | How a name in a source file becomes a key            | [Reference resolution](portable-references/reference-resolution.md)                                |
 | How records are packed                               | [Binary packing](binary-packing.md)                                                                |
 | The list of all that an asset refers to              | [Asset references](asset-references.md)                                                            |
-| The physics of a scene                               | [Cooked physics](../physics/cooked-physics.md)                                                     |
+| The physics of a scene                               | [Physics scene](../physics/physics-scene.md)                                                       |
 | Uploading to the GPU, and what stays in memory there | [Vortex](../../src/Oxygen/Vortex/Upload)                                                           |
 
 The files that authors and tools edit are not part of this design. The game
@@ -214,7 +214,7 @@ says how IDs survive a new import.
 This is why every node has an ID: it is the name that others know it by. The
 scripts of a scene rely on it too. They are described apart and put into the
 cooked scene, and when the scene is cooked again they
-[return to the nodes with the same IDs](../../src/Oxygen/Cooker/Docs/Import/scripting-pipelines.md#scene-recooks).
+[return to the nodes with the same IDs](../cooking/scripting-pipelines.md#scene-recooks).
 The name that people read is only a label. It can be empty, repeated or changed,
 and nothing here depends on it.
 

@@ -1,7 +1,7 @@
 # Buffer pipeline
 
 **Status:** Implemented (Reference) **Date:** 2026-01-26 **Parent:**
-[importing content](../../../../../design/content/importing/README.md)
+[importing content](importing/README.md)
 
 ---
 
@@ -32,10 +32,10 @@ Core properties:
 
 ## Alignment With Current Architecture
 
-Refer to [import jobs](../../../../../design/content/importing/import-jobs.md)
-for the canonical concurrency and lifetime model. The `BufferPipeline` follows
-that pattern: producers submit `WorkItem`s, worker coroutines run on the import
-thread and offload CPU-bound hashing to the `co::ThreadPool`.
+Refer to [import jobs](importing/import-jobs.md) for the canonical concurrency
+and lifetime model. The `BufferPipeline` follows that pattern: producers submit
+`WorkItem`s, worker coroutines run on the import thread and offload CPU-bound
+hashing to the `co::ThreadPool`.
 
 ### Pipeline vs Emitter Responsibilities
 

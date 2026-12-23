@@ -238,9 +238,9 @@ namespace {
     }
   };
 
-  //! physics.md, joints: frame +X is the hinge axis and +Y the normal; the
-  //! hinge reads limits, spring and motor on rx; priority and the Jolt solver
-  //! overrides apply to every constraint.
+  //! physics-authoring.md, joints: frame +X is the hinge axis and +Y the
+  //! normal; the hinge reads limits, spring and motor on rx; priority and the
+  //! Jolt solver overrides apply to every constraint.
   NOLINT_TEST_F(PhysicsSidecarBindingsTest, HingeCooksEveryAuthoredSetting)
   {
     auto expected = JPH::HingeConstraintSettings {};

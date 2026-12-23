@@ -613,12 +613,12 @@ auto ImportSession::HasErrors() const noexcept -> bool
 }
 
 // A physics sidecar cooked from a file records that file, so a re-cook of its
-// scene finds the sidecar's source and cooks it again (`physics.md`). A
-// scripting sidecar, or physics bindings given inline, completes its target
-// scene, so the scene's source produces what it emits: the cooked root's own
-// record of the scene, or else the scene in flight or in a context root, last
-// root first as the sidecar resolves it. Every other job's source produces its
-// outputs.
+// scene finds the sidecar's source and cooks it again
+// (`design/cooking/physics.md`). A scripting sidecar, or physics bindings given
+// inline, completes its target scene, so the scene's source produces what it
+// emits: the cooked root's own record of the scene, or else the scene in flight
+// or in a context root, last root first as the sidecar resolves it. Every other
+// job's source produces its outputs.
 auto ImportSession::Producer() const -> LooseCookedProducer
 {
   const auto* const inline_physics = request_.physics.has_value()

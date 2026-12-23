@@ -464,7 +464,7 @@ with native provenance in the authored import record. DemoShell and CLI use the
 same Cooker API; no writes beside external inputs or whole-root copies. Validate
 interruption, concurrent publication, settings changes and old-reader lifetime.
 The
-[Cooker owner design](../../Oxygen.Engine/design/content/importing/model-imports.md)
+[Cooker owner design](../../Oxygen.Engine/design/cooking/importing/model-imports.md)
 owns storage and lifecycle details.
 
 Editor persistence, descriptor export and existing command transports move with

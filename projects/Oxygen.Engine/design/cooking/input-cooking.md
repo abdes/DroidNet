@@ -92,7 +92,7 @@ A mapping-context descriptor carries one start-up value, its default priority.
 Which contexts start is a property of the scene: a scene lists its starting
 contexts with their priorities, and instantiating the scene adds and activates
 them
-([scene start state](../../../../../design/runtime/scene-instantiation-and-player.md#scene-start-state)).
+([scene start state](../runtime/scene-instantiation-and-player.md#scene-start-state)).
 Contexts carry no auto-load or auto-activate flag.
 
 ## 5. Target Architecture
@@ -706,10 +706,10 @@ Binary mapping:
 
 The `slot` field in mappings must be the name of a slot the Platform registry
 registers (`platform::InputSlots::FindByName`,
-[Input.h](../../../Platform/Input.h)). The JSON Schema enumerates exactly those
-names (a cooker test pins the equality). Aliases are not accepted: `UpArrow`,
-`Alpha1`, `LeftControl` and `Print` are schema errors at cook, and a cooked
-mapping naming a slot the registry lacks fails its load with
+[Input.h](../../src/Oxygen/Platform/Input.h)). The JSON Schema enumerates
+exactly those names (a cooker test pins the equality). Aliases are not accepted:
+`UpArrow`, `Alpha1`, `LeftControl` and `Print` are schema errors at cook, and a
+cooked mapping naming a slot the registry lacks fails its load with
 `ContentLoadFailure::kContentInvalid`. `InputSlots::None` is not registered and
 cannot be mapped.
 

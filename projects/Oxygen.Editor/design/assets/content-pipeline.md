@@ -1540,7 +1540,7 @@ output geometry. Their changed geometry identity/anchor can change SurfaceIds
 even when the raw source-layout witness matches; witnesses do not merge
 different geometry assets. Format-specific capture and cost are owned by the
 native
-[geometry pipeline](../../../Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/geometry-pipeline.md#surface-provenance).
+[geometry pipeline](../../../Oxygen.Engine/design/cooking/geometry-pipeline.md#surface-provenance).
 
 Resolve a reimport in this order:
 
@@ -1706,7 +1706,7 @@ M08.1.9 builds on the immutable publication contract in
 owns execution order and gates.
 
 Native preparation and input observation are specified by the
-[Cooker owner](../../../Oxygen.Engine/design/content/importing/reading-sources.md).
+[Cooker owner](../../../Oxygen.Engine/design/cooking/importing/reading-sources.md).
 Native source analysis extends the existing tool/API with a batch
 request/result: schema identity, declared outputs, logical references, actual
 file/absence observations and diagnostics. Use the same native schemas/import

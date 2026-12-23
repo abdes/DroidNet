@@ -247,7 +247,7 @@ virtual path. Patch bases keep their exact identity check
 listing each failed requirement, not a `std::invalid_argument` string. A loose
 root records its own requirements in its index and is never refused for them: it
 mounts with its unmet requirements reported
-([loose root publication](../cooked-sources/root-publication.md#requirements)).
+([loose root publication](../../cooking/cooked-sources/root-publication.md#requirements)).
 
 **Packing a project** requires every library it depends on to be a pak:
 

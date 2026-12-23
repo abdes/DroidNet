@@ -7,8 +7,7 @@
 | CK-IMPORT-01 | planned | Honor `ImportOptions.import_content` in model planning; current glTF/FBX plans run all content stages. Qualify geometry without authored materials using engine defaults, texture/material dependency selection, and the scene-without-geometry reference policy. Slot provenance reports actual processed geometry, not requested flags. |
 
 **Status:** Complete Design (Phase 5) **Date:** 2026-01-26 **Last updated:**
-2026-11-12 **Parent:**
-[importing content](../../../../../design/content/importing/README.md)
+2026-11-12 **Parent:** [importing content](importing/README.md)
 
 ---
 
@@ -26,7 +25,8 @@ Core properties:
 - **Job-scoped**: created per job and started in the job’s child nursery.
 - **Geometry-aware**: links nodes to geometry assets via `geometry_keys`.
 - **Native scene layout**: uses the current
-  [SceneAssetDesc](../../../Data/PakFormat_world.h) and environment records.
+  [SceneAssetDesc](../../src/Oxygen/Data/PakFormat_world.h) and environment
+  records.
 - **Empty scenes**: a zero-node scene is valid and retains its environment. No
   placeholder node is emitted. Node-indexed components require an existing node;
   empty scenes cannot contain dangling component references.
@@ -38,7 +38,7 @@ Core properties:
 ## Alignment With Current Architecture
 
 The concurrency and lifetime model of all pipelines is defined in
-[import jobs](../../../../../design/content/importing/import-jobs.md).
+[import jobs](importing/import-jobs.md).
 
 ### Pipeline vs Emitter Responsibilities
 
@@ -430,13 +430,12 @@ property, with one code per reason:
 | `scene.starting_camera.unresolved`                  | a starting camera the instanced scene does not have |
 
 **Physics that follows its scene.** A scene and its physics sidecar are one
-regeneration unit
-([cooked physics](../../../../../design/physics/cooked-physics.md)). When the
-job cooks a scene with other nodes than the cooked root holds, it cooks again
-each physics sidecar the root lists for that scene, from the file the sidecar
-records as its source, against the scene in flight. Each sidecar cooks in a
-companion session of the job (`ImportJob::CompanionSession`) that joins the
-scene's commit, so the root publishes both or neither:
+regeneration unit ([cooking physics](physics.md)). When the job cooks a scene
+with other nodes than the cooked root holds, it cooks again each physics sidecar
+the root lists for that scene, from the file the sidecar records as its source,
+against the scene in flight. Each sidecar cooks in a companion session of the
+job (`ImportJob::CompanionSession`) that joins the scene's commit, so the root
+publishes both or neither:
 
 - A sidecar that no longer cooks, for example because a body's node is gone,
   fails the import with its own diagnostics, and the root keeps the pair it
@@ -542,9 +541,9 @@ Diagnostic codes emitted by the pipeline include (non-exhaustive):
 ## Coordinate Conversion Policy (Definitive)
 
 The engine space is **right-handed, Z-up, forward = -Y** (see
-[src/Oxygen/Core/Constants.h](../../../Core/Constants.h)). Coordinate conversion
-is **one-shot** and must be applied by the adapter during its `BuildSceneStage`
-when the source space differs from engine space.
+[src/Oxygen/Core/Constants.h](../../src/Oxygen/Core/Constants.h)). Coordinate
+conversion is **one-shot** and must be applied by the adapter during its
+`BuildSceneStage` when the source space differs from engine space.
 
 Rules:
 

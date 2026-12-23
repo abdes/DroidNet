@@ -102,8 +102,7 @@ An instanced node is targeted by its address, never by name or index:
 | Model scene    | Derived from the node's anchor (its name path in the model, same-named siblings numbered in file order, so a change among them shifts their IDs and the import warns) and the model's source identity, the UUID its import settings keep. The model's virtual path is not part of it |
 
 The same anchor gives the same ID on every import, as surface IDs are derived
-under
-[surface provenance](../../src/Oxygen/Cooker/Docs/Import/geometry-pipeline.md#surface-provenance),
+under [surface provenance](../cooking/geometry-pipeline.md#surface-provenance),
 so no table of node IDs is stored. A renamed node is a new anchor; its old ID's
 changes stop resolving until the model's import settings record that the new
 anchor continues the old one; the import reports vanished and new anchors and

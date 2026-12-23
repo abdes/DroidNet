@@ -41,15 +41,15 @@ In scope: everything between the request to import and the published result.
 
 Out of scope, and who owns it:
 
-| Subject                                            | Owner                                                                      |
-| -------------------------------------------------- | -------------------------------------------------------------------------- |
-| What makes a good texture, mesh, material or scene | The [cooking designs](../../../src/Oxygen/Cooker/Docs/Import)              |
-| How a published folder changes under its readers   | [Loose root publication](../cooked-sources/root-publication.md)            |
-| Where sources live and how a file is named         | [Source mounts](../source-mounts.md), [virtual paths](../virtual-paths.md) |
-| How a reference in a source file becomes a key     | [Reference resolution](../portable-references/reference-resolution.md)     |
-| Reading and writing files without blocking         | [Serio](../../../src/Oxygen/Serio/README.md)                               |
-| The commands and manifests of the import tool      | [ImportTool](../../../src/Oxygen/Cooker/Tools/ImportTool/README.md)        |
-| Packing cooked folders into a pak                  | [Packaging content](../packaging/README.md)                                |
+| Subject                                            | Owner                                                                                            |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| What makes a good texture, mesh, material or scene | The [cooking designs](..)                                                                        |
+| How a published folder changes under its readers   | [Loose root publication](../cooked-sources/root-publication.md)                                  |
+| Where sources live and how a file is named         | [Source mounts](../../content/source-mounts.md), [virtual paths](../../content/virtual-paths.md) |
+| How a reference in a source file becomes a key     | [Reference resolution](../../content/portable-references/reference-resolution.md)                |
+| Reading and writing files without blocking         | [Serio](../../../src/Oxygen/Serio/README.md)                                                     |
+| The commands and manifests of the import tool      | [ImportTool](../../../src/Oxygen/Cooker/Tools/ImportTool/README.md)                              |
+| Packing cooked folders into a pak                  | [Packaging content](../packaging/README.md)                                                      |
 
 ## What happens
 

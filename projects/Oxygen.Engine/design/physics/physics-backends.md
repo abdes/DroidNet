@@ -36,7 +36,7 @@ and who owns it:
   [scene and simulation](scene-and-simulation.md).
 - Contact events and questions: [contact and queries](contact-and-queries.md).
 - What a backend prepares while content is cooked:
-  [cooked physics](cooked-physics.md#prepared-data-belongs-to-one-backend).
+  [cooking physics](../cooking/physics.md#prepared-data-belongs-to-one-backend).
 
 ## What happens
 
@@ -134,7 +134,7 @@ backend has to build it anew, as a soft body with other settings.
 
 ### Shapes in the running game
 
-Most bodies get their shape from [cooked content](cooked-physics.md) and never
+Most bodies get their shape from [cooked content](physics-scene.md) and never
 name it. Code and scripts can also make a shape, and get a handle. They can
 attach it to any number of bodies, each time at a place of its own.
 

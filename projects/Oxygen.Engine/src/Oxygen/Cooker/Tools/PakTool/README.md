@@ -146,7 +146,7 @@ codes, what was published, the counts and the times.
 
 ## Where to go next
 
-- [Packaging content](../../../../../design/content/packaging/README.md): why it
+- [Packaging content](../../../../../design/cooking/packaging/README.md): why it
   works like this, and what happens in each case.
 - [Patch resolution](../../../../../design/content/patch-resolution.md): how the
   engine decides which mounted pak wins, and when it refuses one.

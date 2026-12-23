@@ -46,8 +46,8 @@ It does not own:
 
 - HZB construction, owned by `ScreenHzbModule` ([hzb.md](hzb.md))
 - mesh-view splitting and bounds, owned by geometry cooking
-  ([geometry pipeline](../../src/Oxygen/Cooker/Docs/Import/geometry-pipeline.md#mesh-build-performed-by-meshbuildpipeline),
-  [format](../../src/Oxygen/Cooker/Docs/Import/geometry-cooking.md#95-meshviewdesc-40-bytes-pakformat_geometryh))
+  ([geometry pipeline](../cooking/geometry-pipeline.md#mesh-build-performed-by-meshbuildpipeline),
+  [format](../cooking/geometry-cooking.md#95-meshviewdesc-40-bytes-pakformat_geometryh))
 
 ### 1.2 Stage Position
 
