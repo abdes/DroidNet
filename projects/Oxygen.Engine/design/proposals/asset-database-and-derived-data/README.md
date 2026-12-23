@@ -8,7 +8,7 @@
 This document defines the editor-oriented **Asset Database** and **Derived Data
 Cache (DDC)** architecture for Oxygen.
 
-It complements `loose-cooked-content.md` and `scenes-and-levels.md` by providing
+It complements `loose-cooked-content.md` and `scene-asset.md` by providing
 stable indexing, incremental rebuild, and fast iteration.
 
 ---

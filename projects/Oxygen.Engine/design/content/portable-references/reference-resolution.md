@@ -311,7 +311,7 @@ Records are variable length; `EncodeContents` and `Decode` write and read them;
 `ValidateStructure` checks that a mount appears once and is not the pak's own.
 `kPakCatalogVersion` is 5. `PatchCompatibilityEnvelope` keeps
 `required_base_layers`, and its `required_dependencies` hold the dependency
-records. `binary-packing.md` describes the new records.
+records. The [pak format](../pak-format.md#catalog) describes them.
 
 ### Import jobs
 

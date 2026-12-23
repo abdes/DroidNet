@@ -213,12 +213,13 @@ has one.
 
 ### References of an asset
 
-A descriptor does not hold keys or table indices. It holds local slots into the
-reference inventory of its asset, which lists the resources and the assets it
-uses. The directory entry says where the inventory is. When a pak is built, only
-the inventories are rewritten for the new tables; the descriptors are copied as
-they are. The exception is a script whose source is an external file: its source
-goes into the pak, and its descriptor no longer names the file.
+A descriptor does not hold table indices. For a resource, it holds a local slot
+into the reference inventory of its asset. An asset it names by key, and the
+inventory lists that key too. The directory entry says where the inventory is.
+When a pak is built, only the inventories are rewritten for the new tables; the
+descriptors are copied as they are. The exception is a script whose source is an
+external file: its source goes into the pak, and its descriptor no longer names
+the file.
 
 ## 🔎 5. Embedded Browse Index (Virtual Paths)
 
@@ -291,6 +292,35 @@ See [virtual paths](virtual-paths.md).
   texture by its virtual path does.
 - Editor browsing and any feature that needs **virtual-path enumeration**
   requires the browse index.
+
+## Catalog
+
+The catalog says what the pak contains and what it needs, for
+[patches and dependencies](patch-resolution.md). Every pak has one, also when it
+is empty or only deletes. Two fields of the footer locate it. It lies after the
+directory and the browse index.
+
+Its values follow each other without gaps:
+
+1. its version, the source key and the content version of the pak;
+2. the numbers of entries, deletions, bases and dependencies, 32 bits each;
+3. the name of the pak's mount;
+4. the entries: key, asset type, and two SHA-256 digests, of the descriptor and
+   of the resources it depends on;
+5. the keys that the pak deletes;
+6. the bases of a patch: source key, content version and digest of the catalog;
+7. the dependencies: the name of a mount, the number of requirements, and for
+   each its kind, key and asset type;
+8. a SHA-256 digest of all bytes before it.
+
+A name is its length in 8 bits, then UTF-8. Entries and deletions are sorted by
+key, dependencies by mount, and requirements by kind and key. The bases keep
+their order, because it is their precedence. A reader refuses any other order,
+so equal content has one digest.
+
+An asset is an entry or a deletion, never both, and only once. A base appears
+once and is never the pak itself. A dependency has at least one requirement, and
+its mount appears once and is not the pak's own.
 
 ## Loading Procedure
 

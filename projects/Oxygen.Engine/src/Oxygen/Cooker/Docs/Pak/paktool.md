@@ -731,7 +731,7 @@ separately approved:
 ## Reference-table packaging (M08.F1)
 
 Native packaging uses descriptor-local bindings. Data owns the
-[descriptor-local reference contract](../../../Data/Docs/binary-packing.md#descriptor-local-references-m08f1).
+[descriptor-local reference contract](../../../../../design/content/asset-references.md).
 
 ### Producer and packaging boundary
 

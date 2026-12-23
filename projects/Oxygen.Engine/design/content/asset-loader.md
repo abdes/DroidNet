@@ -307,11 +307,12 @@ publishes it. From then on:
   stay in the cache, where the next attempt finds them.
 
 A scene binds the assets that its own nodes name, and those that its changes to
-instances name. The scenes it instances and the input contexts it starts are
-loaded when the scene is instantiated: a missing one is then a problem of that
-instance, not of the whole scene. The load also finds the one physics sidecar
-that targets the scene in its view and records which one it is; the caller loads
-it as an asset of its own.
+instances name. A script parameter can also name a scene or a physics asset;
+those are not loaded with it. The scenes it instances and the input contexts it
+starts are loaded when the scene is instantiated: a missing one is then a
+problem of that instance, not of the whole scene. The load also finds the one
+physics sidecar that targets the scene in its view and records which one it is;
+the caller loads it as an asset of its own.
 
 **Textures are optional.** An asset holds every texture it names, its own and
 those of other sources, including the environment textures of a scene: sky
