@@ -290,6 +290,15 @@ link named "Design" leads to it.
 | [#192]                                             | 🐞  | Bug               | Two checks of a pak plan are quadratic                                                                                                                            |
 | [#193]                                             | 🐞  | Bug               | Packing a pak again loses the fields of audio rows                                                                                                                |
 | [#194]                                             | 🐞  | Bug               | Preparing physics data holds up all other imports                                                                                                                 |
+| [#195]                                             | 🐞  | Bug               | An HDR image under a colour preset is read as sRGB                                                                                                                |
+| [#196]                                             | 🐞  | Bug               | Tone mapping loses dark shades                                                                                                                                    |
+| [#197]                                             | 🐞  | Bug               | An sRGB panorama is not averaged as light                                                                                                                         |
+| [#198]                                             | 🐞  | Bug               | Textures that the renderer cannot show cook without a warning                                                                                                     |
+| [#199]                                             | 🐞  | Bug               | Some texture settings are lost without a message                                                                                                                  |
+| [#200]                                             | 🐞  | Bug               | `batch` hides the warnings of jobs that succeed                                                                                                                   |
+| [#201]                                             | 🐞  | Bug               | The usual mip filter differs with and without a preset                                                                                                            |
+| [#202]                                             | 🐞  | Bug               | A texture descriptor cannot state a largest size                                                                                                                  |
+| [#203]                                             | 🐞  | Bug               | `force_rgba` does nothing; a failed texture is reported twice                                                                                                     |
 | [Cooker tests that can wait for ever]              | 🐞  | Fault             | 25 waits in six test files have no time limit, 14 of them in `AsyncImportService_functional_test.cpp`.                                                            |
 | [A missing library asset is named by key only]     | 🐞  | Fault             | A pak build that lacks an asset of a library does not say which library.                                                                                          |
 | [Two tools read cooked content past the file port] | 🐞  | Fault             | PakDump, and the Inspector's inventory report.                                                                                                                    |
@@ -1069,7 +1078,7 @@ original text is in Git:
 [Source mounts]: design/content/source-mounts.md
 [Import planner]: design/cooking/importing/cooking-a-model.md
 [Asynchronous import]: design/cooking/importing/import-jobs.md
-[Textures]: design/cooking/texture-cooking.md
+[Textures]: design/cooking/textures.md
 [Scenes]: design/cooking/scene-pipeline.md
 [Geometry]: design/cooking/geometry-cooking.md
 [materials]: design/cooking/material-cooking.md
@@ -1241,6 +1250,15 @@ original text is in Git:
 [#192]: https://github.com/abdes/DroidNet/issues/192
 [#193]: https://github.com/abdes/DroidNet/issues/193
 [#194]: https://github.com/abdes/DroidNet/issues/194
+[#195]: https://github.com/abdes/DroidNet/issues/195
+[#196]: https://github.com/abdes/DroidNet/issues/196
+[#197]: https://github.com/abdes/DroidNet/issues/197
+[#198]: https://github.com/abdes/DroidNet/issues/198
+[#199]: https://github.com/abdes/DroidNet/issues/199
+[#200]: https://github.com/abdes/DroidNet/issues/200
+[#201]: https://github.com/abdes/DroidNet/issues/201
+[#202]: https://github.com/abdes/DroidNet/issues/202
+[#203]: https://github.com/abdes/DroidNet/issues/203
 [#138]: https://github.com/abdes/DroidNet/issues/138
 [#139]: https://github.com/abdes/DroidNet/issues/139
 [#137]: https://github.com/abdes/DroidNet/issues/137

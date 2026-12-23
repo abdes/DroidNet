@@ -778,6 +778,6 @@ invalid data. Use conservative defaults aligned with common engine practices:
 
 ## See Also
 
-- [texture-pipeline.md](texture-pipeline.md)
+- [Cooking textures](textures.md)
 - `src/Oxygen/Cooker/Import/emit/GeometryEmitter.*` (legacy behavior)
 - `src/Oxygen/Data/PakFormat.h` (GeometryAssetDesc/MeshDesc/SubMeshDesc)

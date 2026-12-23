@@ -127,8 +127,8 @@ the graphics API (`UploadPolicy`):
 - **Texture subresources:** placed on 512 bytes.
 - **Buffer copies:** 4 bytes.
 
-The cooker's D3D12 packing gives a texture payload these pitches and placements,
-so its rows already have the layout of the copy.
+The cooker's D3D12 packing gives a [texture payload](texture.md#payload) these
+pitches and placements, so its rows already have the layout of the copy.
 
 **Why align PAK data?**
 

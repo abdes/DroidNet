@@ -302,16 +302,8 @@ marks a fault in the code: the maintainer decides what happens to it.
 
 #### S6.2: importing and cooking
 
-- [Texture cooking](../projects/Oxygen.Engine/design/cooking/texture-cooking.md)
-  gives `TextureResourceDesc` 40 bytes in `PakFormat_render.h` in one place, and
-  63 bytes in `PakFormat_core.h` in another. The code has the second.
 - No design says how bumps become normals
-  ([#117](https://github.com/abdes/DroidNet/issues/117)), and nothing in Texture
-  cooking says that it is missing.
-  [CP-01](../projects/Oxygen.Engine/plan/CP-01-content-formats.md) links no
-  design for its S1.
-- CP-01 S1 starts from `TextureCooker.cpp`. Texture cooking does not name that
-  file.
+  ([#117](https://github.com/abdes/DroidNet/issues/117)).
 - [Scene cooking](../projects/Oxygen.Engine/design/cooking/scene-pipeline.md)
   lists volumetric clouds among what it supports. The schema of a scene has no
   clouds.

@@ -67,7 +67,7 @@ A design here links to these and does not repeat them, and they do the same.
 | [Cooked sources](cooked-sources/README.md) | How the Cooker reads what is cooked already, and publishes files      |
 | [Packaging content](packaging/README.md)   | How cooked content becomes a release or a patch                       |
 | [Materials](material-cooking.md)           | How materials are cooked, with their [pipeline](material-pipeline.md) |
-| [Textures](texture-cooking.md)             | How images are cooked, with their [pipeline](texture-pipeline.md)     |
+| [Textures](textures.md)                    | How an image becomes a texture                                        |
 | [Geometry](geometry-cooking.md)            | How meshes are cooked, with their [pipeline](geometry-pipeline.md)    |
 | [Buffers](buffer-cooking.md)               | How raw buffers are cooked, with their [pipeline](buffer-pipeline.md) |
 | [Scenes](scene-pipeline.md)                | How scenes are cooked                                                 |

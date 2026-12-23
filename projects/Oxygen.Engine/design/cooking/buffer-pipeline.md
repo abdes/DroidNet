@@ -186,4 +186,4 @@ auto OutputQueueSize() const noexcept -> size_t;        // Current queued result
 
 - `src/Oxygen/Cooker/Import/Internal/Pipelines/BufferPipeline.h`
 - `src/Oxygen/Cooker/Import/BufferImportTypes.h`
-- `texture-pipeline.md` and other pipeline docs for the general pattern
+- [Import jobs](importing/import-jobs.md) for the general pattern

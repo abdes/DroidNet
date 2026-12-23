@@ -459,6 +459,6 @@ invalid data. Conservative defaults aligned with common engine practice:
 
 ## See Also
 
-- [texture-pipeline.md](texture-pipeline.md)
+- [Cooking textures](textures.md)
 - `src/Oxygen/Cooker/Import/FbxImporter.cpp` (legacy material emission)
 - `src/Oxygen/Data/PakFormat.h` (MaterialAssetDesc)
