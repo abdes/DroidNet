@@ -746,8 +746,9 @@ Required:
 
 - `-m`, `--manifest <path>` (repeatable)
 
-Several manifests run as one batch with one mount table: `mount.name_conflict`
-is reported before any job runs, a job cooking the same source to the same
+Several manifests run as one batch with one mount table: one name for two
+folders (`mount.name_conflict`) and overlapping folders (`mount.folder_overlap`)
+are reported before any job runs, a job cooking the same source to the same
 identity is cooked once, and a repeated job id fails with
 `manifest.job_id_duplicate`.
 

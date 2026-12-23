@@ -1557,7 +1557,7 @@ auto ImportManifest::LoadBatch(
   for (const auto& manifest : manifests) {
     tables.push_back(*manifest.mounts);
   }
-  const auto conflicts = CheckMountNameConflicts(tables);
+  const auto conflicts = CheckMountConflicts(tables);
   diagnostics.insert(diagnostics.end(), conflicts.begin(), conflicts.end());
   if (!conflicts.empty()) {
     return std::nullopt;

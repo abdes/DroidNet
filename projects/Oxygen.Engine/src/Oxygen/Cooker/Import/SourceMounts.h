@@ -534,9 +534,14 @@ struct MountTable final {
 OXGN_COOK_NDAPI auto ResolveMountTable(const MountTableRequest& request)
   -> MountTable;
 
-//! Checks that the tables of one batch never map one name to two folders;
-//! reports each conflict with `mount.name_conflict`.
-OXGN_COOK_NDAPI auto CheckMountNameConflicts(std::span<const MountTable> tables)
+//! Checks the tables of one batch against each other, as if they were one
+//! table.
+/*!
+ Reports a name two tables map to two folders with `mount.name_conflict`, and
+ mounts of two names whose folders overlap with `mount.folder_overlap`, once
+ for each two names. Each table was checked on its own when it was resolved.
+*/
+OXGN_COOK_NDAPI auto CheckMountConflicts(std::span<const MountTable> tables)
   -> std::vector<ImportDiagnostic>;
 
 } // namespace oxygen::content::import

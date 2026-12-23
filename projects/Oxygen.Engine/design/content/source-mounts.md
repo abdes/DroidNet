@@ -7,10 +7,10 @@
   [roadmap](../../ROADMAP.md#no-warning-for-content-that-uses-a-local-mount).
   The editor's part is
   [editor mounts](../../../Oxygen.Editor/design/application/project-layout-and-templates.md#mounts).
-- **Reviewed:** Not yet
+- **Reviewed:** 2026-12-23
 
-Read: [at a glance](#at-a-glance), [scenarios](#scenarios), [today](#today),
-[the mount contract](#the-mount-contract),
+Read: [at a glance](#at-a-glance), [scenarios](#scenarios),
+[before mounts](#before-mounts), [the mount contract](#the-mount-contract),
 [the `.mounts.json` file](#the-mountsjson-file),
 [recorded source identity](#recorded-source-identity),
 [tools and runtime](#tools-and-runtime),
@@ -24,10 +24,10 @@ are in
 | Question          | Answer                                                                                                                                                                                                                             |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | What is it?       | Named mounts as the one way every import, cook, pak and runtime path finds source files: `/<Mount>/<path in mount>`, with the folder behind each name declared once and overridable locally.                                       |
-| Why?              | Source locations are guessed today: from the output's folder, a manifest root, a script source root, a record's folder or an absolute path. Two files can pass for one, and paths break across machines and drives.                |
+| Why?              | Without mounts, source locations were guessed: from the output's folder, a manifest root, a script source root, a record's folder or an absolute path. Two files could pass for one, and paths broke across machines and drives.   |
 | Declared where?   | Committed: one mount list in `Project.oxy` or the import manifest, with relative paths or placeholders, never absolute paths. Local: git-ignored `.mounts.json` files, found up the folder hierarchy, where absolute paths belong. |
 | What it fixes     | abdes/DroidNet#81 (sources taken for one producer); shared and external content on any drive; projects cloned on another machine; `import-sources.local.json` and script source roots.                                             |
-| Examples          | `Examples/Content` becomes `Examples/Showcase`, an ordinary editor project in the standard layout, with one `Content` mount; see [the examples project](../../Examples/Docs/examples-project.md).                                  |
+| Examples          | `Examples/Showcase`, once `Examples/Content`, is an ordinary editor project in the standard layout, with one `Showcase` mount; see [the examples project](../../Examples/Docs/examples-project.md).                                |
 | Not in the design | Cooked-content mounting (`AddLooseCookedRoot`, paks), which already works by cooked index; converting the examples' scene descriptors into editor scene documents.                                                                 |
 
 ## Scenarios
@@ -50,11 +50,12 @@ cooks without any local file. A developer who keeps a larger, unversioned set on
 another drive overrides `Showcase` in the project's own `.mounts.json`.
 
 **Engine examples, one or all.** An engine developer cooks the `BottleOnBox`
-example alone, then all examples in one batch. Four examples use the same cube
-and floor from `/Content/Common`. In the batch, each shared file is cooked once
-and recorded once; a second cook of it is a re-cook, never a collision. Another
-example that ships its own `floor.omat.json` in its own folder has a different
-mount path, so cooking it to the same identity is refused.
+example alone, then all examples in one batch. Several examples use the same red
+cube material and floor from `/Showcase/Materials` and `/Showcase/Geometry`. In
+the batch, each shared file is cooked once and recorded once; a second cook of
+it is a re-cook, never a collision. Another example that ships its own
+`floor.omat.json` in its own folder has a different mount path, so cooking it to
+the same identity is refused.
 
 **A cloned project with an unbound mount.** A new team member clones project A
 and opens it before creating `.mounts.json`. The project opens. The `Studio`
@@ -66,11 +67,13 @@ with `import.mount_unbound`, naming the mount and the `.mounts.json` to create.
 the build tree and cooks them as the `Engine` mount. Nothing about it is
 machine-specific, and nothing of it is configured by users.
 
-## Today
+## Before mounts
 
-| Place                  | How a source location is found today                                                                                   | Problem                                                                           |
+This is what mounts replaced.
+
+| Place                  | How a source location was found                                                                                        | Problem                                                                           |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Loose cooked index     | `ImportRequest::SourceVirtualPath()`: the output identity's folder plus the source file's name                         | Two files with one name pass for one source (#81)                                 |
+| Loose cooked index     | `ImportRequest::SourceVirtualPath()`: the output identity's folder plus the source file's name                         | Two files with one name passed for one source (#81)                               |
 | Import manifest        | Job `source` and model `record` resolve against `root` (`--root`, else the manifest folder; `ImportManifest.cpp:1306`) | Unnamed; relative `../` webs between manifests                                    |
 | Manifest script jobs   | `script.source_root`, against the manifest folder                                                                      | A second root concept                                                             |
 | Single import commands | Positional source against the working directory; `--content-root` for model records                                    | No identity beyond the file path                                                  |
@@ -80,10 +83,10 @@ machine-specific, and nothing of it is configured by users.
 | Runtime and Player     | `PathFinderConfig::WithScriptSourceRoots`, launch file `script_source_roots` (`LaunchFile.cpp:116`)                    | Unnamed roots, searched in order                                                  |
 | Examples               | `import-sources.local.json`: names to absolute files, consumed only by `import_models.ps1`                             | A private, examples-only mechanism                                                |
 
-No engine tool or runtime component names source folders today. Cooked content
-is different: the runtime mounts cooked indexes and paks (`VirtualPathResolver`,
-`ContentMounts.h`) and resolves virtual paths through them. That mechanism is
-unchanged here.
+No engine tool or runtime component named source folders. Cooked content is
+different: the runtime mounts cooked indexes and paks (`VirtualPathResolver`,
+`ContentMounts.h`) and resolves virtual paths through them. Source mounts leave
+that mechanism unchanged.
 
 ## The mount contract
 
@@ -118,7 +121,9 @@ local is declared there as a placeholder and bound in `.mounts.json`.
 
 #### Calculated
 
-Calculated values exist only while a run lasts. They are logged, never stored.
+Calculated values exist only while a run lasts. They are logged, never stored in
+content. PakTool's build report, a record of one run on one machine, lists the
+folders it sealed scripts from.
 
 | Value               | How                                                                                                                                                                                 |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -159,8 +164,8 @@ committed or stored:
 ### Output folders
 
 An output folder is any folder below the project root whose name starts with a
-dot. Nothing authored lives there and no mount may reach into one. The rule
-classifies; it grants nothing: a tool writes, rewrites and deletes only the
+dot. Nothing authored lives there and no `Source` mount may reach into one. The
+rule classifies; it grants nothing: a tool writes, rewrites and deletes only the
 output folders it owns, and never touches a dot-named folder that is not its own
 (`.git`, `.vs`, `.vscode` are output folders by the rule and belong to other
 tools). This is the rule the code already applies: the editor's
@@ -180,15 +185,9 @@ have neither, so a committed `../../Media/Showcase` is never taken for output.
 Folders outside the project root are not checked by name; a mount at
 `D:/Users/me/.studio` is valid.
 
-The editor's layout also specifies `.imported` and `.oxygen`, which nothing
-writes or reads. The
-[project layout](../../../Oxygen.Editor/design/application/project-layout-and-templates.md#output-folders)
-retires them; the engine's `virtual-paths.md` and `VirtualPathCases.json` stop
-naming `.imported`.
-
-A mount folder may not be an output folder or lie inside one, for example
-`Cache -> .cooked/imports`. Everything in a mount can be imported or cooked, so
-a cook would read its own output and record it as a source; and the tool that
+A `Source` mount's folder may not be an output folder or lie inside one, for
+example `Cache -> .cooked/imports`. Everything in it can be imported or cooked,
+so a cook would read its own output and record it as a source; and the tool that
 owns an output folder deletes, rewrites and collects it, so a source kept there
 can vanish. The check is `mount.folder_in_output`, made on canonical folders
 like the overlap check.
@@ -217,7 +216,9 @@ A pak also states what it requires of other mounts: assets with their types and
 textures, by key. Each requirement must be held, with its type, by the mount it
 names, as the newest valid cooked source bound before the pak in table order
 that holds the key; a pak's deletions hide what lies below it. That is the check
-the runtime makes when it mounts the pak above the others.
+the runtime makes when it mounts the pak above the others. A requirement of
+`Engine` always holds here: engine content lies below every mount, and no table
+lists it.
 
 A `Cooked` mount that breaks a rule is `Invalid`: it stays in the table with its
 finding, a warning, contributes no assets, provides nothing to the mounts after
@@ -263,7 +264,7 @@ is resolved against the project root and made canonical
 | Invalid or duplicate name                                            | Error `mount.name_invalid` / `mount.name_duplicate`                                                   |
 | An absolute path outside `.mounts.json`                              | Error `path.absolute_committed`, naming the file and the field                                        |
 | Two mounts with overlapping folders                                  | Error `mount.folder_overlap`, naming both mounts                                                      |
-| A folder inside an output folder                                     | Error `mount.folder_in_output`                                                                        |
+| A `Source` folder in an output folder                                | Error `mount.folder_in_output`                                                                        |
 | A bound folder that does not exist                                   | Warning `mount.folder_missing`; a source needed from it is an error at that point                     |
 | A `Source` mount bound to a file                                     | Error `mount.path_kind`                                                                               |
 | A committed mount of another kind than `Source` or `Cooked`          | Error `mount.kind_unknown`, naming the field                                                          |
@@ -271,12 +272,14 @@ is resolved against the project root and made canonical
 | A parent `.mounts.json` names a mount the project commits a path for | Warning `mount.parent_ignored`, naming the file; the committed path is used                           |
 | A placeholder `.mounts.json` leaves unbound                          | Warning `mount.unbound`; a source needed from it is `import.mount_unbound`                            |
 | One batch maps one name to two folders                               | Error `mount.name_conflict` before any job runs; two spellings of one canonical folder are one folder |
+| Two manifests of one batch declare overlapping folders               | Error `mount.folder_overlap` before any job runs                                                      |
 
-The last check is what makes many manifests safe. A batch reads every manifest
-before cooking. Manifests may declare the same mounts, or different ones; they
-may not map one name to two folders. That holds for a single run. Separate runs
-into one cooked folder are not compared: the index records names, not folders,
-so it cannot tell that `Content` meant another folder last time.
+The last two checks are what makes many manifests safe. A batch reads every
+manifest before cooking. Manifests may declare the same mounts, or different
+ones; they may not map one name to two folders, nor give one file two mount
+paths. That holds for a single run. Separate runs into one cooked folder are not
+compared: the index records names, not folders, so it cannot tell that `Content`
+meant another folder last time.
 
 ### Why mounts may not overlap
 
@@ -327,7 +330,7 @@ reference means what it says. Folders are compared ignoring case on Windows and
 as the file system reports elsewhere.
 
 The canonical folder is a local fact like any folder: it is logged with the
-mount table and never stored.
+mount table and never stored in content.
 
 ### Changing a mount
 
@@ -428,26 +431,26 @@ source that produced it (`AssetEntry.source_path_offset`,
 source cooks it again and refuses it with `import.identity_collision` when
 another source does.
 
-The recorded value becomes the source's **mount path**:
-`/<Mount>/<path in mount>`, computed from the file's location through the mount
-table. The output identity no longer takes part.
+The recorded value is the source's **mount path**: `/<Mount>/<path in mount>`,
+computed from the file's location through the mount table. The output identity
+takes no part.
 
-| Scenario                                                          | Recorded source                                         | Outcome                       |
-| ----------------------------------------------------------------- | ------------------------------------------------------- | ----------------------------- |
-| `Content/Materials/Red.omat.json` cooked twice                    | `/Content/Materials/Red.omat.json` both times           | Replaced                      |
-| Two examples ship `floor.omat.json`, cooked to one identity       | `/Content/Examples/A/...` and `/Content/Examples/B/...` | Second refused                |
-| Four examples cook `/Content/Common/Materials/cube_red.omat.json` | The same path from every manifest                       | Re-cooks                      |
-| `Studio` bound to `D:` here and `/mnt/studio` on the build agent  | `/Studio/Materials/Steel.omat.json` on both             | Same source                   |
-| A model `Ship.glb` with its textures and materials                | `/Content/SourceMedia/DCC/Ship.glb` for each            | All belong to the model       |
-| A sidecar completing a scene                                      | The scene's recorded source, as today                   | No collision with the scene   |
-| A source in no mount                                              | None                                                    | `import.source_outside_mount` |
-| `Red.omat.json` written `red.omat.json` in a manifest             | Compared ignoring case, as identities are               | Same source                   |
-| `/content/Red.omat.json` for mount `Content`                      | None                                                    | `import.mount_misspelled`     |
-| `/Content/Shared/Red.omat.json`, `Shared` a link into mount `Lib` | None                                                    | `import.source_crosses_mount` |
+| Scenario                                                          | Recorded source                                       | Outcome                       |
+| ----------------------------------------------------------------- | ----------------------------------------------------- | ----------------------------- |
+| `Content/Materials/Red.omat.json` cooked twice                    | `/Content/Materials/Red.omat.json` both times         | Replaced                      |
+| Two examples ship `floor.omat.json`, cooked to one identity       | `/Showcase/Scenes/A/...` and `/Showcase/Scenes/B/...` | Second refused                |
+| Several examples cook `/Showcase/Materials/cube_red.omat.json`    | The same path from every manifest                     | Re-cooks                      |
+| `Studio` bound to `D:` here and `/mnt/studio` on the build agent  | `/Studio/Materials/Steel.omat.json` on both           | Same source                   |
+| A model `Ship.glb` with its textures and materials                | `/Content/SourceMedia/DCC/Ship.glb` for each          | All belong to the model       |
+| A sidecar completing a scene                                      | The scene's recorded source, as today                 | No collision with the scene   |
+| A source in no mount                                              | None                                                  | `import.source_outside_mount` |
+| `Red.omat.json` written `red.omat.json` in a manifest             | Compared ignoring case, as identities are             | Same source                   |
+| `/content/Red.omat.json` for mount `Content`                      | None                                                  | `import.mount_misspelled`     |
+| `/Content/Shared/Red.omat.json`, `Shared` a link into mount `Lib` | None                                                  | `import.source_crosses_mount` |
 
-The field keeps its type and position. Its content changes for every entry, so
-the loose cooked index version goes from 6 to 7 and older roots are rejected and
-recooked, never misread.
+The field kept its type and position when it began to hold mount paths, but its
+content changed for every entry. The loose cooked index version went from 6 to 7
+for it, so older roots are rejected and recooked, never misread.
 
 ## Tools and runtime
 
@@ -490,9 +493,9 @@ ImportTool options:
 | `batch --manifest <file>...` | Several manifests in one run and one mount table: conflicts are checked once and a shared source is cooked once      |
 | Removed                      | `--script-source-root` of the `script` command; `--content-root` of `fbx`/`gltf` becomes the project root (`--root`) |
 
-The manifest schema (`oxygen.import-manifest.schema.json`) gains `project_root`
-and `mounts` at manifest level only, so the per-job key lists are unchanged
-except for the removed `script.source_root`.
+The manifest schema (`oxygen.import-manifest.schema.json`) has `project_root`
+and `mounts` at manifest level only. Of the keys a job may have, `derived_from`
+came with mounts and `script.source_root` went.
 
 ### Model import records
 
@@ -531,7 +534,7 @@ An external script asset stores its source as a mount path
 (`external_source_path = "/Content/Scripts/move.lua"`), instead of a path
 relative to a script source root. Three places resolve it through a mount table:
 
-| Where              | Today                                                | With mounts                                                                                |
+| Where              | Before                                               | With mounts                                                                                |
 | ------------------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | PakTool sealing    | `--script-source-root`, repeatable, first match      | `--mount`, `--root` and `--mounts`, as ImportTool; one folder per name, no search          |
 | Runtime resolver   | `PathFinderConfig::ScriptSourceRoots()`, first match | `PathFinderConfig::SourceMounts()`: name to folder; `ExternalFileResolver` splits the name |
@@ -559,7 +562,7 @@ self-contained and unconfigured.
 
 ## The examples project
 
-`Examples/Content` becomes `Examples/Showcase`, an ordinary editor project in
+`Examples/Showcase`, once `Examples/Content`, is an ordinary editor project in
 the standard project layout that no tool writes into: one committed `Showcase`
 mount on its `Content` folder with raw media in `Content/SourceMedia`, one
 folder and manifest per example, and a catalog of examples. RenderScene's tools
@@ -604,8 +607,8 @@ and dependencies are in
   another mount is refused rather than silently renamed: remapping it would
   record a mount the author never wrote.
 - **The cooker records mount paths.** The loose cooked index's source field
-  becomes the source's mount path; the version goes to 7. This replaces the
-  derivation #81 reports and makes "same source" mean "same file".
+  holds the source's mount path, from version 7 on. This replaces the derivation
+  #81 reports and makes "same source" mean "same file".
 - **Mounts replace script source roots.** Cooking, sealing and running external
   scripts resolve one mount path through one table; script source roots,
   `--script-source-root` and `script_source_roots` are removed.
