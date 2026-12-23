@@ -1,0 +1,195 @@
+//===----------------------------------------------------------------------===//
+// Distributed under the 3-Clause BSD License. See accompanying file LICENSE or
+// copy at https://opensource.org/licenses/BSD-3-Clause.
+// SPDX-License-Identifier: BSD-3-Clause
+//===----------------------------------------------------------------------===//
+
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
+
+#include "EngineLoop_fixture.h"
+
+#include <Oxygen/Base/EnumIndexedArray.h>
+#include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Commands/Command.h>
+#include <Oxygen/Commands/CommandRegistry.h>
+#include <Oxygen/Commands/Params.h>
+#include <Oxygen/Composition/TypedObject.h>
+#include <Oxygen/Config/EngineConfig.h>
+#include <Oxygen/Core/EngineModule.h>
+#include <Oxygen/Core/FrameContext.h>
+#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/OxCo/Co.h>
+#include <Oxygen/Testing/GTest.h>
+
+namespace {
+
+using oxygen::EngineConfig;
+using oxygen::observer_ptr;
+using oxygen::core::PhaseId;
+using oxygen::engine::EngineModule;
+using oxygen::engine::FrameContext;
+using oxygen::engine::ModulePhaseMask;
+using oxygen::engine::ModulePriority;
+using std::chrono::microseconds;
+
+using namespace std::chrono_literals;
+
+//! Runs the given actions in the phases of a frame.
+class ActionModule final : public EngineModule {
+  OXYGEN_TYPED(ActionModule)
+
+public:
+  using Action = std::function<void(const FrameContext&)>;
+
+  struct Options {
+    std::string name;
+    ModulePriority priority { 500U };
+    Action on_frame_start;
+    Action on_gameplay;
+    Action on_render;
+    Action on_compositing;
+    //! The name of a command that the module registers when it is attached.
+    std::string command;
+  };
+
+  explicit ActionModule(Options options)
+    : options_(std::move(options))
+  {
+  }
+
+  [[nodiscard]] auto GetName() const noexcept -> std::string_view override
+  {
+    return options_.name;
+  }
+  [[nodiscard]] auto GetPriority() const noexcept -> ModulePriority override
+  {
+    return options_.priority;
+  }
+  [[nodiscard]] auto GetSupportedPhases() const noexcept
+    -> ModulePhaseMask override
+  {
+    return oxygen::engine::MakeModuleMask<PhaseId::kFrameStart,
+      PhaseId::kGameplay, PhaseId::kPreRender, PhaseId::kRender,
+      PhaseId::kCompositing>();
+  }
+
+  // Registration only allocates.
+  // NOLINTNEXTLINE(bugprone-exception-escape)
+  auto RegisterCommands(
+    const observer_ptr<oxygen::commands::CommandRegistry> registry) noexcept
+    -> void override
+  {
+    if (options_.command.empty()) {
+      return;
+    }
+    static_cast<void>(registry->Register(oxygen::commands::CommandDefinition {
+      .name = options_.command,
+      .label = "Probe",
+      .help = "A command of a test module",
+      .handler = [](const oxygen::commands::CommandArgs&,
+                   const oxygen::commands::CommandContext&)
+        -> oxygen::commands::CommandResult {
+        return oxygen::commands::CommandResult::Success("");
+      },
+    }));
+  }
+
+  auto OnFrameStart(const observer_ptr<FrameContext> context) -> void override
+  {
+    Do(options_.on_frame_start, *context);
+  }
+  auto OnGameplay(const observer_ptr<FrameContext> context)
+    -> oxygen::co::Co<> override
+  {
+    Do(options_.on_gameplay, *context);
+    co_return;
+  }
+  auto OnRender(const observer_ptr<FrameContext> context)
+    -> oxygen::co::Co<> override
+  {
+    Do(options_.on_render, *context);
+    co_return;
+  }
+  auto OnCompositing(const observer_ptr<FrameContext> context)
+    -> oxygen::co::Co<> override
+  {
+    Do(options_.on_compositing, *context);
+    co_return;
+  }
+
+private:
+  static auto Do(const Action& action, const FrameContext& context) -> void
+  {
+    if (action) {
+      action(context);
+    }
+  }
+
+  Options options_;
+};
+
+class EngineLoopBehaviorTest : public oxygen::engine::test::EngineLoopTest {
+protected:
+  auto AddAction(ActionModule::Options options) -> void
+  {
+    AddModule(std::make_unique<ActionModule>(std::move(options)));
+  }
+};
+
+//! A frame that is late by more than a period has used up its wait: the next
+//! one begins at once.
+NOLINT_TEST_F(EngineLoopBehaviorTest, LateFrameIsNotDelayedFurther)
+{
+  // Arrange: a period of 100 ms, and frames of 250 ms.
+  constexpr auto kFramesPerSecond = 10U;
+  constexpr auto kPeriod = microseconds { 100ms };
+  auto longest_wait = microseconds { 0 };
+  AddAction({
+    .name = "slow",
+    .on_frame_start = [&longest_wait](const FrameContext& context) -> void {
+      // The timing in the context is that of the frame before.
+      longest_wait
+        = (std::max)(longest_wait, context.GetFrameTiming().pacing_duration);
+    },
+    .on_gameplay
+    = [](const FrameContext&) -> void { std::this_thread::sleep_for(250ms); },
+  });
+
+  // Act
+  Run(EngineConfig { .target_fps = kFramesPerSecond, .frame_count = 4U });
+
+  // Assert
+  EXPECT_LT(longest_wait, kPeriod / 2);
+}
+
+//! A frame that is early still waits for its period.
+NOLINT_TEST_F(EngineLoopBehaviorTest, EarlyFrameWaitsForItsPeriod)
+{
+  // Arrange
+  constexpr auto kFramesPerSecond = 20U;
+  constexpr auto kPeriod = microseconds { 50ms };
+  auto last_wait = microseconds { 0 };
+  AddAction({
+    .name = "fast",
+    .on_frame_start = [&last_wait](const FrameContext& context) -> void {
+      last_wait = context.GetFrameTiming().pacing_duration;
+    },
+  });
+
+  // Act
+  Run(EngineConfig { .target_fps = kFramesPerSecond, .frame_count = 4U });
+
+  // Assert
+  EXPECT_GT(last_wait, kPeriod / 2);
+}
+
+} // namespace

@@ -56,15 +56,29 @@ m_gtest_program(
     "AsyncEngine_api_test.cpp"
 )
 
-# Runs a headless engine through real frames to check pause, frame step and
-# play sessions.
-m_gtest_program(RunState SOURCES "RunState_test.cpp")
-target_link_libraries(
-  Oxygen.Engine.RunState.Tests
-  PRIVATE
-    oxygen::input
-    oxygen::loader
-    oxygen::platform
-    oxygen::scene
+# Run the engine through real frames on the headless graphics backend.
+# RunState checks pause, frame step and play sessions; EngineLoop checks
+# pacing, timings and the removal of a failed module.
+m_gtest_program(
+  RunState
+  SOURCES
+    "EngineLoop_fixture.h"
+    "RunState_test.cpp"
 )
-add_dependencies(Oxygen.Engine.RunState.Tests oxygen-graphics-headless)
+m_gtest_program(
+  EngineLoop
+  SOURCES
+    "EngineLoop_fixture.h"
+    "EngineLoop_test.cpp"
+)
+foreach(program IN ITEMS RunState EngineLoop)
+  target_link_libraries(
+    Oxygen.Engine.${program}.Tests
+    PRIVATE
+      oxygen::input
+      oxygen::loader
+      oxygen::platform
+  )
+  add_dependencies(Oxygen.Engine.${program}.Tests oxygen-graphics-headless)
+endforeach()
+target_link_libraries(Oxygen.Engine.RunState.Tests PRIVATE oxygen::scene)

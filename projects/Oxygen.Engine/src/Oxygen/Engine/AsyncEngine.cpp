@@ -750,10 +750,10 @@ auto AsyncEngine::FrameLoop() -> co::Co<>
           = t::PhysicalTime { next_frame_deadline_.get() + period_ns };
       }
       const auto now = GetPhysicalClock().Now();
-      // If we fell significantly behind, re-synchronize to avoid accumulating
-      // lag (late by more than one period).
+      // A frame that is late by more than a period has used up its wait: the
+      // next one begins at once, and the periods count from here again.
       if (now.get() > next_frame_deadline_.get() + period_ns) {
-        next_frame_deadline_ = t::PhysicalTime { now.get() + period_ns };
+        next_frame_deadline_ = now;
       }
 
       // Sleep until a little before the deadline to mitigate OS sleep
