@@ -292,14 +292,6 @@ The code departs from this design in these places:
   clouds and the cameras skip a wrong value, take the rest, and answer `true`.
   Unknown names are skipped in nearly all tables of settings
   ([#263](https://github.com/abdes/DroidNet/issues/263)).
-- **A function that is called when a load ends is outside the rules.** It is
-  called at the start of a frame, before the engine has said which scene and
-  which time this frame has, so it finds neither. It is called although its
-  script has ended, and its error is only a line in the log
-  ([#261](https://github.com/abdes/DroidNet/issues/261)).
-- **A listener that such a function makes belongs to nobody.** It is never
-  removed. If it fails, the engine takes the whole scripting module away, and no
-  script runs any more ([#261](https://github.com/abdes/DroidNet/issues/261)).
 - **Nodes can be changed in `frame_start` and `frame_end`**, where the engine
   loop [allows no change of the game](../../src/Oxygen/Core/PhaseRegistry.h)
   ([#263](https://github.com/abdes/DroidNet/issues/263)).

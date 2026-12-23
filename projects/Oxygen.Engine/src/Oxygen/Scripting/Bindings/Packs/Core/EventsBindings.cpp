@@ -690,6 +690,12 @@ auto CreateEventListenerOwner(lua_State* state, std::function<bool()> is_live)
   return owner;
 }
 
+auto GetActiveEventListenerOwner(lua_State* state) -> EventOwnerId
+{
+  const auto* runtime = FindRuntime(state);
+  return runtime == nullptr ? 0 : runtime->active_owner;
+}
+
 ScopedEventListenerOwner::ScopedEventListenerOwner(
   lua_State* state, const EventOwnerId owner)
   : state_(state)

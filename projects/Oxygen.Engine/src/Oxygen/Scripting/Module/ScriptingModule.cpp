@@ -440,7 +440,7 @@ auto ScriptingModule::DestroyRuntime() noexcept -> void
   active_slot_indices_.clear();
   active_slots_sorted_ = true;
   error_frames_.clear();
-  task_queue_.Drain();
+  load_queue_.Clear();
 }
 
 auto ScriptingModule::OnSessionEnd(
@@ -592,7 +592,6 @@ auto ScriptingModule::OnFrameStart(observer_ptr<engine::FrameContext> context)
 {
   EnsureSceneObservation(context);
   if (lua_state_ != nullptr) {
-    ProcessPendingTasks();
     const ScopedActiveFrameContext active_context(lua_state_, context);
     bindings::SetActiveEventPhase(lua_state_, "frame_start");
     bindings::QueueEngineEvent(lua_state_, "frame.start", "frame_start");
@@ -655,6 +654,7 @@ auto ScriptingModule::OnGameplay(observer_ptr<engine::FrameContext> context)
 
   if (lua_state_ != nullptr) {
     const ScopedActiveFrameContext active_context(lua_state_, context);
+    DeliverLoads(context);
     const auto dispatch_result
       = bindings::DispatchEventsForPhase(lua_state_, "gameplay");
     ReportEventDispatchErrors(context, "gameplay", dispatch_result);
@@ -763,7 +763,7 @@ auto ScriptingModule::InitializeSandbox() -> ScriptExecutionResult
   luaL_sandbox(lua_state_);
   runtime_env_ref_ = CreateRuntimeEnvironment(lua_state_);
 
-  task_queue_.StartSession();
+  load_queue_.StartSession();
 
   for (const auto& pack : binding_packs_) {
     if (!pack
@@ -848,10 +848,10 @@ auto ScriptingModule::UnregisterBindingPack(std::string_view pack_name) -> bool
   return old_size != binding_packs_.size();
 }
 
-auto ScriptingModule::SubmitMainThreadTask(
-  Task task, ScriptingSessionId session_id) -> void
+auto ScriptingModule::SubmitLoad(
+  ScriptLoadCallback load, const ScriptingSessionId session_id) -> void
 {
-  task_queue_.Submit(std::move(task), session_id);
+  load_queue_.Submit(std::move(load), session_id);
 }
 
 auto ScriptingModule::AddDiagnosticHandler(ScriptDiagnosticHandler handler)
@@ -878,18 +878,59 @@ auto ScriptingModule::SetDiagnosticSources(
 
 auto ScriptingModule::GetSessionId() const -> ScriptingSessionId
 {
-  return task_queue_.GetSessionId();
+  return load_queue_.GetSessionId();
 }
 
-auto ScriptingModule::ProcessPendingTasks() -> void
+auto ScriptingModule::DeliverLoads(
+  const observer_ptr<engine::FrameContext> context) -> void
 {
-  if (lua_state_ == nullptr) {
-    return;
+  // Outside of instances there is nobody to stop, only an error to report.
+  auto no_instance = SlotRuntimeState {};
+  for (const auto& load : load_queue_.Take()) {
+    auto* const instance
+      = load.owner == 0 ? &no_instance : FindInstance(load.owner);
+    if (instance != nullptr) {
+      if (auto failure = CallLoadFunction(*instance, load)) {
+        FaultInstance(
+          *instance, context, load.binding_name, std::move(*failure));
+      }
+    }
+    lua_unref(lua_state_, load.function_ref);
   }
+}
 
-  // Set active engine context for tasks that might need it
-  const ScopedActiveFrameContext active_context(lua_state_, nullptr);
-  task_queue_.Process(lua_state_);
+auto ScriptingModule::CallLoadFunction(const SlotRuntimeState& state,
+  const ScriptLoadCallback& load) -> std::optional<ScriptDiagnostic>
+{
+  const ScopedLuaStackTop stack_guard(lua_state_, "CallLoadFunction");
+  const bindings::ScopedEventListenerOwner owner_scope(lua_state_, load.owner);
+  detail::PushErrorFrameCollector(lua_state_, &error_frames_);
+  const auto handler_index = lua_gettop(lua_state_);
+  lua_getref(lua_state_, load.function_ref);
+  load.push_result(lua_state_);
+  const auto call_status
+    = lua_pcall(lua_state_, 1, kLuaNoResults, handler_index);
+  CHECK_F(call_status != LUA_ERRERR,
+    "lua_pcall returned LUA_ERRERR in CallLoadFunction");
+  if (call_status != LUA_OK) {
+    auto diagnostic = RuntimeDiagnostic(state, load.binding_name);
+    lua_pop(lua_state_, 2); // error object and handler
+    return diagnostic;
+  }
+  lua_pop(lua_state_, 1); // handler
+  return std::nullopt;
+}
+
+auto ScriptingModule::FindInstance(const uint64_t event_owner_id)
+  -> SlotRuntimeState*
+{
+  for (auto& [key, state] : slot_runtimes_) {
+    if (state.event_owner_id == event_owner_id) {
+      return !state.faulted && IsCurrentSlotRuntime(key, state) ? &state
+                                                                : nullptr;
+    }
+  }
+  return nullptr;
 }
 
 auto ScriptingModule::InvokePhaseHook(const std::string_view hook_name,

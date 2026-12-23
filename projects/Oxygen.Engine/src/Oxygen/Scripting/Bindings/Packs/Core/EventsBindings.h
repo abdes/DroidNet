@@ -45,6 +45,10 @@ auto CreateEventListenerOwner(lua_State* state, std::function<bool()> is_live)
 //! registrations.
 auto RetireEventListenerOwner(lua_State* state, EventOwnerId owner) -> void;
 
+//! The owner that listeners made now belong to: the instance whose code runs,
+//! or zero.
+auto GetActiveEventListenerOwner(lua_State* state) -> EventOwnerId;
+
 //! Attributes listener registration to the active script-runtime incarnation.
 class ScopedEventListenerOwner final {
 public:

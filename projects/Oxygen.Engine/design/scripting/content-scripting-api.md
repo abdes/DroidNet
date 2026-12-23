@@ -227,11 +227,9 @@ The code departs from this design in these places:
   in the engine, whatever their size, and the renderer takes them for one thing
   that changes all the time. Neither appears while both are in the picture
   ([#262](https://github.com/abdes/DroidNet/issues/262)).
-- **The function is called after the script has ended** (M5), and does not find
-  the scene. The [script API](script-api.md#what-is-not-so-yet) has the rest
-  ([#261](https://github.com/abdes/DroidNet/issues/261)).
-- **Input actions and contexts are not loaded.** The function is called at once,
-  inside the call, with what is in memory, and the call answers `false`
+- **An input action is not loaded by itself.** Only one that is in memory
+  already is handed over, for example because a context that uses it is loaded.
+  Otherwise the function gets `nil`
   ([#261](https://github.com/abdes/DroidNet/issues/261)).
 - **An unknown setting of a form is skipped**, and an unknown form is `nil`
   ([#263](https://github.com/abdes/DroidNet/issues/263)).
