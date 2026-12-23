@@ -244,11 +244,11 @@ struct PakFooter {
   ResourceTable script_resource_table = {}; // ScriptResourceDesc entries
   ResourceTable physics_resource_table = {}; // PhysicsResourceDesc entries
 
-  // -- Embedded Browse Index (Optional) --
+  // -- Embedded Browse Index --
   //
-  // When non-zero, these fields describe the location of an embedded browse
-  // index (OXPAKBIX) used by editor/tooling for virtual-path enumeration.
-  // Runtime loading does not require this index.
+  // The location of the browse index (OXPAKBIX), which every pak holds:
+  // editors and tools enumerate virtual paths with it, and a texture is found
+  // by its virtual path through it. Loading an asset by key does not read it.
   OffsetT browse_index_offset = 0;
   uint64_t browse_index_size = 0;
 

@@ -1,6 +1,9 @@
 # Pak format
 
-> Defines the PAK file format (layout, alignment, classification).
+- **Purpose:** What a pak file holds, and how its bytes are laid out and
+  aligned.
+- **Status:** Partly built. The types marked future have no format yet.
+- **Reviewed:** 2026-12-23
 
 This document defines a binary `.pak` container format optimized for GPU asset
 streaming, alignment, and fast loading. Inspired by Unreal Engine, Frostbite,
@@ -13,11 +16,12 @@ flexibility, and maintainability:
 
 **First-Class Assets** have independent existence with AssetKeys and can be
 loaded individually across PAK files. They contain complex hierarchical data and
-reference other assets or resources through embedded descriptors.
+reference other assets or resources through their
+[reference inventory](#references-of-an-asset).
 
-**Resources** are simple data blobs (textures, buffers, audio) grouped by type
-for optimal memory mapping and GPU streaming. They are referenced by ID within
-resource tables and cannot exist independently.
+**Resources** are simple data blobs (textures, buffers, audio, scripts, physics)
+grouped by type for optimal memory mapping and GPU streaming. They are
+referenced by ID within resource tables and cannot exist independently.
 
 **Embedded Descriptors** are metadata structures that exist only within asset
 descriptors, providing hierarchical organization without independent loading
@@ -27,14 +31,20 @@ capability.
 
 #### First-Class Assets
 
-| Type                    | Purpose                                |
-| ----------------------- | -------------------------------------- |
-| **GeometryAsset**       | Multi-LOD mesh hierarchies             |
-| **MaterialAsset**       | Shader + texture combinations          |
-| **SceneAsset**          | Scene composition                      |
-| **PrefabAsset**         | Reusable object templates (future)     |
-| **AnimationAsset**      | Animation sequences (future)           |
-| **ParticleSystemAsset** | Particle behavior definitions (future) |
+| Type                         | Purpose                                       |
+| ---------------------------- | --------------------------------------------- |
+| **GeometryAsset**            | Multi-LOD mesh hierarchies                    |
+| **MaterialAsset**            | Shader + texture combinations                 |
+| **SceneAsset**               | Scene composition                             |
+| **ScriptAsset**              | Script source or bytecode, and its parameters |
+| **InputActionAsset**         | An input action                               |
+| **InputMappingContextAsset** | Bindings of keys to input actions             |
+| **PhysicsMaterialAsset**     | Friction, restitution and density             |
+| **CollisionShapeAsset**      | A collision shape                             |
+| **PhysicsSceneAsset**        | The physics of a scene                        |
+| **PrefabAsset**              | Reusable object templates (future)            |
+| **AnimationAsset**           | Animation sequences (future)                  |
+| **ParticleSystemAsset**      | Particle behavior definitions (future)        |
 
 #### Resources
 
@@ -43,9 +53,10 @@ capability.
 | **TextureResource**       | GPU texture data                                         |
 | **BufferResource**        | Vertex/index/constant buffers                            |
 | **ShaderResource**        | Compiled shader bytecode (stored separately, not in PAK) |
-| **AudioResource**         | Compressed audio data (future)                           |
+| **AudioResource**         | Audio data (the format holds it, nothing loads it yet)   |
 | **AnimationDataResource** | Bone weights, keyframes (future)                         |
-| **CollisionMeshResource** | Physics collision data (future)                          |
+| **ScriptResource**        | Script source or bytecode                                |
+| **PhysicsResource**       | Physics data cooked for its backend                      |
 
 #### Embedded Descriptors
 
@@ -60,92 +71,84 @@ capability.
 ## 📦 2. Asset Data Blobs
 
 - Raw binary data for all resources, grouped by type for optimal memory mapping.
-- Each resource is aligned to its required boundary
+- Each resource starts on a 4 KiB boundary
 - Resources are stored in GPU-native formats:
-  - Textures: BCn, ASTC, etc.
+  - Textures: BC7, or uncompressed
   - Buffers: tightly packed vertex/index data, aligned constant buffer data
   - Audio: compressed audio data (PCM, Vorbis, etc.)
 
 > **Shader Bytecode Storage:**
 >
-> Compiled shader bytecode blobs are not stored in the PAK file. Instead, all
-> shaders are pre-compiled at engine startup (if needed) and written to a
-> dedicated binary file separate from the PAK. This allows for platform-specific
-> optimization, rapid iteration, and avoids unnecessary duplication in asset
-> bundles. The engine loads shader bytecode from this external file as needed.
+> Compiled shader bytecode blobs are not stored in the PAK file. Instead, the
+> build compiles all shaders and writes them to a dedicated binary file separate
+> from the PAK. This allows for platform-specific optimization, rapid iteration,
+> and avoids unnecessary duplication in asset bundles. The engine loads this
+> file when it starts.
 >
-> **Direct Mapping Rationale:**
+> **Alignment Rationale:**
 >
-> Asset data in the PAK file is padded and aligned to its required boundary so
-> that it can be directly mapped into memory (e.g., via memory-mapped files) and
-> used in-place by the engine or uploaded to the GPU without additional copying
-> or realignment. This enables zero-copy streaming and the most efficient asset
-> loading strategies, especially on platforms or engines that support direct
-> file mapping to GPU resources. If the data were not aligned in the file,
-> direct mapping would not be possible, and extra memory copies or realignment
-> would be required at load time.
+> A resource can be read straight from the file, unbuffered, or handed to
+> DirectStorage as it lies there, because it starts on a 4 KiB boundary. If the
+> data were not aligned in the file, these reads would need extra memory copies
+> or realignment at load time.
 >
 > **Summary:** Padding/alignment in the PAK file is not strictly required for
-> all loading strategies, but it is essential for supporting direct mapping and
-> zero-copy streaming, which are important for high-performance engines and
+> all loading strategies, but it is essential for unbuffered reads and zero-copy
+> streaming, which are important for high-performance engines and
 > future-proofing the format.
 
 ---
 
 ## 🧠 3. GPU Alignment Guidelines
 
-| Resource Type   | PAK File Alignment | GPU Upload Alignment (D3D12 Example) | Notes                                                                               |
-| --------------- | ------------------ | ------------------------------------ | ----------------------------------------------------------------------------------- |
-| Constant Buffer | 256 bytes          | 256 bytes (CBV upload)               | Required by D3D12/Vulkan for CBV; PAK file aligns for direct mapping                |
-| Vertex Buffer   | 16 bytes           | 16 bytes (VB upload)                 | D3D12 requires 16-byte alignment for vertex buffers; PAK file matches for zero-copy |
-| Index Buffer    | 4 bytes            | 4 bytes (IB upload)                  | D3D12 requires 4-byte alignment for index buffers                                   |
-| Texture Data    | 256 bytes          | 256 bytes (copy/upload)              | D3D12 optimal copy granularity; PAK file aligns for direct mapping                  |
-| Audio Data      | 16 bytes           | 16 bytes                             | For cache line alignment; not directly uploaded to GPU                              |
+Three alignments must not be confused:
+
+| Alignment                   | Where                                                         | Bytes                         |
+| --------------------------- | ------------------------------------------------------------- | ----------------------------- |
+| Of a payload in the file    | Every payload, whatever its type; each region is padded to it | 4096 (`kPakPayloadAlignment`) |
+| Of the metadata in the file | Tables, asset descriptors, directory, browse index, footer    | 16 (`kPakMetadataAlignment`)  |
+| Of a texture's data         | The `alignment` that its table row records                    | 256                           |
+
+The first satisfies the third, and what the GPU copies below ask for.
 
 ### Alignment Clarification: Storage vs GPU Upload
 
 **PAK File Alignment:** All resources in the PAK file are padded and aligned to
-their required boundaries for direct memory mapping. This means buffer and
-texture data can be mapped into memory without additional copying or
-realignment, enabling zero-copy streaming and efficient asset loading.
+4 KiB. The metadata is mapped and parsed in place. A payload is not: it is read
+into memory, then copied to the GPU.
+[Direct uploads](../proposals/vortex-direct-upload/README.md), a proposal, would
+use the alignment to remove the copies on the CPU.
 
 **GPU Upload Alignment (D3D12 Example):** When uploading resources to the GPU
 (e.g., via Direct3D12), the engine must respect the alignment requirements of
-the graphics API:
+the graphics API (`UploadPolicy`):
 
-- **Constant Buffers:** Must be 256-byte aligned for CBV creation and upload.
-- **Vertex Buffers:** Must be 16-byte aligned for VB upload.
-- **Index Buffers:** Must be 4-byte aligned for IB upload.
-- **Textures:** Must be 256-byte aligned for optimal copy granularity.
+- **Texture rows:** a pitch of 256 bytes.
+- **Texture subresources:** placed on 512 bytes.
+- **Buffer copies:** 4 bytes.
 
-The engine ensures that the alignment in the PAK file matches the GPU upload
-requirements, allowing direct mapping or efficient copying. If the PAK file were
-not aligned, additional memory copies or realignment would be required at load
-time, reducing performance.
+The cooker's D3D12 packing gives a texture payload these pitches and placements,
+so its rows already have the layout of the copy.
 
-**Why align PAK data to GPU requirements?**
+**Why align PAK data?**
 
-Storing asset data in the PAK file aligned to GPU requirements (e.g., 256 bytes
-for constant buffers, 16 bytes for vertex buffers) enables direct memory mapping
-and zero-copy streaming, which are critical for high-performance asset loading
-and rendering. If PAK data were stored unaligned, every resource would require
-extra memory copies and realignment at load time, increasing CPU overhead and
-latency—especially for large or streaming assets.
+One boundary for all payloads makes each of them readable without a buffer in
+between, which is critical for high-performance asset loading. If PAK data were
+stored unaligned, every resource would require extra memory copies and
+realignment at load time, increasing CPU overhead and latency—especially for
+large or streaming assets.
 
-Modern engines (Unreal, Frostbite, etc.) align asset data in their containers to
-match GPU requirements, specifically to enable direct mapping and efficient
-upload. D3D12MemAlloc enforces alignment for GPU resources, so matching
-alignment in the PAK file allows the engine to avoid costly intermediate buffers
-and double-copy operations.
+Modern engines (Unreal, Frostbite, etc.) align asset data in their containers
+for efficient upload. Alignment in the PAK file allows the engine to avoid
+costly intermediate buffers and double-copy operations.
 
 While unaligned storage saves a small amount of disk space, the performance cost
 at load time outweighs the benefit. Alignment is essential for future-proofing,
 streaming, and efficient resource management.
 
-**Summary:** PAK file alignment is designed to match GPU upload requirements
-(especially for D3D12 and Vulkan), enabling direct mapping and zero-copy
-streaming. This distinction is critical for high-performance asset loading and
-future-proofing the format.
+**Summary:** PAK file alignment is designed for unbuffered reads and zero-copy
+streaming, and satisfies what the GPU copies need. This distinction is critical
+for high-performance asset loading and future-proofing the format.
 
 **Module boundary note:** This document explains the _format_ constraints.
 Actual upload planning, staging, command recording, and fence tracking are
@@ -160,58 +163,73 @@ The binary layout of a `.pak` file is as follows:
 
 ```text
 [ PakHeader ]
-[ Textures (Data Blobs) ]
-    [ Texture 0 Data (aligned)]
-    [ Texture 1 Data (aligned)]
-    ...
-[ Buffers (Data Blobs) ]
-    [ Buffer 0 Data (aligned)]
-    [ Buffer 1 Data (aligned)]
-    ...
-[ Audio Blobs (Data Blobs) ]
-    [ Audio Blob 0 Data (aligned)]
-    ...
-
-... Other data blob types (excluding shaders)
-
+[ Regions (Data Blobs), each padded to 4 KiB ]
+    [ Textures ]
+        [ Texture 0 Data (4 KiB aligned)]
+        [ Texture 1 Data (4 KiB aligned)]
+        ...
+    [ Buffers ]
+    [ Audio ]
+    [ Scripts ]
+    [ Physics ]
 [ Global Resource Tables ]
     [ TextureTable[] ]
         [ TextureTableEntry 0 ]
         [ TextureTableEntry 1 ]
         ...
     [ BufferTable[] ]
-        [ BufferTableEntry 0 ]
-        [ BufferTableEntry 1 ]
-        ...
     [ AudioTable[] ]
-        [ AudioTableEntry 0 ]
-        ...
+    [ ScriptTable[] ]
+    [ PhysicsTable[] ]
 [ Asset Descriptors ]
     [ Asset 0 Descriptor (e.g. GeometryAsset, MaterialAsset, ...) ]
     [ Asset 1 Descriptor ]
     ...
     [ Asset N-1 Descriptor (aligned) ]
-[ Browse Index (Optional) ]
-    [ PakBrowseIndexHeader ]
-    [ PakBrowseIndexEntry[] ]
-    [ UTF-8 String Table (not null-terminated) ]
+[ Reference Inventories ]
+    [ References of Asset 0 ]
+    ...
 [ AssetDirectory[] ]
     [ AssetDirectoryEntry 0 ]
     [ AssetDirectoryEntry 1 ]
     ...
     [ AssetDirectoryEntry N-1 ]
+[ Browse Index ]
+    [ PakBrowseIndexHeader ]
+    [ PakBrowseIndexEntry[] ]
+    [ PakBrowseIndexTextureEntry[] ]
+    [ UTF-8 String Table (not null-terminated) ]
+[ Catalog ]
 [ PakFooter ]
 ```
 
+Row 0 of a table is reserved. It holds the fallback texture, and nothing for
+buffers, scripts and physics. The reference inventories and the catalog have no
+alignment of their own.
+
+The catalog names the pak's mount, its assets, what it deletes and what it
+requires of other mounts ([patch resolution](patch-resolution.md)). Every pak
+has one.
+
+### References of an asset
+
+A descriptor does not hold keys or table indices. It holds local slots into the
+reference inventory of its asset, which lists the resources and the assets it
+uses. The directory entry says where the inventory is. When a pak is built, only
+the inventories are rewritten for the new tables; the descriptors are copied as
+they are. The exception is a script whose source is an external file: its source
+goes into the pak, and its descriptor no longer names the file.
+
 ## 🔎 5. Embedded Browse Index (Virtual Paths)
 
-The `.pak` directory is keyed by `AssetKey` and is sufficient for runtime
-loading, but it is not sufficient for editor browsing because it does not
+The `.pak` directory is keyed by `AssetKey` and is sufficient to load an asset
+by its key, but it is not sufficient for editor browsing because it does not
 contain canonical virtual paths.
 
 To support editor and tooling workflows (scene explorer, content browser,
-diagnostics), a pak file may embed a **Browse Index** that maps virtual paths to
-`AssetKey`.
+diagnostics), and to find a texture by its virtual path, every pak file embeds a
+**Browse Index** that maps virtual paths to `AssetKey`, and those of textures to
+their row in the texture table.
 
 ### Location
 
@@ -221,24 +239,23 @@ location is referenced from the pak footer fields:
 - `PakFooter.browse_index_offset` (uint64, absolute)
 - `PakFooter.browse_index_size` (uint64, size in bytes)
 
-If either value is `0`, the browse index is considered absent.
+A pak without a browse index is refused.
 
-> Recommended placement: immediately before `PakFooter` to keep patching simple
-> (write the blob, then write the footer with the final offset/size).
+> Placement: after the directory. Only the catalog and the footer follow it.
 
-### Payload Format (v1)
+### Payload Format
 
 All values are little-endian.
 
 #### PakBrowseIndexHeader (24 bytes)
 
-| Field               | Type    | Notes             |
-| ------------------- | ------- | ----------------- |
-| `magic`             | 8 bytes | ASCII `OXPAKBIX`  |
-| `version`           | uint32  | `1`               |
-| `entry_count`       | uint32  | number of entries |
-| `string_table_size` | uint32  | bytes             |
-| `reserved`          | uint32  | must be 0         |
+| Field                 | Type    | Notes                     |
+| --------------------- | ------- | ------------------------- |
+| `magic`               | 8 bytes | ASCII `OXPAKBIX`          |
+| `version`             | uint32  | `kBrowseIndexVersion`     |
+| `entry_count`         | uint32  | number of asset entries   |
+| `texture_entry_count` | uint32  | number of texture entries |
+| `string_table_size`   | uint32  | bytes                     |
 
 #### PakBrowseIndexEntry (24 bytes)
 
@@ -247,6 +264,16 @@ All values are little-endian.
 | `asset_key`           | 16 bytes | serialized `AssetKey`        |
 | `virtual_path_offset` | uint32   | offset into the string table |
 | `virtual_path_length` | uint32   | length in bytes              |
+
+#### PakBrowseIndexTextureEntry (12 bytes)
+
+| Field                 | Type   | Notes                        |
+| --------------------- | ------ | ---------------------------- |
+| `texture_index`       | uint32 | row in the texture table     |
+| `virtual_path_offset` | uint32 | offset into the string table |
+| `virtual_path_length` | uint32 | length in bytes              |
+
+Several paths may name one texture.
 
 #### String Table
 
@@ -260,28 +287,29 @@ See [virtual paths](virtual-paths.md).
 
 ### Requirements
 
-- Runtime loading does not require the browse index.
+- Loading an asset by its key does not read the browse index. Resolving a
+  texture by its virtual path does.
 - Editor browsing and any feature that needs **virtual-path enumeration**
-  requires the browse index to be present.
+  requires the browse index.
 
 ## Loading Procedure
 
-1. **Bootstrap Phase**: Load PakFooter and AssetDirectory to build asset lookup
-   table
-2. **Resource Resolution**: Load required Global Resource Tables based on asset
-   types needed
+1. **Bootstrap Phase**: Map the metadata, check the header, footer, catalog,
+   directory, tables and browse index, and build the asset lookup table
+2. **Resource Resolution**: Read the rows of the Global Resource Tables as they
+   are needed
 3. **Asset Loading**: For each requested asset: a. Load asset descriptor using
-   AssetKey -> directory entry -> descriptor mapping b. Parse embedded asset
-   (AssetKey) and resource (ResourceIndexT) references within the descriptor c.
-   Recursively resolve embedded AssetKey dependencies d. Resolve resource IDs to
-   actual data offsets using resource tables e. Memory map or load required data
-   blob regions
+   AssetKey -> directory entry -> descriptor mapping b. Read its reference
+   inventory, and resolve the slots of the descriptor to assets (AssetKey) and
+   resources (ResourceIndexT) c. Recursively load the assets it names d. Resolve
+   resource IDs to actual data offsets using resource tables e. Read the
+   payloads
 
 **Loading Strategy Benefits:**
 
 - **Partial Loading**: Only load resource tables and data regions actually
   needed
-- **Memory Mapping**: Entire resource regions can be memory mapped efficiently
+- **Memory Mapping**: The metadata is mapped and parsed in place
 - **Stable References**: Resource IDs remain valid regardless of loading order
 - **Deduplication**: Multiple assets can reference the same resource ID
 - **Platform Optimization**: Skip resource types not supported on target
