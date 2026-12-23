@@ -1826,18 +1826,4 @@ auto ImportManifest::AddBaseCookedContextRoots(
   }
 }
 
-auto ImportManifest::BuildRequests(std::vector<ImportDiagnostic>& diagnostics,
-  const std::shared_ptr<const CapturedInputSet>& captured_inputs) const
-  -> std::vector<ImportRequest>
-{
-  std::vector<ImportRequest> requests;
-  requests.reserve(jobs.size());
-  for (const auto& job : jobs) {
-    if (auto request = job.BuildRequest(diagnostics, captured_inputs)) {
-      requests.push_back(std::move(*request));
-    }
-  }
-  return requests;
-}
-
 } // namespace oxygen::content::import

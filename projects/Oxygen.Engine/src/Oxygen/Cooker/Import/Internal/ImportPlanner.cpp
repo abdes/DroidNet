@@ -74,13 +74,6 @@ auto ImportPlanner::AddTextureResource(
     PlanItemKind::kTextureResource, std::move(debug_name), work_handle);
 }
 
-auto ImportPlanner::AddBufferResource(
-  std::string debug_name, WorkPayloadHandle work_handle) -> PlanItemId
-{
-  return AddItem(
-    PlanItemKind::kBufferResource, std::move(debug_name), work_handle);
-}
-
 auto ImportPlanner::AddMaterialAsset(
   std::string debug_name, WorkPayloadHandle work_handle) -> PlanItemId
 {

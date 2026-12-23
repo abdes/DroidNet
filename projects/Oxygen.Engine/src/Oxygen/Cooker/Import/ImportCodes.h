@@ -35,7 +35,6 @@ namespace oxygen::content::import::import_codes {
   inline constexpr std::string_view kOutputMissing = "import.output_missing";
   inline constexpr std::string_view kOutputMountMixed = "import.output_mount_mixed";
   inline constexpr std::string_view kPhysicsResourceEmitterFinalizeFailed = "import.physics_resource_emitter_finalize_failed";
-  inline constexpr std::string_view kPlanBufferUnmapped = "import.plan.buffer_unmapped";
   inline constexpr std::string_view kPlanCapacityBlocked = "import.plan.capacity_blocked";
   inline constexpr std::string_view kPlanDeadlock = "import.plan.deadlock";
   inline constexpr std::string_view kPlanGeometryUnmapped = "import.plan.geometry_unmapped";

@@ -36,7 +36,6 @@
 #include <Oxygen/Cooker/Import/Internal/Jobs/ModelImportJob.h>
 #include <Oxygen/Cooker/Import/Internal/MaterialSource.h>
 #include <Oxygen/Cooker/Import/Internal/ModelSettings.h>
-#include <Oxygen/Cooker/Import/Internal/Pipelines/BufferPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/GeometryPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/MaterialPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/MeshBuildPipeline.h>
@@ -453,7 +452,6 @@ auto ModelImportJob::BuildPlan(ParsedModel& model, const ImportRequest& request,
   auto plan = std::make_unique<PlannedModelImport>();
   plan->planner.RegisterPipeline<TexturePipeline>(
     PlanItemKind::kTextureResource);
-  plan->planner.RegisterPipeline<BufferPipeline>(PlanItemKind::kBufferResource);
   plan->planner.RegisterPipeline<MaterialPipeline>(
     PlanItemKind::kMaterialAsset);
   plan->planner.RegisterPipeline<MeshBuildPipeline>(PlanItemKind::kMeshBuild);

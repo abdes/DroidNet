@@ -295,7 +295,7 @@ NOLINT_TEST(RequestRefusalsTest, AJobLeavesADocumentsRefusalWhereItIs)
   EXPECT_EQ(diagnostics.front().source_path, "missing.material.json");
 }
 
-//! `BuildRequests` keeps every job's refusal, each located by its own job.
+//! Each refused job of a manifest locates its refusal by its own index.
 NOLINT_TEST(RequestRefusalsTest, EveryRefusedJobReportsAtItsOwnIndex)
 {
   auto manifest = ImportManifest {};
@@ -309,7 +309,9 @@ NOLINT_TEST(RequestRefusalsTest, EveryRefusedJobReportsAtItsOwnIndex)
   }
   auto diagnostics = std::vector<ImportDiagnostic> {};
 
-  EXPECT_TRUE(manifest.BuildRequests(diagnostics).empty());
+  for (const auto& job : manifest.jobs) {
+    EXPECT_FALSE(job.BuildRequest(diagnostics).has_value());
+  }
   ASSERT_EQ(diagnostics.size(), 2U) << DiagnosticSummary(diagnostics);
   EXPECT_EQ(diagnostics.at(0).json_pointer, "/jobs/0/unit_scale");
   EXPECT_EQ(diagnostics.at(1).json_pointer, "/jobs/1/unit_scale");

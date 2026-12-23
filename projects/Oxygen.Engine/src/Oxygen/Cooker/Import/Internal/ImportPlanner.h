@@ -114,10 +114,6 @@ public:
   OXGN_COOK_API auto AddTextureResource(
     std::string debug_name, WorkPayloadHandle work_handle) -> PlanItemId;
 
-  //! Register a buffer resource plan item.
-  OXGN_COOK_API auto AddBufferResource(
-    std::string debug_name, WorkPayloadHandle work_handle) -> PlanItemId;
-
   //! Register a material asset plan item.
   OXGN_COOK_API auto AddMaterialAsset(
     std::string debug_name, WorkPayloadHandle work_handle) -> PlanItemId;
@@ -180,7 +176,6 @@ private:
   std::vector<ReadinessTracker> trackers_;
   std::vector<PlanItemId> required_storage_;
   std::vector<uint8_t> satisfied_storage_;
-  std::vector<PlanItemId> prerequisites_storage_;
   std::array<std::optional<TypeId>, kPlanKindCount> pipeline_registry_ {};
 };
 

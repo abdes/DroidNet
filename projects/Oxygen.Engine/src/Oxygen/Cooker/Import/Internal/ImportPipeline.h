@@ -24,7 +24,6 @@ namespace oxygen::content::import {
 //! Kinds of import plan items.
 enum class PlanItemKind : uint8_t {
   kTextureResource,
-  kBufferResource,
   kMaterialAsset,
   kMeshBuild,
   kGeometryAsset,
@@ -38,8 +37,6 @@ enum class PlanItemKind : uint8_t {
   switch (kind) {
   case PlanItemKind::kTextureResource:
     return "Texture";
-  case PlanItemKind::kBufferResource:
-    return "Buffer";
   case PlanItemKind::kMaterialAsset:
     return "Material";
   case PlanItemKind::kMeshBuild:
@@ -53,7 +50,7 @@ enum class PlanItemKind : uint8_t {
   return "Unknown";
 }
 
-inline constexpr size_t kPlanKindCount = 6;
+inline constexpr size_t kPlanKindCount = 5;
 
 //! Progress counters for a resource pipeline.
 /*!
