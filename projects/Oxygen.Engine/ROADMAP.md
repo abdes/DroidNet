@@ -288,12 +288,13 @@ link named "Design" leads to it.
 
 ### Open items of the content loader
 
-| Item   |     | Kind         | What it is                                        |
-| ------ | --- | ------------ | ------------------------------------------------- |
-| [#124] | 💤  | Put&nbsp;off | Cancel the load of one asset                      |
-| [#125] | 💤  | Put&nbsp;off | Read a part of a large asset                      |
-| [#126] | 💤  | Put&nbsp;off | Show what depends on what among the loaded assets |
-| [#127] | 💤  | Put&nbsp;off | Measure how fast assets load                      |
+| Item            |     | Kind         | What it is                                        |
+| --------------- | --- | ------------ | ------------------------------------------------- |
+| [Test coverage] | 🔍  | Unproven     | Critical tests that are missing                   |
+| [#124]          | 💤  | Put&nbsp;off | Cancel the load of one asset                      |
+| [#125]          | 💤  | Put&nbsp;off | Read a part of a large asset                      |
+| [#126]          | 💤  | Put&nbsp;off | Show what depends on what among the loaded assets |
+| [#127]          | 💤  | Put&nbsp;off | Measure how fast assets load                      |
 
 ### Open items of the scene
 
@@ -742,6 +743,32 @@ host other than the demos would have to do it again. The
 original text is in Git:
 `git show fd7811cd5:projects/Oxygen.Engine/design/physics/softbody-vehicle-remediation-plan.md`.
 
+### Asset loader test coverage
+
+The [asset loader](design/content/asset-loader.md) promises more than its tests
+prove. Except for [#144], the code does these things, but nothing would show
+that a change broke them. The first ones would do the most harm:
+
+- **No file is read on the owning thread**, by a load or by a query. A read
+  there stops the frames, and no test found the one in [#144].
+- **A patch mounted between the decode of an asset and the start of its
+  dependencies** does not change what the load gives. A mistake here mixes two
+  versions of the content.
+- **A mount set committed while a load runs** is refused, and the old mounts
+  stay. Only a set prepared for older mounts is tested.
+- **The loader on a real event loop**, as the engine runs it. The tests of the
+  loader have none, so each payload read blocks. Only a pak source is tested
+  with a loop, alone.
+- **Two separate requests for one asset at the same time** read and decode it
+  once.
+- **A missing geometry or material** fails the asset that needs it with
+  `kDependencyMissing`. Only a missing physics material is tested.
+- **A file that cannot be read** fails the load with `std::system_error`.
+- **A load without a thread pool, or after a stop,** fails at once, and **a call
+  from another thread** stops the process.
+
+The proof that independent reads overlap belongs to [CL-01].
+
 ### No test loads a scene and checks its physics
 
 The tests of `SceneLoaderService` check files and lights, not bodies. The
@@ -1029,6 +1056,7 @@ original text is in Git:
 [EV01-NODE-ACTIVATION]: #ev01-node-activation
 [A scene's physics is loaded by the demo code]:
   #a-scenes-physics-is-loaded-by-the-demo-code
+[Test coverage]: #asset-loader-test-coverage
 [No test loads a scene and checks its physics]:
   #no-test-loads-a-scene-and-checks-its-physics
 [Half of a physics material is ignored]: #half-of-a-physics-material-is-ignored

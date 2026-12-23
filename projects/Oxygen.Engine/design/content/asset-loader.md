@@ -8,7 +8,7 @@
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
 [Terms](#terms) · [Design](#design) · [Decisions](#decisions) ·
-[Limits](#limits) · [Proof](#proof)
+[Limits](#limits)
 
 A game asks for a scene and gets it back with everything it needs to be used,
 while its frames continue. One thread owns the loader and everything it shares.
@@ -339,7 +339,10 @@ bytes can still be trusted:
 - A retired or replaced generation never changes, so the load completes from it.
 - A plain folder or a pak that is mounted again or cleared loses its read access
   at once. The loader checks the access again before it publishes, and the load
-  ends with null instead of publishing bytes that may have been overwritten.
+  ends with null instead of publishing bytes that may have been overwritten. An
+  error met while those bytes were read ends with null too: it says nothing
+  about the content. An asset of another source that needed the content fails
+  with `kDependencyMissing`, because its own source is still there.
 
 A host that replaces all mounts first stops asking for content, then awaits
 `WaitForPendingLoadsAsync`. That wait covers every accepted request, its
@@ -385,7 +388,8 @@ answers from memory.
 
 A query publishes nothing and keeps nothing in the cache. A scene that no mount
 holds, or that cannot be read, gives no result. When it is only an instance
-inside the scene that was asked for, the result reports it and holds the rest. A
+inside the scene that was asked for, the result reports it and holds the rest.
+An input context that cannot be read is left out of the list, with a warning. A
 query is not a load: `WaitForPendingLoadsAsync` does not wait for it, and it
 does not need to, because the query holds its own view.
 
@@ -568,53 +572,3 @@ again if its source is still mounted and the cache still holds it.
   [cache budget](../../src/Oxygen/Content/Docs/eviction-and-residency.md#cache-budget-and-trim),
   which can trigger a trim after a publication. It is separate from the payload
   budget.
-
-## Proof
-
-All tests are automated and are in
-[`Content/test`](../../src/Oxygen/Content/test). Unit tests check one part; the
-others run a real loader with a thread pool over files that they write.
-
-| #      | Given, when, then                                                                                                                        | Test                                                                                                                                                                                                                   |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S1     | Given a mounted material with an image, when it is loaded, then both are in memory and bound.                                            | `LoadAssetLooseCookedMaterialLoadsWithTexture` in [loading](../../src/Oxygen/Content/test/AssetLoader_loading_test.cpp)                                                                                                |
-| S1     | Given a callback, when the load ends, then it was called once, on the owning thread.                                                     | `CallbackPublishesOnceAndDrainIncludesFollowup` in [async](../../src/Oxygen/Content/test/AssetLoader_async_test.cpp)                                                                                                   |
-| S2     | Given a material that names one image in two fields, when it loads, then both fields have the same texture.                              | `LoadAssetLooseCookedMaterialLoadsWithTexture` in [loading](../../src/Oxygen/Content/test/AssetLoader_loading_test.cpp)                                                                                                |
-| S2     | Given one published result, when two requests take it, then each has its own hold on one object. Unit test.                              | `SharedDecodeCreatesIndependentRequestControls` in [release queue](../../src/Oxygen/Content/test/ContentReleaseQueue_test.cpp)                                                                                         |
-| S3, S4 | Given a load whose only waiter gave up during the decode, when it is asked for again, then the second request gets the object.           | `AssetLoadAfterCancelledWaiterCompletes`, `ResourceLoadAfterCancelledWaiterCompletes` in [async](../../src/Oxygen/Content/test/AssetLoader_async_test.cpp)                                                             |
-| S5     | Given a key that no mount holds, when it is loaded, then the result is null.                                                             | `LoadAssetNonExistentReturnsNull` in [loading](../../src/Oxygen/Content/test/AssetLoader_loading_test.cpp)                                                                                                             |
-| S6     | Given a scene that does not match its hash, when it is loaded, then the load fails with that defect.                                     | `LoadAssetRefusesASceneWithAStaleHash` in [scene](../../src/Oxygen/Content/test/AssetLoader_scene_test.cpp)                                                                                                            |
-| S7     | Given a physics sidecar whose material is missing, when it is loaded, then it fails with `kDependencyMissing` and is not published.      | `MissingPhysicsMaterialFailsTheSidecar` in [physics](../../src/Oxygen/Content/test/AssetLoader_physics_test.cpp)                                                                                                       |
-| S7     | Given a sidecar whose shape is refused, when it is loaded, then it fails with `kDependencyFailed` and the defect is nested.              | `RefusedShapeDescriptorFailsTheSidecar` in [physics](../../src/Oxygen/Content/test/AssetLoader_physics_test.cpp)                                                                                                       |
-| S7     | Given two sidecars for one scene, when the scene is loaded, then it fails with `kBindingFailed`.                                         | `TwoSidecarsForOneSceneFailItsLoad` in [generation](../../src/Oxygen/Content/test/AssetLoader_generation_test.cpp)                                                                                                     |
-| S8     | Given a scene whose fog names an absent texture, when it is loaded, then it loads and the field shows the error texture.                 | `MissingEnvironmentTextureShowsTheError` in [environment](../../src/Oxygen/Content/test/AssetLoader_environment_test.cpp)                                                                                              |
-| S9     | Given a decode in progress, when its generation is replaced or retired, then the load completes from the old one.                        | `ReplacementRetainsAnInFlightSourceBeforeDecodeCompletes`, `RetireDuringALoadCompletesFromTheRetiredGeneration` in [generation](../../src/Oxygen/Content/test/AssetLoader_generation_test.cpp)                         |
-| S9     | Given a loaded scene, when the source of its material is replaced, then it keeps its material and a new load gets the new one.           | `ExternalDependencyBindingsSurviveRootReplacement` in [generation](../../src/Oxygen/Content/test/AssetLoader_generation_test.cpp)                                                                                      |
-| S10    | Given a geometry that waits for its material, when its folder is mounted again, then the result is null and nothing stays held.          | `RevocationDuringDependenciesReleasesTemporaryCheckouts` in [generation](../../src/Oxygen/Content/test/AssetLoader_generation_test.cpp)                                                                                |
-| S11    | Given a callback that starts another load, when the host waits for the loader, then the wait ends after both.                            | `CallbackPublishesOnceAndDrainIncludesFollowup` in [async](../../src/Oxygen/Content/test/AssetLoader_async_test.cpp)                                                                                                   |
-| S12    | Given payloads in flight, when a larger one than the budget asks, then it is served alone and nobody overtakes it. Unit tests.           | `ServesAnOversizedLoadAlone`, `GrantsWaitingLoadsInArrivalOrder`, `ALaterLoadDoesNotBargeAhead` in [payload budget](../../src/Oxygen/Content/test/PayloadBudget_test.cpp)                                              |
-| S13    | Given cooked bytes and an issued key, when they are loaded, then the object is cached under the key.                                     | `LoadResourceFromBufferAsyncBufferResourceCachesDecodedResource` in [buffer](../../src/Oxygen/Content/test/AssetLoader_buffer_test.cpp)                                                                                |
-| S13    | Given an unknown key or one of another type, when bytes are loaded under it, then the result is null and nothing is decoded.             | `CookedResourceRejectsUnknownAndWrongKindBeforeDecode` in [buffer](../../src/Oxygen/Content/test/AssetLoader_buffer_test.cpp)                                                                                          |
-| S14    | Given scenes that instance others, when their hierarchy is read, then every node is listed, and an absent scene or a cycle is reported.  | `HierarchyListsNestedNodes`, `UnreadableInstancedSceneHasNoNodes`, `CycleEndsTheComposition` in [scene query](../../src/Oxygen/Content/test/AssetLoader_scene_query_test.cpp)                                          |
-| S14    | Given a query with a callback, when it ends, then the callback runs on the owning thread.                                                | `BridgesCompleteOnTheOwningThread` in [scene query](../../src/Oxygen/Content/test/AssetLoader_scene_query_test.cpp)                                                                                                    |
-| S15    | Given a decode in progress, when the loader stops, then the callback gets null, once.                                                    | `StopDuringDecodeCompletesWithNullAndReleasesCapture` in [async](../../src/Oxygen/Content/test/AssetLoader_async_test.cpp)                                                                                             |
-| S15    | Given a decode in progress, when the loader stops and runs again, then the request is cancelled and nothing of the old run is published. | `StopDrainsDirectAssetDecodeAndPublication`, `StopDrainsDirectResourceDecodeAndPublication`, `StopDrainsDirectCookedResourceDecodeAndPublication` in [async](../../src/Oxygen/Content/test/AssetLoader_async_test.cpp) |
-
-No test covers:
-
-- **Threads:** that no file is read on the owning thread; a call from another
-  thread (S17).
-- **Preconditions:** a load before activation, without a pool or after a stop
-  (S16); committing a mount set while a request is open (S11).
-- **Sharing:** two separate requests for one asset at the same time (S2); a stop
-  while several callbacks wait for one operation (S15).
-- **Failures:** a file that cannot be read (S6); a missing geometry or material
-  (S7); a texture that exists but is damaged (S8).
-- **Mounts:** a patch mounted between the decode of an asset and the start of
-  its dependencies (S9).
-- **The whole loader on an event loop:** its tests have none, so their awaited
-  reads are inline. `PayloadsAreAwaitedOnTheDriversLoop` in
-  [pak source](../../src/Oxygen/Content/test/PakFileSource_test.cpp) checks the
-  source alone.
-- **Overlap:** that the reads of independent dependencies overlap. The proof
-  belongs to [loading in parallel](../../plan/CL-01-parallel-loading.md).
