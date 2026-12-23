@@ -351,10 +351,10 @@ marks a fault in the code: the maintainer decides what happens to it.
 
 #### S6.5: physics
 
-- [Physics data](../projects/Oxygen.Engine/design/physics/physics.md) lists the
-  hydrator of the physics sidecar as a part of the runtime.
-  [Phase contracts](../projects/Oxygen.Engine/design/physics/phases.md) says it
-  is not built, and only the DemoShell has one.
+- [Physics data](../projects/Oxygen.Engine/design/physics/physics-authoring.md)
+  lists the hydrator of the physics sidecar as a part of the runtime.
+  [Scene and simulation](../projects/Oxygen.Engine/design/physics/scene-and-simulation.md)
+  says it is not built, and only the DemoShell has one.
 - The index of the engine answers how physics works, and never says who creates
   the bodies of a cooked scene.
 - Nothing says plainly that a PhysX backend

@@ -157,7 +157,7 @@ pair are read together.
 | [pak-builder.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Pak/pak-builder.md)                         | With `paktool_design`. The two share the packaging contract.                                      |
 | [shaderbake.md](../../projects/Oxygen.Engine/src/Oxygen/Graphics/Direct3D12/Tools/ShaderBake/Docs/shaderbake.md) | Problem, terms, contracts. Check it against the tool's README.                                    |
 | [pak-v7-animation-format-specification.md](../../projects/Oxygen.Engine/design/proposals/animation/README.md)    | Specified for animation. What is built must be checked and said.                                  |
-| [physics-pak-format.md](../../projects/Oxygen.Engine/src/Oxygen/Data/Docs/physics-pak-format.md)                 | With the physics cooking design and `physics.md`.                                                 |
+| [design/physics/cooked-physics.md](../../projects/Oxygen.Engine/design/physics/cooked-physics.md)                | With the physics cooking design and `physics.md`.                                                 |
 | [pak-format-evolution-ideas.md](../../projects/Oxygen.Engine/design/proposals/pak-format-ideas/README.md)        | Ideas, none built, and it says so. Belongs with proposals.                                        |
 
 ## Engine: running a scene
@@ -277,15 +277,15 @@ Beside their code, and staying there.
 | [Content/Docs/patch-resolution.md](../../projects/Oxygen.Engine/design/content/patch-resolution.md)                                      | Short contract. The licence header shows as text.                                            |
 | [Content/Docs/pak-format.md](../../projects/Oxygen.Engine/design/content/pak-format.md)                                                  | Pak layout and alignment. Check against the current format.                                  |
 | [Content/Docs/virtual-paths.md](../../projects/Oxygen.Engine/design/content/virtual-paths.md)                                            | Rules, beginning with why.                                                                   |
-| [Content/Docs/scenes-and-levels.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Docs/scenes-and-levels.md)                           | Problem and concept. Check against scene composition.                                        |
+| [design/content/scene-asset.md](../../projects/Oxygen.Engine/design/content/scene-asset.md)                                              | Problem and concept. Check against scene composition.                                        |
 | [Content/Docs/asset_database_and_ddc.md](../../projects/Oxygen.Engine/design/proposals/asset-database-and-derived-data/README.md)        | An idea for tools. What is built must be said.                                               |
 | [Content/Docs/tooling_and_diagnostics.md](../../projects/Oxygen.Engine/design/proposals/content-tooling-and-diagnostics/README.md)       | Same.                                                                                        |
 | [Content/Tools/UnicodeCodeGen/README.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Tools/UnicodeCodeGen/README.md)                 |                                                                                              |
 | [Content/Unicode/README.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Unicode/README.md)                                           |                                                                                              |
 | [Data/README.md](../../projects/Oxygen.Engine/src/Oxygen/Data/README.md)                                                                 | Guide to the module. Its examples need checking.                                             |
-| [design/physics/physics.md](../../projects/Oxygen.Engine/design/physics/physics.md) ◆                                                    | The mental model of identity and versioning reaches far beyond physics. Status notes inside. |
-| [Data/Docs/material-assets.md](../../projects/Oxygen.Engine/src/Oxygen/Data/Docs/material-assets.md)                                     | Focused.                                                                                     |
-| [Data/Docs/binary-packing.md](../../projects/Oxygen.Engine/src/Oxygen/Data/Docs/binary-packing.md)                                       | Rules, and one feature's format that may belong elsewhere.                                   |
+| [design/physics/physics-authoring.md](../../projects/Oxygen.Engine/design/physics/physics-authoring.md) ◆                                | The mental model of identity and versioning reaches far beyond physics. Status notes inside. |
+| [design/content/material-asset.md](../../projects/Oxygen.Engine/design/content/material-asset.md)                                        | Focused.                                                                                     |
+| [design/content/binary-packing.md](../../projects/Oxygen.Engine/design/content/binary-packing.md)                                        | Rules, and one feature's format that may belong elsewhere.                                   |
 | [Data/Tools/SceneSchemaCodeGen/README.md](../../projects/Oxygen.Engine/src/Oxygen/Data/Tools/SceneSchemaCodeGen/README.md)               |                                                                                              |
 
 ## Engine: cooker
@@ -332,24 +332,24 @@ Checkpoint 1.
 
 ## Engine: scene, physics, scripting
 
-| Document                                                                                                                     | First impression                                                                  |
-| ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| [Scene/Docs/scene-graph.md](../../projects/Oxygen.Engine/design/runtime/scene-graph.md) ◆                                    | Handles, storage and traversal, under a completion table that aged.               |
-| [Scene/Docs/node-names.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/Docs/node-names.md)                                 | A question, how others answer it, a recommendation. Check whether it was adopted. |
-| [Scene/Docs/renderable-component.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/Docs/renderable-component.md)             | Overrides and levels of detail, with 2025 checklists.                             |
-| [Scene/Docs/light-component.md](../../projects/Oxygen.Engine/design/vortex/replaced/light-component.md)                      | The first sketch of lights.                                                       |
-| [Scene/Light/light-deisgn.md](../../projects/Oxygen.Engine/design/vortex/replaced/scene-lights.md)                           | The light model and resolved decisions. The file name has a typo.                 |
-| [Scene/Environment/README.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/Environment/README.md)                           | Who owns what. Its pass order is for the old renderer.                            |
-| [Scene/scene-query.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/Docs/scene-query.md)                                    | Guide, internals and reference in one.                                            |
-| [Scene/Detail/path-matcher.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/Docs/path-matcher.md)                           | Design and 2025 status.                                                           |
-| [Scene/test/Helpers/README.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/test/Helpers/README.md)                         |                                                                                   |
-| [Scene/test/Helpers/test-scene-factory.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/test/Helpers/test-scene-factory.md) |                                                                                   |
-| [Physics/aggregate-mapping.md](../../projects/Oxygen.Engine/src/Oxygen/Physics/Docs/aggregate-mapping.md)                    | Contract for things that are more than one body.                                  |
-| [Physics/System/domain-separation.md](../../projects/Oxygen.Engine/design/physics/domain-separation.md)                      | Short contract.                                                                   |
-| [Physics/Shape/design.md](../../projects/Oxygen.Engine/src/Oxygen/Physics/Docs/shapes.md)                                    | Shapes and compatibility. What is built must be said.                             |
-| [PhysicsModule/phases.md](../../projects/Oxygen.Engine/design/physics/phases.md)                                             | Who may write what, and when. A timeline would help.                              |
-| [Scripting/Bindings/README.md](../../projects/Oxygen.Engine/src/Oxygen/Scripting/Bindings/README.md)                         | Rules for contributors.                                                           |
-| [Scripting/Bindings/Packs/Physics/design.md](../../projects/Oxygen.Engine/design/scripting/physics-scripting-api.md)         | Goals, policy and API.                                                            |
+| Document                                                                                                                     | First impression                                                                   |
+| ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| [Scene/Docs/scene-graph.md](../../projects/Oxygen.Engine/design/runtime/scene-graph.md) ◆                                    | Handles, storage and traversal, under a completion table that aged.                |
+| [Scene/Docs/node-names.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/Docs/node-names.md)                                 | A question, how others answer it, a recommendation. Check whether it was adopted.  |
+| [Scene/Docs/renderable-component.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/Docs/renderable-component.md)             | Overrides and levels of detail, with 2025 checklists.                              |
+| [Scene/Docs/light-component.md](../../projects/Oxygen.Engine/design/vortex/replaced/light-component.md)                      | The first sketch of lights.                                                        |
+| [Scene/Light/light-deisgn.md](../../projects/Oxygen.Engine/design/vortex/replaced/scene-lights.md)                           | The light model and resolved decisions. The file name has a typo.                  |
+| [Scene/Environment/README.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/Environment/README.md)                           | Who owns what. Its pass order is for the old renderer.                             |
+| [Scene/scene-query.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/Docs/scene-query.md)                                    | Guide, internals and reference in one.                                             |
+| [Scene/Detail/path-matcher.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/Docs/path-matcher.md)                           | Design and 2025 status.                                                            |
+| [Scene/test/Helpers/README.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/test/Helpers/README.md)                         |                                                                                    |
+| [Scene/test/Helpers/test-scene-factory.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/test/Helpers/test-scene-factory.md) |                                                                                    |
+| [design/physics/physics-backends.md](../../projects/Oxygen.Engine/design/physics/physics-backends.md)                        | With the four old contracts: phases, domain separation, aggregate mapping, shapes. |
+| [design/physics/scene-and-simulation.md](../../projects/Oxygen.Engine/design/physics/scene-and-simulation.md)                |                                                                                    |
+| [design/physics/contact-and-queries.md](../../projects/Oxygen.Engine/design/physics/contact-and-queries.md)                  |                                                                                    |
+| [Physics/README.md](../../projects/Oxygen.Engine/src/Oxygen/Physics/README.md)                                               | Introduction to physics in Oxygen.                                                 |
+| [Scripting/Bindings/README.md](../../projects/Oxygen.Engine/src/Oxygen/Scripting/Bindings/README.md)                         | Rules for contributors.                                                            |
+| [Scripting/Bindings/Packs/Physics/design.md](../../projects/Oxygen.Engine/design/scripting/physics-scripting-api.md)         | Goals, policy and API.                                                             |
 
 ## Editor: the top
 

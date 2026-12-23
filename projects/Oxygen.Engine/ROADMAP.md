@@ -201,6 +201,8 @@ link named "Design" leads to it.
 
 | Item               |     | Kind         | What it is                                      |
 | ------------------ | --- | ------------ | ----------------------------------------------- |
+| [#152]             | 🐞  | Bug          | Unlit opaque materials are lit                  |
+| [#156]             | 🐞  | Bug          | Nearly equal materials share their values       |
 | [VX-CULL-01]       | 💤  | Put&nbsp;off | Culling stability                               |
 | [VX-GEOMETRY-01]   | 💤  | Put&nbsp;off | Geometry-free renderables                       |
 | [VX-MATERIAL-03]   | 💤  | Put&nbsp;off | Independent material edits                      |
@@ -273,6 +275,12 @@ link named "Design" leads to it.
 | -------------------------------------------------- | --- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [#140]                                             | 🐞  | Bug               | Cooking a script rewrites the script table in place. An interrupted cook leaves a root that does not mount                                                        |
 | [#144]                                             | 🐞  | Bug               | Loading an asset can read texture descriptors on the engine thread, when they are in a loose cooked source                                                        |
+| [#147]                                             | 🐞  | Bug               | A cooked script parameter can hold leftover memory                                                                                                                |
+| [#148]                                             | 🐞  | Bug               | Six cooked records have a flags field without any flag                                                                                                            |
+| [#153]                                             | 🐞  | Bug               | A forced packed image fails when it is missing                                                                                                                    |
+| [#154]                                             | 🐞  | Bug               | glTF glass thickness above 1 is lost                                                                                                                              |
+| [#155]                                             | 🐞  | Bug               | FBX loses the tiling of a shared roughness image                                                                                                                  |
+| [#157]                                             | 🐞  | Bug               | A grid fade that its schema allows is refused                                                                                                                     |
 | [Cooker tests that can wait for ever]              | 🐞  | Fault             | 25 waits in six test files have no time limit, 14 of them in `AsyncImportService_functional_test.cpp`.                                                            |
 | [A missing library asset is named by key only]     | 🐞  | Fault             | A pak build that lacks an asset of a library does not say which library.                                                                                          |
 | [Two tools read cooked content past the file port] | 🐞  | Fault             | PakDump, and the Inspector's inventory report.                                                                                                                    |
@@ -291,6 +299,7 @@ link named "Design" leads to it.
 | Item                     |     | Kind         | What it is                                        |
 | ------------------------ | --- | ------------ | ------------------------------------------------- |
 | [Test coverage]          | 🔍  | Unproven     | Critical tests that are missing                   |
+| [#164]                   | 🐞  | Bug          | One bad physics file stops every scene            |
 | [Eviction and residency] | 👀  | Suspected    | Review it, fix it, rewrite its design             |
 | [#124]                   | 💤  | Put&nbsp;off | Cancel the load of one asset                      |
 | [#125]                   | 💤  | Put&nbsp;off | Read a part of a large asset                      |
@@ -299,28 +308,58 @@ link named "Design" leads to it.
 
 ### Open items of the scene
 
-| Item                   |     | Kind         | What it is              |
-| ---------------------- | --- | ------------ | ----------------------- |
-| [EV01-NODE-ACTIVATION] | 💤  | Put&nbsp;off | Cross-system activation |
+| Item                   |     | Kind         | What it is                  |
+| ---------------------- | --- | ------------ | --------------------------- |
+| [#150]                 | 🐞  | Bug          | A late patch mixes versions |
+| [#151]                 | 🐞  | Bug          | Input priority is ignored   |
+| [EV01-NODE-ACTIVATION] | 💤  | Put&nbsp;off | Cross-system activation     |
 
 ### Open items of physics
 
 Physics while it runs, and how a scene describes it.
 
-| Item                                           |     | Kind              | What it is                                                                                                                      |
-| ---------------------------------------------- | --- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| [A scene's physics is loaded by the demo code] | 🐞  | Fault             | `Examples/DemoShell/Services/SceneLoaderService.cpp` creates the bodies, joints and vehicles of a cooked scene.                 |
-| [No test loads a scene and checks its physics] | 🔍  | Unproven          | The tests of `SceneLoaderService` check files and lights, not bodies.                                                           |
-| [Two fields of a soft body do nothing]         | 🐞  | Fault             | `self_collision` is authored and cooked, and is only written to the log when a scene is loaded (`SceneLoaderService.cpp:1584`). |
-| [Half of a physics material is ignored]        | 🐞  | Fault             | Combine modes do nothing, and density is taken for mass.                                                                        |
-| [VX-MOTION-02]                                 | 💤  | Put&nbsp;off      | Soft-body deformation, already [#138]                                                                                           |
-| [#139]                                         | 💤  | Put&nbsp;off      | Tie a soft body to a rigid one, such as a flag to a pole                                                                        |
-| [#137]                                         | 💤  | Put&nbsp;off      | Skinned soft bodies, and how far they stretch                                                                                   |
-| [#136]                                         | 🐞  | Fault             | What is authored for a vehicle is dropped or overwritten                                                                        |
-| [#132]                                         | 🧩  | Partly&nbsp;built | Joints that break. Accepted in the file, then ignored                                                                           |
-| [#134]                                         | 🧩  | Partly&nbsp;built | Joints that start with a motor. Accepted in the file, then ignored                                                              |
-| [#135]                                         | 🧩  | Partly&nbsp;built | Whether the two bodies of a joint collide. Accepted in the file, then ignored                                                   |
-| [#133]                                         | 💤  | Put&nbsp;off      | PhysX as a second backend                                                                                                       |
+| Item                                           |     | Kind              | What it is                                               |
+| ---------------------------------------------- | --- | ----------------- | -------------------------------------------------------- |
+| [#158]                                         | 🐞  | Bug               | Inserting a node moves physics to the wrong one          |
+| [#159]                                         | 🐞  | Bug               | Physics cooks that the game refuses                      |
+| [#160]                                         | 🐞  | Bug               | The mass of a body is ignored                            |
+| [#161]                                         | 🐞  | Bug               | Character settings do nothing                            |
+| [#162]                                         | 🐞  | Bug               | Some body and group settings do nothing                  |
+| [#163]                                         | 🐞  | Bug               | A failure leaves half of the physics                     |
+| [#165]                                         | 🐞  | Bug               | An instanced scene has no physics                        |
+| [#166]                                         | 🐞  | Bug               | Too many contacts stop the game                          |
+| [#167]                                         | 🐞  | Bug               | A moved body does not stop                               |
+| [#168]                                         | 🐞  | Bug               | A deleted body does not wake its neighbours              |
+| [#169]                                         | 🐞  | Bug               | A ray reports the wrong surface direction                |
+| [#170]                                         | 🐞  | Bug               | Contacts and queries do not name characters              |
+| [#171]                                         | 🐞  | Bug               | Unread contact events pile up                            |
+| [#172]                                         | 🐞  | Bug               | One contact is reported many times                       |
+| [#173]                                         | 🐞  | Bug               | Two bodies on one node                                   |
+| [#174]                                         | 🐞  | Bug               | Wrong place below some parents                           |
+| [#175]                                         | 🐞  | Bug               | Soft bodies alone in a scene stand still                 |
+| [#176]                                         | 🐞  | Bug               | Tethers are never created                                |
+| [#177]                                         | 🐞  | Bug               | A world boundary is a solid box                          |
+| [#178]                                         | 🐞  | Bug               | Slow motion below 30 frames a second                     |
+| [#185]                                         | 🐞  | Bug               | A scripted body starts at the origin                     |
+| [A scene's physics is loaded by the demo code] | 🐞  | Fault             | It creates the bodies, joints and vehicles               |
+| [No test loads a scene and checks its physics] | 🔍  | Unproven          | Only files and lights are checked                        |
+| [Two fields of a soft body do nothing]         | 🐞  | Fault             | Colliding with itself, and scale                         |
+| [Half of a physics material is ignored]        | 🐞  | Fault             | Combine modes do nothing, and density is taken for mass. |
+| [Zones]                                        | 🧩  | Partly&nbsp;built | Volumes that notice who enters them                      |
+| [#179]                                         | 🧩  | Partly&nbsp;built | Smooth motion between two steps                          |
+| [#180]                                         | 🧩  | Partly&nbsp;built | Refuse a wrong write, and teleport                       |
+| [#181]                                         | 🧩  | Partly&nbsp;built | Bodies follow their parent node                          |
+| [#182]                                         | 🧩  | Partly&nbsp;built | Every listener hears of a contact                        |
+| [#183]                                         | 🧩  | Partly&nbsp;built | How hard two objects hit                                 |
+| [#184]                                         | 🧩  | Partly&nbsp;built | Complete answers of rays and overlaps                    |
+| [VX-MOTION-02]                                 | 💤  | Put&nbsp;off      | Soft-body deformation, already [#138]                    |
+| [#139]                                         | 💤  | Put&nbsp;off      | Tie a soft body to a rigid one, such as a flag to a pole |
+| [#137]                                         | 💤  | Put&nbsp;off      | Skinned soft bodies, and how far they stretch            |
+| [#136]                                         | 🐞  | Fault             | What is authored for a vehicle is dropped or overwritten |
+| [#132]                                         | 🧩  | Partly&nbsp;built | Joints that break. The cook refuses them                 |
+| [#134]                                         | 🧩  | Partly&nbsp;built | Joints that start with a motor. The cook refuses them    |
+| [#135]                                         | 🧩  | Partly&nbsp;built | Whether joined bodies collide. The cook refuses it       |
+| [#133]                                         | 💤  | Put&nbsp;off      | PhysX as a second backend                                |
 
 ### Open items of animation
 
@@ -740,9 +779,24 @@ Belongs to: Scene
 `Examples/DemoShell/Services/SceneLoaderService.cpp` creates the bodies, joints
 and vehicles of a cooked scene. The physics module was meant to own it, so every
 host other than the demos would have to do it again. The
-[phase contracts](design/physics/phases.md) say what the module still lacks. The
-original text is in Git:
+[design](design/physics/scene-and-simulation.md#beginning-and-end) says what the
+module still lacks. The original text is in Git:
 `git show fd7811cd5:projects/Oxygen.Engine/design/physics/softbody-vehicle-remediation-plan.md`.
+
+### Zones
+
+A zone notices who enters it and lets them pass. The support for it is
+unfinished, and there are two half-built ways to have one:
+
+- **A body that is a sensor.** A scene can hold one, as a collider or a rigid
+  body with `is_sensor`. It only reports who enters and leaves.
+- **An area** (`IAreaApi`). It was meant to change gravity and damping inside,
+  but does not do so yet. No scene, script or game code can create one. It
+  ignores its layer and mask, and what it reports names no node.
+
+To decide: which of the two remains, how an author makes a zone, and whether
+rays, sweeps and overlaps leave zones out, as
+[contact and queries](design/physics/contact-and-queries.md#zones) says for now.
 
 ### Asset loader test coverage
 
@@ -1005,7 +1059,7 @@ original text is in Git:
 [lighting results]: src/Oxygen/Vortex/Benchmarks/results.md#many-lights
 [LightBench]: Examples/LightBench/Docs/lightbench.md
 [Serio]: src/Oxygen/Serio/README.md
-[Packing rules]: src/Oxygen/Data/Docs/binary-packing.md
+[Packing rules]: design/content/binary-packing.md
 [Content]: design/content/content-model.md
 [Patch resolution]: design/content/patch-resolution.md
 [Loader]: design/content/asset-loader.md
@@ -1071,6 +1125,7 @@ original text is in Git:
 [A scene's physics is loaded by the demo code]:
   #a-scenes-physics-is-loaded-by-the-demo-code
 [Test coverage]: #asset-loader-test-coverage
+[Zones]: #zones
 [Eviction and residency]: #eviction-and-residency
 [No test loads a scene and checks its physics]:
   #no-test-loads-a-scene-and-checks-its-physics
@@ -1142,6 +1197,44 @@ original text is in Git:
 [#127]: https://github.com/abdes/DroidNet/issues/127
 [#140]: https://github.com/abdes/DroidNet/issues/140
 [#144]: https://github.com/abdes/DroidNet/issues/144
+[#147]: https://github.com/abdes/DroidNet/issues/147
+[#148]: https://github.com/abdes/DroidNet/issues/148
+[#150]: https://github.com/abdes/DroidNet/issues/150
+[#151]: https://github.com/abdes/DroidNet/issues/151
+[#152]: https://github.com/abdes/DroidNet/issues/152
+[#153]: https://github.com/abdes/DroidNet/issues/153
+[#154]: https://github.com/abdes/DroidNet/issues/154
+[#155]: https://github.com/abdes/DroidNet/issues/155
+[#156]: https://github.com/abdes/DroidNet/issues/156
+[#157]: https://github.com/abdes/DroidNet/issues/157
+[#158]: https://github.com/abdes/DroidNet/issues/158
+[#159]: https://github.com/abdes/DroidNet/issues/159
+[#160]: https://github.com/abdes/DroidNet/issues/160
+[#161]: https://github.com/abdes/DroidNet/issues/161
+[#162]: https://github.com/abdes/DroidNet/issues/162
+[#163]: https://github.com/abdes/DroidNet/issues/163
+[#164]: https://github.com/abdes/DroidNet/issues/164
+[#165]: https://github.com/abdes/DroidNet/issues/165
+[#166]: https://github.com/abdes/DroidNet/issues/166
+[#167]: https://github.com/abdes/DroidNet/issues/167
+[#168]: https://github.com/abdes/DroidNet/issues/168
+[#169]: https://github.com/abdes/DroidNet/issues/169
+[#170]: https://github.com/abdes/DroidNet/issues/170
+[#171]: https://github.com/abdes/DroidNet/issues/171
+[#172]: https://github.com/abdes/DroidNet/issues/172
+[#173]: https://github.com/abdes/DroidNet/issues/173
+[#174]: https://github.com/abdes/DroidNet/issues/174
+[#175]: https://github.com/abdes/DroidNet/issues/175
+[#176]: https://github.com/abdes/DroidNet/issues/176
+[#177]: https://github.com/abdes/DroidNet/issues/177
+[#178]: https://github.com/abdes/DroidNet/issues/178
+[#179]: https://github.com/abdes/DroidNet/issues/179
+[#180]: https://github.com/abdes/DroidNet/issues/180
+[#181]: https://github.com/abdes/DroidNet/issues/181
+[#182]: https://github.com/abdes/DroidNet/issues/182
+[#183]: https://github.com/abdes/DroidNet/issues/183
+[#184]: https://github.com/abdes/DroidNet/issues/184
+[#185]: https://github.com/abdes/DroidNet/issues/185
 [#138]: https://github.com/abdes/DroidNet/issues/138
 [#139]: https://github.com/abdes/DroidNet/issues/139
 [#137]: https://github.com/abdes/DroidNet/issues/137

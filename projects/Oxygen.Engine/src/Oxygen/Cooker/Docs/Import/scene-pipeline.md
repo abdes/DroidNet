@@ -430,12 +430,13 @@ property, with one code per reason:
 | `scene.starting_camera.unresolved`                  | a starting camera the instanced scene does not have |
 
 **Physics that follows its scene.** A scene and its physics sidecar are one
-regeneration unit (`design/physics/physics.md`, Contract V-2). When the job
-cooks a scene with other nodes than the cooked root holds, it cooks again each
-physics sidecar the root lists for that scene, from the file the sidecar records
-as its source, against the scene in flight. Each sidecar cooks in a companion
-session of the job (`ImportJob::CompanionSession`) that joins the scene's
-commit, so the root publishes both or neither:
+regeneration unit
+([cooked physics](../../../../../design/physics/cooked-physics.md)). When the
+job cooks a scene with other nodes than the cooked root holds, it cooks again
+each physics sidecar the root lists for that scene, from the file the sidecar
+records as its source, against the scene in flight. Each sidecar cooks in a
+companion session of the job (`ImportJob::CompanionSession`) that joins the
+scene's commit, so the root publishes both or neither:
 
 - A sidecar that no longer cooks, for example because a body's node is gone,
   fails the import with its own diagnostics, and the root keeps the pair it

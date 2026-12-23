@@ -13,7 +13,10 @@ This design is grounded in:
   `Events/PhysicsEvents.h`, `Handles.h`, `Shape.h`, `CollisionLayers.h`
 - `src/Oxygen/PhysicsModule/PhysicsModule.h` and `ScenePhysics.h` — scene bridge
   and phase enforcement
-- `design/physics/phases.md` — phase authority matrix
+- [Scene and simulation](../physics/scene-and-simulation.md) — who moves what,
+  and when
+- [Contact and queries](../physics/contact-and-queries.md) — events and
+  questions
 - `src/Oxygen/Scripting/Bindings/README.md` — binding architecture contracts
 
 The overriding objective is to give game scripts practical physics power without
@@ -25,7 +28,8 @@ breaking Oxygen's phase authority, determinism, or ownership model.
 
 ### 2.1 Phase Authority (non-negotiable)
 
-PhysicsModule enforces three phases (see `phases.md`):
+PhysicsModule works in three phases (see
+[one frame](../physics/scene-and-simulation.md#one-frame)):
 
 | Phase                      | Allowed operations for scripts                                                                                                                                                             |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -36,7 +40,8 @@ PhysicsModule enforces three phases (see `phases.md`):
 
 Mutation bindings must gate on the active event phase (already provided by
 `GetActiveEventPhase(state)` from `EventsBindings`). Read and query bindings are
-permitted in any phase where a frame context and physics module are available.
+permitted in any phase except `fixed_simulation`, where a frame context and
+physics module are available.
 
 ### 2.2 Motion Authority Matrix
 
@@ -44,8 +49,8 @@ Scripts must not contradict these authority rules:
 
 | Body type   | Authority                                             | Script write access                                     |
 | ----------- | ----------------------------------------------------- | ------------------------------------------------------- |
-| `static`    | Scene-authored placement only                         | Read pose; no force/velocity writes                     |
-| `kinematic` | Scene command authority                               | Write pose/velocity/force in `gameplay`                 |
+| `static`    | Nobody; it follows its node                           | Read pose; no force/velocity writes                     |
+| `kinematic` | The game, by writing its node                         | Write the node in `gameplay`; forces have no effect     |
 | `dynamic`   | Physics simulation authority                          | Force/impulse/velocity in `gameplay`; pose is read-only |
 | Character   | Command-authoritative (`ScenePhysics::MoveCharacter`) | Provide movement intent in `gameplay`                   |
 
@@ -110,8 +115,9 @@ All rules from `src/Oxygen/Scripting/Bindings/README.md` apply in full:
 2. Keep scripts scene-centric: prefer node handles and scene nodes over raw body
    IDs.
 3. Preserve deterministic phase behavior; scripts cannot bypass phase gates.
-4. Distinguish read-access (all phases) from mutation access (`gameplay` and
-   `scene_mutation` for attach; `gameplay` only for force/velocity/move).
+4. Distinguish read-access (all phases but `fixed_simulation`) from mutation
+   access (`gameplay` and `scene_mutation` for attach; `gameplay` only for
+   force/velocity/move).
 5. Use typed userdata handles (not raw integers) to prevent ID-mix mistakes.
 6. Mirror widely adopted scripting patterns from leading engines:
    - Scene/node-centric attach/get.
@@ -127,8 +133,8 @@ All rules from `src/Oxygen/Scripting/Bindings/README.md` apply in full:
 - Solver/constraint tuning or world configuration from scripts.
 - Multi-world or world lifecycle management from scripts.
 - Raw backend object pointers or internal IDs as primary API.
-- Shape resource management from scripts (shape is passed as a descriptor
-  field).
+- Changing a shape that exists: shapes are
+  [shared and never change](../physics/physics-backends.md#shapes-in-the-running-game).
 
 ---
 
@@ -140,6 +146,7 @@ One root with submodules registered as `BindingNamespace` entries.
 
 ```text
 oxygen.physics
+├── oxygen.physics.shape     — make and remove shapes that bodies share
 ├── oxygen.physics.body      — body attach/get, BodyHandle operations
 ├── oxygen.physics.character — character attach/get, CharacterHandle operations
 ├── oxygen.physics.query     — raycast, sweep, overlap
@@ -157,6 +164,7 @@ V2 adds four aggregate-domain submodules and keeps V1 namespaces unchanged:
 
 ```text
 oxygen.physics
+├── oxygen.physics.shape
 ├── oxygen.physics.body
 ├── oxygen.physics.character
 ├── oxygen.physics.query
@@ -200,33 +208,39 @@ Section 8). Force/velocity writes on an already-attached handle require
 | `collision_layer` | `BodyDesc::collision_layer` | `0`                           | Integer                                 |
 | `collision_mask`  | `BodyDesc::collision_mask`  | `0xFFFFFFFF`                  | Integer                                 |
 
-> **Transform semantics:** `ScenePhysics::AttachRigidBody` automatically samples
-> the node's current world transform and injects it into
-> `BodyDesc::initial_position` / `BodyDesc::initial_rotation` before calling
-> `IBodyApi::CreateBody`. The Lua `desc` table does **not** expose
-> `initial_position` or `initial_rotation` \u2014 move the node to the desired
-> world position _before_ calling `attach` if specific placement is required.
+> **Transform semantics:** `ScenePhysics::AttachRigidBody` samples the node's
+> current world transform and injects it into `BodyDesc::initial_position` /
+> `BodyDesc::initial_rotation` before calling `IBodyApi::CreateBody`. The Lua
+> `desc` table does **not** expose `initial_position` or `initial_rotation`
+> \u2014 move the node to the desired world position _before_ calling `attach`
+> if specific placement is required.
+>
+> _Not built_ ([#185](https://github.com/abdes/DroidNet/issues/185)): this holds
+> for characters only. A rigid body that a script attaches starts at the origin
+> of the world.
 
 The same automatic node-transform injection applies to `character.attach` via
 `ScenePhysics::AttachCharacter` and `CharacterDesc::initial_position` /
 `CharacterDesc::initial_rotation`.
 
-| Method                          | Phase required | Returns           | C++ call                       |
-| ------------------------------- | -------------- | ----------------- | ------------------------------ |
-| `:is_valid()`                   | any            | `bool`            | `IsValid(body_id_)`            |
-| `:get_id()`                     | any            | `BodyId userdata` | —                              |
-| `:get_body_type()`              | any            | `string`          | via body mapping               |
-| `:get_position()`               | any            | `vec3 \| nil`     | `IBodyApi::GetBodyPosition`    |
-| `:get_rotation()`               | any            | `quat \| nil`     | `IBodyApi::GetBodyRotation`    |
-| `:get_linear_velocity()`        | any            | `vec3 \| nil`     | `IBodyApi::GetLinearVelocity`  |
-| `:get_angular_velocity()`       | any            | `vec3 \| nil`     | `IBodyApi::GetAngularVelocity` |
-| `:set_linear_velocity(vec3)`    | `gameplay`     | `bool`            | `IBodyApi::SetLinearVelocity`  |
-| `:set_angular_velocity(vec3)`   | `gameplay`     | `bool`            | `IBodyApi::SetAngularVelocity` |
-| `:add_force(vec3)`              | `gameplay`     | `bool`            | `IBodyApi::AddForce`           |
-| `:add_impulse(vec3)`            | `gameplay`     | `bool`            | `IBodyApi::AddImpulse`         |
-| `:add_torque(vec3)`             | `gameplay`     | `bool`            | `IBodyApi::AddTorque`          |
-| `:move_kinematic(pos, rot, dt)` | `gameplay`     | `bool`            | `IBodyApi::MoveKinematic`      |
-| `:to_string()`                  | any            | `string`          | `__tostring` metamethod        |
+| Method                          | Phase required | Returns           | C++ call                                                      |
+| ------------------------------- | -------------- | ----------------- | ------------------------------------------------------------- |
+| `:is_valid()`                   | any            | `bool`            | `IsValid(body_id_)`                                           |
+| `:get_id()`                     | any            | `BodyId userdata` | —                                                             |
+| `:get_body_type()`              | any            | `string`          | via body mapping                                              |
+| `:get_position()`               | any            | `vec3 \| nil`     | `IBodyApi::GetBodyPosition`                                   |
+| `:get_rotation()`               | any            | `quat \| nil`     | `IBodyApi::GetBodyRotation`                                   |
+| `:get_linear_velocity()`        | any            | `vec3 \| nil`     | `IBodyApi::GetLinearVelocity`                                 |
+| `:get_angular_velocity()`       | any            | `vec3 \| nil`     | `IBodyApi::GetAngularVelocity`                                |
+| `:set_linear_velocity(vec3)`    | `gameplay`     | `bool`            | `IBodyApi::SetLinearVelocity`                                 |
+| `:set_angular_velocity(vec3)`   | `gameplay`     | `bool`            | `IBodyApi::SetAngularVelocity`                                |
+| `:add_force(vec3)`              | `gameplay`     | `bool`            | `IBodyApi::AddForce`                                          |
+| `:add_impulse(vec3)`            | `gameplay`     | `bool`            | `IBodyApi::AddImpulse`                                        |
+| `:add_torque(vec3)`             | `gameplay`     | `bool`            | `IBodyApi::AddTorque`                                         |
+| `:move_kinematic(pos, rot, dt)` | `gameplay`     | `bool`            | `IBodyApi::MoveKinematic`; the node [stays behind][kinematic] |
+| `:to_string()`                  | any            | `string`          | `__tostring` metamethod                                       |
+
+[kinematic]: https://github.com/abdes/DroidNet/issues/167
 
 > `BodyHandle` stores `(world_id: WorldId, body_id: BodyId)`. Both are trivially
 > destructible values, so the userdata struct is trivially destructible and does
@@ -278,8 +292,9 @@ seconds (obtain from `oxygen.time.delta_seconds()`).
 
 ### 6.3 `oxygen.physics.query`
 
-All query functions are read-only and allowed in any phase where physics is
-available.
+All query functions are read-only and allowed in any phase except
+`fixed_simulation`. What they promise, and what is missing today, is in
+[contact and queries](../physics/contact-and-queries.md#asking).
 
 | Function                   | Returns                     | C++ call                                                      |
 | -------------------------- | --------------------------- | ------------------------------------------------------------- |
@@ -292,8 +307,9 @@ available.
 > `body_id.get()` in the Jolt body's user_data slot immediately after creation,
 > so each `uint64_t` value is the underlying `uint32_t` of a `BodyId`. The Lua
 > binding reconstructs `BodyId` userdata via
-> `BodyId { static_cast<uint32_t>(user_data) }`. This contract holds for all
-> bodies registered through `ScenePhysics`/`PhysicsModule`.
+> `BodyId { static_cast<uint32_t>(user_data) }`. This holds for rigid bodies
+> only. A character or a soft body gives a wrong `BodyId`
+> ([#170](https://github.com/abdes/DroidNet/issues/170)).
 >
 > **Implementation note:** The binding calls `IQueryApi::Raycast` directly.
 > `ScenePhysics::CastRay` cannot be used here: `SceneRayCastHit` carries no
@@ -306,13 +322,13 @@ available.
 
 **`raycast` descriptor fields (`RaycastDesc`):**
 
-| Field            | Type              | Default                             | Notes                                    |
-| ---------------- | ----------------- | ----------------------------------- | ---------------------------------------- |
-| `origin`         | `vec3`            | `{0,0,0}`                           | Required in practice                     |
-| `direction`      | `vec3`            | `space::move::Forward` = `{0,-1,0}` | Must be normalized; engine is -Y forward |
-| `max_distance`   | `number`          | `1000.0`                            |                                          |
-| `collision_mask` | `integer`         | `0xFFFFFFFF`                        |                                          |
-| `ignore_bodies`  | `BodyId[] \| nil` | `nil`                               | Optional list                            |
+| Field            | Type              | Default                             | Notes                              |
+| ---------------- | ----------------- | ----------------------------------- | ---------------------------------- |
+| `origin`         | `vec3`            | `{0,0,0}`                           | Required in practice               |
+| `direction`      | `vec3`            | `space::move::Forward` = `{0,-1,0}` | Any length but zero; -Y is forward |
+| `max_distance`   | `number`          | `1000.0`                            |                                    |
+| `collision_mask` | `integer`         | `0xFFFFFFFF`                        |                                    |
+| `ignore_bodies`  | `BodyId[] \| nil` | `nil`                               | Optional list                      |
 
 **`RaycastHit` result table:**
 
@@ -353,21 +369,25 @@ is a `BodyId` userdata reconstructed from the Jolt body's user_data slot.
 
 ### 6.4 `oxygen.physics.events`
 
-The event API is **read-only** and restricted to the `scene_mutation` event
-phase. This is not a policy choice — it is a sequencing fact:
+This section describes what works today. The design is another one: a script
+listens to an object, and is told
+[before gameplay of the same frame](../physics/contact-and-queries.md#who-is-told-and-when)
+([#182](https://github.com/abdes/DroidNet/issues/182)). `drain()` goes when that
+exists.
 
-- During `OnSceneMutation`, `PhysicsModule` runs **before** `ScriptingModule`
-  (module priority order).
+The event API is **read-only** and restricted to the `scene_mutation` event
+phase:
+
+- During `OnSceneMutation`, `ScriptingModule` runs **before** `PhysicsModule`
+  (module priority order), so a script gets the events of the frame before.
 - `PhysicsModule::OnSceneMutation` calls `DrainPhysicsEvents()` internally,
   which drains the backend `IEventApi` queue and maps each event to
   `ScenePhysicsEvent` — a struct that carries already-resolved
   `optional<scene::NodeHandle>` values for both bodies.
-- By the time `ScriptingModule` dispatches `scene_mutation` listeners, the
-  backend queue is empty. Scripts must consume mapped events via
-  `PhysicsModule::ConsumeSceneEvents()`, not via `IEventApi::DrainEvents`.
-- During `gameplay`, physics has not yet stepped for this frame — there are no
-  new events to read. During `frame_start`/`frame_end`/`fixed_simulation`, the
-  PhysicsModule has not yet reconciled events.
+- The first `drain()` of a frame takes all events. A second one gets none, also
+  in another script.
+- During `gameplay` the steps of the frame are done, but their events are mapped
+  to nodes only later in the frame.
 
 There is no `pending_count` API. `ConsumeSceneEvents()` performs a single atomic
 `swap` — it returns all queued events and clears the source in one operation.
@@ -387,10 +407,10 @@ unambiguous signal.
 | `node_b`            | `ScenePhysicsEvent::node_b`   | `SceneNode userdata \| nil` | Pre-resolved by PhysicsModule                                          |
 | `body_a`            | `raw_event.body_a`            | `BodyId userdata`           | Always present                                                         |
 | `body_b`            | `raw_event.body_b`            | `BodyId userdata`           | Always present                                                         |
-| `contact_normal`    | `raw_event.contact_normal`    | `vec3`                      | Zero vector for trigger events                                         |
-| `contact_position`  | `raw_event.contact_position`  | `vec3`                      | Zero vector for trigger events                                         |
-| `penetration_depth` | `raw_event.penetration_depth` | `number`                    | Zero for trigger events                                                |
-| `applied_impulse`   | `raw_event.applied_impulse`   | `vec3`                      | Zero for trigger/end events                                            |
+| `contact_normal`    | `raw_event.contact_normal`    | `vec3`                      | From `a` to `b`; zero for end events                                   |
+| `contact_position`  | `raw_event.contact_position`  | `vec3`                      | Zero for end events and soft bodies                                    |
+| `penetration_depth` | `raw_event.penetration_depth` | `number`                    | Zero for end events and soft bodies                                    |
+| `applied_impulse`   | `raw_event.applied_impulse`   | `vec3`                      | Always zero ([#183](https://github.com/abdes/DroidNet/issues/183))     |
 
 > Unlike the previous design draft, `node_a`/`node_b` do **not** require a
 > `GetNodeForBodyId` lookup in the binding — they are already resolved in

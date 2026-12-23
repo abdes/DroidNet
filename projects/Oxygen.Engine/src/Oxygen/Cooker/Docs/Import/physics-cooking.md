@@ -852,7 +852,7 @@ Runtime/load-time diagnostics parity (from `pak_physics` contract):
 8. `physics_scene.unsupported_record_version`
 9. `physics_scene.invalid_record_size`
 
-## 21. Conformance Matrix to `src/Oxygen/Data/Docs/physics-pak-format.md`
+## 21. Conformance Matrix to `design/physics/cooked-physics.md`
 
 | `pak_physics` Section                       | Covered in this spec | Notes                      |
 | ------------------------------------------- | -------------------- | -------------------------- |
