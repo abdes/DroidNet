@@ -81,6 +81,7 @@ it leaves this list.
 | ----------------------------------------- | --- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | [#141]                                    | 🐞  | Bug          | A cook does not flush the files it copies. A power cut can damage the content just published                                                |
 | [#142]                                    | 🐞  | Bug          | Pasting, duplicating and deleting an asset have no Undo. Ctrl+Z skips them and undoes what came before. A drop with Ctrl held does not copy |
+| [#143]                                    | 🐞  | Bug          | A model that uses a project material of its own mount fails to import, and loses it when the material moves                                 |
 | [Deleting a folder deletes its objects]   | 🐞  | Fault        | The menu says "Remove folder (keep objects)".                                                                                               |
 | [Angular diameter shows the wrong unit]   | 🐞  | Fault        | A directional light shows degrees and says "rad".                                                                                           |
 | [Designs that describe what is gone]      | 🐞  | Fault        | Three designs do not match the code.                                                                                                        |
@@ -172,6 +173,7 @@ The interface is in `editor-module-refactor-api.md` beside it.
 [ED-M11]: plan/ED-M11-v01-release-qualification.md
 [#141]: https://github.com/abdes/DroidNet/issues/141
 [#142]: https://github.com/abdes/DroidNet/issues/142
+[#143]: https://github.com/abdes/DroidNet/issues/143
 [Deleting a folder deletes its objects]: #deleting-a-folder-deletes-its-objects
 [Angular diameter shows the wrong unit]: #angular-diameter-shows-the-wrong-unit
 [Designs that describe what is gone]: #designs-that-describe-what-is-gone

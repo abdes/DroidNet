@@ -2,10 +2,12 @@
 
 - **Purpose:** How a reference is written and finds its target, and which types
   of the engine carry these rules.
-- **Status:** Partly built. Asset packages (R11) and the example project are
-  missing: [SH-01](../../../../Oxygen.Editor/plan/SH-01-portable-references.md),
+- **Status:** Partly built. Asset packages (R11), the example project, a part of
+  the [migration](#migration) and the references of a model's material remap
+  ([#143](https://github.com/abdes/DroidNet/issues/143)) are missing:
+  [SH-01](../../../../Oxygen.Editor/plan/SH-01-portable-references.md),
   [#81](https://github.com/abdes/DroidNet/issues/81).
-- **Reviewed:** Not yet
+- **Reviewed:** 2026-12-23
 
 The [proposal](README.md) states the rules (R1 to R11) and the scenarios they
 serve; this document says, per module, which types carry each rule, what they
@@ -35,10 +37,10 @@ drift.
 
 A reference field holds one of two texts:
 
-| Form     | Text                                                                             | Example                                       |
-| -------- | -------------------------------------------------------------------------------- | --------------------------------------------- |
-| Absolute | A canonical virtual path                                                         | `/Vehicles/Cars/Truck.fbx/Paint.omat`         |
-| Relative | Zero or more `..` segments, or a single `.`, then one or more canonical segments | `Paint.omat`, `../Textures/Brick.otex`, `./A` |
+| Form     | Text                                                                             | Example                               |
+| -------- | -------------------------------------------------------------------------------- | ------------------------------------- |
+| Absolute | A canonical virtual path                                                         | `/Vehicles/Cars/Truck.fbx/Paint.omat` |
+| Relative | Zero or more `..` segments, or a single `.`, then one or more canonical segments | `Paint.omat`, `./Brick.otex`          |
 
 Nothing else is a reference. `asset:///` URIs are no longer written in authored
 files: scene documents store the same text as every other format. Segments are
@@ -71,7 +73,7 @@ share a mount, else the target's absolute path. Every writer spells through it,
 so one target has one written form per referrer.
 
 **File references** (a texture's `source` and `sources[].file`, a buffer's
-`source`, a geometry's `buffers[].uri`, a model record's `source`) follow the
+`source` in a container or a geometry, a model record's `source`) follow the
 same grammar against the referring file's identity, and resolve to a file
 through the mount table, including `SourceMedia` and the derived folders that
 asset identities refuse. `MountTable::LocateReference` is re-expressed over
@@ -111,10 +113,10 @@ table fails a test.
 | Format                | Reference fields                                                                                                                                               |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Material              | `textures.*.virtual_path`                                                                                                                                      |
-| Geometry              | `lods/*/submeshes/*/material_ref`, `lods/*/buffers/{vb_ref,ib_ref}`, skinning buffer refs, `skeleton_ref`; `buffers[].uri` (file)                              |
+| Geometry              | `lods/*/submeshes/*/material_ref`, `lods/*/buffers/{vb_ref,ib_ref}`, skinning buffer refs, `skeleton_ref`; `buffers[]` as in a buffer container                |
 | Buffer container      | `buffers[].virtual_path` (product, relative); `buffers[].source` (file)                                                                                        |
 | Texture descriptor    | `source`, `sources[].file` (file)                                                                                                                              |
-| Collision shape       | `material_ref`                                                                                                                                                 |
+| Collision shape       | `material_ref`, `geometry_ref`, `children/*/geometry_ref`                                                                                                      |
 | Physics sidecar       | `shape_ref`, `material_ref`, `inner_shape_ref`, `source_mesh_ref`, `collision_mesh_ref`                                                                        |
 | Scripting sidecar     | `script_virtual_path`, parameter `asset_virtual_path`                                                                                                          |
 | Input source          | mapping action (see above)                                                                                                                                     |
@@ -167,7 +169,7 @@ table resolves, from a **library facts** record read without loading assets:
 | Fact            | Loose root                                   | Pak                              |
 | --------------- | -------------------------------------------- | -------------------------------- |
 | Format version  | Index header                                 | Pak header and catalog version   |
-| Roots           | Mount roots of the index's virtual paths     | The catalog's `library` name     |
+| Roots           | Mount roots of the index's virtual paths     | The catalog's `mount` name       |
 | External script | Any script entry with `external_source_path` | Never (PakTool seals scripts)    |
 | Requirements    | The index's requirement records              | The catalog's requirements (R10) |
 
@@ -199,7 +201,6 @@ Further mount rules this design fixes:
   The 64-character cap that only the mount table had is gone.
 - **Cooked folders overlap like source folders.** A `Cooked` mount bound to a
   folder inside a `Source` mount, or the reverse, is `mount.folder_overlap`.
-  Today only `Source` pairs are compared.
 - **Own and shared roles.** `Mount::role` (engine) and `ResolvedMount.Role`
   (editor) are `Own` when the canonical folder lies inside the project root,
   else `Shared`, as R1 states. A `Cooked` mount is always `Shared`.
@@ -207,22 +208,23 @@ Further mount rules this design fixes:
 The shared case table `Cooker/test/Import/MountTableCases.json` keeps its layout
 fixtures and gains **library fixture recipes**: a case names a loose root or pak
 by its facts
-(`{ "library": { "kind": "pak", "root": "Props", "format": "current", "requirements": [...] } }`),
+(`"cooked_sources": [{ "path": "Libs/Props.pak", "kind": "pak", "roots": ["Props"], "requirements": [...] }]`),
 and each language's harness builds the binary from the recipe with its own
-fixture writer (`LooseCookedTestWriter`, `PakTestWriter`;
-`LooseCookedIndexFixture`, `PakFixture`). The `.cooked` binding cases are
-editor-only and live in the editor's mount tests.
+fixture writer (`LooseCookedRoot`, `CookedPak`; `LooseCookedIndexFixture`,
+`PakFixture`). The `.cooked` binding cases are editor-only and live in the
+editor's mount tests.
 
 ### Paks
 
-The pak catalog format goes to version 4:
+The pak catalog names its mount and what it requires. Version 4 brought both,
+and version 5 renamed the field `library` to `mount`:
 
-| Field          | Version 3                                       | Version 4                                                        |
-| -------------- | ----------------------------------------------- | ---------------------------------------------------------------- |
-| `library`      | absent                                          | The pak's one root name; a game's own pak names its own mount    |
-| `bases`        | `{source_key, content_version, catalog_digest}` | Unchanged                                                        |
-| `dependencies` | `{source_key, content_version, catalog_digest}` | `{library, requirements[]}` with requirement `{kind, key, type}` |
-| `entries`      | Unchanged                                       | Unchanged                                                        |
+| Field          | Version 3                                       | Version 5                                                      |
+| -------------- | ----------------------------------------------- | -------------------------------------------------------------- |
+| `mount`        | absent                                          | The pak's one root name; a game's own pak names its own mount  |
+| `bases`        | `{source_key, content_version, catalog_digest}` | Unchanged                                                      |
+| `dependencies` | `{source_key, content_version, catalog_digest}` | `{mount, requirements[]}` with requirement `{kind, key, type}` |
+| `entries`      | Unchanged                                       | Unchanged                                                      |
 
 A requirement's `kind` is the `KeyReferenceKind` the planner resolved: an asset
 (`AssetKey` and `AssetType`) or a texture (texture key). Logical and keyed
@@ -230,17 +232,17 @@ physics references are internal to a pak (the planner resolves a physics
 resource only in the pak's own sources) and are not requirements.
 
 Every pak embeds its browse index; PakTool's `--embed-browse-index` option is
-deleted and the browse index is always written. The `library` name is checked at
+deleted and the browse index is always written. The `mount` name is checked at
 build: every planned entry's virtual path lies under it, else
-`pak.plan.root_multiple`. A deletion-only patch names the library of its base.
+`pak.plan.root_multiple`. A deletion-only patch names the mount of its base.
 
 **Checking requirements.** `ContentSourceRegistry::ValidateMount` replaces
 `PakCatalog::ValidateDependencies`: for each pak at or above the changed layer,
 each requirement is resolved over the layers below that pak with
-`ResolveAssetKeyByPrecedence` (tombstones terminal), and passes when the
-providing layer exists, has the required type, and lies under the required
-`library`. Loose layers can satisfy a requirement; their library is the root of
-the providing entry's virtual path. Patch bases keep their exact identity check
+`ResolveByPrecedence` (tombstones terminal), and passes when the providing layer
+exists, has the required type, and lies under the required `mount`. Loose layers
+can satisfy a requirement; their library is the root of the providing entry's
+virtual path. Patch bases keep their exact identity check
 (`ValidateBaseLayers`). The refusal is a typed `DependencyRequirementError`
 listing each failed requirement, not a `std::invalid_argument` string. A loose
 root records its own requirements in its index and is never refused for them: it
@@ -287,28 +289,28 @@ The `record` field is removed.
 
 ### Content
 
-| Type                                     | Change                                                                                                                                                                                  |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VirtualPath.h/.cpp`                     | `ResolveReference`, `RelativeReference`, the two errors and their `to_string`                                                                                                           |
-| `VirtualPathCases.json`                  | `references` table; `TableCoversEveryRefusalCode` includes it                                                                                                                           |
-| `design/content/virtual-paths.md`        | References section; the dot rule is stated for canonical paths only                                                                                                                     |
-| `IContentSource`                         | `FindTextureVirtualPath(key)`; an asset's library is the root of `ResolveVirtualPath(key)`, a pak's from its browse index                                                               |
-| `ContentSourceRegistry`                  | Requirement check in `ValidateMount`; `lower_layers` identity list kept only for bases                                                                                                  |
-| `PakFile`                                | Typed open failure (`data::CookedFormatError`, `CookedFormatFailure::{kWrongFormat, kUnsupportedVersion, kCorrupt}`) instead of `std::runtime_error` text; `CheckHeader`, `CheckFooter` |
-| `LooseCookedIndex`                       | Typed open failure with the same reasons; `LoadFromBytes`                                                                                                                               |
-| `design/content/patch-resolution.md`     | Dependency requirements next to base compatibility                                                                                                                                      |
-| `design/content/loose-cooked-content.md` | Records are mount files; the `Imports/` paragraph is removed                                                                                                                            |
+| Type                                     | Change                                                                                                                                                                                                 |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `VirtualPath.h/.cpp`                     | `ResolveReference`, `RelativeReference`, the two errors and their `to_string`                                                                                                                          |
+| `VirtualPathCases.json`                  | `references` table; `TableCoversEveryRefusalCode` includes it                                                                                                                                          |
+| `design/content/virtual-paths.md`        | References section; the dot rule is stated for canonical paths only                                                                                                                                    |
+| `IContentSource`                         | `FindTextureVirtualPath(key)`; an asset's library is the root of `ResolveVirtualPath(key)`, a pak's from its browse index                                                                              |
+| `ContentSourceRegistry`                  | Requirement check in `ValidateMount`; `lower_layers` identity list kept only for bases                                                                                                                 |
+| `PakFile`                                | Typed open failure (`data::CookedFormatError`, `CookedFormatFailure::{kWrongFormat, kUnsupportedVersion, kCorrupt, kUnverifiable}`) instead of `std::runtime_error` text; `CheckHeader`, `CheckFooter` |
+| `LooseCookedIndex`                       | Typed open failure with the same reasons; `LoadFromBytes`                                                                                                                                              |
+| `design/content/patch-resolution.md`     | Dependency requirements next to base compatibility                                                                                                                                                     |
+| `design/content/loose-cooked-content.md` | Records are mount files; the `Imports/` paragraph is removed                                                                                                                                           |
 
 ### Data
 
 `PakCatalog` keeps `PakCatalogBase` for `bases` and gains
-`PakCatalogDependency { std::string library; std::vector<PakRequirement> }` with
+`PakCatalogDependency { std::string mount; std::vector<PakRequirement> }` with
 `PakRequirement { KeyReferenceKind kind; AssetKey key; AssetType type }`,
 encoded as an 8-bit kind, the key and an 8-bit type (`kUnknown` for a texture).
 Records are variable length; `EncodeContents` and `Decode` write and read them;
-`ValidateStructure` checks that a library appears once and is not the pak's own.
-`kPakCatalogVersion` becomes 4. `PatchCompatibilityEnvelope` keeps
-`required_bases` and replaces `required_dependencies` with the dependency
+`ValidateStructure` checks that a mount appears once and is not the pak's own.
+`kPakCatalogVersion` is 5. `PatchCompatibilityEnvelope` keeps
+`required_base_layers`, and its `required_dependencies` hold the dependency
 records. `binary-packing.md` describes the new records.
 
 ### Import jobs
@@ -316,7 +318,8 @@ records. `binary-packing.md` describes the new records.
 One resolver replaces the five that exist today (`ResolveMountedAssetReference`,
 `ResolveTextureReference`, geometry's three local resolvers,
 `VirtualPathResolver::ResolveAssetKey` in the sidecars and collision shapes, and
-input's local `Resolve`):
+input's local `Resolve`). `ResolveTextureReference` keeps its name, and finds a
+texture once the resolver has resolved its reference:
 
 ```cpp
 struct ResolvedReference {
@@ -356,7 +359,7 @@ use, called with the resolved path.
 | `SceneSource`, `SceneDescriptorImportJob`       | Every reference resolved where the job uses it; `index_cache` keyed by resolved path                   |
 | `GeometrySource`, `GeometryDescriptorImportJob` | The three local resolvers deleted; buffers, skeleton and material through the one resolver             |
 | `BufferSource`, `BufferImportSubmitter`         | Products resolved against the container; the product's mount is the container's                        |
-| `CollisionShapeDescriptorImportJob`             | Identity check deleted; `material_ref` through the resolver                                            |
+| `CollisionShapeDescriptorImportJob`             | Identity check deleted; `material_ref` and `geometry_ref` through the resolver                         |
 | `PhysicsMaterialDescriptorImportJob`            | Identity check deleted                                                                                 |
 | `PhysicsSidecarImportPipeline`                  | All refs through the resolver, anchored at the sidecar identity                                        |
 | `ScriptingSidecarImportPipeline`                | `script_virtual_path` and asset parameters through the resolver; rootless text is a relative reference |
@@ -381,7 +384,7 @@ request schemas stay. The input schema's `action_reference` becomes
 `ModelImportRecord` keeps reading, writing and the generation store, and loses
 every `Imports/` concept:
 
-| Today                                                                              | After                                                                                                |
+| Before                                                                             | After                                                                                                |
 | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `kRecordsFolder`, `RecordRelativePath`, `PathFor`, `ContentRootOf`, `RootOfRecord` | Deleted. `RecordPathOf(MountTable, identity)` and `IdentityOf(MountTable, record path)`              |
 | `content.virtual_path`                                                             | Deleted; the identity is passed in or derived from the path                                          |
@@ -396,7 +399,7 @@ The generations folder that DemoShell borrows `kRecordsFolder` for gets its own
 constant, `kModelGenerationsFolder`.
 
 ImportTool: `--record <path>` is the model's authored file; `--root` and
-`--virtual-path` locate it through the mounts (`--mount` or `--mounts-file`).
+`--virtual-path` locate it through the mounts (`--mount` or `--mounts`).
 `ReadModelRecord` and `MakeModelJob` in `ImportManifest.cpp` read the record at
 the job identity. The README's record section is rewritten.
 
@@ -408,12 +411,12 @@ the job identity. The README's record section is rewritten.
   `mount.kind_unknown` instead of silently making it `Source`.
 - `mount.path_kind`: only a `Source` mount bound to a file.
 - `MountState::kInvalid`, `Mount::findings`, `Mount::role`.
-- `ResolveMountTable` reads library facts for bound `Cooked` mounts through a
-  `LibraryFacts ReadLibraryFacts(path)` function in `Cooker/Loose/Inspection`
-  (loose root or pak, no asset loading) and applies the checks above. The
-  dependency check needs the layers below, so it runs once the table is ordered:
-  `Cooked` mounts are checked in priority order against the resolved view of the
-  mounts below them.
+- `ResolveMountTable` reads library facts for bound `Cooked` mounts through
+  `cooked::ReadCookedSummary` (`Cooker/Cooked/CookedContent.h`: loose root or
+  pak, no asset loading) and applies the checks above. The dependency check
+  needs the layers below, so it runs once the table is ordered: `Cooked` mounts
+  are checked in priority order against the resolved view of the mounts below
+  them.
 - `MountedCookedSources` takes `Cooked` mounts from the table instead of only
   `cooked_context_roots`, and handles paks, which its comment already claims.
 - PakTool's `ResolveSourceMountFolders` excludes `Invalid` mounts.
@@ -422,15 +425,15 @@ the job identity. The README's record section is rewritten.
 
 | Type                                                      | Change                                                                                              |
 | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `PakBuildRequest`                                         | `dependency_catalogs` become `dependencies { library, catalog, browse index }`                      |
-| `RequestPreparation::ReadLayerCatalogs`                   | Reads `library` and the browse index of each `--dependency-pak`                                     |
+| `PakBuildRequest`                                         | `dependency_catalogs` become `dependencies { catalog, textures }`; the catalog names the mount      |
+| `RequestPreparation::ReadLayerPaks`                       | Reads the catalog and the browse index textures of each `--dependency-pak`                          |
 | `PakPlanBuilder::CollectDependencies`                     | Per-dependency key and texture maps instead of one flat map                                         |
 | `PakPlanBuilder::ValidateAssetReferences`, texture checks | Record each used key with its kind, type and providing library                                      |
-| `PakPlanBuilder::BuildOutputCatalog`                      | Writes `library` and the dependency records                                                         |
+| `PakPlanBuilder::BuildOutputCatalog`                      | Writes `mount` and the dependency records                                                           |
 | `CliBuilder`                                              | `--embed-browse-index` deleted; `--library` is not needed: the library is the planned entries' root |
-| `PakCatalogIo`, `oxygen.pak-catalog.schema.json`          | Sidecar JSON `schema_version` 4; `layer` split into `base` and `dependency`                         |
+| `PakCatalogIo`, `oxygen.pak-catalog.schema.json`          | Sidecar JSON at the catalog's version; `layer` split into `base` and `dependency`                   |
 | `PakManifestWriter`                                       | Writes dependency records                                                                           |
-| `PakFileDumper`                                           | Prints the library and requirements                                                                 |
+| `PakFileDumper`                                           | Prints the mount and requirements                                                                   |
 | `README.md`, `paktool.md`                                 | Lower layers, options and dependencies rewritten                                                    |
 
 `engine.pak` (`EngineContent/CMakeLists.txt`) and
@@ -439,9 +442,10 @@ rebuilt.
 
 ### Player
 
-`PlayerModule::OnHostAttached` catches `DependencyRequirementError` and reports
-`player.launch.dependency_missing`. The launch file shape (version 3) is
-unchanged: the editor passes generation folders and pak files.
+The Player mounts on its first frame, as a remount does, and `RunRemount`
+catches the refusal: `MountFailureCode` turns `DependencyRequirementError` into
+`player.launch.dependency_missing`. The launch file needs nothing new for it:
+the editor passes generation folders and pak files.
 
 ### Examples and tools
 
@@ -482,13 +486,13 @@ pak bytes, and mount table resolution over an in-memory file system port.
 **Single writers.** Every authored format gets one test writer per language,
 which the tests use instead of inline JSON:
 
-| Format                                                                                                                                    | Engine (`Cooker/test/Support/AuthoredFiles.h`)                                                | Editor                                                                                                                 |
-| ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Material, texture, geometry, buffer container, collision shape, physics material, physics and scripting sidecars, input, scene descriptor | One builder per format, emitting current-contract JSON                                        | `Oxygen.Managed.Assets.Testing` `AuthoredFiles` over the production writers                                            |
-| Model record                                                                                                                              | `ModelRecordBuilder`                                                                          | `Oxygen.Editor.Models.Testing` (new kit) `ModelRecords`                                                                |
-| Project, mounts, `.mounts.json`                                                                                                           | `TestPaths` gains cooked and library mounts                                                   | `Oxygen.Editor.Projects.Testing` `TestProject` gains library mounts; the local `CreateManifestJson` copies are deleted |
-| Loose root, pak                                                                                                                           | `LooseCookedTestWriter`, `PakTestWriter` with entries, browse index, library and requirements | `LooseCookedIndexFixture`, `PakFixture` with the same                                                                  |
-| Editor scene document                                                                                                                     | n/a                                                                                           | `Oxygen.Editor.Scenes` `testing/TestSceneDocuments` writes through `SceneFiles`                                        |
+| Format                                                                                                                                    | Engine (`Cooker/test/Support/AuthoredFiles.h`)                                                                | Editor                                                                                                                 |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Material, texture, geometry, buffer container, collision shape, physics material, physics and scripting sidecars, input, scene descriptor | One builder per format, emitting current-contract JSON                                                        | `Oxygen.Managed.Assets.Testing` `AuthoredFiles` over the production writers                                            |
+| Model record                                                                                                                              | `ModelRecord`                                                                                                 | `Oxygen.Editor.Models.Testing` (new kit) `ModelRecords`                                                                |
+| Project, mounts, `.mounts.json`                                                                                                           | `TestPaths` gains cooked and library mounts                                                                   | `Oxygen.Editor.Projects.Testing` `TestProject` gains library mounts; the local `CreateManifestJson` copies are deleted |
+| Loose root, pak                                                                                                                           | `LooseCookedRoot`, `CookedPak` (`Oxygen.Cooker.Testing`) with entries, browse index, library and requirements | `LooseCookedIndexFixture`, `PakFixture` with the same                                                                  |
+| Editor scene document                                                                                                                     | n/a                                                                                                           | `Oxygen.Editor.Scenes` `testing/TestSceneDocuments` writes through `SceneFiles`                                        |
 
 A builder writes the contract's current form, so a later format change edits one
 builder per language. The three editor record writers
@@ -519,6 +523,10 @@ reference it could not resolve.
    `.build/cook/*/inputs/Imports/`.
 5. Rewrite `Project.oxy` to schema version 3; `Pak` mounts become `Cooked`.
 6. Rewrite import manifests: drop model job `record`, rename mounts.
+
+The script does this for project and mounts files, records, scenes, materials
+and textures, which is what `Oxygen Projects` hold. The other descriptors and
+the import manifests are still to do, where maintained content needs them.
 
 Cases the script handles by rule, from the data:
 
