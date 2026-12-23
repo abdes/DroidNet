@@ -181,6 +181,15 @@ namespace {
 
 } // namespace
 
+auto ToolApp::RefuseCommandLine(const clap::CmdLineArgumentsError& error,
+  const ToolStreams streams) const -> int
+{
+  if (info_.on_parse_error != nullptr) {
+    return info_.on_parse_error(error, streams);
+  }
+  return static_cast<int>(ExitCode::kUsage);
+}
+
 auto ToolApp::Run(
   const std::span<const char* const> args, const ToolStreams streams) -> int
 {
@@ -194,17 +203,22 @@ auto ToolApp::Run(
     }
 
     // The parser accepts only registered commands, and each one registered
-    // itself under its name.
+    // itself under its name. The parser's own default command, which it selects
+    // when none is given, is not one of them.
     const auto command = std::ranges::find(commands_, path, &ToolCommand::Name);
+    if (command == commands_.end() && parsed.active_command->IsDefault()) {
+      const auto refusal
+        = clap::CmdLineArgumentsError("no command was given, try '"
+          + std::string(info_.program) + " --help' for more information.");
+      *streams.err << info_.program << ": " << refusal.what() << '\n';
+      return RefuseCommandLine(refusal, streams);
+    }
     CHECK_F(command != commands_.end(), "No command is named '{}'", path);
     ToolContext context(streams, parsed.ovm, CommandLineToString(args));
     return RunWithLifecycle(info_.lifecycle, parsed, **command, context);
   } catch (const clap::CmdLineArgumentsError& ex) {
     // The parser has already printed its account of the error.
-    if (info_.on_parse_error != nullptr) {
-      return info_.on_parse_error(ex, streams);
-    }
-    return static_cast<int>(ExitCode::kUsage);
+    return RefuseCommandLine(ex, streams);
   } catch (const std::exception& ex) {
     // A command reports its own failures, and the parser its refusals.
     Report(*streams.err, ex.what());

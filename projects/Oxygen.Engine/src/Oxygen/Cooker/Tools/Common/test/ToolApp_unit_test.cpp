@@ -263,6 +263,32 @@ NOLINT_TEST_F(ToolAppTest, UnknownOptionIsAUsageError)
   EXPECT_EQ(command.Runs(), 0);
 }
 
+//! A command line without a command is refused, and says how to get help.
+NOLINT_TEST_F(ToolAppTest, MissingCommandIsAUsageError)
+{
+  ScriptedCommand command("scan", ScriptedCommand::Outcome::kSucceed);
+
+  const auto code = Invoke({}, command);
+
+  EXPECT_EQ(code, static_cast<int>(ExitCode::kUsage));
+  EXPECT_EQ(command.Runs(), 0);
+  EXPECT_THAT(Stderr(), testing::HasSubstr("no command was given"));
+  EXPECT_THAT(Stderr(), testing::HasSubstr("--help"));
+}
+
+//! A tool that reports refused command lines itself does so for this one too.
+NOLINT_TEST_F(ToolAppTest, MissingCommandReachesTheToolsOwnReport)
+{
+  ScriptedCommand command("scan", ScriptedCommand::Outcome::kSucceed);
+  auto info = kInfo;
+  info.on_parse_error = ReportParseFailure;
+
+  const auto code = Invoke({}, command, info);
+
+  EXPECT_EQ(code, kParseHandlerExitCode);
+  EXPECT_THAT(Stderr(), testing::HasSubstr("custom parse report"));
+}
+
 //! A tool with its own exit-code contract passes its code through.
 NOLINT_TEST_F(ToolAppTest, CustomExitCodeIsPassedThrough)
 {
