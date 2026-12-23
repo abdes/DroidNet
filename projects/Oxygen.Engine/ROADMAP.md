@@ -299,6 +299,9 @@ link named "Design" leads to it.
 | [#201]                                             | 🐞  | Bug               | The usual mip filter differs with and without a preset                                                                                                            |
 | [#202]                                             | 🐞  | Bug               | A texture descriptor cannot state a largest size                                                                                                                  |
 | [#203]                                             | 🐞  | Bug               | `force_rgba` does nothing; a failed texture is reported twice                                                                                                     |
+| [#204]                                             | 🐞  | Bug               | A buffer fault does not say which buffer or view it is in                                                                                                         |
+| [#205]                                             | 🐞  | Bug               | Buffer uses and formats are written as numbers                                                                                                                    |
+| [#206]                                             | 🐞  | Bug               | Buffer names that differ only in case are found too late                                                                                                          |
 | [Cooker tests that can wait for ever]              | 🐞  | Fault             | 25 waits in six test files have no time limit, 14 of them in `AsyncImportService_functional_test.cpp`.                                                            |
 | [A missing library asset is named by key only]     | 🐞  | Fault             | A pak build that lacks an asset of a library does not say which library.                                                                                          |
 | [Two tools read cooked content past the file port] | 🐞  | Fault             | PakDump, and the Inspector's inventory report.                                                                                                                    |
@@ -1259,6 +1262,9 @@ original text is in Git:
 [#201]: https://github.com/abdes/DroidNet/issues/201
 [#202]: https://github.com/abdes/DroidNet/issues/202
 [#203]: https://github.com/abdes/DroidNet/issues/203
+[#204]: https://github.com/abdes/DroidNet/issues/204
+[#205]: https://github.com/abdes/DroidNet/issues/205
+[#206]: https://github.com/abdes/DroidNet/issues/206
 [#138]: https://github.com/abdes/DroidNet/issues/138
 [#139]: https://github.com/abdes/DroidNet/issues/139
 [#137]: https://github.com/abdes/DroidNet/issues/137

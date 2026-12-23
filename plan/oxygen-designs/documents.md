@@ -150,7 +150,7 @@ pair are read together.
 | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | [geometry-cooking.md](../../projects/Oxygen.Engine/design/cooking/geometry-cooking.md)                           | With `geometry_work_pipeline_v2`. Opens with twelve status items.         |
 | [material-cooking.md](../../projects/Oxygen.Engine/design/cooking/material-cooking.md)                           | With `material_work_pipeline_v2`.                                         |
-| [buffer-cooking.md](../../projects/Oxygen.Engine/design/cooking/buffer-cooking.md)                               | With `buffer_work_pipeline_v2`.                                           |
+| [design/cooking/buffers.md](../../projects/Oxygen.Engine/design/cooking/buffers.md)                              | How bytes become buffers.                                                 |
 | [design/cooking/textures.md](../../projects/Oxygen.Engine/design/cooking/textures.md)                            | How an image becomes a texture.                                           |
 | [input-cooking.md](../../projects/Oxygen.Engine/design/cooking/input-cooking.md) ◆                               | One known wrong statement, a removed field and a contradiction to settle. |
 | [design/cooking/physics.md](../../projects/Oxygen.Engine/design/cooking/physics.md)                              | How physics files are cooked.                                             |
@@ -284,6 +284,7 @@ Beside their code, and staying there.
 | [Data/README.md](../../projects/Oxygen.Engine/src/Oxygen/Data/README.md)                                                                 | Guide to the module. Its examples need checking.                                             |
 | [design/physics/physics-authoring.md](../../projects/Oxygen.Engine/design/physics/physics-authoring.md) ◆                                | The mental model of identity and versioning reaches far beyond physics. Status notes inside. |
 | [design/content/material-asset.md](../../projects/Oxygen.Engine/design/content/material-asset.md)                                        | Focused.                                                                                     |
+| [design/content/buffer.md](../../projects/Oxygen.Engine/design/content/buffer.md)                                                        | What a cooked buffer is.                                                                     |
 | [design/content/texture.md](../../projects/Oxygen.Engine/design/content/texture.md)                                                      | What a cooked texture is.                                                                    |
 | [design/content/binary-packing.md](../../projects/Oxygen.Engine/design/content/binary-packing.md)                                        | Rules, and one feature's format that may belong elsewhere.                                   |
 | [Data/Tools/SceneSchemaCodeGen/README.md](../../projects/Oxygen.Engine/src/Oxygen/Data/Tools/SceneSchemaCodeGen/README.md)               |                                                                                              |
@@ -301,7 +302,6 @@ Beside their code, and staying there.
 | [design/cooking/importing/model-imports.md](../../projects/Oxygen.Engine/design/cooking/importing/model-imports.md)                       | What stays the same when a model is imported again.              |
 | [design/cooking/geometry-pipeline.md](../../projects/Oxygen.Engine/design/cooking/geometry-pipeline.md)                                   | See content cooking. Three later notes come before the overview. |
 | [design/cooking/material-pipeline.md](../../projects/Oxygen.Engine/design/cooking/material-pipeline.md)                                   | See content cooking.                                             |
-| [design/cooking/buffer-pipeline.md](../../projects/Oxygen.Engine/design/cooking/buffer-pipeline.md)                                       | See content cooking.                                             |
 | [design/cooking/scene-pipeline.md](../../projects/Oxygen.Engine/design/cooking/scene-pipeline.md)                                         | Open items first, then a full design.                            |
 | [design/cooking/scripting-pipelines.md](../../projects/Oxygen.Engine/design/cooking/scripting-pipelines.md)                               | With the scripting cooking design.                               |
 | [design/cooking/packaging/README.md](../../projects/Oxygen.Engine/design/cooking/packaging/README.md)                                     | The introduction to the three below.                             |

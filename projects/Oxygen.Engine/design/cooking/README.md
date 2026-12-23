@@ -69,7 +69,7 @@ A design here links to these and does not repeat them, and they do the same.
 | [Materials](material-cooking.md)           | How materials are cooked, with their [pipeline](material-pipeline.md) |
 | [Textures](textures.md)                    | How an image becomes a texture                                        |
 | [Geometry](geometry-cooking.md)            | How meshes are cooked, with their [pipeline](geometry-pipeline.md)    |
-| [Buffers](buffer-cooking.md)               | How raw buffers are cooked, with their [pipeline](buffer-pipeline.md) |
+| [Buffers](buffers.md)                      | How bytes that a program wrote become buffers                         |
 | [Scenes](scene-pipeline.md)                | How scenes are cooked                                                 |
 | [Scripts](scripting-pipelines.md)          | How scripts are cooked and attached to scenes                         |
 | [Physics](physics.md)                      | How physics files are cooked, and kept in step with their scenes      |
