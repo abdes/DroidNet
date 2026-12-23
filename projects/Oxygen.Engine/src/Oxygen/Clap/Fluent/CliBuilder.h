@@ -105,6 +105,7 @@ public:
 
   /// Automatic conversion to `Cli` smart pointer rendering the final call to
   /// Build() unnecessary.
+  // NOLINTNEXTLINE(google-explicit-constructor)
   operator std::unique_ptr<Cli>() { return Build(); }
 
 protected:

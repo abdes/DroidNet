@@ -43,6 +43,9 @@ auto Option::PrintValueDescription(
       *context.out << "]";
     }
   }
+  if (IsRequired()) {
+    *context.out << " (required)";
+  }
   *context.out << "\n";
 }
 

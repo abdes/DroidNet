@@ -27,7 +27,9 @@
 
 using oxygen::testing::ScopedStreamCapture;
 using ::testing::Eq;
+using ::testing::HasSubstr;
 using ::testing::IsTrue;
+using ::testing::Not;
 
 namespace oxygen::clap {
 
@@ -738,6 +740,112 @@ namespace {
     EXPECT_NE(out.str().find("SUB-COMMANDS"), std::string::npos);
     EXPECT_TRUE(process_output.empty());
     EXPECT_TRUE(err.str().empty());
+  }
+
+  //! The help of the command `run` of a tool that has only that command.
+  auto HelpOfRun(const Command::Ptr& run_command) -> std::string
+  {
+    const auto cli = CliBuilder()
+                       .ProgramName("tool")
+                       .WithTheme(CliTheme::Plain())
+                       .OutputWidth(60)
+                       .WithCommand(run_command)
+                       .WithHelpCommand()
+                       .Build();
+    const auto argv = std::array { "tool", "run", "--help" };
+    TestStreams streams;
+    (void)cli->Parse(argv, streams.Streams());
+    return streams.out.str();
+  }
+
+  //! Scenario: The synopsis lists required options first, brackets the others,
+  //! and names their values; the option list marks the required ones.
+  NOLINT_TEST(HelpOutput, TellsRequiredOptionsFromOptionalOnes)
+  {
+    const auto output = HelpOfRun(CommandBuilder("run")
+        .WithOption(Option::WithKey("count")
+            .Long("count")
+            .WithValue<int>()
+            .UserFriendlyName("N")
+            .Build())
+        .WithOption(Option::WithKey("out")
+            .Long("out")
+            .Required()
+            .WithValue<std::string>()
+            .UserFriendlyName("PATH")
+            .Build()));
+
+    EXPECT_THAT(output, HasSubstr("tool run --out <PATH> "));
+    EXPECT_THAT(output, HasSubstr("[--count <N>]"));
+    EXPECT_THAT(output, HasSubstr("--out=<PATH> (required)\n"));
+    EXPECT_THAT(output, HasSubstr("--count=<N>\n"));
+  }
+
+  //! Scenario: A synopsis wider than the output breaks between options, never
+  //! between an option and its value.
+  NOLINT_TEST(HelpOutput, LongSynopsisBreaksBetweenOptions)
+  {
+    const auto option = [](const std::string& name) -> Option::Ptr {
+      return Option::WithKey(name)
+        .Long(name)
+        .Required()
+        .WithValue<std::string>()
+        .UserFriendlyName("SOME-VALUE")
+        .Build();
+    };
+
+    const auto output = HelpOfRun(CommandBuilder("run")
+        .WithOption(option("first-option"))
+        .WithOption(option("second-option"))
+        .WithOption(option("third-option")));
+
+    EXPECT_THAT(output, HasSubstr("run --first-option <SOME-VALUE>\n"));
+    EXPECT_THAT(output, HasSubstr("      --second-option <SOME-VALUE>\n"));
+    EXPECT_THAT(output, HasSubstr("      --third-option <SOME-VALUE>"));
+  }
+
+  //! Scenario: Details and sections are in the command's own help, with
+  //! paragraphs wrapped and indented lines kept.
+  NOLINT_TEST(HelpOutput, PrintsDetailsAndSections)
+  {
+    const auto output = HelpOfRun(CommandBuilder("run")
+        .About("Runs it.")
+        .Details("One paragraph that is\nwritten on two lines.\n\nAnother.")
+        .WithSection("EXAMPLES", "Run once:\n\n  tool run   --count 1"));
+
+    EXPECT_THAT(output,
+      HasSubstr("   One paragraph that is written on two lines.\n"
+                "\n"
+                "   Another.\n"));
+    EXPECT_THAT(output,
+      HasSubstr("EXAMPLES\n"
+                "   Run once:\n"
+                "\n"
+                "     tool run   --count 1\n"));
+  }
+
+  //! Scenario: The list of commands shows what each one is about, not its
+  //! details.
+  NOLINT_TEST(HelpOutput, CommandListLeavesDetailsOut)
+  {
+    const auto cli = CliBuilder()
+                       .ProgramName("tool")
+                       .WithTheme(CliTheme::Plain())
+                       .WithCommand(CommandBuilder("run")
+                           .About("Runs it.")
+                           .Details("The long story.")
+                           .WithSection("EXAMPLES", "tool run"))
+                       .WithHelpCommand()
+                       .Build();
+    const auto argv = std::array { "tool", "--help" };
+    TestStreams streams;
+
+    (void)cli->Parse(argv, streams.Streams());
+
+    const auto output = streams.out.str();
+    EXPECT_THAT(output, HasSubstr("Runs it."));
+    EXPECT_THAT(output, Not(HasSubstr("The long story.")));
+    EXPECT_THAT(output, Not(HasSubstr("EXAMPLES")));
   }
 
   NOLINT_TEST(PositionalArguments,

@@ -207,6 +207,12 @@ determined by the type of token encountered. The main states are:
   any command (default or named). If a global option name conflicts with a
   command option, the command option takes precedence. Help output lists global
   options in a separate section before command options.
+- **Help of a command**: `CommandBuilder::About` is the one line that the list
+  of commands shows. `Details` adds the explanation that only the command's own
+  help prints, and `WithSection` adds a titled section after the options, such
+  as `EXAMPLES`. In both, an empty line separates paragraphs, and a line that
+  starts with a space is printed as it is. The synopsis lists required options
+  first and puts the others in brackets.
 - **Theme Selection**: Set a predictable output style via
   `CliBuilder::WithTheme(CliTheme::Plain())` (or `Dark()`/`Light()`) for help
   and usage formatting. To allow users to select a theme at runtime, enable the

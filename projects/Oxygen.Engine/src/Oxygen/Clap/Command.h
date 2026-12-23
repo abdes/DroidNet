@@ -89,6 +89,9 @@ public:
 
   [[nodiscard]] auto About() const -> const std::string& { return about_; }
 
+  //! What the command's own help adds to `About()`; empty when there is none.
+  [[nodiscard]] auto Details() const -> const std::string& { return details_; }
+
   [[nodiscard]] auto FindShortOption(const std::string& name) const
     -> std::optional<std::shared_ptr<Option>>
   {
@@ -129,6 +132,10 @@ public:
     -> void;
 
   OXGN_CLP_API auto PrintOptions(
+    const CommandLineContext& context, unsigned width) const -> void;
+
+  //! Prints the help sections added with `CommandBuilder::WithSection`.
+  OXGN_CLP_API auto PrintSections(
     const CommandLineContext& context, unsigned width) const -> void;
 
   [[nodiscard]] auto CommandOptions() const -> const std::vector<Option::Ptr>&
@@ -193,9 +200,27 @@ private:
     }
   }
 
+  //! A titled part of the command's help, printed after its options.
+  struct Section {
+    std::string title;
+    std::string text;
+  };
+
   auto About(std::string about) -> Command&
   {
     about_ = std::move(about);
+    return *this;
+  }
+
+  auto Details(std::string details) -> Command&
+  {
+    details_ = std::move(details);
+    return *this;
+  }
+
+  auto WithSection(std::string title, std::string text) -> Command&
+  {
+    sections_.push_back({ .title = std::move(title), .text = std::move(text) });
     return *this;
   }
 
@@ -212,6 +237,8 @@ private:
   }
 
   std::string about_;
+  std::string details_;
+  std::vector<Section> sections_;
   std::vector<std::string> path_;
   std::vector<Option::Ptr> options_;
   std::vector<bool> options_in_groups_;
