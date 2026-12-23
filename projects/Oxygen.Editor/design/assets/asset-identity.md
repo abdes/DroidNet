@@ -296,12 +296,11 @@ does not re-check a path the engine already reported.
 - **Length.** A segment is at most 255 bytes of UTF-8, the portable bound for a
   file or folder name in the loose cooked tree (ext4 and APFS count bytes, NTFS
   255 UTF-16 units). Nothing limits a path's length or segment count: the
-  formats store paths in string tables with `uint32` lengths, and the file
+  formats store paths in string tables with `uint32` offsets, and the file
   system boundary uses the extended-length form (`Base/Filesystem.h`).
-- **Mount name.** An identifier, `[A-Za-z_][A-Za-z0-9_-]*`, optionally preceded
-  by `.`. A mount starting with `.` is reserved by the engine (`.code`). A
-  project names its mounts without the dot, and two mounts may not differ only
-  in case.
+- **Mount name.** An identifier, `[A-Za-z_][A-Za-z0-9_-]*`. It never starts with
+  `.`: the engine keeps `/.code` for the keys of objects created in code, so no
+  content can take one. Two mounts may not differ only in case.
 - **Unicode data.** Unicode 15.1 is pinned. Its stability policies guarantee
   that NFC and simple case folding of assigned code points never change, so
   implementations on a later Unicode version agree on every accepted segment.

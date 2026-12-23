@@ -18,6 +18,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <Oxygen/Content/VirtualPath.h>
 #include <Oxygen/Cooker/Import/ImportDiagnostics.h>
 #include <Oxygen/Cooker/Import/ImportManifest.h>
 #include <Oxygen/Cooker/Import/SourceMounts.h>
@@ -369,6 +370,33 @@ namespace {
     const auto found = Only(outcome, manifest_codes::kVirtualPathMissing);
     ASSERT_HAS_VALUE(found);
     EXPECT_EQ(found->json_pointer, "/jobs/0");
+  }
+
+  //! Nothing is cooked into derived content: the source media folder, or a
+  //! folder whose name starts with a dot.
+  NOLINT_TEST_F(
+    ImportManifestDiagnosticsTest, ReportsAnIdentityInDerivedContent)
+  {
+    for (const auto* const path : {
+           "/Content/SourceMedia/Ground.omat",
+           "/Content/.build/Ground.omat",
+         }) {
+      SCOPED_TRACE(path);
+      // Arrange
+      const auto material = json {
+        { "type", "material-descriptor" },
+        { "source", "ground.omat.json" },
+        { "virtual_path", path },
+      };
+
+      // Act
+      const auto outcome = Parse(Manifest(json::array({ material })));
+
+      // Assert
+      const auto found = Only(outcome, vpath_codes::kSegmentDerivedContent);
+      ASSERT_HAS_VALUE(found);
+      EXPECT_EQ(found->json_pointer, "/jobs/0/virtual_path");
+    }
   }
 
   NOLINT_TEST_F(

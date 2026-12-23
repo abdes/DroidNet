@@ -614,7 +614,8 @@ namespace {
   //! Reads the identity a job cooks.
   /*!
    The schema checks the value of `virtual_path`; which jobs name one is a rule
-   of the job type.
+   of the job type. An identity is an authored path, so it is refused in derived
+   content here; the job checks the other path rules where it places its asset.
   */
   auto ReadJobVirtualPath(const json& job, const json::json_pointer& job_ptr,
     ImportManifestJob& manifest_job, const Findings& findings) -> bool
@@ -640,6 +641,15 @@ namespace {
       return false;
     }
     manifest_job.virtual_path = job.at("virtual_path").get<std::string>();
+    if (content::ValidateVirtualPath(
+          manifest_job.virtual_path, content::VirtualPathRuleSet::kAuthored)
+      == content::VirtualPathError::kDerivedContent) {
+      findings.Error(content::vpath_codes::kSegmentDerivedContent,
+        fmt::format("'{}' lies in derived content, where nothing is cooked",
+          manifest_job.virtual_path),
+        (job_ptr / "virtual_path").to_string());
+      return false;
+    }
     manifest_job.texture.virtual_path = manifest_job.virtual_path;
     manifest_job.input.virtual_path = manifest_job.virtual_path;
     manifest_job.gltf.virtual_path = manifest_job.virtual_path;

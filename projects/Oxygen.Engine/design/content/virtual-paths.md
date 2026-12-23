@@ -1,5 +1,9 @@
 # Virtual paths
 
+- **Purpose:** How an asset is named, and which names are refused.
+- **Status:** Built.
+- **Reviewed:** 2026-12-23
+
 A virtual path identifies an asset: `/<mount>/<segment>/.../<leaf>`, in UTF-8.
 `AssetKey::FromVirtualPath` hashes its bytes, so the path is the identity. The
 rules below are implemented by
@@ -12,7 +16,7 @@ their tests, so what the cooker accepts, the editor accepts.
 ## Why these rules
 
 The pak identifies assets by key only; paths appear in string tables (the loose
-index and the pak browse index) with `uint32` lengths. Nothing in a format
+index and the pak browse index) with `uint32` offsets. Nothing in a format
 limits the length of a path, the number of segments or their characters. The
 limits come from the loose cooked tree, where every segment becomes a file or
 folder name: a segment must be a valid file name on every platform that holds a
@@ -64,8 +68,8 @@ could serve and is refused where it is written.
 
 The keys of objects created in code, such as input actions and contexts, hash
 `/.code/<owner>/<path>` (`AssetKey::FromCodePath`): the owner is `Editor`,
-`Examples` or `Test`, and the leaf has the asset type's extension. That text is
-not a virtual path, so no content can take one of these keys.
+`Examples`, `Scripting` or `Test`, and the leaf has the asset type's extension.
+That text is not a virtual path, so no content can take one of these keys.
 
 ## Path
 
@@ -124,8 +128,9 @@ otherwise. It never starts with `./`, and resolving it gives the target back.
 
 A path being authored adds one rule: below the mount, a segment that starts with
 `.` (such as `.build` or `.pipeline`) or is `SourceMedia` names derived content
-and is refused (`vpath.segment.derived_content`). A path the engine writes or
-resolves accepts it.
+and is refused (`vpath.segment.derived_content`). The identity a manifest job
+cooks is such a path, so nothing is cooked into derived content. A path the
+engine writes or resolves accepts it.
 
 ## Case
 
