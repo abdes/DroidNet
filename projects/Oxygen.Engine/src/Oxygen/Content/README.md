@@ -207,7 +207,7 @@ objectively verifiable.
 | ------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------- |
 | Entity relationships & intra-PAK rule | [Content model](../../../design/content/content-model.md)                 | Conceptual model & dependency boundaries            |
 | PAK format, alignment, classification | [Pak format](../../../design/content/pak-format.md)                       | File layout, alignment, resource tiers              |
-| Loader architecture & async pipeline  | [Async asset loader](Docs/async-asset-loader.md)                          | Facade + extracted subsystems and pipeline behavior |
+| Loader architecture & async pipeline  | [Asset loader](../../../design/content/asset-loader.md)                   | Facade + extracted subsystems and pipeline behavior |
 | Dependency tracking & caching         | [Identity, ownership and caching](Docs/identity-ownership-and-caching.md) | Reference counting, unload design                   |
 
 ---

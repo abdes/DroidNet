@@ -9,7 +9,7 @@ This document is the **single source of truth** for the _conceptual model_ and
 _module boundaries_ of the Oxygen Content subsystem.
 
 - Async loader architecture (design, invariants):
-  [async asset loader](../../src/Oxygen/Content/Docs/async-asset-loader.md)
+  [asset loader](asset-loader.md)
 - Loose cooked (filesystem-backed cooked sources, PIE requirements):
   [loose cooked content](loose-cooked-content.md)
 - PAK format details (layout, alignment): [pak format](pak-format.md)
@@ -277,7 +277,7 @@ separate what is wrong:
   dependency's error is nested), `kReferenceInvalid` or `kBindingFailed`.
 
 The codes and the nesting rule are in the
-[failure contract](../../src/Oxygen/Content/Docs/async-asset-loader.md#failure-contract).
+[failure contract](asset-loader.md#failure-contract).
 
 ---
 
@@ -325,8 +325,7 @@ flowchart TD
   [loose cooked content](loose-cooked-content.md)
 - If you need **cache/dependency rules**:
   [identity ownership and caching](../../src/Oxygen/Content/Docs/identity-ownership-and-caching.md)
-- If you need **async loader architecture**:
-  [async asset loader](../../src/Oxygen/Content/Docs/async-asset-loader.md)
+- If you need **async loader architecture**: [asset loader](asset-loader.md)
 - If you need **tooling / diagnostics**:
   [tooling_and_diagnostics](../proposals/content-tooling-and-diagnostics/README.md)
 - If you need **GPU copy submission**: start with `src/Oxygen/Vortex/Upload/`,

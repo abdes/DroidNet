@@ -272,6 +272,7 @@ link named "Design" leads to it.
 | Item                                               |     | Kind              | What it is                                                                                                                                                        |
 | -------------------------------------------------- | --- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [#140]                                             | 🐞  | Bug               | Cooking a script rewrites the script table in place. An interrupted cook leaves a root that does not mount                                                        |
+| [#144]                                             | 🐞  | Bug               | Loading an asset can read texture descriptors on the engine thread, when they are in a loose cooked source                                                        |
 | [Cooker tests that can wait for ever]              | 🐞  | Fault             | 25 waits in six test files have no time limit, 14 of them in `AsyncImportService_functional_test.cpp`.                                                            |
 | [A missing library asset is named by key only]     | 🐞  | Fault             | A pak build that lacks an asset of a library does not say which library.                                                                                          |
 | [Two tools read cooked content past the file port] | 🐞  | Fault             | PakDump, and the Inspector's inventory report.                                                                                                                    |
@@ -968,7 +969,7 @@ original text is in Git:
 [Packing rules]: src/Oxygen/Data/Docs/binary-packing.md
 [Content]: design/content/content-model.md
 [Patch resolution]: design/content/patch-resolution.md
-[Loader]: src/Oxygen/Content/Docs/async-asset-loader.md
+[Loader]: design/content/asset-loader.md
 [residency]: src/Oxygen/Content/Docs/eviction-and-residency.md
 [Publishing a root]: design/content/cooked-sources/root-publication.md
 [Source mounts]: design/content/source-mounts.md
@@ -1097,6 +1098,7 @@ original text is in Git:
 [#126]: https://github.com/abdes/DroidNet/issues/126
 [#127]: https://github.com/abdes/DroidNet/issues/127
 [#140]: https://github.com/abdes/DroidNet/issues/140
+[#144]: https://github.com/abdes/DroidNet/issues/144
 [#138]: https://github.com/abdes/DroidNet/issues/138
 [#139]: https://github.com/abdes/DroidNet/issues/139
 [#137]: https://github.com/abdes/DroidNet/issues/137

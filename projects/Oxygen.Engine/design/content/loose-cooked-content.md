@@ -20,9 +20,8 @@ The goal is a single content model with two container forms:
 
 Related:
 
-- Conceptual architecture and async pipeline:
-  [async asset loader](../../src/Oxygen/Content/Docs/async-asset-loader.md) and
-  [content model](content-model.md)
+- Conceptual architecture and async pipeline: [asset loader](asset-loader.md)
+  and [content model](content-model.md)
 - Dependency tracking and cache semantics:
   [identity ownership and caching](../../src/Oxygen/Content/Docs/identity-ownership-and-caching.md)
 - [Published generations](#published-generations)
@@ -60,9 +59,9 @@ view and source owners through publication; mount changes cannot mix views
 inside a graph. Physical resource cache identities remain source-local and
 reusable.
 
-Dependency graph nodes are the existing source-qualified asset cache identities,
-not bare AssetKeys. Old and new generations can therefore coexist, release and
-trim independently. Source instances and opaque content IDs are not recycled. A
+Bound dependencies use the existing source-qualified asset cache identities, not
+bare AssetKeys. Old and new generations can therefore coexist, release and trim
+independently. Source instances and opaque content IDs are not recycled. A
 reopened generation uses an independent opening, allowing retired metadata to
 expire while the new instance remains mounted.
 
@@ -189,9 +188,9 @@ mount.
    The loader is async-first:
 
    - Payloads are awaited through the loader's IO driver, a loop driver or,
-     without a loop, an inline one; worker threads only decode.
+     without a loop, an inline one; worker threads read descriptors and decode.
    - Only the owning thread may mutate loader state (mounts, cache publish,
-     dependency graph mutation, callbacks).
+     dependency bindings, callbacks).
    - Loader decode must not call back into `AssetLoader` (dependencies are
      recorded via a collector).
 
