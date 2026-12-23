@@ -43,7 +43,7 @@ of reference means. Out of scope, and who owns it:
 | Loading, and what is shown for a missing image | [Asset loader](asset-loader.md#dependencies)                                                       |
 | Where the lists are in a file                  | [Pak format](pak-format.md#references-of-an-asset)                                                 |
 | How records are laid out                       | [Binary packing](binary-packing.md)                                                                |
-| How a pak and its patches are planned          | [PakTool](../../src/Oxygen/Cooker/Docs/Pak/paktool.md#producer-and-packaging-boundary)             |
+| How a pak and its patches are planned          | [Building a pak](packaging/building-a-pak.md)                                                      |
 
 ## What happens
 

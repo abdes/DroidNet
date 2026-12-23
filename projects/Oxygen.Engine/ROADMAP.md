@@ -283,6 +283,12 @@ link named "Design" leads to it.
 | [#157]                                             | 🐞  | Bug               | A grid fade that its schema allows is refused                                                                                                                     |
 | [#186]                                             | 🐞  | Bug               | A progress callback that throws fails a model import                                                                                                              |
 | [#187]                                             | 🐞  | Bug               | A job that starts as another ends can make both fail                                                                                                              |
+| [#188]                                             | 🐞  | Bug               | A patch carries all physics payloads, also unchanged ones                                                                                                         |
+| [#189]                                             | 🐞  | Bug               | A run refused at the start leaves the old PakTool report                                                                                                          |
+| [#190]                                             | 🐞  | Bug               | The error for a missing script does not name it                                                                                                                   |
+| [#191]                                             | 🐞  | Bug               | Cooking a folder while it is packed can fail the pack                                                                                                             |
+| [#192]                                             | 🐞  | Bug               | Two checks of a pak plan are quadratic                                                                                                                            |
+| [#193]                                             | 🐞  | Bug               | Packing a pak again loses the fields of audio rows                                                                                                                |
 | [Cooker tests that can wait for ever]              | 🐞  | Fault             | 25 waits in six test files have no time limit, 14 of them in `AsyncImportService_functional_test.cpp`.                                                            |
 | [A missing library asset is named by key only]     | 🐞  | Fault             | A pak build that lacks an asset of a library does not say which library.                                                                                          |
 | [Two tools read cooked content past the file port] | 🐞  | Fault             | PakDump, and the Inspector's inventory report.                                                                                                                    |
@@ -995,8 +1001,7 @@ hangs.
 
 Commands that only plan or only validate, a richer terminal display, more
 outputs for other programs than the build report, and building several paks in
-one run. They are listed in the
-[PakTool design](src/Oxygen/Cooker/Docs/Pak/paktool.md#14-deferred-follow-ups).
+one run.
 
 ### A missing library asset is named by key only
 
@@ -1079,7 +1084,7 @@ original text is in Git:
 [Physics]: src/Oxygen/Cooker/Docs/Import/physics-cooking.md
 [Scripts]: src/Oxygen/Cooker/Docs/Import/scripting-pipelines.md
 [input]: src/Oxygen/Cooker/Docs/Import/input-cooking.md
-[PakTool]: src/Oxygen/Cooker/Docs/Pak/paktool.md
+[PakTool]: design/content/packaging/README.md
 [ImportTool]: src/Oxygen/Cooker/Tools/ImportTool/README.md
 [Inspector]: src/Oxygen/Cooker/Tools/Inspector/README.md
 [Cooker tests]: src/Oxygen/Cooker/test/README.md
@@ -1239,6 +1244,12 @@ original text is in Git:
 [#185]: https://github.com/abdes/DroidNet/issues/185
 [#186]: https://github.com/abdes/DroidNet/issues/186
 [#187]: https://github.com/abdes/DroidNet/issues/187
+[#188]: https://github.com/abdes/DroidNet/issues/188
+[#189]: https://github.com/abdes/DroidNet/issues/189
+[#190]: https://github.com/abdes/DroidNet/issues/190
+[#191]: https://github.com/abdes/DroidNet/issues/191
+[#192]: https://github.com/abdes/DroidNet/issues/192
+[#193]: https://github.com/abdes/DroidNet/issues/193
 [#138]: https://github.com/abdes/DroidNet/issues/138
 [#139]: https://github.com/abdes/DroidNet/issues/139
 [#137]: https://github.com/abdes/DroidNet/issues/137

@@ -49,7 +49,7 @@ Out of scope, and who owns it:
 | How a reference in a source file becomes a key     | [Reference resolution](../portable-references/reference-resolution.md)     |
 | Reading and writing files without blocking         | [Serio](../../../src/Oxygen/Serio/README.md)                               |
 | The commands and manifests of the import tool      | [ImportTool](../../../src/Oxygen/Cooker/Tools/ImportTool/README.md)        |
-| Packing cooked folders into a pak                  | [Pak builder](../../../src/Oxygen/Cooker/Docs/Pak/pak-builder.md)          |
+| Packing cooked folders into a pak                  | [Packaging content](../packaging/README.md)                                |
 
 ## What happens
 
