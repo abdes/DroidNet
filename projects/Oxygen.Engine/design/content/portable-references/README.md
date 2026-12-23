@@ -3,14 +3,15 @@
 - **Purpose:** How content refers to other content, so that a project can be
   moved, shared and used by others.
 - **Status:** Partly built. The [asset packages](#r11-asset-packages) of R11,
-  and the example project that uses all of it, are missing:
+  the example project that uses all of it and a part of the
+  [migration](#migration) are missing:
   [SH-01](../../../../Oxygen.Editor/plan/SH-01-portable-references.md),
   [#81](https://github.com/abdes/DroidNet/issues/81).
-- **Reviewed:** Not yet
+- **Reviewed:** 2026-12-23
 
-The references, the libraries, the paks that depend on other paks and the
-migration of existing projects are built. They changed the contracts of
-[source mounts](../source-mounts.md) and the editor's
+The references, the libraries and the paks that depend on other paks are built.
+They changed the contracts of [source mounts](../source-mounts.md) and the
+editor's
 [asset identity](../../../../Oxygen.Editor/design/assets/asset-identity.md),
 [project layout](../../../../Oxygen.Editor/design/application/project-layout-and-templates.md),
 [content pipeline](../../../../Oxygen.Editor/design/assets/content-pipeline.md)
@@ -22,9 +23,10 @@ the [plan](../../../../Oxygen.Editor/plan/SH-01-portable-references.md) the
 slices and the debt ledger.
 
 Read: [at a glance](#at-a-glance), [the studio](#the-studio), [needs](#needs),
-[rules](#rules), [scenarios](#scenarios), [proof](#proof), [today](#today),
-[other engines](#other-engines), [engine](#engine), [editor](#editor),
-[migration](#migration), [tests](#tests), [decisions](#decisions),
+[rules](#rules), [scenarios](#scenarios), [proof](#proof),
+[before this contract](#before-this-contract), [other engines](#other-engines),
+[engine](#engine), [editor](#editor), [migration](#migration), [tests](#tests),
+[decisions](#decisions),
 [accepted designs this touches](#accepted-designs-this-touches).
 
 ## At a glance
@@ -32,7 +34,7 @@ Read: [at a glance](#at-a-glance), [the studio](#the-studio), [needs](#needs),
 | Question     | Answer                                                                                                                                                                                                  |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | What is it?  | One contract that lets many games, developers and git repositories share content as sources, loose cooked roots or paks, import raw files with per-project settings, and promote assets into libraries. |
-| Why?         | Every reference spells its mount name, so content resolves into whatever the host calls by that name; import records live outside the content they describe; identities are repeated inside files.      |
+| Why?         | Every reference spelled its mount name, so content resolved into whatever the host called by that name; import records lived outside the content they describe; identities were repeated inside files.  |
 | Core change  | References inside a mount are relative to the referring asset; every imported asset is one authored file at its identity, whose source is a file reference; shared content never references a game.     |
 | What stays   | Absolute mount paths across mounts, in manifests and in everything cooked: `AssetKey`s, the loose index, paks and the runtime resolver are unchanged.                                                   |
 | Not in scope | New tools: a library is an ordinary editor project, cooked by the editor or a script and packed by PakTool, into any folder.                                                                            |
@@ -71,7 +73,7 @@ binds the placeholders once for every game, in the parent
 
 ```json
 {
-  "version": 1,
+  "schema_version": 2,
   "mounts": {
     "Vehicles": "libraries/Vehicles/.cooked",
     "Props": "//share/oxygen/Props.pak",
@@ -107,10 +109,12 @@ setup: the game then edits the library's files in place and cooks them itself.
 
 ### R1. Own and shared mounts
 
-A project's mount is **own** when its folder lies inside the project root
-(`Racer/Content`), and **shared** otherwise (`Vehicles`, `RawMedia`, `Props`).
-The role is computed from the canonical folders of the resolved table, so the
-same library folder is own in its library project and shared in every game.
+A project's `Source` mount is **own** when its folder lies inside the project
+root (`Racer/Content`), and **shared** otherwise (`RawMedia`). A `Cooked` mount
+is always shared (`Vehicles`, `Props`), even one the project keeps in its own
+folder. The role is computed from the canonical folders of the resolved table,
+so the same library folder is own in its library project and shared in every
+game.
 
 ### R2. References
 
@@ -139,11 +143,11 @@ One spelling per case:
 | An asset in the referrer's mount | Relative, the shortest path. Absolute is refused (`vpath.reference_self_absolute`) |
 | An asset in another mount        | Absolute                                                                           |
 
-File references (a texture's `source`, `sources[].file`, a buffer's `source`, a
-geometry's `buffers[].uri`, a model record's `source`) follow the same grammar
-and resolve to a file through `MountTable::LocateReference`, which allows
-`SourceMedia`. It is re-expressed over the same resolution, so one rule has one
-code: `import.reference_outside_mount` is deleted, and the refusal is
+File references (a texture's `source`, `sources[].file`, the `source` of a
+buffer in a container or a geometry, a model record's `source`) follow the same
+grammar and resolve to a file through `MountTable::LocateReference`, which
+allows `SourceMedia`. It is re-expressed over the same resolution, so one rule
+has one code: `import.reference_outside_mount` is deleted, and the refusal is
 `import.reference_invalid` naming `vpath.reference_outside_mount`.
 
 ### R3. Shared content never references own mounts
@@ -181,9 +185,10 @@ importer.
 
 A source beside its asset with the asset's name, or inside the folder that holds
 that source, is the asset's **companion**: it moves, is renamed, copied and
-deleted with the asset. A source in another mount is a reference: the asset
-never moves, renames or deletes it. Any number of assets may name one source,
-each with its own settings and identity.
+deleted with the asset. So is every image that a texture names in its own
+folder, whatever the image's name, such as the faces of a cube. A source in
+another mount is a reference: the asset never moves, renames or deletes it. Any
+number of assets may name one source, each with its own settings and identity.
 
 `Imports/` and its cook-input prefix rule are deleted. A record is found at its
 identity; the few queries that need every record (source relocation,
@@ -208,12 +213,11 @@ folder or a `.pak` file; the binding's target decides how it is read, and a
 editor's publication format, so only the editor reads it: it reads `head.json`,
 takes the selected publication's root for the mount's name, and hands the engine
 that generation's folder wherever it hands over mounts. When the library project
-publishes again, the editor sees `head.json` change and replaces the mounted
-generation with the new one (`MountLooseCookedGeneration` with `replaces`),
-after the R10 check of the new view; the Player's launch file receives the
-generation selected at launch. Each generation has a fresh `SourceKey`, so
-nothing identifies a library by `SourceKey`: its identity is its root name
-(R10).
+publishes again, the editor sees `head.json` change, resolves its mounts again
+and swaps the engine to them as one new set (`PrepareMountsAsync`), after the
+R10 check of the new view; the Player's launch file receives the generation
+selected at launch. Each generation has a fresh `SourceKey`, so nothing
+identifies a library by `SourceKey`: its identity is its root name (R10).
 
 Mount table resolution, in the editor's `MountTableBuilder` and the engine's
 `ResolveMountTable`, checks every bound `Cooked` mount:
@@ -228,13 +232,15 @@ Mount table resolution, in the editor's `MountTableBuilder` and the engine's
 
 Every pak has a browse index and names its library (R10), so no finding is
 needed for a pak that cannot be named by path. A mount with one of these
-findings is `Invalid`. Like `Missing`, it does not fail opening: it stays in
-Content Explorer with its state and finding, contributes no assets and is never
-added to a cook's or run's cooked roots, so it cannot mask a game's assets or
-answer a reference under a wrong name. A cooked root with embedded scripts and a
-pak built by PakTool, which seals external scripts, pass. A project's own
-`.cooked` output is not a library mount; `engine.pak` is undeclared and holds
-`/Engine`.
+findings is `Invalid`, except a loose root that lacks only a dependency: it is
+content being authored, so it stays `Bound` with its finding and is mounted, and
+a load of what it lacks fails. Like `Missing`, an `Invalid` mount does not fail
+opening: it stays in Content Explorer with its state and finding, contributes no
+assets and is never added to a cook's or run's cooked roots, so it cannot mask a
+game's assets or answer a reference under a wrong name. A cooked root with
+embedded scripts and a pak built by PakTool, which seals external scripts, pass.
+A project's own `.cooked` output is not a library mount; `engine.pak` is
+undeclared and holds `/Engine`.
 
 Adding a `Cooked` mount takes its name from its one root and places it above the
 layers it depends on; the name is never typed, so a mismatch can only come from
@@ -250,15 +256,18 @@ write into one goes through the newer-on-disk guard, as today.
 
 ### R8. Operations
 
-All operations run as one relocation transaction with Undo and Redo, as today.
+Every operation that changes files runs as one relocation transaction with Undo
+and Redo. Undo of an operation that created files moves them to the Recycle Bin.
 
-| Operation                | Contract                                                                                                                                                                                                                                                                    |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rename, move             | The asset's file and companions move; its own relative references and its referrers' references are respelled by R2; products follow their container; a model's `source_identity` is unchanged                                                                              |
-| Move into a shared mount | Also moves, by R3, every asset and companion the moved assets need from own mounts. The review lists them, and the references that become absolute in the game                                                                                                              |
-| Copy, paste, duplicate   | Creates new files at unique paths with respelled references; companions in an own mount are copied with them; a copy into a shared mount also copies, by R3, what it needs from own mounts; a copied model record gets a new `source_identity`; referrers are not rewritten |
-| Delete                   | Recycles the asset and the companions no other asset of the loaded mounts names; never a source in another mount; the review lists the referrers first                                                                                                                      |
-| Import                   | Writes the authored file at the chosen identity in one of the project's own mounts, copying the source in only when it is in no mount. Shared settings are made in the library project, where the library mount is own                                                      |
+| Operation                                          | Contract                                                                                                                                                                                                                                                                    |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rename, move                                       | The asset's file and companions move; its own relative references and its referrers' references are respelled by R2; products follow their container; a model's `source_identity` is unchanged                                                                              |
+| Move into a shared mount                           | Also moves, by R3, every asset and companion the moved assets need from own mounts. The review lists them, and the references that become absolute in the game                                                                                                              |
+| Copy, cut to the clipboard                         | Puts the selection on the clipboard. No file changes, so there is nothing to undo                                                                                                                                                                                           |
+| Paste after a cut, drop                            | A move                                                                                                                                                                                                                                                                      |
+| Paste after a copy, duplicate, drop with Ctrl held | Creates new files at unique paths with respelled references; companions in an own mount are copied with them; a copy into a shared mount also copies, by R3, what it needs from own mounts; a copied model record gets a new `source_identity`; referrers are not rewritten |
+| Delete                                             | Recycles the asset and the companions no other asset of the loaded mounts names; never a source in another mount; the review lists the referrers first                                                                                                                      |
+| Import                                             | Writes the authored file at the chosen identity in one of the project's own mounts, copying the source in only when it is in no mount. Shared settings are made in the library project, where the library mount is own                                                      |
 
 ### R9. Other projects of a shared library
 
@@ -276,16 +285,15 @@ with Undo.
 
 A pak that references assets of another layer (a library pak, `engine.pak`)
 records, per dependency, the library's name (its one root, R6) and what it uses
-there: each asset key with its asset type, each texture key and each physics
-resource key with its type, the three kinds of cross-layer reference the planner
-resolves. The catalog also names the pak's own library, and every pak embeds its
-browse index (`--embed-browse-index` is deleted), so the library of a providing
-asset is always known. A pak is identified by `SourceKey` and a loose generation
-gets a fresh one on every cook, so the root name is the one identity both kinds
-share. It records no content version and no catalog digest of the dependency.
-PakTool's planner already resolves every reference into a dependency and checks
-its type; it writes that list into the catalog instead of the dependency's exact
-identity.
+there: each asset key with its asset type, and each texture key, the two kinds
+of reference that cross mounts. A physics resource never leaves its pak. The
+catalog also names the pak's own library, and every pak embeds its browse index
+(`--embed-browse-index` is deleted), so the library of a providing asset is
+always known. A pak is identified by `SourceKey` and a loose generation gets a
+fresh one on every cook, so the root name is the one identity both kinds share.
+It records no content version and no catalog digest of the dependency. PakTool's
+planner already resolves every reference into a dependency and checks its type;
+it writes that list into the catalog instead of the dependency's exact identity.
 
 Mounting a pak checks its requirements against the layers below it as the
 runtime resolves them, patches and tombstones included
@@ -488,9 +496,11 @@ The contract does not reach projects that are not open: a rename or delete in a
 shared library breaks other games' references, which R9 makes visible at their
 next open and repairable by Retarget, without storing anything.
 
-## Today
+## Before this contract
 
-| Reference                           | Where it is resolved                                                                     | Form today                                                                               |
+This is what the contract replaced.
+
+| Reference                           | Where it was resolved                                                                    | Its form                                                                                 |
 | ----------------------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | Material `textures.*.virtual_path`  | `TextureReferenceResolver.cpp`; editor `CookSourceAnalyzer.ResolveTextureDescriptorPath` | Absolute only; the editor looks the mount up by name                                     |
 | Scene descriptor references         | `SceneDescriptorImportJob.cpp`                                                           | Absolute only; `canonical_*_path` schema patterns refuse `.` and `..`                    |
@@ -502,9 +512,9 @@ next open and repairable by Retarget, without storing anything.
 | Cooked and pak mount names          | Not checked                                                                              | A declared name may differ from the paths inside                                         |
 
 In F1 Validation, which mounts `Examples/Showcase/Content` as `Showcase`, 11
-materials name `/Content/...` textures and the cook fails with "texture
-descriptor is missing" without saying where it looked. The Showcase content
-holds 42 absolute `virtual_path` and 22 absolute `source` values that name
+materials named `/Content/...` textures and the cook failed with "texture
+descriptor is missing" without saying where it looked. The Showcase content held
+42 absolute `virtual_path` and 22 absolute `source` values that named
 `/Content`.
 
 ## Other engines
@@ -524,19 +534,19 @@ content, which is R3.
 
 ## Engine
 
-| Area                                        | Change                                                                                                                                                                                                                                                                                                                        |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Content/VirtualPath.h`                     | `ResolveReference(anchor, reference)` and `RelativeReference(anchor, target)`, with `kReferenceOutsideMount` and `kReferenceSelfAbsolute`                                                                                                                                                                                     |
-| `Content/VirtualPathCases.json`             | A `references` table: anchor, reference, expected path or error. The engine and `Oxygen.Managed.Core` run it                                                                                                                                                                                                                  |
-| `design/content/virtual-paths.md`           | A "References" section                                                                                                                                                                                                                                                                                                        |
-| Import jobs                                 | Material, scene, geometry, physics and input jobs resolve each reference with the job identity before `ResolveMountedAssetReference`, and report the written and resolved forms                                                                                                                                               |
-| Buffer containers                           | Products resolve relative to the container                                                                                                                                                                                                                                                                                    |
-| Texture and physics material jobs           | The in-file identity checks are removed                                                                                                                                                                                                                                                                                       |
-| `ModelImportRecord.cpp`                     | The record is the job's authored file: its identity is its path minus `.import.json`; `source` goes through `LocateReference`; `Imports/` scanning is removed                                                                                                                                                                 |
-| `SourceMounts` (`ResolveMountTable`)        | `Pak` merged into `Cooked`, read by its binding's target; the `Cooked` library checks and the `Invalid` state (R6)                                                                                                                                                                                                            |
-| Pak and loose-root reading for mounts       | The root, browse index, format version and catalog dependencies of a library, read without loading it; dependency checks follow R10; the engine never reads a `.cooked` folder                                                                                                                                                |
-| `PakCatalog`, PakTool planner, `AddPakFile` | Dependencies become the library's root name plus required asset, texture and physics resource keys with their types; the catalog names its own library and always has a browse index; the planner writes them; mounting and refreshing check them through `PatchResolutionPolicy` (R10); the catalog format version is raised |
-| Schemas                                     | A `reference` definition replaces `canonical_*_path` in reference fields; identity `virtual_path` properties and the record's `source` pattern and `virtual_path` are removed                                                                                                                                                 |
+| Area                                        | Change                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Content/VirtualPath.h`                     | `ResolveReference(anchor, reference)` and `RelativeReference(anchor, target)`, with `kReferenceOutsideMount` and `kReferenceSelfAbsolute`                                                                                                                                                                            |
+| `Content/VirtualPathCases.json`             | A `references` table: anchor, reference, expected path or error. The engine and `Oxygen.Managed.Core` run it                                                                                                                                                                                                         |
+| `design/content/virtual-paths.md`           | A "References" section                                                                                                                                                                                                                                                                                               |
+| Import jobs                                 | Material, scene, geometry, physics and input jobs resolve each reference with the job identity before `ResolveMountedAssetReference`, and report the written and resolved forms                                                                                                                                      |
+| Buffer containers                           | Products resolve relative to the container                                                                                                                                                                                                                                                                           |
+| Texture and physics material jobs           | The in-file identity checks are removed                                                                                                                                                                                                                                                                              |
+| `ModelImportRecord.cpp`                     | The record is the job's authored file: its identity is its path minus `.import.json`; `source` goes through `LocateReference`; `Imports/` scanning is removed                                                                                                                                                        |
+| `SourceMounts` (`ResolveMountTable`)        | `Pak` merged into `Cooked`, read by its binding's target; the `Cooked` library checks and the `Invalid` state (R6)                                                                                                                                                                                                   |
+| Pak and loose-root reading for mounts       | The root, browse index, format version and catalog dependencies of a library, read without loading it; dependency checks follow R10; the engine never reads a `.cooked` folder                                                                                                                                       |
+| `PakCatalog`, PakTool planner, `AddPakFile` | Dependencies become the library's root name plus the required asset keys with their types and texture keys; the catalog names its own library and always has a browse index; the planner writes them; mounting and refreshing check them through `PatchResolutionPolicy` (R10); the catalog format version is raised |
+| Schemas                                     | A `reference` definition replaces `canonical_*_path` in reference fields; identity `virtual_path` properties and the record's `source` pattern and `virtual_path` are removed                                                                                                                                        |
 
 ## Editor
 
@@ -571,6 +581,10 @@ A one-time script, kept outside the product, rewrites each project:
    `source` by R2, then deletes `Imports/`;
 4. respells scene documents' references;
 5. reports every file it rewrote and every reference it could not resolve.
+
+The script handles what `Oxygen Projects` hold: project and mounts files,
+records, scenes, materials and textures. The other descriptors and the import
+manifests are still to do, where maintained content needs them.
 
 | Project                                    | Mounts                 | Notes                                                                                                                                                                                                                                                                                                                               |
 | ------------------------------------------ | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

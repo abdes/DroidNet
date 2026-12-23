@@ -251,6 +251,20 @@ public sealed class ModelRelocationTests
         _ = recycled.Should().Contain(workspace.PathOf(Lamp)).And.NotContain(workspace.PathOf("Content/Props/Lamp/mesh.bin"));
     }
 
+    /// <summary>Deleting a texture keeps a file that a model still reads.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [TestMethod]
+    public async Task DeletingATextureKeepsWhatAModelReads()
+    {
+        using var workspace = new RelocationWorkspace();
+        _ = workspace.WriteModel("Content/Props/Lamp", "Lamp.gltf");
+        _ = workspace.Write("Content/Props/Lamp/Skin.otex.json", AuthoredFiles.Texture("/Content/Props/Lamp/Skin.otex", "mesh.bin").Text);
+
+        var recycled = await this.DeleteAsync(workspace, "/Content/Props/Lamp/Skin.otex.json").ConfigureAwait(false);
+
+        _ = recycled.Should().Equal(workspace.PathOf("Content/Props/Lamp/Skin.otex.json"));
+    }
+
     /// <summary>E5: a delete never takes a source the model only references.</summary>
     /// <returns>The asynchronous test.</returns>
     [TestMethod]

@@ -419,22 +419,25 @@ for Find references.
   through the history the workflow gives it: its undo runs the reverse
   relocation, which records its own reverse for redo. The result bar offers Undo
   and Redo, and Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z reach them wherever the user
-  works in the explorer, even while a document is active. Copies and deletes are
-  not recorded and leave the history as it is. An undo that later changes made
-  impossible is rejected without changing anything and stays in the history.
-- Copy/Paste and Duplicate create unique new paths, give copied descriptors
-  their new identity and rewrite no referrers; cooked-only outputs are not
-  copied. A copied model gets a new record with a new `source_identity` and its
-  own companions, and keeps a source it only references. Delete reviews what it
-  breaks: `IAssetRelocationService.FindReferrersOutsideAsync` lists the files
-  outside the deleted items that use them, read again first, and the review
-  names the open documents that close. It confirms when either exists, then
-  moves files and companions to the Recycle Bin, keeping an image another
-  texture still uses and a source that is only referenced. A model's folder
-  stays. Remaining referrers report the existing missing-reference diagnostics.
-  The cooker treats a deleted texture as a warning: a material cooks with that
-  slot unbound and a scene without its metering mask, so the rest of the project
-  still cooks.
+  works in the explorer, even while a document is active. Pasted copies,
+  duplicates and deletes are not recorded yet, a bug
+  ([#142](https://github.com/abdes/DroidNet/issues/142)). An undo that later
+  changes made impossible is rejected without changing anything and stays in the
+  history.
+- Copy/Paste, Duplicate and a drop with Ctrl held, which is not built yet
+  ([#142](https://github.com/abdes/DroidNet/issues/142)), create unique new
+  paths, give copied descriptors their new identity and rewrite no referrers;
+  cooked-only outputs are not copied. A copied model gets a new record with a
+  new `source_identity` and its own companions, and keeps a source it only
+  references. Delete reviews what it breaks:
+  `IAssetRelocationService.FindReferrersOutsideAsync` lists the files outside
+  the deleted items that use them, read again first, and the review names the
+  open documents that close. It confirms when either exists, then moves files
+  and companions to the Recycle Bin, keeping an image another asset still uses
+  and a source that is only referenced. A model's folder stays. Remaining
+  referrers report the existing missing-reference diagnostics. The cooker treats
+  a deleted texture as a warning: a material cooks with that slot unbound and a
+  scene without its metering mask, so the rest of the project still cooks.
 - The explorer refreshes no rows after a change it asked for: the feed and the
   sources tree follow the relocation service's and asset authoring's reports of
   the changed files
