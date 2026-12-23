@@ -10,7 +10,6 @@
 #include <mutex>
 #include <optional>
 #include <span>
-#include <stdexcept>
 #include <string>
 #include <system_error>
 #include <unordered_map>
@@ -22,6 +21,7 @@
 #include <Oxygen/Content/ResourceTable.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/AssetReferences.h>
+#include <Oxygen/Data/CookedFormatError.h>
 #include <Oxygen/Data/DescriptorHash.h>
 #include <Oxygen/Data/PakFormat_core.h>
 #include <Oxygen/Data/PakFormat_physics.h>
@@ -144,27 +144,31 @@ auto IContentSource::FindPhysicsResource(const data::AssetKey& key) const
       const auto row = ResourceDescriptorBytes(
         data::PhysicsResource::ClassTypeId(), position);
       if (!row) {
-        throw std::runtime_error("Invalid physics resource table offset");
+        throw data::CookedFormatError(data::CookedDefect::kOutOfBounds,
+          "Invalid physics resource table offset");
       }
       const auto descriptor
         = serio::ByteReader(*row)
             .Read<data::pak::physics::PhysicsResourceDesc>();
       if (!descriptor) {
-        throw std::runtime_error("Cannot decode physics resource descriptor");
+        throw data::CookedFormatError(data::CookedDefect::kTruncated,
+          "Cannot decode physics resource descriptor");
       }
       if (i == 0U) {
         if (!descriptor->resource_asset_key.IsNil()
           || descriptor->size_bytes != 0U) {
-          throw std::runtime_error(
+          throw data::CookedFormatError(data::CookedDefect::kInvalidValue,
             "Physics resource row zero must be the absent sentinel");
         }
         continue;
       }
       if (descriptor->resource_asset_key.IsNil()) {
-        throw std::runtime_error("Physics resource has no stable key");
+        throw data::CookedFormatError(data::CookedDefect::kMissingPart,
+          "Physics resource has no stable key");
       }
       if (!index.emplace(descriptor->resource_asset_key, position).second) {
-        throw std::runtime_error("Duplicate physics resource key in source");
+        throw data::CookedFormatError(data::CookedDefect::kDuplicate,
+          "Duplicate physics resource key in source");
       }
     }
     physics_index_ = std::move(index);

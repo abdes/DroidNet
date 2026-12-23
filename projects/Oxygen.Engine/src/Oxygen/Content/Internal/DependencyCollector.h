@@ -21,7 +21,7 @@ namespace oxygen::content::internal {
  store locators, paths, streams, readers, or other access state.
 
  This is used as a Decode -> Publish handoff. Publish code is responsible for
- binding ResourceRef to ResourceKey and mutating the dependency graph.
+ binding ResourceRef to ResourceKey and each dependency to its asset.
 */
 struct DependencyCollector final {
   auto AddAssetDependency(const data::AssetKey& key) -> void
