@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include <Oxygen/Base/Filesystem.h>
 #include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Content/Internal/LooseCookedSource.h>
 #include <Oxygen/Content/Internal/ResourceTypes.h>
@@ -34,6 +35,7 @@
 #include <Oxygen/Data/TextureResource.h>
 #include <Oxygen/Serio/AnyDevice.h>
 #include <Oxygen/Serio/Device.h>
+#include <Oxygen/Serio/FileLock.h>
 #include <Oxygen/Serio/IoDriver.h>
 #include <Oxygen/Serio/MappedFile.h>
 #include <Oxygen/Serio/NativeFile.h>
@@ -153,6 +155,23 @@ namespace {
   }
 
 } // namespace
+
+auto LooseCookedSource::LeaseGeneration(
+  const std::filesystem::path& cooked_root) -> serio::FileLock
+{
+  const auto marker
+    = cooked_root / data::loose_cooked::kGenerationLeaseFileName;
+  if (!std::filesystem::exists(base::ToNativePath(marker))) {
+    return {};
+  }
+  auto lease
+    = serio::FileLock::TryAcquire(marker, serio::FileLockMode::kShared);
+  if (!lease) {
+    throw std::system_error(
+      lease.error(), "Lease cooked generation '" + cooked_root.string() + "'");
+  }
+  return std::move(lease).value();
+}
 
 auto LooseCookedSource::OpenFiles() -> void
 {

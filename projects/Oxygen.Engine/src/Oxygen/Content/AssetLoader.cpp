@@ -1482,32 +1482,17 @@ auto AssetLoader::PrepareMountSetAsync(
           });
           continue;
         }
-        const auto marker
-          = normalized / data::loose_cooked::kGenerationLeaseFileName;
-        if (std::filesystem::exists(base::ToNativePath(marker))) {
-          auto lease
-            = serio::FileLock::TryAcquire(marker, serio::FileLockMode::kShared);
-          if (!lease) {
-            throw std::system_error(
-              lease.error(), "Acquire candidate generation lease");
-          }
-          prepared.push_back({
-            .source = std::make_shared<internal::LooseCookedSource>(normalized,
-              verify ? internal::LooseCookedSource::OpenMode::kVerifyContent
-                     : internal::LooseCookedSource::OpenMode::kValidateMetadata,
-              std::move(lease).value(), driver),
-            .kind
-            = internal::ContentSourceRegistry::PreparedSourceKind::kGeneration,
-          });
-        } else {
-          prepared.push_back({
-            .source = std::make_shared<internal::LooseCookedSource>(normalized,
-              verify ? internal::LooseCookedSource::OpenMode::kVerifyContent
-                     : internal::LooseCookedSource::OpenMode::kValidateMetadata,
-              serio::FileLock {}, driver),
-            .kind = internal::ContentSourceRegistry::PreparedSourceKind::kLoose,
-          });
-        }
+        auto lease = internal::LooseCookedSource::LeaseGeneration(normalized);
+        const auto kind = lease.IsLocked()
+          ? internal::ContentSourceRegistry::PreparedSourceKind::kGeneration
+          : internal::ContentSourceRegistry::PreparedSourceKind::kLoose;
+        prepared.push_back({
+          .source = std::make_shared<internal::LooseCookedSource>(normalized,
+            verify ? internal::LooseCookedSource::OpenMode::kVerifyContent
+                   : internal::LooseCookedSource::OpenMode::kValidateMetadata,
+            std::move(lease), driver),
+          .kind = kind,
+        });
       }
       return prepared;
     });
@@ -1590,6 +1575,10 @@ auto AssetLoader::CommitPreparedMounts(PreparedMountSet&& prepared)
           key.get(), GetResourceTypeIdByIndex(static_cast<size_t>(*kind)));
       }
     }
+  }
+  for (const auto& source : state.registry.Sources()) {
+    WarnUnmetRequirements(
+      state.registry, source->GetSourceKey(), source->DebugName());
   }
   {
     auto collect

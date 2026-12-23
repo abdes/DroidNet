@@ -25,6 +25,7 @@
 
 #include "AssetLoader_test.h"
 
+#include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ScopeGuard.h>
 #include <Oxygen/Config/PathFinderConfig.h>
 #include <Oxygen/Content/AssetLoader.h>
@@ -82,6 +83,7 @@
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
 #include <Oxygen/Serio/FileLock.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Testing/ScopedLogCapture.h>
 
 namespace oxygen::content::testing {
 namespace {
@@ -1322,6 +1324,49 @@ namespace {
     NOLINT_EXPECT_THROW(static_cast<void>(co::Run(
                           loop, without_engine.PrepareMountsAsync(mounts))),
       DependencyRequirementError);
+  }
+
+  //! A committed mount set names what a loose root requires and no layer below
+  //! it provides, as mounting the root alone does.
+  NOLINT_TEST_F(AssetLoaderBasicTest, PreparedMountSetReportsUnmetRequirements)
+  {
+    // Arrange
+    const auto root = TempDir() / "project";
+    const auto missing = data::AssetKey::FromVirtualPath("/Props/Wood.omat");
+    const auto material = cooker::testing::MaterialBuilder { "Wall" };
+    auto project = LooseCookedRoot { "Project", kFirstSeed };
+    project.Add({
+      .type = data::AssetType::kMaterial,
+      .leaf = "Wall.omat",
+      .descriptor = material.Bytes(),
+      .references = material.References(),
+      .requirements = { {
+        .mount = "Props",
+        .kind = data::KeyReferenceKind::kAsset,
+        .key = missing,
+        .type = data::AssetType::kMaterial,
+      }, },
+    });
+    cooker::testing::Materialize(project.Files(), root);
+    TestEventLoop loop;
+    co::ThreadPool pool(loop, 2);
+    AssetLoaderConfig config {};
+    config.thread_pool = observer_ptr { &pool };
+    AssetLoader loader(engine::internal::EngineTagFactory::Get(), config);
+    auto prepared
+      = co::Run(loop, loader.PrepareMountsAsync(LooseRoots({ root })));
+    const oxygen::testing::ScopedLogCapture capture {
+      "UnmetRequirements",
+      loguru::Verbosity_WARNING,
+    };
+
+    // Act
+    auto retirement = loader.CommitPreparedMounts(std::move(prepared));
+    retirement.Finish();
+
+    // Assert
+    EXPECT_EQ(loader.UnmetRequirements(project.SourceKey()).size(), 1U);
+    EXPECT_EQ(capture.Count(data::to_string(missing)), 1);
   }
 
   //! A verified mount set checks each pak's CRC32 while it opens it: an intact

@@ -51,7 +51,7 @@ public:
    @return Parsed index.
 
    @throw std::runtime_error if the file cannot be mapped; the errors of
-     LoadFromBytes() if it fails validation.
+     LoadFromBytes() if it fails validation, with the path in the message.
   */
   OXGN_CNTT_NDAPI static auto LoadFromFile(
     const std::filesystem::path& index_path) -> LooseCookedIndexImpl;

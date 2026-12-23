@@ -321,7 +321,12 @@ auto LooseCookedIndexImpl::LoadFromFile(const std::filesystem::path& index_path)
   if (!mapped) {
     ThrowOpenFailure(mapped.error(), index_path);
   }
-  return Load(std::move(*mapped));
+  try {
+    return Load(std::move(*mapped));
+  } catch (const data::CookedFormatError& error) {
+    throw data::CookedFormatError(
+      error.Defect(), "'" + index_path.generic_string() + "': " + error.what());
+  }
 }
 
 auto LooseCookedIndexImpl::LoadFromBytes(const std::span<const std::byte> bytes)
@@ -434,7 +439,8 @@ auto LooseCookedIndexImpl::LoadAndValidateHeader(IndexLoadContext& context)
     = header.version == data::loose_cooked::kIndexVersion;
   if (!version_supported) {
     throw data::CookedFormatError(data::CookedDefect::kUnsupportedVersion,
-      "Unsupported loose cooked index version");
+      "Unsupported loose cooked index version " + std::to_string(header.version)
+        + ", expected " + std::to_string(data::loose_cooked::kIndexVersion));
   }
 
   ValidateHeaderFlags(header);

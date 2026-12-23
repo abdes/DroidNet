@@ -10,11 +10,14 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 #include <Oxygen/Content/VirtualPathResolver.h>
 #include <Oxygen/Cooker/testing/LooseCookedRoot.h>
 #include <Oxygen/Cooker/testing/Materialize.h>
 #include <Oxygen/Core/Types/AssetKey.h>
+#include <Oxygen/Data/LooseCookedIndexFormat.h>
+#include <Oxygen/Serio/FileLock.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Testing/ScopedTempDir.h>
 
@@ -104,6 +107,35 @@ NOLINT_TEST(VirtualPathResolverTest, ResolveAssetKeyDuplicatePathLastWins)
   EXPECT_EQ(*resolved, key1);
   resolver.AddLooseCookedRoot(cooked_root0);
   EXPECT_EQ(resolver.ResolveAssetKey("/Cooked/A.bin"), key0);
+}
+
+//! A resolver holds a generation by the generation's own lease, and leaves no
+//! commit lease in it.
+NOLINT_TEST(VirtualPathResolverTest, GenerationIsHeldByItsOwnLease)
+{
+  // Arrange
+  using oxygen::serio::FileLock;
+  using oxygen::serio::FileLockMode;
+  using oxygen::serio::FileLockOpenMode;
+  namespace lc = oxygen::data::loose_cooked;
+  const oxygen::testing::ScopedTempDir temp_dir;
+  const auto generation = temp_dir.Path() / "generation";
+  const auto key = MakeAssetKey(0x11U);
+  WriteSingleAssetIndex(generation, key, "A.bin");
+  const auto marker = generation / lc::kGenerationLeaseFileName;
+  ASSERT_HAS_VALUE(FileLock::TryAcquire(
+    marker, FileLockMode::kExclusive, FileLockOpenMode::kOpenOrCreate));
+
+  // Act
+  oxygen::content::VirtualPathResolver resolver;
+  resolver.AddLooseCookedRoot(generation);
+
+  // Assert
+  EXPECT_EQ(resolver.ResolveAssetKey("/Cooked/A.bin"), key);
+  const auto reclaim = FileLock::TryAcquire(marker, FileLockMode::kExclusive);
+  ASSERT_FALSE(reclaim);
+  EXPECT_EQ(reclaim.error(), std::errc::device_or_resource_busy);
+  EXPECT_FALSE(std::filesystem::exists(generation / lc::kLeasesFolderName));
 }
 
 //! Test: Resolver returns nullopt when the virtual path is not found
