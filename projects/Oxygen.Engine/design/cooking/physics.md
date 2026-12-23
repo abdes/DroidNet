@@ -2,9 +2,11 @@
 
 - **Purpose:** How the files that describe the physics of a scene are checked,
   prepared for a physics engine, and kept in step with their scene.
-- **Status:** Built, for Jolt. Other physics engines are refused
-  ([#133](https://github.com/abdes/DroidNet/issues/133)). What the cook does not
-  refuse yet, though it should, is [listed below](#what-the-cook-refuses).
+- **Status:** Partly built. Only Jolt can be cooked for
+  ([#133](https://github.com/abdes/DroidNet/issues/133)), and the slow work
+  still [holds up other imports](#three-jobs-and-their-pipelines). What the cook
+  does not refuse yet, though it should, is
+  [listed below](#what-the-cook-refuses).
 - **Reviewed:** 2026-12-23
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
@@ -135,6 +137,41 @@ A file names a shape, a material or a geometry by its
 [path](../content/portable-references/reference-resolution.md), in its own mount
 or in another one. The cook looks it up in what is already cooked. It never
 cooks what a file names: a missing shape is an error, not a new job.
+
+### Three jobs and their pipelines
+
+Each kind of file has its own [import job](importing/import-jobs.md), and each
+job has a pipeline. A job cooks one file, so its pipeline gets one piece of
+work.
+
+| Job                                                                                           | The job itself                                                                          | Its pipeline                                                                                                                                                  |
+| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Material](../../src/Oxygen/Cooker/Import/Internal/Jobs/PhysicsMaterialDescriptorImportJob.h) | Checks the file, and fills in the usual values                                          | [`PhysicsMaterialImportPipeline`](../../src/Oxygen/Cooker/Import/Internal/Pipelines/PhysicsMaterialImportPipeline.h) turns the material into bytes            |
+| [Shape](../../src/Oxygen/Cooker/Import/Internal/Jobs/CollisionShapeDescriptorImportJob.h)     | Checks the file, looks up material and geometry, prepares and stores the backend's data | [`CollisionShapeImportPipeline`](../../src/Oxygen/Cooker/Import/Internal/Pipelines/CollisionShapeImportPipeline.h) turns the shape into bytes                 |
+| [Physics of a scene](../../src/Oxygen/Cooker/Import/Internal/Jobs/PhysicsSidecarImportJob.h)  | Reads the file, or takes the bindings from the request                                  | [`PhysicsSidecarImportPipeline`](../../src/Oxygen/Cooker/Import/Internal/Pipelines/PhysicsSidecarImportPipeline.h) does all the rest, up to the physics scene |
+
+```mermaid
+flowchart LR
+  file(["Author's<br/>file"]) --> check["Check<br/>the file"]
+  check --> lookup["Look up<br/>its names"]
+  lookup --> prepare["Prepare the<br/>backend's data"]
+  prepare --> encode["Turn into<br/>bytes"]
+  encode --> publish[("Published<br/>together")]
+```
+
+The steps are the same for a shape and for a scene. A material names nothing and
+has nothing to prepare, so it goes from the check to the bytes. What differs is
+only which class does a step.
+
+Prepared data is stored by one part for all of them, the
+[emitter](../../src/Oxygen/Cooker/Import/Internal/Emitters/PhysicsResourceEmitter.h)
+for physics. It compares the content with what the cooked folder has, and
+returns the key of the data that is there or that it has added.
+
+Preparing data is heavy work, which
+[belongs on the thread pool](importing/import-jobs.md#the-idea). Today it runs
+on the import thread, for shapes and for scenes. While Jolt works on a large
+mesh, no other import goes on, and a wish to cancel is not heard.
 
 ### Shapes
 
