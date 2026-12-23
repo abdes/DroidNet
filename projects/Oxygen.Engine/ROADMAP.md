@@ -289,6 +289,7 @@ link named "Design" leads to it.
 | [#191]                                             | 🐞  | Bug               | Cooking a folder while it is packed can fail the pack                                                                                                             |
 | [#192]                                             | 🐞  | Bug               | Two checks of a pak plan are quadratic                                                                                                                            |
 | [#193]                                             | 🐞  | Bug               | Packing a pak again loses the fields of audio rows                                                                                                                |
+| [#194]                                             | 🐞  | Bug               | Preparing physics data holds up all other imports                                                                                                                 |
 | [Cooker tests that can wait for ever]              | 🐞  | Fault             | 25 waits in six test files have no time limit, 14 of them in `AsyncImportService_functional_test.cpp`.                                                            |
 | [A missing library asset is named by key only]     | 🐞  | Fault             | A pak build that lacks an asset of a library does not say which library.                                                                                          |
 | [Two tools read cooked content past the file port] | 🐞  | Fault             | PakDump, and the Inspector's inventory report.                                                                                                                    |
@@ -1239,6 +1240,7 @@ original text is in Git:
 [#191]: https://github.com/abdes/DroidNet/issues/191
 [#192]: https://github.com/abdes/DroidNet/issues/192
 [#193]: https://github.com/abdes/DroidNet/issues/193
+[#194]: https://github.com/abdes/DroidNet/issues/194
 [#138]: https://github.com/abdes/DroidNet/issues/138
 [#139]: https://github.com/abdes/DroidNet/issues/139
 [#137]: https://github.com/abdes/DroidNet/issues/137

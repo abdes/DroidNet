@@ -4,9 +4,9 @@
   prepared for a physics engine, and kept in step with their scene.
 - **Status:** Partly built. Only Jolt can be cooked for
   ([#133](https://github.com/abdes/DroidNet/issues/133)), and the slow work
-  still [holds up other imports](#three-jobs-and-their-pipelines). What the cook
-  does not refuse yet, though it should, is
-  [listed below](#what-the-cook-refuses).
+  still [holds up other imports](#three-jobs-and-their-pipelines)
+  ([#194](https://github.com/abdes/DroidNet/issues/194)). What the cook does not
+  refuse yet, though it should, is [listed below](#what-the-cook-refuses).
 - **Reviewed:** 2026-12-23
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
@@ -171,7 +171,8 @@ returns the key of the data that is there or that it has added.
 Preparing data is heavy work, which
 [belongs on the thread pool](importing/import-jobs.md#the-idea). Today it runs
 on the import thread, for shapes and for scenes. While Jolt works on a large
-mesh, no other import goes on, and a wish to cancel is not heard.
+mesh, no other import goes on, and a wish to cancel is not heard:
+[#194](https://github.com/abdes/DroidNet/issues/194).
 
 ### Shapes
 
