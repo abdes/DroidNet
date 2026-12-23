@@ -51,8 +51,7 @@ final.
   maximum size, the handling of alpha, and channels packed from several images.
 - A bump map becomes a normal map when it is cooked. Today an FBX material with
   one loses it. **How the conversion works is not designed yet**: settle it in
-  the
-  [texture design](../src/Oxygen/Cooker/Docs/Import/texture-cooking-architecture.md)
+  the [texture design](../src/Oxygen/Cooker/Docs/Import/texture-cooking.md)
   first.
 - Each setting has one owner for its key in the schema, its mapping in the
   request builder, its cooker code and native tests. The place to start is

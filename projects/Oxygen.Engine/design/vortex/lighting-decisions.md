@@ -1,4 +1,4 @@
-# Lighting model and capacity decisions
+# Lighting decisions
 
 ## D1 — admission capacities
 

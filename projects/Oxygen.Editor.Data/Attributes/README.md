@@ -1,10 +1,12 @@
 # Oxygen.Editor.Data Attributes
 
-This assembly contains attributes used by both the runtime settings system and the compile-time source generator.
+This assembly contains attributes used by both the runtime settings system and
+the compile-time source generator.
 
 Key attribute:
 
-- `PersistedAttribute` — annotate public properties on a `ModuleSettings` type to mark them for serialization/persistence and generator descriptor creation.
+- `PersistedAttribute` — annotate public properties on a `ModuleSettings` type
+  to mark them for serialization/persistence and generator descriptor creation.
 
 Usage:
 
@@ -37,6 +39,9 @@ public sealed partial class ExampleSettings : ModuleSettings
 }
 ```
 
-The generator will scan for `[Persisted]` and produce typed `SettingDescriptor<T>` fields and register them with `EditorSettingsManager.StaticProvider`.
+The generator will scan for `[Persisted]` and produce typed
+`SettingDescriptor<T>` fields and register them with
+`EditorSettingsManager.StaticProvider`.
 
-For full generator details, see `projects/Oxygen.Editor.Data/docs/source-generator.md`.
+For full generator details, see
+`projects/Oxygen.Editor.Data/docs/settings-source-generator.md`.

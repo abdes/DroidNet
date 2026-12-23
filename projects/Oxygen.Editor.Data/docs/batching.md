@@ -1,4 +1,4 @@
-# Settings Batch Operations
+# Settings batching
 
 The settings system provides batch operations to efficiently save multiple
 settings atomically. Changes within a batch are validated and committed as a

@@ -1,4 +1,4 @@
-# Deferred Lighting LLD
+# Deferred lighting
 
 **Stage:** 12 — Deferred Direct Lighting **Deliverable:** D.6 **Status:**
 Implemented; broader EX07 qualification is tracked in the implementation plan.
@@ -41,15 +41,15 @@ All draws add to SceneColor.
 
 ### 1.3 Architectural Authority
 
-- [ARCHITECTURE.md §6.2](ARCHITECTURE.md) — stage table, row 12
-- [ARCHITECTURE.md §6.3.1](ARCHITECTURE.md) — deferred-core invariants
-- [DESIGN.md §7](DESIGN.md) — deferred lighting design
+- [architecture.md §6.2](architecture.md) — stage table, row 12
+- [architecture.md §6.3.1](architecture.md) — deferred-core invariants
+- [stages-and-services.md §7](stages-and-services.md) — deferred lighting design
 - UE5 reference: `RenderLights` / `RenderDeferredLighting` families
 
 ### 1.4 Required Invariants For This Module
 
 This module must preserve the following invariants from
-[ARCHITECTURE.md §6.3.1](ARCHITECTURE.md):
+[architecture.md §6.3.1](architecture.md):
 
 - stage 12 is dispatched by `SceneRenderer` through `LightingService`
 - the deferred-light shader family belongs to the Lighting domain

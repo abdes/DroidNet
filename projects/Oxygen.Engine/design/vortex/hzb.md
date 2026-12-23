@@ -1,4 +1,4 @@
-# Screen HZB Low-Level Design
+# Screen HZB
 
 **Phase:** 5C — Occlusion / HZB **Deliverable:** D.16 supplement **Status:**
 `ready`
@@ -62,8 +62,8 @@ views (§4.5).
 
 ### 1.4 Architectural Authority
 
-- [ARCHITECTURE.md §6.2](ARCHITECTURE.md) — runtime stage table
-- [ARCHITECTURE.md §6.3.1](ARCHITECTURE.md) — deferred-core invariants
+- [architecture.md §6.2](architecture.md) — runtime stage table
+- [architecture.md §6.3.1](architecture.md) — deferred-core invariants
 - [occlusion.md](occlusion.md) — Stage 5 umbrella scope
 
 ### 1.5 Classification

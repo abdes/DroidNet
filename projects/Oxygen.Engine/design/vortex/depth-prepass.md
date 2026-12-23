@@ -1,4 +1,4 @@
-# Depth Prepass Module LLD
+# Depth prepass
 
 **Phase:** 3 — Deferred Core **Deliverable:** D.4 **Status:** `ready`
 
@@ -29,9 +29,9 @@ publish opaque `SceneVelocity`.
 
 ### 1.3 Architectural Authority
 
-- [ARCHITECTURE.md §5.1.3](ARCHITECTURE.md) — UE family mapping
-- [ARCHITECTURE.md §6.2](ARCHITECTURE.md) — runtime stage table
-- [ARCHITECTURE.md §6.3.1](ARCHITECTURE.md) — deferred-core invariants
+- [architecture.md §5.1.3](architecture.md) — UE family mapping
+- [architecture.md §6.2](architecture.md) — runtime stage table
+- [architecture.md §6.3.1](architecture.md) — deferred-core invariants
 - UE5 reference: `RenderPrePass`, `DDM_AllOpaque*` policy family
 
 ### 1.4 Required Invariants
@@ -52,7 +52,7 @@ publish opaque `SceneVelocity`.
 
 ### 2.1 File Placement
 
-Per [PROJECT-LAYOUT.md](PROJECT-LAYOUT.md):
+Per [file-placement.md](file-placement.md):
 
 ```text
 src/Oxygen/Vortex/

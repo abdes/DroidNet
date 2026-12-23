@@ -18,7 +18,7 @@ an example turns panels on in `DemoShellPanelConfig` and binds the host hooks in
 | Ground Grid     | The ground grid                                     | On by default |
 
 - Every panel control runs a command, so the console, the command palette and
-  the UI share one path: [console commands](Docs/Console.md).
+  the UI share one path: [console commands](Docs/console-commands.md).
 - Settings persist in one `demo_settings.json` (`SettingsService`); each panel's
   service owns its keys.
 - Tests: [DemoShell tests](test/README.md).

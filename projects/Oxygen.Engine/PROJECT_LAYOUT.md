@@ -2,7 +2,7 @@
 
 Where things go in `projects/Oxygen.Engine`, and the shape every module follows.
 Subsystem layouts that go further (for example
-[Vortex](design/vortex/PROJECT-LAYOUT.md)) refine this one and do not contradict
+[Vortex](design/vortex/file-placement.md)) refine this one and do not contradict
 it.
 
 ## 1. Top level

@@ -1,4 +1,4 @@
-# Oxygen Editor PRD
+# Oxygen Editor requirements
 
 Status: `active product requirements`
 
@@ -6,7 +6,8 @@ Last Updated: 2026-10-20 01:32
 
 This document defines traceable product requirements for Oxygen Editor V0.1.
 Architecture, ownership, and implementation contracts live in
-[ARCHITECTURE.md](./ARCHITECTURE.md), [DESIGN.md](./design/DESIGN.md), and
+[ARCHITECTURE.md](./ARCHITECTURE.md),
+[editor-workflows.md](./design/editor-workflows.md), and
 [the designs](./design/README.md).
 
 LLDs, milestone plans, and validation summaries must reference `GOAL-XXX`,
@@ -15,6 +16,11 @@ intentionally coarse so implementation can evolve without breaking traceability
 on every small workflow step.
 
 ## 1. Product Position
+
+The editor is not a sample UI for the engine. It is the production authoring
+environment for Oxygen projects. Its design must keep authoring data, cooked
+data, live engine state, project settings, content import, scene editing, and
+engine integration as one coherent product.
 
 Oxygen Editor V0.1 is the first production-quality vertical slice of the editor.
 It is not a demo shell and not a temporary proof. Its primary user is the engine

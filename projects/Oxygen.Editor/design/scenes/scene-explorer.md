@@ -1,4 +1,4 @@
-# Scene Explorer LLD
+# Scene Explorer
 
 - **Purpose:** How the hierarchy of a scene is shown and edited.
 - **Status:** Partly built.
@@ -28,7 +28,8 @@ for the active scene document.
 
 - `ARCHITECTURE.md`: workspace UI surfaces, command path, diagnostics, runtime
   boundary.
-- `DESIGN.md`: scene explorer LLD ownership and cross-LLD selection model.
+- `editor-workflows.md`: scene explorer LLD ownership and cross-LLD selection
+  model.
 - `documents-and-commands.md`: shared command and selection contract.
 - `scene-authoring-model.md`: scene graph and explorer layout data.
 - `diagnostics-operation-results.md`: result/failure-domain vocabulary.
@@ -719,7 +720,7 @@ node will not be drawn and will cast no shadow in those views. It stays visible
 in the game, in captures and in cooked content, and it cannot be picked in a
 viewport. Hiding follows the parents in the scene, never the folders, and
 `Show All` clears the scene's set.
-[Settings](../application/settings-architecture.md#51-workspace-visibility-storage-and-lifetime)
+[Settings](../application/editor-settings.md#51-workspace-visibility-storage-and-lifetime)
 own where the state is kept.
 
 ### What other editors taught us

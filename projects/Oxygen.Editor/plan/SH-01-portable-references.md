@@ -10,11 +10,12 @@ documents. The engine's part is done.
 
 This plan implements the
 [proposal](../../Oxygen.Engine/design/content/portable-references/README.md) as
-specified by the
-[design](../../Oxygen.Engine/design/content/portable-references/design.md). It
-orders the work into slices, says what each slice deletes, which tests it writes
-and what "done" means, and ends with the debt ledger: every old form found in
-the code, with the slice that removes it.
+specified by the design, in the
+[engine](../../Oxygen.Engine/design/content/portable-references/reference-resolution.md)
+and in the [editor](../design/assets/portable-references.md). It orders the work
+into slices, says what each slice deletes, which tests it writes and what "done"
+means, and ends with the debt ledger: every old form found in the code, with the
+slice that removes it.
 
 ## Contents
 
@@ -153,7 +154,7 @@ passes.
 ### S1. Test writers
 
 No behaviour change. Adds the single writers of the design's
-[testing](../../Oxygen.Engine/design/content/portable-references/design.md#testing)
+[testing](../../Oxygen.Engine/design/content/portable-references/reference-resolution.md#testing)
 table, each writing today's contract, and moves the **unit and functional**
 tests to them. A writer is added when a test uses it, so none is unused:
 
@@ -188,7 +189,7 @@ functional tests other than spelling cases.
 | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | `content::ResolveReference`, `RelativeReference`, two errors                                                    | `AssetPath.TryResolveReference`, `ToReference`, two errors, codes       |
 | `VirtualPathCases.json` `references` table (anchors, `..`, `.`, spaces, Unicode, refusals, spelling round trip) | `VirtualPathCasesTests` runs it; `RefusalSections` includes it          |
-| `virtual_paths.md` References section                                                                           | `Oxygen.Managed.Core/README.md` References; `AssetUris` section removed |
+| `virtual-paths.md` References section                                                                           | `Oxygen.Managed.Core/README.md` References; `AssetUris` section removed |
 
 Nothing consumes the functions yet, so nothing breaks. Unit tests only. Done
 when both languages pass the shared table.
@@ -207,8 +208,8 @@ outside-mount samples; `BufferSource_test`, `ScriptImportRequestBuilder_test`
 and `InputImportRequestBuilder_test`, which are unit tests and are fixed here;
 resolver tests over an in-memory `ImportRequest`; input rule tests;
 `ImportSourceAnalysis` dependency comparison as a pure function. Docs:
-`async_import_pipeline_v2.md`, ImportTool README job rules, `physics.md`
-reference layers.
+`async-import-pipeline.md`, ImportTool README job rules, `physics.md` reference
+layers.
 
 Integration tests broken and left for S20: the descriptor, manifest, sidecar,
 geometry, buffer, input and source-analysis `*_functional_test` files and the
@@ -226,7 +227,7 @@ Deletes: `kRecordsFolder`, `RecordRelativePath`, `PathFor`, `ContentRootOf`,
 
 Unit tests: the shared record cases (path to identity, `source` forms) over an
 in-memory mount table. Docs: ImportTool README records section,
-`loose_cooked_content.md`, `async_import_pipeline_v2.md`, model record schema
+`loose-cooked-content.md`, `async-import-pipeline.md`, model record schema
 description.
 
 Integration tests left for S20: `ModelImportRecord_functional_test`,
@@ -268,9 +269,8 @@ patches and tombstones, `RequestPreparation` over its fake file system,
 `CliBuilder`. One integration test is added and named here:
 `PakBuilderDependencyTest` builds a library pak and a dependent pak and mounts
 both through `AssetLoader`, because only a real build proves the planner writes
-the requirements the registry checks. Docs: PakTool README, `paktool_design.md`,
-`binary_packing_discipline.md`, `patch_resolution_contract.md`,
-`scene-instantiation-and-player.md`.
+the requirements the registry checks. Docs: PakTool README, `paktool.md`,
+`binary-packing.md`, `patch-resolution.md`, `scene-instantiation-and-player.md`.
 
 Integration tests left for S20, to move to the
 [cooked content builders](../../Oxygen.Engine/src/Oxygen/Cooker/Docs/cooked-content-builders.md):
@@ -352,8 +352,8 @@ which the planner no longer produces. Moves them to format 11 layouts: every
 payload on a 4 KiB boundary and every region padded to one, as
 `pak.plan.*_payload_alignment_mismatch` checks. Deletes the 256-byte layouts of
 `PakWriterTestSupport.h`. Unit tests: the writer tests, which keep proving the
-writer lays out a given plan. Docs: `binary_packing_discipline.md` if it states
-the old offsets.
+writer lays out a given plan. Docs: `binary-packing.md` if it states the old
+offsets.
 
 ### S6c. DemoShell content panel
 
@@ -454,11 +454,11 @@ passes after S6d and S6e.
 - **Engine docs.** The engine documents of the docs ledger and every engine
   document that still states an old form: `source-mounts/README.md`
   (`.cooked/Content` output, `Imports/` records), `examples-project/README.md`,
-  `scene-composition.md` NGN14, `pak-builder-api-specification.md`
-  (`embed_browse_index`), the Showcase and RenderScene READMEs, `SDK_README.md`,
-  `loose_cooked_content.md`, the PakTool README and `paktool_design.md`, the
-  ImportTool README. The proposal's accepted engine parts move into the engine
-  documents its "Accepted designs this touches" table lists.
+  `scene-composition.md` NGN14, `pak-builder.md` (`embed_browse_index`), the
+  Showcase and RenderScene READMEs, `SDK_README.md`, `loose-cooked-content.md`,
+  the PakTool README and `paktool.md`, the ImportTool README. The proposal's
+  accepted engine parts move into the engine documents its "Accepted designs
+  this touches" table lists.
 - **Engine sweep.** The S21 sweep, run over `projects/Oxygen.Engine`:
   `Imports/`, the `"Pak"` mount kind, `identity_conflict`, `canonical_*_path` in
   reference positions, `asset:///` in authored files, `--embed-browse-index`,
@@ -746,7 +746,7 @@ Docs: `content-pipeline.md` 17, ContentPipeline README.
 Beyond this text:
 
 - A raw source stays a row when a record elsewhere references it: scenarios V1
-  and V4 need it, so `design.md`'s table now says so.
+  and V4 need it, so `portable-references.md`'s table now says so.
 - An image is a raw source too: an image beside a texture that names it is no
   row, and any other is a row with Import. The row and the toolbar menu gain
   Import.
@@ -761,13 +761,13 @@ Follows the S18 mockups. Deletes: the typed-name library add, library rename,
 re-rooting under the mount name, library copies of a project's asset
 (`OverriddenCookedSources`, `ProjectSourceWins`), which one root per library
 leaves unreachable. Adds: Add library, `Invalid` presentation as the third state
-of `UnavailableMountTreeItemAdapter` beside Not bound and Folder missing
-(design.md's editor table), `.cooked` follow in Live Preview and Play,
+of `UnavailableMountTreeItemAdapter` beside Not bound and Folder missing (the
+editor's `portable-references.md`), `.cooked` follow in Live Preview and Play,
 generation swap with `replaces`; a loose generation with unmet requirements
 mounts and its mount reports `mount.cooked_dependency_missing`. Functional
 tests: `ContentMountsViewModelTests`, `CookedLibraryFoldersTests`,
 `PreviewSession` swap over a fake engine port, `PlaySession` launch roots. Docs:
-`content-folders-ui.md`, `live-preview.md`.
+`content-folders.md`, `live-preview.md`.
 
 Beyond this text: the engine's and the editor's tables made a loose root with an
 unmet requirement `Invalid`, against the design's preview and the runtime, so
@@ -828,7 +828,8 @@ second run after a later release. Docs: `content-explorer-asset-identity.md`.
 
 SVG mockups in the editor's style for Add library, Export package, Import
 package, Replace with library, Retarget and Build pak, with the owner's
-decisions. Linked from `design.md`, with the decisions under its Decisions.
+decisions. Linked from the editor's `portable-references.md`, with the decisions
+under its Decisions.
 
 ### S19. Migration and studio example
 
@@ -973,15 +974,15 @@ done only when its rows are gone from the code.
 
 | Doc                                                                                                                                                                                  | Slice      |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
-| `Content/Docs/virtual_paths.md`, `loose_cooked_content.md`, `patch_resolution_contract.md`                                                                                           | S2, S4, S6 |
-| `Cooker/Docs/Import/async_import_pipeline_v2.md`, ImportTool README                                                                                                                  | S3, S4     |
-| `Data/Docs/physics.md`, `binary_packing_discipline.md`                                                                                                                               | S3, S6     |
-| PakTool README, `paktool_design.md`                                                                                                                                                  | S6         |
+| `design/content/virtual-paths.md`, `loose-cooked-content.md`, `patch-resolution.md`                                                                                                  | S2, S4, S6 |
+| `Cooker/Docs/Import/async-import-pipeline.md`, ImportTool README                                                                                                                     | S3, S4     |
+| `design/physics/physics.md`, `binary-packing.md`                                                                                                                                     | S3, S6     |
+| PakTool README, `paktool.md`                                                                                                                                                         | S6         |
 | `design/runtime/scene-instantiation-and-player.md`                                                                                                                                   | S6         |
 | `asset-identity.md`, `project-layout-and-templates.md`, `content-pipeline.md`, `content-explorer-asset-identity.md`                                                                  | S7 to S17  |
 | `project-services.md`, `scene-instances.md`, `model-editor.md`, `asset-family-modules.md`, `texture-editor.md`, `asset-primitives.md`, `scene-authoring-model.md`, `live-preview.md` | S7 to S14  |
 | Module READMEs: Managed.Core, Managed.Assets (and Pak, LooseCooked), Projects (and testing), Models, ContentPipeline, World                                                          | S2 to S13  |
-| `content-folders-ui.md`                                                                                                                                                              | S14        |
+| `content-folders.md`                                                                                                                                                                 | S14        |
 | Plans that state old forms (`ED-M08*`, `ED-M10-input-authoring.md`)                                                                                                                  | S21        |
 
 ## Test impact

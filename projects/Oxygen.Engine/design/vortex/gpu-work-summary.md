@@ -1,4 +1,4 @@
-# GPU work summary LLD
+# GPU work summary
 
 **Status:** implemented 2026-10-13
 
@@ -38,7 +38,7 @@ Non-goals:
 
 - It is not a trace viewer. No per-scope Gantt chart, no raw scope tree, no
   query slots. Dense attribution belongs to Tracy, PIX and RenderDoc
-  ([built-in GPU timing](../profiling/built-in-gpu-timing-architecture.md#3-non-goals)).
+  ([built-in GPU timing](../profiling/gpu-timing.md#3-non-goals)).
 - It does not replace the timeline export. The JSON/CSV export and recording
   keep consuming the raw `GpuTimelineFrame`.
 - It does not measure CPU time, presentation time or cross-queue overlap. Only
@@ -352,7 +352,7 @@ The built-in timeline records `kTelemetry` scopes only
 `kDiagnostic` scopes still reach Tracy and native GPU markers; they leave the
 built-in timeline and its export. This keeps the query budget far below the
 4096-scope default and keeps exports pass-level, as the
-[profiling guide](../profiling/profiling-developer-guide.md) already asks.
+[profiling guide](../profiling/adding-profiling-scopes.md) already asks.
 
 `IblWorkBudget` keeps consuming raw frames through its own sink and keeps its
 own phase labels; its scopes nest under `Vortex.Environment.IBL.Process`, which

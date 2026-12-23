@@ -1,4 +1,4 @@
-# InitViews Module LLD
+# InitViews
 
 **Phase:** 3 — Deferred Core **Deliverable:** D.8 **Status:** `ready`
 
@@ -52,16 +52,16 @@ their work.
 
 ### 1.3 Architectural Authority
 
-- [ARCHITECTURE.md §6.2](ARCHITECTURE.md) — stage table, row 2
-- [ARCHITECTURE.md §6.3.1](ARCHITECTURE.md) — deferred-core invariants
-- [ARCHITECTURE.md §5.1.3](ARCHITECTURE.md) — frame dispatch pipeline
-- [sceneprep-refactor.md](sceneprep-refactor.md) — authoritative ScenePrep
-  runtime contract and traversal budget
+- [architecture.md §6.2](architecture.md) — stage table, row 2
+- [architecture.md §6.3.1](architecture.md) — deferred-core invariants
+- [architecture.md §5.1.3](architecture.md) — frame dispatch pipeline
+- [scene-preparation.md](scene-preparation.md) — authoritative ScenePrep runtime
+  contract and traversal budget
 
 ### 1.4 Required Invariants For This Module
 
 This module must preserve the following invariants from
-[ARCHITECTURE.md §6.3.1](ARCHITECTURE.md):
+[architecture.md §6.3.1](architecture.md):
 
 - `InitViews` is the per-frame publisher of per-view prepared scene packets
 - `Renderer` materializes the eligible frame-view set and selects the current
@@ -77,7 +77,7 @@ This module must preserve the following invariants from
 
 ### 2.1 File Placement
 
-Per [PROJECT-LAYOUT.md](PROJECT-LAYOUT.md):
+Per [file-placement.md](file-placement.md):
 
 ```text
 src/Oxygen/Vortex/
@@ -235,7 +235,7 @@ absent, stage 2 stays null and no prepared-scene payloads are published.
 ### 7.1 Authoritative ScenePrep Contract
 
 The authoritative ScenePrep runtime contract lives in
-[sceneprep-refactor.md](sceneprep-refactor.md). `InitViewsModule` must use the
+[scene-preparation.md](scene-preparation.md). `InitViewsModule` must use the
 phase-explicit flow defined there; it must not use a stack-local per-view
 `ScenePrepState` or a "first view resets everything" pattern.
 
@@ -313,4 +313,4 @@ It must not reconstruct previous-frame identity from traversal order.
 
 Any future GPU-driven culling or compact helper-list optimization must preserve
 the traversal budget and publication model defined in
-[sceneprep-refactor.md](sceneprep-refactor.md).
+[scene-preparation.md](scene-preparation.md).

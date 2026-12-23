@@ -1,4 +1,4 @@
-# Scene Edits LLD
+# Scene edits
 
 Status: `agreed`
 
@@ -36,8 +36,8 @@ mandatory edit rules it implements, are in
   behavior (reload, relocation) that `SceneContent` takes part in.
 - [live-preview.md](../preview/live-preview.md): the preview that projects the
   change stream into the engine.
-- [editor-module-architecture.md](../application/editor-module-architecture.md#72-scenes):
-  the Scenes module's place in the layers.
+- [editor-modules.md](../application/editor-modules.md#72-scenes): the Scenes
+  module's place in the layers.
 
 ## 4. Current Baseline
 

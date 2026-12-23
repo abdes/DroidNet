@@ -54,7 +54,7 @@ through the shared native tools.
 Use the
 [content pipeline LLD](../Oxygen.Editor/design/assets/content-pipeline.md) for
 authoring and cooking workflows, and the engine's
-[virtual path rules](../Oxygen.Engine/src/Oxygen/Content/Docs/virtual_paths.md),
+[virtual path rules](../Oxygen.Engine/design/content/virtual-paths.md),
 implemented for the editor by `Oxygen.Managed.Core`'s `VirtualPath`, for asset
 naming. Binary runtime formats are owned by native Data and Content.
 

@@ -1,4 +1,4 @@
-# Document Identity LLD
+# Document identity
 
 Status: `agreed`
 
@@ -38,8 +38,8 @@ changes nothing else.
   contributions and the context service.
 - [asset-family-modules.md](../assets/asset-family-modules.md): the `Material`
   model.
-- [editor-module-architecture.md](../application/editor-module-architecture.md):
-  module placement and the `CookedInspector` feature.
+- [editor-modules.md](../application/editor-modules.md): module placement and
+  the `CookedInspector` feature.
 - [scene-edits.md](../scenes/scene-edits.md): the scene kind's content.
 
 ## 4. Current Baseline

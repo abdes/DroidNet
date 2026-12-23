@@ -1,4 +1,4 @@
-# Base Pass Module LLD
+# Base pass
 
 **Phase:** 3 — Deferred Core **Deliverable:** D.5 **Status:** `ready`
 
@@ -29,11 +29,11 @@ work.
 
 ### 1.3 Architectural Authority
 
-- [ARCHITECTURE.md §5.1.3](ARCHITECTURE.md) — UE family mapping
-- [ARCHITECTURE.md §6.2](ARCHITECTURE.md) — runtime stage table
-- [ARCHITECTURE.md §6.3.1](ARCHITECTURE.md) — deferred-core invariants
-- [ARCHITECTURE.md §7.3.3](ARCHITECTURE.md) — setup milestones
-- [sceneprep-refactor.md](sceneprep-refactor.md) — prepared-scene publication
+- [architecture.md §5.1.3](architecture.md) — UE family mapping
+- [architecture.md §6.2](architecture.md) — runtime stage table
+- [architecture.md §6.3.1](architecture.md) — deferred-core invariants
+- [architecture.md §7.3.3](architecture.md) — setup milestones
+- [scene-preparation.md](scene-preparation.md) — prepared-scene publication
   contract
 - UE5 reference: `RenderBasePass`, `BasePassVertexShader.usf`,
   `BasePassPixelShader.usf`
@@ -61,7 +61,7 @@ Rules:
 ### 1.5 Required Invariants
 
 This module must preserve the following invariants from
-[ARCHITECTURE.md §6.3.1](ARCHITECTURE.md):
+[architecture.md §6.3.1](architecture.md):
 
 - `SceneRenderer` owns per-view iteration; `BasePassModule::Execute(...)`
   consumes the current view only
@@ -78,7 +78,7 @@ This module must preserve the following invariants from
 
 ### 2.1 File Placement
 
-Per [PROJECT-LAYOUT.md](PROJECT-LAYOUT.md):
+Per [file-placement.md](file-placement.md):
 
 ```text
 src/Oxygen/Vortex/

@@ -1,4 +1,4 @@
-# History Panel LLD
+# History panel
 
 - **Purpose:** A panel that shows what each action recorded, and walks back and
   forth through it.
@@ -14,7 +14,7 @@ are: it shows the active document's history and the project's (global) history,
 and it changes them only by moving one of them to an entry the user chooses. It
 is decision 1 of [editor-documents.md](../../documents/editor-documents.md), and
 the module `Oxygen.Editor.History` of
-[editor-module-architecture.md](../../application/editor-module-architecture.md).
+[editor-modules.md](../../application/editor-modules.md).
 
 ## 2. PRD Traceability
 
@@ -29,9 +29,9 @@ the module `Oxygen.Editor.History` of
   histories, who records into them and who owns them.
 - [document-kinds.md](../../documents/document-kinds.md): a document and the
   history it owns.
-- [editor-module-architecture.md](../../application/editor-module-architecture.md):
-  section 6, the Shell's ownership of the panel registry, placement and command
-  routing. No live LLD details them yet; the Shell's design is the review record
+- [editor-modules.md](../../application/editor-modules.md): section 6, the
+  Shell's ownership of the panel registry, placement and command routing. No
+  live LLD details them yet; the Shell's design is the review record
   [editor-shell.md](../../application/editor-shell.md).
 - [diagnostics-operation-results.md](../../application/diagnostics-operation-results.md):
   how a failed operation reaches the user.

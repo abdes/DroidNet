@@ -1,4 +1,4 @@
-# LivePreview Module LLD
+# Live preview
 
 Status: `agreed`
 
@@ -34,9 +34,8 @@ Play.
 
 ## 3. Architecture Links
 
-- [editor-module-architecture.md](../application/editor-module-architecture.md#73-livepreview):
-  the layers, LivePreview's place among the domain modules and its ownership
-  row.
+- [editor-modules.md](../application/editor-modules.md#73-livepreview): the
+  layers, LivePreview's place among the domain modules and its ownership row.
 - [runtime-integration.md](runtime-integration.md#7-ownership): engine
   lifecycle, startup settings, surface leases and views (Runtime).
 - [live-engine-sync.md](live-engine-sync.md#6-ownership): the projection

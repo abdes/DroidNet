@@ -1,4 +1,4 @@
-# Property Pipeline LLD
+# Property pipeline
 
 Status: `V0.1 design contract; implementation and validation incomplete`
 
@@ -25,8 +25,7 @@ live-sync LLDs consume this canonical contract.
   persistence.
 - [live-engine-sync.md](../preview/live-engine-sync.md): runtime adapter and
   completion.
-- [settings-architecture.md](../application/settings-architecture.md): durable
-  scope.
+- [settings-scopes.md](../application/settings-scopes.md): durable scope.
 
 ## 4. Source Baseline
 

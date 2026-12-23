@@ -1,4 +1,4 @@
-# Oxygen Engine Architecture (Master Overview)
+# Oxygen Engine architecture
 
 This document summarizes the current high-level architecture of Oxygen based on
 `src/Oxygen`. It is intended as the starting point for new features and new

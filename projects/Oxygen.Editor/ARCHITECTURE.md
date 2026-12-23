@@ -6,7 +6,7 @@ Related:
 
 - [README.md](./design/README.md)
 - [PRD.md](./PRD.md)
-- [DESIGN.md](./design/DESIGN.md)
+- [editor-workflows.md](./design/editor-workflows.md)
 - [ROADMAP.md](ROADMAP.md)
 
 - [PROJECT_LAYOUT.md](./PROJECT_LAYOUT.md)
@@ -15,7 +15,7 @@ Related:
 
 Reference:
 
-- [projects/Oxygen.Engine/design/vortex/ARCHITECTURE.md](../Oxygen.Engine/design/vortex/ARCHITECTURE.md)
+- [projects/Oxygen.Engine/design/vortex/architecture.md](../Oxygen.Engine/design/vortex/architecture.md)
 
 ## Mandatory Editor Rule
 

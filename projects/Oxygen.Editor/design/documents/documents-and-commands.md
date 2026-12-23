@@ -1,4 +1,4 @@
-# Documents And Commands LLD
+# Documents and commands
 
 Status: `review`
 
@@ -30,7 +30,8 @@ and document rails that ED-M04 component editors must use.
 
 - `ARCHITECTURE.md`: document lifecycle, command path, live-sync boundary,
   diagnostics, dependency direction.
-- `DESIGN.md`: cross-LLD workflow chains and selection model ownership.
+- `editor-workflows.md`: cross-LLD workflow chains and selection model
+  ownership.
 - `PROJECT_LAYOUT.md`: `Oxygen.Editor.Documents`, `Oxygen.Editor.WorldEditor`,
   `Oxygen.Editor.World`, and feature editor boundaries.
 - `scene-authoring-model.md`: scene graph data and mutation invariants.

@@ -1,4 +1,4 @@
-# Exposure model and integration
+# Exposure
 
 This document owns exposure equations, metering, HDR domains and
 calibrated-light integration. [PostProcessService](post-process-service.md) owns

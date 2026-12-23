@@ -1,4 +1,4 @@
-# Script Authoring LLD
+# Script authoring
 
 Status: `design; decisions SD-1–SD-7 (2026-10-11) and SD-8–SD-12 (2026-10-13)`;
 delivered by
@@ -41,7 +41,7 @@ slot rules, facts, ports) is in
 [content pipeline](../assets/content-pipeline.md),
 [cooking panel](../assets/cooking-panel.md),
 [diagnostics and operation results](../application/diagnostics-operation-results.md),
-[settings](../application/settings-architecture.md).
+[settings](../application/settings-scopes.md).
 
 ## 3. Baseline
 
@@ -379,7 +379,7 @@ the size again, so a player window the user resized keeps its size across
 Restart.
 
 The settings are per-user editor settings, persisted across restarts
-([settings LLD](../application/settings-architecture.md#55-play-session-preferences)).
+([settings LLD](../application/editor-settings.md#55-play-session-preferences)).
 They are not scene data and are never cooked.
 
 ### Starting a session

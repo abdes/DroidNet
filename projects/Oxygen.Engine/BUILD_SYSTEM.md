@@ -1,4 +1,4 @@
-# Build System Design
+# Build system
 
 Oxygen's build system has to serve three users: a contributor working in the
 engine, an application consuming selected modules, and a developer receiving an

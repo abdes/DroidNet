@@ -1,4 +1,4 @@
-# Scenes Module LLD
+# Scenes module
 
 Status: `agreed`
 
@@ -10,9 +10,9 @@ Define `Oxygen.Editor.Scenes`, the domain module for scene authoring, and the
 scene document kind. A scene is a document like any other, a scene asset is an
 asset like any other, and every change to a scene is an edit run by the scene
 document's `SceneAuthoring`. The module works within
-[editor-module-architecture.md](../application/editor-module-architecture.md#72-scenes)
-and [editor-documents.md](../documents/editor-documents.md); the edit model is
-in [scene-edits.md](scene-edits.md).
+[editor-modules.md](../application/editor-modules.md#72-scenes) and
+[editor-documents.md](../documents/editor-documents.md); the edit model is in
+[scene-edits.md](scene-edits.md).
 
 ## 2. PRD Traceability
 
@@ -28,8 +28,8 @@ in [scene-edits.md](scene-edits.md).
 
 ## 3. Architecture Links
 
-- [editor-module-architecture.md](../application/editor-module-architecture.md#72-scenes):
-  the Scenes module in the domain layer.
+- [editor-modules.md](../application/editor-modules.md#72-scenes): the Scenes
+  module in the domain layer.
 - [editor-documents.md](../documents/editor-documents.md): one history per
   document; saving and cooking.
 - [document-kinds.md](../documents/document-kinds.md): the common document

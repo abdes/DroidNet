@@ -1,4 +1,4 @@
-# Skybox and specified-cubemap lighting
+# Skybox and static skylight
 
 A SkySphere draws the visible background. A SkyLight illuminates surfaces. They
 can share a cubemap asset, but their controls and renderer products are

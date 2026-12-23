@@ -1,4 +1,4 @@
-# Editor V0.1 Rendering Contract
+# Editor rendering
 
 **Status:** partly built. Everything here exists, except
 [hiding an object in the editing views](#6-editor-representation-mask).

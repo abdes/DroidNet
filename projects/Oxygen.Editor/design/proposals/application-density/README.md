@@ -1,4 +1,4 @@
-# Application Density LLD
+# Application density
 
 - **Purpose:** One Comfortable or Compact density for the whole application.
 - **Status:** Accepted. Nothing is built: item 56 of
@@ -52,7 +52,7 @@ supplies it, with the qualification of both densities.
 
 - [ARCHITECTURE.md](../../../ARCHITECTURE.md): module ownership and dependency
   direction.
-- [Settings architecture §5](../../application/settings-architecture.md#5-setting-placement):
+- [Settings scopes §5](../../application/settings-scopes.md#5-setting-placement):
   owns the Appearance (theme, density) setting row.
 - [Editor rules](../../../AGENTS.md): documentation and engineering rules.
 
@@ -343,12 +343,12 @@ XAML can always contain a literal, so the guarantee is structural, not absolute:
 
 ## 7. Data Contracts
 
-| Item                         | Contract                                                                                                                           |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `AppearanceSettings.Density` | Enum `ControlDensity` in the appearance section; missing or undefined maps to the composition default.                             |
-| Key names                    | WinUI keys unchanged; library keys `<Control><Metric>`; editor tokens `Editor<Metric>`.                                            |
-| File placement               | `Density/Defaults.xaml` and `Density/Compact.xaml` in each library and module that owns keys.                                      |
-| Setting placement            | The Appearance (theme, density) row of [settings architecture §5](../../application/settings-architecture.md#5-setting-placement). |
+| Item                         | Contract                                                                                                               |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `AppearanceSettings.Density` | Enum `ControlDensity` in the appearance section; missing or undefined maps to the composition default.                 |
+| Key names                    | WinUI keys unchanged; library keys `<Control><Metric>`; editor tokens `Editor<Metric>`.                                |
+| File placement               | `Density/Defaults.xaml` and `Density/Compact.xaml` in each library and module that owns keys.                          |
+| Setting placement            | The Appearance (theme, density) row of [settings scopes §5](../../application/settings-scopes.md#5-setting-placement). |
 
 ## 8. Commands, Services, Or Adapters
 
@@ -361,7 +361,7 @@ scene data.
 
 A Density radio submenu next to Themes in the shell's Settings menu. V0.1 has no
 generic Settings panel
-([settings architecture §7](../../application/settings-architecture.md#7-ui-surfaces)).
+([editor settings §7](../../application/editor-settings.md#7-ui-surfaces)).
 
 ## 10. Persistence And Round Trip
 
@@ -440,7 +440,7 @@ fits at the current DPI.
 | The overlay scope is Application, not window root.                                                                                         | Only Application scope reaches flyouts, tooltips, popups, dialogs and new windows (P9).           |
 | Shared controls self-register their defaults from instance constructors; applications may also merge them explicitly.                      | Zero consumer setup, and a forgotten merge cannot crash an application (P5).                      |
 | The application merges WinUI's `DensityStyles/Compact.xaml` once, in its composed overlay; libraries ship only their own overlays.         | One copy of the stock compact resources, controlled by the application.                           |
-| Density lives in Aura's appearance settings, in one Appearance (theme, density) row of settings architecture §5.                           | Theme already lives there and already applies to every window.                                    |
+| Density lives in Aura's appearance settings, in one Appearance (theme, density) row of settings scopes §5.                                 | Theme already lives there and already applies to every window.                                    |
 | The editor's default density is Compact, passed as `WithDensityService(defaultDensity)`; Aura and the libraries default to Comfortable.    | The editor keeps its current look; libraries stay stock by default.                               |
 | The UI is a Density radio submenu beside Themes in the shell Settings menu.                                                                | Same surface as theme; V0.1 has no Settings panel.                                                |
 | `NumberBox`, `ToolBar` and `MenuOptions` keep their `IsCompact` names, documented as layout adaptation.                                    | A rename breaks NuGet consumers for no behavioral gain.                                           |

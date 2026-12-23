@@ -384,9 +384,9 @@ Use `oxygen::bindless::generated::d3d12::kStrategyJson` to parse at runtime.
 
 ## References
 
-- **Bindless Rendering Design**: See
-  `design/vortex/bindless-rendering-design.md` for architectural details
-- **Descriptors and domains**: See `design/vortex/bindless-architecture.md`
+- **Bindless Rendering Design**: See `design/vortex/bindless-rendering.md` for
+  architectural details
+- **Descriptors and domains**: See `design/vortex/bindless-resources.md`
 
 For questions about the BindlessCodeGen tool or to report issues, contact the
 Graphics/Core maintainers listed in the repository `AUTHORS` file.

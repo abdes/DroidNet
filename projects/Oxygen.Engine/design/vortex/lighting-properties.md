@@ -1,4 +1,4 @@
-# Lighting authored-property inventory
+# Lighting properties
 
 This inventory describes retained authoring fields, current production lighting
 model 2 semantics and the implemented ingress/mutation contracts. Read with the

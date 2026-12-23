@@ -1,4 +1,4 @@
-# Asset database and derived data cache (DDC)
+# Asset database and derived data
 
 - **Purpose:** A database that knows every asset of a project, and a cache of
   what was cooked from it.
@@ -8,7 +8,7 @@
 This document defines the editor-oriented **Asset Database** and **Derived Data
 Cache (DDC)** architecture for Oxygen.
 
-It complements `loose_cooked_content.md` and `scenes_and_levels.md` by providing
+It complements `loose-cooked-content.md` and `scenes-and-levels.md` by providing
 stable indexing, incremental rebuild, and fast iteration.
 
 ---

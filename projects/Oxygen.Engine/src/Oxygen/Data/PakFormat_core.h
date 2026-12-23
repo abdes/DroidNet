@@ -45,7 +45,7 @@ OXYGEN_DIAGNOSTIC_DISABLE_MSVC(4315)
  field offsets are part of the contract and pinned below its definition.
 
  A `_reserved` field only rounds its record to a fixed size (see
- `Docs/binary_packing_discipline.md`); it is never space for later fields.
+ `Docs/binary-packing.md`); it is never space for later fields.
  Its bytes are zero: writers zero them, and readers refuse a file whose
  reserved bytes are not.
 */
@@ -259,7 +259,7 @@ struct PakFooter {
   // Rounds the footer to 256 bytes. The one reserve not at the end of its
   // record: the CRC32 and the footer magic follow it, because the magic must
   // be the last 8 bytes of the file and the CRC32 sits at a fixed distance
-  // from the end (see `Docs/binary_packing_discipline.md`, Rule 5).
+  // from the end (see `Docs/binary-packing.md`, Rule 5).
   uint8_t _reserved[28] = {};
 
   // -- CRC32 Integrity --

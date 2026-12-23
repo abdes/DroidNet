@@ -327,7 +327,7 @@ cooked outputs change names, so `ImporterRevision` is bumped with it.
 | `Serio`                                             | None: `FileLock`, `AtomicFileWriter` and `kStable` cover it                                                              |
 | Managed index readers and inventories               | `Oxygen.Managed.Assets` `LooseCookedIndex`, `CookedIndexSnapshot`, `CookedInventoryReport`: version 9, names             |
 | Editor                                              | Adopted by the [portable references plan](../../../../Oxygen.Editor/plan/SH-01-portable-references.md): S7, S8, S10, S14 |
-| Docs                                                | `Content/Docs/loose_cooked_content.md` (readers lease), cooked sources README, editor content pipeline LLD               |
+| Docs                                                | `design/content/loose-cooked-content.md` (readers lease), cooked sources README, editor content pipeline LLD             |
 
 Tests, beside each owner:
 

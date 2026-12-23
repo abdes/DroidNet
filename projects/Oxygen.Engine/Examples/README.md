@@ -105,7 +105,7 @@ through `DemoShell::GetPanelCommands()` (`AddAction`, `AddBool`, `AddFloat`,
 `AddEnum`, ...) or sets a console variable. The command runs at the next frame
 start, and the same command is available from the console and from a remote
 client. Panel layout and presentation stay local. See
-[Console.md](DemoShell/Docs/Console.md) for the commands.
+[console-commands.md](DemoShell/Docs/console-commands.md) for the commands.
 
 Do not add readouts that the host already shows: frame, phase and GPU timings
 belong to the toolbar's stats and GPU work overlay, and the view mode to its

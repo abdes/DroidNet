@@ -1,4 +1,4 @@
-# Asset Identity LLD
+# Asset identity
 
 Status: `agreed`
 
@@ -56,7 +56,7 @@ The contract answers the questions a user's actions raise:
 - Engine: `Oxygen/Content/VirtualPath.h` (the name rules),
   `Oxygen/Data/LooseCookedIndexFormat.h` (the index entry),
   `Oxygen/Cooker/Import/Naming.h` (product names),
-  `Oxygen/Content/Docs/loose_cooked_content.md`.
+  `Oxygen.Engine/design/content/loose-cooked-content.md`.
 
 ## 4. Current Baseline
 

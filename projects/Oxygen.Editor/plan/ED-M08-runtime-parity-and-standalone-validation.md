@@ -64,7 +64,7 @@ redefined by the schedule.
 | [Content pipeline](../design/assets/content-pipeline.md)                                                                         | Surface identity, migration, saved snapshots, provenance, publication, ordered mounts and native producers |
 | [Runtime integration](../design/preview/runtime-integration.md)                                                                  | Build compatibility, scene/view lifetimes and production capabilities                                      |
 | [Standalone qualification](../design/proposals/standalone-runtime-validation/README.md)                                          | Post-V0.1 development harness design; not executed by M08                                                  |
-| [Settings architecture](../design/application/settings-architecture.md)                                                          | Authored settings, local workspace state, runtime-session and startup preferences                          |
+| [Settings scopes](../design/application/settings-scopes.md)                                                                      | Authored settings, local workspace state, runtime-session and startup preferences                          |
 | [Script authoring](../design/asset-editors/script-authoring.md)                                                                  | Script assets, Scripting component, parameters, script cooking, Play and Problems                          |
 | [Viewport and tools](../design/scenes/viewport-and-tools.md)                                                                     | HUD, view modes, picking, outline, framing, gizmos, snapping, helpers and drag-and-drop placement          |
 | [Content Browser asset identity](../design/assets/content-explorer-asset-identity.md)                                            | Browser layout, views, commands, thumbnails and drag sources                                               |
@@ -395,7 +395,7 @@ balancing and the duplicate dependency graph. Exact cache-incarnation tickets
 isolate replacements; frame-start processing handles 128 returned controls,
 including frames without views. Explicit trim, pressure recovery and shutdown
 drain fully. The
-[Content contract](../../Oxygen.Engine/src/Oxygen/Content/Docs/deps_and_cache.md)
+[Content contract](../../Oxygen.Engine/src/Oxygen/Content/Docs/identity-ownership-and-caching.md)
 owns lifetime and failure semantics.
 
 Full Debug/Release engine and example builds pass without MSVC warnings; **422
@@ -422,7 +422,7 @@ Each run measures 512 batches of 128 acquisitions and 32 large-payload releases.
 The batch limit bounds bookkeeping; individual CPU payload destruction remains
 synchronous. Byte-weighted budget accounting (CNTT-BUDGET-01) is delivered: an
 entry costs the cooked bytes it holds, per the
-[cost rule](../../Oxygen.Engine/src/Oxygen/Content/Docs/eviction_and_residency.md#cost-rule).
+[cost rule](../../Oxygen.Engine/src/Oxygen/Content/Docs/eviction-and-residency.md#cost-rule).
 
 Reproduce from the engine root:
 
@@ -439,7 +439,7 @@ runtime checks first. Keep the existing IBL rendering and performance contracts
 intact.
 
 Cutover includes shared
-[Base filesystem support](../../Oxygen.Engine/src/Oxygen/Base/Docs/Filesystem.md)
+[Base filesystem support](../../Oxygen.Engine/src/Oxygen/Base/Docs/filesystem.md)
 at native I/O boundaries. Qualify retained imports beyond Windows' legacy path
 limit, logical record paths, and DemoShell library restoration by authored
 record.
@@ -450,8 +450,8 @@ Qualify descriptor generation, native cooking/loading and both formerly blocked
 `NewScene2` project scenes; keep invalid component references rejected.
 
 Owner contracts:
-[Content identities/ownership](../../Oxygen.Engine/src/Oxygen/Content/Docs/deps_and_cache.md#identities),
-[native integrity inventory](../../Oxygen.Engine/src/Oxygen/Content/Docs/loose_cooked_content.md#complete-integrity-inventory),
+[Content identities/ownership](../../Oxygen.Engine/src/Oxygen/Content/Docs/identity-ownership-and-caching.md#identities),
+[native integrity inventory](../../Oxygen.Engine/design/content/loose-cooked-content.md#complete-integrity-inventory),
 and
 [project publication/analysis](../design/assets/content-pipeline.md#23-native-source-analysis).
 Fix the wrong-type cache-checkout retain and qualify physics-sidecar hashes
@@ -464,7 +464,7 @@ with native provenance in the authored import record. DemoShell and CLI use the
 same Cooker API; no writes beside external inputs or whole-root copies. Validate
 interruption, concurrent publication, settings changes and old-reader lifetime.
 The
-[Cooker owner design](../../Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/async_import_pipeline_v2.md#model-import-publication)
+[Cooker owner design](../../Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/async-import-pipeline.md#model-import-publication)
 owns storage and lifecycle details.
 
 Editor persistence, descriptor export and existing command transports move with
@@ -746,7 +746,7 @@ Depends on M08.V1. A scene reopens with its layout, focused pane and every
 pane's camera as the user left them. Viewport state is user-local workspace
 state, never authoring data: it does not dirty the scene, enter history or reach
 cooked output. The storage contract is
-[settings architecture §5.2](../design/application/settings-architecture.md#52-viewport-state-storage-and-lifetime).
+[editor settings §5.2](../design/application/editor-settings.md#52-viewport-state-storage-and-lifetime).
 
 1. **What is kept.** Per scene: the layout and focused pane. Per pane, by layout
    index: editor camera position, rotation and orbit focus point, view preset,
@@ -1140,7 +1140,7 @@ slice removes those lock-outs.
    motion and its time, and the minor, major, axis and origin colors. The
    pane-level grid toggle stays. They are an application-scoped setting restored
    with the preview preferences, with a reset to the engine defaults
-   ([settings LLD](../design/application/settings-architecture.md#54-ground-grid-preferences)).
+   ([settings LLD](../design/application/editor-settings.md#54-ground-grid-preferences)).
 5. **Eye adaptation in editor panes.** In the
    [viewport design](../design/scenes/viewport-and-tools.md#when-a-pane-is-drawn).
 6. **Physical camera.** Aperture, shutter rate and ISO set the camera's exposure

@@ -1,8 +1,8 @@
 # Codemod
 
 Codemod generates rename patches without modifying source files. Verified C++
-edits go into a safe patch; HLSL, data, documentation, and unresolved C++ matches
-are proposed separately for review.
+edits go into a safe patch; HLSL, data, documentation, and unresolved C++
+matches are proposed separately for review.
 
 ## Install
 
@@ -35,12 +35,12 @@ codemod rename --from OldSymbol --to NewSymbol --kind class
 
 The second command writes `safe.patch` and/or `review.patch` in the current
 working directory when there are corresponding edits. Existing output files are
-never overwritten. Use `--output-safe-patch` and `--output-review-patch` to choose
-other paths. A dry run prints every proposed edit and writes no patches, regardless
-of logging verbosity.
+never overwritten. Use `--output-safe-patch` and `--output-review-patch` to
+choose other paths. A dry run prints every proposed edit and writes no patches,
+regardless of logging verbosity.
 
-Patch paths are relative to the selected edit root. Review both files, then apply
-from that root:
+Patch paths are relative to the selected edit root. Review both files, then
+apply from that root:
 
 ```powershell
 git apply --check safe.patch
@@ -66,9 +66,9 @@ codemod rename --from 'Example::OldFunction' --to NewFunction --kind function `
 ```
 
 The location uses a one-based line and UTF-8 byte column, as reported by Clang.
-It must identify a matching declaration, not an arbitrary use. This also resolves
-same-named local variables. For C++, `--to` must be an unqualified identifier;
-renaming does not move declarations between namespaces or classes.
+It must identify a matching declaration, not an arbitrary use. This also
+resolves same-named local variables. For C++, `--to` must be an unqualified
+identifier; renaming does not move declarations between namespaces or classes.
 
 Class renames cover constructors, destructors, and type references. Virtual
 method renames include their known override chain. Missing declarations outside
@@ -79,17 +79,17 @@ changes before writing patches; it never retries using guessed compiler flags.
 ## Scope and compilation
 
 Discovery respects `.gitignore`. Additional `--include` and `--exclude` patterns
-use gitignore-style globs relative to the edit root, with forward slashes.
-An include pattern cannot restore a Git-ignored file.
+use gitignore-style globs relative to the edit root, with forward slashes. An
+include pattern cannot restore a Git-ignored file.
 
 ```powershell
 codemod rename --from OldSymbol --to NewSymbol `
   --include 'src/Oxygen/Base/**' --exclude '**/test/**' --dry-run
 ```
 
-An explicit `--root` is never widened. An ancestor `.clangd` can still supply its
-compilation configuration. Without `--root`, discovery prefers an ancestor with
-`.clangd`, then the nearest project marker, then the working directory.
+An explicit `--root` is never widened. An ancestor `.clangd` can still supply
+its compilation configuration. Without `--root`, discovery prefers an ancestor
+with `.clangd`, then the nearest project marker, then the working directory.
 
 C++ analysis uses recorded translation units under the root, excluding paths
 matched by `--exclude`. `--include` restricts edits, not the consumers needed to
@@ -99,10 +99,11 @@ that contain the intended declaration and its consumers.
 
 Compilation handling is shared with oxytidy: one unconditional `.clangd`
 `CompileFlags` block, response-file expansion, operand-aware flag removal, and
-explicit configuration selection. See [compile-command handling](oxytidy.md#configuration-and-compile-command-fidelity).
-`--configuration` defaults to `Debug`; use `all` for metadata-free databases or to
-analyze every recorded configuration. `--build-dir` overrides the database path.
-Required generated headers and response files must already exist.
+explicit configuration selection. See
+[compile-command handling](oxytidy.md#configuration-and-compile-command-fidelity).
+`--configuration` defaults to `Debug`; use `all` for metadata-free databases or
+to analyze every recorded configuration. `--build-dir` overrides the database
+path. Required generated headers and response files must already exist.
 
 ## Review proposals
 
@@ -114,10 +115,10 @@ Required generated headers and response files must already exist.
 | YAML/YML                         | Matching plain or quoted string scalars are review-only; tags, anchors, and block scalars require manual changes |
 | Markdown, text, reStructuredText | Whole-token review proposals with `--mode aggressive`                                                            |
 
-`--update-strings` additionally proposes C++/HLSL comment and string-literal edits
-in the review patch. It does not make those matches semantically verified. The
-default `safe` mode excludes documentation/text files; both modes keep non-C++
-proposals out of the safe patch.
+`--update-strings` additionally proposes C++/HLSL comment and string-literal
+edits in the review patch. It does not make those matches semantically verified.
+The default `safe` mode excludes documentation/text files; both modes keep
+non-C++ proposals out of the safe patch.
 
 When a qualified name such as `Example::Old` is mapped to the unqualified `New`,
 matching qualified names in data/text retain their prefix: `Example::New`.
@@ -125,16 +126,16 @@ JSON/YAML are checked before and after the proposed edits, including duplicate
 keys. Surrounding text, UTF-8/BOM, and line endings are preserved. Conflicting
 replacements or source changes during the run prevent patch publication.
 
-Some macro or dependent-reference renames need manual work. If the verified edits
-would break parsing, the command stops rather than producing a partial safe
-patch. Successful parsing only covers the selected compilation contexts; the
-review patch and other build configurations still need human review.
+Some macro or dependent-reference renames need manual work. If the verified
+edits would break parsing, the command stops rather than producing a partial
+safe patch. Successful parsing only covers the selected compilation contexts;
+the review patch and other build configurations still need human review.
 
 ## Options and exit status
 
 `--kind` accepts `class`, `function`, `variable`, `member`, or `namespace`.
-`--verbose 0` shows compilation progress; `--verbose 1` (or bare `-v`) also shows
-compile commands. `--no-color` and `NO_COLOR` disable colors. Run
+`--verbose 0` shows compilation progress; `--verbose 1` (or bare `-v`) also
+shows compile commands. `--no-color` and `NO_COLOR` disable colors. Run
 `codemod rename --help` for the complete argument list.
 
 | Exit | Meaning                                                                                                |
@@ -143,6 +144,6 @@ compile commands. `--no-color` and `NO_COLOR` disable colors. Run
 | 2    | Invalid input, ambiguity, discovery/parsing failure, conflicting edits, stale input, or output failure |
 | 130  | Cancelled                                                                                              |
 
-For implementation details, see [the design](codemod-design.md). Development
+For implementation details, see [the design](codemod-internals.md). Development
 checks use the [shared test instructions](../README.md#verification), with the
 codemod optional dependencies installed.

@@ -1,4 +1,4 @@
-# LightBench calibration demo
+# LightBench
 
 **Status:** built. [PBR](../../../design/vortex/physically-based-rendering.md)
 owns equations and frozen budgets. This document owns the demo behavior.

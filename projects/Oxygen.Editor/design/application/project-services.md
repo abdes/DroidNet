@@ -1,4 +1,4 @@
-# Project Services LLD
+# Project services
 
 Status: `ED-M07 review-ready`
 
@@ -31,7 +31,7 @@ workspace UI, content pipeline execution, engine mounts, or native interop.
 ## 3. Architecture Links
 
 - `ARCHITECTURE.md` sections 5, 6, 7, 8, 13, 15.
-- `DESIGN.md` sections 3, 4.1, 4.5, 5.4.
+- `editor-workflows.md` sections 3, 4.1, 4.5, 5.4.
 - `PROJECT_LAYOUT.md` ownership for `Oxygen.Editor.Projects`,
   `Oxygen.Editor.ProjectExplorer`, `Oxygen.Editor.ContentPipeline`,
   `Oxygen.Editor.Data`, `Oxygen.Editor.World`, and `Oxygen.Managed.Assets`.
@@ -436,7 +436,7 @@ Project services own no UI.
 Consumers are described by their owning LLDs:
 
 - Project Explorer and workspace activation: `project-workspace-shell.md`.
-- Settings UI: `settings-architecture.md`.
+- Settings UI: `editor-settings.md`.
 - Content Explorer and asset identity: `content-explorer-asset-identity.md`.
 
 Project services must return enough structured data for UI consumers to render

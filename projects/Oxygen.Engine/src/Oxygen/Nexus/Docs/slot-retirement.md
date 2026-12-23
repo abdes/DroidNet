@@ -1,4 +1,4 @@
-# Nexus slot retirement and completion-controlled reuse
+# Slot retirement
 
 Nexus separates identity retirement from safe index reuse. Graphics consumers
 supply completion; the accounting adapter tracks owners, uses and pins.

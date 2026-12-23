@@ -1,4 +1,4 @@
-# Multi-View and Multi-Surface Composition LLD
+# Multi-view composition
 
 **Milestone:** VTX-M06A - Multi-View Proof Closeout **Deliverable:** D.17 -
 Multi-view composition LLD **Roadmap Status:** `validated` **LLD Status:**
@@ -105,7 +105,7 @@ The current Vortex code already has useful anchors:
 - `InitViewsModule` is already designed to iterate `RenderContext::frame_views`
   and publish one `PreparedSceneFrame` per eligible scene view.
 - `Renderer` owns composition planning, submission queueing and execution.
-- `design/vortex/ARCHITECTURE.md` sections 5 and 6.2 remain the higher-level
+- `design/vortex/architecture.md` sections 5 and 6.2 remain the higher-level
   authority for frame dispatch and per-view versus per-frame stage separation.
 
 Slice C replaced the initial blocking limitation where
@@ -618,7 +618,7 @@ accepted. Unknown visualizers split the batch by default.
 ### 8.4 Per-View Stage Table
 
 Stage numbers refer to the Vortex stage ordering defined in
-`design/vortex/ARCHITECTURE.md` and `SceneRenderer::GetAuthoredStageOrder()`.
+`design/vortex/architecture.md` and `SceneRenderer::GetAuthoredStageOrder()`.
 
 | Stage                    | Execution                                                             |
 | ------------------------ | --------------------------------------------------------------------- |

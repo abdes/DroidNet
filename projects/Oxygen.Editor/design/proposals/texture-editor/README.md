@@ -1,4 +1,4 @@
-# Texture Editor LLD
+# Texture Editor
 
 - **Purpose:** Import an image, tune how it is cooked, and look at the cooked
   texels.
@@ -38,8 +38,8 @@ this text differ, this text wins):
   import authoring; the document kind comes with the Texture Editor.
 - [document-kinds.md](../../documents/document-kinds.md) decision 7: a texture
   document edits its descriptor.
-- [editor-module-architecture.md](../../application/editor-module-architecture.md):
-  the `Oxygen.Editor.TextureEditor` feature module.
+- [editor-modules.md](../../application/editor-modules.md): the
+  `Oxygen.Editor.TextureEditor` feature module.
 - [content-cooking-workflows.md](../../assets/content-cooking-workflows.md) and
   [editor-documents.md](../../documents/editor-documents.md): cook on change
   after a save.

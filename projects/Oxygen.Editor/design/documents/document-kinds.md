@@ -1,4 +1,4 @@
-# Document Kinds LLD
+# Document kinds
 
 Status: `agreed`
 

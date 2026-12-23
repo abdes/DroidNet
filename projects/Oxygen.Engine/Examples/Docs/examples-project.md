@@ -66,7 +66,7 @@ writes.
 **Refresh a downloaded asset.** A maintainer bumps the URL and hash of `Sky.hdr`
 in `Content/SourceMedia/showcase-assets.json`. `Tools/fetch` downloads and
 checks it into `Content/SourceMedia/Images/Showcase/`. Credits stay next to it
-in `Content/SourceMedia/ASSET_CREDITS.md`.
+in `Content/SourceMedia/asset-credits.md`.
 
 ## Today
 
@@ -113,7 +113,7 @@ Examples/Showcase/                       # project root: an editor project
       DCC/                               # fbx, glb, gltf, blend, mesh .bin
       Images/                            # hdr, jpg, png, exr, webp
       showcase-assets.json               # downloaded files: path, URL, hash
-      ASSET_CREDITS.md
+      asset-credits.md
   Manifests/<Example>.import-manifest.json
   Tools/                                 # fetch and the project's schemas
     Generators/                          # scripts that write sources

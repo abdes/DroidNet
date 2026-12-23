@@ -1,4 +1,4 @@
-# Diagnostics And Operation Results LLD
+# Diagnostics and operation results
 
 Status: `ED-M07 review-ready`
 
@@ -24,7 +24,7 @@ what the user can do next.
 ## 3. Architecture Links
 
 - `ARCHITECTURE.md` sections 8, 10, 12, 13, 15.
-- `DESIGN.md` sections 3, 4, 5, 6.
+- `editor-workflows.md` sections 3, 4, 5, 6.
 - `project-workspace-shell.md` for ED-M01 project activation results.
 - `project-services.md` for project validation and persistence result sources.
 - `runtime-integration.md`, `content-pipeline.md`,

@@ -1,4 +1,4 @@
-# Shader Contracts LLD
+# Shader contracts
 
 **Phase:** 3 — Deferred Core **Deliverable:** D.7 **Status:** `ready`
 
@@ -52,17 +52,17 @@ contracts must be established before individual stage shaders are written.
 
 ### 1.3 Architectural Authority
 
-- [ARCHITECTURE.md §10](ARCHITECTURE.md) — shader architecture (authoritative)
-- [ARCHITECTURE.md §6.3.1](ARCHITECTURE.md) — deferred-core invariants that
+- [architecture.md §10](architecture.md) — shader architecture (authoritative)
+- [architecture.md §6.3.1](architecture.md) — deferred-core invariants that
   constrain Phase-3 shader ownership and routing
-- [ARCHITECTURE.md §10.2](ARCHITECTURE.md) — six-stratum model
-- [ARCHITECTURE.md §10.6](ARCHITECTURE.md) — file-organization contract
-- [ARCHITECTURE.md §10.7](ARCHITECTURE.md) — family ownership rules
+- [architecture.md §10.2](architecture.md) — six-stratum model
+- [architecture.md §10.6](architecture.md) — file-organization contract
+- [architecture.md §10.7](architecture.md) — family ownership rules
 
 ### 1.4 Required Invariants For This Document
 
 This shader contract must preserve the following invariants from
-[ARCHITECTURE.md §6.3.1](ARCHITECTURE.md):
+[architecture.md §6.3.1](architecture.md):
 
 - shader-side `SceneTextureBindings` mirrors the published CPU contract exactly
 - passes consume scene textures only through published routing metadata, never
@@ -72,7 +72,7 @@ This shader contract must preserve the following invariants from
 
 ## 2. Shader Directory Structure
 
-Per ARCHITECTURE.md §10.6, all Vortex HLSL lives under:
+Per architecture.md §10.6, all Vortex HLSL lives under:
 
 ```text
 src/Oxygen/Graphics/Direct3D12/Shaders/Vortex/
@@ -914,9 +914,9 @@ running ShaderBake for all registered Vortex catalog entries.
 
 ## 10. Closure
 
-Shader architecture is fully specified by ARCHITECTURE.md §10. Format decisions
-follow DESIGN.md §3.3. Normal encoding uses octahedral mapping and BRDF follows
-Cook-Torrance / GGX.
+Shader architecture is fully specified by architecture.md §10. Format decisions
+follow stages-and-services.md §3.3. Normal encoding uses octahedral mapping and
+BRDF follows Cook-Torrance / GGX.
 
 ## 11. Shared compute and geometry utilities
 

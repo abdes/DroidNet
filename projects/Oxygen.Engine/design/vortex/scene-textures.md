@@ -1,4 +1,4 @@
-# SceneTextures Low-Level Design
+# Scene textures
 
 **Phase:** 2 — SceneTextures and SceneRenderer Shell **Deliverable:** D.1
 **Status:** `ready`
@@ -427,15 +427,15 @@ shared scene attachments under one product family.
 
 ### 1.4 Architectural Authority
 
-- [ARCHITECTURE.md §7.3](ARCHITECTURE.md) — four-part scene-texture contract
+- [architecture.md §7.3](architecture.md) — four-part scene-texture contract
   (authoritative)
-- [ARCHITECTURE.md §7.3.2](ARCHITECTURE.md) — canonical product family
-- [ARCHITECTURE.md §7.3.3](ARCHITECTURE.md) — setup mode rules
-- [ARCHITECTURE.md §7.3.4](ARCHITECTURE.md) — binding package rules
+- [architecture.md §7.3.2](architecture.md) — canonical product family
+- [architecture.md §7.3.3](architecture.md) — setup mode rules
+- [architecture.md §7.3.4](architecture.md) — binding package rules
 
 ## 2. Four-Part Contract
 
-Per ARCHITECTURE.md §7.3.1, `SceneTextures` has four separate architectural
+Per architecture.md §7.3.1, `SceneTextures` has four separate architectural
 concerns. This LLD designs each part.
 
 | Contract Part                 | Class                   | Owner                                     |
@@ -625,7 +625,7 @@ private:
 **Ownership:** `SceneRenderer` owns the single instance and updates it at stage
 boundaries. Passes consume the mode; they do not update it.
 
-**Setup milestones (ARCHITECTURE.md §7.3.3):**
+**Setup milestones (architecture.md §7.3.3):**
 
 | After Stage       | Flags Set                                                                                                                  |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------- |

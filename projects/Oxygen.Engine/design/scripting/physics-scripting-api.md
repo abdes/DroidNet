@@ -1,4 +1,4 @@
-# Oxygen Physics Lua Bindings Design
+# Physics scripting API
 
 ## 1. Purpose
 
@@ -13,7 +13,7 @@ This design is grounded in:
   `Events/PhysicsEvents.h`, `Handles.h`, `Shape.h`, `CollisionLayers.h`
 - `src/Oxygen/PhysicsModule/PhysicsModule.h` and `ScenePhysics.h` — scene bridge
   and phase enforcement
-- `src/Oxygen/PhysicsModule/Docs/PhaseContracts.md` — phase authority matrix
+- `design/physics/phases.md` — phase authority matrix
 - `src/Oxygen/Scripting/Bindings/README.md` — binding architecture contracts
 
 The overriding objective is to give game scripts practical physics power without
@@ -25,7 +25,7 @@ breaking Oxygen's phase authority, determinism, or ownership model.
 
 ### 2.1 Phase Authority (non-negotiable)
 
-PhysicsModule enforces three phases (see `PhaseContracts.md`):
+PhysicsModule enforces three phases (see `phases.md`):
 
 | Phase                      | Allowed operations for scripts                                                                                                                                                             |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

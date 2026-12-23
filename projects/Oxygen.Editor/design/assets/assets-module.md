@@ -1,4 +1,4 @@
-# Assets Module LLD
+# Assets module
 
 Status: `agreed`
 
@@ -8,8 +8,8 @@ Last Updated: 2026-10-30
 
 Define `Oxygen.Editor.Assets`, the editor's live view of the active project's
 assets, within the architecture of
-[editor module architecture](../application/editor-module-architecture.md#71-assets):
-what it owns, what it exposes, what it depends on and how it is tested.
+[editor module architecture](../application/editor-modules.md#71-assets): what
+it owns, what it exposes, what it depends on and how it is tested.
 
 Assets answers "what assets can this project use, what state is each one in, and
 which asset does a given reference denote", for every feature that shows or
@@ -38,8 +38,8 @@ feed, the identity rules and the rules of properties that reference assets.
 
 ## 3. Architecture Links
 
-- [editor-module-architecture.md](../application/editor-module-architecture.md):
-  the layers and the module's place among them.
+- [editor-modules.md](../application/editor-modules.md): the layers and the
+  module's place among them.
 - [asset-identity.md](asset-identity.md): identities, references and collisions,
   which the cook reports.
 - [asset-family-modules.md](asset-family-modules.md): the family models, among

@@ -15,7 +15,7 @@ Use the reserved `GeometryVirtualizationService` family. Today it is a comment
 at Stage 4 in `SceneRenderer.cpp` and an empty `Vortex/GeometryVirtualization/`
 directory; services otherwise sit at the top level of Vortex and shaders under
 `Shaders/Vortex/Services/`. The
-[stage order](../../vortex/ARCHITECTURE.md#62-runtime-stage-contract) is kept:
+[stage order](../../vortex/architecture.md#62-runtime-stage-contract) is kept:
 no second renderer graph and no conventional shadows moved ahead of their
 dependencies.
 

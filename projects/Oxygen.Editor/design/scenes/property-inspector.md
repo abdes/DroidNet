@@ -1,4 +1,4 @@
-# Property Inspector LLD
+# Property inspector
 
 Status: **Final V0.1 contract**.
 

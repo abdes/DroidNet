@@ -189,7 +189,7 @@ launch file for a cooked example scene and runs the player with it.
   message in the window and reports a lifecycle failure; the process stays up so
   the user can read it.
 - A pak whose requirements the roots and paks mounted below it do not meet
-  ([patch admission](../../src/Oxygen/Content/Docs/patch_resolution_contract.md#compatibility-validation))
+  ([patch admission](../content/patch-resolution.md#compatibility-validation))
   is refused the same way, at launch or at a Play's remount: `scene_failed` with
   code `player.launch.dependency_missing`, a message naming the pak, and a
   `refusal` holding the pak and each failed requirement (mount, asset or

@@ -291,6 +291,6 @@ shader source and request identity are unchanged.
 
 ## Related Documentation
 
-- [ShaderBake vNext design](Docs/shaderbake-vnext-design.md)
+- [ShaderBake vNext design](Docs/shaderbake.md)
 - [Direct3D12 shader layout](../../Shaders/README.md)
 - [Vortex shader contracts](../../../../../../design/vortex/shader-contracts.md)

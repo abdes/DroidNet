@@ -1,4 +1,4 @@
-# Script parameter declarations — ownership decision
+# Script parameter declarations
 
 Status: **decided 2026-10-11: option B** (owner decision SD-1). It is the basis
 of [scene script hosting](scene-script-hosting.md) and the editor's

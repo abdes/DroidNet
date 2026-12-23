@@ -1,4 +1,4 @@
-# Editor Documents LLD
+# Editor documents
 
 Status: `agreed`
 
@@ -10,9 +10,9 @@ Define what an open document is in the Oxygen Editor, who owns its undo history,
 and how saving and cooking meet. An open document is owned once, by the Shell;
 it has one undo history; and the cook sees every change on disk the same way and
 reads saved files only. Module boundaries are in
-[editor module architecture](../application/editor-module-architecture.md); the
-Shell's frame is in [editor-shell.md](../application/editor-shell.md); the
-common behavior of a document and the document kinds are in
+[editor module architecture](../application/editor-modules.md); the Shell's
+frame is in [editor-shell.md](../application/editor-shell.md); the common
+behavior of a document and the document kinds are in
 [document-kinds.md](document-kinds.md).
 
 ## 2. PRD Traceability
@@ -27,8 +27,8 @@ common behavior of a document and the document kinds are in
 
 ## 3. Architecture Links
 
-- [editor-module-architecture.md](../application/editor-module-architecture.md):
-  the layers and modules that own each part of this design.
+- [editor-modules.md](../application/editor-modules.md): the layers and modules
+  that own each part of this design.
 - [document-kinds.md](document-kinds.md),
   [document-identity.md](document-identity.md): a document's common behavior,
   its kinds and its identity.

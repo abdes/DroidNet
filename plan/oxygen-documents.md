@@ -2,7 +2,7 @@
 
 - **Purpose:** Bring every Oxygen document to the maintainer's bar: placed where
   it should be, named well, and containing what it should.
-- **Status:** Active on `docs/design-discipline`. S5 is next.
+- **Status:** Active on `docs/design-discipline`. S6 is next.
 - **Reviewed:** Not yet
 
 At the end, the maintainer opens any Oxygen document and finds it where they
@@ -19,7 +19,7 @@ starts when the maintainer agrees that it is.
 | -------- | ------------------------------------------------------------------------ | --------------------------------------- |
 | S1 to S3 | The projects are visible, and nothing obsolete is left                   | Reached                                 |
 | S4       | **Placed**: every document is where a reader looks for it                | Reached                                 |
-| S5       | **Named**: every name says the subject, and nothing else                 | About 50 names do not follow the rules  |
+| S5       | **Named**: every name says the subject, and nothing else                 | Reached                                 |
 | S6       | **Contains what it should**: it is right, complete, and says it once     | No design has a review date             |
 | S7       | **Planned**: the roadmaps and plans say what is true and what comes next | Their form is agreed, not what they say |
 
@@ -46,7 +46,7 @@ somewhere else. It is then moved in that part, and S4 is not opened again.
 | S2                | Every engine and editor document is in its own place  | S1    | 1 session                  | Done        | 302 files moved; no dead link; no text lost; boundary tests 6/6                                                                                                                                                                                                                                                                                                                                                                                                            |
 | S3                | Only documents that are still useful are left         | S2    | 2 sessions                 | Done        | 168 documents deleted, 2 moved to the proposals; no dead link; no code names a deleted document; document checks pass                                                                                                                                                                                                                                                                                                                                                      |
 | S4                | Placed: every document is where a reader looks for it | S3    | 2 sessions                 | Done        | Every named document is linked, no plan holds a general rule. Random issues followed blind: 4 of 10 fully, then, after the corrections, 7 of 10 new ones. The other 3 have no design, and nothing said so; the roadmap and the plan say it now. Questions of the maintainer: two rounds of new agents, each with "what's next?" for the engine and the editor and ten questions on facts. All twenty facts right; the faults they met are corrected or listed in S6 and S7 |
-| S5                | Named: every name says the subject                    | S4    | 1 session                  | Not started | -                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| S5                | Named: every name says the subject                    | S4    | 1 session                  | Done        | 94 documents renamed or moved, 2 of them split; 180 titles corrected; no new dead link; the nine open issues that named an old path name the new one; every document reached from an index or a README; document checks pass; boundary tests pass                                                                                                                                                                                                                          |
 | S6                | Contains what it should, one subject at a time        | S5    | 1 session for each subject | Not started | -                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | S7                | Planned: the roadmaps and plans are reviewed          | S6    | Not sized                  | Not started | -                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Full verification | Everything, on the branch                             | S7    | -                          | Not started | -                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -207,7 +207,8 @@ its new place, and why.
 ## S5: named
 
 **What the maintainer sees first:** one table, with the old name and the new one
-of every document that changes.
+of every document that changes. Nothing is renamed before the maintainer
+approves it.
 
 - A name is the subject, in lowercase with hyphens. No version, date, milestone
   or kind of document: `async_import_pipeline_v2.md` has underscores and a
@@ -218,16 +219,17 @@ of every document that changes.
   [rule for indexes](../rules/documentation.md#indexes) asks, because names that
   say the subject make their questions and descriptions useless. A description
   that says more than its document moves into the document, as its purpose.
+- **Eleven designs leave the source tree** for `design/`, because a reader who
+  never touches their module needs them to understand the engine: how a frame
+  runs (two), the scene graph, the content model, virtual paths, loose cooked
+  content, the pak format, patch resolution, and three on physics.
+- **Two documents are split**, because each held two subjects, and no name fits
+  both. Their text is not changed. The settings of the editor: who owns, stores
+  and changes one, and what each one does. Portable references: how a reference
+  finds its target, with the engine's part, and the editor's part, which moves
+  to the editor's designs.
 
 **Tests:** none. The document checks run at the end.
-
-**What is already known**, from the questions of S4:
-
-- The index of the editor designs leads nobody to renaming an asset,
-  notifications, or when a pane redraws. The index of the engine designs does
-  not lead to the schema of the scene's properties, nor to who loads a scene's
-  physics.
-- In the engine's roadmap, the code VX-DIAG-02 links to one of its three issues.
 
 ### S5 is done when
 
@@ -272,9 +274,9 @@ in the order of the work, and the subjects that others stand on come first.
 | S6.12 | Vortex: the image and the views                                      | 7         | -        |
 | S6.13 | Vortex: data on the GPU, and diagnostics                             | 7         | -        |
 | S6.14 | Proposals that are not built                                         | 29        | -        |
-| S6.15 | Editor: application and documents                                    | 12        | -        |
+| S6.15 | Editor: application and documents                                    | 13        | -        |
 | S6.16 | Editor: scenes and preview                                           | 14        | -        |
-| S6.17 | Editor: assets and their editors                                     | 12        | -        |
+| S6.17 | Editor: assets and their editors                                     | 13        | -        |
 | S6.18 | What is left beside the code and the tools                           | 15        | -        |
 | S6.19 | The documents at the roots, and the rules                            | All       | -        |
 
@@ -299,14 +301,14 @@ marks a fault in the code: the maintainer decides what happens to it.
 - Code: an editor cook copies files of the previous generation and does not
   flush them (`CookRootImage.cs:81`). A power cut just after the publication
   could damage the current content. Read in the code, not tested.
-- [Asynchronous IO](../projects/Oxygen.Engine/src/Oxygen/Serio/Docs/async_io.md)
+- [Asynchronous IO](../projects/Oxygen.Engine/src/Oxygen/Serio/Docs/async-io.md)
   says that a load starts its dependencies together. Physics descriptors are
   still read one after the other:
   [CL-01](../projects/Oxygen.Engine/plan/CL-01-parallel-loading.md).
 
 #### S6.2: importing and cooking
 
-- [Texture cooking](../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/texture-cooking-architecture.md)
+- [Texture cooking](../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/texture-cooking.md)
   gives `TextureResourceDesc` 40 bytes in `PakFormat_render.h` in one place, and
   63 bytes in `PakFormat_core.h` in another. The code has the second.
 - No design says how bumps become normals
@@ -316,17 +318,17 @@ marks a fault in the code: the maintainer decides what happens to it.
   design for its S1.
 - CP-01 S1 starts from `TextureCooker.cpp`. Texture cooking does not name that
   file.
-- [Physics cooking](../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/physics-cooking-architecture.md)
+- [Physics cooking](../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/physics-cooking.md)
   calls itself the source contract.
   [the engine's roadmap](../projects/Oxygen.Engine/ROADMAP.md) says it describes
   a schema that does not exist.
-- [Scene cooking](../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/scene_work_pipeline_v2.md)
+- [Scene cooking](../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/scene-pipeline.md)
   lists volumetric clouds among what it supports. The schema of a scene has no
   clouds.
 
 #### S6.3: runtime and profiling
 
-- [Time management](../projects/Oxygen.Engine/design/runtime/time-management-system-design.md)
+- [Time management](../projects/Oxygen.Engine/design/runtime/time-management.md)
   says it is approved for Oxygen 1.0. It holds a migration plan and a checklist
   of work. Two of its clocks, `DeterministicClock` and `TimelineClock`, are not
   in the code.
@@ -342,7 +344,7 @@ marks a fault in the code: the maintainer decides what happens to it.
 
 #### S6.4: scene
 
-- [Scene](../projects/Oxygen.Engine/src/Oxygen/Scene/Docs/design.md) has a table
+- [Scene](../projects/Oxygen.Engine/design/runtime/scene-graph.md) has a table
   of states that is out of date: it calls lights work in progress.
 - Code: the comment of `VisibleFilter` (`Scene/Types/Traversal.h:164`) says it
   blocks everything below a hidden node. It skips the node only.
@@ -355,10 +357,10 @@ marks a fault in the code: the maintainer decides what happens to it.
 
 #### S6.5: physics
 
-- [Physics data](../projects/Oxygen.Engine/src/Oxygen/Data/Docs/physics.md)
-  lists the hydrator of the physics sidecar as a part of the runtime.
-  [Phase contracts](../projects/Oxygen.Engine/src/Oxygen/PhysicsModule/Docs/PhaseContracts.md)
-  says it is not built, and only the DemoShell has one.
+- [Physics data](../projects/Oxygen.Engine/design/physics/physics.md) lists the
+  hydrator of the physics sidecar as a part of the runtime.
+  [Phase contracts](../projects/Oxygen.Engine/design/physics/phases.md) says it
+  is not built, and only the DemoShell has one.
 - The index of the engine answers how physics works, and never says who creates
   the bodies of a cooked scene.
 - Nothing says plainly that a PhysX backend
@@ -377,7 +379,7 @@ marks a fault in the code: the maintainer decides what happens to it.
 - [Scene script hosting](../projects/Oxygen.Engine/design/scripting/scene-script-hosting.md)
   says that the order of script slots is cooked and never read. The engine reads
   it. Its status is out of date too, and a plan of the editor schedules it.
-- [The scene scripting API](../projects/Oxygen.Engine/design/scripting/scene-scripting-api-v1.md)
+- [The scene scripting API](../projects/Oxygen.Engine/design/scripting/scene-scripting-api.md)
   offers `env:ensure_clouds()` and does not say that nothing draws clouds. The
   Showcase calls it, in `day-night.lua`.
 - Not checked: saving a helper script that no slot names seems to reload nothing
@@ -385,17 +387,24 @@ marks a fault in the code: the maintainer decides what happens to it.
 
 #### S6.8: foundations: base, coroutines, files, composition, resource registry
 
-- [Filesystem paths](../projects/Oxygen.Engine/src/Oxygen/Base/Docs/Filesystem.md)
+- [Filesystem paths](../projects/Oxygen.Engine/src/Oxygen/Base/Docs/filesystem.md)
   holds two rules for the whole engine: ordinary paths in asset identities, and
   no path conversion in rendering or in identifiers.
   [The C++ rules](../projects/Oxygen.Engine/rules/cpp.md) do not have them.
-- [Slot reuse](../projects/Oxygen.Engine/src/Oxygen/Nexus/Docs/design.md)
+- [Slot reuse](../projects/Oxygen.Engine/src/Oxygen/Nexus/Docs/bindless-slot-reuse.md)
   describes two ways to reuse a slot, by frame and by fence. Nothing outside
   Nexus uses them. The renderer follows
   [descriptor lifetime](../projects/Oxygen.Engine/src/Oxygen/Graphics/Common/README.md).
 
 #### S6.9: Vortex: the frame and its geometry
 
+- [Stages and services](../projects/Oxygen.Engine/design/vortex/stages-and-services.md)
+  and
+  [the Vortex architecture](../projects/Oxygen.Engine/design/vortex/architecture.md)
+  both say what a stage and a service are. The first also holds rules for
+  shaders, beside
+  [Shader contracts](../projects/Oxygen.Engine/design/vortex/shader-contracts.md),
+  and a second index of the designs.
 - [Motion producers](../projects/Oxygen.Engine/design/vortex/runtime-motion-producers.md)
   has the status `ready` and mixes what is built and what is not. Soft bodies
   ([#138](https://github.com/abdes/DroidNet/issues/138)) are one sentence, and
@@ -455,6 +464,11 @@ marks a fault in the code: the maintainer decides what happens to it.
 
 #### S6.15: editor: application and documents
 
+- [Editor workflows](../projects/Oxygen.Editor/design/editor-workflows.md) and
+  section 8 of
+  [the editor's architecture](../projects/Oxygen.Editor/ARCHITECTURE.md)
+  describe most of the same workflows. The first also holds a second index of
+  the designs, and rules for writing them.
 - [Documents and commands](../projects/Oxygen.Editor/design/documents/documents-and-commands.md)
   says a second editor is rejected.
   [Editor documents](../projects/Oxygen.Editor/design/documents/editor-documents.md),
@@ -468,7 +482,7 @@ marks a fault in the code: the maintainer decides what happens to it.
   lists Rename, Duplicate and the look of the active part as not built, and does
   not design them ([#86](https://github.com/abdes/DroidNet/issues/86)). It also
   decides how notifications look, and so does Operation results.
-- [Content folders](../projects/Oxygen.Editor.ContentExplorer/docs/content-folders-ui.md)
+- [Content folders](../projects/Oxygen.Editor.ContentExplorer/docs/content-folders.md)
   says that the case of a mount name counts.
   [Project layout](../projects/Oxygen.Editor/design/application/project-layout-and-templates.md)
   and the code ignore case.
@@ -549,8 +563,6 @@ marks a fault in the code: the maintainer decides what happens to it.
   types and members, which the code documents.
 - [The README of Aura](../projects/Aura/README.md) and the root README promise
   notifications of the operating system, and never describe them.
-- [Codemod design](../projects/Oxygen.Engine/tools/oxytools/docs/codemod-design.md)
-  has its kind in its name. S5 renames it.
 
 #### S6.19: the documents at the roots, and the rules
 
@@ -558,10 +570,6 @@ marks a fault in the code: the maintainer decides what happens to it.
   lights and the physical camera outside V0.1 (REQ-009, section 8).
   [the editor's roadmap](../projects/Oxygen.Editor/ROADMAP.md) says not to defer
   them, and they are built.
-- [The index of the editor designs](../projects/Oxygen.Editor/design/README.md)
-  calls the V0.1 scene workflow deliberately scoped, to a few components.
-  [the editor's roadmap](../projects/Oxygen.Editor/ROADMAP.md) says everything
-  the engine can do is authored.
 - [The root roadmap](../ROADMAP.md) says that the engine loads a scene in a
   game. Its physics is loaded only by the demos.
 - [The Git rules](../rules/git.md) say to commit each step when it is done. Read
@@ -661,3 +669,14 @@ On 2026-12-23:
   and an agent reads what it needs and answers. Rejected: an index of questions,
   which can never be complete and goes stale with every answer; and a tool that
   copies the purposes into the index, which keeps a copy nobody needs.
+- **"Architecture" goes from a name when it follows a subject**, and stays when
+  it stands alone, because there it is the subject: how the parts fit together.
+  Rejected: taking it for a kind of document everywhere.
+- **Capitals are for the documents at the root of a project.** Those of Vortex
+  get lowercase names, because it is a module. Rejected: `shared-contracts.md`
+  for the two `DESIGN.md`, a name that says nothing and invites whatever has no
+  place.
+- **The maintainer decides, from what a document says, whether it belongs in
+  `design/`.** Rejected: a rule that decides it.
+- **S5 also moves and splits these documents.** Rejected: waiting for S6, which
+  would change the same paths and links twice.

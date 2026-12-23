@@ -1,4 +1,4 @@
-# DiagnosticsService LLD
+# Diagnostics service
 
 **Phase:** 5A - Remaining Services **Deliverable:** D.14 **Status:**
 `authoritative_for_M05A_implementation`
@@ -546,9 +546,9 @@ Best-practice requirements:
   silent empty result
 - exports must include a schema version
 - timeline scopes should follow the engine profiling contract in
-  `design/profiling/unified-profiling-architecture.md` and the profiling
-  developer guide, keeping broad pass scopes available to the built-in timeline
-  and detailed nested scopes available to Tracy/capture analysis; the
+  `design/profiling/profiling-scopes.md` and the profiling developer guide,
+  keeping broad pass scopes available to the built-in timeline and detailed
+  nested scopes available to Tracy/capture analysis; the
   [granularity policy](gpu-work-summary.md#7-scope-granularity-policy) lists
   which scopes are telemetry
 

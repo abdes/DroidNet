@@ -35,7 +35,7 @@ TOOLS = [
 PROJECT_FILES = [
     "Project.oxy",
     "README.md",
-    "Content/SourceMedia/ASSET_CREDITS.md",
+    "Content/SourceMedia/asset-credits.md",
     "Content/SourceMedia/showcase-assets.json",
     "Tools/fetch.ps1",
     "Tools/fetch.cmd",

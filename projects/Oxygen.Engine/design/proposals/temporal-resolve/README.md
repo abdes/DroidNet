@@ -1,4 +1,4 @@
-# Temporal Resolve LLD
+# Temporal resolve
 
 **Phase:** post-baseline PostProcessService capability **Deliverable:**
 [VX-POST-02](../../../plan/VX-POST-02-temporal-resolve.md) **Status:** `planned`

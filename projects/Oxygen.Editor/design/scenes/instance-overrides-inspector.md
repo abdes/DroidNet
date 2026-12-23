@@ -1,4 +1,4 @@
-# Instance Overrides In The Scene Inspector
+# Instance overrides in the inspector
 
 Status: proposal for owner review. This is the inspector side of the override
 model in the [scene model](scene-authoring-model.md) sections 4 and 5: node

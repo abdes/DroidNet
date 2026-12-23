@@ -1,4 +1,4 @@
-# LightingService LLD
+# Lighting service
 
 **Status:** built. This design owns data, execution, publication and failure
 semantics. The reasons and the source evidence are in the
@@ -27,7 +27,7 @@ objects or elect another sun. No legacy renderer, compatibility payload, hidden
 preview light or separate lighting framework is introduced. Qualification uses
 opt-in tests/benchmarks observing the production paths.
 
-The [architecture](ARCHITECTURE.md),
+The [architecture](architecture.md),
 [directional/shadow authoring contract](editor-rendering.md#3-independent-directional-array-and-atmosphere-assignments)
 and [PBR specification](physically-based-rendering.md) remain authoritative.
 Ground UE5.7 parity comparisons in the matching local `PrepareForwardLightData`,

@@ -1,6 +1,6 @@
 # TestSceneFactory JSON Schema Documentation
 
-The [developer guide](README.Factory.md) shows how to use the factory.
+The [developer guide](test-scene-factory.md) shows how to use the factory.
 
 ## Overview
 

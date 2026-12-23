@@ -1,4 +1,4 @@
-# V0.1 captured-sky image-based lighting
+# Captured-sky image-based lighting
 
 **Status:** built.
 

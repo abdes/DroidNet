@@ -1,4 +1,4 @@
-# Oxygen Scene Lighting
+# Scene lights
 
 - **Purpose:** How lights were added to the scene, and why their API looks like
   that of cameras.

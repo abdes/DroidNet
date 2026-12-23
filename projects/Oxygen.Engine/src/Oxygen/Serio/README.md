@@ -3,8 +3,8 @@
 Serio is Oxygen's IO and binary serialization library. Files the engine and its
 tools parse, and files they publish for another reader, go through it, and so
 does memory that must read like a file; a few kinds of IO
-[stay outside](Docs/io_boundary.md#what-stays-outside). It moves, parses,
-hashes and publishes bytes; it knows no file format, codec, key or asset.
+[stay outside](Docs/io-boundary.md#what-stays-outside). It moves, parses, hashes
+and publishes bytes; it knows no file format, codec, key or asset.
 
 Code built on Serio is tested on bytes in memory, through the same code that
 runs on files, with its error paths reachable on demand. See
@@ -77,7 +77,7 @@ auto ReadCacheHeader(const std::filesystem::path& path)
 
 From here:
 
-- awaited reads, and where the driver lives: [async IO](Docs/async_io.md);
+- awaited reads, and where the driver lives: [async IO](Docs/async-io.md);
 - writing a file others read: [publication and locks](Docs/publication.md);
 - variable-length formats: [streams and serialization](Docs/serialization.md);
 - tests: [testing with Serio](Docs/testing.md).
@@ -110,8 +110,8 @@ flowchart TB
 ```
 
 Each layer includes only the layers below it. A **device** is random-access
-bytes with no cursor, so one device serves any number of concurrent callers.
-A **region** bounds a device. A **stream** adds a cursor and a buffer for
+bytes with no cursor, so one device serves any number of concurrent callers. A
+**region** bounds a device. A **stream** adds a cursor and a buffer for
 sequential producers and consumers. **Serialization**, **integrity** and
 **publication** build on streams and regions.
 
@@ -130,7 +130,7 @@ Serio depends on Base (paths, hashes, hex, system errors) and on OxCo
   > that kind of file. A corrupt or hostile file that claims to be huge is then
   > refused with `kTooLarge`, and nothing is allocated for it.
   >
-  > [IO boundary](Docs/io_boundary.md) lists the existing limits and the few
+  > [IO boundary](Docs/io-boundary.md) lists the existing limits and the few
   > places that keep using streams.
 
 - **To `co_await` a file read, open the file through an `IoDriver`.**
@@ -147,7 +147,7 @@ Serio depends on Base (paths, hashes, hex, system errors) and on OxCo
   > each awaited read completes at once on the calling thread.
   >
   > Who owns the driver, and how nurseries run IO:
-  > [async IO](Docs/async_io.md#drivers-live-objects-and-nurseries).
+  > [async IO](Docs/async-io.md#drivers-live-objects-and-nurseries).
 
 - **Map the small data you parse, read the large data you keep.**
 
@@ -185,13 +185,13 @@ Serio depends on Base (paths, hashes, hex, system errors) and on OxCo
 | -------------------------------------------------- | -------------------------------------------------------------------- |
 | [Architecture](Docs/architecture.md)               | Principles, layering, ownership among modules, errors, platforms     |
 | [Devices and buffers](Docs/devices.md)             | The device model, mapped files, regions, `ByteBuffer`                |
-| [Async IO](Docs/async_io.md)                       | Drivers, live objects and nurseries, cancellation, overlapping reads |
+| [Async IO](Docs/async-io.md)                       | Drivers, live objects and nurseries, cancellation, overlapping reads |
 | [Streams and serialization](Docs/serialization.md) | Streams, patching, records, sequences, bounded reads, hooks          |
 | [Integrity](Docs/integrity.md)                     | Single-pass hashing, skip ranges, verified reads                     |
 | [Publication and locks](Docs/publication.md)       | Atomic replacement, durability, published reads, file locks          |
-| [IO boundary](Docs/io_boundary.md)                 | What goes through Serio, size limits, what stays outside             |
+| [IO boundary](Docs/io-boundary.md)                 | What goes through Serio, size limits, what stays outside             |
 | [Testing with Serio](Docs/testing.md)              | Memory devices, inline drivers, fault injection, test kit            |
 | [Extending Serio](Docs/extending.md)               | Adding devices, backends, hashes and formats; conformance suites     |
 
-The [test guide](test/README.md) covers test tiers, executables and where a
-new test goes.
+The [test guide](test/README.md) covers test tiers, executables and where a new
+test goes.

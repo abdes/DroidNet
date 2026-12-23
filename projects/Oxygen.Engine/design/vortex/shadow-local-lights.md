@@ -1,4 +1,4 @@
-# ShadowService Local-Light Conventional Expansion LLD
+# Shadows of local lights
 
 **Phase:** 5D — Conventional Shadow Parity And Expansion **Deliverable:**
 `VTX-M05D` **Status:** M05D baseline validated; EX07 production extension
@@ -153,7 +153,7 @@ it is not an outstanding blocker.
 
 ### 1.3 Architectural Authority
 
-- [ARCHITECTURE.md §8](ARCHITECTURE.md) — `ShadowService` ownership
+- [architecture.md §8](architecture.md) — `ShadowService` ownership
 - [shadow-service.md](shadow-service.md) — Phase 4C directional-first baseline
 
 ## 2. Interface Contracts

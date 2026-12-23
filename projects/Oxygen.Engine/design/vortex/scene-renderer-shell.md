@@ -1,4 +1,4 @@
-# SceneRenderer Shell and SceneRenderBuilder LLD
+# Scene renderer shell
 
 **Phase:** 2 — SceneTextures and SceneRenderer Shell **Deliverables:** D.2
 (SceneRenderBuilder), D.3 (SceneRenderer shell dispatch) **Status:** `ready`
@@ -29,10 +29,10 @@ active-in-progress; environment Stage 14/15 work is owned by
 
 ### 1.3 Architectural Authority
 
-- [ARCHITECTURE.md §5.1.1](ARCHITECTURE.md) — SceneRenderer positioning
-- [ARCHITECTURE.md §5.1.3](ARCHITECTURE.md) — detailed flow mapping
-- [ARCHITECTURE.md §6.2](ARCHITECTURE.md) — 23-stage runtime contract
-- [ARCHITECTURE.md §6.3](ARCHITECTURE.md) — runtime rules
+- [architecture.md §5.1.1](architecture.md) — SceneRenderer positioning
+- [architecture.md §5.1.3](architecture.md) — detailed flow mapping
+- [architecture.md §6.2](architecture.md) — 23-stage runtime contract
+- [architecture.md §6.3](architecture.md) — runtime rules
 
 ## 2. Interface Contracts
 
@@ -303,7 +303,7 @@ void SceneRenderer::OnRender(RenderContext& ctx) {
 
 ### 3.3 Per-View vs Per-Frame Iteration
 
-Per ARCHITECTURE.md §6.2, some stages execute per-frame and others against the
+Per architecture.md §6.2, some stages execute per-frame and others against the
 current scene-view cursor. Renderer Core materializes `ctx.frame_views` and
 selects the current view in `ctx.current_view`; `SceneRenderer` consumes that
 selected current view for the scene-view render stages:
@@ -383,7 +383,7 @@ if (lighting_) lighting_->BuildLightGrid(ctx);
 
 When a capability is absent, the corresponding service pointer is null, and the
 stage is a zero-overhead no-op. This is the architectural guarantee from
-ARCHITECTURE.md §6.2.
+architecture.md §6.2.
 
 ### 3.5 ResolveSceneColor (Stage 21)
 
@@ -515,13 +515,13 @@ work.
 ## 8. Stage Integration
 
 The SceneRenderer IS the stage integrator. It defines the 23-stage dispatch
-order (ARCHITECTURE.md §6.2). Individual stage modules and subsystem services
+order (architecture.md §6.2). Individual stage modules and subsystem services
 integrate into this dispatch by implementing their Execute/domain methods and
 being wired into the SceneRenderer's dispatch skeleton.
 
 ## 9. Directory Structure
 
-Per PROJECT-LAYOUT.md:
+Per file-placement.md:
 
 ```text
 SceneRenderer/

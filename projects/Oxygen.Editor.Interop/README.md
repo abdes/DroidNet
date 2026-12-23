@@ -78,7 +78,7 @@ workers. Scene mutation rejects superseded requests, switches both owners, then
 delivers retirement callbacks outside the request mutex. Failed preparation
 leaves the previous mounts selected; replaced completion owners cancel managed
 waiters. The
-[Content mount contract](../Oxygen.Engine/src/Oxygen/Content/Docs/loose_cooked_content.md)
+[Content mount contract](../Oxygen.Engine/design/content/loose-cooked-content.md)
 owns generation lifetime and stale-candidate rules.
 
 ### Ownership and short queue locks
@@ -248,7 +248,7 @@ severely degrade compile and link times or trigger CLR linker metadata errors.
 
 ## Related documentation
 
-- [Input accumulator](docs/InputAccumulator.md).
+- [Input accumulator](docs/input-accumulator.md).
 - [Live engine sync](../Oxygen.Editor/design/preview/live-engine-sync.md).
 - [Viewport and tools](../Oxygen.Editor/design/scenes/viewport-and-tools.md).
 - [Property pipeline](../Oxygen.Editor/design/scenes/property-pipeline.md).

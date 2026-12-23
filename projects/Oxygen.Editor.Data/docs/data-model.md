@@ -1,4 +1,4 @@
-# Oxygen Editor Data Model
+# Editor data model
 
 This document describes the relational data model used by the Oxygen Editor's
 persistence layer, implemented using Entity Framework Core with SQLite.
@@ -245,8 +245,8 @@ LIMIT 1
   `--db-path`
 - **Rollback:** Supported via `database update <PreviousMigration>`
 
-See [`db-maintenance.md`](./db-maintenance.md) for detailed migration
-procedures.
+See [`database-maintenance.md`](./database-maintenance.md) for detailed
+migration procedures.
 
 ## Design Considerations
 
@@ -332,7 +332,7 @@ The data model supports future expansion:
 
 ## Related Documentation
 
-- [Database Maintenance Guide](./db-maintenance.md) — EF Core tooling and
+- [Database Maintenance Guide](./database-maintenance.md) — EF Core tooling and
   migration workflows
 - [Project README](../README.md) — Module overview and API documentation
 - [EditorSettingsManager API](../src/Services/EditorSettingsManager.cs) —

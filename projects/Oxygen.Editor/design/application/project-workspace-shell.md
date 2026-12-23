@@ -1,4 +1,4 @@
-# Project Workspace Shell LLD
+# Project workspace shell
 
 Status: `review`
 
@@ -26,7 +26,7 @@ scene documents, or content pipeline execution.
 ## 3. Architecture Links
 
 - `ARCHITECTURE.md` sections 6, 7, 8, 10, 13, 15.
-- `DESIGN.md` sections 3, 4.1, 5.
+- `editor-workflows.md` sections 3, 4.1, 5.
 - `PROJECT_LAYOUT.md` ownership for `Oxygen.Editor`,
   `Oxygen.Editor.ProjectExplorer`, `Oxygen.Editor.Projects`,
   `Oxygen.Editor.Runtime`, `Oxygen.Editor.Documents`, and

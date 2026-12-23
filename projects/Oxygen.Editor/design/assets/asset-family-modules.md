@@ -1,4 +1,4 @@
-# Asset Family Modules LLD
+# Asset family modules
 
 Status: `agreed`
 
@@ -72,8 +72,8 @@ editor.
 
 ## 3. Architecture Links
 
-- [editor-module-architecture.md](../application/editor-module-architecture.md):
-  the module catalogue and layers this design adds the family modules to.
+- [editor-modules.md](../application/editor-modules.md): the module catalogue
+  and layers this design adds the family modules to.
 - [editor-documents.md](../documents/editor-documents.md): decisions 3 and 7,
   which place each model in its family module.
 - [asset-identity.md](asset-identity.md): identities, containers and their
@@ -139,8 +139,7 @@ its own criterion:
 | Model    | Model Editor, Content Explorer import and reimport, scene instance pickers, cook                | Import settings checks, reimport        | No                |
 
 So the family modules are what decision 7 itself requires; editor-documents.md
-decisions 3 and 7 and the module catalogue of editor-module-architecture.md
-state them.
+decisions 3 and 7 and the module catalogue of editor-modules.md state them.
 
 **The scene family has this shape:** World holds the scene model only, and
 Scenes its documents, edits and Explorer layout. It is split because the cook,

@@ -1,4 +1,4 @@
-# Standalone Runtime Validation LLD
+# Standalone runtime validation
 
 - **Purpose:** A development tool that compares what the editor shows with what
   the engine renders alone.

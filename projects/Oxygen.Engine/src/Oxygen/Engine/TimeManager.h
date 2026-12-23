@@ -30,7 +30,7 @@ namespace oxygen::engine {
  per-frame integration (BeginFrame/EndFrame), and exposes basic performance
  metrics. This implementation intentionally omits Timeline and Deterministic
  clocks until those are introduced (see
- design/runtime/time-management-system-design.md Phase 3).
+ design/runtime/time-management.md Phase 3).
 
  ### Configuration Philosophy
 

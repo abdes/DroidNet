@@ -1,4 +1,4 @@
-# Settings Management Design Document
+# Settings management
 
 ## Table of Contents
 
@@ -20,20 +20,31 @@
 
 ## Overview
 
-The settings management system in Oxygen.Editor.Data provides a **type-safe, scope-aware, validated approach** to application configuration and persistence. It replaces the earlier string-based, unvalidated settings model with compile-time type safety, hierarchical scopes (application-wide and per-project), and automatic validation powered by Data Annotations.
+The settings management system in Oxygen.Editor.Data provides a **type-safe,
+scope-aware, validated approach** to application configuration and persistence.
+It replaces the earlier string-based, unvalidated settings model with
+compile-time type safety, hierarchical scopes (application-wide and
+per-project), and automatic validation powered by Data Annotations.
 
 ### Design Goals
 
-- **Type Safety**: Strongly-typed keys and values enforce correctness at compile time, eliminating class casts and string-based lookups.
-- **Hierarchy**: Support both application-level defaults and per-project overrides with deterministic resolution.
-- **Validation**: Declarative validators using standard .NET Data Annotations, enforced before persistence.
-- **Discoverability**: Enable UI tools, documentation generators, and diagnostics to introspect settings without runtime reflection.
-- **Performance**: In-memory caching and efficient database queries minimize I/O overhead.
-- **Atomicity**: Batch operations ensure related settings are saved together or rolled back as a unit.
+- **Type Safety**: Strongly-typed keys and values enforce correctness at compile
+  time, eliminating class casts and string-based lookups.
+- **Hierarchy**: Support both application-level defaults and per-project
+  overrides with deterministic resolution.
+- **Validation**: Declarative validators using standard .NET Data Annotations,
+  enforced before persistence.
+- **Discoverability**: Enable UI tools, documentation generators, and
+  diagnostics to introspect settings without runtime reflection.
+- **Performance**: In-memory caching and efficient database queries minimize I/O
+  overhead.
+- **Atomicity**: Batch operations ensure related settings are saved together or
+  rolled back as a unit.
 
 ### Non-Goals
 
-- Automatic persistence of plain properties (the source generator handles that separately).
+- Automatic persistence of plain properties (the source generator handles that
+  separately).
 - Distributed or network-based settings synchronization.
 - Complex transformation pipelines or computed settings.
 
@@ -43,7 +54,10 @@ The settings management system in Oxygen.Editor.Data provides a **type-safe, sco
 
 ### Settings Module
 
-A **settings module** is a logical grouping of related configuration values. Each setting belongs to exactly one module. Module names are typically reverse-DNS style (e.g., `"Oxygen.Editor.Docking"`, `"Oxygen.Editor.ProjectExplorer"`) to avoid collisions across the application.
+A **settings module** is a logical grouping of related configuration values.
+Each setting belongs to exactly one module. Module names are typically
+reverse-DNS style (e.g., `"Oxygen.Editor.Docking"`,
+`"Oxygen.Editor.ProjectExplorer"`) to avoid collisions across the application.
 
 ### Settings as Key-Value Pairs
 
@@ -55,7 +69,9 @@ All settings are stored as key-value pairs where:
 
 ### Type-Safety at the API Layer
 
-The database stores settings as JSON strings, but the **API enforces type safety** through generic types. Only the declared type can be used to retrieve or save a setting.
+The database stores settings as JSON strings, but the **API enforces type
+safety** through generic types. Only the declared type can be used to retrieve
+or save a setting.
 
 ```csharp
 // Compile-time guarantee: Point key can only store/retrieve Points
@@ -74,7 +90,8 @@ await manager.SaveSettingAsync(windowPos, new Point(100, 100));  // ✅ Point
 
 ### SettingKey\<T\>
 
-A `SettingKey<T>` is a typed key that identifies a single setting and constrains its value type.
+A `SettingKey<T>` is a typed key that identifies a single setting and constrains
+its value type.
 
 ```csharp
 public readonly record struct SettingKey<T>
@@ -96,11 +113,13 @@ var opacityKey = new SettingKey<double>("Effects", "WindowOpacity");
 
 **Immutability:**
 
-Keys are `readonly record struct` types, making them immutable value objects suitable for dictionary keys, method parameters, and cache identifiers.
+Keys are `readonly record struct` types, making them immutable value objects
+suitable for dictionary keys, method parameters, and cache identifiers.
 
 **Path Format:**
 
-The `ToPath()` method produces a canonical string representation (`"Module/Name"`) used for diagnostics and storage queries.
+The `ToPath()` method produces a canonical string representation
+(`"Module/Name"`) used for diagnostics and storage queries.
 
 ---
 
@@ -110,8 +129,10 @@ The `ToPath()` method produces a canonical string representation (`"Module/Name"
 
 Settings can exist at two scope levels:
 
-- **Application** (`SettingScope.Application`) — Global defaults, applies to all projects.
-- **Project** (`SettingScope.Project`) — Project-specific overrides, identified by project path.
+- **Application** (`SettingScope.Application`) — Global defaults, applies to all
+  projects.
+- **Project** (`SettingScope.Project`) — Project-specific overrides, identified
+  by project path.
 
 ### SettingContext
 
@@ -147,11 +168,13 @@ await manager.SaveSettingAsync(
 
 When loading or querying a setting, the resolution order respects hierarchy:
 
-1. **Project-scoped** — If a project context is provided and a project-scoped value exists, use it.
+1. **Project-scoped** — If a project context is provided and a project-scoped
+   value exists, use it.
 2. **Application-scoped** — Otherwise, fall back to the application-level value.
 3. **Null** — If neither exists, return `null` or the supplied default.
 
-This enables users to set application defaults that can be selectively overridden per project without duplication.
+This enables users to set application defaults that can be selectively
+overridden per project without duplication.
 
 ---
 
@@ -159,7 +182,8 @@ This enables users to set application defaults that can be selectively overridde
 
 ### SettingDescriptor\<T\>
 
-A descriptor holds metadata about a single setting: its key, display information, validation rules, and categorization.
+A descriptor holds metadata about a single setting: its key, display
+information, validation rules, and categorization.
 
 ```csharp
 public sealed class SettingDescriptor<T> : ISettingDescriptor
@@ -174,7 +198,8 @@ public sealed class SettingDescriptor<T> : ISettingDescriptor
 
 ### Defining Descriptor Sets
 
-Create static descriptor collections by inheriting from `SettingsDescriptorSet` and using the `CreateDescriptor<T>` helper:
+Create static descriptor collections by inheriting from `SettingsDescriptorSet`
+and using the `CreateDescriptor<T>` helper:
 
 ```csharp
 public sealed class DockingSettingsDescriptors : SettingsDescriptorSet
@@ -189,7 +214,9 @@ public sealed class DockingSettingsDescriptors : SettingsDescriptorSet
 }
 ```
 
-The `CreateDescriptor<T>` helper uses reflection and caller-member-name inference to locate `[Display]`, `[Category]`, and validation attributes on the declaring property.
+The `CreateDescriptor<T>` helper uses reflection and caller-member-name
+inference to locate `[Display]`, `[Category]`, and validation attributes on the
+declaring property.
 
 ### Attributes
 
@@ -226,7 +253,8 @@ Applied automatically during save operations and displayed to users.
 
 ## Two Complementary APIs: Property-Based vs. Manager-Centric
 
-The settings system supports two usage patterns that complement each other for different scenarios.
+The settings system supports two usage patterns that complement each other for
+different scenarios.
 
 ### Pattern 1: Property-Based (POCO Settings Objects)
 
@@ -290,10 +318,14 @@ await batch.DisposeAsync();
 
 **Advantages:**
 
-- **Cross-module atomicity** — Combine settings from different modules in one transaction
-- **Explicit scope control** — Save to project-specific or application-wide scopes directly
-- **No object instances** — Useful for utilities, import/export, diagnostics, and tools
-- **Validation before persistence** — All items validate before any database writes
+- **Cross-module atomicity** — Combine settings from different modules in one
+  transaction
+- **Explicit scope control** — Save to project-specific or application-wide
+  scopes directly
+- **No object instances** — Useful for utilities, import/export, diagnostics,
+  and tools
+- **Validation before persistence** — All items validate before any database
+  writes
 
 **When to Use:**
 
@@ -304,7 +336,8 @@ await batch.DisposeAsync();
 
 ### Integration: Automatic Batch Queueing
 
-When a settings object's properties are modified **inside a batch context**, changes automatically queue to the batch instead of saving immediately:
+When a settings object's properties are modified **inside a batch context**,
+changes automatically queue to the batch instead of saving immediately:
 
 ```csharp
 var batch = manager.BeginBatch();
@@ -358,7 +391,8 @@ var value = new Point(100, 200);
 await manager.SaveSettingAsync(DockingSettingsDescriptors.WindowPosition, value);
 ```
 
-If validation fails, a `SettingsValidationException` is thrown with details about all validation errors.
+If validation fails, a `SettingsValidationException` is thrown with details
+about all validation errors.
 
 ### Load a Single Setting
 
@@ -479,7 +513,8 @@ catch (SettingsValidationException ex)
 
 ### Reactive Change Events
 
-Settings changes are published as typed events via `IObservable<SettingChangedEvent<T>>`:
+Settings changes are published as typed events via
+`IObservable<SettingChangedEvent<T>>`:
 
 ```csharp
 public readonly record struct SettingChangedEvent<T>
@@ -530,7 +565,8 @@ subscription.Dispose();
 
 ### Transactional Batches
 
-Multiple related setting changes can be committed atomically using the batch API:
+Multiple related setting changes can be committed atomically using the batch
+API:
 
 ```csharp
 var batch = manager.BeginBatch(SettingContext.Application());
@@ -545,7 +581,8 @@ await batch.DisposeAsync();
 
 ### All-or-Nothing Semantics
 
-If any queued change fails validation, **all changes are rolled back** and an exception is thrown:
+If any queued change fails validation, **all changes are rolled back** and an
+exception is thrown:
 
 ```csharp
 var batch = manager.BeginBatch(SettingContext.Application());
@@ -610,7 +647,8 @@ var byCategory = manager.GetDescriptorsByCategory();
 
 ### Search Descriptors
 
-Free-text search across module names, display names, descriptions, and categories:
+Free-text search across module names, display names, descriptions, and
+categories:
 
 ```csharp
 var results = manager.SearchDescriptors("opacity");
@@ -628,7 +666,8 @@ var keys = await manager.GetAllKeysAsync();
 
 ### Enumerate All Values for a Key
 
-Retrieve all stored values for a specific key across all scopes (useful for migration, backup, or diagnostics):
+Retrieve all stored values for a specific key across all scopes (useful for
+migration, backup, or diagnostics):
 
 ```csharp
 var allValues = await manager.GetAllValuesAsync("Docking/WindowPosition");
@@ -655,8 +694,10 @@ The settings manager uses two layers of caching:
 
 - **2. Descriptor Provider Cache**
 
-- Descriptor discovery (by category, search) uses static providers to avoid reflection overhead.
-- Descriptors are registered at module load time via source generators or manual registration.
+- Descriptor discovery (by category, search) uses static providers to avoid
+  reflection overhead.
+- Descriptors are registered at module load time via source generators or manual
+  registration.
 
 ### Cache Keys
 
@@ -680,12 +721,14 @@ Batch saves invalidate all affected keys upon successful commit.
 
 ### Performance Characteristics
 
-- **First Load**: Database query + JSON deserialization (~5-20ms depending on serialization complexity).
+- **First Load**: Database query + JSON deserialization (~5-20ms depending on
+  serialization complexity).
 - **Cached Load**: Dictionary lookup (~<1ms).
 - **Save**: Database write + cache invalidation (~10-50ms).
 - **Batch Save**: Single transaction + multiple writes (~50-200ms).
 
-Database indexes on `(SettingsModule, Name, Scope, ScopeId)` ensure efficient lookups.
+Database indexes on `(SettingsModule, Name, Scope, ScopeId)` ensure efficient
+lookups.
 
 ---
 
@@ -713,7 +756,8 @@ public sealed class MyModuleSettingsDescriptors : SettingsDescriptorSet
 
 ### Step 2: Register Descriptors
 
-Register your descriptors with the static provider (typically in a module initializer):
+Register your descriptors with the static provider (typically in a module
+initializer):
 
 ```csharp
 [System.Runtime.CompilerServices.ModuleInitializer]
@@ -726,7 +770,8 @@ public static void Initialize()
 }
 ```
 
-Or let the source generator handle registration automatically via `[Persisted]` attributes (see `source-generator.md`).
+Or let the source generator handle registration automatically via `[Persisted]`
+attributes (see `settings-source-generator.md`).
 
 ### Step 3: Inject and Use
 
@@ -851,5 +896,7 @@ private void SetupNotifications()
 ## Related Documentation
 
 - [Data Model](./data-model.md) — Database schema, entities, and storage design.
-- [Database Maintenance](./db-maintenance.md) — EF Core tooling, migrations, and operational procedures.
-- [Source Generator](./source-generator.md) — Automatic descriptor and initializer generation from `[Persisted]` attributes.
+- [Database Maintenance](./database-maintenance.md) — EF Core tooling,
+  migrations, and operational procedures.
+- [Source Generator](./settings-source-generator.md) — Automatic descriptor and
+  initializer generation from `[Persisted]` attributes.

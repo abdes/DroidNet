@@ -1,4 +1,4 @@
-# Model Editor LLD
+# Model Editor
 
 Status: **design for owner review** (ED-M09 item 14, with
 [scene instances](../scenes/scene-instances.md)).

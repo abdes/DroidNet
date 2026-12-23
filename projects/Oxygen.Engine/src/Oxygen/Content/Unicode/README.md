@@ -1,9 +1,9 @@
 # Unicode data
 
 The Unicode Character Database files the virtual path rules
-([virtual paths](../Docs/virtual_paths.md)) are stated against, pinned to the
-version that names the folder. Every implementation of the rules generates its
-tables from these files: the engine through
+([virtual paths](../../../../design/content/virtual-paths.md)) are stated
+against, pinned to the version that names the folder. Every implementation of
+the rules generates its tables from these files: the engine through
 [UnicodeCodeGen](../Tools/UnicodeCodeGen/README.md), the editor through its own
 build.
 

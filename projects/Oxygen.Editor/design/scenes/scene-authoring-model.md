@@ -1,4 +1,4 @@
-# Scene Authoring Model LLD
+# Scene authoring model
 
 Status: **Final V0.1 contract**.
 
@@ -552,7 +552,7 @@ Editor Hide is per-user/project workspace state outside authored content. It
 filters geometry, shadows and viewport picking (plus descendants) in the editing
 main view; the transform gizmo still renders when the node is selected. It drops
 the node's geometry, depth and cast shadows from the editing views only
-([settings](../application/settings-architecture.md#51-workspace-visibility-storage-and-lifetime)).
+([settings](../application/editor-settings.md#51-workspace-visibility-storage-and-lifetime)).
 Parent hide/show retains child choices; Show All clears view overrides. It
 produces no scene dirty state, no cooking request and no runtime-role edit; the
 eye toggle records an undo step. Other outputs and controlled qualification
@@ -698,7 +698,7 @@ release envelope; the LLDs below own exact fields, defaults and conversions.
 | Level of detail               | Fixed, Distance or Screen-space error policy per geometry asset, optionally replaced per instance                                                                                         | Section 5, [content pipeline](../assets/content-pipeline.md)                                                         |
 | Scalar materials              | Base colour/opacity, metallic, roughness, alpha mode/cutoff, sidedness, emission colour and HDR intensity; texture-dependent controls only when meaningful                                | [Material editor](../asset-editors/material-editor.md)                                                               |
 | Node visual state             | Inherit / local source modes; roots resolve Shown and casting/receiving On; children Inherit; explicit child overrides honored                                                            | Section 4, [inspector](property-inspector.md)                                                                        |
-| Editor Hide                   | Per-user/project editing-view mask; drops geometry and shadows there only; undoable; no dirty or cook effect                                                                              | Section 7, [settings](../application/settings-architecture.md)                                                       |
+| Editor Hide                   | Per-user/project editing-view mask; drops geometry and shadows there only; undoable; no dirty or cook effect                                                                              | Section 7, [settings](../application/settings-scopes.md)                                                             |
 | Cameras                       | Perspective (vertical FOV) and orthographic (OrthographicSize), Auto/Fixed framing, pose, near/far, aperture/shutter/ISO; authored selection independent of navigation                    | [Inspector](property-inspector.md), [runtime](../preview/runtime-integration.md)                                     |
 | Directional lighting          | Realtime contribution, colour/lux, atmosphere disk diameter, independent shadowing, advanced shadow/CSM/contact controls                                                                  | [Inspector](property-inspector.md), [environment](environment-authoring.md)                                          |
 | Point and spot lighting       | Realtime contribution, colour/lumens, range, source radius (point), cone angles (spot), Affects World, shadow/CSM/contact/bias/compensation                                               | [Inspector](property-inspector.md)                                                                                   |

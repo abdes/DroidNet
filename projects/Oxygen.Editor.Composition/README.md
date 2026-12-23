@@ -18,7 +18,7 @@ registrations.
 
 Design:
 [scope-topology.md](../Oxygen.Editor/design/application/scope-topology.md) and
-[editor-module-architecture.md](../Oxygen.Editor/design/application/editor-module-architecture.md).
+[editor-modules.md](../Oxygen.Editor/design/application/editor-modules.md).
 
 ## Layout
 

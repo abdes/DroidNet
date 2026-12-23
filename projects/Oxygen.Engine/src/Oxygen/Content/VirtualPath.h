@@ -18,7 +18,7 @@
 //! Rules for virtual paths, path segments and mount names.
 /*!
  The rules, their order and their refusal codes are stated in
- `Content/Docs/virtual_paths.md`. The managed implementation
+ `design/content/virtual-paths.md`. The managed implementation
  (`Oxygen.Managed.Core`) agrees with this one exactly: both test suites run
  `VirtualPathCases.json`, kept beside this header.
 */

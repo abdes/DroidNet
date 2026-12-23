@@ -360,7 +360,7 @@ source fingerprint to the record together with the validated immutable
 generation, which it selects in `<output>/<source_identity>/head.json`. Failed
 or interrupted attempts leave the record and the selection unchanged. External
 raw sources are read only. The
-[pipeline owner](../../Docs/Import/async_import_pipeline_v2.md#model-import-publication)
+[pipeline owner](../../Docs/Import/async-import-pipeline.md#model-import-publication)
 defines publication and lifetime.
 
 `--recipe` saves the settings of a single-job gltf or fbx manifest, without

@@ -13,7 +13,7 @@ This project contains the incremental Roslyn source generator that:
   descriptor generation.
 
 See the full specification in
-`projects/Oxygen.Editor.Data/docs/source-generator.md`.
+`projects/Oxygen.Editor.Data/docs/settings-source-generator.md`.
 
 ---
 
@@ -311,6 +311,6 @@ The generator is licensed under the MIT License — see the top-level
 
 ## Links & References
 
-- Full spec: `projects/Oxygen.Editor.Data/docs/source-generator.md`
+- Full spec: `projects/Oxygen.Editor.Data/docs/settings-source-generator.md`
 - Generator sources: `projects/Oxygen.Editor.Data/Generators/src`
 - Generator tests: `projects/Oxygen.Editor.Data/Generators/tests` *** End Patch

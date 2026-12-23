@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Oxygen Name",
-  "description": "The name rule shared by every schema that names an asset or a part of one. A name becomes a segment of a virtual path, so it follows the engine's segment rule (Oxygen/Content/Docs/virtual_paths.md). This definition refuses what a pattern can express; the cooker checks the rest (NFC, unassigned code points, U+0080-U+009F controls, the 255-byte segment bound) and reports the rule's vpath.* code.",
+  "description": "The name rule shared by every schema that names an asset or a part of one. A name becomes a segment of a virtual path, so it follows the engine's segment rule (design/content/virtual-paths.md). This definition refuses what a pattern can express; the cooker checks the rest (NFC, unassigned code points, U+0080-U+009F controls, the 255-byte segment bound) and reports the rule's vpath.* code.",
   "definitions": {
     "segment": {
       "type": "string",

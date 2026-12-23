@@ -423,9 +423,9 @@ Highlights:
 - Diagnostic codes: errors like `SETGEN001`/`SETGEN002`/`SETGEN103` and warnings
   like `SETGEN101`/`SETGEN102`/`SETGEN201` help guide correct usage.
 
-See [the source generator](docs/source-generator.md) for the full design and
-`projects/Oxygen.Editor.Data/Generators/README.md` for a compact developer
-summary.
+See [the source generator](docs/settings-source-generator.md) for the full
+design and `projects/Oxygen.Editor.Data/Generators/README.md` for a compact
+developer summary.
 
 ## Data Model
 
@@ -507,7 +507,7 @@ Task DeleteTemplateUsageAsync(string location);
 
 The project uses Entity Framework Core migrations for schema versioning. For
 comprehensive migration workflows, see
-[Database Maintenance Guide](docs/db-maintenance.md).
+[Database Maintenance Guide](docs/database-maintenance.md).
 
 #### Quick Commands
 
@@ -578,9 +578,9 @@ src/
 docs/
 ├── batching.md              # Saving several settings at once
 ├── data-model.md            # Detailed data model documentation
-├── db-maintenance.md        # EF Core tooling guide
+├── database-maintenance.md        # EF Core tooling guide
 ├── settings-management.md   # Design of the settings
-└── source-generator.md      # Descriptors of settings, generated
+└── settings-source-generator.md      # Descriptors of settings, generated
 
 tests/                       # (Future: unit and integration tests)
 ```
@@ -720,8 +720,8 @@ details.
   [saving several settings at once](docs/batching.md)
 - [Data Model Documentation](docs/data-model.md) — Detailed entity schemas and
   relationships
-- [Database Maintenance Guide](docs/db-maintenance.md) — EF Core tooling and
-  migration workflows
+- [Database Maintenance Guide](docs/database-maintenance.md) — EF Core tooling
+  and migration workflows
 - [DroidNet Repository](https://github.com/abdes/DroidNet) — Parent monorepo
 - [Entity Framework Core Docs](https://learn.microsoft.com/ef/core/) — Official
   EF Core documentation

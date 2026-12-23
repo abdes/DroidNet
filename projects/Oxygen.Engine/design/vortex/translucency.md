@@ -1,4 +1,4 @@
-# Translucency Stage LLD
+# Translucency
 
 **Phase:** 5C - Remaining Services **Deliverable:** `VTX-M05C` **Status:**
 `validated`

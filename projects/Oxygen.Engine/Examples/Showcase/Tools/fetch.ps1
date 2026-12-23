@@ -9,7 +9,7 @@ match its recorded size and SHA-256 at its path: a file that is missing or
 differs is downloaded from its URL, or taken from the archive that holds it.
 An archive is downloaded to a temporary folder and never kept. A file whose
 archive has no URL cannot be fetched and is reported. Credits are in
-Content/SourceMedia/ASSET_CREDITS.md.
+Content/SourceMedia/asset-credits.md.
 
 .PARAMETER Check
 Only checks the files; downloads nothing.
@@ -72,7 +72,7 @@ try {
         } else {
             $archive = $byName[$asset.archive]
             if (-not $archive -or -not $archive.PSObject.Properties['url']) {
-                $failed.Add("$($asset.path): its archive $($asset.archive) has no URL; obtain it by hand (see ASSET_CREDITS.md)")
+                $failed.Add("$($asset.path): its archive $($asset.archive) has no URL; obtain it by hand (see asset-credits.md)")
                 continue
             }
             if (-not $archives.ContainsKey($archive.name)) {

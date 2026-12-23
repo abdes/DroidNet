@@ -1,4 +1,4 @@
-# ShadowService LLD
+# Shadow service
 
 **Phase:** 4C - Migration-Critical Services **Deliverable:** D.11 **Status:**
 Indexed directional/local shadows, hardware cube PCF and compatible local-map
@@ -37,7 +37,7 @@ dependencies and projected-quality behavior are specified in
 
 The reasons behind fitting the cascades to the receivers, and behind the
 receiver mask, are in the
-[design this one replaced](replaced/conventional-shadow-map-architecture.md).
+[design this one replaced](replaced/cascaded-shadow-maps.md).
 
 [Editor V0.1 rendering](editor-rendering.md#4-conventional-shadows-and-receiver-control)
 extends this baseline with explicitly indexed per-light directional CSMs, GPU
@@ -123,8 +123,8 @@ The published directional shadow product is consumed later by:
 
 ### 1.3 Architectural Authority
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) Section 8 - subsystem service ownership
-- [ARCHITECTURE.md](ARCHITECTURE.md) Section 6.2 - Stage 8 ownership
+- [architecture.md](architecture.md) Section 8 - subsystem service ownership
+- [architecture.md](architecture.md) Section 6.2 - Stage 8 ownership
 - [shadow-local-lights.md](shadow-local-lights.md) - VTX-M05D local-light
   conventional shadow expansion after the CSM parity/stability gate
 

@@ -1,4 +1,4 @@
-# Tooling and diagnostics (Content)
+# Content tooling and diagnostics
 
 - **Purpose:** Tools that show and measure what the content loader does.
 - **Status:** Proposed. The dependency export and the benchmarks are not built.

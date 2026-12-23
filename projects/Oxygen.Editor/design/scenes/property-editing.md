@@ -1,4 +1,8 @@
-# Inspector Numeric Editing
+# Property editing
+
+- **Purpose:** How a value is typed, dragged and committed in the inspector, and
+  how its rows are laid out and found.
+- **Reviewed:** Not yet
 
 ## Transform Input
 

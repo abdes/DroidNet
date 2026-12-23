@@ -1,4 +1,4 @@
-# Editor Scope Topology LLD
+# Scope topology
 
 Status: `agreed`
 
@@ -13,9 +13,8 @@ and closes, how windows join a session, and the rules a topology test enforces.
 
 The mechanism (a scope as an empty DryIoc container over its parent) is
 [DroidNet.Composition](../../../Composition/README.md). The module structure is
-[editor-module-architecture.md](editor-module-architecture.md); documents, tabs
-and their close are the Shell's
-([Shell README](../../../Oxygen.Editor.Shell/README.md),
+[editor-modules.md](editor-modules.md); documents, tabs and their close are the
+Shell's ([Shell README](../../../Oxygen.Editor.Shell/README.md),
 [document-identity.md](../documents/document-identity.md)).
 
 ## 2. PRD Traceability
@@ -32,15 +31,15 @@ and their close are the Shell's
 
 - [ARCHITECTURE.md](../../ARCHITECTURE.md) section 8.1: startup and project
   open.
-- [editor-module-architecture.md](editor-module-architecture.md): modules,
-  layers and their registration modules.
+- [editor-modules.md](editor-modules.md): modules, layers and their registration
+  modules.
 - [project-workspace-shell.md](project-workspace-shell.md): project activation
   as the user sees it.
 - [document-identity.md](../documents/document-identity.md) and
   [editor-documents.md](../documents/editor-documents.md): documents, tabs and
   document windows.
-- [settings-architecture.md](settings-architecture.md): which settings are the
-  editor's and which are a project's.
+- [settings-scopes.md](settings-scopes.md): which settings are the editor's and
+  which are a project's.
 
 ## 4. Current Baseline
 

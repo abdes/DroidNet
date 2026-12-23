@@ -1,4 +1,4 @@
-# EnvironmentLightingService LLD
+# Environment service
 
 **Phase:** 4D **Deliverable:** D.12 **Status:** `in_progress`
 

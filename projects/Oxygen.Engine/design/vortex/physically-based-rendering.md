@@ -1,4 +1,4 @@
-# Physically based rendering in Oxygen
+# Physically based rendering
 
 Updated: 2026-09-22. Mathematical specification.
 

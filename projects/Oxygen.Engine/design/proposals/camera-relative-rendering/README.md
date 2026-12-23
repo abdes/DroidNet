@@ -1,4 +1,4 @@
-# Camera-Relative Rendering LLD
+# Camera-relative rendering
 
 - **Phase:** renderer foundation
 - **Deliverable:**
@@ -525,4 +525,4 @@ Each slice updates the documents for the contracts it migrates:
 [editor-rendering](../../vortex/editor-rendering.md),
 [runtime-motion-producers](../../vortex/runtime-motion-producers.md),
 [multi-view-composition](../../vortex/multi-view-composition.md) and the numeric
-invariant in [ARCHITECTURE](../../vortex/ARCHITECTURE.md).
+invariant in [ARCHITECTURE](../../vortex/architecture.md).

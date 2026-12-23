@@ -1,4 +1,4 @@
-# Oxygen Physics Shape API Spec
+# Physics shapes
 
 This document is normative: all listed shape capabilities and contracts are
 mandatory implementation requirements for Oxygen Physics. Demo-only, V1-only, or

@@ -32,8 +32,8 @@ no messages.
 | `Relocation/`           | Rename, move, copy and delete as the user asks for them: names, confirmations and the outcome they see.    |
 | `Authoring/`            | New Script, New Input File, New Scene and New Material: the name and folder dialog, then opening the file. |
 
-Designs: [the Content Folders pane](docs/content-folders-ui.md) and
-[the import dialog](docs/import-ui.md).
+Designs: [the Content Folders pane](docs/content-folders.md) and
+[the import dialog](docs/import-dialog.md).
 
 The panel's view merges `Styles/GridSplitterStyles.xaml`; every other resource
 it uses is WinUI's.

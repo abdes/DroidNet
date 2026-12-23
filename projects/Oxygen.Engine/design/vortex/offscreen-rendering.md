@@ -1,4 +1,4 @@
-# Offscreen Rendering LLD
+# Offscreen rendering
 
 **Phase:** 5E — Remaining Services **Deliverable:** D.18 **Status:**
 `validated by VTX-M06B`
@@ -26,7 +26,7 @@ The three facades for rendering outside a running application:
 
 ### 1.2 Architectural Authority
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) — non-runtime facade contracts
+- [architecture.md](architecture.md) — non-runtime facade contracts
 - PRD §6 — offscreen rendering requirements
 - Existing facade implementations in the engine
 

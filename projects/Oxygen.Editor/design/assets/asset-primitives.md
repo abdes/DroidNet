@@ -1,4 +1,4 @@
-# Asset Primitives LLD
+# Asset primitives
 
 Status: current contract.
 

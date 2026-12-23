@@ -1,4 +1,4 @@
-# Editor Shell LLD
+# Editor shell
 
 Status: `agreed`
 
@@ -17,11 +17,11 @@ and Routing.
 part they run as. The Shell alone turns that into Aura windows, Docking layouts
 and document lifecycles.
 
-Module boundaries and naming are in
-[editor-module-architecture.md](editor-module-architecture.md); scopes and
-container mechanics in [scope-topology.md](scope-topology.md); documents, their
-histories and saving in [editor-documents.md](../documents/editor-documents.md)
-and [document-identity.md](../documents/document-identity.md); the menu bar in
+Module boundaries and naming are in [editor-modules.md](editor-modules.md);
+scopes and container mechanics in [scope-topology.md](scope-topology.md);
+documents, their histories and saving in
+[editor-documents.md](../documents/editor-documents.md) and
+[document-identity.md](../documents/document-identity.md); the menu bar in
 [workspace-title-bar.md](../proposals/workspace-title-bar/README.md). The
 [Shell README](../../../Oxygen.Editor.Shell/README.md) describes the behavior of
 each built service in detail.

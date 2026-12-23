@@ -1,4 +1,4 @@
-# Live Engine Sync LLD
+# Live engine sync
 
 Status:
 `Canonical V0.1 production contract; implementation and qualification tracked by ED-M08`

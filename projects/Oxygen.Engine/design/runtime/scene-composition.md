@@ -1,4 +1,4 @@
-# Scene composition: instancing model and authored scenes
+# Scene composition
 
 Status: **design**. Extends
 [scene instantiation](scene-instantiation-and-player.md) and the editor's
@@ -103,7 +103,7 @@ An instanced node is targeted by its address, never by name or index:
 
 The same anchor gives the same ID on every import, as surface IDs are derived
 under
-[surface provenance](../../src/Oxygen/Cooker/Docs/Import/geometry_work_pipeline_v2.md#surface-provenance),
+[surface provenance](../../src/Oxygen/Cooker/Docs/Import/geometry-pipeline.md#surface-provenance),
 so no table of node IDs is stored. A renamed node is a new anchor; its old ID's
 changes stop resolving until the model's import settings record that the new
 anchor continues the old one; the import reports vanished and new anchors and

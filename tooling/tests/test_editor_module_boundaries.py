@@ -2,9 +2,9 @@
 """The editor's module boundaries, read from the project files.
 
 Checks the layer rules of section 5.2 and the internals rule of decision 4 of
-projects/Oxygen.Editor/design/application/editor-module-architecture.md: which production projects may
-reference which, and that a project grants its internals only to its own test
-projects.
+projects/Oxygen.Editor/design/application/editor-modules.md: which production
+projects may reference which, and that a project grants its internals only to its
+own test projects.
 """
 
 from __future__ import annotations
@@ -83,7 +83,7 @@ EDITOR_LAYERS: dict[str, Layer] = {
     "Oxygen.Editor.SceneInspector": Layer.FEATURE,
     "Oxygen.Editor.Pickers": Layer.SHARED_UI,
     "Oxygen.Editor.Viewports": Layer.SHARED_UI,
-    **{name: Layer.DOMAIN for name in DOMAIN_RANK},
+    **dict.fromkeys(DOMAIN_RANK, Layer.DOMAIN),
     "Oxygen.Editor.Controls": Layer.UI_KIT,
     "Oxygen.Editor.Routing": Layer.FOUNDATION,
     "Oxygen.Editor.World": Layer.FOUNDATION,
@@ -152,12 +152,12 @@ class Project:
 
     @property
     def is_production(self) -> bool:
-        """Production projects live in a module's src folder; tests, kits and samples do not."""
+        """Whether it is in a module's src folder, unlike tests, kits and samples."""
         return "src" in self.path.relative_to(PROJECTS).parts[:-1]
 
     @property
     def module(self) -> Path:
-        """The folder of the module the project belongs to: the one that holds its src folder, if any."""
+        """The folder of its module: the one that holds its src folder, if any."""
         parts = self.path.relative_to(PROJECTS).parts[:-1]
         return (
             PROJECTS.joinpath(*parts[: parts.index("src")])
@@ -192,7 +192,7 @@ class Project:
 
     @property
     def grants(self) -> set[str]:
-        """The assemblies it grants its internals to, in the project file or its sources."""
+        """The assemblies it grants its internals to, in its project or sources."""
         granted = set(GRANT_ITEM.findall(self.text))
         for source in self.path.parent.rglob("*"):
             if source.suffix in {".cs", ".cpp"} and BUILD_OUTPUT.isdisjoint(
@@ -261,7 +261,8 @@ def grant_violation(
         return "no project builds that assembly"
     if target == grantor:
         return "a project does not grant its internals to itself"
-    # The module's tests: its projects outside src (tests, kits, test hosts and probes), but not its samples.
+    # The module's tests: its projects outside src (tests, kits, test hosts and
+    # probes), but not its samples.
     own = not target.is_production and target.path.is_relative_to(grantor.module)
     if not own or "samples" in target.path.relative_to(grantor.module).parts:
         return "internals are visible only to the module's own tests"

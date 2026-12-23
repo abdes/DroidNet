@@ -183,7 +183,7 @@ Folders outside the project root are not checked by name; a mount at
 The editor's layout also specifies `.imported` and `.oxygen`, which nothing
 writes or reads. The
 [project layout](../../../Oxygen.Editor/design/application/project-layout-and-templates.md#output-folders)
-retires them; the engine's `virtual_paths.md` and `VirtualPathCases.json` stop
+retires them; the engine's `virtual-paths.md` and `VirtualPathCases.json` stop
 naming `.imported`.
 
 A mount folder may not be an output folder or lie inside one, for example
@@ -515,11 +515,10 @@ path.
 A descriptor names the files it reads, such as a texture descriptor's `source`
 and `sources[].file`, a buffer container's `buffers[].source` or a model
 record's `source`, with the grammar of every reference
-([virtual paths](../../src/Oxygen/Content/Docs/virtual_paths.md#references)):
-relative to the descriptor in its own mount (`Brick.png`,
-`../SourceMedia/Brick.png`), or the mount path of a file in another mount
-(`/RawMedia/Walls/Brick.png`). Text the grammar refuses fails with
-`import.reference_invalid`, which names the grammar's code:
+([virtual paths](virtual-paths.md#references)): relative to the descriptor in
+its own mount (`Brick.png`, `../SourceMedia/Brick.png`), or the mount path of a
+file in another mount (`/RawMedia/Walls/Brick.png`). Text the grammar refuses
+fails with `import.reference_invalid`, which names the grammar's code:
 `vpath.reference_outside_mount` for a relative reference that climbs out of the
 mount, `vpath.reference_self_absolute` for an absolute reference into the
 descriptor's own mount. A disk path fails with `path.absolute_committed`, and a
@@ -625,7 +624,7 @@ and dependencies are in
 | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
 | `src/Oxygen/Cooker/Tools/ImportTool/README.md`                                                                                                   | Manifest `project_root` and `mounts`; `--root`, `--mounts`, `--mount`; mount-path sources                      |
 | `src/Oxygen/Cooker/Tools/PakTool/README.md`                                                                                                      | Script sealing by mounts; `--script-source-root` removed                                                       |
-| `src/Oxygen/Cooker/Docs/Import/async_import_pipeline_v2.md`                                                                                      | Records with mount-path sources                                                                                |
+| `src/Oxygen/Cooker/Docs/Import/async-import-pipeline.md`                                                                                         | Records with mount-path sources                                                                                |
 | `src/Oxygen/Data/LooseCookedIndexFormat.h`, LooseCooked README                                                                                   | Source field meaning; version 7                                                                                |
 | `src/Oxygen/Player` launch schema and docs                                                                                                       | `source_mounts` replaces `script_source_roots`                                                                 |
 | `projects/Oxygen.Editor/design/application/project-layout-and-templates.md`, `project-services.md`, `content-pipeline.md`, `script-authoring.md` | See [project layout: mounts](../../../Oxygen.Editor/design/application/project-layout-and-templates.md#mounts) |

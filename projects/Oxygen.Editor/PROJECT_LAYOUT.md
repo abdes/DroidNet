@@ -31,8 +31,8 @@ projects/Oxygen.Editor/
 +-- PROJECT_LAYOUT.md
 +-- ROADMAP.md
 +-- design/
-|   +-- README.md            # which design answers which question
-|   +-- DESIGN.md            # contracts all subsystems share
+|   +-- README.md            # the subjects that have designs
+|   +-- editor-workflows.md  # what passes through several subsystems
 |   +-- <subject>/           # the designs, with mockups/ beside them
 |   +-- proposals/
 +-- plan/                    # milestones, their plans and their record
@@ -259,7 +259,7 @@ Use this before adding a file:
 ## 8. Settings Placement
 
 Durable settings follow
-[settings-architecture.md](design/application/settings-architecture.md):
+[settings-scopes.md](design/application/settings-scopes.md):
 
 | Setting Scope                                | Placement                                                    |
 | -------------------------------------------- | ------------------------------------------------------------ |
@@ -385,8 +385,8 @@ If any condition is false, use a subfolder under the existing owner.
 full editor modules. They own their document/workspace, editing tools,
 validation, and lifecycle. Each editor, explorer, inspector and passive panel
 with its own module and tests is a project of its own
-([editor-module-architecture.md](design/application/editor-module-architecture.md)),
-such as `Oxygen.Editor.Output`; it contributes its parts through the Shell's
+([editor-modules.md](design/application/editor-modules.md)), such as
+`Oxygen.Editor.Output`; it contributes its parts through the Shell's
 `IFeatureModule`.
 
 ## 13. Test Placement
@@ -414,8 +414,7 @@ workflow. Move the workflow test upward.
   public ports or use the real ones, and never share its fixtures: no test
   project links another module's fixture files.
 - Internals are visible only to the module's own tests
-  ([editor-module-architecture.md](design/application/editor-module-architecture.md)
-  decision 4).
+  ([editor-modules.md](design/application/editor-modules.md) decision 4).
 
 ### 13.2 Module test kits
 

@@ -414,7 +414,7 @@ virtualization; decals/material composition; GI/SSR/probes; clouds/heterogeneous
 volumes; water, hair, distortion and light shafts.
 
 Belongs to: Future renderer milestones ·
-[PRD](design/vortex/PRD.md#10-deferred-to-later-phases)
+[PRD](design/vortex/requirements.md#10-deferred-to-later-phases)
 
 ### Material graphs
 
@@ -540,8 +540,7 @@ Belongs to: IndirectLighting ·
 
 ### Casters behind every receiver
 
-The
-[first cascade design](design/vortex/replaced/conventional-shadow-map-architecture.md)
+The [first cascade design](design/vortex/replaced/cascaded-shadow-maps.md)
 rejects a caster that lies wholly behind the visible receivers. Vortex uses the
 receiver mask without that depth test. It is not known whether the test was left
 out on purpose.
@@ -735,8 +734,8 @@ Belongs to: Scene
 `Examples/DemoShell/Services/SceneLoaderService.cpp` creates the bodies, joints
 and vehicles of a cooked scene. The physics module was meant to own it, so every
 host other than the demos would have to do it again. The
-[phase contracts](src/Oxygen/PhysicsModule/Docs/PhaseContracts.md) say what the
-module still lacks. The original text is in Git:
+[phase contracts](design/physics/phases.md) say what the module still lacks. The
+original text is in Git:
 `git show fd7811cd5:projects/Oxygen.Engine/design/physics/softbody-vehicle-remediation-plan.md`.
 
 ### No test loads a scene and checks its physics
@@ -788,8 +787,8 @@ Windows, their files would have the same name.
 - The pages of the [triggers](src/Oxygen/Input/Docs/Triggers) say that an input
   counts at or above the threshold. The code asks for above it
   (`ActionValue.h:128`).
-- [Input cooking](src/Oxygen/Cooker/Docs/Import/input-cooking-architecture.md)
-  says that a mapping without triggers always fires. In the code it never does
+- [Input cooking](src/Oxygen/Cooker/Docs/Import/input-cooking.md) says that a
+  mapping without triggers always fires. In the code it never does
   (`InputActionMapping.cpp:251`).
 - Input cooking has two rules for a broken context: skip it, or refuse the whole
   file. This one is not confirmed.
@@ -898,14 +897,14 @@ hangs.
 Commands that only plan or only validate, a richer terminal display, more
 outputs for other programs than the build report, and building several paks in
 one run. They are listed in the
-[PakTool design](src/Oxygen/Cooker/Docs/Pak/paktool_design.md#14-deferred-follow-ups).
+[PakTool design](src/Oxygen/Cooker/Docs/Pak/paktool.md#14-deferred-follow-ups).
 
 ### The physics cooking design is out of date
 
-The [design](src/Oxygen/Cooker/Docs/Import/physics-cooking-architecture.md)
-describes physics resource descriptors that cook to `.opres` files, with the
-schema `oxygen.physics-resource-descriptor.schema.json`. That schema does not
-exist. Its table of soft bodies may be out of date too; compare it with
+The [design](src/Oxygen/Cooker/Docs/Import/physics-cooking.md) describes physics
+resource descriptors that cook to `.opres` files, with the schema
+`oxygen.physics-resource-descriptor.schema.json`. That schema does not exist.
+Its table of soft bodies may be out of date too; compare it with
 `oxygen.physics-sidecar.schema.json`.
 
 ### No warning for content that uses a local mount
@@ -945,23 +944,23 @@ original text is in Git:
 [lighting results]: src/Oxygen/Vortex/Benchmarks/results.md#many-lights
 [LightBench]: Examples/LightBench/Docs/lightbench.md
 [Serio]: src/Oxygen/Serio/README.md
-[Packing rules]: src/Oxygen/Data/Docs/binary_packing_discipline.md
-[Content]: src/Oxygen/Content/Docs/overview.md
-[Patch resolution]: src/Oxygen/Content/Docs/patch_resolution_contract.md
-[Loader]: src/Oxygen/Content/Docs/truly-async-asset-loader.md
-[residency]: src/Oxygen/Content/Docs/eviction_and_residency.md
+[Packing rules]: src/Oxygen/Data/Docs/binary-packing.md
+[Content]: design/content/content-model.md
+[Patch resolution]: design/content/patch-resolution.md
+[Loader]: src/Oxygen/Content/Docs/async-asset-loader.md
+[residency]: src/Oxygen/Content/Docs/eviction-and-residency.md
 [Publishing a root]: design/content/cooked-sources/root-publication.md
 [Source mounts]: design/content/source-mounts.md
-[Import planner]: src/Oxygen/Cooker/Docs/Import/async_import_planner.md
-[Asynchronous import]: src/Oxygen/Cooker/Docs/Import/async_import_pipeline_v2.md
-[Textures]: src/Oxygen/Cooker/Docs/Import/texture-cooking-architecture.md
-[Scenes]: src/Oxygen/Cooker/Docs/Import/scene_work_pipeline_v2.md
-[Geometry]: src/Oxygen/Cooker/Docs/Import/geometry-cooking-architecture.md
-[materials]: src/Oxygen/Cooker/Docs/Import/material-cooking-architecture.md
-[Physics]: src/Oxygen/Cooker/Docs/Import/physics-cooking-architecture.md
-[Scripts]: src/Oxygen/Cooker/Docs/Import/scripting_pipelines.md
-[input]: src/Oxygen/Cooker/Docs/Import/input-cooking-architecture.md
-[PakTool]: src/Oxygen/Cooker/Docs/Pak/paktool_design.md
+[Import planner]: src/Oxygen/Cooker/Docs/Import/import-planner.md
+[Asynchronous import]: src/Oxygen/Cooker/Docs/Import/async-import-pipeline.md
+[Textures]: src/Oxygen/Cooker/Docs/Import/texture-cooking.md
+[Scenes]: src/Oxygen/Cooker/Docs/Import/scene-pipeline.md
+[Geometry]: src/Oxygen/Cooker/Docs/Import/geometry-cooking.md
+[materials]: src/Oxygen/Cooker/Docs/Import/material-cooking.md
+[Physics]: src/Oxygen/Cooker/Docs/Import/physics-cooking.md
+[Scripts]: src/Oxygen/Cooker/Docs/Import/scripting-pipelines.md
+[input]: src/Oxygen/Cooker/Docs/Import/input-cooking.md
+[PakTool]: src/Oxygen/Cooker/Docs/Pak/paktool.md
 [ImportTool]: src/Oxygen/Cooker/Tools/ImportTool/README.md
 [Inspector]: src/Oxygen/Cooker/Tools/Inspector/README.md
 [Cooker tests]: src/Oxygen/Cooker/test/README.md
@@ -1039,7 +1038,7 @@ original text is in Git:
 [Three reviews without a record]: #three-reviews-without-a-record
 [diagnostics design]:
   design/vortex/diagnostics-service.md#8-shader-debug-mode-registry
-[VX-DIAG-02]: https://github.com/abdes/DroidNet/issues/54
+[VX-DIAG-02]: design/vortex/diagnostics-service.md#8-shader-debug-mode-registry
 [VX-API-01]: https://github.com/abdes/DroidNet/issues/63
 [VX-FOG-02]: https://github.com/abdes/DroidNet/issues/20
 [VX-MATERIAL-01]: https://github.com/abdes/DroidNet/issues/111

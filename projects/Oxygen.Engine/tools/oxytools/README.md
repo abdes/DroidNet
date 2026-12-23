@@ -1,26 +1,28 @@
 # Oxygen developer tools
 
-One Python distribution provides `oxytidy`, `oxyformat`, and optional `codemod`, with shared ownership,
-validation, and file-writing code. Python 3.10+ is required.
+One Python distribution provides `oxytidy`, `oxyformat`, and optional `codemod`,
+with shared ownership, validation, and file-writing code. Python 3.10+ is
+required.
 
 Formatting and analysis require LLVM 23.x: `clang-format`, `clang-tidy`, and
-`clang-scan-deps`. Other major versions are rejected; minor/patch releases within
-23.x are supported. LLVM is installed separately from the Python package.
+`clang-scan-deps`. Other major versions are rejected; minor/patch releases
+within 23.x are supported. LLVM is installed separately from the Python package.
 
-The tools belong to the repository's shared uv workspace. From the DroidNet root:
+The tools belong to the repository's shared uv workspace. From the DroidNet
+root:
 
 ```powershell
 uv sync --locked
 ```
 
 The checked-in `.python-version` selects Python 3.14. Tool dependencies stay in
-this package's `pyproject.toml`; exact versions and build backends are resolved by
-the repository `uv.lock`. The PowerShell launchers use this checkout's root
+this package's `pyproject.toml`; exact versions and build backends are resolved
+by the repository `uv.lock`. The PowerShell launchers use this checkout's root
 `.venv` even when another environment is active. They never install packages.
 See the repository's `tooling/PYTHON.md` for the complete setup workflow.
 
 - [Oxytidy reference](docs/oxytidy.md)
-- [Codemod usage](docs/codemod.md) and [design](docs/codemod-design.md)
+- [Codemod usage](docs/codemod.md) and [design](docs/codemod-internals.md)
 - [Oxyformat usage](docs/oxyformat.md)
 - [Shared repository ownership policy](../README.md#repository-ownership-policy)
 
@@ -55,8 +57,9 @@ uvx ruff check $toolsRoot
 uvx ruff format --check $toolsRoot
 ```
 
-Real hook tests require the `pre-commit` development dependency. For isolated tests only, if it is installed
-in another interpreter, set `OXYTOOLS_TEST_PRE_COMMIT_PYTHON` to that interpreter's
-absolute path. Hook tests use an isolated temporary Git repository and never
-alter the developer's index. LLVM integration tests require LLVM 23.x; skipped
-integration tests are not validation evidence.
+Real hook tests require the `pre-commit` development dependency. For isolated
+tests only, if it is installed in another interpreter, set
+`OXYTOOLS_TEST_PRE_COMMIT_PYTHON` to that interpreter's absolute path. Hook
+tests use an isolated temporary Git repository and never alter the developer's
+index. LLVM integration tests require LLVM 23.x; skipped integration tests are
+not validation evidence.

@@ -1,4 +1,4 @@
-# Content Explorer And Asset Identity LLD
+# Content Explorer and asset identity
 
 Status: `ED-M06 review-ready`
 

@@ -175,7 +175,7 @@ is the Runtime port and Ed is the managed editor including the cook generator.
 Items 35 to 37 build the mask that the
 [design](../design/preview/runtime-integration.md) describes, below the state
 that the eye already keeps
-([settings](../design/application/settings-architecture.md#51-workspace-visibility-storage-and-lifetime)).
+([settings](../design/application/editor-settings.md#51-workspace-visibility-storage-and-lifetime)).
 They need [VX-VIS-01](../../Oxygen.Engine/plan/VX-VIS-01-visibility.md) S2, and
 go up from there: Interop (35), the Runtime port (36), the editor (37).
 

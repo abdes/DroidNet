@@ -17,9 +17,9 @@ migration of existing projects are built. They changed the contracts of
 and
 [Content Explorer](../../../../Oxygen.Editor/design/assets/content-explorer-asset-identity.md).
 
-The [design](design.md) gives the component design and the
-[plan](../../../../Oxygen.Editor/plan/SH-01-portable-references.md) the slices
-and the debt ledger.
+[Reference resolution](reference-resolution.md) gives the component design and
+the [plan](../../../../Oxygen.Editor/plan/SH-01-portable-references.md) the
+slices and the debt ledger.
 
 Read: [at a glance](#at-a-glance), [the studio](#the-studio), [needs](#needs),
 [rules](#rules), [scenarios](#scenarios), [proof](#proof), [today](#today),
@@ -528,7 +528,7 @@ content, which is R3.
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Content/VirtualPath.h`                     | `ResolveReference(anchor, reference)` and `RelativeReference(anchor, target)`, with `kReferenceOutsideMount` and `kReferenceSelfAbsolute`                                                                                                                                                                                     |
 | `Content/VirtualPathCases.json`             | A `references` table: anchor, reference, expected path or error. The engine and `Oxygen.Managed.Core` run it                                                                                                                                                                                                                  |
-| `Content/Docs/virtual_paths.md`             | A "References" section                                                                                                                                                                                                                                                                                                        |
+| `design/content/virtual-paths.md`           | A "References" section                                                                                                                                                                                                                                                                                                        |
 | Import jobs                                 | Material, scene, geometry, physics and input jobs resolve each reference with the job identity before `ResolveMountedAssetReference`, and report the written and resolved forms                                                                                                                                               |
 | Buffer containers                           | Products resolve relative to the container                                                                                                                                                                                                                                                                                    |
 | Texture and physics material jobs           | The in-file identity checks are removed                                                                                                                                                                                                                                                                                       |
@@ -588,8 +588,9 @@ then cooked. Five old editor sidecars already sit at new record paths and three
 legacy material sidecars end with `.import.json`; they are a retired format and
 are deleted. F1 Validation references no Showcase asset, so it cannot check the
 library scenarios; the `Examples/Studio` workspace of the
-[design](design.md#studio-example) does. No project in `Oxygen Projects`
-declares a `Pak` mount; the script rewrites any it finds to `Cooked`.
+[design](reference-resolution.md#studio-example) does. No project in
+`Oxygen Projects` declares a `Pak` mount; the script rewrites any it finds to
+`Cooked`.
 
 Every pak is rebuilt with the new catalog format, `engine.pak` and the example
 paks included; no reader of the old catalog is kept.
@@ -675,13 +676,13 @@ paks included; no reader of the old catalog is kept.
 
 ## Accepted designs this touches
 
-| Document                                                                                                                 | Change                                                                                                                                                            |
-| ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Source mounts](../source-mounts.md)                                                                                     | Naming rules, "Changing a mount", `Pak` merged into `Cooked` (kinds, `mount.path_kind`, `.mounts.json`), descriptor references, records in mounts, library checks |
-| `src/Oxygen/Content/Docs/virtual_paths.md`                                                                               | References section                                                                                                                                                |
-| `src/Oxygen/Content/Docs/patch_resolution_contract.md`, `src/Oxygen/Cooker/Tools/PakTool/README.md`, `Data/PakCatalog.h` | Dependency requirements (R10) replace exact dependency identities; patch bases unchanged                                                                          |
-| `src/Oxygen/Cooker/Tools/ImportTool/README.md`                                                                           | Records as authored files; buffer products relative                                                                                                               |
-| `projects/Oxygen.Editor/design/assets/asset-identity.md`                                                                 | 5.4 References, 7.1 Identity spellings, 7.4 Model import settings, 7.6 Identity and reference fields                                                              |
-| `projects/Oxygen.Editor/design/application/project-layout-and-templates.md`                                              | Own and shared mounts, library projects without `Content`, `Invalid` state, `Imports/` deleted, records                                                           |
-| `projects/Oxygen.Editor/design/assets/content-pipeline.md`                                                               | 7.4 Engine Content References, 8.4 Asset Relocation, 8.6 Reference Check; model records and the stale "bundles under `Content/SourceMedia/DCC`" rule              |
-| `projects/Oxygen.Editor/design/assets/content-explorer-asset-identity.md`                                                | 9.5 Asset Relocation (R8), raw source rows, records and companions                                                                                                |
+| Document                                                                                               | Change                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Source mounts](../source-mounts.md)                                                                   | Naming rules, "Changing a mount", `Pak` merged into `Cooked` (kinds, `mount.path_kind`, `.mounts.json`), descriptor references, records in mounts, library checks |
+| `design/content/virtual-paths.md`                                                                      | References section                                                                                                                                                |
+| `design/content/patch-resolution.md`, `src/Oxygen/Cooker/Tools/PakTool/README.md`, `Data/PakCatalog.h` | Dependency requirements (R10) replace exact dependency identities; patch bases unchanged                                                                          |
+| `src/Oxygen/Cooker/Tools/ImportTool/README.md`                                                         | Records as authored files; buffer products relative                                                                                                               |
+| `projects/Oxygen.Editor/design/assets/asset-identity.md`                                               | 5.4 References, 7.1 Identity spellings, 7.4 Model import settings, 7.6 Identity and reference fields                                                              |
+| `projects/Oxygen.Editor/design/application/project-layout-and-templates.md`                            | Own and shared mounts, library projects without `Content`, `Invalid` state, `Imports/` deleted, records                                                           |
+| `projects/Oxygen.Editor/design/assets/content-pipeline.md`                                             | 7.4 Engine Content References, 8.4 Asset Relocation, 8.6 Reference Check; model records and the stale "bundles under `Content/SourceMedia/DCC`" rule              |
+| `projects/Oxygen.Editor/design/assets/content-explorer-asset-identity.md`                              | 9.5 Asset Relocation (R8), raw source rows, records and companions                                                                                                |

@@ -1,4 +1,4 @@
-# Virtual Shadow Maps LLD
+# Virtual shadow maps
 
 - **Purpose:** Shadows from very large virtual maps, of which only the visible
   pages are drawn.
@@ -142,7 +142,7 @@ stencil reference of its raster segments
 
 ### 1.3 Authority
 
-Architecture: [ARCHITECTURE.md](../../vortex/ARCHITECTURE.md) §6.2 Stage 8 and
+Architecture: [architecture.md](../../vortex/architecture.md) §6.2 Stage 8 and
 §8 service ownership. Shadow consumers:
 [lighting-gpu-abi.md](../../vortex/lighting-gpu-abi.md). Culling machinery:
 [occlusion.md](../../vortex/occlusion.md). Upload and frame rings:

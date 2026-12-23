@@ -1,4 +1,4 @@
-# Environment Authoring LLD
+# Environment authoring
 
 Status: **Final V0.1 contract**.
 

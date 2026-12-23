@@ -1,7 +1,7 @@
 # CL-01: loading in parallel
 
 - **Purpose:** Load independent dependencies together, with
-  [asynchronous reading](../src/Oxygen/Serio/Docs/async_io.md).
+  [asynchronous reading](../src/Oxygen/Serio/Docs/async-io.md).
 - **Status:** Active. Most of S1 is in the engine; physics and the proof remain.
   The branch of the rest is not decided yet.
 - **Reviewed:** Not yet
@@ -13,7 +13,7 @@ physics; no test and no measurement shows it.
 ## Not included
 
 - The Windows I/O ring. The
-  [design](../src/Oxygen/Serio/Docs/async_io.md#backends) says why.
+  [design](../src/Oxygen/Serio/Docs/async-io.md#backends) says why.
 
 ## Slices
 
@@ -33,9 +33,9 @@ budget (`b1bded00c`). The one of a physics scene still reads its descriptors one
 after the other. That and the proof below are left.
 
 **What changes.** The descriptors of a physics scene load together too, as the
-[design](../src/Oxygen/Serio/Docs/async_io.md#example-independent-loads-together)
+[design](../src/Oxygen/Serio/Docs/async-io.md#example-independent-loads-together)
 says. Read
-[awaiting or blocking](../src/Oxygen/Serio/Docs/async_io.md#awaiting-or-blocking)
+[awaiting or blocking](../src/Oxygen/Serio/Docs/async-io.md#awaiting-or-blocking)
 first.
 
 **Done when:**

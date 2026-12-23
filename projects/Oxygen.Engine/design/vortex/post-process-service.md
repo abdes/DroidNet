@@ -1,4 +1,4 @@
-# PostProcessService LLD
+# Post-process service
 
 **Status:** built.
 
@@ -1589,7 +1589,7 @@ seed/remeter requests target published persistent exposure-owner handles.
 Authored acceptance is distinct from renderer capture, mask readiness and
 transition acknowledgement. Commands never write GPU state or replace a
 producer's per-view override. Ordinary commands remain available in Release. See
-[the command contract](../../Examples/DemoShell/Docs/Console.md).
+[the command contract](../../Examples/DemoShell/Docs/console-commands.md).
 
 EX08.2's real-app widget driver and fixtures are compiled only with the explicit
 UI-test option. They reuse the existing ImGui context and settings owners; they

@@ -124,7 +124,7 @@ Graphics objects or renderer-private headers.
 | Root coverage       | admitted region's compatible coarse representation, routing metadata, transitive required resource set                                                                                    |
 
 Layouts follow the Data
-[binary packing discipline](../../../src/Oxygen/Data/Docs/binary_packing_discipline.md):
+[binary packing discipline](../../../src/Oxygen/Data/Docs/binary-packing.md):
 fixed-width little-endian scalars in packed structs with a `static_assert` on
 every size, checked ranges, no `size_t`, pointers, `bool` or ABI-dependent
 padding. The format work supplies byte and offset tables and generated schema

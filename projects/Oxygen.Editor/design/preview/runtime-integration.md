@@ -1,4 +1,4 @@
-# Runtime Integration LLD
+# Runtime integration
 
 Status:
 `final runtime and ED-M08 integration contract; delivery evidence tracked by milestone`
@@ -41,7 +41,8 @@ completion semantics. ED-M04 does not reopen surface/view lifecycle scope.
 
 - `ARCHITECTURE.md`: runtime boundary, threading/frame phases, dependency
   direction, and diagnostics policy.
-- `DESIGN.md`: runtime integration LLD ownership and cross-LLD workflow chains.
+- `editor-workflows.md`: runtime integration LLD ownership and cross-LLD
+  workflow chains.
 - `PROJECT_LAYOUT.md`: `Oxygen.Editor.Runtime` owns the managed runtime service;
   `Oxygen.Editor.Interop` owns the C++/CLI bridge.
 - `viewport-and-tools.md`: viewport UI consumes this LLD's runtime service and

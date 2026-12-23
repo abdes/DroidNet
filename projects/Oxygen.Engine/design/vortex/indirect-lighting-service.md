@@ -1,4 +1,4 @@
-# Indirect lighting
+# Indirect lighting service
 
 Stage 13 adds environment diffuse and specular lighting to deferred surfaces.
 Environment owns the source and processed products; IndirectLighting owns their

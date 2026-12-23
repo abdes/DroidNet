@@ -1,4 +1,4 @@
-# Project Layout And Templates LLD
+# Project layout and templates
 
 Status: `accepted`
 
@@ -50,8 +50,8 @@ This LLD does not own:
 
 - `ARCHITECTURE.md`: game-project filesystem contract, asset identity, content
   workflow, and save/cook/mount phase separation.
-- `DESIGN.md`: save, descriptor generation, cook, catalog refresh, and mount
-  refresh are distinct phases.
+- `editor-workflows.md`: save, descriptor generation, cook, catalog refresh, and
+  mount refresh are distinct phases.
 - `PROJECT_LAYOUT.md`: repository source-module placement rules. This LLD does
   not use `PROJECT_LAYOUT.md` for user-created project folders.
 - [Editor rules](../../AGENTS.md): cooked output is derived and not edited as

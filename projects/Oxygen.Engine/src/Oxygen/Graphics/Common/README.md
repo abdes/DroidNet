@@ -237,7 +237,7 @@ operation.
   manager if you need custom memory pooling.
 - Bindless and root signatures: implement bindless root signature creation, root
   binding tables, and pipeline-state setup consistent with `PipelineState`
-  design docs in `design/vortex/bindless-rendering-design.md`.
+  design docs in `design/vortex/bindless-rendering.md`.
 - PSO caching: implement backend pipeline state object caching keyed by
   `PipelineState` descriptions.
 - Custom `Commander` extensions: while the base `Commander` component is
@@ -340,7 +340,7 @@ operation.
 
 ## Next steps / further reading
 
-- Review design docs in `design/vortex/bindless-rendering-design.md`,
+- Review design docs in `design/vortex/bindless-rendering.md`,
   `BindlessRenderingRootSignature.md` and `PipelineDesign.md`.
 - Inspect `Examples/D3D12-Renderer` for a sample backend wiring and sample usage
   patterns.

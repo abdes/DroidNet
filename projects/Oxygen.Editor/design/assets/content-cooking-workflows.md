@@ -1,4 +1,4 @@
-# Content Cooking Workflows LLD
+# Content cooking workflows
 
 Status: `V0.1 content workflow contract`
 
@@ -27,7 +27,8 @@ Related contracts: [content-pipeline.md](content-pipeline.md) sections 16-19,
 [diagnostics-operation-results.md](../application/diagnostics-operation-results.md),
 [cooking-panel.md](cooking-panel.md), and
 [runtime-integration.md](../preview/runtime-integration.md). These follow
-[ARCHITECTURE.md](../../ARCHITECTURE.md) and [DESIGN.md](../DESIGN.md).
+[ARCHITECTURE.md](../../ARCHITECTURE.md) and
+[editor-workflows.md](../editor-workflows.md).
 
 ## 2. Scope and integration boundaries
 

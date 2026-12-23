@@ -1,4 +1,4 @@
-# Material Editor LLD
+# Material Editor
 
 Status:
 `Canonical V0.1 contract; implementation and qualification tracked by ED-M08`

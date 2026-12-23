@@ -1,4 +1,4 @@
-# Workspace Title Bar LLD
+# Workspace title bar
 
 - **Purpose:** A title bar with the logo, a menu bar that collapses, and a
   project switcher.
@@ -38,9 +38,8 @@ The PRD gains `REQ-047` and `REQ-048` with this design.
 
 ## 3. Architecture Links
 
-- [editor-module-architecture.md](../../application/editor-module-architecture.md):
-  section 6, the Shell owns menus, the panel registry, placement and command
-  routing.
+- [editor-modules.md](../../application/editor-modules.md): section 6, the Shell
+  owns menus, the panel registry, placement and command routing.
 - [project-workspace-shell.md](../../application/project-workspace-shell.md):
   the workspace window, its dock layout and project activation.
 - [history-panel.md](../history-panel/README.md): the first panel built on the
