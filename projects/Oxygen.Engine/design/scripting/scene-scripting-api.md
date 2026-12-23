@@ -157,9 +157,10 @@ follows from it and from all parents.
 
 **A place in the world is the one of the last update.** The scene computes all
 of them together, once in each frame, when the engine loop
-[reaches this phase](../runtime/phases.md). Nothing that a script does brings
-this forward or repeats it. The update comes after the last hook of the scripts,
-so what a script reads in a hook is where things were in the last picture.
+[reaches this phase](../engine/frame.md#places-are-computed-once). Nothing that
+a script does brings this forward or repeats it. The update comes after the last
+hook of the scripts, so what a script reads in a hook is where things were in
+the last picture.
 
 - **All places are of one moment.** The hook and the crate are compared as they
   stood together, whichever script has moved something since (O4).

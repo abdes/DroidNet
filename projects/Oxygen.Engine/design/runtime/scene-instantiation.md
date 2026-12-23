@@ -153,8 +153,8 @@ The scene also lists the input contexts that work from the first moment. This
 list is the only way in which a context starts by itself. Scripts turn others on
 and off, with
 [`activate_context` and `deactivate_context`](../../src/Oxygen/Scripting/Bindings/Packs/Input/InputBindings.cpp).
-When the [play session](runtime-host.md#4-pause-frame-step-and-play-sessions)
-ends, the input system forgets all contexts that came during it.
+When the [play session](../engine/pause-and-sessions.md#sessions) ends, the
+input system forgets all contexts that came during it.
 
 Other engines have found the same answers:
 

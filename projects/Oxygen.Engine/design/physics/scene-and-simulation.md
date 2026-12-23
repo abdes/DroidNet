@@ -44,8 +44,7 @@ scene and the simulation, and what is drawn. Out of scope, and who owns it:
   [physics scene](physics-scene.md).
 - What each setting of a body means: [physics authoring](physics-authoring.md).
 - The frame, the clocks and how positions pass from parent to child:
-  [phases](../runtime/phases.md),
-  [time management](../runtime/time-management.md) and the
+  [phases](../engine/frame.md), [time](../engine/time.md) and the
   [scene graph](../runtime/scene-graph.md).
 - What happens when objects touch, and how the game asks what is where:
   [contact and queries](contact-and-queries.md).

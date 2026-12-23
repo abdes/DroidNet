@@ -309,13 +309,6 @@ marks a fault in the code: the maintainer decides what happens to it.
 
 #### S6.3: runtime and profiling
 
-- [Time management](../projects/Oxygen.Engine/design/runtime/time-management.md)
-  says it is approved for Oxygen 1.0. It holds a migration plan and a checklist
-  of work. Two of its clocks, `DeterministicClock` and `TimelineClock`, are not
-  in the code.
-- [The README of the engine loop](../projects/Oxygen.Engine/src/Oxygen/Engine/README.md)
-  is titled as an example, gathers a discussion, and opens with a list of work.
-  It is what the index gives for the engine loop.
 - [Runtime host](../projects/Oxygen.Engine/design/runtime/runtime-host.md) lists
   borderless windows as missing. The launch file has them.
 - Runtime host and the design of remote commands speak of milestones of the

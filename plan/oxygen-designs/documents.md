@@ -169,7 +169,14 @@ pair are read together.
 | [runtime/player.md](../../projects/Oxygen.Engine/design/runtime/player.md)                                                | The player: launch, behavior, events. Read it with the host.                                 |
 | [runtime-core/runtime-host.md](../../projects/Oxygen.Engine/design/runtime/runtime-host.md) ◆                             | Host, play sessions, debug UI and player, with a review log and a build diary in the header. |
 | [runtime-core/commands-and-remote-control.md](../../projects/Oxygen.Engine/design/runtime/commands-and-remote-control.md) | One idea, stated in a sentence: every interaction is a command.                              |
-| [runtime-core/time-management.md](../../projects/Oxygen.Engine/design/runtime/time-management.md) ◆                       | The clock domains are excellent. Migration and checklists surround them.                     |
+| [engine/README.md](../../projects/Oxygen.Engine/design/engine/README.md)                                                  | What the core is for, and where each design is.                                              |
+| [engine/coroutines.md](../../projects/Oxygen.Engine/design/engine/coroutines.md)                                          | Why everything that takes time is a coroutine.                                               |
+| [engine/frame.md](../../projects/Oxygen.Engine/design/engine/frame.md)                                                    | What happens in a frame, and in which order.                                                 |
+| [engine/modules.md](../../projects/Oxygen.Engine/design/engine/modules.md)                                                | How a part joins the engine, and how it leaves.                                              |
+| [engine/execution-model.md](../../projects/Oxygen.Engine/design/engine/execution-model.md)                                | What runs on other threads, and what waits for what.                                         |
+| [engine/time.md](../../projects/Oxygen.Engine/design/engine/time.md)                                                      | Equal steps, long frames, and the clocks.                                                    |
+| [engine/pause-and-sessions.md](../../projects/Oxygen.Engine/design/engine/pause-and-sessions.md)                          | Pause, single steps and play sessions.                                                       |
+| [engine/start-and-stop.md](../../projects/Oxygen.Engine/design/engine/start-and-stop.md)                                  | The way up and the way down.                                                                 |
 | [scripting/README.md](../../projects/Oxygen.Engine/design/scripting/README.md)                                            | What scripts are for, and where each design is.                                              |
 | [scripting/script-instances.md](../../projects/Oxygen.Engine/design/scripting/script-instances.md)                        | What a script may do, and when it is called.                                                 |
 | [scripting/script-parameters.md](../../projects/Oxygen.Engine/design/scripting/script-parameters.md)                      | What can be set on a script. Holds the comparison with other engines.                        |
@@ -255,21 +262,19 @@ Beside their code, and staying there.
 
 ## Engine: loop, graphics, Nexus
 
-| Document                                                                                                                                 | First impression                                                                            |
-| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| [Engine/README.md](../../projects/Oxygen.Engine/src/Oxygen/Engine/README.md)                                                             | The thinking on task classes, barriers and snapshots, with an audit list and a build guide. |
-| [Engine/Docs/execution-model.md](../../projects/Oxygen.Engine/design/runtime/execution-model.md)                                         | The same categories, by pattern. Read with the README.                                      |
-| [Engine/Docs/phases.md](../../projects/Oxygen.Engine/design/runtime/phases.md)                                                           | The same categories, by phase.                                                              |
-| [Graphics/README.md](../../projects/Oxygen.Engine/src/Oxygen/Graphics/README.md)                                                         | Component overview. Its claims need checking against the code.                              |
-| [Graphics/Common/README.md](../../projects/Oxygen.Engine/src/Oxygen/Graphics/Common/README.md)                                           | What a backend must provide.                                                                |
-| [Graphics/Direct3D12/Shaders/README.md](../../projects/Oxygen.Engine/src/Oxygen/Graphics/Direct3D12/Shaders/README.md)                   | Layout.                                                                                     |
-| [Graphics/Direct3D12/Tools/ShaderBake/README.md](../../projects/Oxygen.Engine/src/Oxygen/Graphics/Direct3D12/Tools/ShaderBake/README.md) | Tool guide.                                                                                 |
-| [Graphics/External/RenderDoc/README.md](../../projects/Oxygen.Engine/src/Oxygen/Graphics/External/RenderDoc/README.md)                   | Policy.                                                                                     |
-| [Graphics/Headless/README.md](../../projects/Oxygen.Engine/src/Oxygen/Graphics/Headless/README.md)                                       | Purpose and work planning together.                                                         |
-| [Nexus/Docs/bindless-slot-reuse.md](../../projects/Oxygen.Engine/src/Oxygen/Nexus/Docs/bindless-slot-reuse.md) ◆                         | States the problem of slot reuse well, compares two strategies. Ends in a checklist.        |
-| [Nexus/Docs/slot-retirement.md](../../projects/Oxygen.Engine/src/Oxygen/Nexus/Docs/slot-retirement.md)                                   | Separates retirement from reuse. Marks what is planned.                                     |
-| [Vortex/Benchmarks/README.md](../../projects/Oxygen.Engine/src/Oxygen/Vortex/Benchmarks/README.md)                                       | Guide.                                                                                      |
-| [Vortex/test/Exposure/README.md](../../projects/Oxygen.Engine/src/Oxygen/Vortex/test/Exposure/README.md)                                 | Guide.                                                                                      |
+| Document                                                                                                                                 | First impression                                                                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| [Engine/README.md](../../projects/Oxygen.Engine/src/Oxygen/Engine/README.md)                                                             | How to write a module, and where the designs are.                                    |
+| [Graphics/README.md](../../projects/Oxygen.Engine/src/Oxygen/Graphics/README.md)                                                         | Component overview. Its claims need checking against the code.                       |
+| [Graphics/Common/README.md](../../projects/Oxygen.Engine/src/Oxygen/Graphics/Common/README.md)                                           | What a backend must provide.                                                         |
+| [Graphics/Direct3D12/Shaders/README.md](../../projects/Oxygen.Engine/src/Oxygen/Graphics/Direct3D12/Shaders/README.md)                   | Layout.                                                                              |
+| [Graphics/Direct3D12/Tools/ShaderBake/README.md](../../projects/Oxygen.Engine/src/Oxygen/Graphics/Direct3D12/Tools/ShaderBake/README.md) | Tool guide.                                                                          |
+| [Graphics/External/RenderDoc/README.md](../../projects/Oxygen.Engine/src/Oxygen/Graphics/External/RenderDoc/README.md)                   | Policy.                                                                              |
+| [Graphics/Headless/README.md](../../projects/Oxygen.Engine/src/Oxygen/Graphics/Headless/README.md)                                       | Purpose and work planning together.                                                  |
+| [Nexus/Docs/bindless-slot-reuse.md](../../projects/Oxygen.Engine/src/Oxygen/Nexus/Docs/bindless-slot-reuse.md) ◆                         | States the problem of slot reuse well, compares two strategies. Ends in a checklist. |
+| [Nexus/Docs/slot-retirement.md](../../projects/Oxygen.Engine/src/Oxygen/Nexus/Docs/slot-retirement.md)                                   | Separates retirement from reuse. Marks what is planned.                              |
+| [Vortex/Benchmarks/README.md](../../projects/Oxygen.Engine/src/Oxygen/Vortex/Benchmarks/README.md)                                       | Guide.                                                                               |
+| [Vortex/test/Exposure/README.md](../../projects/Oxygen.Engine/src/Oxygen/Vortex/test/Exposure/README.md)                                 | Guide.                                                                               |
 
 ## Engine: content and data
 

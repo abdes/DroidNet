@@ -23,8 +23,8 @@ Entry point: `src/Oxygen/Engine/AsyncEngine.h`.
 
 The AsyncEngine coordinates the frame loop and owns the phase schedule. It
 manages module lifetimes through `ModuleManager`, owns the `FrameContext`, and
-publishes snapshots for parallel work. The frame flow and task categories are
-documented in `src/Oxygen/Engine/README.md`.
+publishes snapshots for parallel work. Its designs are in
+[the engine core](design/engine/README.md).
 
 Key artifacts:
 
@@ -139,6 +139,8 @@ Console CVars are applied at deterministic frame boundaries by the engine.
 
 ## Coroutines & Concurrency (OxCo)
 
+- [Coroutines](design/engine/coroutines.md) says why everything that takes time
+  is one, and who owns it.
 - `src/Oxygen/OxCo/README.md` covers structured concurrency primitives.
 - Engine phases and renderer passes use OxCo coroutines and nurseries.
 
@@ -234,7 +236,7 @@ New input features:
 
 ## Where to Go Deeper
 
-- Frame model and phase contracts: `src/Oxygen/Engine/README.md`.
+- Frames, modules and time: [the engine core](design/engine/README.md).
 - Vortex renderer roadmap and design: `ROADMAP.md` and
   `design/vortex/README.md`.
 - Graphics backend contracts: `src/Oxygen/Graphics/Common/README.md`.

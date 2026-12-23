@@ -297,8 +297,8 @@ The code departs from this design in these places:
 
 ## Reference
 
-The hooks run in these [phases](../runtime/phases.md): `on_fixed_simulation` in
-the fixed simulation, `on_start` and `on_gameplay` in gameplay,
-`on_scene_mutation` in scene mutation. The module has the priority
+The hooks run in these [phases](../engine/frame.md#the-phases):
+`on_fixed_simulation` in the fixed simulation, `on_start` and `on_gameplay` in
+gameplay, `on_scene_mutation` in scene mutation. The module has the priority
 `kScriptingModulePriority`, so it runs in each phase before what depends on
 scripts.

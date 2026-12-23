@@ -103,7 +103,7 @@ What they promise, for every function of `oxygen`:
 | `oxygen.physics`                    | Bodies, characters, joints, questions       | [Scripts and physics](physics-scripting-api.md)         |
 | `oxygen.events`                     | Telling others, and being told              | [Events](script-events.md)                              |
 | `oxygen.input`                      | Keys and what they do                       | [Events](script-events.md#input), [input][input-assets] |
-| `oxygen.time`                       | Length of the frame, slow motion, pause     | [Time](../runtime/time-management.md)                   |
+| `oxygen.time`                       | Length of the frame, slow motion, pause     | [Time](../engine/time.md)                               |
 | `oxygen.math`, `oxygen.conventions` | Rotations, matrices, and which way is up    | [Below](#values)                                        |
 | `oxygen.log`                        | A line in the log and in the console        |                                                         |
 | `oxygen.app`                        | Name and version of the game, and ending it |                                                         |

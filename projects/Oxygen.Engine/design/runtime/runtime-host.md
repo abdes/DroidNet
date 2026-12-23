@@ -46,9 +46,11 @@ Paths are relative to `projects/Oxygen.Engine`.
 ### Confirmed
 
 - [§1](#1-findings): every citation holds; two rows corrected (below).
-- [§4.1](#41-how-other-engines-do-it): the engine comparison is accurate.
-- [§4.2](#42-engine-api): pause, step and sessions belong in `AsyncEngine` with
-  a small API; the API gained request semantics and a failure path.
+- [How other engines do it](../engine/pause-and-sessions.md#how-other-engines-do-it):
+  the engine comparison is accurate.
+- [Pause and sessions](../engine/pause-and-sessions.md#reference): pause, step
+  and sessions belong in `AsyncEngine` with a small API; the API gained request
+  semantics and a failure path.
 - [§4.4](#44-session-lifecycle), P-1: session hooks as `EngineModule` virtuals
   are the right shape; `OnSessionBegin` now returns `bool`.
 - [§4.4](#44-session-lifecycle), P-2: a fresh Lua state per session is right.
@@ -73,12 +75,13 @@ Paths are relative to `projects/Oxygen.Engine`.
   `EngineConfig` already carries (`Config/EngineConfig.h:136`,
   `Config/GraphicsConfig.h:106-109`). Request threading is stated.
 - [§3.5](#35-hostmodule): the main view is marked by `ViewId`, not by index.
-- [§4.2](#42-engine-api): all calls are thread-safe requests applied in
-  `kFrameStart`; `Step` implies `Pause`; a failed begin is defined.
-- [§4.3](#43-pause-and-step-semantics): a phase table for the paused frame; a
-  module-level tick-when-paused opt-in; how edges behave; `Step` mechanics
-  through a new `SimulationClock::StepFixed()`; variable timestep and physical
-  delta on stepped frames.
+- [Pause and sessions](../engine/pause-and-sessions.md#reference): all calls are
+  thread-safe requests applied in `kFrameStart`; `Step` implies `Pause`; a
+  failed begin is defined.
+- [pause and sessions](../engine/pause-and-sessions.md#a-paused-frame): a phase
+  table for the paused frame; a module-level tick-when-paused opt-in; how edges
+  behave; `Step` mechanics through a new `SimulationClock::StepFixed()`;
+  variable timestep and physical delta on stepped frames.
 - [§4.4](#44-session-lifecycle): the scene outlives every end hook; the host
   cancels instantiation through its nursery (no generation counter); the main
   view and its framebuffers survive the session with an exposure discontinuity;
@@ -98,7 +101,8 @@ Paths are relative to `projects/Oxygen.Engine`.
 **Recommended differently from [§10](#10-owner-decisions)**
 
 - _Pause and frame step: simple API._ Keep the API, but add one virtual,
-  `EngineModule::TicksWhenPaused()`, now ([§4.3](#43-pause-and-step-semantics)).
+  `EngineModule::TicksWhenPaused()`, now
+  ([pause and sessions](../engine/pause-and-sessions.md#a-paused-frame)).
   Without it a shipped game cannot run a pause menu from Luau, and every mature
   engine has the opt-in (UE `bTickEvenWhenPaused`, Godot `process_mode`, Unity's
   unscaled `Update`). The script-slot flag that would use it is authoring data
@@ -152,7 +156,7 @@ Paths are relative to `projects/Oxygen.Engine` unless they start with
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
 | Engine (`AsyncEngine`, `EngineModule`) | Pause, frame step, play sessions; session hooks and the tick-when-paused opt-in on modules; the command registry                                                                                            | as today                                                   |
 | `Oxygen.Control` (R1)                  | Command dispatcher and the run-state commands, event log, control server ([commands and remote control](commands-and-remote-control.md))                                                                    | Commands, Console, Engine                                  |
-| Core (`SimulationClock`)               | `StepFixed()` ([§4.3](#43-pause-and-step-semantics))                                                                                                                                                        | as today                                                   |
+| Core (`SimulationClock`)               | `StepFixed()` ([pause and sessions](../engine/pause-and-sessions.md#a-paused-frame))                                                                                                                        | as today                                                   |
 | Scripting, Input                       | Their session-scoped state, cleared at session end                                                                                                                                                          | as today                                                   |
 | Vortex                                 | View-mode catalog; GPU work summary and bucket catalog; surface layer sources                                                                                                                               | as today, without ImGui                                    |
 | `Oxygen.Host` (new)                    | Startup and shutdown, host window, view publisher, scene stage, host module base, runtime command-line options, viewport toolbar and its main-view console variables, ImGui layer adapter, GPU work overlay | Platform, Engine, Graphics, Loader, Vortex, Console, ImGui |
@@ -348,238 +352,33 @@ player uses the graphics-tooling and capture groups
 
 ## 4. Pause, frame step and play sessions
 
-### 4.1 How other engines do it
-
-Engines whose editor UI is not drawn by the engine keep the game state apart
-from the edited state and throw it away on Stop:
-
-- **O3DE** (Qt editor): Play in Editor starts a game entity context from the
-  editor's entities; Stop "shuts down the game context and re-activates the
-  editor context", with begin/end notifications for both transitions
-  ([EditorEntityContextRequests](https://docs.o3de.org/docs/api/frameworks/aztoolsframework/class_az_tools_framework_1_1_editor_entity_context_requests),
-  [EditorEntityContextNotification](https://docs.o3de.org/docs/api/frameworks/aztoolsframework/class_az_tools_framework_1_1_editor_entity_context_notification)).
-- **CRYENGINE** (Sandbox, MFC/Qt): Ctrl+G switches to an in-editor game mode,
-  while the Launcher runs the "pure game" as a separate executable
-  ([Sandbox interface](https://www.cryengine.com/docs/static/engines/cryengine-3/categories/1114113/pages/1048817),
-  [Game Executable Launcher](https://www.cryengine.com/docs/static/engines/cryengine-5/categories/23756816/pages/25535321)).
-- **Unity**: entering Play mode reloads the scene and, optionally, the scripting
-  domain to reset script state; skipping the domain reload keeps static state
-  between runs and is documented as the speed-for-accuracy trade
-  ([Configurable Enter Play Mode](https://docs.unity3d.com/6000.6/Documentation/Manual/configurable-enter-play-mode.html)).
-- **Unreal** (engine-drawn editor, for contrast): Play in Editor duplicates the
-  editor world into a separate PIE world and destroys it on end
-  ([StartPlayInEditorSession](https://dev.epicgames.com/documentation/unreal-engine/API/Editor/UnrealEd/UEditorEngine/StartPlayInEditorSession)).
-
-Common rule: a play session owns a separate runtime instance of the scene plus
-every runtime registration it made; Stop destroys all of it and notifies the
-systems that took part. Oxygen already has the separate instance (the player
-instantiates from the cooked scene, never from the authored one); what is
-missing is the session boundary.
-
-Pause and step in the same engines:
-
-- **Unreal**: `UGameplayStatics::SetGamePaused` pauses the world; tick functions
-  opt in with `FTickFunction::bTickEvenWhenPaused`
-  (`AActor::SetTickableWhenPaused`) and input bindings with
-  `bExecuteWhenPaused`, so pause menus run on the paused world. The PIE "Frame
-  Skip" button advances one frame of the paused world
-  (`UWorld::bDebugFrameStepExecution`).
-- **Godot**: `SceneTree.paused` stops processing; each node's `process_mode`
-  (`PROCESS_MODE_ALWAYS`, `WHEN_PAUSED`, `PAUSABLE`, `INHERIT`) decides whether
-  it keeps running.
-- **Unity**: `Time.timeScale = 0` stops `FixedUpdate` and zeroes `deltaTime`;
-  `Update` keeps running with `unscaledDeltaTime`, so UI code runs by default.
-  `EditorApplication.Step` advances one frame.
-
-Every one of them lets selected gameplay code run while paused. Oxygen's rule in
-[§4.3](#43-pause-and-step-semantics) therefore has a module-level opt-in from
-the start.
-
-### 4.2 Engine API
-
-On `IAsyncEngine`, implemented by `AsyncEngine`:
-
-```cpp
-// Pause and step: a paused engine keeps rendering; simulation stops.
-auto Pause() -> void;
-auto Resume() -> void;
-[[nodiscard]] auto IsPaused() const -> bool;
-//! Pauses if running, then simulates `frames` frames and stays paused.
-auto Step(uint32_t frames) -> void; // ngin.step defaults to 1
-//! Steps requested and not yet started; 0 once all began or were cancelled.
-[[nodiscard]] auto GetPendingSteps() const -> uint32_t;
-
-// Play sessions.
-//! Requests a session; returns false if one exists or is pending.
-auto BeginSession() -> bool;
-//! Ends the running session at the next frame start.
-auto EndSession() -> void;
-[[nodiscard]] auto GetSessionState() const -> SessionState; // kNone,
-                                                            // kRunning,
-                                                            // kPaused
-```
-
-Every call is a request, safe from any thread like `Stop()`
-(`Engine/AsyncEngine.h:83`), stored under a mutex and applied once per frame at
-the start of `PhaseFrameStart`: before `TimeManager::BeginFrame` integrates the
-frame's time and before any module's `OnFrameStart`. A frame is therefore
-entirely paused or entirely running, and `GetSessionState()` and `IsPaused()`
-report applied state, never a pending request. `Resume` cancels remaining
-stepped frames. `EndSession` with no session is a no-op; `EndSession` before a
-requested session began withdraws the request.
-
-The commands `ngin.pause`, `ngin.resume`, `ngin.step [frames]` and
-`ngin.session.end` are registered by the command dispatcher, which replies once
-their effect is known
-([commands and remote control §3.4](commands-and-remote-control.md#34-dispatch-and-jobs)).
-Starting a session needs content, so `ngin.session.begin` is registered by the
-host that knows what to instantiate (the player).
-
-### 4.3 Pause and step semantics
-
-Pausing is a phase rule in the frame loop, not a per-module convention.
-
-| Phase                                                          | Paused frame                                  | Why                                                                       |
-| -------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------- |
-| `kFrameStart`                                                  | runs                                          | fences, latched variables, session transitions, scene publish             |
-| `kInput`                                                       | runs                                          | held keys stay current; ImGui, toolbar and console input; pause menus     |
-| `kNetworkReconciliation`                                       | runs                                          | applying packets is not simulation (no network module exists today)       |
-| `kFixedSimulation`                                             | skipped                                       | the clock yields zero steps already (`SimulationClock.cpp:93-97`)         |
-| `kGameplay`                                                    | skipped, except modules that tick when paused | the simulation is what pause stops                                        |
-| `kSceneMutation`, `kTransformPropagation`                      | run                                           | the host stages and publishes scenes; tooling edits need world transforms |
-| `kPublishViews` … `kPresent`                                   | run                                           | a paused game still renders                                               |
-| `kAsyncPoll`, `kBudgetAdapt`, `kFrameEnd`, `kDetachedServices` | run                                           | loader batches, hot reload, release queues                                |
-
-- The simulation clock is paused, so the game delta is zero and the
-  interpolation alpha is zero. `ModuleTimingData::is_paused` and `time_scale`
-  are filled from the clock at `AsyncEngine.cpp:701-712`, so
-  `FrameContext::IsGamePaused()` is true and the `oxygen.time.is_paused()`
-  binding (`Bindings/Packs/Core/TimeBindings.cpp:115`) reports it.
-- **Tick when paused.** `EngineModule` gains
-  `virtual auto TicksWhenPaused() const noexcept -> bool { return false; }`. A
-  module that returns true still gets `kGameplay` while paused, with a zero game
-  delta and the real physical delta; it owns the consequences. No module returns
-  true in this document's scope. `ScriptingModule` will return true once scene
-  scripts carry a `runs_when_paused` slot flag (authoring data: scene schema,
-  cooked descriptor and editor Play section; owner decision), and will then
-  dispatch `on_update` and action events only to those slots. Until then scripts
-  need nothing: their hooks and input action events run in `kGameplay`
-  (`ScriptingModule.cpp:609-618`), which does not run.
-- **Input edges.** Per-frame edges reset at every frame start
-  (`InputSystem.cpp:128-133`), so an edge produced while paused is gone before
-  anyone resumes; no code is added for that. Triggered edges latched for
-  fixed-step consumers (`Action.h:176-186`) stay latched and are consumed by the
-  first fixed step after `Resume` or `Step`; that is the useful behaviour when
-  stepping (press jump, step, see the jump). A key pressed during pause and
-  still held at resume is held, not newly triggered. Trigger windows (hold, tap)
-  run on physical time by design (`InputSystem.cpp:139-150`) and keep running
-  while paused.
-- **Step.** `Step(n)` simulates `n` consecutive frames, then the engine is
-  paused again. On a stepped frame `TimeManager::BeginFrame`
-  (`Engine/TimeManager.cpp:52-62`) calls a new `SimulationClock::StepFixed()`
-  instead of `Advance(physical)`: it sets the accumulator to exactly one fixed
-  timestep, lets `ExecuteFixedSteps` run one step despite the pause, and reports
-  that step as `DeltaTime()`. So `kFixedSimulation` runs once, `kGameplay` gets
-  a game delta equal to the fixed timestep, the alpha is zero, and `time_scale`
-  is ignored. A step is independent of how long the user waited and of the frame
-  rate. Stepping while running pauses first. A pause remainder in the
-  accumulator is discarded by `StepFixed()`.
-- **Variable-timestep code on a stepped frame** sees the fixed timestep as its
-  delta; that is the only delta that makes a step reproducible. Physical delta
-  stays the real frame interval, which is small because frames keep running
-  while paused: at a capped 60 fps it is about one fixed step; uncapped it is
-  shorter. Hold and tap windows therefore progress by wall time per step, not by
-  game time. Documented, not fixed.
-- Pausing without a session is allowed; DemoShell examples use it the same way.
-  MultiView's exposure proofs pause through `engine->Pause()` and `Resume()`.
-
-Rejected: letting each module check `IsGamePaused()`. Every module would need
-the same code, and one forgotten check breaks pause.
-
-Rejected: zero-delta frames as "pause" (today's accidental behaviour). Scripts
-still react to input, so the game is not paused.
-
-Rejected: no opt-in at all. A shipped game needs a pause menu, and every engine
-in [§4.1](#41-how-other-engines-do-it) exposes one. The opt-in is one virtual
-with a false default; the per-slot flag that would use it is the expensive part
-and is deferred.
+What a pause, a step and a session are, and what the engine and each of its
+modules do for them, is in
+[pause and sessions](../engine/pause-and-sessions.md). This section says what
+the host adds.
 
 ### 4.4 Session lifecycle
 
-A session is the time between an applied `BeginSession` and an applied
-`EndSession`. Two hooks on `EngineModule`:
+**Begin.** The host's own `OnSessionBegin` starts its content: the player stages
+a scene, launches `Instantiate` as a task in a nursery it owns, and publishes
+when the task completes ([§7](#7-oxygenplayer-composition)). Instantiation
+failure (missing or unloadable scene, no camera) is reported (`scene_failed`)
+and the host calls `EndSession()` itself, so the session ends and Play is
+available again.
 
-```cpp
-//! Prepare for a session; false aborts the session before any module
-//! instantiates content.
-virtual auto OnSessionBegin(observer_ptr<IAsyncEngine>) -> bool
-{ return true; }
-//! Release everything this module created or changed during the session.
-//! The frame's scene is still alive and still published.
-virtual auto OnSessionEnd(observer_ptr<IAsyncEngine>) -> void { }
-```
+**End.** In `OnSessionEnd`, the host cancels the instantiation task through its
+nursery if it is still running
+([P-3](#p-3-ending-a-session-during-instantiation)), drops any residency pins it
+holds, and notes that the stage must be cleared. It keeps the main view id, its
+view-state handle and the window-sized framebuffers: they do not depend on the
+scene, and recreating them each session buys nothing. It calls
+`Renderer::NotifyViewDiscontinuity` (`Vortex/Renderer.h:619-621`) on the main
+view's handle so exposure restarts as on a cold start.
 
-Each module owns its own cleanup; the engine only sequences. Process exit does
-not run session hooks: `OnShutdown` already covers it (the scripting module's
-shutdown at `ScriptingModule.cpp:426-450` is the model for both).
-
-**Begin**, applied in `kFrameStart`:
-
-1. The engine resets the simulation clock to zero, unpaused, and calls
-   `OnSessionBegin` on every module in priority order. If one returns false, the
-   engine calls `OnSessionEnd` on the modules that already began, in reverse
-   order, logs the module name and leaves the state at `kNone`. The host sees
-   this through its own hook (it begins last) or through `GetSessionState()`
-   next frame.
-2. Modules record their pre-session state. Input, which runs first
-   (`kModulePriorityHighest`, `InputSystem.h:56`), records the actions and
-   mapping contexts present and which contexts are active.
-3. The host's own `OnSessionBegin` starts its content: the player stages a
-   scene, launches `Instantiate` as a task in a nursery it owns, and publishes
-   when the task completes ([§7](#7-oxygenplayer-composition)). Instantiation
-   failure (missing or unloadable scene, no camera) is reported (`scene_failed`)
-   and the host calls `EndSession()` itself, so the session ends and Play is
-   available again.
-
-**End**, requested any time; applied in `kFrameStart` before any module's
-`OnFrameStart`:
-
-1. The engine calls `OnSessionEnd` on every module in reverse priority order.
-   The frame's scene is alive and published throughout, so every module can
-   still reach its nodes:
-   - **Host module**: cancels the instantiation task through its nursery if it
-     is still running ([P-3](#p-3-ending-a-session-during-instantiation)), drops
-     any residency pins it holds, and notes that the stage must be cleared. It
-     keeps the main view id, its view-state handle and the window-sized
-     framebuffers: they do not depend on the scene, and recreating them each
-     session buys nothing. It calls `Renderer::NotifyViewDiscontinuity`
-     (`Vortex/Renderer.h:619-621`) on the main view's handle so exposure
-     restarts as on a cold start.
-   - **Scripting**: `on_destroy` on every instance while the bindings and the
-     scene are reachable, then `DestroyRuntime()` and `CreateRuntime()`
-     ([P-2](#p-2-recreating-the-lua-state)). No global survives into the next
-     session; bytecode stays in the compilation service caches, so the next
-     session does not recompile.
-   - **Input**: removes every action and context that was not present at begin,
-     restores the recorded active state of the rest, clears pending
-     deactivations and latched edges. This covers the starting contexts, any
-     context a script added, and any change the host made during the session:
-     everything added after begin is session-scoped by definition. A host that
-     wants a context to outlive sessions adds it before `BeginSession`. (UE
-     scopes Enhanced Input contexts the same way: they live on the local
-     player's subsystem, which dies with the PIE world.)
-   - **Physics**: there is no physics engine module today
-     (`Physics/System/IWorldApi.h:44-46`). Whichever module creates a world in
-     `OnSessionBegin` destroys it in `OnSessionEnd`.
-   - **Renderer**: nothing; per-scene view resources go with the views the host
-     unpublishes.
-2. The engine resets pause to off and the simulation clock to zero, and reports
-   the session as ended.
-3. Module `OnFrameStart` runs. The host's clears the stage
-   (`SceneStage::Clear()`) and sets the frame's scene to what it wants shown
-   after a session: the player shows none; a future in-process editor mode shows
-   the edited scene again. The scripting module sees the scene change in later
-   phases with no instances left to end.
+In the `OnFrameStart` that follows, the host clears the stage
+(`SceneStage::Clear()`) and sets the frame's scene to what it wants shown after
+a session: the player shows none; a future in-process editor mode shows the
+edited scene again.
 
 The asset loader cache is not cleared: the next session reuses loaded assets.
 Recooked content is picked up only when the host remounts
@@ -590,7 +389,7 @@ owns the pre- and post-session scene, which is what such a mode needs. What it
 would still require, and this design does not provide, is a cooked source for
 the runtime scene (an in-memory cook or a cook to disk) and a scripting module
 that attaches instances only inside a session, so publishing the edited scene
-with script slots does not start them. Neither changes the hooks above.
+with script slots does not start them. Neither changes the session hooks.
 
 ### 4.5 Who holds control after Stop
 
@@ -858,21 +657,21 @@ mistaken for covered:
 Recorded 2026-10-11; review position added 2026-10-12. The decision stands until
 the owner changes it.
 
-| Question                                        | Decision                                                                                                                                      | Review                                                                                                                                                                                |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Physics hydration in the player                 | No: the editor has no physics sidecar authoring in V0.1.                                                                                      | Confirmed. The world-owning module still uses the session hooks ([§4.4](#44-session-lifecycle)).                                                                                      |
-| Free or orbit debug camera in the player        | No: the player is a game player and shows the scene's active camera.                                                                          | Confirmed; matches every shipped-game launcher.                                                                                                                                       |
-| Exposure and post-process editing in the player | No: the editor and the scene are the player's only sources.                                                                                   | Confirmed.                                                                                                                                                                            |
-| Editor interop adopting the host or publisher   | No. A GitHub issue only if a concrete benefit appears.                                                                                        | Confirmed; the interop's runner has a different event loop and lifetime (`EngineRunner.cpp:43-269`).                                                                                  |
-| Order                                           | `Oxygen.Host` → Player → one demo without DemoShell → DemoShell → the other examples.                                                         | Confirmed.                                                                                                                                                                            |
-| UI                                              | Minimal, shared between player and DemoShell: UE-style view-mode and show-flag menus as console shortcuts; Play/Pause/Stop at the top centre. | Confirmed, with Step beside Pause.                                                                                                                                                    |
-| Console in the player                           | Mandatory: console window and command palette.                                                                                                | Confirmed.                                                                                                                                                                            |
-| Pause and frame step                            | Built into `AsyncEngine`, with a simple API, plus `SimulationClock::StepFixed()` and `EngineModule::TicksWhenPaused()` (2026-10-12).          | Confirmed, plus `EngineModule::TicksWhenPaused()` and `SimulationClock::StepFixed()` ([§4.3](#43-pause-and-step-semantics)). Both are small; the first is needed by any shipped game. |
-| Stop without exiting                            | Built into the engine; returns control to the editor. The editor keeps one player running across Play and Stop (2026-10-12).                  | Confirmed. Needs the editor flow change in [P-5](#p-5-editor-flow-with-a-warm-player).                                                                                                |
-| Remount on editor `play`                        | Always (2026-10-12).                                                                                                                          | As recommended in [P-4](#p-4-recooked-content-in-a-warm-player).                                                                                                                      |
-| View mode and show flags                        | Main game view only. Other views are set up by their owner; MultiView sets up its own.                                                        | Confirmed; the host owns them as viewport-client state ([§5.2](#52-main-view-console-variables)).                                                                                     |
-| UI tests in the player                          | None.                                                                                                                                         | Confirmed; the widgets are tested where they live.                                                                                                                                    |
-| DemoShell settings                              | Unchanged, except the Diagnostics panel's render mode, which goes through `host.view_mode` in E2 (2026-10-12).                                | Done in E2: the panel's render and debug mode are gone and `host.view_mode` is archived ([§5.2](#52-main-view-console-variables)).                                                    |
+| Question                                        | Decision                                                                                                                                      | Review                                                                                                                                                                                                                |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Physics hydration in the player                 | No: the editor has no physics sidecar authoring in V0.1.                                                                                      | Confirmed. The world-owning module still uses the session hooks ([§4.4](#44-session-lifecycle)).                                                                                                                      |
+| Free or orbit debug camera in the player        | No: the player is a game player and shows the scene's active camera.                                                                          | Confirmed; matches every shipped-game launcher.                                                                                                                                                                       |
+| Exposure and post-process editing in the player | No: the editor and the scene are the player's only sources.                                                                                   | Confirmed.                                                                                                                                                                                                            |
+| Editor interop adopting the host or publisher   | No. A GitHub issue only if a concrete benefit appears.                                                                                        | Confirmed; the interop's runner has a different event loop and lifetime (`EngineRunner.cpp:43-269`).                                                                                                                  |
+| Order                                           | `Oxygen.Host` → Player → one demo without DemoShell → DemoShell → the other examples.                                                         | Confirmed.                                                                                                                                                                                                            |
+| UI                                              | Minimal, shared between player and DemoShell: UE-style view-mode and show-flag menus as console shortcuts; Play/Pause/Stop at the top centre. | Confirmed, with Step beside Pause.                                                                                                                                                                                    |
+| Console in the player                           | Mandatory: console window and command palette.                                                                                                | Confirmed.                                                                                                                                                                                                            |
+| Pause and frame step                            | Built into `AsyncEngine`, with a simple API, plus `SimulationClock::StepFixed()` and `EngineModule::TicksWhenPaused()` (2026-10-12).          | Confirmed, plus `EngineModule::TicksWhenPaused()` and `SimulationClock::StepFixed()` ([pause and sessions](../engine/pause-and-sessions.md#a-paused-frame)). Both are small; the first is needed by any shipped game. |
+| Stop without exiting                            | Built into the engine; returns control to the editor. The editor keeps one player running across Play and Stop (2026-10-12).                  | Confirmed. Needs the editor flow change in [P-5](#p-5-editor-flow-with-a-warm-player).                                                                                                                                |
+| Remount on editor `play`                        | Always (2026-10-12).                                                                                                                          | As recommended in [P-4](#p-4-recooked-content-in-a-warm-player).                                                                                                                                                      |
+| View mode and show flags                        | Main game view only. Other views are set up by their owner; MultiView sets up its own.                                                        | Confirmed; the host owns them as viewport-client state ([§5.2](#52-main-view-console-variables)).                                                                                                                     |
+| UI tests in the player                          | None.                                                                                                                                         | Confirmed; the widgets are tested where they live.                                                                                                                                                                    |
+| DemoShell settings                              | Unchanged, except the Diagnostics panel's render mode, which goes through `host.view_mode` in E2 (2026-10-12).                                | Done in E2: the panel's render and debug mode are gone and `host.view_mode` is archived ([§5.2](#52-main-view-console-variables)).                                                                                    |
 
 ## 11. Open problems for review
 

@@ -94,7 +94,7 @@ launch file for a cooked example scene and runs the player with it.
 - Input reaches the scene's mapping contexts. Closing the window, `ngin.quit`,
   or `oxygen.app.request_stop()` ends the process. The toolbar's Stop and
   `ngin.session.end` end only the play session
-  ([runtime host](runtime-host.md#4-pause-frame-step-and-play-sessions)).
+  ([pause and sessions](../engine/pause-and-sessions.md)).
 
 ## Control and events
 

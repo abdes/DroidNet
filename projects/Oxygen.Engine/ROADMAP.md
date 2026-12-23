@@ -260,6 +260,7 @@ link named "Design" leads to it.
 | [VX-OVERLAY-01]                               | 🧩  | Partly&nbsp;built | World-space editor overlays                                   |
 | [VX-VIEW-01]                                  | 💤  | Put&nbsp;off      | Per-view preparation cost                                     |
 | [VX-VIEW-02]                                  | 💤  | Put&nbsp;off      | Advanced view execution                                       |
+| [VX-RECORD-01]                                | 💤  | Put&nbsp;off      | Multi-threaded command recording                              |
 | [VX-OFFSCREEN-01]                             | 🔍  | Unproven          | Headless lifecycle                                            |
 | [A view's depth prepass setting does nothing] | 🐞  | Fault             | `depth_prepass_mode` in `CompositionView.h:55` is never read. |
 | [VX-CPU-01]                                   | 💤  | Put&nbsp;off      | Exposure CPU cost                                             |
@@ -268,6 +269,15 @@ link named "Design" leads to it.
 | [VX-QUAL-01]                                  | 🔍  | Unproven          | Allocation-failure coverage                                   |
 | [VX-EVIDENCE-01]                              | 🔍  | Unproven          | Reproducible baselines                                        |
 | [Direct upload]                               | 📄  | Proposal          | Texture data read straight into upload memory                 |
+
+### Open items of the engine core
+
+The loop, its modules and its time.
+
+| Item   |     | Kind | What it is                                            |
+| ------ | --- | ---- | ----------------------------------------------------- |
+| [#275] | 🐞  | Bug  | A critical module that fails does not stop the engine |
+| [#276] | 🐞  | Bug  | Examples update the scene a second time in a frame    |
 
 ### Open items of the content pipeline
 
@@ -995,12 +1005,30 @@ Belongs to: InitViews / scene preparation ·
 
 ### VX-VIEW-02
 
-**Advanced view execution.** Scope parallel recording, multi-GPU, per-view
-dynamic resolution, broader show flags and XR multiview as separate increments.
-Mobile is outside the desktop PRD.
+**Advanced view execution.** Scope multi-GPU, per-view dynamic resolution,
+broader show flags and XR multiview as separate increments. Mobile is outside
+the desktop PRD.
 
 Belongs to: Composition ·
 [Extensions](design/vortex/multi-view-composition.md#19-non-goals-and-deferred-work)
+
+### VX-RECORD-01
+
+**Multi-threaded command recording.** All command lists are recorded on the main
+thread, one after the other. Direct3D 12 allows several threads to record at the
+same time, each into its own list. A stage would hand its recording to the
+thread pool and wait for it as a [coroutine](design/engine/coroutines.md), so
+the order of the stages stays as it is written.
+
+It needs a design first. Measure how much of a frame is recording, and in which
+stages. Then settle what one job records (a view, a stage, or a part of its draw
+calls), how the lists are submitted in the order of the frame, how the state of
+a resource passes from one list to the next, and what recorders may share: the
+resource registry has one lock for all.
+
+Belongs to: Vortex + Graphics ·
+[Recorder](src/Oxygen/Graphics/Common/CommandRecorder.h) ·
+[Registry](src/Oxygen/Graphics/Common/ResourceRegistry.h)
 
 ### VX-OFFSCREEN-01
 
@@ -1210,6 +1238,7 @@ original text is in Git:
 [VX-OVERLAY-01]: #vx-overlay-01
 [VX-VIEW-01]: #vx-view-01
 [VX-VIEW-02]: #vx-view-02
+[VX-RECORD-01]: #vx-record-01
 [VX-OFFSCREEN-01]: #vx-offscreen-01
 [#54]: https://github.com/abdes/DroidNet/issues/54
 [A view's depth prepass setting does nothing]:
@@ -1393,6 +1422,8 @@ original text is in Git:
 [#272]: https://github.com/abdes/DroidNet/issues/272
 [#273]: https://github.com/abdes/DroidNet/issues/273
 [#274]: https://github.com/abdes/DroidNet/issues/274
+[#275]: https://github.com/abdes/DroidNet/issues/275
+[#276]: https://github.com/abdes/DroidNet/issues/276
 [#138]: https://github.com/abdes/DroidNet/issues/138
 [#139]: https://github.com/abdes/DroidNet/issues/139
 [#137]: https://github.com/abdes/DroidNet/issues/137
