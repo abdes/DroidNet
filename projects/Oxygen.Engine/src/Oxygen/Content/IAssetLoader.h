@@ -618,7 +618,8 @@ public:
 
   //! Enumerate input mapping-context entries from currently mounted sources.
   /*!
-   Reads each effective context's descriptor on the thread pool.
+   Reads each effective context's descriptor on the thread pool. A context
+   whose descriptor cannot be read is left out, with a warning.
   */
   [[nodiscard]] virtual auto EnumerateMountedInputContextsAsync()
     -> co::Co<std::vector<MountedInputContextEntry>> = 0;
@@ -647,24 +648,24 @@ public:
     -> std::shared_ptr<data::BufferResource> = 0;
 
   //! Get cached asset without triggering a load.
-  //! Resolve cached dependency in the retained origin, then active external
-  //! roots.
+  //! With a `context`, the asset that `context` bound when it loaded, or null
+  //! when it bound none under `key`; the mounts of now play no part.
   [[nodiscard]] virtual auto GetMaterialAsset(const data::AssetKey& key,
     const data::Asset& context) -> std::shared_ptr<data::MaterialAsset> = 0;
   [[nodiscard]] virtual auto GetMaterialAsset(const data::AssetKey& key)
     -> std::shared_ptr<data::MaterialAsset> = 0;
 
   //! Get cached asset without triggering a load.
-  //! Resolve cached dependency in the retained origin, then active external
-  //! roots.
+  //! With a `context`, the asset that `context` bound when it loaded, or null
+  //! when it bound none under `key`; the mounts of now play no part.
   [[nodiscard]] virtual auto GetGeometryAsset(const data::AssetKey& key,
     const data::Asset& context) -> std::shared_ptr<data::GeometryAsset> = 0;
   [[nodiscard]] virtual auto GetGeometryAsset(const data::AssetKey& key)
     -> std::shared_ptr<data::GeometryAsset> = 0;
 
   //! Get cached asset without triggering a load.
-  //! Resolve cached dependency in the retained origin, then active external
-  //! roots.
+  //! With a `context`, the asset that `context` bound when it loaded, or null
+  //! when it bound none under `key`; the mounts of now play no part.
   [[nodiscard]] virtual auto GetScriptAsset(const data::AssetKey& key,
     const data::Asset& context) -> std::shared_ptr<data::ScriptAsset> = 0;
   [[nodiscard]] virtual auto GetScriptAsset(const data::AssetKey& key)

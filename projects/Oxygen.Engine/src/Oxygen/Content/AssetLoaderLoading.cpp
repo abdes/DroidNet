@@ -14,6 +14,7 @@
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -332,6 +333,11 @@ auto AssetLoader::LoadAssetPublicationAsync(const data::AssetKey& key,
     = Finally([this] noexcept -> void { EndAcceptedLoad(); });
   AssertOwningThread();
   request = AdmitAssetRequest(NormalizeLoadRequest(std::move(request)));
+  if (!nursery_) {
+    throw std::runtime_error(
+      "AssetLoader must be activated before async loads (LoadAssetAsync)");
+  }
+  RequireThreadPool("async loads (LoadAssetAsync)");
   constexpr auto kind = AssetKind<T>();
   RecordAssetTelemetry(kind, LoadTelemetryEvent::kRequest);
   const auto target = PrepareAssetLoadRequest(key, source, request.scope);
@@ -475,6 +481,18 @@ auto AssetLoader::DecodeAndPublishAssetAsync(data::AssetKey key,
   } catch (const co::TaskCancelledException& error) {
     RecordAssetTelemetry(kind, LoadTelemetryEvent::kCancellation);
     throw OperationCancelledException(error.what());
+  } catch (const std::exception& error) {
+    if (releases->IsClosed() || ResolveSourceForId(target.source_id)) {
+      throw;
+    }
+    // The source left the mounts, so its bytes may have changed while they
+    // were read: the failure says nothing about the content.
+    LOG_F(INFO,
+      "Load of asset {} ends with nothing: its source left the "
+      "mounts ({})",
+      key, error.what());
+    RecordAssetTelemetry(kind, LoadTelemetryEvent::kDecodeFailure);
+    co_return internal::SharedContentResult {};
   }
 }
 
@@ -493,6 +511,11 @@ auto AssetLoader::BindAssetAsync(const data::AssetKey& key,
   if (!source) {
     throw ContentLoadError(
       ContentLoadFailure::kDependencyMissing, dependency + " is missing");
+  }
+  if (const auto content = ResolveSourceForId(*source);
+    content && content->GetAssetType(key) != AssetKind<T>()) {
+    throw ContentLoadError(ContentLoadFailure::kReferenceInvalid,
+      dependency + " is another kind of asset");
   }
   auto acquired
     = co_await AwaitDependency(LoadAssetPublicationAsync<T>(key, source,

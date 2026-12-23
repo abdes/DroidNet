@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -138,6 +139,33 @@ namespace {
     const auto& fog = *fog_run;
 
     EXPECT_EQ(fog.shown, ResourceKey::kError);
+  }
+
+  //! A texture of another source whose descriptor is damaged does not load: it
+  //! is an optional input, so the scene loads and the field shows the error
+  //! texture.
+  NOLINT_TEST_F(AssetLoaderPoolTest, DamagedTextureOfAnotherSourceShowsTheError)
+  {
+    auto textures = LooseCookedRoot { "test", kTextureSeed };
+    const auto texture
+      = data::AssetKey::FromVirtualPath(textures.DescribeTexture(
+        "fog.otex", textures.AddTexture(TextureBuilder {})));
+    auto files = textures.Files();
+    files.at(textures.StoredPath("fog.otex")).front() ^= std::byte { 0xFFU };
+    auto content = LooseCookedRoot { "test", kSceneSeed };
+    const auto scene_key = AddFoggedScene(content, "fogged.oscene",
+      [&texture](SceneBuilder& scene) -> data::ResourceReferenceIndex {
+        return scene.ExternalTexture(texture);
+      });
+    cooker::testing::Materialize(files, TempDir() / "textures");
+    cooker::testing::Materialize(content.Files(), TempDir() / "scene");
+    loader_.AddLooseCookedRoot(TempDir() / "textures");
+    loader_.AddLooseCookedRoot(TempDir() / "scene");
+
+    const auto fog_run = WhileActive(LoadFogTexture(loader_, scene_key));
+    ASSERT_HAS_VALUE(fog_run);
+
+    EXPECT_EQ(fog_run->shown, ResourceKey::kError);
   }
 
 } // namespace

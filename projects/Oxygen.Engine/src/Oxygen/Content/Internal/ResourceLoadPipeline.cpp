@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <memory>
 #include <optional>
 #include <span>
@@ -330,7 +331,20 @@ namespace {
       co_return cached;
     }
     releases->RequireOpen();
-    auto decoded = co_await decode_fn();
+    std::shared_ptr<void> decoded;
+    try {
+      decoded = co_await decode_fn();
+    } catch (const std::exception& error) {
+      if (releases->IsClosed() || access.IsReadable()) {
+        throw;
+      }
+      // The source left the mounts, so its bytes may have changed while they
+      // were read: the failure says nothing about the content.
+      LOG_F(INFO,
+        "Load of resource {} ends with nothing: its source left the "
+        "mounts ({})",
+        key.get(), error.what());
+    }
     releases->RequireOpen();
     callbacks->assert_owning_thread();
     if (!decoded) {

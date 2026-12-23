@@ -23,10 +23,12 @@
 #include <Oxygen/Base/Sha256.h>
 #include <Oxygen/Content/AssetLoader.h>
 #include <Oxygen/Content/IAssetLoader.h>
+#include <Oxygen/Cooker/testing/DescriptorDefects.h>
 #include <Oxygen/Cooker/testing/LooseCookedRoot.h>
 #include <Oxygen/Cooker/testing/Materialize.h>
 #include <Oxygen/Cooker/testing/SceneBuilder.h>
 #include <Oxygen/Core/Types/AssetKey.h>
+#include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/PakFormat_world.h>
 #include <Oxygen/Data/SceneIds.h>
 #include <Oxygen/Data/Schema/Generated.SceneComponents.h>
@@ -465,6 +467,37 @@ NOLINT_TEST_F(AssetLoaderSceneQueryTest, BridgesCompleteOnTheOwningThread)
   EXPECT_EQ(PositionXOf(*reads.node), kStreetX);
   EXPECT_EQ(reads.hierarchy_thread, owner);
   EXPECT_EQ(reads.node_thread, owner);
+}
+
+//! A scene whose descriptor does not match its hash cannot be read: asked for
+//! itself it gives no hierarchy, and as an instance it is reported and
+//! contributes no nodes.
+NOLINT_TEST_F(AssetLoaderPoolTest, DamagedSceneHasNoHierarchy)
+{
+  auto broken = SceneBuilder { "Broken" };
+  broken.Node("Root");
+  auto descriptor = broken.Bytes();
+  oxygen::cooker::testing::DescriptorDefects::CorruptContentHash(descriptor);
+  auto content = LooseCookedRoot { "test" };
+  const auto damaged = content.Add({
+    .type = data::AssetType::kScene,
+    .leaf = "Broken.oscene",
+    .descriptor = std::move(descriptor),
+  });
+  const auto depot = content.Scene("Depot.oscene",
+    Instancing({ .name = "Depot", .source = damaged, .changes = {} }).scene);
+  oxygen::cooker::testing::Materialize(content.Files(), TempDir() / "damaged");
+  loader_.AddLooseCookedRoot(TempDir() / "damaged");
+
+  const auto direct
+    = oxygen::co::Run(loop_, loader_.ReadMountedSceneHierarchyAsync(damaged));
+  const auto instanced
+    = oxygen::co::Run(loop_, loader_.ReadMountedSceneHierarchyAsync(depot));
+
+  EXPECT_FALSE(direct.has_value());
+  ASSERT_HAS_VALUE(instanced);
+  EXPECT_EQ(instanced->issues.size(), 1U);
+  EXPECT_EQ(instanced->nodes.size(), 2U);
 }
 
 } // namespace

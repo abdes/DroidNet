@@ -60,6 +60,7 @@
 #include <Oxygen/Data/ScriptResource.h>
 #include <Oxygen/Data/TextureResource.h>
 #include <Oxygen/Engine/Scripting/ScriptBytecodeBlob.h>
+#include <Oxygen/OxCo/Awaitables.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/LiveObject.h>
 #include <Oxygen/OxCo/Nursery.h>
@@ -776,7 +777,9 @@ public:
         std::shared_ptr<T> result;
         try {
           EnsureLoadEpoch(epoch);
-          result = co_await LoadResourceAsync<T>(key, request);
+          // Not cancelled, so that the callback is always called.
+          result
+            = co_await co::NonCancellable(LoadResourceAsync<T>(key, request));
         } catch (const std::exception& e) {
           LOG_F(ERROR, "StartLoadResource failed: {}", e.what());
         }
@@ -832,12 +835,13 @@ public:
         try {
           EnsureLoadEpoch(epoch);
           std::span<const uint8_t> span(bytes.data(), bytes.size());
-          result = co_await LoadResourceAsync<T>(
-            {
+          // Not cancelled, so that the callback is always called.
+          result = co_await co::NonCancellable(LoadResourceAsync<T>(
+            CookedResourceData<T> {
               .key = key,
               .bytes = span,
             },
-            request);
+            request));
         } catch (const std::exception& e) {
           LOG_F(ERROR, "StartLoadResource (cooked) failed: {}", e.what());
         }
@@ -1228,22 +1232,26 @@ private:
     EnsureLoadEpoch(epoch);
     BeginAcceptedLoad();
     auto completion = Finally([this]() noexcept -> auto { EndAcceptedLoad(); });
-    nursery_->Start([this, key, request, origin, exact_source, epoch,
-                      completion = std::move(completion),
-                      on_complete
-                      = std::move(on_complete)]() mutable -> co::Co<> {
-      static_cast<void>(completion);
-      static_cast<void>(origin);
-      std::shared_ptr<T> result;
-      try {
-        EnsureLoadEpoch(epoch);
-        result = co_await ExecuteAssetLoadAsync<T>(key, exact_source, request);
-      } catch (const std::exception& e) {
-        LOG_F(ERROR, "StartLoadAsset failed: {}", e.what());
-      }
-      on_complete(std::move(result));
-      co_return;
-    });
+    nursery_->Start(
+      [this, key, request, origin, exact_source, epoch,
+        completion = std::move(completion),
+        on_complete = std::move(on_complete)]() mutable -> co::Co<> {
+        static_cast<void>(completion);
+        static_cast<void>(origin);
+        std::shared_ptr<T> result;
+        try {
+          EnsureLoadEpoch(epoch);
+          // `Stop()` cancels the nursery, and a cancelled wait may never
+          // resume. The callback is always called: wait until the operation has
+          // ended.
+          result = co_await co::NonCancellable(
+            ExecuteAssetLoadAsync<T>(key, exact_source, request));
+        } catch (const std::exception& e) {
+          LOG_F(ERROR, "StartLoadAsset failed: {}", e.what());
+        }
+        on_complete(std::move(result));
+        co_return;
+      });
   }
 
   template <IsTyped T>

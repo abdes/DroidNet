@@ -107,13 +107,13 @@ namespace {
         || source->GetAssetType(key) != data::AssetType::kScene) {
         return nullptr;
       }
-      const auto desc_reader = source->CreateAssetDescriptorReader(key);
-      if (!desc_reader) {
-        LOG_F(
-          WARNING, "scene {} has no readable descriptor", data::to_string(key));
-        return nullptr;
-      }
       try {
+        const auto desc_reader = source->CreateAssetDescriptorReader(key);
+        if (!desc_reader) {
+          LOG_F(WARNING, "scene {} has no readable descriptor",
+            data::to_string(key));
+          return nullptr;
+        }
         const auto references = source->ReadAssetReferences(key);
         const LoaderContext context {
           .current_asset_key = key,

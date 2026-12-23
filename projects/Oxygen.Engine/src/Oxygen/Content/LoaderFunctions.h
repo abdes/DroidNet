@@ -27,11 +27,10 @@ concept LoadFunctionForStream = requires(F f, LoaderContext context) {
 
 //! Concept for asset/resource load functions used with AssetLoader.
 /*!
- Load and unload functions are always registered as a pair for a specific asset
- or resource type `T`, where `T` is deduced from the load function's return
- type. The load function constructs and returns a fully initialized asset or
- resource from a data stream, while the unload function performs cleanup when
- the object is evicted from the cache. Both must consistently use the type `T`.
+ A load function is registered for one asset or resource type `T`, deduced from
+ its return type. It constructs and returns a fully initialized asset or
+ resource from cooked bytes. An evicted object needs no cleanup function: its
+ destructor does the cleanup.
 
  ### Load Function Requirements
 
@@ -68,8 +67,6 @@ concept LoadFunctionForStream = requires(F f, LoaderContext context) {
  Return null only for explicit non-error soft-decline cases.
 
  @param context LoaderContext for the load function (see above)
- @param resource Shared pointer to resource for unload function
- @param loader AssetLoader reference for unload function
 */
 template <typename F>
 concept LoadFunction = LoadFunctionForStream<F>;

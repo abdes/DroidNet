@@ -33,9 +33,9 @@ namespace oxygen::content::internal {
 
  Binding rule (owning thread):
 
- 1. Resolve `source` into the loader-owned 16-bit source id.
- 2. Map `resource_type_id` into the `ResourceTypeList` index.
- 3. Pack `(source_id, resource_type_index, resource_index)` into `ResourceKey`.
+ 1. Map `resource_type_id` into the `ResourceTypeList` index.
+ 2. Intern `(source, resource type index, resource_index)`, which gives the
+    opaque `ResourceKey` of that identity.
 
  @note This type intentionally carries `TypeId` instead of a template parameter
        so decode code can stay non-templated and avoid knowledge of the runtime

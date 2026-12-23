@@ -444,43 +444,49 @@ struct MountedInputContextDesc {
   std::string name;
 };
 
+//! The descriptor and name of the input context `key` of `source`; none, with
+//! a warning, when its descriptor cannot be read.
 auto ReadInputMappingContextAssetDesc(const internal::IContentSource& source,
   const oxygen::data::AssetKey& key) -> std::optional<MountedInputContextDesc>
-{
+try {
+  const auto refuse = [&key](const std::string_view reason) -> std::nullopt_t {
+    LOG_F(WARNING, "input context {} is left out: {}",
+      oxygen::data::to_string(key), reason);
+    return std::nullopt;
+  };
   auto desc_reader = source.CreateAssetDescriptorReader(key);
   if (!desc_reader) {
-    return std::nullopt;
+    return refuse("its descriptor is absent");
   }
 
   const auto base_pos = desc_reader->Position();
   auto blob = desc_reader->ReadBlob(
     sizeof(oxygen::data::pak::input::InputMappingContextAssetDesc));
   if (!base_pos || !blob) {
-    return std::nullopt;
+    return refuse("its descriptor is truncated");
   }
   const auto parsed_desc = oxygen::serio::CopyAt<
     oxygen::data::pak::input::InputMappingContextAssetDesc>(
     std::span<const std::byte>(*blob));
   if (!parsed_desc) {
-    return std::nullopt;
+    return refuse("its descriptor is truncated");
   }
 
   auto result = MountedInputContextDesc {};
   result.desc = *parsed_desc;
   if (static_cast<oxygen::data::AssetType>(result.desc.header.asset_type)
     != oxygen::data::AssetType::kInputMappingContext) {
-    return std::nullopt;
+    return refuse("its descriptor is of another kind of asset");
   }
-  try {
-    result.name = oxygen::content::loaders::ResolveDescriptorString(
-      oxygen::content::loaders::ReadDescriptorStrings(
-        *desc_reader, *base_pos, result.desc.header),
-      result.desc.header.name_offset, "input context name");
-  } catch (const std::runtime_error&) {
-    return std::nullopt;
-  }
-
+  result.name = oxygen::content::loaders::ResolveDescriptorString(
+    oxygen::content::loaders::ReadDescriptorStrings(
+      *desc_reader, *base_pos, result.desc.header),
+    result.desc.header.name_offset, "input context name");
   return result;
+} catch (const std::runtime_error& error) {
+  LOG_F(WARNING, "input context {} is left out: {}",
+    oxygen::data::to_string(key), error.what());
+  return std::nullopt;
 }
 
 //! The effective input contexts of `view`, each read from its descriptor.
@@ -2402,15 +2408,6 @@ auto AssetLoader::DecodeAssetAsyncErasedImpl(const TypeId type_id,
 {
   AssertOwningThread();
 
-  if (!nursery_) {
-    throw std::runtime_error(
-      "AssetLoader must be activated before async loads (LoadAssetAsync)");
-  }
-  if (!thread_pool_) {
-    throw std::runtime_error(
-      "AssetLoader requires a thread pool for async loads (LoadAssetAsync)");
-  }
-
   // The caller selected the origin before admission; keep it through decode.
   const auto resolved_id = preferred_source_id.has_value()
     ? preferred_source_id
@@ -2565,7 +2562,16 @@ auto AssetLoader::BindExternalTextures(const data::Asset& asset,
     if (reference.kind != data::KeyReferenceKind::kTexture || view == nullptr) {
       continue;
     }
-    const auto match = view->ResolveTexture(reference.key);
+    auto match = decltype(view->ResolveTexture(reference.key)) {};
+    try {
+      match = view->ResolveTexture(reference.key);
+    } catch (const std::exception& error) {
+      LOG_F(WARNING,
+        "Asset '{}' shows the error texture for texture {}, whose descriptor "
+        "cannot be read: {}",
+        asset.GetAssetName(), nostd::to_string(reference.key), error.what());
+      continue;
+    }
     if (!match) {
       LOG_F(WARNING,
         "Asset '{}' shows the error texture for texture {}, which no mounted "
