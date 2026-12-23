@@ -1,5 +1,10 @@
 # Content model
 
+- **Purpose:** What the Content module owns, and the concepts that its other
+  documents build on.
+- **Status:** Built.
+- **Reviewed:** 2026-12-23
+
 This document is the **single source of truth** for the _conceptual model_ and
 _module boundaries_ of the Oxygen Content subsystem.
 
@@ -42,7 +47,8 @@ In practice, it owns:
 Content does **not**:
 
 - Submit GPU uploads, track GPU residency, or manage GPU memory budgets
-- Interpret editor virtual paths (resolution happens above Content)
+- Interpret editor virtual paths (resolution happens above Content), except to
+  [find a texture](#editor-integration-virtual-paths-are-resolved-above-content)
 
 GPU staging/submission is handled by the Vortex upload/resource layer on top of
 Graphics command recording.
@@ -54,9 +60,11 @@ Graphics command recording.
 ### 1) Preserve resolved source identity
 
 Resource table indices belong to their cooked source. Asset dependencies resolve
-in the owning source first; absent external AssetKeys may resolve through active
-source precedence. Once published, the direct dependency edge retains the actual
-resolved source. Contextual reads and repeated publication reuse that binding.
+by [source precedence](#sources-and-resolution-order), in one view of the
+mounted layers that is captured when the load starts. So a patch replaces what
+an unchanged scene uses. Once published, the direct dependency edge retains the
+actual resolved source. Contextual reads and repeated publication reuse that
+binding.
 
 Loaded assets expose `SourceOrigin` (persistent key and runtime instance). Use
 the retained asset for dependency queries and release; an AssetKey-only query
@@ -99,10 +107,12 @@ directory).
 
 ### Sources and resolution order
 
-- `AssetLoader` mounts sources via `AddPakFile(...)` and
-  `AddLooseCookedRoot(...)`.
+- `AssetLoader` mounts sources one by one via `AddPakFile(...)` and
+  `AddLooseCookedRoot(...)`, or as a whole set via `PrepareMountsAsync(...)` and
+  `CommitPreparedMounts(...)`.
 - Asset discovery is `AssetKey`-based and **last-mounted-wins** in deterministic
-  registration order.
+  registration order. A pak can also delete a key: the layers below it are then
+  not searched ([patch resolution](patch-resolution.md)).
 - The editor is responsible for registering sources in a deterministic order for
   Play-in-Editor workflows.
 
@@ -111,8 +121,8 @@ directory).
 `data::SourceKey` is the persistent UUIDv7 in the PAK header or loose index.
 `data::SourceInstanceId` identifies one runtime opening. Refreshing the same
 root with unchanged `SourceKey` bytes creates a new instance, so old and new
-decoded content cannot alias. Duplicate persistent keys make key-only source
-selection ambiguous; they do not merge cache entries.
+decoded content cannot alias. A second source with the `SourceKey` of a mounted
+one is refused (`SourceKeyConflictError`).
 
 `AssetKey` identifies an authored asset; the same key can occur in different
 sources, with explicit source selection or normal mount precedence choosing the
@@ -134,7 +144,7 @@ owns identity fields, metadata retention and the next ownership migration.
 ## Editor integration: virtual paths are resolved above Content
 
 Scenes and editor UX typically address assets by **virtual path** (for example,
-`/Content/Materials/DarkWood.mat`). Content does not interpret virtual paths.
+`/Content/Materials/DarkWood.omat`). Content does not interpret virtual paths.
 
 Instead, editor/tooling resolves:
 
@@ -145,9 +155,13 @@ Instead, editor/tooling resolves:
 The helper responsible for the first step is `VirtualPathResolver`:
 
 - Uses mounted cooked indexes (`container.index.bin`) for loose cooked roots.
-- Can use PAK browse indexes when present.
-- Resolves **last-mounted-wins** and logs a warning when the same virtual path
-  maps to different `AssetKey`s across mounts.
+- Uses the browse index of each PAK.
+- Resolves **last-mounted-wins**, deletions included, and logs a warning when
+  the same virtual path maps to different `AssetKey`s across mounts.
+
+A texture has no asset of its own, so the resolver does not find it.
+`AssetLoader::ResolveTextureResourceKey` takes its virtual path and returns the
+`ResourceKey` of the texture in the newest mount that has it.
 
 ## Key types and where they fit
 
@@ -155,7 +169,8 @@ This is the conceptual role of the core types (names match the code).
 
 - `PakFile`
   - Read-only view of one `.pak`: header/footer, asset directory lookup,
-    resource tables, and separate readers for data regions.
+    resource tables, catalog and browse index. Payloads are not read through it:
+    the source opens the file for them, and awaits the reads.
 - `internal::IContentSource`
   - Internal abstraction representing a mounted cooked source.
   - Implemented by at least PAK-backed and loose-cooked-backed source adapters.
@@ -168,8 +183,7 @@ This is the conceptual role of the core types (names match the code).
   - Provides `desc_reader` (descriptor stream) and, for a resource, `payload`
     (its payload buffer, read before the loader runs) plus `source_instance`,
     `work_offline` policy, optional `DependencyCollector` for identity-only
-    dependency recording, and optional `source_pak` / `source_content` source
-    views.
+    dependency recording, and optional `source_content`, the mounted source.
 - `ResourceTable<T>`
   - Lightweight offset resolver: maps a PAK resource index to the descriptor
     offset.
@@ -188,9 +202,9 @@ flowchart TD
   A["Caller: LoadAssetAsync&lt;T&gt;(AssetKey) or StartLoadAsset&lt;T&gt;(AssetKey)"] --> B{"Cache hit?"}
   B -- Yes --> C["Acquire one request control for the cached instance"]
   B -- No --> D["Resolve AssetKey to (source, locator)<br/>(owning thread)"]
-  D --> E["Read cooked bytes (descriptor + tables/payloads)<br/>(thread pool)"]
+  D --> E["Read cooked bytes (descriptor + references)<br/>(thread pool)"]
   E --> F["Decode via registered loader<br/>Collect identity deps (DependencyCollector)<br/>(thread pool)"]
-  F --> G["Bind dependencies, freeze the bundle, then publish<br/>(owning thread)"]
+  F --> G["Load and bind dependencies, freeze the bundle, then publish<br/>(owning thread)"]
   G --> H["Fulfill awaiters / invoke StartLoad callback<br/>(owning thread)"]
 ```
 
@@ -201,7 +215,7 @@ flowchart TD
   A["Caller: LoadResourceAsync&lt;T&gt;(ResourceKey) or StartLoadResource&lt;T&gt;(ResourceKey)"] --> B{"Cache hit?"}
   B -- Yes --> C["Acquire one request control for the cached instance"]
   B -- No --> D["Resolve ResourceKey to source + offsets<br/>(owning thread)"]
-  D --> E["Read cooked bytes (table + payload)<br/>(thread pool)"]
+  D --> E["Read the table row, then await the payload<br/>(owning thread)"]
   E --> F["Decode via registered loader<br/>(thread pool)"]
   F --> G["Publish to cache<br/>(owning thread)"]
   G --> H["Fulfill awaiters / invoke StartLoad callback<br/>(owning thread)"]
@@ -280,7 +294,7 @@ How a geometry asset decomposes for rendering, and what its materials name.
 | SubMesh  | MeshView | 1 : N       | 📏 A SubMesh groups one or more contiguous MeshViews (range slices of the Mesh), all rendered with the same material. |
 | SubMesh  | Material | 1 : 1       | 🎚️ Each SubMesh is rendered with a single Material instance.                                                          |
 | Material | Texture  | 0 : N       | 🖼️ A Material can have zero or more Textures (e.g., color maps, normal maps).                                         |
-| Material | Shader   | 1 : N       | 🧠 A Material can reference multiple Shaders, at most one per stage (see ShaderStageFlags).                           |
+| Material | Shader   | 0 : N       | 🧠 A Material can reference multiple Shaders, at most one per stage (see ShaderStageFlags), or none.                  |
 
 ### Dependency flowchart
 
@@ -289,8 +303,8 @@ flowchart TD
     Geometry["Geometry<br/>(1..N Meshes, LODs)"]
     Mesh["Mesh (LOD)<br/>(1..N SubMeshes)"]
     SubMesh["SubMesh<br/>(1..N MeshViews, 1 Material)"]
-    MeshView["MeshView<br/>(range of Mesh nodes)"]
-    Material["Material<br/>(0..N Textures, 1..N Shaders)"]
+    MeshView["MeshView<br/>(range of indices<br/>and vertices)"]
+    Material["Material<br/>(0..N Textures, 0..N Shaders)"]
     Texture["Texture"]
     Shader["Shader"]
 
@@ -299,7 +313,7 @@ flowchart TD
     SubMesh -- "1..N" --> MeshView
     SubMesh -- "1" --> Material
     Material -- "0..N" --> Texture
-    Material -- "1..N" --> Shader
+    Material -- "0..N" --> Shader
 ```
 
 ---

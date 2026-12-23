@@ -244,7 +244,7 @@ The authoritative definition is in `LoaderContext.h`.
 ### Key fields
 
 - `current_asset_key`: the asset currently being loaded (empty for resources)
-- `source_token`: identity-safe handle to the mounted source (used for
+- `source_instance`: identity-safe handle to the mounted source (used for
   `internal::ResourceRef`)
 - `desc_reader`: positioned at the start of the descriptor to decode
 - `payload`: for a resource, the buffer its payload was read into; the loader
@@ -252,7 +252,6 @@ The authoritative definition is in `LoaderContext.h`.
 - `work_offline`: CPU-only mode flag (no renderer/GPU side effects)
 - `dependency_collector`: optional identity-only dependency handoff for async
   decode
-- `source_pak`: the `PakFile` the descriptor originates from
 - `source_content`: source-agnostic content view for auxiliary reads (for
   example, scripting tables)
 - `parse_only`: skip dependency collection (tooling/unit tests)
@@ -284,7 +283,7 @@ if (!context.parse_only && context.dependency_collector) {
 if (!context.parse_only && context.dependency_collector) {
   if (texture_index != data::pak::kNoResourceIndex) {
     internal::ResourceRef ref {
-      .source = context.source_token,
+      .source = context.source_instance,
       .resource_type_id = data::TextureResource::ClassTypeId(),
       .resource_index = texture_index,
     };

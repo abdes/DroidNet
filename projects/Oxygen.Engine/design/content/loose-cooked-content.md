@@ -155,7 +155,7 @@ mount.
 ## Key terms
 
 - **Virtual path**: editor-facing identity persisted by scenes, e.g.
-  `/Content/Materials/DarkWood.mat`.
+  `/Content/Materials/DarkWood.omat`.
 - **Cooked root**: a directory containing cooked artifacts (descriptors,
   resource tables/data, and an index).
 - **Content source**: runtime-facing provider of cooked bytes registered with
