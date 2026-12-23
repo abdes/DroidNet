@@ -196,9 +196,10 @@ code runs. A new place of the lift, a push or a new body counts from the first
 step after it, at the earliest in the next frame. In return, the simulation
 stands still while the game asks and decides, and every step sees complete
 commands. When the same command is given twice before a step, the last one
-counts. Pushes add up. _Not built_
-([#167](https://github.com/abdes/DroidNet/issues/167)): the place of the lift
-comes one frame later than that, because the module
+counts. Pushes add up. A script can also push in its hook for the fixed step,
+which runs before the simulation computes this step, and then the push works in
+it. _Not built_ ([#167](https://github.com/abdes/DroidNet/issues/167)): the
+place of the lift comes one frame later than that, because the module
 [runs before](../../src/Oxygen/Core/EngineModule.h) the scene reports what game
 code wrote.
 
@@ -244,8 +245,10 @@ There is no usual value, because a wrong guess is hard to see: a crate that is
 put back and still falls at 10 m/s.
 
 It takes effect in the call: node, body and drawn place are at the new place,
-and so is all that follows the node. The body wakes up, and so do the ones that
-lay on it. Nothing is pushed on the way, because there is no way.
+and so are the bodies that follow the node. The scene computes the places in the
+world of what hangs below it in the update of this frame, before the picture is
+made. The body wakes up, and so do the ones that lay on it. Nothing is pushed on
+the way, because there is no way.
 
 _Not built_ ([#180](https://github.com/abdes/DroidNet/issues/180)). The
 simulation can
@@ -357,9 +360,12 @@ for a rigid body
 [the caller states the place](../../src/Oxygen/PhysicsModule/ScenePhysics.cpp).
 Only a character takes it from its node.
 
-At that moment the scene may not have computed the places of all nodes in the
-world yet. They are computed first, for the whole scene at once. The place of a
-node relative to its parent is never used instead: a crate on the lift would
+At that moment the scene may not have computed the place of this node in the
+world yet. It does so once in a frame, when the engine loop says so, and the
+physics module does not ask for more. It puts the place together itself, from
+the local places of the node and all its parents, as it
+[does for the lift](../../src/Oxygen/PhysicsModule/PhysicsModule.cpp). The place
+of a node relative to its parent is never used alone: a crate on the lift would
 start at the origin.
 
 **It loses its body** with its node, and the joints and groups of the body go

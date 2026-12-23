@@ -1,1085 +1,481 @@
-# Physics scripting API
+# Scripts and physics
 
-## 1. Purpose
+- **Purpose:** What a script can do with bodies, characters, joints and shapes,
+  and how it asks what is at a place.
+- **Status:** Partly built. Where the code departs from this page,
+  [the last section of the design](#what-is-not-so-yet) says so.
+- **Reviewed:** 2026-12-24
 
-Define the API shape, lifecycle, and implementation strategy for the
-`oxygen.physics` Lua binding pack.
+[Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
+[Terms](#terms) · [Design](#design) · [Decisions](#decisions) ·
+[Limits](#limits) · [Reference](#reference)
 
-This design is grounded in:
+Most objects get their physics from the scene, and a script only influences
+them: it pushes a crate, walks a guard along the quay, or asks what is below the
+hook. A script can also give a node a body while the game runs, and tie bodies
+together. It speaks of nodes, and not of the pieces inside the physics engine.
+Who moves what, and when, is the same as for the rest of the game, and is
+designed in [physics](../physics/scene-and-simulation.md).
 
-- `src/Oxygen/Physics/System/I*.h` — backend-agnostic domain interfaces
-- `src/Oxygen/Physics/Body/BodyDesc.h`, `Character/CharacterController.h`,
-  `Query/Raycast.h`, `Query/Sweep.h`, `Query/Overlap.h`,
-  `Events/PhysicsEvents.h`, `Handles.h`, `Shape.h`, `CollisionLayers.h`
-- `src/Oxygen/PhysicsModule/PhysicsModule.h` and `ScenePhysics.h` — scene bridge
-  and phase enforcement
-- [Scene and simulation](../physics/scene-and-simulation.md) — who moves what,
-  and when
-- [Contact and queries](../physics/contact-and-queries.md) — events and
-  questions
-- `src/Oxygen/Scripting/Bindings/README.md` — binding architecture contracts
+## Why
 
-The overriding objective is to give game scripts practical physics power without
-breaking Oxygen's phase authority, determinism, or ownership model.
+The crane has a crate on its hook, and lets go. From this moment on, the
+simulation decides: the crate falls, hits the edge of the quay and tips over.
+Before, the crane decided. The script has to hand the crate over, with the speed
+that it had on the hook.
 
----
+A guard stands where the crate will land. Before the crane lets go, it asks
+whether somebody is below. The answer must be "the guard", so that the crane can
+call them, and not a number that only the physics engine understands.
 
-## 2. Constraints From Oxygen Architecture
+And the author will try nonsense: a mass of minus five, a push of infinity,
+because something was divided by a distance of zero. This must cost them an
+error message, and not the running game.
 
-### 2.1 Phase Authority (non-negotiable)
+## What happens
 
-PhysicsModule works in three phases (see
-[one frame](../physics/scene-and-simulation.md#one-frame)):
+| #   | Situation                                          | What the script does and gets                                                                     |
+| --- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| P1  | It pushes a crate that has its body from the scene | It asks the node for its body, and gives a push. The crate moves from the next step on            |
+| P2  | It makes a crate, and wants it to fall             | It puts a body on the node. The body starts where the node is                                     |
+| P3  | It takes the crate on the hook                     | It takes the body off the node. The crate hangs still                                             |
+| P4  | It walks a guard along the quay                    | It asks for a movement, and is told how far the guard came                                        |
+| P5  | It asks who is below the hook                      | A list of nodes                                                                                   |
+| P6  | It hangs two crates together                       | A joint, that it can switch off and remove                                                        |
+| P7  | One of the two is destroyed                        | The joint is gone too. What the script still holds of it is [harmless](script-api.md#handles)     |
+| P8  | It pushes with a number that is not finite         | An error, and the crate is not pushed                                                             |
+| P9  | It pushes a wall                                   | `false`, and a line in the log: a static body does not move                                       |
+| P10 | It asks for a body in its first frame              | It gets it                                                                                        |
+| P11 | The wind pushes the hanging crate all the time     | It gives a force in each fixed step. The crate swings the same at any number of pictures a second |
+| P12 | This game has no physics                           | `nil` or `false`, everywhere                                                                      |
 
-| Phase                      | Allowed operations for scripts                                                                                                                                                             |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `gameplay`                 | Attach/get bodies and characters; stage kinematic commands; queue force/impulse/velocity writes; character move; aggregate/articulation/vehicle/soft-body structural and command mutations |
-| `fixed_simulation`         | Script hooks (`on_fixed_simulation`) may execute, but no physics API calls are permitted; the physics solver owns exclusive world access                                                   |
-| `scene_mutation`           | Attach/get bodies and characters; read physics-authored state; read aggregate-domain state; drain events                                                                                   |
-| `frame_start`, `frame_end` | Event listener dispatch only; no physics mutation                                                                                                                                          |
+## The idea
 
-Mutation bindings must gate on the active event phase (already provided by
-`GetActiveEventPhase(state)` from `EventsBindings`). Read and query bindings are
-permitted in any phase except `fixed_simulation`, where a frame context and
-physics module are available.
+**A script gives orders and asks questions. The simulation moves.**
 
-### 2.2 Motion Authority Matrix
+- An order counts from the next step.
+- Every question is answered with nodes, since they are what a script knows.
 
-Scripts must not contradict these authority rules:
-
-| Body type   | Authority                                             | Script write access                                     |
-| ----------- | ----------------------------------------------------- | ------------------------------------------------------- |
-| `static`    | Nobody; it follows its node                           | Read pose; no force/velocity writes                     |
-| `kinematic` | The game, by writing its node                         | Write the node in `gameplay`; forces have no effect     |
-| `dynamic`   | Physics simulation authority                          | Force/impulse/velocity in `gameplay`; pose is read-only |
-| Character   | Command-authoritative (`ScenePhysics::MoveCharacter`) | Provide movement intent in `gameplay`                   |
-
-### 2.3 Scene Bridge Is the Primary Integration Surface
-
-For scene-owned gameplay, the correct integration surface is `ScenePhysics`
-(`PhysicsModule/ScenePhysics.h`):
-
-```text
-ScenePhysics::AttachRigidBody(physics_module, scene_node, body_desc)
-ScenePhysics::GetRigidBody(physics_module, node_handle)
-ScenePhysics::AttachCharacter(physics_module, scene_node, character_desc)
-ScenePhysics::GetCharacter(physics_module, node_handle)
-ScenePhysics::CastRay(physics_module, raycast_desc)
+```mermaid
+flowchart LR
+  script(["Script"]) -->|push, joint,<br/>walk| module["Physics<br/>module"]
+  script -->|who is here| module
+  module -->|orders| sim["Simulation"]
+  sim -->|places| nodes["Nodes"]
+  module -->|nodes| script
 ```
 
-`ScenePhysics::CastRay` returns `SceneRayCastHit` — a hit that already carries a
-`scene::NodeHandle` — making it the preferred query surface for gameplay
-scripts.
-
-For sweep and overlap queries, which are not in `ScenePhysics`, use
-`PhysicsModule::Queries()` (which exposes `IQueryApi`) directly.
-
-### 2.4 Accessing PhysicsModule From Bindings
-
-The standard binding context access chain is:
-
-```cpp
-// Canonical pattern used by all bindings:
-const auto engine = GetActiveEngine(state);
-if (!engine) { return SoftFail; }
-
-const auto physics_opt = engine->GetModule<PhysicsModule>();
-if (!physics_opt) { return SoftFail; }
-PhysicsModule& physics = physics_opt->get();
-```
-
-`IAsyncEngine::GetModule<T>()` returns
-`std::optional<std::reference_wrapper<T>>`. It returns an empty optional when
-the module is not registered. The binding must unwrap it via `.get()` before
-use. All binding functions that need physics must apply this pattern and return
-`nil`/`false` on empty optional, consistent with soft-fallback policy.
-
-### 2.5 Existing Binding Infrastructure
-
-All rules from `src/Oxygen/Scripting/Bindings/README.md` apply in full:
-
-- Non-trivial userdata: `lua_newuserdatatagged` + `lua_setuserdatadtor`.
-- Never use `__gc` for Luau userdata; it is silently ignored.
-- Ref hygiene: `lua_unref` on all failure paths and during shutdown.
-- Context retrieval: `GetActiveEngine` / `GetActiveFrameContext` /
-  `GetBindingContextFromScriptArg`.
-- Stack discipline: every push balanced.
-- Mutation gating: `GetActiveEventPhase` check before any write.
-
----
-
-## 3. Design Goals
-
-1. Provide practical gameplay scripting power for physics without exposing
-   backend internals.
-2. Keep scripts scene-centric: prefer node handles and scene nodes over raw body
-   IDs.
-3. Preserve deterministic phase behavior; scripts cannot bypass phase gates.
-4. Distinguish read-access (all phases but `fixed_simulation`) from mutation
-   access (`gameplay` and `scene_mutation` for attach; `gameplay` only for
-   force/velocity/move).
-5. Use typed userdata handles (not raw integers) to prevent ID-mix mistakes.
-6. Mirror widely adopted scripting patterns from leading engines:
-   - Scene/node-centric attach/get.
-   - Fixed-step-aware command model for characters.
-   - Stateless, call-once query helpers.
-   - Event-drain API for contact/trigger callbacks.
-
----
-
-## 4. Non-Goals (V1)
-
-- Exposing aggregate, articulation, joint, vehicle, or soft-body domains.
-- Solver/constraint tuning or world configuration from scripts.
-- Multi-world or world lifecycle management from scripts.
-- Raw backend object pointers or internal IDs as primary API.
-- Changing a shape that exists: shapes are
-  [shared and never change](../physics/physics-backends.md#shapes-in-the-running-game).
-
----
-
-## 5. Namespace Layout
-
-One root with submodules registered as `BindingNamespace` entries.
-
-### 5.1 V1 Layout
-
-```text
-oxygen.physics
-├── oxygen.physics.shape     — make and remove shapes that bodies share
-├── oxygen.physics.body      — body attach/get, BodyHandle operations
-├── oxygen.physics.character — character attach/get, CharacterHandle operations
-├── oxygen.physics.query     — raycast, sweep, overlap
-├── oxygen.physics.events    — drain physics events
-└── oxygen.physics.constants — body_type, body_flags, event_type enums as strings
-```
-
-The root `oxygen.physics` table itself holds no public functions in V1; it acts
-as a namespace container only. A debug `__index` guard should be added in
-non-release builds following the same pattern as `oxygen.scene`.
-
-### 5.2 V2 Layout Extension
-
-V2 adds four aggregate-domain submodules and keeps V1 namespaces unchanged:
-
-```text
-oxygen.physics
-├── oxygen.physics.shape
-├── oxygen.physics.body
-├── oxygen.physics.character
-├── oxygen.physics.query
-├── oxygen.physics.events
-├── oxygen.physics.constants
-├── oxygen.physics.aggregate     — generic aggregate lifecycle/membership
-├── oxygen.physics.articulation  — articulation aggregate topology
-├── oxygen.physics.joint         — generalized constraint/joint topology
-├── oxygen.physics.vehicle       — command-authoritative vehicle aggregates
-└── oxygen.physics.soft_body     — simulation-authoritative soft-body aggregates
-```
-
----
-
-## 6. API Reference (V1)
-
-### 6.1 `oxygen.physics.body`
-
-Body attach/get uses the same phase gate as rigid-body lifecycle operations (see
-Section 8). Force/velocity writes on an already-attached handle require
-`gameplay` only.
-
-| Function             | Phase required                 | Returns             | Notes                                                            |
-| -------------------- | ------------------------------ | ------------------- | ---------------------------------------------------------------- |
-| `attach(node, desc)` | `gameplay` or `scene_mutation` | `BodyHandle \| nil` | Calls `ScenePhysics::AttachRigidBody`. Returns `nil` on failure. |
-| `get(node)`          | any                            | `BodyHandle \| nil` | Calls `ScenePhysics::GetRigidBody`.                              |
-
-**`desc` table fields** (all optional, defaults shown):
-
-| Field             | C++ source                  | Default                       | Notes                                   |
-| ----------------- | --------------------------- | ----------------------------- | --------------------------------------- |
-| `body_type`       | `BodyDesc::type`            | `"static"`                    | `"static"`, `"dynamic"`, `"kinematic"`  |
-| `flags`           | `BodyDesc::flags`           | `{"enable_gravity"}`          | Array of flag strings (see Section 9.1) |
-| `shape`           | `BodyDesc::shape`           | `{type="sphere", radius=0.5}` | See Section 9.3                         |
-| `mass_kg`         | `BodyDesc::mass_kg`         | `1.0`                         |                                         |
-| `linear_damping`  | `BodyDesc::linear_damping`  | `0.05`                        |                                         |
-| `angular_damping` | `BodyDesc::angular_damping` | `0.05`                        |                                         |
-| `gravity_factor`  | `BodyDesc::gravity_factor`  | `1.0`                         |                                         |
-| `friction`        | `BodyDesc::friction`        | `0.5`                         |                                         |
-| `restitution`     | `BodyDesc::restitution`     | `0.0`                         |                                         |
-| `collision_layer` | `BodyDesc::collision_layer` | `0`                           | Integer                                 |
-| `collision_mask`  | `BodyDesc::collision_mask`  | `0xFFFFFFFF`                  | Integer                                 |
-
-> **Transform semantics:** `ScenePhysics::AttachRigidBody` samples the node's
-> current world transform and injects it into `BodyDesc::initial_position` /
-> `BodyDesc::initial_rotation` before calling `IBodyApi::CreateBody`. The Lua
-> `desc` table does **not** expose `initial_position` or `initial_rotation`
-> \u2014 move the node to the desired world position _before_ calling `attach`
-> if specific placement is required.
->
-> _Not built_ ([#185](https://github.com/abdes/DroidNet/issues/185)): this holds
-> for characters only. A rigid body that a script attaches starts at the origin
-> of the world.
-
-The same automatic node-transform injection applies to `character.attach` via
-`ScenePhysics::AttachCharacter` and `CharacterDesc::initial_position` /
-`CharacterDesc::initial_rotation`.
-
-| Method                          | Phase required | Returns           | C++ call                                                      |
-| ------------------------------- | -------------- | ----------------- | ------------------------------------------------------------- |
-| `:is_valid()`                   | any            | `bool`            | `IsValid(body_id_)`                                           |
-| `:get_id()`                     | any            | `BodyId userdata` | —                                                             |
-| `:get_body_type()`              | any            | `string`          | via body mapping                                              |
-| `:get_position()`               | any            | `vec3 \| nil`     | `IBodyApi::GetBodyPosition`                                   |
-| `:get_rotation()`               | any            | `quat \| nil`     | `IBodyApi::GetBodyRotation`                                   |
-| `:get_linear_velocity()`        | any            | `vec3 \| nil`     | `IBodyApi::GetLinearVelocity`                                 |
-| `:get_angular_velocity()`       | any            | `vec3 \| nil`     | `IBodyApi::GetAngularVelocity`                                |
-| `:set_linear_velocity(vec3)`    | `gameplay`     | `bool`            | `IBodyApi::SetLinearVelocity`                                 |
-| `:set_angular_velocity(vec3)`   | `gameplay`     | `bool`            | `IBodyApi::SetAngularVelocity`                                |
-| `:add_force(vec3)`              | `gameplay`     | `bool`            | `IBodyApi::AddForce`                                          |
-| `:add_impulse(vec3)`            | `gameplay`     | `bool`            | `IBodyApi::AddImpulse`                                        |
-| `:add_torque(vec3)`             | `gameplay`     | `bool`            | `IBodyApi::AddTorque`                                         |
-| `:move_kinematic(pos, rot, dt)` | `gameplay`     | `bool`            | `IBodyApi::MoveKinematic`; the node [stays behind][kinematic] |
-| `:to_string()`                  | any            | `string`          | `__tostring` metamethod                                       |
-
-[kinematic]: https://github.com/abdes/DroidNet/issues/167
-
-> `BodyHandle` stores `(world_id: WorldId, body_id: BodyId)`. Both are trivially
-> destructible values, so the userdata struct is trivially destructible and does
-> **not** need a tagged destructor in V1.
-
-### 6.2 `oxygen.physics.character`
-
-| Function             | Phase required                 | Returns                  | Notes                                                            |
-| -------------------- | ------------------------------ | ------------------------ | ---------------------------------------------------------------- |
-| `attach(node, desc)` | `gameplay` or `scene_mutation` | `CharacterHandle \| nil` | Calls `ScenePhysics::AttachCharacter`. Returns `nil` on failure. |
-| `get(node)`          | any                            | `CharacterHandle \| nil` | Calls `ScenePhysics::GetCharacter`.                              |
-
-**`desc` table fields:**
-
-| Field                         | C++ source                                   | Default                                         | Notes           |
-| ----------------------------- | -------------------------------------------- | ----------------------------------------------- | --------------- |
-| `shape`                       | `CharacterDesc::shape`                       | `{type="capsule", radius=0.5, half_height=1.0}` | See Section 9.3 |
-| `mass_kg`                     | `CharacterDesc::mass_kg`                     | `80.0`                                          |                 |
-| `max_slope_angle`             | `CharacterDesc::max_slope_angle_radians`     | `0.7854`                                        | Radians; ~45°   |
-| `max_strength`                | `CharacterDesc::max_strength`                | `100.0`                                         |                 |
-| `character_padding`           | `CharacterDesc::character_padding`           | `0.02`                                          |                 |
-| `penetration_recovery_speed`  | `CharacterDesc::penetration_recovery_speed`  | `1.0`                                           |                 |
-| `predictive_contact_distance` | `CharacterDesc::predictive_contact_distance` | `0.1`                                           |                 |
-| `collision_layer`             | `CharacterDesc::collision_layer`             | `0`                                             | Integer         |
-| `collision_mask`              | `CharacterDesc::collision_mask`              | `0xFFFFFFFF`                                    | Integer         |
-
-**`CharacterHandle` methods:**
-
-| Method                      | Phase required | Returns                   | C++ call                      |
-| --------------------------- | -------------- | ------------------------- | ----------------------------- |
-| `:is_valid()`               | any            | `bool`                    | `IsValid(character_id_)`      |
-| `:get_id()`                 | any            | `CharacterId userdata`    | —                             |
-| `:move(velocity, jump, dt)` | `gameplay`     | `MoveResult table \| nil` | `ScenePhysics::MoveCharacter` |
-| `:to_string()`              | any            | `string`                  | `__tostring`                  |
-
-**`move` input:** `velocity` is a `vec3` (desired velocity in world space);
-`jump` is an optional `bool` (default `false`); `dt` is the delta time in
-seconds (obtain from `oxygen.time.delta_seconds()`).
-
-**`MoveResult` table fields** (from `CharacterMoveResult`):
-
-| Field         | C++ source                      | Type                     |
-| ------------- | ------------------------------- | ------------------------ |
-| `is_grounded` | `CharacterState::is_grounded`   | `bool`                   |
-| `position`    | `CharacterState::position`      | `vec3`                   |
-| `rotation`    | `CharacterState::rotation`      | `quat`                   |
-| `velocity`    | `CharacterState::velocity`      | `vec3`                   |
-| `hit_body`    | `CharacterMoveResult::hit_body` | `BodyId userdata \| nil` |
-
-### 6.3 `oxygen.physics.query`
-
-All query functions are read-only and allowed in any phase except
-`fixed_simulation`. What they promise, and what is missing today, is in
-[contact and queries](../physics/contact-and-queries.md#asking).
-
-| Function                   | Returns                     | C++ call                                                      |
-| -------------------------- | --------------------------- | ------------------------------------------------------------- |
-| `raycast(desc)`            | `RaycastHit table \| nil`   | `ScenePhysics::CastRay` (preferred) then `IQueryApi::Raycast` |
-| `sweep(desc, max_hits?)`   | `SweepHit table[]`          | `IQueryApi::Sweep`                                            |
-| `overlap(desc, max_hits?)` | `integer (count), BodyId[]` | `IQueryApi::Overlap` — user_data reinterpreted as `BodyId`    |
-
-> **`overlap` return contract:** `IQueryApi::Overlap` fills a
-> `std::span<uint64_t> out_user_data`. `JoltBodies::CreateBody` now stores
-> `body_id.get()` in the Jolt body's user_data slot immediately after creation,
-> so each `uint64_t` value is the underlying `uint32_t` of a `BodyId`. The Lua
-> binding reconstructs `BodyId` userdata via
-> `BodyId { static_cast<uint32_t>(user_data) }`. This holds for rigid bodies
-> only. A character or a soft body gives a wrong `BodyId`
-> ([#170](https://github.com/abdes/DroidNet/issues/170)).
->
-> **Implementation note:** The binding calls `IQueryApi::Raycast` directly.
-> `ScenePhysics::CastRay` cannot be used here: `SceneRayCastHit` carries no
-> `body_id`, and `GetBodyIdForNode(NodeHandle)` is tag-gated (private to the
-> `ScenePhysics` boundary). Instead, the `body_id` comes from the raw
-> `RaycastHit`, and the `node` field is resolved via the public
-> `GetNodeForBodyId(BodyId)` — yielding the same Tier A result: `node` is a live
-> `SceneNode` userdata for scene-mapped bodies, `nil` for aggregate-owned or
-> non-mapped bodies.
-
-**`raycast` descriptor fields (`RaycastDesc`):**
-
-| Field            | Type              | Default                             | Notes                              |
-| ---------------- | ----------------- | ----------------------------------- | ---------------------------------- |
-| `origin`         | `vec3`            | `{0,0,0}`                           | Required in practice               |
-| `direction`      | `vec3`            | `space::move::Forward` = `{0,-1,0}` | Any length but zero; -Y is forward |
-| `max_distance`   | `number`          | `1000.0`                            |                                    |
-| `collision_mask` | `integer`         | `0xFFFFFFFF`                        |                                    |
-| `ignore_bodies`  | `BodyId[] \| nil` | `nil`                               | Optional list                      |
-
-**`RaycastHit` result table:**
-
-| Field      | C++ source              | Type                        | Notes                        |
-| ---------- | ----------------------- | --------------------------- | ---------------------------- |
-| `body_id`  | `RaycastHit::body_id`   | `BodyId userdata`           | Always present               |
-| `position` | `RaycastHit::position`  | `vec3`                      | World-space hit point        |
-| `normal`   | `RaycastHit::normal`    | `vec3`                      | World-space surface normal   |
-| `distance` | `RaycastHit::distance`  | `number`                    | Along ray direction          |
-| `node`     | `SceneRayCastHit::node` | `SceneNode userdata \| nil` | Set when scene mapping found |
-
-**`sweep` descriptor fields (`SweepDesc`):**
-
-| Field            | Type              | Default                       |
-| ---------------- | ----------------- | ----------------------------- |
-| `shape`          | shape table       | `{type="sphere", radius=0.5}` |
-| `origin`         | `vec3`            | `{0,0,0}`                     |
-| `direction`      | `vec3`            | engine forward                |
-| `max_distance`   | `number`          | `1000.0`                      |
-| `collision_mask` | `integer`         | `0xFFFFFFFF`                  |
-| `ignore_bodies`  | `BodyId[] \| nil` | `nil`                         |
-
-**`SweepHit` result table fields:** `body_id`, `position`, `normal`, `distance`
-(same layout as `RaycastHit`, no `node` field).
-
-**`overlap` descriptor fields (`OverlapDesc`):**
-
-| Field            | Type              | Default                       |
-| ---------------- | ----------------- | ----------------------------- |
-| `shape`          | shape table       | `{type="sphere", radius=0.5}` |
-| `center`         | `vec3`            | `{0,0,0}`                     |
-| `collision_mask` | `integer`         | `0xFFFFFFFF`                  |
-| `ignore_bodies`  | `BodyId[] \| nil` | `nil`                         |
-
-`overlap` returns `count, body_id_array` (two return values) where each element
-is a `BodyId` userdata reconstructed from the Jolt body's user_data slot.
-`nil, nil` on failure.
-
-### 6.4 `oxygen.physics.events`
-
-This section describes what works today. The design is another one: a script
-listens to an object, and is told
-[before gameplay of the same frame](../physics/contact-and-queries.md#who-is-told-and-when)
-([#182](https://github.com/abdes/DroidNet/issues/182)). `drain()` goes when that
-exists.
-
-The event API is **read-only** and restricted to the `scene_mutation` event
-phase:
-
-- During `OnSceneMutation`, `ScriptingModule` runs **before** `PhysicsModule`
-  (module priority order), so a script gets the events of the frame before.
-- `PhysicsModule::OnSceneMutation` calls `DrainPhysicsEvents()` internally,
-  which drains the backend `IEventApi` queue and maps each event to
-  `ScenePhysicsEvent` — a struct that carries already-resolved
-  `optional<scene::NodeHandle>` values for both bodies.
-- The first `drain()` of a frame takes all events. A second one gets none, also
-  in another script.
-- During `gameplay` the steps of the frame are done, but their events are mapped
-  to nodes only later in the frame.
-
-There is no `pending_count` API. `ConsumeSceneEvents()` performs a single atomic
-`swap` — it returns all queued events and clears the source in one operation.
-Checking before consuming is unnecessary; an empty result table is the
-unambiguous signal.
-
-| Function  | Phase required   | Returns                | Notes                                                                                  |
-| --------- | ---------------- | ---------------------- | -------------------------------------------------------------------------------------- |
-| `drain()` | `scene_mutation` | `PhysicsEvent table[]` | Calls `PhysicsModule::ConsumeSceneEvents()`. Returns `{}` on wrong phase or no events. |
-
-**`PhysicsEvent` table fields** (from `PhysicsModule::ScenePhysicsEvent`):
-
-| Field               | C++ source                    | Type                        | Notes                                                                  |
-| ------------------- | ----------------------------- | --------------------------- | ---------------------------------------------------------------------- |
-| `type`              | `raw_event.type`              | `string`                    | `"contact_begin"`, `"contact_end"`, `"trigger_begin"`, `"trigger_end"` |
-| `node_a`            | `ScenePhysicsEvent::node_a`   | `SceneNode userdata \| nil` | Pre-resolved by PhysicsModule; `nil` if body has no scene mapping      |
-| `node_b`            | `ScenePhysicsEvent::node_b`   | `SceneNode userdata \| nil` | Pre-resolved by PhysicsModule                                          |
-| `body_a`            | `raw_event.body_a`            | `BodyId userdata`           | Always present                                                         |
-| `body_b`            | `raw_event.body_b`            | `BodyId userdata`           | Always present                                                         |
-| `contact_normal`    | `raw_event.contact_normal`    | `vec3`                      | From `a` to `b`; zero for end events                                   |
-| `contact_position`  | `raw_event.contact_position`  | `vec3`                      | Zero for end events and soft bodies                                    |
-| `penetration_depth` | `raw_event.penetration_depth` | `number`                    | Zero for end events and soft bodies                                    |
-| `applied_impulse`   | `raw_event.applied_impulse`   | `vec3`                      | Always zero ([#183](https://github.com/abdes/DroidNet/issues/183))     |
-
-> Unlike the previous design draft, `node_a`/`node_b` do **not** require a
-> `GetNodeForBodyId` lookup in the binding — they are already resolved in
-> `ScenePhysicsEvent` by the time the binding runs.
-
-### 6.5 `oxygen.physics.constants`
-
-A frozen read-only table (no `__newindex`). Values:
+## Terms
+
+_Static_, _kinematic_ and _dynamic_ bodies, _step_ and _teleport_ are explained
+in [scene and simulation](../physics/scene-and-simulation.md#terms), _layer_ and
+_mask_ in [physics authoring](../physics/physics-authoring.md#terms), _zone_,
+_ray_, _sweep_ and _overlap_ in
+[contact and queries](../physics/contact-and-queries.md#terms). This page adds:
+
+- **Body handle**: what a script holds of the body of a node.
+- **Group**, **articulation**, **vehicle**, **soft body**:
+  [things made of several bodies](../physics/physics-backends.md#several-bodies-as-one).
+
+## Design
+
+### Parts
+
+| Part                                                                                          | It decides                                           | It refuses to                  |
+| --------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------ |
+| [Physics functions](../../src/Oxygen/Scripting/Bindings/Packs/Physics/PhysicsBindingPack.cpp) | Whether the values make sense, and which phase it is | Remember bodies                |
+| [Physics calls](../../src/Oxygen/PhysicsModule/ScenePhysics.h)                                | What may be asked of a node                          | Move a crate without saying so |
+| [Physics module](../../src/Oxygen/PhysicsModule/PhysicsModule.h)                              | Which body belongs to which node                     | Let two movers share an object |
+| [Backend](../physics/physics-backends.md)                                                     | Whether a body, a joint or a shape is still there    | Trust what it is given         |
+
+The checks are made before the simulation sees a value. Some are made a second
+time by the backend, because C++ code can also be wrong.
+
+### When what is allowed
+
+| What                                                            | Phases                   |
+| --------------------------------------------------------------- | ------------------------ |
+| Questions, and reading a body                                   | All                      |
+| Put a body or a character on a node, take it off, make a shape  | Gameplay, scene mutation |
+| Push, and set a speed                                           | Fixed step, gameplay     |
+| Walk, drive, teleport, joints, groups, vehicles and soft bodies | Gameplay                 |
+
+The other orders are given in gameplay, because the steps of this frame are
+over, and the [next step](../physics/scene-and-simulation.md#one-frame) must
+find it complete. **In the fixed step**, a script can push and ask (P11). Its
+hook runs before the physics module computes the step, so nothing moves while it
+asks. It sees the bodies as the last step has left them, and its push works in
+the step that follows at once. When a frame has three steps, this happens three
+times.
+
+### Bodies
 
 ```lua
-oxygen.physics.constants.body_type = {
-    static    = "static",
-    dynamic   = "dynamic",
-    kinematic = "kinematic",
+local Crane = oxygen.script {
+  params = { crate = oxygen.param.node { description = "Crate on the hook" } },
 }
 
-oxygen.physics.constants.body_flags = {
-    none                          = "none",
-    enable_gravity                = "enable_gravity",
-    is_trigger                    = "is_trigger",
-    enable_ccd                    = "enable_ccd",  -- continuous collision detection
-}
+function Crane:let_go(speed)
+  local crate = self.params.crate
+  if crate and crate:is_alive() then
+    local body = oxygen.physics.body.attach(crate, {
+      body_type = "dynamic",
+      mass_kg = 40,
+      shape = { type = "box", extents = vector.create(0.4, 0.4, 0.4) },
+    })
+    if body then
+      body:set_linear_velocity(speed)
+    end
+  end
+end
 
-oxygen.physics.constants.event_type = {
-    contact_begin  = "contact_begin",
-    contact_end    = "contact_end",
-    trigger_begin  = "trigger_begin",
-    trigger_end    = "trigger_end",
-}
-
--- V2 additions:
-oxygen.physics.constants.aggregate_authority = {
-    simulation = "simulation",
-    command    = "command",
-}
-
-oxygen.physics.constants.joint_type = {
-    fixed     = "fixed",
-    distance  = "distance",
-    hinge     = "hinge",
-    slider    = "slider",
-    spherical = "spherical",
-}
-
-oxygen.physics.constants.soft_body_tether_mode = {
-    none      = "none",
-    euclidean = "euclidean",
-    geodesic  = "geodesic",
-}
+return Crane
 ```
 
-### 6.6 `oxygen.physics.aggregate` (V2)
-
-Generic aggregate lifecycle and body-membership API over
-`PhysicsModule::Aggregates()` / `system::IAggregateApi`.
-
-| Function                              | Phase required | Returns                  | C++ call                                              |
-| ------------------------------------- | -------------- | ------------------------ | ----------------------------------------------------- |
-| `create()`                            | `gameplay`     | `AggregateHandle \| nil` | `IAggregateApi::CreateAggregate(world_id)`            |
-| `destroy(aggregate)`                  | `gameplay`     | `bool`                   | `IAggregateApi::DestroyAggregate(world_id, ...)`      |
-| `add_member_body(aggregate, body)`    | `gameplay`     | `bool`                   | `IAggregateApi::AddMemberBody(world_id, ...)`         |
-| `remove_member_body(aggregate, body)` | `gameplay`     | `bool`                   | `IAggregateApi::RemoveMemberBody(world_id, ...)`      |
-| `get_member_bodies(aggregate)`        | any            | `BodyId[] \| nil`        | `IAggregateApi::GetMemberBodies(world_id, ..., span)` |
-| `flush_structural_changes()`          | `gameplay`     | `integer \| nil`         | `IAggregateApi::FlushStructuralChanges(world_id)`     |
-
-`body` accepts either `BodyId userdata` or `BodyHandle userdata`; when
-`BodyHandle` is provided, `body_id` is extracted from the handle.
-
-`max?` is an optional integer cap (default `64`, clamped to `1024`) on the
-number of member body IDs returned. `IAggregateApi::GetMemberBodies` uses an
-output `std::span<BodyId>` — the binding pre-allocates a `vector<BodyId>` of
-that size and passes the span.
-
-### 6.7 `oxygen.physics.articulation` (V2)
-
-Articulation aggregate API over `PhysicsModule::Articulations()` /
-`system::IArticulationApi`.
-
-| Function                             | Phase required | Returns                  | C++ call                                               |
-| ------------------------------------ | -------------- | ------------------------ | ------------------------------------------------------ |
-| `create(desc)`                       | `gameplay`     | `AggregateHandle \| nil` | `IArticulationApi::CreateArticulation(world_id, desc)` |
-| `destroy(aggregate)`                 | `gameplay`     | `bool`                   | `IArticulationApi::DestroyArticulation(world_id, ...)` |
-| `add_link(aggregate, desc)`          | `gameplay`     | `bool`                   | `IArticulationApi::AddLink(world_id, ...)`             |
-| `remove_link(aggregate, child_body)` | `gameplay`     | `bool`                   | `IArticulationApi::RemoveLink(world_id, ...)`          |
-| `get_root_body(aggregate)`           | any            | `BodyId \| nil`          | `IArticulationApi::GetRootBody(world_id, ...)`         |
-| `get_link_bodies(aggregate)`         | any            | `BodyId[] \| nil`        | `IArticulationApi::GetLinkBodies(world_id, ..., span)` |
-| `get_authority(aggregate)`           | any            | `string \| nil`          | `IArticulationApi::GetAuthority(world_id, ...)`        |
-| `flush_structural_changes()`         | `gameplay`     | `integer \| nil`         | `IArticulationApi::FlushStructuralChanges(world_id)`   |
-
-**`create` descriptor fields (`articulation::ArticulationDesc`):**
-
-| Field          | Type                   | Required | Notes                                 |
-| -------------- | ---------------------- | -------- | ------------------------------------- |
-| `root_body_id` | `BodyId \| BodyHandle` | yes      | must reference an existing world body |
-
-**`add_link` descriptor fields (`articulation::ArticulationLinkDesc`):**
-
-| Field            | Type                   | Required | Notes               |
-| ---------------- | ---------------------- | -------- | ------------------- |
-| `parent_body_id` | `BodyId \| BodyHandle` | yes      | existing world body |
-| `child_body_id`  | `BodyId \| BodyHandle` | yes      | existing world body |
-
-`IArticulationApi::GetLinkBodies` uses `std::span<BodyId> out_child_body_ids`.
-The binding uses a self-sizing retry strategy: starts with a 16-element buffer
-and doubles on `kBufferTooSmall` up to a hard cap of 4096, then returns `nil`.
-This avoids any count-query round-trip and correctly handles dynamic membership
-changes between the query and the fill.
-
-`remove_link` accepts `BodyId userdata` or `BodyHandle userdata`.
-
-### 6.8 `oxygen.physics.vehicle` (V2)
-
-Vehicle aggregate API over `PhysicsModule::Vehicles()` / `system::IVehicleApi`.
-
-| Function                              | Phase required         | Returns                  | C++ call                                                                                                                    |
-| ------------------------------------- | ---------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `create(desc)`                        | `gameplay`             | `AggregateHandle \| nil` | `IVehicleApi::CreateVehicle(world_id, desc)`                                                                                |
-| `get_exact(node)`                     | not `fixed_simulation` | `AggregateHandle \| nil` | `PhysicsModule::GetAggregateIdForNode(node)` + `IVehicleApi::GetState(world_id, ...)` validation                            |
-| `find_in_ancestors(node)`             | not `fixed_simulation` | `AggregateHandle \| nil` | ancestor traversal over `SceneNode::GetParent()` with per-node `GetAggregateIdForNode` + `IVehicleApi::GetState` validation |
-| `destroy(aggregate)`                  | `gameplay`             | `bool`                   | `IVehicleApi::DestroyVehicle(world_id, ...)`                                                                                |
-| `set_control_input(aggregate, input)` | `gameplay`             | `bool`                   | `IVehicleApi::SetControlInput(world_id, ...)`                                                                               |
-| `get_state(aggregate)`                | not `fixed_simulation` | `VehicleState \| nil`    | `IVehicleApi::GetState(world_id, ...)`                                                                                      |
-| `get_authority(aggregate)`            | not `fixed_simulation` | `string \| nil`          | `IVehicleApi::GetAuthority(world_id, ...)`                                                                                  |
-| `flush_structural_changes()`          | `gameplay`             | `integer \| nil`         | `IVehicleApi::FlushStructuralChanges(world_id)`                                                                             |
-
-> `set_control_input` is a per-frame **command**, not a structural mutation. Its
-> phase gate is `IsCommandAllowed` (gameplay-only), same as
-> `body:set_linear_velocity`. The other mutating vehicle functions (`create`,
-> `destroy`, `flush_structural_changes`) use `IsAggregateMutationAllowed`.
-
-**`create` descriptor fields (`vehicle::VehicleDesc`):**
-
-| Field                      | Type                   | Required | Notes                                                                     |
-| -------------------------- | ---------------------- | -------- | ------------------------------------------------------------------------- |
-| `chassis_body_id`          | `BodyId \| BodyHandle` | yes      | existing world body                                                       |
-| `wheels`                   | `table[]`              | yes      | at least two entries; each entry requires `{ body_id, axle_index, side }` |
-| `constraint_settings_blob` | `string`               | yes      | binary payload for `JPH::VehicleConstraintSettings`                       |
-
-**`set_control_input` fields (`vehicle::VehicleControlInput`):**
-
-| Field        | Type     | Default | Domain                        |
-| ------------ | -------- | ------- | ----------------------------- |
-| `forward`    | `number` | `0.0`   | `[-1, 1]` (validated/clamped) |
-| `brake`      | `number` | `0.0`   | `[0, 1]` (validated/clamped)  |
-| `steering`   | `number` | `0.0`   | `[-1, 1]` (validated/clamped) |
-| `hand_brake` | `number` | `0.0`   | `[0, 1]` (validated/clamped)  |
-
-Unknown keys are rejected with a hard error. Lookup APIs are explicit-only:
-`get_exact` does not traverse, and `find_in_ancestors` is opt-in traversal.
-
-**`VehicleState` table fields (`vehicle::VehicleState`):**
-
-| Field               | Type     |
-| ------------------- | -------- |
-| `forward_speed_mps` | `number` |
-| `grounded`          | `bool`   |
-
-### 6.9 `oxygen.physics.soft_body` (V2)
-
-Soft-body aggregate API over `PhysicsModule::SoftBodies()` /
-`system::ISoftBodyApi`.
-
-| Function                                 | Phase required         | Returns                  | C++ call                                                                                                                     |
-| ---------------------------------------- | ---------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| `create(desc)`                           | `gameplay`             | `AggregateHandle \| nil` | `ISoftBodyApi::CreateSoftBody`                                                                                               |
-| `get_exact(node)`                        | not `fixed_simulation` | `AggregateHandle \| nil` | `PhysicsModule::GetAggregateIdForNode(node)` + `ISoftBodyApi::GetState` validation                                           |
-| `find_in_ancestors(node)`                | not `fixed_simulation` | `AggregateHandle \| nil` | ancestor traversal over `SceneNode::GetParent()` with per-node `GetAggregateIdForNode` + `ISoftBodyApi::GetState` validation |
-| `destroy(aggregate)`                     | `gameplay`             | `bool`                   | `ISoftBodyApi::DestroySoftBody`                                                                                              |
-| `set_material_params(aggregate, params)` | `gameplay`             | `bool`                   | `ISoftBodyApi::SetMaterialParams`                                                                                            |
-| `get_state(aggregate)`                   | not `fixed_simulation` | `SoftBodyState \| nil`   | `ISoftBodyApi::GetState`                                                                                                     |
-| `get_authority(aggregate)`               | not `fixed_simulation` | `string \| nil`          | `ISoftBodyApi::GetAuthority`                                                                                                 |
-| `flush_structural_changes()`             | `gameplay`             | `integer \| nil`         | `ISoftBodyApi::FlushStructuralChanges`                                                                                       |
-
-**`create` descriptor fields (`softbody::SoftBodyDesc`):**
-
-| Field             | Type                          | Required? | Notes                                                                                             |
-| ----------------- | ----------------------------- | --------- | ------------------------------------------------------------------------------------------------- |
-| `anchor_body_id`  | `BodyId \| BodyHandle \| nil` | no        | Lua `nil` maps to `kInvalidBodyId`; backend may return `kNotImplemented` if anchor is unsupported |
-| `cluster_count`   | `integer`                     | **yes**   | must be `> 0`; no default                                                                         |
-| `material_params` | table                         | no        | all sub-fields are optional; C++ struct defaults apply                                            |
-
-**`material_params` fields (`softbody::SoftBodyMaterialParams`):**
-
-| Field                            | Type     | Default     |
-| -------------------------------- | -------- | ----------- |
-| `stiffness`                      | `number` | `0.0`       |
-| `damping`                        | `number` | `0.0`       |
-| `edge_compliance`                | `number` | `0.0`       |
-| `shear_compliance`               | `number` | `0.0`       |
-| `bend_compliance`                | `number` | `max_float` |
-| `tether_mode`                    | `string` | `"none"`    |
-| `tether_max_distance_multiplier` | `number` | `1.0`       |
-
-Lookup APIs are explicit-only: `get_exact` does not traverse, and
-`find_in_ancestors` is opt-in traversal.
-
-**`SoftBodyState` table fields (`softbody::SoftBodyState`):**
-
-| Field            | Type   |
-| ---------------- | ------ |
-| `center_of_mass` | `vec3` |
-| `sleeping`       | `bool` |
-
-### 6.10 `oxygen.physics.joint` (V2)
-
-Generic constraint/joint lifecycle API over `PhysicsModule::Joints()` /
-`system::IJointApi`.
-
-| Function                      | Phase required | Returns              | C++ call                     |
-| ----------------------------- | -------------- | -------------------- | ---------------------------- |
-| `create(desc)`                | `gameplay`     | `JointHandle \| nil` | `IJointApi::CreateJoint`     |
-| `destroy(joint)`              | `gameplay`     | `bool`               | `IJointApi::DestroyJoint`    |
-| `set_enabled(joint, enabled)` | `gameplay`     | `bool`               | `IJointApi::SetJointEnabled` |
-
-`joint` accepts either `JointHandle userdata` or `JointId userdata`. When a
-`JointId` is provided, the binding resolves `world_id` from the active
-`PhysicsModule::GetWorldId()` context at call time.
-
-Failure semantics follow the standard physics binding contract:
-
-- `create` returns `nil` when the call is rejected or backend creation fails.
-- `destroy` and `set_enabled` return `false` when rejected or on backend error.
-- Descriptor/type mismatches (missing required fields, wrong Lua value types,
-  malformed vectors, non-finite numerics) raise Lua argument errors.
-
-**`create` descriptor fields (`joint::JointDesc`):**
-
-| Field               | Type                   | Required? | Notes                                                            |
-| ------------------- | ---------------------- | --------- | ---------------------------------------------------------------- |
-| `type`              | `string`               | **yes**   | `"fixed"`, `"distance"`, `"hinge"`, `"slider"`, or `"spherical"` |
-| `body_a_id`         | `BodyId \| BodyHandle` | **yes**   | must reference an existing world body                            |
-| `body_b_id`         | `BodyId \| BodyHandle` | **yes**   | must reference an existing world body; cannot be `body_a_id`     |
-| `anchor_a`          | `vec3`                 | no        | default `{0,0,0}`                                                |
-| `anchor_b`          | `vec3`                 | no        | default `{0,0,0}`                                                |
-| `collide_connected` | `boolean`              | no        | default `false`                                                  |
-| `stiffness`         | `number`               | no        | default `0.0`                                                    |
-| `damping`           | `number`               | no        | default `0.0`                                                    |
-
-`set_enabled(joint, enabled)` requires `enabled` to be a Lua boolean
-(`true`/`false`); non-boolean values are rejected with a Lua argument error.
-
-### 6.11 `oxygen.physics.events` → `oxygen.events` bridge (V2)
-
-`physics.events.drain()` keeps its V1 return contract and additionally forwards
-every drained event to the core event runtime via `QueueEngineEvent(...)` under
-reserved engine names:
-
-| Physics event type | Queued engine event name | Phase            |
-| ------------------ | ------------------------ | ---------------- |
-| `contact_begin`    | `physics.contact_begin`  | `scene_mutation` |
-| `contact_end`      | `physics.contact_end`    | `scene_mutation` |
-| `trigger_begin`    | `physics.trigger_begin`  | `scene_mutation` |
-| `trigger_end`      | `physics.trigger_end`    | `scene_mutation` |
-
-Payload shape in `oxygen.events` listeners is exactly the same table produced by
-`physics.events.drain()` (`type`, `node_a`, `node_b`, `body_a`, `body_b`,
-`contact_normal`, `contact_position`, `penetration_depth`, `applied_impulse`).
-
-Bridge behavior is deterministic:
-
-1. If `drain()` returns `N` events, exactly `N` `physics.*` events are queued.
-2. If called outside `scene_mutation`, `drain()` returns `{}` and queues
-   nothing.
-3. No duplicate queueing inside a single `drain()` invocation.
-
-> **Cross-subsystem coupling note:** The bridge requires a C++-side call into
-> the core `EventRuntime` from `PhysicsEventsBindings.cpp`. This is not
-> currently exposed as a standalone function in `EventsBindings.h`. V2
-> implementation step 7 must either: (a) expose
-> `QueueEngineEvent(lua_State*, std::string_view name, int payload_ref)` via
-> `EventsBindings.h`, or (b) implement the queue write directly against the
-> `EventRuntime` tagged userdata by calling `EnsureRuntime` and appending to its
-> `queue`. Option (a) is preferred — it keeps `PhysicsEventsBindings` from
-> depending on `EventRuntime` internals.
-
----
-
-## 7. Userdata Plan
-
-### 7.1 Userdata Tags — Not Allocated
-
-All physics userdata types in V1+V2 are **trivially destructible** POD structs
-(they hold only `NamedType<uint32_t>` fields). Per the No-Leak Policy in
-`README.md`, trivially destructible payloads may use **untagged
-`lua_newuserdata`** — no tag integer is reserved or required. Tags are only
-allocated for types needing a Luau GC destructor callback, which these do not.
-
-Do not extend `LuauUserdataTag` in `LuaBindingCommon.h` for these types.
-
-### 7.2 Userdata Layouts
-
-All eight types are **trivially destructible** (they store only `uint32_t`
-`NamedType` values). They use `lua_newuserdata` (untagged), not
-`lua_newuserdatatagged`, and do **not** require `lua_setuserdatadtor`.
-
-> This is allowed by the No-Leak Policy: trivially destructible payloads may use
-> untagged userdata. The Luau GC freeing raw memory is safe for POD.
-
-```cpp
-// PhysicsBodyHandleUserdata — stores handle compound (world + body)
-struct PhysicsBodyHandleUserdata {
-    physics::WorldId   world_id;
-    physics::BodyId    body_id;
-    // body_type cached to gate velocity/force writes without a round-trip:
-    physics::body::BodyType body_type;
-};
-
-struct PhysicsCharacterHandleUserdata {
-    physics::WorldId     world_id;
-    physics::CharacterId character_id;
-};
-
-struct PhysicsBodyIdUserdata {
-    physics::BodyId body_id;
-};
-
-struct PhysicsCharacterIdUserdata {
-    physics::CharacterId character_id;
-};
-
-struct PhysicsAggregateHandleUserdata {
-    physics::WorldId world_id;
-    physics::AggregateId aggregate_id;
-};
-
-struct PhysicsAggregateIdUserdata {
-    physics::AggregateId aggregate_id;
-};
-
-struct PhysicsJointHandleUserdata {
-    physics::WorldId world_id;
-    physics::JointId joint_id;
-};
-
-struct PhysicsJointIdUserdata {
-    physics::JointId joint_id;
-};
-```
-
-### 7.3 Metatable Names
-
-| Metatable constant                 | String value                        |
-| ---------------------------------- | ----------------------------------- |
-| `kPhysicsBodyHandleMetatable`      | `"oxygen.physics.body_handle"`      |
-| `kPhysicsCharacterHandleMetatable` | `"oxygen.physics.character_handle"` |
-| `kPhysicsBodyIdMetatable`          | `"oxygen.physics.body_id"`          |
-| `kPhysicsCharacterIdMetatable`     | `"oxygen.physics.character_id"`     |
-| `kPhysicsAggregateHandleMetatable` | `"oxygen.physics.aggregate_handle"` |
-| `kPhysicsAggregateIdMetatable`     | `"oxygen.physics.aggregate_id"`     |
-| `kPhysicsJointHandleMetatable`     | `"oxygen.physics.joint_handle"`     |
-| `kPhysicsJointIdMetatable`         | `"oxygen.physics.joint_id"`         |
-
-### 7.4 Standard Helpers Per Type
-
-Each type exposes `PushX` and `CheckX` in the shared `PhysicsBindingsCommon.h`:
-
-```cpp
-auto PushBodyHandle(lua_State*, WorldId, BodyId, body::BodyType) -> int;
-auto CheckBodyHandle(lua_State*, int index) -> PhysicsBodyHandleUserdata*;
-
-auto PushCharacterHandle(lua_State*, WorldId, CharacterId) -> int;
-auto CheckCharacterHandle(lua_State*, int index) -> PhysicsCharacterHandleUserdata*;
-
-auto PushBodyId(lua_State*, BodyId) -> int;
-auto CheckBodyId(lua_State*, int index) -> PhysicsBodyIdUserdata*;
-
-auto PushCharacterId(lua_State*, CharacterId) -> int;
-auto CheckCharacterId(lua_State*, int index) -> PhysicsCharacterIdUserdata*;
-
-auto PushAggregateHandle(lua_State*, WorldId, AggregateId) -> int;
-auto CheckAggregateHandle(lua_State*, int index) -> PhysicsAggregateHandleUserdata*;
-
-auto PushAggregateId(lua_State*, AggregateId) -> int;
-auto CheckAggregateId(lua_State*, int index) -> PhysicsAggregateIdUserdata*;
-
-auto PushJointHandle(lua_State*, WorldId, JointId) -> int;
-auto CheckJointHandle(lua_State*, int index) -> PhysicsJointHandleUserdata*;
-
-auto PushJointId(lua_State*, JointId) -> int;
-auto CheckJointId(lua_State*, int index) -> PhysicsJointIdUserdata*;
-```
-
-All eight types share `is_valid()` and `__tostring` metamethods.
-
-**`__eq` semantics differ by type:**
-
-- **`PhysicsBodyHandleUserdata`**: `__eq` compares `(world_id, body_id)` as a
-  pair. Comparing only `body_id` would produce false positives in a multi-world
-  scenario where the same integer can be reused in different worlds.
-- **`PhysicsCharacterHandleUserdata`**: `__eq` compares
-  `(world_id, character_id)` as a pair, for the same reason.
-- **`PhysicsBodyIdUserdata`**, **`PhysicsCharacterIdUserdata`**: `__eq` compares
-  the single raw `uint32_t` value. These bare ID types have no world context, so
-  raw value equality is the only meaningful comparison.
-- **`PhysicsAggregateHandleUserdata`**: `__eq` compares
-  `(world_id, aggregate_id)` as a pair.
-- **`PhysicsAggregateIdUserdata`**: `__eq` compares the single raw `uint32_t`
-  value.
-- **`PhysicsJointHandleUserdata`**: `__eq` compares `(world_id, joint_id)` as a
-  pair.
-- **`PhysicsJointIdUserdata`**: `__eq` compares the single raw `uint32_t` value.
-
----
-
-## 8. Mutation Gating Policy
-
-There are two distinct gate levels for physics mutations:
-
-- **Attach gate** (`gameplay` or `scene_mutation`): matches the explicit C++
-  contract in `ScenePhysics::AttachRigidBody` and
-  `ScenePhysics::AttachCharacter` which allow both `kGameplay` and
-  `kSceneMutation`.
-- **Command gate** (`gameplay` only): force, impulse, torque, velocity writes,
-  and character move are staging operations for the upcoming fixed simulation
-  step and must not occur during `kSceneMutation` (which is the pull/reconcile
-  phase, not the push/command phase).
-
-```cpp
-auto IsAttachAllowed(lua_State* state) -> bool {
-    const auto phase = GetActiveEventPhase(state);
-    return phase == "gameplay" || phase == "scene_mutation";
-}
-
-auto IsCommandAllowed(lua_State* state) -> bool {
-    const auto phase = GetActiveEventPhase(state);
-    return phase == "gameplay";
-}
-
-auto IsAggregateMutationAllowed(lua_State* state) -> bool {
-    const auto phase = GetActiveEventPhase(state);
-    return phase == "gameplay";
-}
-
-auto IsEventDrainAllowed(lua_State* state) -> bool {
-    const auto phase = GetActiveEventPhase(state);
-    return phase == "scene_mutation";
-}
-```
-
-Policy table:
-
-| Operation                                                                                              | Phase gate                   | On rejection                                                       |
-| ------------------------------------------------------------------------------------------------------ | ---------------------------- | ------------------------------------------------------------------ |
-| `body.attach`                                                                                          | `IsAttachAllowed`            | Return `nil`, log `WARNING`                                        |
-| `character.attach`                                                                                     | `IsAttachAllowed`            | Return `nil`, log `WARNING`                                        |
-| `body:set_linear_velocity` etc.                                                                        | `IsCommandAllowed`           | Return `false`, log `WARNING`                                      |
-| `body:add_force`, `add_impulse`, `add_torque`                                                          | `IsCommandAllowed`           | Return `false`, log `WARNING`                                      |
-| `body:move_kinematic`                                                                                  | `IsCommandAllowed`           | Return `false`, log `WARNING`                                      |
-| `character:move`                                                                                       | `IsCommandAllowed`           | Return `nil`, log `WARNING`                                        |
-| `events.drain`                                                                                         | `IsEventDrainAllowed`        | Return `{}`, no warning (empty is expected in non-mutation phases) |
-| `aggregate.*` mutators (`create`, `destroy`, `add/remove_member_body`, `flush_structural_changes`)     | `IsAggregateMutationAllowed` | Return `nil`/`false`, log `WARNING`                                |
-| `articulation.*` mutators (`create`, `destroy`, `add_link`, `remove_link`, `flush_structural_changes`) | `IsAggregateMutationAllowed` | Return `nil`/`false`, log `WARNING`                                |
-| `joint.*` mutators (`create`, `destroy`, `set_enabled`)                                                | `IsAggregateMutationAllowed` | Return `nil`/`false`, log `WARNING`                                |
-| `vehicle.*` structural mutators (`create`, `destroy`, `flush_structural_changes`)                      | `IsAggregateMutationAllowed` | Return `nil`/`false`, log `WARNING`                                |
-| `vehicle.set_control_input`                                                                            | `IsCommandAllowed`           | Return `false`, log `WARNING`                                      |
-| `soft_body.*` mutators (`create`, `destroy`, `set_material_params`, `flush_structural_changes`)        | `IsAggregateMutationAllowed` | Return `nil`/`false`, log `WARNING`                                |
-| `query.*`                                                                                              | `IsPhysicsScriptablePhase`   | Return `nil` when phase-blocked or engine unavailable              |
-| `aggregate/articulation/joint/vehicle/soft_body` read methods                                          | `IsPhysicsScriptablePhase`   | Return `nil` when phase-blocked or engine unavailable              |
-
----
-
-## 9. Data Mapping Rules
-
-### 9.1 Enum Strings
-
-| C++ enum                                         | Lua string         |
-| ------------------------------------------------ | ------------------ |
-| `BodyType::kStatic`                              | `"static"`         |
-| `BodyType::kDynamic`                             | `"dynamic"`        |
-| `BodyType::kKinematic`                           | `"kinematic"`      |
-| `BodyFlags::kNone`                               | `"none"`           |
-| `BodyFlags::kEnableGravity`                      | `"enable_gravity"` |
-| `BodyFlags::kIsTrigger`                          | `"is_trigger"`     |
-| `BodyFlags::kEnableContinuousCollisionDetection` | `"enable_ccd"`     |
-| `PhysicsEventType::kContactBegin`                | `"contact_begin"`  |
-| `PhysicsEventType::kContactEnd`                  | `"contact_end"`    |
-| `PhysicsEventType::kTriggerBegin`                | `"trigger_begin"`  |
-| `PhysicsEventType::kTriggerEnd`                  | `"trigger_end"`    |
-| `AggregateAuthority::kSimulation`                | `"simulation"`     |
-| `AggregateAuthority::kCommand`                   | `"command"`        |
-| `JointType::kFixed`                              | `"fixed"`          |
-| `JointType::kDistance`                           | `"distance"`       |
-| `JointType::kHinge`                              | `"hinge"`          |
-| `JointType::kSlider`                             | `"slider"`         |
-| `JointType::kSpherical`                          | `"spherical"`      |
-| `SoftBodyTetherMode::kNone`                      | `"none"`           |
-| `SoftBodyTetherMode::kEuclidean`                 | `"euclidean"`      |
-| `SoftBodyTetherMode::kGeodesic`                  | `"geodesic"`       |
-
-`body_flags` in the `desc` table is accepted as an **array of strings**. The
-implementation OR-combines all flag bits. Unknown strings produce `luaL_error`.
-
-### 9.2 Shape Descriptor Tables
-
-`CollisionShape` is a
-`std::variant<SphereShape, BoxShape, CapsuleShape, MeshShape>`. Lua
-representation:
+- `attach` puts a body on a node (P2). It starts where the node is, also when
+  the node was moved or made in this frame: the physics module
+  [puts the local places together](../physics/scene-and-simulation.md#beginning-and-end).
+  A node with a body already is refused.
+- `get` gives the body that a node has, wherever it came from (P1).
+- `detach` takes it off (P3). The node stays where it is.
+- `is_valid` says whether the body is still there.
+
+**A push** is a force for one step, an impulse at once, or a torque. **A steady
+force**, such as wind, is given in `on_fixed_simulation`, once for each step.
+Frames and steps do not go together: at 144 pictures a second, a force that is
+given in each frame is added up two or three times before a step, and at 30 only
+every second step has one. A push that happens once is given in gameplay. Pushes
+and speeds are refused for static bodies (P9). A kinematic body is moved by
+[writing its node](../physics/scene-and-simulation.md#the-game-moves-the-lift).
+
+**Teleport** puts a body somewhere else at once. The script says what happens to
+its speed, as for
+[the rest of the game](../physics/scene-and-simulation.md#teleport).
+
+### Characters
+
+`character.attach` makes a node a character. `move` asks to walk with a speed,
+for the time of the frame, and moves the node in the same call (P4). The answer
+says where the character is, whether it stands on the ground, its speed, and the
+node that it ran into. Writing the place of its node is not the way, except by
+teleport.
+
+### Asking
+
+The three questions, and what they promise, are designed in
+[contact and queries](../physics/contact-and-queries.md#asking). In a script:
 
 ```lua
--- Sphere
-{ type = "sphere", radius = 0.5 }
+local Hook = oxygen.script {}
 
--- Box (extents are half-extents, matching engine convention)
-{ type = "box", extents = vector(0.5, 0.5, 0.5) }
+function Hook:is_free_below()
+  local hit = oxygen.physics.query.raycast({
+    origin = self.node.world_position,
+    direction = vector.create(0, 0, -1),
+    max_distance = 20,
+  })
+  return hit == nil
+end
 
--- Capsule
-{ type = "capsule", radius = 0.5, half_height = 1.0 }
-
--- Mesh (references a loaded geometry asset by GUID string)
-{ type = "mesh", geometry_guid = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" }
+return Hook
 ```
 
-Mesh shape requires that the asset is already loaded and cached via
-`oxygen.assets`; the binding resolves the GUID to a `GeometryAsset` `shared_ptr`
-via the asset runtime. If the asset is not found, `luaL_error` is raised.
+Each hit has the node (P5), the place, the direction of the surface and the
+distance. `raycast` gives one hit or `nil`. `sweep` and `overlap` give a list,
+with 64 entries at most, or as many as the script says, up to 1024.
 
-### 9.3 Numerics
+### Being told about contact
 
-- All float fields are validated as finite (`std::isfinite`). Non-finite values
-  produce `luaL_argerror`.
-- Angular values (`max_slope_angle`) are in radians, matching the C++ struct.
-- `vehicle.set_control_input` values are finite and clamped to documented
-  domains.
-- `soft_body` numeric fields are finite; non-finite values produce
-  `luaL_argerror`.
+A script listens to a node, and is told what it touches. This is designed in
+[contact and queries](../physics/contact-and-queries.md#who-is-told-and-when).
+Until it exists, one script of the scene fetches all contacts with
+`events.drain()`, in `on_scene_mutation`. What it fetches is also
+[sent](script-events.md) as `physics.contact_begin`, `physics.contact_end`,
+`physics.trigger_begin` and `physics.trigger_end`, and heard at the end of this
+phase. The first call takes them all, and a second script gets nothing.
 
-### 9.4 Vector and Quaternion Mapping
+### Shapes
 
-- `vec3` uses the Luau native vector primitive (`lua_pushvector` /
-  `lua_isvector`), matching the convention used by Scene bindings (`CheckVec3` /
-  `PushVec3`).
-- `quat` uses the `QuatUserdata` type and `CheckQuat` / `PushQuat` helpers from
-  `SceneNodeBindings.h`.
+A shape is given in a table with its `type`:
 
----
+| Type                                           | Settings, with usual values                                                      |
+| ---------------------------------------------- | -------------------------------------------------------------------------------- |
+| `sphere`                                       | `radius` 0.5                                                                     |
+| `box`                                          | `extents`: half of each side, 0.5 each                                           |
+| `capsule`, `cylinder`, `cone`                  | `radius` 0.5, `half_height` 1                                                    |
+| `plane`                                        | `normal` up, `distance` 0                                                        |
+| `world_boundary`                               | `boundary_mode`: `aabb_clamp` or `plane_set`; `limits_min`, `limits_max`         |
+| `compound`                                     | `children`: each with `shape`, `local_position`, `local_rotation`, `local_scale` |
+| `convex_hull`, `triangle_mesh`, `height_field` | Data that the [cook has prepared](../cooking/physics.md)                         |
 
-## 10. Error and Fallback Semantics
+The half height of a capsule is that of its straight part. A script cannot
+prepare the data of the last row. It gives a cooked
+[collision shape](../physics/physics-scene.md) instead, by its reference, as it
+does with a material.
 
-| Condition                                         | Behavior                                                                 |
-| ------------------------------------------------- | ------------------------------------------------------------------------ |
-| No active engine (`GetActiveEngine` returns null) | Return `nil` / `false`; no hard error                                    |
-| No active frame context                           | Return `nil` / `false`; no hard error                                    |
-| `PhysicsModule` not registered                    | Return `nil` / `false`; no hard error                                    |
-| Wrong Lua argument type                           | `luaL_check*` / `luaL_argerror` (hard error)                             |
-| Wrong phase for mutation                          | Return `nil` / `false`; log `WARNING` with phase name                    |
-| Backend `PhysicsResult` failure                   | Return `nil` / `false`; optionally log `WARNING` with `to_string(error)` |
-| Invalid ID (body/character/aggregate not found)   | Return `nil`/`false`; log `WARNING`                                      |
+A script that puts the same shape on many bodies makes it once with
+`shape.create`, and gives its `shape_id`. Such a shape is
+[shared, and never changes](../physics/physics-backends.md#shapes-in-the-running-game).
+It is used as it was described, with its place, its scale and whether it only
+notices. `add_shape` puts one more on a body, at a place of its own.
 
-All soft-fallback error paths must behave deterministically: the same input in
-the wrong context always produces the same output value, with no side effects.
+### Joints, and things of several bodies
 
----
+- **A joint** ties two bodies (P6): `fixed`, `distance`, `hinge`, `slider` or
+  `spherical`. It has an anchor on each body, and can be switched off and on.
+- **A group** has members, and does nothing by itself.
+- **An articulation** has a root, and links from a parent to a child.
+- **Vehicles and soft bodies** come from the scene. They need data that only the
+  cook can make. A script finds them on their node with `get_exact`, or on the
+  node or one of its parents with `find_in_ancestors`. It then steers the
+  vehicle with `set_control_input`, or changes how stiff the soft body is.
 
-## 11. File and Pack Structure
+Looking at the parents is a function of its own, because it can find the vehicle
+of somebody else: the crate on a truck would steer the truck.
 
-```text
-Packs/Physics/
-  PhysicsBindingPack.h            — CreatePhysicsBindingPack()
-  PhysicsBindingPack.cpp          — pack class + kPhysicsNamespaces array
-  PhysicsBindingsCommon.h         — shared userdata types, Push*/Check* helpers
-  PhysicsBindingsCommon.cpp       — metatable registrations, common helpers
-  PhysicsBodyBindings.h           — RegisterBodyBindings()
-  PhysicsBodyBindings.cpp
-  PhysicsCharacterBindings.h      — RegisterCharacterBindings()
-  PhysicsCharacterBindings.cpp
-  PhysicsQueryBindings.h          — RegisterQueryBindings()
-  PhysicsQueryBindings.cpp
-  PhysicsEventsBindings.h         — RegisterPhysicsEventsBindings()
-  PhysicsEventsBindings.cpp
-  PhysicsConstantsBindings.h      — RegisterPhysicsConstantsBindings()
-  PhysicsConstantsBindings.cpp
-  PhysicsAggregateBindings.h      — RegisterPhysicsAggregateBindings()
-  PhysicsAggregateBindings.cpp
-  PhysicsArticulationBindings.h   — RegisterPhysicsArticulationBindings()
-  PhysicsArticulationBindings.cpp
-  PhysicsJointBindings.h          — RegisterPhysicsJointBindings()
-  PhysicsJointBindings.cpp
-  PhysicsVehicleBindings.h        — RegisterPhysicsVehicleBindings()
-  PhysicsVehicleBindings.cpp
-  PhysicsSoftBodyBindings.h       — RegisterPhysicsSoftBodyBindings()
-  PhysicsSoftBodyBindings.cpp
+What goes with a body goes with it (P7). Changes to groups, articulations,
+vehicles and soft bodies
+[wait for the next step](../physics/physics-backends.md#changes-that-wait), and
+`flush_structural_changes` makes them at once.
+
+### Walk through: letting go
+
+```mermaid
+sequenceDiagram
+  participant crane as Crane's script
+  participant phys as Physics module
+  participant sim as Simulation
+  Note over crane: 1. on_gameplay
+  crane->>phys: 2. Who is below?
+  phys-->>crane: Nobody
+  crane->>phys: 3. A body for the crate
+  phys->>sim: Body at the<br/>place of the node
+  crane->>phys: 4. The speed of the hook
+  Note over sim: 5. Next step:<br/>it falls
+  sim-->>phys: 6. New place
+  Note over phys: Writes the node
 ```
 
-`PhysicsBindingPack.cpp` declares a **single top-level namespace entry**,
-following the convention used by `SceneBindingPack` and `CoreBindingPack`:
+1. The steps of this frame are over.
+2. The crane asks with the shape of the crate, down to the quay.
+3. The crate has moved with the hook until now, and its body starts there.
+4. It leaves the hook with the speed that it had.
+5. The next step moves it. It comes in the next frame at the earliest.
+6. The node follows, and the crate is seen falling.
 
-```cpp
-constexpr std::array<BindingNamespace, 1> kPhysicsNamespaces = {{
-    { .name = "physics", .register_fn = RegisterPhysicsBindings },
-}};
-```
+**When it fails (P8).** The author computes the speed from the time since the
+last frame, and in the first frame this is zero. The speed is infinite. Step 4
+is an error that names the function and the line. The crate falls straight down,
+because step 3 has been done, and the crane stands still until the script is
+corrected.
 
-`RegisterPhysicsBindings` is a single dispatcher function that sequentially
-calls all sub-registrars under `oxygen.physics`:
+### What is not so yet
 
-```cpp
-auto RegisterPhysicsBindings(lua_State* state, int oxygen_idx) -> void {
-    RegisterBodyBindings(state, oxygen_idx);
-    RegisterCharacterBindings(state, oxygen_idx);
-    RegisterQueryBindings(state, oxygen_idx);
-    RegisterPhysicsEventsBindings(state, oxygen_idx);
-    RegisterPhysicsConstantsBindings(state, oxygen_idx);
-    RegisterPhysicsAggregateBindings(state, oxygen_idx);
-    RegisterPhysicsArticulationBindings(state, oxygen_idx);
-    RegisterPhysicsJointBindings(state, oxygen_idx);
-    RegisterPhysicsVehicleBindings(state, oxygen_idx);
-    RegisterPhysicsSoftBodyBindings(state, oxygen_idx);
-}
-```
+The code departs from this design in these places:
 
-Each sub-registrar creates the `oxygen.physics.<sub>` sub-table internally
-nested under `oxygen_idx`. This matches the established single-name convention
-and avoids dotted `__namespaces` keys.
+- **A script can end the game.** A push or a speed that is not finite is
+  accepted, and the next step crashes (P8). So does a box whose size is not a
+  number. A very large force does the same. Removing a joint after one of its
+  bodies is gone crashes (P7), and so does a hull whose data is not what the
+  cook has made ([#257](https://github.com/abdes/DroidNet/issues/257),
+  [#258](https://github.com/abdes/DroidNet/issues/258),
+  [#259](https://github.com/abdes/DroidNet/issues/259)).
+- **A mass of minus five is accepted**, and the body falls like any other
+  ([#257](https://github.com/abdes/DroidNet/issues/257)).
+- **A body cannot be made in the first frame of a scene** (P10). The physics
+  module notices the new scene only after the scripts of this frame
+  ([#266](https://github.com/abdes/DroidNet/issues/266)).
+- **`shape_id` takes only the form.** Its place, its scale and that it only
+  notices are lost without a word. `add_shape` does not help: it uses the place
+  that it is given ([#267](https://github.com/abdes/DroidNet/issues/267)).
+- **A mask with the highest layer is refused**, also the usual value
+  `0xFFFFFFFF` itself. A shape that is read with `shape.get` cannot be made
+  again from what was read
+  ([#267](https://github.com/abdes/DroidNet/issues/267)).
+- **`sweep` and `overlap` name no nodes** (P5), and `move` does not name what
+  the guard ran into. They give identifiers of bodies, and nothing turns one
+  into a node ([#268](https://github.com/abdes/DroidNet/issues/268)).
+- **`set_material_params` changes everything.** What is left out of the table
+  goes back to its usual value, against the
+  [rule for settings](script-api.md#three-kinds-of-answers)
+  ([#263](https://github.com/abdes/DroidNet/issues/263)).
+- **`is_valid` says yes for a body that is gone**, for joints and all other
+  handles too ([#268](https://github.com/abdes/DroidNet/issues/268)).
+- **A body cannot be taken off** (P3), nor a character
+  ([#268](https://github.com/abdes/DroidNet/issues/268)).
+- **`soft_body.create` never works.** It takes no data for the form, and the
+  backend refuses a soft body without. `vehicle.create` wants bytes of the
+  physics engine that no script can have
+  ([#269](https://github.com/abdes/DroidNet/issues/269)).
+- **A cooked shape cannot be named.** The data has to be in the script
+  ([#269](https://github.com/abdes/DroidNet/issues/269)).
+- **Nothing is allowed in the fixed step** (P11). Pushes and questions are
+  refused there, so a script cannot give a steady force
+  ([#274](https://github.com/abdes/DroidNet/issues/274)).
+- **A wrong phase is an answer, and not an error.**
+  ([#263](https://github.com/abdes/DroidNet/issues/263)).
+- **A character on a node that was made or moved in this frame ends the game**,
+  because its [place in the world](scene-scripting-api.md#what-is-not-so-yet) is
+  read ([#254](https://github.com/abdes/DroidNet/issues/254)).
+- **Turning the node of a soft body ends the game**, for the same reason: the
+  physics module reads its place in the world before the scene has computed it
+  ([#254](https://github.com/abdes/DroidNet/issues/254)).
+- **A body starts at the origin of the world** (P2)
+  ([#185](https://github.com/abdes/DroidNet/issues/185)), a second body is
+  accepted ([#173](https://github.com/abdes/DroidNet/issues/173)), and there is
+  no teleport ([#180](https://github.com/abdes/DroidNet/issues/180)).
+- **`move_kinematic` moves the body and leaves the node behind**
+  ([#167](https://github.com/abdes/DroidNet/issues/167)). It goes when writing
+  the node works.
+- **Contacts are fetched, and one frame late**
+  ([#182](https://github.com/abdes/DroidNet/issues/182)). What else is missing
+  in contacts and answers is listed in
+  [contact and queries](../physics/contact-and-queries.md#what-is-missing), and
+  what characters do not do yet is
+  [#161](https://github.com/abdes/DroidNet/issues/161).
+- **The functions have no definitions**, so nothing checks a script that uses
+  them before it runs. The tables [below](#reference) stand in for them
+  ([#270](https://github.com/abdes/DroidNet/issues/270)).
 
-The pack must be added to the default engine binding pack list (wherever
-`CreateCoreBindingPack`, `CreateSceneBindingPack`, etc. are registered).
+## Decisions
 
----
+| #   | Decision                                           | Why                                                                                                                    | Rejected                                                                                            |
+| --- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| D1  | A script speaks of nodes                           | It knows them, and they say what the thing is                                                                          | Identifiers of bodies. They are what the first version gave, and the crane could not call the guard |
+| D2  | No orders in scene mutation                        | The commands of the game have been collected before                                                                    | Everywhere. The script would not know which of its orders the next step has seen                    |
+| D3  | Pushes and questions are allowed in the fixed step | Scripts have their turn before physics, so nothing is being computed, and a steady force is the same at any frame rate | Refuse them, as it was. A steady force would depend on the number of pictures a second              |
+| D4  | Handles have a kind                                | A joint cannot be given where a body belongs                                                                           | Plain numbers. They are mixed up, and the mistake is seen as an odd movement                        |
+| D5  | Looking at the parents is asked for by name        | A guess would steer the vehicle of somebody else                                                                       | `get` that climbs up when it finds nothing                                                          |
+| D6  | Vehicles and soft bodies come from cooked content  | They need data that is prepared                                                                                        | Bytes of the physics engine in a script. They are different for each engine and each version of it  |
+| D7  | The settings of the world are not for scripts      | Gravity and steps are the same for all, and belong to the scene                                                        | Let each script change them                                                                         |
 
-## 12. Registration Order
+## Limits
 
-Inside `RegisterBodyBindings` (and similarly for others), metatables must be
-registered before the module table is pushed:
+- **An order needs a step.** At 144 pictures a second, most frames have none, so
+  several orders can come together. Pushes add up, and of two speeds the last
+  one counts.
+- **A script reads a body**, which has the newest place. Its node follows later
+  in the frame.
+- **There is one world**, the one of the scene that runs.
+- **A shape that is made stays** until it is destroyed, or the session ends.
 
-```text
-RegisterPhysicsBodyHandleMetatable(state)   ← includes userdata dtors if any
-RegisterPhysicsBodyIdMetatable(state)
-PushOxygenSubtable(state, oxygen_idx, "physics")  ← ensure oxygen.physics exists
-PushOxygenSubtable(state, physics_idx, "body")    ← oxygen.physics.body
-lua_pushcfunction + lua_setfield for attach, get
-lua_pop(state, 1)  ← body
-lua_pop(state, 1)  ← physics
-```
+## Reference
 
-> `PushOxygenSubtable` is idempotent: it reuses an existing table if
-> `oxygen.physics` was already created by a previously registered namespace.
+Lengths are in metres, angles in radians. What each setting does is explained in
+[physics authoring](../physics/physics-authoring.md). A body can be given as its
+handle or as its identifier, except in `ignore_bodies`, which takes identifiers.
 
----
+### `body`
 
-## 13. Testing Strategy
+| Function                                                       | Answer              |
+| -------------------------------------------------------------- | ------------------- |
+| `attach(node, settings)`, `get(node)`                          | Handle or `nil`     |
+| `:is_valid()`, `:get_id()`, `:get_body_type()`, `:to_string()` |                     |
+| `:get_position()`, `:get_rotation()`                           | Value or `nil`      |
+| `:get_linear_velocity()`, `:get_angular_velocity()`            | Value or `nil`      |
+| `:set_linear_velocity(v)`, `:set_angular_velocity(v)`          | `true`, `false`     |
+| `:add_force(v)`, `:add_impulse(v)`, `:add_torque(v)`           | `true`, `false`     |
+| `:move_kinematic(position, rotation, dt)`                      | `true`, `false`     |
+| `:add_shape(shape_id, position?, rotation?)`                   | Identifier or `nil` |
+| `:remove_shape(identifier)`                                    | `true`, `false`     |
 
-Add/extend `src/Oxygen/Scripting/test/Bindings_physics_test.cpp` covering:
+| Setting                             | Usual value                                                     |
+| ----------------------------------- | --------------------------------------------------------------- |
+| `body_type`                         | `static`. Or `dynamic`, `kinematic`                             |
+| `flags`                             | `{ "enable_gravity" }`. Also `is_trigger`, `enable_ccd`, `none` |
+| `shape`, or `shape_id`              | A sphere of 0.5                                                 |
+| `mass_kg`                           | 1                                                               |
+| `linear_damping`, `angular_damping` | 0.05                                                            |
+| `gravity_factor`                    | 1                                                               |
+| `friction`, `restitution`           | 0.5 and 0                                                       |
+| `collision_layer`, `collision_mask` | 0 and all                                                       |
 
-| Category                   | What to verify                                                                                  |
-| -------------------------- | ----------------------------------------------------------------------------------------------- |
-| Surface exposure           | `oxygen.physics.body`, `.character`, `.query`, `.events`, `.constants` exist and are tables     |
-| Function presence          | `attach`, `get`, `raycast`, `sweep`, `overlap`, `drain` are callable                            |
-| Type errors                | Wrong argument types produce `luaL_error`                                                       |
-| Missing engine             | All functions return `nil`/`false`/`0`/`{}` when `GetActiveEngine` returns null                 |
-| Phase gate — attach        | `body.attach` and `character.attach` return `nil` outside `gameplay`/`scene_mutation`           |
-| Phase gate — command       | Force/velocity writes on `BodyHandle` return `false` outside `gameplay`                         |
-| Phase gate — events        | `events.drain()` returns `{}` outside `scene_mutation`                                          |
-| Overlap results            | `overlap()` returns integer count + `BodyId` userdata array (reconstructed from Jolt user_data) |
-| Happy path — body          | Attach returns a valid `BodyHandle`; `BodyHandle:is_valid()` returns `true`                     |
-| Happy path — character     | Attach returns valid `CharacterHandle`; `move` returns a result table                           |
-| Happy path — raycast       | Returns `nil` on no hit; returns table with `body_id`, `position`, `normal`, `distance` on hit  |
-| Happy path — drain         | Returns empty table when no events queued; returns correct event shape                          |
-| V2 surface exposure        | `physics.aggregate`, `.articulation`, `.joint`, `.vehicle`, `.soft_body` exist and are tables   |
-| V2 function presence       | All functions listed in Sections 6.6–6.10 are callable                                          |
-| V2 phase gate — mutators   | Aggregate/articulation/joint/vehicle/soft_body mutators reject outside `gameplay`               |
-| V2 aggregate happy path    | `create`, add/remove members, member query, flush all succeed on fake backend                   |
-| V2 articulation happy path | `create`, add/remove links, root/link queries, authority, flush succeed                         |
-| V2 joint happy path        | `create`, `destroy`, `set_enabled` succeed on fake backend                                      |
-| V2 vehicle happy path      | `create`, `set_control_input`, `get_state`, `get_authority`, flush succeed                      |
-| V2 soft-body happy path    | `create`, `set_material_params`, `get_state`, `get_authority`, flush succeed                    |
-| V2 body-id unions          | APIs accepting `BodyId/BodyHandle` work for both forms                                          |
-| V2 array unions            | APIs accepting `BodyId[]/BodyHandle[]` work for both forms                                      |
-| V2 events bridge           | `physics.events.drain()` queues matching `physics.*` events into `oxygen.events`                |
-| V2 reserved events         | `oxygen.events.emit(\"physics.*\")` is rejected as reserved                                     |
-| V2 constants table         | `aggregate_authority` and `soft_body_tether_mode` values match C++ enums and are read-only      |
-| Userdata lifecycle         | Constructing and collecting `BodyHandle` userdata produces no leaks                             |
-| Constants table            | Values match C++ enum strings; write attempt raises error                                       |
+### `character`
+
+| Function                              | Answer                                                                  |
+| ------------------------------------- | ----------------------------------------------------------------------- |
+| `attach(node, settings)`, `get(node)` | Handle or `nil`                                                         |
+| `:is_valid()`, `:get_id()`            |                                                                         |
+| `:move(velocity, jump?, dt)`          | `is_grounded`, `position`, `rotation`, `velocity`, `hit_body`; or `nil` |
+
+| Setting                             | Usual value                |
+| ----------------------------------- | -------------------------- |
+| `shape`, or `shape_id`              | A capsule of 0.5 and 1     |
+| `mass_kg`                           | 80                         |
+| `max_slope_angle`                   | 0.785, which is 45 degrees |
+| `max_strength`                      | 100                        |
+| `character_padding`                 | 0.02                       |
+| `penetration_recovery_speed`        | 1                          |
+| `predictive_contact_distance`       | 0.1                        |
+| `collision_layer`, `collision_mask` | 0 and all                  |
+
+### `query`
+
+| Function                   | Answer                                                        |
+| -------------------------- | ------------------------------------------------------------- |
+| `raycast(settings)`        | `body_id`, `node`, `position`, `normal`, `distance`; or `nil` |
+| `sweep(settings, most?)`   | List of `body_id`, `position`, `normal`, `distance`           |
+| `overlap(settings, most?)` | How many, and a list of identifiers of bodies                 |
+
+| Setting                | For            | Usual value                  |
+| ---------------------- | -------------- | ---------------------------- |
+| `origin`               | Ray, sweep     | The origin of the world      |
+| `direction`            | Ray, sweep     | Forward. Any length but zero |
+| `max_distance`         | Ray, sweep     | 1000                         |
+| `shape`, or `shape_id` | Sweep, overlap | A sphere of 0.5              |
+| `center`               | Overlap        | The origin of the world      |
+| `collision_mask`       | All            | All layers                   |
+| `ignore_bodies`        | All            | None                         |
+
+### `events`
+
+`drain()` gives a list. Each entry has `type`, `node_a`, `node_b`, `body_a`,
+`body_b`, `contact_normal` from the first to the second, `contact_position`,
+`penetration_depth` and `applied_impulse`. An entry for an end has no place,
+direction or depth: they are zero. The impulse is always zero
+([#183](https://github.com/abdes/DroidNet/issues/183)).
+
+### `shape` and `joint`
+
+| Function                       | Answer                     |
+| ------------------------------ | -------------------------- |
+| `shape.create(settings)`       | Identifier or `nil`        |
+| `shape.get(identifier)`        | Its settings, or `nil`     |
+| `shape.destroy(identifier)`    | `false` while it is in use |
+| `joint.create(settings)`       | Handle or `nil`            |
+| `joint.destroy(joint)`         | `true`, `false`            |
+| `joint.set_enabled(joint, on)` | `true`, `false`            |
+
+Besides the form, a shape has `local_position`, `local_rotation`, `local_scale`,
+`is_sensor`, `collision_own_layer` and `collision_target_layers`. The last two
+are [not used by Jolt](../physics/physics-authoring.md#which-setting-wins).
+
+| Setting of a joint       | Usual value                                                           |
+| ------------------------ | --------------------------------------------------------------------- |
+| `type`                   | None: it must be given                                                |
+| `body_a_id`, `body_b_id` | None: two different bodies                                            |
+| `anchor_a`, `anchor_b`   | The origin of each body                                               |
+| `collide_connected`      | `false`. [Not used yet](https://github.com/abdes/DroidNet/issues/135) |
+| `stiffness`, `damping`   | 0                                                                     |
+
+### Things of several bodies
+
+| Table          | Functions                                                                                                                                                               |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `aggregate`    | `create()`, `destroy`, `add_member_body`, `remove_member_body`, `get_member_bodies`                                                                                     |
+| `articulation` | `create({ root_body_id })`, `destroy`, `add_link(it, { parent_body_id, child_body_id })`, `remove_link(it, child)`, `get_root_body`, `get_link_bodies`, `get_authority` |
+| `vehicle`      | `get_exact(node)`, `find_in_ancestors(node)`, `set_control_input`, `get_state`, `get_authority`, `create`, `destroy`                                                    |
+| `soft_body`    | `get_exact(node)`, `find_in_ancestors(node)`, `set_material_params`, `get_state`, `get_authority`, `create`, `destroy`                                                  |
+
+Each of them also has `flush_structural_changes()`, which gives how many changes
+were made. `get_authority` says who moves it: `simulation` or `command`.
+
+| Table of settings   | Fields                                                                                                                                                                                             |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vehicle, control    | `forward` and `steering` from -1 to 1, `brake` and `hand_brake` from 0 to 1. A larger value is cut. What is left out is 0                                                                          |
+| Vehicle, state      | `forward_speed_mps`, `grounded`                                                                                                                                                                    |
+| Soft body, material | `stiffness` 0, `damping` 0, `edge_compliance` 0, `shear_compliance` 0, `bend_compliance` as large as possible, `tether_mode` `none`, `euclidean` or `geodesic`, `tether_max_distance_multiplier` 1 |
+| Soft body, state    | `center_of_mass`, `sleeping`                                                                                                                                                                       |
+
+`constants` has all words that are used here, such as
+`constants.body_type.dynamic`, so that a code editor can offer them.

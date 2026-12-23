@@ -1,823 +1,420 @@
-# Scene scripting API
-
-**Date:** 2026-02-19 **Status:** Design / Reference
-
-Audience: Engine, tools, gameplay scripting Language target: Luau / Lua
-5.1-style runtime with Luau extensions (vector type)
-
-This document defines the authoritative v1 scene scripting API for Oxygen. It is
-a production API, not a transitional API.
-
-This document supersedes `design/Scripting_Scene_API_V1.md`.
-
-## 1. Goals
-
-1. Provide a complete gameplay-ready scene API surface in scripts.
-2. Use idiomatic Lua ergonomics:
-   - snake_case names
-   - `:` method calls for object actions
-   - property-style access for common state where safe
-3. Keep behavior deterministic and explicit under failure.
-4. Remove obsolete/legacy script APIs entirely.
-5. Map cleanly to existing C++ scene systems without exposing internal
-   implementation details.
-6. Reuse existing core script packs and conventions instead of duplicating
-   utility APIs.
-
-## 2. Conventions and Contracts
-
-## 2.1 Naming
-
-1. All API names are snake_case.
-2. Methods use colon call style (`node:set_parent(...)`).
-3. No camelCase public script API.
-4. Module responsibilities remain separated:
-   - `oxygen.scene`: scene graph and scene-owned components
-   - `oxygen.math`: math construction/ops (`quat`, `mat4`, helpers)
-   - `oxygen.conventions`: canonical world/view/clip axes and handedness
-
-## 2.2 Value Types
-
-1. `vec3` uses Luau vector (`vector`).
-2. `quat` uses `oxygen.math.quat(...)` userdata.
-3. Arrays are Lua sequence tables (1-based).
-4. Optional values return `nil`.
-5. Direction defaults are sourced from `oxygen.conventions` values, not
-   duplicated constants.
-
-## 2.3 Error Model
-
-1. Programmer errors (wrong arity/type): throw Lua error.
-2. Runtime state misses (no match, missing component): return `nil` or `false`
-   per function contract.
-3. Dead node access:
-
-- getters return `nil`
-- mutating methods return `false`
-
-1. API must not silently downgrade behavior.
-
-## 2.4 Mutability / Phase Policy
-
-1. Query and read APIs are always allowed.
-2. Mutating APIs are allowed only in engine-approved phases.
-3. If mutation is disallowed for current phase, throw a clear Lua error
-   including function name and active phase.
-
-## 2.5 Stability
-
-1. v1 names in this spec are stable and versioned.
-2. Legacy names listed in section 12 must not be exported.
-3. Runtime identity semantics are explicit:
-
-- `SceneNode` identity is a runtime handle (`NodeHandle`: index + scene_id),
-  valid only while the node is alive.
-- `scene_id` is allocated at runtime and can be reused after scene destruction.
-- No API in this spec implies cross-run persistence of scene/node ids.
-
-## 3. Global Module
-
-The module is exposed as `oxygen.scene`.
-
-## 3.1 Context and Parameters
-
-Superseded by [script instances](script-instances.md#what-a-script-is) (design,
-2026-10-11): hooks receive the instance `self`, `self.node` and `self.params`
-replace both functions below, and the functions are removed when that design is
-implemented.
-
-1. `scene.current_node(ctx) -> SceneNode?` Returns the node bound to the
-   executing slot context.
-
-2. `scene.param(ctx, key: string) -> any?` Returns effective scripting parameter
-   for the current slot, or `nil` when absent.
-
-## 3.2 Node Lifecycle and Hierarchy
-
-1. `scene.create_node(name: string, parent: SceneNode?) -> SceneNode` Creates a
-   node. `parent=nil` creates a root node.
-
-2. `scene.destroy_node(node: SceneNode) -> boolean`
-
-3. `scene.destroy_hierarchy(root: SceneNode) -> boolean`
-
-4. `scene.reparent(node: SceneNode, new_parent: SceneNode?, preserve_world: boolean?) -> boolean`
-   Default `preserve_world=true`.
-
-5. `scene.root_nodes() -> {SceneNode}`
-
-6. `scene.active_camera() -> SceneNode?` The camera node the scene is viewed
-   through, or nil.
-
-7. `scene.set_active_camera(node: SceneNode) -> boolean` Views the scene through
-   `node`. Returns false, changing nothing, when `node` is not a live node of
-   the scene with a camera.
-
-## 3.3 Path Queries
-
-Canonical API is `scene.query(...)`.
-
-Convenience wrappers (defined as equivalent single-call query helpers):
-
-1. `scene.find_one(path: string, scope: SceneNode?) -> SceneNode?` Exact path
-   lookup.
-
-2. `scene.find_many(path_pattern: string, scope: SceneNode?) -> {SceneNode}`
-   Supports wildcard path patterns.
-
-3. `scene.count(path_pattern: string, scope: SceneNode?) -> integer`
-
-4. `scene.exists(path_pattern: string, scope: SceneNode?) -> boolean`
-
-## 3.4 Query Object
-
-1. `scene.query(path_pattern: string) -> SceneQuery`
-
-`SceneQuery` methods:
-
-1. `q:scope(node: SceneNode) -> SceneQuery`
-2. `q:scope_many(nodes: {SceneNode}) -> SceneQuery`
-3. `q:clear_scope() -> SceneQuery`
-4. `q:first() -> SceneNode?`
-5. `q:all() -> {SceneNode}`
-6. `q:count() -> integer`
-7. `q:any() -> boolean`
-
-Notes:
-
-1. Query objects are lightweight handles over the current active scene.
-2. Scope methods mutate query state and return `self` for chaining.
-3. Convenience wrappers in 3.3 must not introduce behavior not expressible via
-   `SceneQuery`.
-
-## 3.5 Query Object Lifetime and Evaluation Semantics
-
-`SceneQuery` in Lua is a persistent userdata handle with lazy execution.
-
-Construction (`scene.query(pattern)`):
-
-1. Captures the path/pattern string.
-2. Captures the bound scene at creation time (scene-bound query object).
-3. Uses non-owning lifetime semantics for scene access so query handles do not
-   keep scenes alive.
-
-Execution (`q:first`, `q:all`, `q:count`, `q:any`):
-
-1. Applies pattern and scope lazily when method is invoked.
-2. Executes only against the bound scene captured at creation.
-3. If the bound scene no longer exists, return contract-safe empty results:
-
-- `first() -> nil`
-- `all() -> {}`
-- `count() -> 0`
-- `any() -> false`
-
-Exception mapping:
-
-1. Binding code must catch C++ query exceptions due to expired scene or invalid
-   execution context.
-2. Failures are converted to the same contract-safe results above.
-3. These failures must not surface as unhandled Lua/C++ exceptions.
-
-## 4. SceneNode API
-
-## 4.1 Identity and State
-
-1. `node:is_alive() -> boolean`
-2. `node:runtime_id() -> table` Shape:
-   `{ scene_id: integer, node_index: integer }`. Runtime diagnostic identity
-   only.
-3. `node:get_name() -> string?`
-4. `node:set_name(name: string) -> boolean`
-5. `node:to_string() -> string` Equivalent of `__tostring`.
-
-## 4.2 Hierarchy
-
-1. `node:get_parent() -> SceneNode?`
-2. `node:set_parent(parent: SceneNode?, preserve_world: boolean?) -> boolean`
-3. `node:is_root() -> boolean`
-4. `node:has_parent() -> boolean`
-5. `node:has_children() -> boolean`
-6. `node:get_children() -> {SceneNode}`
-7. `node:get_first_child() -> SceneNode?`
-8. `node:get_next_sibling() -> SceneNode?`
-9. `node:get_prev_sibling() -> SceneNode?`
-10. `node:destroy() -> boolean`
-
-## 4.3 Transform
-
-1. `node:get_local_position() -> vec3?`
-2. `node:set_local_position(v: vec3) -> boolean`
-3. `node:get_local_rotation() -> quat?`
-4. `node:set_local_rotation(q: quat) -> boolean`
-5. `node:get_local_scale() -> vec3?`
-6. `node:set_local_scale(v: vec3) -> boolean`
-7. `node:set_local_transform(pos: vec3, rot: quat, scale: vec3) -> boolean`
-8. `node:translate(offset: vec3, local_space: boolean?) -> boolean` Default
-   `local_space=true`.
-9. `node:rotate(delta: quat, local_space: boolean?) -> boolean` Default
-   `local_space=true`.
-10. `node:scale_by(factor: vec3) -> boolean`
-11. `node:get_world_position() -> vec3?`
-12. `node:get_world_rotation() -> quat?`
-13. `node:get_world_scale() -> vec3?`
-14. `node:look_at(target: vec3, up: vec3?) -> boolean`
-
-## 4.4 Component Accessors
-
-1. `node:camera() -> CameraComponent?`
-2. `node:light() -> LightComponent?`
-3. `node:renderable() -> RenderableComponent?`
-4. `node:scripting() -> NodeScriptingComponent?`
-
-Notes:
-
-1. Accessors return `nil` when component is absent.
-2. Component handles are invalidated automatically when node dies.
-
-## 4.5 Property Aliases (Ergonomic Layer)
-
-The following property aliases are supported for idiomatic Lua ergonomics. They
-are strict one-to-one aliases to canonical methods above.
-
-Read/write:
-
-1. `node.name` <-> `get_name` / `set_name`
-2. `node.parent` <-> `get_parent` / `set_parent`
-3. `node.local_position` <-> `get_local_position` / `set_local_position`
-4. `node.local_rotation` <-> `get_local_rotation` / `set_local_rotation`
-5. `node.local_scale` <-> `get_local_scale` / `set_local_scale`
-
-Read-only:
-
-1. `node.is_alive` <-> `is_alive`
-2. `node.world_position` <-> `get_world_position`
-3. `node.world_rotation` <-> `get_world_rotation`
-4. `node.world_scale` <-> `get_world_scale`
-5. `node.camera_component` <-> `camera()`
-6. `node.light_component` <-> `light()`
-7. `node.renderable_component` <-> `renderable()`
-8. `node.scripting_component` <-> `scripting()`
-
-Notes:
-
-1. Property aliases are syntax sugar only; canonical method contracts remain
-   authoritative.
-2. No property aliases are provided for heavy operations (`destroy`, `reparent`,
-   query, environment mutations).
-3. Axis constants/helpers are not duplicated on `SceneNode`; use
-   `oxygen.conventions` and `oxygen.math` instead.
-
-## 5. Camera Component API
-
-Camera methods are on `SceneNode`. `node:camera()` returns that node when it has
-a camera, or `nil` otherwise.
-
-### 5.1 Attach and detach
-
-- `node:attach_perspective_camera(opts: table?) -> boolean`
-- `node:attach_orthographic_camera(opts: table?) -> boolean`
-- `node:detach_camera() -> boolean`
-- `node:has_camera() -> boolean`
-- `node:camera_type() -> "perspective" | "orthographic" | nil`
-
-### 5.2 Common settings
-
-- `node:camera_get_viewport() -> table?`
-- `node:camera_set_viewport(vp: table?) -> boolean`; `nil` clears the override.
-  Viewport fields are `x`, `y`, `width`, `height`, `min_depth` and `max_depth`.
-- `node:camera_get_exposure() -> table` returns
-  `{aperture_f, shutter_rate, iso, ev}`.
-- `node:camera_set_exposure(exposure: table) -> boolean` accepts
-  `{aperture_f, shutter_rate, iso}`.
-
-### 5.3 Perspective
-
-`node:camera_get_perspective()` returns
-`{fov_y, aspect, aspect_mode, near_plane, far_plane}`.
-`node:camera_set_perspective(fields)` updates supplied fields and returns a
-boolean. The same fields are accepted by `attach_perspective_camera`.
-
-`aspect_mode` is `"auto"` or `"fixed"`; new cameras use Auto. Auto resolves the
-aspect from each target without changing the retained `aspect` or vertical FOV.
-Fixed uses the retained ratio. An invalid mode rejects the patch before changing
-any field. Switching to Auto retains the ratio for a later switch to Fixed.
-
-Individual numeric accessors remain available as `camera_get_fov_y_radians` /
-`camera_set_fov_y_radians`, `camera_get_aspect_ratio` /
-`camera_set_aspect_ratio`, `camera_get_near_plane` / `camera_set_near_plane`,
-and `camera_get_far_plane` / `camera_set_far_plane`. Setting the ratio does not
-change the aspect mode.
-
-### 5.4 Orthographic
-
-`node:camera_get_orthographic()` returns
-`{left, right, bottom, top, near_plane, far_plane}`;
-`node:camera_set_orthographic(fields)` updates extents. `camera_get_extents` and
-`camera_set_extents` expose the same operations.
-
-## 6. Light Component API
-
-## 6.1 Attach / Detach
-
-On `SceneNode`:
-
-1. `node:attach_directional_light(opts: table?) -> LightComponent`
-2. `node:attach_point_light(opts: table?) -> LightComponent`
-3. `node:attach_spot_light(opts: table?) -> LightComponent`
-4. `node:detach_light() -> boolean`
-
-`LightComponent`:
-
-1. `light:type() -> "directional" | "point" | "spot"`
-
-## 6.2 Common Properties
-
-1. `light:get_affects_world() -> boolean`
-2. `light:set_affects_world(v: boolean) -> boolean`
-3. `light:get_color_rgb() -> vec3`
-4. `light:set_color_rgb(v: vec3) -> boolean`
-5. `light:get_mobility() -> "realtime" | "mixed" | "baked"`
-6. `light:set_mobility(v: string) -> boolean`
-7. `light:get_casts_shadows() -> boolean`
-8. `light:set_casts_shadows(v: boolean) -> boolean`
-9. `light:get_exposure_compensation_ev() -> number`
-10. `light:set_exposure_compensation_ev(v: number) -> boolean`
-11. `light:get_shadow_settings() -> table`
-12. `light:set_shadow_settings(v: table) -> boolean`
-
-## 6.3 Directional
-
-1. `light:get_intensity_lux() -> number`
-2. `light:set_intensity_lux(v: number) -> boolean`
-3. `light:get_angular_size_radians() -> number`
-4. `light:set_angular_size_radians(v: number) -> boolean`
-5. `light:get_environment_contribution() -> boolean`
-6. `light:set_environment_contribution(v: boolean) -> boolean`
-7. `light:get_is_sun_light() -> boolean`
-8. `light:set_is_sun_light(v: boolean) -> boolean`
-9. `light:get_cascaded_shadows() -> table`
-10. `light:set_cascaded_shadows(v: table) -> boolean`
-
-## 6.4 Point / Spot
-
-1. `light:get_range() -> number`
-2. `light:set_range(v: number) -> boolean`
-3. `light:get_attenuation_model() -> "inverse_square" | "linear" | "custom_exponent"`
-4. `light:set_attenuation_model(v: string) -> boolean`
-5. `light:get_decay_exponent() -> number`
-6. `light:set_decay_exponent(v: number) -> boolean`
-7. `light:get_source_radius() -> number`
-8. `light:set_source_radius(v: number) -> boolean`
-9. `light:get_luminous_flux_lm() -> number`
-10. `light:set_luminous_flux_lm(v: number) -> boolean`
-
-Spot-only:
-
-1. `light:get_inner_cone_angle_radians() -> number`
-2. `light:set_inner_cone_angle_radians(v: number) -> boolean`
-3. `light:get_outer_cone_angle_radians() -> number`
-4. `light:set_outer_cone_angle_radians(v: number) -> boolean`
-
-## 7. Renderable Component API
-
-## 7.1 Presence and Geometry
-
-1. `renderable:has_geometry() -> boolean`
-2. `renderable:set_geometry(asset: string|userdata) -> boolean`
-3. `renderable:get_geometry() -> any?`
-4. `renderable:detach() -> boolean`
-
-Geometry strings select the native procedural kinds documented in
-[Procedural Runtime Content](content-scripting-api.md#38-procedural-runtime-content),
-either as a kind (for example `capsule`) or its `proc/` token (`proc/capsule`).
-Token-backed geometry always uses the native default recipe. Unknown tokens
-return `false` without changing the attached geometry; arbitrary asset paths
-must be loaded through `oxygen.assets` and passed as geometry userdata. No
-failed token resolves to a substitute cube.
-
-## 7.2 LOD and Selection
-
-1. `renderable:get_lod_policy() -> table?` The policy in effect: the override,
-   else the geometry's default, else the scene schema's default (fixed, finest
-   LOD). Shape: `{kind="fixed", index}`,
-   `{kind="distance", hysteresis_ratio, thresholds}` or
-   `{kind="screen_space_error", enter_finer_sse, exit_coarser_sse}`; LOD indices
-   are 1-based.
-2. `renderable:set_lod_policy_override(policy: table) -> boolean` Takes the same
-   shape.
-3. `renderable:clear_lod_policy_override() -> boolean`
-4. `renderable:get_active_lod_index() -> integer?`
-5. `renderable:get_effective_lod_count() -> integer`
-
-## 7.3 Surfaces and Materials
-
-Overrides address a surface of the geometry by its `SurfaceId`, as canonical
-UUID text. They replace the geometry's defaults for every submesh the surface
-binds; a cleared override returns to the default. A hidden surface neither draws
-nor casts shadows.
-
-1. `renderable:get_surface_ids() -> {string}?`
-2. `renderable:set_material_override(surface: string, material: string|userdata|nil) -> boolean`
-   `nil` clears the override.
-3. `renderable:clear_material_override(surface: string) -> boolean`
-4. `renderable:set_visibility_override(surface: string, visible: boolean) -> boolean`
-5. `renderable:clear_visibility_override(surface: string) -> boolean`
-6. `renderable:set_casts_shadows_override(surface: string, casts_shadows: boolean) -> boolean`
-7. `renderable:clear_casts_shadows_override(surface: string) -> boolean`
-8. `renderable:is_submesh_visible(lod: integer, submesh: integer) -> boolean`
-9. `renderable:submesh_casts_shadows(lod: integer, submesh: integer) -> boolean`
-   Ignores the node's own shadow flag.
-10. `renderable:resolve_submesh_material(lod: integer, submesh: integer) -> any?`
-
-## 7.4 Bounds
-
-1. `renderable:get_world_bounding_sphere() -> vec4`
-2. `renderable:get_world_submesh_aabb(submesh: integer) -> table?` Shape:
-   `{min=vec3, max=vec3}`
-
-## 8. Node Scripting Component API
-
-Slot hooks, execution order and parameter declarations are owned by
-[script instances](script-instances.md).
-
-1. `script:slots() -> {SlotRef}`
-2. `script:add_slot(script_asset: string|userdata) -> boolean`
-3. `script:remove_slot(slot: SlotRef) -> boolean`
-4. `script:set_param(slot: SlotRef, key: string, value: any) -> boolean`
-5. `script:get_param(slot: SlotRef, key: string) -> any?`
-6. `script:params(slot: SlotRef) -> table` Returns effective parameters.
-
-Optional engine-tools APIs (may be gated by build flag):
-
-1. `script:mark_slot_ready(slot: SlotRef, executable: userdata) -> boolean`
-2. `script:mark_slot_compile_failed(slot: SlotRef, diagnostic: string) -> boolean`
-
-## 9. Scene Environment API
-
-On `oxygen.scene`:
-
-1. `scene.has_environment() -> boolean`
-2. `scene.get_environment() -> Environment?`
-3. `scene.ensure_environment() -> Environment`
-4. `scene.clear_environment() -> boolean`
-
-`Environment` object:
-
-1. `env:systems() -> {string}` Canonical system names.
-2. `env:has_system(name: string) -> boolean`
-3. `env:remove_system(name: string) -> boolean`
-
-Typed ensure accessors:
-
-1. `env:ensure_fog() -> FogSystem`
-2. `env:ensure_sky_atmosphere() -> SkyAtmosphereSystem`
-3. `env:ensure_sky_light() -> SkyLightSystem`
-4. `env:ensure_sky_sphere() -> SkySphereSystem`
-5. `env:ensure_sun() -> SunSystem`
-6. `env:ensure_clouds() -> VolumetricCloudsSystem`
-7. `env:ensure_post_process() -> PostProcessSystem`
-
-Typed getters:
-
-1. `env:fog() -> FogSystem?`
-2. `env:sky_atmosphere() -> SkyAtmosphereSystem?`
-3. `env:sky_light() -> SkyLightSystem?`
-4. `env:sky_sphere() -> SkySphereSystem?`
-5. `env:sun() -> SunSystem?`
-6. `env:clouds() -> VolumetricCloudsSystem?`
-7. `env:post_process() -> PostProcessSystem?`
-
-## 10. Environment System APIs
-
-Only stable authored/runtime knobs are exposed.
-
-## 10.1 FogSystem
-
-1. `get_model` / `set_model("exponential_height"|"volumetric")`
-2. `get_extinction_sigma_t_per_meter` / `set_extinction_sigma_t_per_meter`
-3. `get_height_falloff_per_meter` / `set_height_falloff_per_meter`
-4. `get_height_offset_meters` / `set_height_offset_meters`
-5. `get_start_distance_meters` / `set_start_distance_meters`
-6. `get_max_opacity` / `set_max_opacity`
-7. `get_single_scattering_albedo_rgb` / `set_single_scattering_albedo_rgb`
-8. `get_anisotropy` / `set_anisotropy`
-
-## 10.2 SkyAtmosphereSystem
-
-Expose all stable parameters from `SkyAtmosphere`: planet radius, atmosphere
-height, ground albedo, Rayleigh/Mie/Ozone scattering profiles, anisotropy,
-multi-scattering factor, sun disk enable, aerial perspective controls.
-
-## 10.3 SkyLightSystem
-
-Source, cubemap resource, intensity multipliers, tint, diffuse/specular
-intensity.
-
-## 10.4 SkySphereSystem
-
-Source, cubemap resource, solid color, intensity, rotation, tint.
-
-## 10.5 SunSystem
-
-Sun source, world direction, azimuth/elevation, color, illuminance (lux), source
-angle / angular diameter, cast shadows, temperature, optional referenced scene
-light.
-
-## 10.6 VolumetricCloudsSystem
-
-Base altitude, layer thickness, coverage, extinction, albedo, phase anisotropy,
-wind direction/speed, shadow strength.
-
-## 10.7 PostProcessSystem
-
-Tonemapper, exposure mode and parameters, adaptation speeds, metering mode,
-bloom, saturation, contrast, vignette.
-
-`get` and `set` carry every exposure field and the ordered curve keys. `set`
-checks the whole candidate first: an invalid one changes nothing, returns
-`false, reason` and logs one warning.
-
-`auto_exposure_metering_mask` is a resource key written as decimal text; `"0"`
-clears it. A Luau number cannot hold all 64 bits of a key. It is a runtime
-handle, not an asset identity: descriptors name a texture path, and cooked
-scenes store a local index.
-
-## 11. Idiomatic Lua Usage Examples
-
-```lua
-local scene = oxygen.scene
-local conv = oxygen.conventions
-
-local player = scene.find_one("World/Player")
-if player and player:is_alive() then
-  player:translate(vector(0, 0, 1))
-end
-
-local enemies = scene.query("**/Enemy"):all()
-for i = 1, #enemies do
-  enemies[i]:set_parent(player, true)
-end
-
-local env = scene.ensure_environment()
-local sun = env:ensure_sun()
-sun:set_illuminance_lx(90000.0)
-sun:set_azimuth_elevation_degrees(45.0, 30.0)
-
-if player then
-  player:look_at(vector(0, 0, 0), conv.view.up)
-end
+# Scripts and the scene
+
+- **Purpose:** What a script can do with nodes, with what is on them, and with
+  the sky.
+- **Status:** Partly built. Where the code departs from this page,
+  [the last section of the design](#what-is-not-so-yet) says so.
+- **Reviewed:** 2026-12-24
+
+[Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
+[Terms](#terms) · [Design](#design) · [Decisions](#decisions) ·
+[Limits](#limits) · [Reference](#reference)
+
+A script sits on one node, and works with the whole scene. It finds other nodes
+by their names, turns and moves them, makes new ones, and changes what is on
+them: what they show, their camera, their light. It can also change the sky and
+the fog. What applies to all functions, such as errors and phases, is in the
+[script API](script-api.md).
+
+## Why
+
+The crane lifts a crate from the ship to the quay. For this it has to find the
+crate, whose name it does not know, because the ship came with another cargo
+today. It has to know where the crate is in the harbour, not where it is on the
+ship. It has to take it off the ship without a jump. And when the crane driver
+switches on the lamp at the hook, it must get dark enough around it to be seen,
+because it is evening.
+
+Each of these is one line for the author, or an hour. "Where is it" is the
+hardest one. The crane turns, the ship rolls, and each is moved by another
+script. If the crane compared where its hook is now with where the crate was
+before the ship moved, it would grip beside it.
+
+## What happens
+
+| #   | Situation                                                            | What the script does and gets                                                                        |
+| --- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| O1  | It wants the lamp that belongs to it                                 | It has a [parameter](script-parameters.md) for a node, and the scene names the lamp                  |
+| O2  | It wants all crates of the ship that is at the quay                  | It asks for a name pattern, below this ship, and gets a list                                         |
+| O3  | The ship leaves, and the script asks again                           | An empty list, and not the crates of the whole harbour                                               |
+| O4  | It asks where the hook and the crate are, while others move the ship | Both places are from the last picture, so they fit together                                          |
+| O5  | It takes a crate off the ship                                        | It gives it another parent. The crate stays where it is                                              |
+| O6  | It lets the crate fall into the water, where it is nobody's          | It gives it no parent. The crate is a root of the scene                                              |
+| O7  | It makes a new crate                                                 | An empty node, that it places and gives a form and a material                                        |
+| O8  | It removes a ship on which others have put crates                    | It says so: the node alone is refused, since something hangs on it; the node with all below it goes  |
+| O9  | It removes its own node                                              | The rest of its hook still runs, with a node that is gone. Then the script is told that it has ended |
+| O10 | It hides the hook                                                    | The hook and all below it are not drawn, and are still there                                         |
+| O11 | It switches to the camera in the driver's cabin                      | The next picture is taken from there                                                                 |
+| O12 | It wants a whole crane, and not one node                             | It asks for an instance of the crane's scene, with its scripts                                       |
+| O13 | It makes it evening                                                  | It changes the sun, which is a lamp like others, and the sky                                         |
+
+## The idea
+
+**A script sees the same nodes as everybody else.**
+
+- There is no copy of the scene for scripts. What a script writes, the next
+  script reads. Only the places in the world
+  [wait for the engine](#where-a-node-is).
+- What is on a node is reached through the node. The camera, the lamp and the
+  form have no life of their own.
+
+```mermaid
+flowchart TB
+  script(["Script"]) --> env["Environment:<br/>sky, fog, exposure"]
+  script --> node["Node:<br/>name, place, parent"]
+  node --> form["What it<br/>shows"]
+  node --> light["Light"]
+  node --> camera["Camera"]
+  node --> slots["Scripts"]
 ```
 
+## Terms
+
+- **Node**: an object of the [scene](../runtime/scene-graph.md), with a name, a
+  place and a parent. A node without a parent is a **root**.
+- **Local** and **world**: where a node is from the point of view of its parent,
+  and in the harbour.
+- **Path**: names from a root down to a node: `Ship/Deck/Crate`.
+- **Query**: a path pattern that can be asked again and again.
+- **Surface**: a part of a form that has
+  [one material](../content/geometry-asset.md).
+- **Environment**: sky, fog, light of the sky and exposure of the scene.
+
+## Design
+
+### Parts
+
+| Part                                                                                 | It decides                                    | It refuses to             |
+| ------------------------------------------------------------------------------------ | --------------------------------------------- | ------------------------- |
+| [Scene](../../src/Oxygen/Scene/Scene.h)                                              | Which nodes there are, and what is on them    | Know that scripts exist   |
+| [Queries](../../src/Oxygen/Scene/SceneQuery.h)                                       | Which nodes fit a path                        | Remember an answer        |
+| [Scene functions](../../src/Oxygen/Scripting/Bindings/Packs/Scene/SceneBindings.cpp) | How a script names things and what it is told | Hold a state of their own |
+| [Environment](../../src/Oxygen/Scene/Environment/SceneEnvironment.h)                 | Which systems make the sky and the air        | Draw them                 |
+
+They always speak of the scene that is running in this frame.
+
+### Finding nodes
+
+The best way to a node is a [parameter](script-parameters.md) (O1). It holds
+when somebody renames the lamp, and it is seen in the scene that the script
+needs one.
+
+For what is not known before, a script asks for a path:
+
+| Pattern       | It finds                                   |
+| ------------- | ------------------------------------------ |
+| `Quay/Lamp`   | The nodes `Lamp` right below a root `Quay` |
+| `Quay/*/Lamp` | One name of any kind in between            |
+| `**/Crate`    | All nodes `Crate`, at any depth            |
+
+`find_one` gives the first, `find_many` all, `count` and `exists` only what they
+say. All of them take a node below which to look (O2). Names count as they are
+written, with capital and small letters. Several nodes can have one name, and
+the first is the one that the scene comes to first.
+
+**A query** keeps the pattern and the places where to look:
+
 ```lua
--- Property alias style (same semantics as canonical methods)
-local node = scene.create_node("Enemy")
-node.local_position = vector(10, 0, 5)
-node.name = "Boss_Level1"
-print(node.world_position)
+local Tower = oxygen.script {
+  params = { ship = oxygen.param.node { description = "Ship at the quay" } },
+}
+
+function Tower:on_start()
+  local crates = oxygen.scene.query("**/Crate")
+  if crates and self.params.ship then
+    self.cargo = crates:scope(self.params.ship)
+  end
+end
+
+function Tower:on_gameplay()
+  if self.cargo and self.cargo:count() == 0 then
+    oxygen.log.info("the ship is empty")
+  end
+end
+
+return Tower
 ```
 
-## 12. Removed Legacy API (Must Not Exist)
+Nothing is searched when it is made. Each `first`, `all`, `count` and `any`
+walks over the scene as it is then.
 
-The following names are explicitly removed from v1 and must not be exported:
+**A place that is gone has nothing below it** (O3). If the ship is gone, or a
+script gives `nil` because it has none, the answer is empty. Only a query that
+was never given a place searches the whole scene. A search that grows from one
+ship to the whole harbour, because the ship has left, would remove the wrong
+crates.
 
-1. `oxygen.scene.find`
-2. `oxygen.scene.find_path`
-3. `oxygen.scene.create`
-4. `oxygen.scene.current`
-5. `oxygen.scene.get_param`
-6. `oxygen.transform.*`
-7. Legacy mixed-style context helper methods intended as transitional shims.
+### Where a node is
 
-## 13. Validation and Test Requirements
+A node has a local place, which a script sets, and a place in the world, which
+follows from it and from all parents.
 
-1. API presence tests for all v1 symbols.
-2. API absence tests for all removed legacy symbols.
-3. Error-contract tests (type misuse, dead node behavior).
-4. Hierarchy mutation semantics tests (preserve world transform).
-5. Query correctness tests for exact and wildcard paths.
-6. Camera/light/environment roundtrip tests for stable authored parameters.
-7. Performance sanity tests for repeated `find_many` and scoped query use.
-8. Renderable handle interchange tests: `set_geometry` / `set_material_override`
-   must accept both token strings and `oxygen.assets` userdata, and reject wrong
-   userdata kinds deterministically.
+| Write                                                        | Read                                          |
+| ------------------------------------------------------------ | --------------------------------------------- |
+| `set_local_position`, `…_rotation`, `…_scale`, `…_transform` | `get_local_position`, `…_rotation`, `…_scale` |
+| `translate`, `rotate`, `scale_by`                            | `get_world_position`, `…_rotation`, `…_scale` |
+| `look_at` a point in the world                               |                                               |
 
-## 14. Event Integration (Code-Fact Status)
+**A place in the world is the one of the last update.** The scene computes all
+of them together, once in each frame, when the engine loop
+[reaches this phase](../runtime/phases.md). Nothing that a script does brings
+this forward or repeats it. The update comes after the last hook of the scripts,
+so what a script reads in a hook is where things were in the last picture.
 
-1. The current Scene module does not expose a built-in scene-mutation signal API
-   for node/component/environment lifecycle events.
-2. Therefore, v1 must not claim guaranteed `scene.node.*` or
-   `scene.environment.*` events until C++ emits them at mutation commit points.
-3. When implemented, scene-domain events must flow through `oxygen.events` (core
-   pack) instead of a parallel scene-specific bus.
-4. Event payload identity must use runtime handle parts (`scene_id`,
-   `node_index`) and document non-persistence across runs.
+- **All places are of one moment.** The hook and the crate are compared as they
+  stood together, whichever script has moved something since (O4).
+- **What a script writes counts from the next update.** It can read back the
+  local place at once, and the place in the world in the next frame.
+- **A node that was just made has no place in the world yet.** The answer is
+  `nil`, until the first update has seen it. In the first frame of a scene this
+  is every node, so `on_start` can get `nil`.
+- `look_at` turns the node as seen from its place in the last update, and
+  answers `false` when it has none.
 
-### 14.1 C++ Hook Backlog (Concrete Tasks)
+Who needs the places of this frame listens to `frame.end` in the phase
+[`frame_end`](script-events.md#names). It comes after the update, and is for
+reading only.
 
-1. Add Scene mutation notifications in `Scene` write paths: `CreateNode*`,
-   `DestroyNode*`, `ReparentNode*`, `SetEnvironment`, `ClearEnvironment`.
-2. Define a compact event payload struct in Scene module for scripting bridge:
-   `scene_id`, `node_index`, `parent_index` (optional), and event kind.
-3. Emit notifications only after mutation commit succeeds (never pre-commit).
-4. Add a scripting-runtime bridge entry point that forwards committed scene
-   notifications to `oxygen.events.emit`.
-5. Reserve canonical names under `scene.node.*` and `scene.environment.*`, and
-   reject ad-hoc names to keep contract stable.
-6. Add tests in Scene + Scripting verifying emission ordering, no duplicates,
-   and no emission on failed/rolled-back mutations.
+`translate` and `rotate` go along the axes of the node itself, unless the script
+says otherwise.
 
-## 15. Implementation Readiness Matrix
+The most used ones can be written like a field: `node.local_position`,
+`node.local_rotation`, `node.local_scale`, `node.name`, `node.parent`, and to
+read `node.world_position` and so on. They do the same as the functions.
+Everything that costs more, or that can be refused, is a function only.
+`is_alive` is a function: `node:is_alive()`.
 
-This section classifies v1 APIs by implementation readiness against current C++
-code facts.
+A node with a
+[body that the simulation moves](../physics/scene-and-simulation.md#who-moves-what)
+is not moved this way.
 
-Legend:
+### Changing the tree
 
-1. `backed-now`: already supported by existing C++ API shape; binding work only.
-2. `needs-hooks`: requires new C++ surface or explicit engine hooks before
-   binding.
-3. `policy-needed`: behavior depends on engine policy decision
-   (phase/authority).
+This is allowed in [scene mutation](script-api.md#when-what-is-allowed) only.
 
-## 15.1 Scene Core
+- **Make**: `create_node` gives an empty node, below a parent or as a root (O7).
+- **Hang elsewhere**: `reparent`, or `set_parent`. The node stays where it is in
+  the world (O5), or keeps its local place if the script asks for that. What
+  stays is where it was to its new parent in the last update. A node that has no
+  place in the world yet keeps its local place. Without a parent it becomes a
+  root (O6). A node cannot hang below itself.
+- **Remove**: `destroy` removes one node. If something hangs on it, the answer
+  is `false`, and nothing is removed. `destroy_hierarchy` removes it with all
+  that is below (O8). The author has to choose, because either guess destroys
+  something: the crates of others, or the crane's own parts.
 
-1. `scene.current_node`, `scene.param`: `backed-now` Via existing binding
-   context helpers in scripting common bindings.
-2. `scene.create_node`, `scene.destroy_node`, `scene.destroy_hierarchy`,
-   `scene.reparent`, `scene.root_nodes`: `backed-now` Backed by `Scene` node
-   factory/reparent APIs.
-3. mutation phase enforcement: `policy-needed` Requires a finalized phase
-   contract in scripting runtime.
+What is removed is gone at once. A script that removes its own node ends its
+hook normally, and gets [`on_destroy`](script-instances.md#hooks) afterwards
+(O9).
 
-## 15.2 Query
+### Hiding, and instances
 
-1. `scene.query(...)` and `SceneQuery` (`first/all/count/any`, scope):
-   `backed-now` Backed by `SceneQuery` immediate + scoped traversal APIs.
-2. persistent Lua query userdata with lazy execution and scene-bound semantics:
-   `backed-now` Implemented in bindings by storing pattern/scope and invoking
-   C++ query methods on demand.
-3. batch query exposure to Lua object (`q:batch`): `needs-hooks` Possible with
-   current C++ batch API, but needs clear Lua callback contract and error model.
-4. path wrappers (`find_one/find_many/count/exists`): `backed-now` Thin wrappers
-   over query object methods.
+`set_visible(false)` hides a node and all below it that does not say otherwise
+(O10). It still moves, collides and runs its scripts.
 
-## 15.3 SceneNode Identity and Hierarchy
+An instance is
+[another scene, placed below a node](../runtime/live-instances.md) (O12). A
+script gives a scene, as it gets it from a parameter, and a node. The scene may
+have to be loaded, so the script gives a function that is called when the crane
+stands there.
 
-1. `is_alive`, `runtime_id`, `name`, parent/sibling/children, destroy:
-   `backed-now` Backed by `SceneNode` + `Scene` APIs.
+### What a node shows
 
-## 15.4 Transform
+A node shows one [geometry](content-scripting-api.md#a-form-that-is-made). A
+script sets it with `renderable_set_geometry`, and gives an asset, or one of the
+words for simple forms, such as `"sphere"`. A word that is not one of them is a
+mistake, and never becomes a cube.
 
-1. local/world get/set, set_local_transform, translate/rotate/scale_by, look_at:
-   `backed-now` Backed by `SceneNode::Transform`.
+A geometry has surfaces, and each has a material, a visibility and a shadow of
+its own. A node can put its own values in place of those of the geometry, and
+take them back:
 
-## 15.5 Camera
+```lua
+local Crate = oxygen.script {
+  params = { paint = oxygen.param.asset { kind = "material" } },
+}
 
-1. attach/detach and perspective/orthographic parameter read-write: `backed-now`
-   Backed by `SceneNode` camera attach/replace and camera component APIs.
-2. exact Lua-facing camera variant abstraction (`CameraComponent` unification):
-   `needs-hooks` Binding layer must define and maintain a stable tagged variant
-   surface.
+function Crate:on_start()
+  local paint = self.params.paint and oxygen.assets.get_material(self.params.paint)
+  local surfaces = self.node:renderable_get_surface_ids()
+  if paint and surfaces then
+    self.node:renderable_set_material_override(surfaces[1], paint)
+  end
+end
 
-## 15.6 Light
+return Crate
+```
 
-1. attach/detach directional/point/spot and type-specific authored properties:
-   `backed-now` Backed by light component headers and node light attach APIs.
-2. unified `LightComponent` dynamic dispatch layer: `needs-hooks` Binding layer
-   needs a strict variant/metatable strategy.
+A surface is named by its identifier, as text, and not by a number. A number
+would mean another surface after the model was changed. What counts is for all
+LODs and submeshes that use the surface.
 
-## 15.7 Renderable
+The LOD can be [chosen by the geometry](../content/geometry-asset.md), or by a
+rule that the script sets: a fixed one, by distance, or by the error on the
+screen.
 
-1. geometry, LOD policy override, surface material/visibility/shadow overrides,
-   bounds helpers: `backed-now` Backed by `SceneNode::Renderable`.
-2. script-friendly asset handle interchange (`string|userdata` policy):
-   `backed-now` Finalized v1 policy: `set_geometry` and `set_material_override`
-   accept either string token or `oxygen.assets` userdata (`GeometryAsset` /
-   `MaterialAsset`). `get_geometry` / `resolve_submesh_material` return string
-   token when the source is token-backed synthetic mapping, otherwise they
-   return asset userdata.
+### Cameras
 
-## 15.8 Node Scripting Component
+A node has at most one camera, with a perspective or without. Its field of view
+is the vertical one. The aspect follows the picture (`"auto"`), or stays as set
+(`"fixed"`). Setting a ratio does not change this choice, and the ratio is kept
+while the camera follows the picture.
 
-1. slot enumeration/add/remove, parameter get/set/effective params: `backed-now`
-   Backed by `SceneNode::Scripting`.
-2. compile-state mutation helpers (`mark_slot_ready`,
-   `mark_slot_compile_failed`): `policy-needed` Should be gated to tools/runtime
-   authority contexts.
+`oxygen.scene.set_active_camera` chooses the camera of the picture (O11). It
+answers `false`, and changes nothing, if the node has none.
 
-## 15.9 Scene Environment
+### Lights
 
-1. scene-level presence/get/clear: `backed-now` Backed by
-   `Scene::HasEnvironment/GetEnvironment/ClearEnvironment`.
-2. typed system ensure/get/remove/list on `SceneEnvironment`: `needs-hooks`
-   Current C++ API is template-typed and not runtime-name-driven; Lua needs
-   non-template dispatch adapters per system type.
+A node has at most one light: directional, point or spot. All settings can be
+given in one table, when it is attached and later with `light_update`. They are
+taken together, or not at all. So a spot whose cones change never has, in
+between, an inner cone that is wider than the outer one. What each setting means
+is in [light](../vortex/lighting-properties.md).
 
-## 15.10 Environment Systems
+**The sun is a directional light** (O13) whose `atmosphere_light_slot` is
+`"primary"`. The sky follows it. There is no other sun in the environment.
 
-1. Fog/SkyAtmosphere/SkyLight/SkySphere/Sun/Clouds/PostProcess parameter
-   read-write: `backed-now` Each system has concrete setter/getter surface in
-   headers.
-2. runtime-name generic system API (`has_system(name)`, `remove_system(name)`):
-   `needs-hooks` Requires explicit type-name registry/dispatch map in bindings
-   layer.
+### Environment
 
-## 15.11 Events
+A scene has none, or one. A script gets it with `get_environment`, or makes it
+with `ensure_environment`. The same pair exists for each of its systems: `fog()`
+answers `nil` when there is no fog, and `ensure_fog()` makes one with the usual
+values. A script that only wants to look uses the first, and leaves no fog
+behind.
 
-1. guaranteed scene mutation events (`scene.node.*`, `scene.environment.*`):
-   `needs-hooks` No current Scene mutation event stream exists at commit points.
-2. transport channel: `backed-now` via `oxygen.events` once hooks exist.
+| System           | What it is                                     | Design                                          |
+| ---------------- | ---------------------------------------------- | ----------------------------------------------- |
+| `sky_atmosphere` | Air that turns the light of the sun into a sky | [Environment](../vortex/environment-service.md) |
+| `sky_light`      | Light that comes from the sky                  | [The same](../vortex/environment-service.md)    |
+| `sky_sphere`     | A picture or a colour behind everything        | [The same](../vortex/environment-service.md)    |
+| `fog`            | Haze that gets thicker towards the ground      | [The same](../vortex/environment-service.md)    |
+| `post_process`   | Exposure, tone, bloom and vignette             | [Exposure](../vortex/exposure.md)               |
 
-## 16. Implementation plan
+Except for the fog, each has `get`, which gives all settings as a table, and
+`set`, which takes a table with those that change.
 
-- [x] Freeze scope and traceability.
-- [x] Build a requirement matrix from `design/scripting/scene-scripting-api.md`
-      into implementation checkboxes (API item -> file(s) -> tests).
-- [x] Mark each matrix item as binding-only, needs Scene C++ hook, or
-      policy/config.
-- [x] Implement complete `oxygen.scene` table and all submodules/types with
-      final names/signatures.
-- [x] Add deterministic stubs/placeholders for not-yet-backed APIs during
-      bring-up.
-- [x] Implement scene identity, node identity, lookup, hierarchy, lifecycle-safe
-      validity checks.
-- [x] Implement transform APIs and aliases using existing math/conventions
-      bindings (no duplication).
-- [x] Implement query userdata carrying scene weak reference + pattern string.
-- [x] Ensure lazy query evaluation on `first/all/count/any` only.
-- [x] Enforce deterministic expired-scene query behavior (`nil`, `{}`, `0`,
-      `false`) with exception mapping.
-- [x] Split scene node component bindings into grouped files by component type
-      (`camera`, `light`, `renderable`, `scripting`) and keep
-      `SceneNodeComponentBindings.cpp` as registrar-only.
-- [x] Implement camera component bindings per v1 surface (attach/detach/type +
-      perspective/orthographic + viewport/exposure).
-- [x] Implement remaining light component bindings per v1 surface.
-- [x] Implement `light_get_shadow_settings` / `light_set_shadow_settings`.
-- [x] Implement `light_get_cascaded_shadows` / `light_set_cascaded_shadows`.
-- [x] Implement renderable asset-handle marshalling for
-      `renderable_set_geometry` / `renderable_get_geometry`.
-- [x] Implement material-handle marshalling for
-      `renderable_set_material_override` /
-      `renderable_resolve_submesh_material`.
-- [x] Implement full node scripting component API (`slots`, `add_slot`,
-      `remove_slot`, `set_param`, `get_param`, `params`), beyond current
-      attach/detach/has/slots_count.
-- [x] Add remaining capability guards (`has_*`, availability checks) and
-      type-safe argument validation for all component calls.
-- [x] Implement full v1 environment APIs and per-system parameter read/write
-      surface.
-- [x] Wire environment ensure/get/remove/list to existing engine systems (`fog`,
-      `sky_atmosphere`, `sky_light`, `sky_sphere`, `sun`, `clouds`,
-      `post_process`).
-- [x] Implement only events that are code-factual today and route through
-      `oxygen.events` conventions. (current code-factual status: no scene
-      mutation events exported; scene pack does not create a parallel event bus)
-- [x] For missing scene mutation/event hooks, create concrete C++ hook tasks and
-      deterministic temporary behavior as documented. (temporary behavior:
-      deterministic no-op/no emission for scene-domain events until Scene C++
-      hooks exist; hook backlog captured in Section 14)
-- [x] Remove old scene APIs listed as obsolete in this doc.
-- [x] Add compatibility guards so old names fail loudly with migration hints in
-      debug builds (if allowed by policy).
-- [x] Add exhaustive binding tests by API group: happy path, invalid args, stale
-      handles, scene teardown, query edge cases.
-- [x] Add regression tests for observed runtime failures (nil value calls,
-      metatable gaps, etc.).
-- [x] Add scenario tests with real Lua scripts on populated scene graphs
-      (hierarchy + components + queries + environment).
-- [x] Clean up scene binding code paths for `clang-tidy` implicit bool
-      conversion issues (`readability-implicit-bool-conversion`) in modified
-      files.
-- [x] Validate and implement idiomatic Lua property/method ergonomics for
-      `SceneNode` aliases.
-- [ ] Measure tick-path allocations/VM overhead and optimize userdata/metatable
-      caching.
-- [x] Update this design doc with final code-factual deltas and add migration
-      notes.
-- [x] Run full scripting + scene test suites and perform export-symbol audit
-      before release. (`Oxygen.Scene` + `Oxygen.Scripting` test suites passing;
-      `dumpbin /exports` audit run for `Oxygen.Scripting-d.dll`)
+### Scripts on nodes
 
-## 17. Future Enhancements / Missing Features
+A script can look at the slots of a node, and add and remove them. A slot is
+given a script asset, in the way in which [a scene](starting-scripts.md) gives
+it, with values that are [checked](script-parameters.md#which-value-counts) in
+the same way. A slot is named by a reference that is good as long as the slot is
+there.
 
-### 17.1 Missing Features (Not in v1)
+### Walk through: from the ship to the quay
 
-1. Scene mutation event emission from C++ commit points (`CreateNode*`,
-   `DestroyNode*`, `ReparentNode*`, `SetEnvironment`, `ClearEnvironment`) into
-   `oxygen.events`.
-2. Stable scene event payload contract implementation (`scene_id`, `node_index`,
-   optional `parent_index`, event kind) and bridge tests.
-3. Query batch Lua API (`q:batch`) with finalized callback/error contract.
-4. Optional tools-authority scripting compile-state APIs (`mark_slot_ready`,
-   `mark_slot_compile_failed`) once policy gates are approved.
+```mermaid
+sequenceDiagram
+  participant crane as Crane's script
+  participant scene as Scene
+  Note over crane: 1. on_gameplay
+  crane->>scene: 2. Where is the hook?
+  scene-->>crane: As last seen
+  crane->>scene: 3. Crates of the ship?
+  scene-->>crane: Seven
+  Note over crane: 4. One is close<br/>enough
+  Note over crane: 5. on_scene_mutation
+  crane->>scene: 6. New parent: the hook
+  Note over scene: 7. Same place<br/>in the world
+```
 
-### 17.2 Future Enhancements
+1. The crane has its turn. It reads first, and moves afterwards.
+2. It asks for the place of its hook in the harbour, and gets the one of the
+   last update.
+3. The query looks below the ship.
+4. The crane compares places in the world, all from the same update. One crate
+   is near the hook. Then the crane turns a little further.
+5. The tree of nodes can be changed now.
+6. The crate gets another parent.
+7. Its local place is computed anew, from where the hook and the crate were in
+   the last update. So it hangs as it was seen, and nothing jumps.
 
-1. Tick-path allocation and VM-overhead profiling plus optimization
-   (userdata/metatable caching and hot-path allocation reduction).
-2. Additional performance regression tests focused on high-frequency query and
-   component mutation script workloads.
-3. Extended diagnostics/telemetry for scripting scene hot paths (timings, alloc
-   counts, failure counters) for production tuning.
+**When it fails (O3).** In between, the ship has left, and was removed with
+`destroy_hierarchy`. The query has nothing to look at, and finds nothing. The
+crane waits for the next ship.
+
+### What is not so yet
+
+The code departs from this design in these places:
+
+- **Reading a place in the world can end the game** (O4). It does when the node
+  itself was made, moved or turned since the last update, and in the first frame
+  of a scene for every node. `look_at` reads it too. For all other nodes, the
+  answer is that of the last update, as it should be
+  ([#254](https://github.com/abdes/DroidNet/issues/254)).
+- **A new parent can make the crate jump** (O5). If the crate or the new parent
+  was itself written since the last update, the crate keeps its local place
+  instead, and nothing says so
+  ([#254](https://github.com/abdes/DroidNet/issues/254)).
+- **Removing a node with children ends the game** (O8)
+  ([#255](https://github.com/abdes/DroidNet/issues/255)).
+- **A place that is gone is left out of the query** (O3). A query that is given
+  a ship that has left, or `nil`, searches the whole scene. If the ship leaves
+  after it was given, the next question ends the game
+  ([#256](https://github.com/abdes/DroidNet/issues/256)).
+- **A text is taken for any material.** `renderable_set_material_override` with
+  the reference of an asset, or with any word, answers `true`, and the surface
+  gets a white material that was made for this word
+  ([#264](https://github.com/abdes/DroidNet/issues/264)).
+- **A node cannot become a root** (O6), and **cannot be hidden** (O10)
+  ([#271](https://github.com/abdes/DroidNet/issues/271)).
+- **A script cannot place an instance** (O12)
+  ([#271](https://github.com/abdes/DroidNet/issues/271)).
+- **`node.is_alive` without brackets is always true**, because it is the
+  function itself ([#263](https://github.com/abdes/DroidNet/issues/263)).
+- **A form is set on a node that is gone**, and the answer is `true`
+  ([#263](https://github.com/abdes/DroidNet/issues/263)).
+- **A script that is added never runs**
+  ([#240](https://github.com/abdes/DroidNet/issues/240)). It is given as a path
+  of a file, and not as an asset. A value that is set is not checked, and does
+  not reach a script that runs
+  ([#238](https://github.com/abdes/DroidNet/issues/238)).
+- **Clouds are offered and not drawn.** `ensure_clouds` works, and nothing is
+  seen. Drawing them is [put off](../../ROADMAP.md).
+
+Errors and settings that are taken in part are listed in the
+[script API](script-api.md#what-is-not-so-yet).
+
+## Decisions
+
+| #   | Decision                                                                            | Why                                                                                                        | Rejected                                                                                                                                                                    |
+| --- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | A place in the world is that of the last update, and there is one update in a frame | The engine loop decides when places are computed. All of them are of one moment, and reading costs nothing | An update when a script asks, or the one node computed on its own. Each script would decide what a frame costs, and two scripts would see two different scenes in one phase |
+| D2  | A node with children is not removed alone                                           | The author says what is to happen to them                                                                  | Remove all silently; or hang the children on the parent. Either destroys the work of somebody else                                                                          |
+| D3  | A query with a place that is gone finds nothing                                     | The question was about this ship                                                                           | Search everywhere. The answer is larger than the question                                                                                                                   |
+| D4  | Camera, light and form are functions of the node                                    | They live and go with it, and a script holds one handle instead of two                                     | Handles of their own. Each could outlive its node, and all of the functions would exist twice                                                                               |
+| D5  | Fields only for what is cheap and simple                                            | `=` should not hide work, or an answer that matters                                                        | Fields for everything. A refused `node.parent = x` cannot answer                                                                                                            |
+| D6  | Surfaces are named by identifiers                                                   | They stay right when the model changes                                                                     | Numbers of submeshes                                                                                                                                                        |
+| D7  | The sun is a light on a node                                                        | It is turned, found and changed like any lamp                                                              | A sun in the environment, as it was once. There were two places that said where the sun is                                                                                  |
+| D8  | Reading and making are two functions                                                | Looking at the fog must not make fog                                                                       | One function that makes what is missing                                                                                                                                     |
+
+## Limits
+
+- **A search walks over nodes.** `**/Crate` looks at each node of the scene, and
+  a path without `**` only at the branches that fit. A script that searches in
+  every frame keeps the nodes instead.
+- **There is no event for a change of the scene.** Nobody tells a script that a
+  node was made or removed. The names `scene.…` are
+  [kept](script-events.md#names) for it.
+- **Making many nodes at once** takes its time in one frame. A script that makes
+  a thousand crates makes some in each frame.
+
+## Reference
+
+All names and types are in the
+[definitions](checking-scripts.md#the-definitions). These are the shapes and
+values that the types do not explain.
+
+| Setting                       | What to know                                                                                                                                                                                                                                                     |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| LOD rule                      | `{ kind = "fixed", index }`, `{ kind = "distance", hysteresis_ratio, thresholds }`, `{ kind = "screen_space_error", enter_finer_sse, exit_coarser_sse }`. `get_lod_policy` gives the rule in effect: that of the node, else of the geometry, else the finest LOD |
+| `submesh_casts_shadows`       | Says what the surface does, without the shadow flag of the node                                                                                                                                                                                                  |
+| `get_world_bounding_sphere`   | `x`, `y`, `z` and the radius `w`                                                                                                                                                                                                                                 |
+| Camera, extents               | Without a perspective: `left`, `right`, `bottom` and `top` are given together                                                                                                                                                                                    |
+| Camera, viewport              | `x`, `y`, `width`, `height`, and `min_depth`, `max_depth` with 0 and 1 as usual values. `nil` takes it back                                                                                                                                                      |
+| Camera, exposure              | `aperture_f`, `shutter_rate`, `iso`. Reading also gives `ev`                                                                                                                                                                                                     |
+| Shadow of a light             | `bias`, `normal_bias`, `contact_shadows`, `resolution_hint`: `low`, `medium`, `high`, `ultra`                                                                                                                                                                    |
+| Fog                           | One function for each setting. The model is `exponential_height` or `volumetric`                                                                                                                                                                                 |
+| `post_process:set`            | With `false` comes a second value: a text that says why                                                                                                                                                                                                          |
+| `auto_exposure_metering_mask` | The key of a texture in this run, as text, since it can have 64 bits. `"0"` takes it away                                                                                                                                                                        |
+| `runtime_id()`                | Two numbers for a log. Another scene, or another run, can use them for another node                                                                                                                                                                              |

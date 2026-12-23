@@ -357,9 +357,6 @@ marks a fault in the code: the maintainer decides what happens to it.
 
 #### S6.7: scripting
 
-- [The scene scripting API](../projects/Oxygen.Engine/design/scripting/scene-scripting-api.md)
-  offers `env:ensure_clouds()` and does not say that nothing draws clouds. The
-  Showcase calls it, in `day-night.lua`.
 - A helper script that no slot names cannot be used at all: nothing loads it.
   [Script instances](../projects/Oxygen.Engine/design/scripting/script-instances.md#what-is-not-so-yet)
   says so.

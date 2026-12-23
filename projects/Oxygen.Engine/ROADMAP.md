@@ -349,6 +349,27 @@ link named "Design" leads to it.
 | [#251]                                             | 🐞  | Bug               | An instance is made although its root is gone or taken                                                                                                            |
 | [#252]                                             | 🐞  | Bug               | An issue does not say why a light is refused                                                                                                                      |
 | [#253]                                             | 🐞  | Bug               | Instanced scenes are loaded one after the other                                                                                                                   |
+| [#254]                                             | 🐞  | Bug               | Reading the world position of a node written in the same frame ends the game                                                                                      |
+| [#255]                                             | 🐞  | Bug               | Removing a node that has children ends the game                                                                                                                   |
+| [#256]                                             | 🐞  | Bug               | A query whose place is gone searches the whole scene, or ends the game                                                                                            |
+| [#257]                                             | 🐞  | Bug               | A push that is not a finite number crashes physics                                                                                                                |
+| [#258]                                             | 🐞  | Bug               | Removing a joint whose body is gone crashes                                                                                                                       |
+| [#259]                                             | 🐞  | Bug               | A hull with damaged data crashes                                                                                                                                  |
+| [#260]                                             | 🐞  | Bug               | An environment that a script keeps after its scene is freed memory                                                                                                |
+| [#261]                                             | 🐞  | Bug               | The function that is called when an asset is loaded runs outside the rules                                                                                        |
+| [#262]                                             | 🐞  | Bug               | Two procedural shapes of the same kind are not drawn                                                                                                              |
+| [#263]                                             | 🐞  | Bug               | Mistakes in a script are answered instead of raised                                                                                                               |
+| [#264]                                             | 🐞  | Bug               | Any text is taken for a material                                                                                                                                  |
+| [#265]                                             | 🐞  | Bug               | An event listener is deaf in every phase but one                                                                                                                  |
+| [#266]                                             | 🐞  | Bug               | A script cannot make a body in the first frame of a scene                                                                                                         |
+| [#267]                                             | 🐞  | Bug               | A shape made by a script loses its settings when it is used                                                                                                       |
+| [#268]                                             | 🐞  | Bug               | Scripts get numbers of bodies where they need nodes                                                                                                               |
+| [#269]                                             | 🐞  | Bug               | Scripts are offered soft bodies and vehicles that they cannot make                                                                                                |
+| [#270]                                             | 🐞  | Bug               | Physics has no type definitions                                                                                                                                   |
+| [#271]                                             | 🐞  | Bug               | A script cannot hide a node, make it a root or place an instance                                                                                                  |
+| [#272]                                             | 🐞  | Bug               | Scripts can change the content of the game                                                                                                                        |
+| [#273]                                             | 🐞  | Bug               | A shape that is added in scene mutation misses the next steps                                                                                                     |
+| [#274]                                             | 🐞  | Bug               | Pushes and questions are refused in the fixed step                                                                                                                |
 | [Cooker tests that can wait for ever]              | 🐞  | Fault             | 25 waits in six test files have no time limit, 14 of them in `AsyncImportService_functional_test.cpp`.                                                            |
 | [A missing library asset is named by key only]     | 🐞  | Fault             | A pak build that lacks an asset of a library does not say which library.                                                                                          |
 | [Two tools read cooked content past the file port] | 🐞  | Fault             | PakDump, and the Inspector's inventory report.                                                                                                                    |
@@ -1346,6 +1367,27 @@ original text is in Git:
 [#251]: https://github.com/abdes/DroidNet/issues/251
 [#252]: https://github.com/abdes/DroidNet/issues/252
 [#253]: https://github.com/abdes/DroidNet/issues/253
+[#254]: https://github.com/abdes/DroidNet/issues/254
+[#255]: https://github.com/abdes/DroidNet/issues/255
+[#256]: https://github.com/abdes/DroidNet/issues/256
+[#257]: https://github.com/abdes/DroidNet/issues/257
+[#258]: https://github.com/abdes/DroidNet/issues/258
+[#259]: https://github.com/abdes/DroidNet/issues/259
+[#260]: https://github.com/abdes/DroidNet/issues/260
+[#261]: https://github.com/abdes/DroidNet/issues/261
+[#262]: https://github.com/abdes/DroidNet/issues/262
+[#263]: https://github.com/abdes/DroidNet/issues/263
+[#264]: https://github.com/abdes/DroidNet/issues/264
+[#265]: https://github.com/abdes/DroidNet/issues/265
+[#266]: https://github.com/abdes/DroidNet/issues/266
+[#267]: https://github.com/abdes/DroidNet/issues/267
+[#268]: https://github.com/abdes/DroidNet/issues/268
+[#269]: https://github.com/abdes/DroidNet/issues/269
+[#270]: https://github.com/abdes/DroidNet/issues/270
+[#271]: https://github.com/abdes/DroidNet/issues/271
+[#272]: https://github.com/abdes/DroidNet/issues/272
+[#273]: https://github.com/abdes/DroidNet/issues/273
+[#274]: https://github.com/abdes/DroidNet/issues/274
 [#138]: https://github.com/abdes/DroidNet/issues/138
 [#139]: https://github.com/abdes/DroidNet/issues/139
 [#137]: https://github.com/abdes/DroidNet/issues/137

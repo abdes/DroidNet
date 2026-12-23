@@ -192,13 +192,16 @@ listeners go with it.
 A listener names an object, or all contacts. There can be any number of them,
 and each is told. Being told takes nothing away from the others.
 
-- They are told after the last step of the frame and before gameplay. A push
-  that the game gives in reply works in the next step.
+- They are told at the beginning of the gameplay phase: after the last step of
+  the frame, and before the rest of the game code. A push that the game gives in
+  reply works in the next step.
 - They are told in the order in which things happened. Two listeners of the same
   object are called in the order in which they started to listen.
-- A listener may change anything: delete the crate, stop listening, load another
-  scene. It is called when no step is running. An object that an earlier
-  listener deleted is still named, as gone.
+- A listener may do what game code may do in gameplay: push, teleport, take a
+  body off, stop listening. It is called when no step is running. An object
+  whose body an earlier listener has taken off is still named. Deleting the
+  crate changes the tree of nodes, and so waits for the
+  [scene changes](scene-and-simulation.md#one-frame) of the same frame.
 - What nobody listens to is not kept beyond the frame.
 
 Listening costs nothing while nothing begins or ends. There is no event for "is

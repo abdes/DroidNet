@@ -177,8 +177,10 @@ pair are read together.
 | [scripting/reloading-scripts.md](../../projects/Oxygen.Engine/design/scripting/reloading-scripts.md)                      | How a saved file reaches the game.                                                           |
 | [scripting/checking-scripts.md](../../projects/Oxygen.Engine/design/scripting/checking-scripts.md)                        | How a mistake is found before the script runs.                                               |
 | [scripting/script-diagnostics.md](../../projects/Oxygen.Engine/design/scripting/script-diagnostics.md)                    | Starts with what the user sees.                                                              |
-| [scripting/scene-scripting-api.md](../../projects/Oxygen.Engine/design/scripting/scene-scripting-api.md)                  | API reference with goals and readiness tables.                                               |
-| [scripting/content-scripting-api.md](../../projects/Oxygen.Engine/design/scripting/content-scripting-api.md)              | Same.                                                                                        |
+| [scripting/script-api.md](../../projects/Oxygen.Engine/design/scripting/script-api.md)                                    | What all functions for scripts have in common.                                               |
+| [scripting/script-events.md](../../projects/Oxygen.Engine/design/scripting/script-events.md)                              | How scripts tell each other something, and how they hear the keys.                           |
+| [scripting/scene-scripting-api.md](../../projects/Oxygen.Engine/design/scripting/scene-scripting-api.md)                  | What a script can do with nodes and the sky.                                                 |
+| [scripting/content-scripting-api.md](../../projects/Oxygen.Engine/design/scripting/content-scripting-api.md)              | What a script can do with materials and geometry.                                            |
 | [profiling/profiling-scopes.md](../../projects/Oxygen.Engine/design/profiling/profiling-scopes.md)                        | Clear system context and diagrams.                                                           |
 | [profiling/gpu-timing.md](../../projects/Oxygen.Engine/design/profiling/gpu-timing.md)                                    | Clear. Check it against the GPU work summary.                                                |
 | [profiling/adding-profiling-scopes.md](../../projects/Oxygen.Engine/design/profiling/adding-profiling-scopes.md)          | A guide that begins with a mental model.                                                     |
@@ -365,7 +367,7 @@ Checkpoint 1.
 | [design/physics/contact-and-queries.md](../../projects/Oxygen.Engine/design/physics/contact-and-queries.md)                  |                                                                                    |
 | [Physics/README.md](../../projects/Oxygen.Engine/src/Oxygen/Physics/README.md)                                               | Introduction to physics in Oxygen.                                                 |
 | [Scripting/Bindings/README.md](../../projects/Oxygen.Engine/src/Oxygen/Scripting/Bindings/README.md)                         | Rules for contributors.                                                            |
-| [Scripting/Bindings/Packs/Physics/design.md](../../projects/Oxygen.Engine/design/scripting/physics-scripting-api.md)         | Goals, policy and API.                                                             |
+| [scripting/physics-scripting-api.md](../../projects/Oxygen.Engine/design/scripting/physics-scripting-api.md)                 | What a script can do with bodies, joints and shapes.                               |
 
 ## Editor: the top
 

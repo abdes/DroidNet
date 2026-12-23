@@ -1,415 +1,269 @@
-# Content scripting API
+# Scripts and content
 
-**Date:** 2026-02-28 **Status:** Design / Reference
+- **Purpose:** How a script gets materials and geometry, from the content of the
+  game or made on the spot.
+- **Status:** Partly built. Where the code departs from this page,
+  [the last section of the design](#what-is-not-so-yet) says so.
+- **Reviewed:** 2026-12-24
 
-Audience: Engine, tools, gameplay scripting Language target: Luau / Lua
-5.1-style runtime with Luau extensions
+[Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
+[Terms](#terms) · [Design](#design) · [Decisions](#decisions) ·
+[Limits](#limits) · [Reference](#reference)
 
-This document defines the authoritative v7 content scripting API for Oxygen. It
-is a production API, not a transitional API.
+A script that paints a crate needs the paint. Mostly the paint came with the
+scene, because the scene knows that the script uses it, and the script takes it
+in one line. Sometimes a script decides only in the game what it needs. Then it
+asks for it, goes on, and is told when it is there. For simple things it needs
+no content at all: it makes a sphere, or a red material.
 
-## 1. Goals
+## Why
 
-1. Provide gameplay-usable content APIs for querying and loading
-   assets/resources.
-2. Use idiomatic Lua ergonomics:
-   - snake_case names
-   - clear separation between module-level operations and userdata methods
-3. Keep behavior deterministic and explicit under failure.
-4. Expose only code-factual capabilities of `content::IAssetLoader` for v7.
-5. Remove obsolete/legacy script APIs entirely.
-6. Reuse existing core script packs (`oxygen.ids`, `oxygen.events`) instead of
-   duplicating utilities.
+At the quay, crates are painted in the colour of the ship that takes them. There
+are three ships today, and thirty in the game. If the scene brought all thirty
+paints, it would load slowly for paints that nobody sees. If the script loaded a
+paint in the moment in which the crate is painted, the game would stand still
+until the disk has answered.
 
-## 2. Conventions and Contracts
+And while an artist has not made the crates yet, the programmer wants to try the
+crane anyway, with grey boxes.
 
-## 2.1 Naming
+## What happens
 
-1. All public API names are snake_case.
-2. Module is `oxygen.assets` for runtime content operations.
-3. No camelCase public script API.
-4. Key parser/formatter helpers are leveraged from `oxygen.ids` (`uuid`).
+| #   | Situation                                       | What the script does and gets                                                             |
+| --- | ----------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| M1  | The scene has chosen the paint of the crate     | The paint is a parameter. It is in memory when the script starts, and the script takes it |
+| M2  | A ship arrives, and the script needs its paint  | It asks for the paint, and goes on. A few frames later its function gets it               |
+| M3  | The paint is not in the content of this game    | Its function gets `nil`. The crate stays grey                                             |
+| M4  | The crate is gone when the paint arrives        | The function is called, and sees that the [node is gone](script-api.md#handles)           |
+| M5  | The script has ended when the paint arrives     | The function is not called                                                                |
+| M6  | Forty scripts ask for the same paint            | It is loaded once, and all get it                                                         |
+| M7  | A script needs a grey box                       | It makes one, with the size that it wants                                                 |
+| M8  | Two scripts make boxes of different size        | Each sees its own                                                                         |
+| M9  | A script makes a box with a height of minus one | An error. No other box appears instead                                                    |
 
-## 2.2 Value Types
+## The idea
 
-1. `resource_key` is Lua integer (`number`) mapping to `content::ResourceKey`.
-2. `asset_guid` is canonical UUID string (lowercase hex + dashes).
-3. Optional return values use `nil`.
-4. Sequence outputs are Lua array tables (1-based).
-5. Asset/resource userdata are opaque and stable only while retained by script
-   references.
+**A script names content, and never a file. What it holds stays in memory.**
 
-## 2.3 Error Model
+- The name is the reference that a parameter gives. It is right wherever the
+  content comes from: a folder at the programmer's desk, or a pak of the player.
+- As long as a script holds a material, nobody takes it away. When it lets go,
+  the engine cleans up.
 
-1. Programmer errors (wrong arity/type/invalid UUID format): throw Lua error.
-2. Cache miss/query miss: return `false` for `has_*`, `nil` for `get_*`.
-3. Async load failure callback contract:
-   - callback receives `nil` on failure
-   - callback receives userdata on success
-4. API must not silently fake success.
+```mermaid
+flowchart LR
+  param["Parameter:<br/>a reference"] --> has{"In memory?"}
+  has -->|yes| get["Take it"]
+  has -->|no| load["Ask for it"]
+  load -->|later| get
+  make["Make a sphere"] --> use["Put it on<br/>a node"]
+  get --> use
+```
 
-## 2.4 Mutability / Phase Policy
+## Terms
 
-1. Read/query APIs are allowed in all script phases.
-2. Async load requests are allowed in engine-approved phases.
-3. Cache trim/release operations are policy-gated and may be restricted by
-   phase.
-4. If phase is disallowed, throw clear Lua error with function name and active
-   phase.
+- **Asset**: a piece of [cooked content](../content/content-model.md) with a
+  name of its own, such as a material.
+- **Reference**: this name, as text: `01234567-89ab-cdef-0123-456789abcdef`.
+- **In memory**: loaded, and ready to be used at once.
+- **Made**: created by the script while the game runs, and not cooked.
 
-## 2.5 Stability
+## Design
 
-1. v7 names in this spec are stable and versioned.
-2. Legacy names listed in section 9 must not be exported.
-3. GUID/resource-key identity is runtime content identity; no cross-run
-   persistence guarantee.
+### Parts
 
-## 3. Global Module
+| Part                                                                                       | It decides                                        | It refuses to                      |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------- | ---------------------------------- |
+| [Asset loader](../content/asset-loader.md)                                                 | What is loaded, and how long it stays             | Know who asks                      |
+| [Content functions](../../src/Oxygen/Scripting/Bindings/Packs/Content/ContentBindings.cpp) | How a script asks, and in which moment it is told | Load by themselves                 |
+| [Simple forms](../../src/Oxygen/Data/ProceduralMeshes.h)                                   | The points and triangles of a sphere or a box     | Correct a size that makes no sense |
 
-The module is exposed as `oxygen.assets`.
+### What comes with the scene
 
-## 3.1 Availability and Health
+A script that knows what it needs says so with a
+[parameter for an asset](script-parameters.md). The scene names the paint, so
+the paint is part of what the
+[scene brings along](../content/scene-asset.md#what-a-load-brings-into-memory).
+`get_material(reference)` then never answers `nil` (M1). This is the usual way.
+The reference is followed when content is packed, and when an asset is renamed.
 
-1. `assets.available() -> boolean` Returns whether `AsyncEngine` has an active
-   `IAssetLoader`.
+`get_…` and `has_…` look only into memory. They never start a load.
 
-2. `assets.enabled() -> boolean` Returns whether asset loader feature is enabled
-   by engine config.
+### Asking for it later
 
-## 3.2 Resource Cache Query
+```lua
+local Crate = oxygen.script {
+  params = { paint = oxygen.param.asset { kind = "material" } },
+}
 
-Resources are looked up by `ResourceKey` integer.
+function Crate:apply(material)
+  local surfaces = self.node:renderable_get_surface_ids()
+  if surfaces then
+    self.node:renderable_set_material_override(surfaces[1], material)
+  end
+end
 
-1. `assets.has_texture(resource_key: integer) -> boolean`
-2. `assets.get_texture(resource_key: integer) -> TextureResource?`
-3. `assets.has_buffer(resource_key: integer) -> boolean`
-4. `assets.get_buffer(resource_key: integer) -> BufferResource?`
+function Crate:repaint(reference)
+  oxygen.assets.load_material_async(reference, function(material)
+    if material then
+      self:apply(material)
+    end
+  end)
+end
 
-Semantics:
+function Crate:on_start()
+  if self.params.paint then
+    self:repaint(self.params.paint)
+  end
+end
 
-1. These APIs do not trigger loading.
-2. They only inspect current loader cache state.
+return Crate
+```
 
-## 3.3 Asset Cache Query
+- The call answers `true` when the load has begun, and `false` when this game
+  has no content at all.
+- The function is called exactly once, in the
+  [gameplay phase](script-api.md#functions-that-are-called-later) of a later
+  frame, also when the asset was in memory already. So the lines after the call
+  always run first.
+- It gets the asset, or `nil` if it cannot be loaded (M3). The
+  [loader](../content/asset-loader.md) writes the reason to the log.
+- It [belongs to the script](script-api.md#functions-that-are-called-later)
+  (M5).
 
-Assets are looked up by UUID string (`asset_guid`).
+This works for materials, geometry, scripts, input actions and input contexts. A
+scene is not loaded, but [placed](scene-scripting-api.md#hiding-and-instances).
 
-1. `assets.has_material(asset_guid: string) -> boolean`
-2. `assets.get_material(asset_guid: string) -> MaterialAsset?`
-3. `assets.has_geometry(asset_guid: string) -> boolean`
-4. `assets.get_geometry(asset_guid: string) -> GeometryAsset?`
-5. `assets.has_script(asset_guid: string) -> boolean`
-6. `assets.get_script(asset_guid: string) -> ScriptAsset?`
-7. `assets.has_input_action(asset_guid: string) -> boolean`
-8. `assets.get_input_action(asset_guid: string) -> InputActionAsset?`
-9. `assets.has_input_mapping_context(asset_guid: string) -> boolean`
-10. `assets.get_input_mapping_context(asset_guid: string) -> InputMappingContextAsset?`
+### How long it stays
 
-Semantics:
+A script that holds an asset is one of its users. When the last user lets go, it
+may stay for a while in case somebody comes back. `trim_cache()` throws out what
+nobody uses, for example after a level.
 
-1. These APIs do not trigger loading.
-2. They only inspect current loader cache state.
+A script holds an asset until the variable is empty _and_ Lua has cleaned up,
+which happens in its own time. A node that shows the material uses it as well,
+so a script can forget it as soon as it has put it on.
 
-## 3.4 Async Loading
+### A form that is made
 
-v7 uses callback-based async APIs (code-factual in `IAssetLoader::StartLoad*`).
+`create_procedural_geometry` makes a simple form (M7):
 
-Resources:
-
-1. `assets.load_texture_async(resource_key: integer, on_complete: function) -> boolean`
-2. `assets.load_buffer_async(resource_key: integer, on_complete: function) -> boolean`
-
-Assets:
-
-1. `assets.load_material_async(asset_guid: string, on_complete: function) -> boolean`
-2. `assets.load_geometry_async(asset_guid: string, on_complete: function) -> boolean`
-3. `assets.load_script_async(asset_guid: string, on_complete: function) -> boolean`
-
-Input assets:
-
-1. `assets.load_input_action_async(asset_guid: string, on_complete: function) -> boolean`
-2. `assets.load_input_mapping_context_async(asset_guid: string, on_complete: function) -> boolean`
-
-Callback contract:
-
-1. Called once.
-2. Success: receives non-nil userdata.
-3. Failure: receives `nil`.
-4. Code-factual gap note: input-action and input-mapping-context async use
-   deterministic cache-resolve fallback in v7 because `IAssetLoader` does not
-   yet expose `StartLoadInputActionAsset` / `StartLoadInputMappingContextAsset`.
-
-## 3.5 Lifecycle and Cache Control
-
-`assets.trim_cache() -> boolean` removes idle cached CPU data and returns
-operation acceptance. Asset/resource userdata own their load or
-cached-acquisition usages; Lua garbage collection returns them automatically.
-Retained userdata keep their CPU data alive across cache invalidation. No
-key-only release call is needed.
-
-## 3.6 Synthetic Runtime Keys
-
-1. `assets.mint_synthetic_texture_key() -> integer`
-2. `assets.mint_synthetic_buffer_key() -> integer`
-
-These keys are for runtime-generated resource workflows.
-
-## 3.7 Dev-Only Mount and Maintenance APIs (Optional Policy Gate)
-
-These APIs map to loader mount administration and may be gated behind dev build
-flags.
-
-1. `assets.add_pak_file(path: string) -> boolean`
-2. `assets.add_loose_cooked_root(path: string) -> boolean`
-3. `assets.clear_mounts() -> boolean`
-
-## 3.8 Procedural Runtime Content
-
-1. `assets.create_procedural_geometry(kind: string, params?: table) -> GeometryAsset?`
-2. `assets.create_default_material() -> MaterialAsset`
-3. `assets.create_debug_material() -> MaterialAsset`
-
-Supported geometry `kind` values:
-
-| Kind              | Optional named parameters                                          |
+| Form              | What can be set                                                    |
 | ----------------- | ------------------------------------------------------------------ |
-| `cube`            | None                                                               |
+| `cube`            |                                                                    |
 | `subdivided_cube` | `segments`                                                         |
 | `sphere`          | `latitude_segments`, `longitude_segments`                          |
 | `capsule`         | `hemisphere_segments`, `radial_segments`, `height`, `radius`       |
-| `icosphere`       | `subdivision_level` (zero is valid)                                |
+| `icosphere`       | `subdivision_level`, from 0                                        |
 | `plane`           | `x_segments`, `y_segments`, `size`                                 |
 | `cylinder`        | `segments`, `height`, `radius`                                     |
 | `cone`            | `segments`, `height`, `radius`                                     |
 | `torus`           | `major_segments`, `minor_segments`, `major_radius`, `minor_radius` |
 | `quad`            | `width`, `height`                                                  |
 
-`arrow_gizmo` remains available for native tool/debug scripting. It is internal
-catalog content, not an editor authoring shape.
+What is left out has its
+[usual value](../../src/Oxygen/Data/ProceduralMeshDefaults.h). A value that
+makes no sense, an unknown setting and an unknown form are mistakes (M9).
+Nothing is bent into something that works: whoever sees a cube where a torus
+should be looks for the fault in the wrong place.
 
-Notes:
+Z is up. Capsule, cylinder and cone stand along Z, a plane lies in XY, and a
+quad stands in XZ and looks along -Y. The height of a capsule includes its two
+caps. A [physics capsule](physics-scripting-api.md#shapes) of the same size has
+a `half_height` of `height / 2 - radius`.
 
-1. Geometry generation is backed by `data::ProceduralMeshes` and returned as
-   runtime geometry userdata.
-2. This path creates runtime assets and does not auto-register generated assets
-   in loader cache indices.
-3. Missing/nil options and an empty parameter table use the same native
-   `Data::procedural` defaults. Partial tables preserve those defaults for every
-   omitted field. Supplied fields must be numeric and representable by the
-   native parameter type; segment counts are integers. Invalid argument types,
-   non-finite numbers, and numeric conversion overflow raise a Lua error.
-   Unsupported kinds and recipes rejected by the native factory return `nil`.
-   They never substitute a default shape or clamp invalid supplied values.
-4. Geometry uses Oxygen's right-handed Z-up world convention. Capsule and
-   Cylinder axes are Z; Plane lies in XY (`y_segments` names its second, Y-axis
-   subdivision count); Quad lies in XZ and faces -Y. Capsule height includes its
-   hemispheres and defaults to 2 m with radius 0.5 m; the matching Physics
-   capsule has cylindrical `half_height = height / 2 - radius`. Torus defaults
-   are major radius 0.4 m and minor radius 0.1 m, giving a 1 m outer diameter.
+**Two forms are different things**, also when they are made with the same words
+(M8). A script that needs the same box a hundred times makes it once, and gives
+it to a hundred nodes. The short words of
+[`renderable_set_geometry`](scene-scripting-api.md#what-a-node-shows) do this by
+themselves: there is one sphere for all.
 
-## 4. Resource Userdata API
+`create_material_with_base_color` makes a plain material with a colour.
+`create_default_material` and `create_debug_material` give the ones that the
+engine uses itself. Such things are for trying out, for tools and for simple
+games. They are not cooked, and cannot be named by a scene.
 
-`TextureResource` and `BufferResource` are opaque in v7.
+### What a script does not decide
 
-1. `obj:is_valid() -> boolean`
-2. `obj:key() -> integer`
-3. `obj:type_name() -> string`
-4. `obj:to_string() -> string`
+**Which content the game has** is decided by the host that starts it. A script
+gets no way to add a pak or a folder, or to take all content away. It cannot
+[open files](script-instances.md#what-a-script-can-reach) either.
 
-No mutable decode/raw-memory write APIs in v7.
+**Textures and buffers** are parts of a material and of a geometry. They have no
+reference of their own, so a script does not name them. It changes the material.
 
-## 5. Asset Userdata API
+### Walk through: the paint of a ship
 
-`MaterialAsset`, `GeometryAsset`, `ScriptAsset`, `InputActionAsset`,
-`InputMappingContextAsset` are opaque in v7.
-
-1. `asset:is_valid() -> boolean`
-2. `asset:guid() -> string`
-3. `asset:type_name() -> string`
-4. `asset:to_string() -> string`
-
-No direct mutable asset editing in v7.
-
-## 6. Idiomatic Lua Usage Examples
-
-```lua
-local assets = oxygen.assets
-
-if not assets.available() then
-  return
-end
-
-local guid = "01234567-89ab-cdef-0123-456789abcdef"
-
-if not assets.has_material(guid) then
-  assets.load_material_async(guid, function(mat)
-    if mat == nil then
-      oxygen.log.error("material load failed: " .. guid)
-      return
-    end
-    oxygen.log.info("material loaded: " .. mat:guid())
-  end)
-else
-  local mat = assets.get_material(guid)
-  if mat ~= nil then
-    oxygen.log.info("material already cached: " .. mat:guid())
-  end
-end
+```mermaid
+sequenceDiagram
+  participant node as Crate
+  participant crate as Crate's script
+  participant loader as Asset loader
+  crate->>loader: 1. Paint of the ship?
+  loader-->>crate: true: it has begun
+  Note over crate: 2. on_gameplay,<br/>the crate is grey
+  Note over loader: 3. Reads the paint<br/>and its images
+  loader->>crate: 4. Here it is
+  crate->>node: 5. Paint the surface
 ```
 
-```lua
-local assets = oxygen.assets
+1. The ship has come. The script asks for its paint.
+2. The game goes on for some frames.
+3. The loader reads beside the game. If another crate asks for the same paint,
+   it waits for the same load (M6).
+4. In a later frame, the script's function is called in gameplay, after the
+   hooks.
+5. The crate is seen with its paint in this frame.
 
--- Drop the owning userdata when finished; trim can reclaim it after collection.
-texture = nil
-collectgarbage("collect")
-assets.trim_cache()
-```
+**When it fails (M3).** The pak with the ships of this month is not installed.
+In step 4, the function gets `nil`, and the crate stays grey. The log says which
+asset is missing.
 
-## 7. Validation and Test Requirements
+### What is not so yet
 
-1. API presence tests for all v7 symbols.
-2. API absence tests for removed legacy symbols.
-3. Error-contract tests (wrong type, bad UUID, missing loader).
-4. Async callback tests (success/failure exactly-once behavior).
-5. Cache query tests (`has_*`/`get_*`) for hit/miss paths.
-6. Release/trim behavior tests for accepted/rejected operations.
-7. Scenario test combining async load + query + release.
-8. Procedural creation tests for geometry/material userdata shape.
+The code departs from this design in these places:
 
-## 8. Event Integration (Code-Fact Status)
+- **Two made forms of the same kind are not drawn** (M8). They get the same name
+  in the engine, whatever their size, and the renderer takes them for one thing
+  that changes all the time. Neither appears while both are in the picture
+  ([#262](https://github.com/abdes/DroidNet/issues/262)).
+- **The function is called after the script has ended** (M5), and does not find
+  the scene. The [script API](script-api.md#what-is-not-so-yet) has the rest
+  ([#261](https://github.com/abdes/DroidNet/issues/261)).
+- **Input actions and contexts are not loaded.** The function is called at once,
+  inside the call, with what is in memory, and the call answers `false`
+  ([#261](https://github.com/abdes/DroidNet/issues/261)).
+- **An unknown setting of a form is skipped**, and an unknown form is `nil`
+  ([#263](https://github.com/abdes/DroidNet/issues/263)).
+- **A script can change which content there is**: `add_pak_file`,
+  `add_loose_cooked_root` and `clear_mounts` take any path
+  ([#272](https://github.com/abdes/DroidNet/issues/272)).
+- **Functions for textures and buffers want a number that no script can have.**
+  Nothing gives one, except the functions `mint_synthetic_…_key`, whose number
+  belongs to no texture. For the same reason, a script cannot give the sky a
+  picture ([#272](https://github.com/abdes/DroidNet/issues/272)).
 
-1. `IAssetLoader` supports eviction subscriptions in C++
-   (`SubscribeResourceEvictions`).
-2. v7 must not claim `oxygen.assets.on_*` event APIs until scripting bridge
-   exists.
-3. When implemented, content-domain events must route via `oxygen.events`.
-4. Payload identity should include at least
-   `{ kind, key/guid, type_name, reason }`.
+## Decisions
 
-## 9. Removed Legacy API (Must Not Exist)
+| #   | Decision                                    | Why                                                       | Rejected                                                                                   |
+| --- | ------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| D1  | Content is named by a reference             | It holds in a folder and in a pak, and when it is renamed | A path. It is not followed when something is renamed or packed                             |
+| D2  | Looking and loading are different functions | A script knows which line can take time                   | `get` that loads if necessary. The game would stand still in the middle of a line          |
+| D3  | The function is always called later         | The lines after the call run in the same order each time  | Call it at once when the asset is there. The order would depend on what others have loaded |
+| D4  | Holding is using                            | Nobody has to remember to give back                       | A function that gives back. It is forgotten, or called twice                               |
+| D5  | Each made form is its own                   | Two sizes are two forms                                   | One for each word. The second script would change the box of the first                     |
+| D6  | The host decides on the content             | A script of one crane would change the game for all       | Let scripts add paks, as it was. It is a way to any file of the machine                    |
+| D7  | A wrong size is an error                    | It is seen where it is written                            | Take the nearest size that works                                                           |
 
-The following names must not be exported by v7:
+## Limits
 
-1. `oxygen.content.*` (old namespace alias)
-2. `oxygen.assets.find`
-3. `oxygen.assets.find_path`
-4. any camelCase variants of v7 names
+- **A script cannot ask what content there is.** It uses what it was given.
+- **A load has no order of importance**, and cannot be taken back.
+- **A made form lives in memory only**, and is made again in the next run.
 
-## 10. Implementation Readiness Matrix
+## Reference
 
-Legend:
-
-1. `backed-now`: already supported by existing C++ API shape; binding work only.
-2. `needs-hooks`: requires new C++ surface or explicit bridge hooks before
-   binding.
-3. `policy-needed`: behavior depends on engine policy decision.
-
-## 10.1 Module and Availability
-
-1. `assets.available`, `assets.enabled`: `backed-now` (engine + config access).
-
-## 10.2 Resource Cache Query
-
-1. `has/get texture/buffer`: `backed-now`
-   (`IAssetLoader::Has/GetTexture/Buffer`).
-
-## 10.3 Asset Cache Query
-
-1. `has/get material/geometry/script/input action/input mapping context`:
-   `backed-now`.
-
-## 10.4 Async Loading
-
-1. callback-based `load_*_async`: `backed-now` (`StartLoad*`).
-2. promise/future style API: `needs-hooks` (scripting coroutine contract layer).
-3. load prioritization: `needs-hooks`.
-
-## 10.5 Lifecycle / Cache
-
-1. Owning userdata and `trim_cache`: `backed-now`.
-
-## 10.6 Synthetic Keys
-
-1. `mint_synthetic_texture_key`, `mint_synthetic_buffer_key`: `backed-now`.
-
-## 10.7 Mount Administration
-
-1. `add_pak_file`, `add_loose_cooked_root`, `clear_mounts`: `backed-now`.
-2. phase/authority gating for these APIs: `policy-needed`.
-
-## 10.8 Discovery and Metadata
-
-1. `find_assets`, `get_asset_metadata`, `enumerate by type`: `needs-hooks`.
-
-## 10.9 Runtime Creation / Mutation
-
-1. primitive procedural geometry creation: `backed-now`
-   (`data::ProceduralMeshes`).
-2. default/debug procedural material creation: `backed-now`
-   (`MaterialAsset::CreateDefault/CreateDebug`).
-3. dynamic texture creation/edit path: `needs-hooks`.
-4. material dynamic instances via assets module: `policy-needed` (boundary with
-   renderer/scene APIs).
-
-## 10.10 Events
-
-1. content eviction events in scripts: `needs-hooks`.
-2. transport channel via `oxygen.events`: `backed-now` once bridge exists.
-
-## 11. Implementation plan
-
-- [x] Freeze scope and traceability.
-- [x] Build a requirement matrix from this document into implementation
-      checkboxes (API item -> file(s) -> tests).
-- [x] Mark each matrix item as binding-only, needs C++ hook, or policy/config.
-- [x] Add a new `Content` scripting binding pack (`oxygen.assets`) and register
-      it in scripting module startup.
-- [x] Split implementation by responsibility (no god file):
-  - module/availability
-  - key parsing/conversion
-  - resource query/load/release
-  - asset query/load/release
-  - optional mount admin (policy-gated)
-  - procedural runtime creation
-  - userdata metatables
-- [x] Implement GUID string -> `data::AssetKey` conversion using `oxygen.ids`
-      conventions.
-- [x] Implement all cache query APIs (`has_*`, `get_*`) for resources and
-      assets.
-- [x] Implement all async callback load APIs (`load_*_async`) with deterministic
-      callback contract.
-- [x] Implement owning userdata lifetimes and `trim_cache`.
-- [x] Implement synthetic key APIs.
-- [x] Implement optional mount APIs with explicit policy gate and clear errors
-      when disallowed.
-- [x] Implement procedural runtime creation APIs for geometry/material.
-- [x] Implement opaque userdata metatables for resources/assets (`is_valid`,
-      `key/guid`, `type_name`, `__tostring`).
-- [x] Remove/forbid legacy names (`oxygen.content.*`, old helpers) and add debug
-      migration guards.
-- [x] Add exhaustive tests by API group: presence, miss/hit, invalid args,
-      loader unavailable, async callback behavior, stale handles.
-- [x] Add scenario tests with realistic script flows
-      (preload/load-on-demand/release/trim).
-- [x] Run full scripting + content + engine test suites and perform
-      export-symbol audit before release.
-- [x] Update this doc with final code-factual deltas and migration notes.
-
-## 12. Future Enhancements / Missing Features
-
-### 12.1 Missing Features (Not in v7)
-
-1. Promise/future/coroutine-native async asset API.
-2. True async loader hooks for input action and input mapping context assets.
-3. Asset discovery/registry browsing APIs.
-4. Lightweight metadata query without full decode/load.
-5. Streaming priority controls and preload groups.
-6. Content event bridge (`IAssetLoader` eviction -> `oxygen.events`).
-7. Generic hot-reload API for runtime scripts.
-
-### 12.2 Future Enhancements
-
-1. Performance profiling and optimization of async callback marshalling.
-2. VM allocation reduction for repeated cache query hot paths.
-3. Optional typed wrappers with richer readonly inspection fields.
+Every asset has `is_valid()`, `guid()`, `type_name()` and `to_string()`.
+`available()` says whether this game has an asset loader now, and `enabled()`
+whether it was started with one. All names are in the
+[definitions](checking-scripts.md#the-definitions).

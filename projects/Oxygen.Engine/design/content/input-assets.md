@@ -168,6 +168,9 @@ names is loaded with the scene, if it is a
 loaded, activating it fails at once (S8). Loading it then would take a moment,
 and in that moment the script might have switched it off again.
 
+The input system looks at the keys once in a frame, before all game code. So a
+context that game code starts counts from the next frame.
+
 ### Walk through: at the wheel
 
 ```mermaid
@@ -217,6 +220,9 @@ input system holds nothing of the steering.
 - **A time** in a trigger goes up to 126 years, the longest that can be counted
   in nanoseconds without care.
 - **Names** have no limit of their own.
+- **While the game is paused**, the input goes on, and gameplay does not. Only a
+  C++ module that asks to run while paused hears a key then. Scripts do not, so
+  a script cannot open a pause menu by a key, or leave it.
 
 ## Reference
 
