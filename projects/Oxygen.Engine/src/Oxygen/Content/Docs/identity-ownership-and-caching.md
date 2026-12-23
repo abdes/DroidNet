@@ -1,10 +1,14 @@
 # Content identity, ownership and caching
 
+- **Purpose:** What tells two pieces of loaded content apart, who keeps each one
+  in memory, and how it is given back.
+- **Status:** Built.
+- **Reviewed:** 2026-12-23
+
 Read [identities](#identities),
 [owning and borrowed access](#owning-and-borrowed-access),
 [loading and dependencies](#loading-and-dependencies), and
-[release processing](#release-processing). Implementation status belongs to
-[ED-M08.1](../../../../../Oxygen.Editor/plan/ED-M08-runtime-parity-and-standalone-validation.md).
+[release processing](#release-processing).
 
 Content produces decoded CPU assets and resources. Vortex/Graphics own GPU
 upload, residency and fence retirement; returning a Content usage never waits
@@ -90,25 +94,26 @@ state, start nested loads, or retain LoaderContext readers and spans beyond the
 decode call.
 
 `BeginLoadScope()` captures the ordered layer view for a logical load operation.
-Ordinary root loads create a scope automatically; dependent loads inherit it.
-DemoShell shares one scope across scene loading, sidecar discovery and sidecar
-loading. Discovery respects the captured overrides and tombstones. Publishing a
-new layer never waits for a scope. Scopes retain sources during loading;
-published bundles retain only the view token and their actual bound owners. A
-scope cannot be used with another loader or after its release epoch closes.
+Ordinary root loads create a scope automatically; dependent loads inherit it. A
+scene's load finds its physics sidecar in its scope, so the discovery respects
+the captured overrides and tombstones. DemoShell shares one scope across scene
+loading and sidecar loading. Publishing a new layer never waits for a scope.
+Scopes retain sources during loading; published bundles retain only the view
+token and their actual bound owners. A scope cannot be used with another loader
+or after its release epoch closes.
 
 After decode, typed owner-thread binders load dependencies and freeze the
 complete binding bundle before cache publication:
 
-| Parent                | Bound children                                                                   |
-| --------------------- | -------------------------------------------------------------------------------- |
-| Material              | Descriptor texture slots and additional collector texture references.            |
-| Geometry              | Buffers and materials; mesh/submesh pointers share those controls.               |
-| Scene                 | Collected textures/buffers, renderable geometry, material overrides and scripts. |
-| Script                | Source/bytecode resources and additional collector script references.            |
-| Input mapping context | Mapping, linked-trigger and auxiliary input actions.                             |
-| Physics scene         | Validated shape/material values and exact deferred physics payload locations.    |
-| Input action          | Leaf.                                                                            |
+| Parent                | Bound children                                                                                                                                           |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Material              | Descriptor texture slots and additional collector texture references.                                                                                    |
+| Geometry              | Buffers and materials; mesh/submesh pointers share those controls.                                                                                       |
+| Scene                 | Collected textures/buffers, renderable geometry, material overrides, scripts and the assets that script parameters name; the key of its physics sidecar. |
+| Script                | Source/bytecode resources and additional collector script references.                                                                                    |
+| Input mapping context | Mapping, linked-trigger and auxiliary input actions.                                                                                                     |
+| Physics scene         | Validated shape/material values and exact deferred physics payload locations.                                                                            |
+| Input action          | Leaf.                                                                                                                                                    |
 
 Each binder records attempted keys before awaiting, including failed loads.
 Repeated references to one missing or malformed dependency therefore make one
@@ -180,7 +185,9 @@ retain their queue through reentrant payload destruction; closure prevents
 further access to a retired cache. No callback from an old epoch can resume work
 in a replacement epoch.
 
-Eviction notifications carry the retired incarnation, payload and type.
+The cache's eviction notifications carry the retired incarnation, payload and
+type. What the loader tells its own subscribers is in
+[eviction notifications](eviction-and-residency.md#eviction-notifications).
 Callbacks run outside the cache lock. Their registration remains alive during
 dispatch; callbacks may reenter cache APIs. Committed events are delivered
 before a notification exception propagates, unless the cache itself has been
@@ -194,8 +201,3 @@ cancellation, allocation failure, reentrant callbacks and enqueue/close races.
 Release measurements track acquisition/return cost, bounded batches and
 largest-payload destruction. Renderer checks preserve allocation-free IBL
 inspection and existing GPU retirement.
-
-The reference model is UE5.7.4 FStreamableHandle request ownership
-(`Engine/Classes/Engine/StreamableManager.h` and
-`Private/StreamableManager.cpp`). Oxygen additionally supports any-thread final
-CPU-pointer destruction through its owner-thread release queue.
