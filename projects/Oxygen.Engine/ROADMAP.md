@@ -281,6 +281,8 @@ link named "Design" leads to it.
 | [#154]                                             | 🐞  | Bug               | glTF glass thickness above 1 is lost                                                                                                                              |
 | [#155]                                             | 🐞  | Bug               | FBX loses the tiling of a shared roughness image                                                                                                                  |
 | [#157]                                             | 🐞  | Bug               | A grid fade that its schema allows is refused                                                                                                                     |
+| [#186]                                             | 🐞  | Bug               | A progress callback that throws fails a model import                                                                                                              |
+| [#187]                                             | 🐞  | Bug               | A job that starts as another ends can make both fail                                                                                                              |
 | [Cooker tests that can wait for ever]              | 🐞  | Fault             | 25 waits in six test files have no time limit, 14 of them in `AsyncImportService_functional_test.cpp`.                                                            |
 | [A missing library asset is named by key only]     | 🐞  | Fault             | A pak build that lacks an asset of a library does not say which library.                                                                                          |
 | [Two tools read cooked content past the file port] | 🐞  | Fault             | PakDump, and the Inspector's inventory report.                                                                                                                    |
@@ -1068,8 +1070,8 @@ original text is in Git:
   src/Oxygen/Content/Docs/eviction-and-residency.md#suspected-issues
 [Publishing a root]: design/content/cooked-sources/root-publication.md
 [Source mounts]: design/content/source-mounts.md
-[Import planner]: src/Oxygen/Cooker/Docs/Import/import-planner.md
-[Asynchronous import]: src/Oxygen/Cooker/Docs/Import/async-import-pipeline.md
+[Import planner]: design/content/importing/cooking-a-model.md
+[Asynchronous import]: design/content/importing/import-jobs.md
 [Textures]: src/Oxygen/Cooker/Docs/Import/texture-cooking.md
 [Scenes]: src/Oxygen/Cooker/Docs/Import/scene-pipeline.md
 [Geometry]: src/Oxygen/Cooker/Docs/Import/geometry-cooking.md
@@ -1235,6 +1237,8 @@ original text is in Git:
 [#183]: https://github.com/abdes/DroidNet/issues/183
 [#184]: https://github.com/abdes/DroidNet/issues/184
 [#185]: https://github.com/abdes/DroidNet/issues/185
+[#186]: https://github.com/abdes/DroidNet/issues/186
+[#187]: https://github.com/abdes/DroidNet/issues/187
 [#138]: https://github.com/abdes/DroidNet/issues/138
 [#139]: https://github.com/abdes/DroidNet/issues/139
 [#137]: https://github.com/abdes/DroidNet/issues/137

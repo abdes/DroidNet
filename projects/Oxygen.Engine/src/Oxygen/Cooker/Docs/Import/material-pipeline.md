@@ -1,6 +1,7 @@
 # Material pipeline
 
-**Parent:** [async-import-pipeline.md](async-import-pipeline.md)
+**Parent:**
+[importing content](../../../../../design/content/importing/README.md)
 
 Read: [emission contract](#emission-contract), [data model](#data-model),
 [architecture](#alignment-with-current-architecture).
@@ -42,9 +43,8 @@ Core properties:
 
 ## Alignment With Current Architecture
 
-The pipeline-agnostic concurrency and lifetime model is defined in the parent
-document [design/async-import-pipeline.md](async-import-pipeline.md) under
-**Concurrency, Ownership, and Lifetime (Definitive)**.
+The concurrency and lifetime model of all pipelines is defined in
+[import jobs](../../../../../design/content/importing/import-jobs.md).
 
 ### Pipeline vs Emitter Responsibilities
 

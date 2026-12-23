@@ -7,7 +7,8 @@
 | CK-IMPORT-01 | planned | Honor `ImportOptions.import_content` in model planning; current glTF/FBX plans run all content stages. Qualify geometry without authored materials using engine defaults, texture/material dependency selection, and the scene-without-geometry reference policy. Slot provenance reports actual processed geometry, not requested flags. |
 
 **Status:** Complete Design (Phase 5) **Date:** 2026-01-26 **Last updated:**
-2026-11-12 **Parent:** [async-import-pipeline.md](async-import-pipeline.md)
+2026-11-12 **Parent:**
+[importing content](../../../../../design/content/importing/README.md)
 
 ---
 
@@ -36,9 +37,8 @@ Core properties:
 
 ## Alignment With Current Architecture
 
-The pipeline-agnostic concurrency and lifetime model is defined in the parent
-document [async-import-pipeline.md](async-import-pipeline.md) under
-**Concurrency, Ownership, and Lifetime (Definitive)**.
+The concurrency and lifetime model of all pipelines is defined in
+[import jobs](../../../../../design/content/importing/import-jobs.md).
 
 ### Pipeline vs Emitter Responsibilities
 

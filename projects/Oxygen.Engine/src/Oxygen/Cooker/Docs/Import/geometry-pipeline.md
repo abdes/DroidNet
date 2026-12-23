@@ -70,7 +70,7 @@ restores imported assignments by name. Oxygen retains opaque identity because
 duplicate names are valid and must remain independently editable.
 
 **Status:** Complete Design (Phase 5) **Date:** 2026-01-15 **Parent:**
-[async-import-pipeline.md](async-import-pipeline.md)
+[importing content](../../../../../design/content/importing/README.md)
 
 ---
 
@@ -104,9 +104,8 @@ Core properties:
 
 ## Alignment With Current Architecture
 
-The pipeline-agnostic concurrency and lifetime model is defined in the parent
-document [design/async-import-pipeline.md](async-import-pipeline.md) under
-**Concurrency, Ownership, and Lifetime (Definitive)**.
+The concurrency and lifetime model of all pipelines is defined in
+[import jobs](../../../../../design/content/importing/import-jobs.md).
 
 ### Pipeline vs Emitter Responsibilities
 

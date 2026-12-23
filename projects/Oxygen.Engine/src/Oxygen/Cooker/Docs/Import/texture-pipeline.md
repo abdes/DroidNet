@@ -1,7 +1,8 @@
 # Texture pipeline
 
 **Status:** Aligned Design (Phase 5) **Date:** 2026-01-15 **Last updated:**
-2026-12-10 **Parent:** [async-import-pipeline.md](async-import-pipeline.md)
+2026-12-10 **Parent:**
+[importing content](../../../../../design/content/importing/README.md)
 
 ---
 
@@ -35,12 +36,11 @@ The concrete stage graph and data contracts are specified in **Pipeline Stages
 
 ## Alignment With Current Architecture
 
-The pipeline-agnostic concurrency and lifetime model is defined in the parent
-document [async-import-pipeline.md](async-import-pipeline.md) under
-**Concurrency, Ownership, and Lifetime (Definitive)**. This texture design
-assumes that model (pipelines are job-scoped, started in the job’s child
-nursery; job orchestration acquires sources, submits, collects, and commits via
-emitters).
+The concurrency and lifetime model of all pipelines is defined in
+[import jobs](../../../../../design/content/importing/import-jobs.md). This
+texture design assumes that model (pipelines are job-scoped, started in the
+job’s child nursery; job orchestration acquires sources, submits, collects, and
+commits via emitters).
 
 ### Pipeline vs Emitter Responsibilities
 
@@ -192,7 +192,8 @@ Notes:
 ## Public API (Pattern)
 
 The TexturePipeline API mirrors `BufferPipeline` and the **ResourcePipeline**
-concept described in `async-import-pipeline.md`.
+concept described in
+[import jobs](../../../../../design/content/importing/import-jobs.md).
 
 ```cpp
 class TexturePipeline final {
@@ -605,7 +606,7 @@ The pipeline is UI-agnostic.
 
 ## See Also
 
-- [async-import-pipeline.md](async-import-pipeline.md)
+- [importing content](../../../../../design/content/importing/README.md)
 - `src/Oxygen/Cooker/Import/Internal/Pipelines/TexturePipeline.*` (pipeline)
 - `src/Oxygen/Cooker/Import/Internal/Emitters/TextureEmitter.*` (I/O + indices)
 - `src/Oxygen/Cooker/Import/Internal/TextureCooker.*` (cooking stages)

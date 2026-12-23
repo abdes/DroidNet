@@ -290,24 +290,27 @@ Beside their code, and staying there.
 
 ## Engine: cooker
 
-| Document                                                                                                                    | First impression                                                    |
-| --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| [Docs/Import/async-import-pipeline.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/async-import-pipeline.md) | The overview the others hang from.                                  |
-| [Docs/Import/import-planner.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/import-planner.md)               | Focused.                                                            |
-| [Docs/Import/import-file-io.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/import-file-io.md)               | Focused.                                                            |
-| [Docs/Import/geometry-pipeline.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/geometry-pipeline.md)         | See content cooking. Three later notes come before the overview.    |
-| [Docs/Import/material-pipeline.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/material-pipeline.md)         | See content cooking.                                                |
-| [Docs/Import/buffer-pipeline.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/buffer-pipeline.md)             | See content cooking.                                                |
-| [Docs/Import/texture-pipeline.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/texture-pipeline.md)           | See content cooking. Promises parity with an importer that is gone. |
-| [Docs/Import/scene-pipeline.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/scene-pipeline.md)               | Open items first, then a full design.                               |
-| [Docs/Import/scripting-pipelines.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/scripting-pipelines.md)     | With the scripting cooking design.                                  |
-| [Docs/Pak/paktool.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Pak/paktool.md)                                   | With the pak builder specification.                                 |
-| [Tools/Common/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Tools/Common/README.md)                             |                                                                     |
-| [Tools/ImportTool/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Tools/ImportTool/README.md)                     | User guide and manifest reference.                                  |
-| [Tools/Inspector/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Tools/Inspector/README.md)                       |                                                                     |
-| [Tools/PakDump/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Tools/PakDump/README.md)                           |                                                                     |
-| [Tools/PakTool/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Tools/PakTool/README.md)                           |                                                                     |
-| [test/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/test/README.md)                                             | One wrong folder name.                                              |
+| Document                                                                                                                      | First impression                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| [design/content/importing/README.md](../../projects/Oxygen.Engine/design/content/importing/README.md)                         | The introduction to the five below.                                 |
+| [design/content/importing/import-jobs.md](../../projects/Oxygen.Engine/design/content/importing/import-jobs.md)               | When a job runs and how it ends.                                    |
+| [design/content/importing/reading-sources.md](../../projects/Oxygen.Engine/design/content/importing/reading-sources.md)       | What was read, and whether it is still true.                        |
+| [design/content/importing/cooking-a-model.md](../../projects/Oxygen.Engine/design/content/importing/cooking-a-model.md)       | The order inside one model.                                         |
+| [design/content/importing/publishing-results.md](../../projects/Oxygen.Engine/design/content/importing/publishing-results.md) | Many jobs, one index.                                               |
+| [design/content/importing/model-imports.md](../../projects/Oxygen.Engine/design/content/importing/model-imports.md)           | What stays the same when a model is imported again.                 |
+| [Docs/Import/geometry-pipeline.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/geometry-pipeline.md)           | See content cooking. Three later notes come before the overview.    |
+| [Docs/Import/material-pipeline.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/material-pipeline.md)           | See content cooking.                                                |
+| [Docs/Import/buffer-pipeline.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/buffer-pipeline.md)               | See content cooking.                                                |
+| [Docs/Import/texture-pipeline.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/texture-pipeline.md)             | See content cooking. Promises parity with an importer that is gone. |
+| [Docs/Import/scene-pipeline.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/scene-pipeline.md)                 | Open items first, then a full design.                               |
+| [Docs/Import/scripting-pipelines.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/scripting-pipelines.md)       | With the scripting cooking design.                                  |
+| [Docs/Pak/paktool.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Pak/paktool.md)                                     | With the pak builder specification.                                 |
+| [Tools/Common/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Tools/Common/README.md)                               |                                                                     |
+| [Tools/ImportTool/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Tools/ImportTool/README.md)                       | User guide and manifest reference.                                  |
+| [Tools/Inspector/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Tools/Inspector/README.md)                         |                                                                     |
+| [Tools/PakDump/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Tools/PakDump/README.md)                             |                                                                     |
+| [Tools/PakTool/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Tools/PakTool/README.md)                             |                                                                     |
+| [test/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/test/README.md)                                               | One wrong folder name.                                              |
 
 ## Engine: input
 

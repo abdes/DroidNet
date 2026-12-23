@@ -1706,7 +1706,7 @@ M08.1.9 builds on the immutable publication contract in
 owns execution order and gates.
 
 Native preparation and input observation are specified by the
-[Cooker owner](../../../Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/async-import-pipeline.md#source-analysis-and-input-observations).
+[Cooker owner](../../../Oxygen.Engine/design/content/importing/reading-sources.md).
 Native source analysis extends the existing tool/API with a batch
 request/result: schema identity, declared outputs, logical references, actual
 file/absence observations and diagnostics. Use the same native schemas/import
