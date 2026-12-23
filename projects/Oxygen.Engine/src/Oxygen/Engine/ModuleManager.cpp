@@ -260,6 +260,7 @@ ModuleManager::~ModuleManager()
       const auto name = up->GetName();
       LOG_SCOPE_F(INFO, "Module Shutdown");
       LOG_F(INFO, "module: '{}'", name);
+      WithdrawCommands(*up);
       // Protect against exceptions in OnShutdown() so we can continue
       // shutting down remaining modules. We also protect the actual
       // destruction (unique_ptr reset) in case a destructor throws.
@@ -342,8 +343,13 @@ auto ModuleManager::RegisterModule(
   }
 
   if (engine_ != nullptr) {
-    module->RegisterConsoleBindings(observer_ptr { &engine_->GetConsole() });
-    module->RegisterCommands(observer_ptr { &engine_->GetCommands() });
+    auto& commands = engine_->GetCommands();
+    module_commands_[module.get()]
+      = commands.TrackRegistrations([this, &module, &commands] -> void {
+          module->RegisterConsoleBindings(
+            observer_ptr { &engine_->GetConsole() });
+          module->RegisterCommands(observer_ptr { &commands });
+        });
   }
 
   // Insert module and rebuild caches before notifying subscribers
@@ -403,6 +409,7 @@ auto ModuleManager::UnregisterModule(std::string_view name) noexcept -> void
   // Not allowed to fail
   if (victim) {
     const auto module_name = victim->GetName();
+    WithdrawCommands(*victim);
     try {
       victim->OnShutdown();
     } catch (const std::exception& e) {
@@ -425,6 +432,19 @@ auto ModuleManager::UnregisterModule(std::string_view name) noexcept -> void
     }
   }
   RebuildPhaseCache();
+}
+
+auto ModuleManager::WithdrawCommands(const EngineModule& module) noexcept
+  -> void
+{
+  const auto registered = module_commands_.extract(&module);
+  if (registered.empty()) {
+    return;
+  }
+  for (const auto handle : registered.mapped()) {
+    // The module may have taken some of them back itself.
+    static_cast<void>(engine_->GetCommands().Unregister(handle));
+  }
 }
 
 auto ModuleManager::GetModule(std::string_view name) const noexcept

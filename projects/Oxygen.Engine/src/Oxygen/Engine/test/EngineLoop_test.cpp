@@ -137,6 +137,11 @@ private:
   Options options_;
 };
 
+auto FrameOf(const FrameContext& context) -> uint64_t
+{
+  return context.GetFrameSequenceNumber().get();
+}
+
 class EngineLoopBehaviorTest : public oxygen::engine::test::EngineLoopTest {
 protected:
   auto AddAction(ActionModule::Options options) -> void
@@ -251,6 +256,44 @@ NOLINT_TEST_F(EngineLoopBehaviorTest, BudgetIsThePeriodOfTheFrameRate)
   EXPECT_LT(budget.cpu_budget, 7000us);
   EXPECT_GT(budget.gpu_budget, 6900us);
   EXPECT_LT(budget.gpu_budget, 7000us);
+}
+
+//! A module that fails is removed, and its commands go with it: a command
+//! must not reach a module that is gone.
+NOLINT_TEST_F(EngineLoopBehaviorTest, RemovedModuleTakesItsCommands)
+{
+  // Arrange
+  constexpr std::string_view kCommand = "probe.hello";
+  auto known_before = false;
+  auto known_after = true;
+  AddAction({
+    .name = "failing",
+    .on_gameplay = [](const FrameContext& context) -> void {
+      if (FrameOf(context) == 2U) {
+        throw std::runtime_error("the module fails");
+      }
+    },
+    .command = std::string { kCommand },
+  });
+  AddAction({
+    .name = "witness",
+    .on_frame_start = [&, this](const FrameContext& context) -> void {
+      const auto known = Engine().GetCommands().Find(kCommand) != nullptr;
+      if (FrameOf(context) == 2U) {
+        known_before = known;
+      }
+      if (FrameOf(context) == 3U) {
+        known_after = known;
+      }
+    },
+  });
+
+  // Act
+  Run(EngineConfig { .frame_count = 3U });
+
+  // Assert
+  EXPECT_TRUE(known_before);
+  EXPECT_FALSE(known_after);
 }
 
 } // namespace

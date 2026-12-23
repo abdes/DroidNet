@@ -92,6 +92,11 @@ public:
   //! Register a command; an invalid handle when the name is taken or the
   //! definition is incomplete.
   OXGN_CMDS_NDAPI auto Register(CommandDefinition definition) -> CommandHandle;
+  //! Runs `register_commands` and returns the handles of the commands it
+  //! registers here, so that their owner's end can take them away.
+  OXGN_CMDS_NDAPI auto TrackRegistrations(
+    const std::function<void()>& register_commands)
+    -> std::vector<CommandHandle>;
   //! A running invocation of the command keeps its definition alive.
   OXGN_CMDS_API auto Unregister(CommandHandle handle) -> bool;
 
