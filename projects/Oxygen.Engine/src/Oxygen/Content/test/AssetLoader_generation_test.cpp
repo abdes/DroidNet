@@ -417,11 +417,18 @@ namespace {
         serio::FileLockMode::kExclusive));
       EXPECT_TRUE(loader.RetireLooseCookedGeneration(new_source));
       EXPECT_FALSE(loader.GetAsset<data::SceneAsset>(SceneKey()));
-      // Reference-free scenes retain their physical cache identity.
-      const auto retained_new_scene
+      // A scene binds through the mounts, so a load after they changed gives
+      // another object, still read from the retired generation.
+      const auto reloaded_scene
         = co_await loader.LoadAssetAsync<data::SceneAsset>(
           SceneKey(), new_source);
-      EXPECT_EQ(retained_new_scene, new_scene);
+      if (!reloaded_scene) {
+        ADD_FAILURE() << "A retired generation must remain readable";
+        loader.Stop();
+        co_return co::kJoin;
+      }
+      EXPECT_NE(reloaded_scene, new_scene);
+      EXPECT_EQ(reloaded_scene->GetSourceKey(), new_source);
       EXPECT_FALSE(loader.GetMaterialAsset(material_key, *new_scene));
       ExpectLeased(new_root);
       loader.Stop();
@@ -1874,6 +1881,51 @@ namespace {
           EXPECT_EQ(loader_.FindPhysicsSidecarAssetKeyForScene(*scenes[0]),
             sidecar_key);
         }));
+  }
+
+  //! Loads `scene_key`, mounts `sidecar_root` over it while the scene is still
+  //! held, and loads it again; returns the sidecar each of the two bound.
+  auto SidecarsAroundAMount(AssetLoader* loader, const data::AssetKey scene_key,
+    const std::filesystem::path sidecar_root)
+    -> co::Co<std::vector<std::optional<data::AssetKey>>>
+  {
+    const auto before
+      = co_await loader->LoadAssetAsync<data::SceneAsset>(scene_key);
+    loader->AddLooseCookedRoot(sidecar_root);
+    const auto after
+      = co_await loader->LoadAssetAsync<data::SceneAsset>(scene_key);
+    if (!before || !after) {
+      co_return std::vector<std::optional<data::AssetKey>> {};
+    }
+    co_return std::vector {
+      loader->FindPhysicsSidecarAssetKeyForScene(*before),
+      loader->FindPhysicsSidecarAssetKeyForScene(*after),
+    };
+  }
+
+  //! A scene that references nothing still binds through the mounts: a load
+  //! after a mount that brings its sidecar binds it, though the scene loaded
+  //! before is still cached.
+  NOLINT_TEST_F(AssetLoaderPoolTest, SceneLoadedAfterAMountBindsItsNewSidecar)
+  {
+    auto content = LooseCookedRoot { "test", kFirstSeed };
+    const auto scene_key = content.Scene("generation.oscene");
+    const auto base = TempDir() / "base";
+    const auto sidecar_root = TempDir() / "sidecar";
+    cooker::testing::Materialize(content.Files(), base);
+    cooker::testing::Materialize(
+      SidecarRoot(scene_key, kSecondSeed).Files(), sidecar_root);
+    loader_.AddLooseCookedRoot(base);
+
+    const auto sidecars_run
+      = WhileActive(SidecarsAroundAMount(&loader_, scene_key, sidecar_root));
+    ASSERT_HAS_VALUE(sidecars_run);
+    const auto& sidecars = *sidecars_run;
+
+    ASSERT_EQ(sidecars.size(), 2U);
+    EXPECT_FALSE(sidecars[0].has_value());
+    EXPECT_EQ(
+      sidecars[1], data::AssetKey::FromVirtualPath("/test/scene.opscene"));
   }
 
   //! A scene binds one sidecar, so two in its mounts that target it fail its

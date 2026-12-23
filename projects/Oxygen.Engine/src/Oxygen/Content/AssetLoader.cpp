@@ -2539,7 +2539,7 @@ auto AssetLoader::PrepareAssetLoadRequest(const data::AssetKey& key,
     return std::nullopt;
   }
   const auto& view = scope.state_->view;
-  const auto token = source->HasKeyReferences(key) && view
+  const auto token = source->BindsThroughLayers(key) && view
     ? view->IdentityOwner()
     : std::shared_ptr<const internal::BindingViewId> {};
   const auto id = identities_->Intern(
@@ -3354,7 +3354,7 @@ auto AssetLoader::FindAssetId(const data::AssetKey& key,
   if (!source) {
     return 0;
   }
-  const auto view = source->HasKeyReferences(key)
+  const auto view = source->BindsThroughLayers(key)
     ? impl_->source_registry.CurrentViewId()
     : internal::BindingViewId {};
   return identities_

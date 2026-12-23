@@ -21,9 +21,10 @@ for the GPU.
 | ContentId          | Nonzero monotonic uint64, never reused within the loader lifetime. |
 
 An asset with key references includes the captured layer view in its identity:
-the same descriptor can bind different children after a patch. Reference-free
-assets use view zero and keep their cache identity across unrelated mount
-changes.
+the same descriptor can bind different children after a patch. So does every
+scene, with or without references: its load searches the layers for the physics
+sidecar that targets it. Other reference-free assets use view zero and keep
+their cache identity across unrelated mount changes.
 
 Full identity equality determines interning; hashes select buckets. One owning
 identity map and a nonowning ID index serve assets and resources. Base NamedType

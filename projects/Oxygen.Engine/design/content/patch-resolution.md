@@ -6,6 +6,11 @@ SPDX-License-Identifier: BSD-3-Clause
 
 # Patch resolution
 
+- **Purpose:** Which mounted source wins for a key or a path, and what a mount
+  must satisfy.
+- **Status:** Built.
+- **Reviewed:** 2026-12-23
+
 Read [precedence](#precedence-policy), [path lookup](#virtualpath-resolution)
 and [patch admission](#compatibility-validation).
 
@@ -65,22 +70,28 @@ changing a lower layer preserves those of the paks above it: a generation that
 alone meets a requirement stays mounted. Reject incompatible asset-type
 overrides.
 
+A loose cooked root also records what its assets require of other mounts, and
+the same rule checks it, but an unmet requirement does not refuse the root: the
+loader mounts it and logs a warning.
+
 A non-nil SourceKey names one mounted source. Mounting a second source with the
 SourceKey of another mounted source is a `SourceKeyConflictError` naming both;
 refreshing the same source keeps its SourceKey.
 
 New asset graphs capture one immutable ordered layer view; all dependencies
 share that view, textures named by key included. Existing objects retain their
-exact bindings. Cache identity includes the binding view, while physical
-resource identity remains source-local. See
+exact bindings. The cache identity of an asset that binds others by key includes
+the binding view, as does that of every scene, whose physics sidecar is searched
+in the view. Other assets keep their cache identity when the mounts change, and
+physical resource identity remains source-local. See
 [published generations](loose-cooked-content.md#published-generations).
 
 ## Diagnostics
 
-- When a lower-priority virtual-path mapping is masked by a higher-priority
-  mapping, runtime emits a collision warning with winner/masked source IDs and
-  keys.
+- When a higher-priority virtual-path mapping masks a lower-priority one that
+  leads to another key, path lookup emits a collision warning with winner/masked
+  source IDs and keys. An override keeps the key, so it warns of nothing.
 - Invalid patch baselines are errors; mounting leaves the previous view usable.
-- Unmet requirements are a `DependencyRequirementError` that names the pak and
-  each failed requirement: missing, tombstoned, of another type or under another
-  mount. Mounting leaves the previous view usable.
+- Unmet requirements of a pak are a `DependencyRequirementError` that names it
+  and each failed requirement: missing, tombstoned, of another type or under
+  another mount. Mounting leaves the previous view usable.

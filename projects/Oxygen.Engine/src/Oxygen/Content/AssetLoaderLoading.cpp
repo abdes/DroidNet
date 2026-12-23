@@ -443,7 +443,7 @@ auto AssetLoader::DecodeAndPublishAssetAsync(data::AssetKey key,
         *typed, typed->GetSourceOrigin().instance, builder);
     }
     releases->RequireOpen();
-    const auto token = !typed->GetReferences().Keys().empty() && view
+    const auto token = target.source->BindsThroughLayers(key) && view
       ? view->IdentityOwner()
       : std::shared_ptr<const internal::BindingViewId> {};
     const auto bindings = std::move(builder).Freeze(
