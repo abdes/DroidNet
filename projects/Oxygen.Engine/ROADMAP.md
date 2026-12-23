@@ -288,13 +288,14 @@ link named "Design" leads to it.
 
 ### Open items of the content loader
 
-| Item            |     | Kind         | What it is                                        |
-| --------------- | --- | ------------ | ------------------------------------------------- |
-| [Test coverage] | 🔍  | Unproven     | Critical tests that are missing                   |
-| [#124]          | 💤  | Put&nbsp;off | Cancel the load of one asset                      |
-| [#125]          | 💤  | Put&nbsp;off | Read a part of a large asset                      |
-| [#126]          | 💤  | Put&nbsp;off | Show what depends on what among the loaded assets |
-| [#127]          | 💤  | Put&nbsp;off | Measure how fast assets load                      |
+| Item                     |     | Kind         | What it is                                        |
+| ------------------------ | --- | ------------ | ------------------------------------------------- |
+| [Test coverage]          | 🔍  | Unproven     | Critical tests that are missing                   |
+| [Eviction and residency] | 👀  | Suspected    | Review it, fix it, rewrite its design             |
+| [#124]                   | 💤  | Put&nbsp;off | Cancel the load of one asset                      |
+| [#125]                   | 💤  | Put&nbsp;off | Read a part of a large asset                      |
+| [#126]                   | 💤  | Put&nbsp;off | Show what depends on what among the loaded assets |
+| [#127]                   | 💤  | Put&nbsp;off | Measure how fast assets load                      |
 
 ### Open items of the scene
 
@@ -769,6 +770,17 @@ that a change broke them. The first ones would do the most harm:
 
 The proof that independent reads overlap belongs to [CL-01].
 
+### Eviction and residency
+
+Three steps, in this order:
+
+1. Review the whole of eviction and residency: the cache and its budget, the
+   events, and what the renderer does with them.
+2. Settle the [suspected issues][residency issues], and fix the critical ones.
+   The worst: when a budget is set, the GPU memory of an object that the cache
+   refused is never released.
+3. Rewrite [the document][residency] completely, as a true design document.
+
 ### No test loads a scene and checks its physics
 
 The tests of `SceneLoaderService` check files and lights, not bodies. The
@@ -998,6 +1010,8 @@ original text is in Git:
 [Patch resolution]: design/content/patch-resolution.md
 [Loader]: design/content/asset-loader.md
 [residency]: src/Oxygen/Content/Docs/eviction-and-residency.md
+[residency issues]:
+  src/Oxygen/Content/Docs/eviction-and-residency.md#suspected-issues
 [Publishing a root]: design/content/cooked-sources/root-publication.md
 [Source mounts]: design/content/source-mounts.md
 [Import planner]: src/Oxygen/Cooker/Docs/Import/import-planner.md
@@ -1057,6 +1071,7 @@ original text is in Git:
 [A scene's physics is loaded by the demo code]:
   #a-scenes-physics-is-loaded-by-the-demo-code
 [Test coverage]: #asset-loader-test-coverage
+[Eviction and residency]: #eviction-and-residency
 [No test loads a scene and checks its physics]:
   #no-test-loads-a-scene-and-checks-its-physics
 [Half of a physics material is ignored]: #half-of-a-physics-material-is-ignored

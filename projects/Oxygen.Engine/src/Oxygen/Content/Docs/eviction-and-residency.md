@@ -1,5 +1,10 @@
 # Eviction and residency
 
+- **Purpose:** How the memory of the content cache is bounded, and how the GPU
+  copy of an object goes away when the cache lets the object go.
+- **Status:** Partly built. It has [suspected issues](#suspected-issues).
+- **Reviewed:** 2026-12-23
+
 This document specifies the behavior that keeps renderer-side GPU residency
 consistent with Content cache lifetime, and the Content-side budget and trim API
 that drives eviction.
@@ -14,6 +19,7 @@ Normative terms: **MUST**, **MUST NOT**, **SHOULD**, **MAY**.
 - [Eviction notifications](#eviction-notifications)
 - [Observability](#observability)
 - [Minimum test requirements](#minimum-test-requirements)
+- [Suspected issues](#suspected-issues)
 
 ---
 
@@ -77,8 +83,8 @@ Notes:
   baseline residency reference until a trim, `ClearMounts` or shutdown removes
   the entry (see [Cache budget and trim](#cache-budget-and-trim)).
 - A trim only evicts entries nothing uses: active callers, bound children and
-  pins retain their entries. `ClearMounts`, remounting and shutdown retire every
-  entry.
+  pins retain their entries. `ClearMounts`, remounting, committing a prepared
+  set of mounts and shutdown retire every entry.
 
 ### R2: Renderer GPU owners subscribe
 
@@ -96,9 +102,10 @@ Each callback only queues the event; the subscriber processes the queue on its
 frame:
 
 - `TextureBinder`, a bounded number per frame, waits while a resident lease
-  holds the texture, then retires its GPU textures and the entry's handle, so
-  late upload callbacks are dropped, and binds the placeholder at the same
-  bindless index: the index is stable and the texture reloads on its next use.
+  holds the texture, then retires its GPU textures, with their descriptors, and
+  the entry's handle, so late upload callbacks are dropped. The key then gives
+  the index of the shared placeholder of the texture's shape, and the texture
+  reloads on its next use, under a new index.
 - `GeometryUploader`, a bounded number of LODs per frame, releases the
   geometry's buffers and its slot and bumps the handle generation: the old
   handle no longer resolves.
@@ -125,8 +132,17 @@ If a stable handle exists for `K` at eviction time, the renderer subsystem MUST
 choose one of the following behaviors (explicitly documented by the subsystem):
 
 - **Repoint**: keep the handle stable but repoint the underlying descriptor to a
-  placeholder/error resource.
+  placeholder/error resource. This is safe only when no frame in flight can
+  still read the descriptor.
+- **Republish**: keep the key valid and give another index for it, the one of a
+  placeholder. The old descriptor is never rewritten; it retires once the frames
+  that may read it complete. Consumers read the index again every frame, or when
+  it is announced to have changed.
 - **Invalidate**: make the handle invalid for future use.
+
+`TextureBinder` republishes: shaders read descriptors while they execute, so a
+descriptor rewritten in place could show a frame in flight the wrong texture.
+`GeometryUploader` and `MaterialBinder` invalidate.
 
 Whichever behavior is chosen:
 
@@ -136,8 +152,9 @@ Whichever behavior is chosen:
 
 ### R5: No dependency on CPU pointer lifetime
 
-Renderer GPU residency MUST be keyed by `ResourceKey` and MUST NOT depend on the
-lifetime of the decoded CPU object pointer.
+Renderer GPU residency MUST be keyed by `ResourceKey`, or by asset key for what
+is built from an asset, and MUST NOT depend on the lifetime of the decoded CPU
+object pointer.
 
 Rationale: eviction breaks CPU pointer stability by design.
 
@@ -150,6 +167,8 @@ The content cache has one explicit budget, in bytes, for all cached entries (see
   sufficient one.
 - Trim is the only step that evicts for budget reasons; it runs when the caller
   asks for it or, under `kAutoOnOverBudget`, when the cache is over budget.
+- The cache never admits an entry that would take it over the budget, in either
+  trim mode. Whoever asked for the object still gets it, but it is not cached.
 
 ### R7: In-flight load and eviction coordination
 
@@ -239,11 +258,12 @@ dev-only console command `cntt.trim_cache` calls it. A pass:
 1. Drains all pending release records.
 2. Repeatedly removes every cache entry that nothing uses, draining the release
    records those removals return, until a round removes nothing. Entries
-   retained by active callers, bound children or pins stay.
+   retained by active callers, bound children or pins stay. Each removal emits
+   its `EvictionReason::kTrim` event at once.
 3. Updates the trim counters and logs a summary (roots trimmed, orphan
    resources, reclaimed items and bytes, blocked entries).
-4. Emits `EvictionReason::kTrim` events for the removed entries, and for
-   resource mappings that no longer have a cached entry.
+4. Emits the same event for resource mappings that no longer have a cached
+   entry.
 
 A pass removes every eligible entry; it does not stop when the budget is met and
 orders nothing by recency.
@@ -253,15 +273,16 @@ orders nothing by recency.
 `MaybeAutoTrimOnBudgetPressure` runs after a cache publication:
 
 - a publication the cache cannot admit forces a pass, then publishes once more
-  (`asset_store_failed`, `resource_store_failed`); a second failure is recorded
-  as a store-retry failure;
+  (`asset_store_failed`, `resource_store_failed`); after a second failure, which
+  is recorded as a store-retry failure, the object is handed out uncached;
 - a successful publication that leaves the cache over budget runs a pass
   (`asset_store_succeeded`, `resource_store_over_budget`);
 - `SetResidencyPolicy` checks the same condition (`policy_updated`).
 
 The check always drains pending releases first. It trims only when `trim_mode`
-is `kAutoOnOverBudget`; under `kManual` the budget is observed (`over_budget`,
-`consumed_bytes`) and enforced only through `TrimCache`.
+is `kAutoOnOverBudget`. Under `kManual` nothing makes room for a new entry until
+the host calls `TrimCache`: what does not fit is handed out uncached, and the
+host watches `over_budget` and `consumed_bytes`.
 
 ---
 
@@ -275,15 +296,17 @@ unsubscribes on destruction. It runs on the owning thread, as do the handlers.
 for assets), `key` (the `ResourceKey` of a resource), `type_id` and `reason`.
 `EvictionReason` is one of:
 
-| Reason          | Raised by                                         |
-| --------------- | ------------------------------------------------- |
-| `kRefCountZero` | The cache retired an entry through its own policy |
-| `kTrim`         | A trim pass removed the entry                     |
-| `kClear`        | `ClearMounts`, remounting a mounted pak or root   |
-| `kShutdown`     | Loader shutdown                                   |
+| Reason          | Raised by                                                                            |
+| --------------- | ------------------------------------------------------------------------------------ |
+| `kRefCountZero` | The cache retired an entry through its own policy                                    |
+| `kTrim`         | A trim pass removed the entry                                                        |
+| `kClear`        | `ClearMounts`, remounting a mounted pak or root, committing a prepared set of mounts |
+| `kShutdown`     | Loader shutdown                                                                      |
 
 A handler that throws is logged and does not stop delivery to the other
 subscribers. A nested notification for the cache key being notified is ignored.
+The events of a committed set of mounts are delivered when its `MountRetirement`
+completes, so that the host can switch what depends on the mounts first.
 
 ---
 
@@ -325,3 +348,27 @@ integration-heavy setups.
 - When consumed bytes exceed the configured budget under `kAutoOnOverBudget`,
   Content MUST trim the entries nothing uses.
 - Eviction MUST only affect entries with no active checkouts.
+
+---
+
+## Suspected issues
+
+Found by reading the code. None was reproduced.
+
+1. **GPU memory of an object that the cache refused is never released.** When an
+   object does not fit the budget, its requester gets it uncached, and the
+   renderer uploads it. The loader announces evictions only for what was cached
+   (`UnloadObject` and `FlushResourceEvictionsForUncachedMappings` in
+   `AssetLoader.cpp`), so no event ever ends its GPU residency. This breaks
+   [R3](#r3-eviction-triggers-gpu-residency-teardown). It needs a budget, which
+   no host sets today. Undecided: who announces that such an object is gone, and
+   when.
+2. **The trim after a successful publication never runs.**
+   [Automatic trim](#automatic-trim) promises one when the publication leaves
+   the cache over budget, but the cache refuses such a publication
+   (`RefCountedEviction::Store`). In the same path, the telemetry counts every
+   published asset as memory pressure (`asset_store_succeeded`).
+3. **Logs that [Observability](#observability) asks for are missing.**
+   `TextureBinder` and `GeometryUploader` log that an eviction arrived, but not
+   that the teardown is complete. `MaterialBinder` logs only the completion.
+   `TextureBinder` only counts the upload completions it discards.
