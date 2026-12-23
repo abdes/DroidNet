@@ -87,27 +87,24 @@ NOLINT_TEST(ProductLoadTest, CheckGivesTheProductLoadersReason)
 //! of a rule of the engine, and no code for an exception without one.
 NOLINT_TEST(ProductLoadTest, CheckKeepsWhateverCodeTheLoaderThrows)
 {
-  const auto check = [](const auto& refuse) -> std::optional<Code> {
-    return BuildRefusal([&refuse] -> void {
-      CheckWithLoader("stub", {}, {}, [&refuse](const LoaderContext&) -> int {
-        refuse();
-        return 0;
-      });
-    });
+  const auto check = [](const auto& load) -> std::optional<Code> {
+    return BuildRefusal(
+      [&load] -> void { CheckWithLoader("stub", {}, {}, load); });
   };
 
-  EXPECT_EQ(check([] -> void { }), std::nullopt);
-  EXPECT_EQ(check([] -> void {
+  EXPECT_EQ(check([](const LoaderContext&) -> int { return 0; }), std::nullopt);
+  EXPECT_EQ(check([](const LoaderContext&) -> int {
     throw data::CookedFormatError(CookedDefect::kOverlap, "stub");
   }),
     Code(CookedDefect::kOverlap));
-  EXPECT_EQ(check([] -> void {
+  EXPECT_EQ(check([](const LoaderContext&) -> int {
     throw oxygen::content::ContentLoadError(
       ContentLoadFailure::kBindingFailed, "stub");
   }),
     Code(ContentLoadFailure::kBindingFailed));
-  EXPECT_THROW(
-    static_cast<void>(check([] -> void { throw std::runtime_error("stub"); })),
+  EXPECT_THROW(static_cast<void>(check([](const LoaderContext&) -> int {
+    throw std::runtime_error("stub");
+  })),
     std::logic_error);
 }
 
