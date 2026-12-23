@@ -161,9 +161,44 @@ file. So the same node has the same identity at each import, on each machine.
   it continues. An entry that would give two nodes the same identity is dropped
   and reported.
 
-Surfaces follow the names of their materials in a similar way. The
+### Surfaces keep their identity
+
+A [surface](../../content/geometry-asset.md#surfaces) is a part of a mesh that
+wears one material, such as the hull of the ship. It is known by the **name of
+its material in the source file**. Neither points nor polygons count, nor the
+values of the material, nor the order of anything. So the artist can model the
+hull again, and what a scene decided for it stays.
+
+| In the source                   | The surface is known as            |
+| ------------------------------- | ---------------------------------- |
+| A material with a name          | `Paint`                            |
+| The same name again in one mesh | `Paint[2]`, counted in their order |
+| A material without a name       | `#unnamed[1]`, counted             |
+| No material                     | `#unassigned`                      |
+
+At each import, this list is compared with the one in the record:
+
+- **A name that was there before** keeps its identity.
+- **One name gone and one new** is a renamed material, and keeps its identity.
+  Artists do this when they clean up a `Material.001`.
+- **Any other new name** gets an identity that is computed from the source
+  identity, the anchor of the geometry and the name. So a name that was removed
+  and comes back has the identity that it had. If a renamed surface holds it by
+  now, the returning one gets another.
+
+Every change is told (`import.surfaces_changed`). If something still names a
+surface that is gone, a warning says so.
+
+What this cannot know: if two materials are renamed at once, nothing says which
+is which, so both are new. Two materials of one name swap when their order in
+the mesh does. A mesh with another name is another geometry, and all its
+surfaces are new. The
 [guide of the import tool](../../../src/Oxygen/Cooker/Tools/ImportTool/README.md#model-import-records)
-has the details that an artist needs.
+says how an artist avoids this.
+
+The cooked geometry holds only the identities. The names are in the record,
+which is written with the [publication](#from-one-generation-to-the-next) and
+never by the cook.
 
 ### From one generation to the next
 
@@ -218,14 +253,16 @@ record never says more than what is published.
 
 ## Decisions
 
-| #   | Decision                                                 | Why                                                                                     | Rejected                                                                                                                   |
-| --- | -------------------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| D1  | The place of the record is the identity of the model     | The file is found without a search, and moving it says what the person means.           | Write the identity into the file, or keep all records in one folder under a computed name.                                 |
-| D2  | A source identity that is made once and never computed   | It must survive every change of name, place and content.                                | Compute it from the path or the content of the source. Both change.                                                        |
-| D3  | The record belongs to the project, the head to a machine | Two people share the record. Each has imports of their own.                             | One file for both. Each import would change a shared file, only to say where a folder of this machine is.                  |
-| D4  | A moved file is recognised only on proof                 | A wrong guess puts the changes of one model on another, and nobody notices.             | Guess from the name of the file. It is only a hint, and said as one.                                                       |
-| D5  | A new folder for each import of a single model           | The one in use never changes, so a reader needs no protection but a lock on the folder. | Change the folder in place. [Shared roots](../cooked-sources/root-publication.md) do that, and need leases for each index. |
-| D6  | An import that lost the race fails                       | Its settings may be out of date.                                                        | The last one wins. A slow import with old settings would replace a newer one.                                              |
+| #   | Decision                                                               | Why                                                                                                                                                   | Rejected                                                                                                                   |
+| --- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| D1  | The place of the record is the identity of the model                   | The file is found without a search, and moving it says what the person means.                                                                         | Write the identity into the file, or keep all records in one folder under a computed name.                                 |
+| D2  | A source identity that is made once and never computed                 | It must survive every change of name, place and content.                                                                                              | Compute it from the path or the content of the source. Both change.                                                        |
+| D3  | The record belongs to the project, the head to a machine               | Two people share the record. Each has imports of their own.                                                                                           | One file for both. Each import would change a shared file, only to say where a folder of this machine is.                  |
+| D4  | A moved file is recognised only on proof                               | A wrong guess puts the changes of one model on another, and nobody notices.                                                                           | Guess from the name of the file. It is only a hint, and said as one.                                                       |
+| D5  | A new folder for each import of a single model                         | The one in use never changes, so a reader needs no protection but a lock on the folder.                                                               | Change the folder in place. [Shared roots](../cooked-sources/root-publication.md) do that, and need leases for each index. |
+| D6  | An import that lost the race fails                                     | Its settings may be out of date.                                                                                                                      | The last one wins. A slow import with old settings would replace a newer one.                                              |
+| D7  | A surface is known by the name of its material                         | It is the only thing that stays when a mesh is modelled again. Unreal finds the materials of a mesh again in the same way (`FbxStaticMeshImport.cpp`) | By its place, or by its polygons. Both change with each export                                                             |
+| D8  | Surfaces with equal materials stay apart, if the source has them apart | Someone may want to change one of them only                                                                                                           | Join them. The two could not be told apart again                                                                           |
 
 ## Limits
 

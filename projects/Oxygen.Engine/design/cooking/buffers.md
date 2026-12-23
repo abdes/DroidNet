@@ -15,7 +15,7 @@ terrain, a table for a shader, or the arguments of a draw. It writes plain
 bytes, and a small text beside them says what they are. The cook checks what the
 text says, stores the bytes without changing one of them, and gives each buffer
 a name. Whoever needs the buffer uses that name, such as a
-[geometry](geometry-cooking.md).
+[geometry](geometry.md).
 
 What a buffer is, is explained in [buffer](../content/buffer.md). How a cook
 runs and publishes in general is [importing](importing/README.md). This page has

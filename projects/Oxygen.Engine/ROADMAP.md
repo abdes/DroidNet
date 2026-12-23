@@ -307,6 +307,14 @@ link named "Design" leads to it.
 | [#209]                                             | 🐞  | Bug               | A glTF specular-glossiness material turns white                                                                                                                   |
 | [#210]                                             | 🐞  | Bug               | Material faults that the schema cannot find have no place in the file                                                                                             |
 | [#211]                                             | 🐞  | Bug               | A material descriptor can state a shader hash that nothing checks                                                                                                 |
+| [#212]                                             | 🐞  | Bug               | A mesh without a good triangle fails the whole model                                                                                                              |
+| [#213]                                             | 🐞  | Bug               | A surface left without triangles fails the import at publication                                                                                                  |
+| [#214]                                             | 🐞  | Bug               | A glTF mesh loses all its normals when one primitive has none                                                                                                     |
+| [#215]                                             | 🐞  | Bug               | The bounds of a described geometry are not compared with its points                                                                                               |
+| [#216]                                             | 🐞  | Bug               | A mesh view may end within a triangle                                                                                                                             |
+| [#217]                                             | 🐞  | Bug               | An LOD policy is not compared with the number of LODs                                                                                                             |
+| [#218]                                             | 🐞  | Bug               | A described geometry reports only the first fault                                                                                                                 |
+| [#219]                                             | 🐞  | Bug               | A described geometry drops two names without a word                                                                                                               |
 | [Cooker tests that can wait for ever]              | 🐞  | Fault             | 25 waits in six test files have no time limit, 14 of them in `AsyncImportService_functional_test.cpp`.                                                            |
 | [A missing library asset is named by key only]     | 🐞  | Fault             | A pak build that lacks an asset of a library does not say which library.                                                                                          |
 | [Two tools read cooked content past the file port] | 🐞  | Fault             | PakDump, and the Inspector's inventory report.                                                                                                                    |
@@ -1088,7 +1096,7 @@ original text is in Git:
 [Asynchronous import]: design/cooking/importing/import-jobs.md
 [Textures]: design/cooking/textures.md
 [Scenes]: design/cooking/scene-pipeline.md
-[Geometry]: design/cooking/geometry-cooking.md
+[Geometry]: design/cooking/geometry.md
 [materials]: design/cooking/materials.md
 [Physics]: design/cooking/physics.md
 [Scripts]: design/cooking/scripting-pipelines.md
@@ -1275,6 +1283,14 @@ original text is in Git:
 [#209]: https://github.com/abdes/DroidNet/issues/209
 [#210]: https://github.com/abdes/DroidNet/issues/210
 [#211]: https://github.com/abdes/DroidNet/issues/211
+[#212]: https://github.com/abdes/DroidNet/issues/212
+[#213]: https://github.com/abdes/DroidNet/issues/213
+[#214]: https://github.com/abdes/DroidNet/issues/214
+[#215]: https://github.com/abdes/DroidNet/issues/215
+[#216]: https://github.com/abdes/DroidNet/issues/216
+[#217]: https://github.com/abdes/DroidNet/issues/217
+[#218]: https://github.com/abdes/DroidNet/issues/218
+[#219]: https://github.com/abdes/DroidNet/issues/219
 [#138]: https://github.com/abdes/DroidNet/issues/138
 [#139]: https://github.com/abdes/DroidNet/issues/139
 [#137]: https://github.com/abdes/DroidNet/issues/137

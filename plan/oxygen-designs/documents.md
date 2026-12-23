@@ -148,7 +148,7 @@ pair are read together.
 
 | Document                                                                                                         | First impression                                                          |
 | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| [geometry-cooking.md](../../projects/Oxygen.Engine/design/cooking/geometry-cooking.md)                           | With `geometry_work_pipeline_v2`. Opens with twelve status items.         |
+| [design/cooking/geometry.md](../../projects/Oxygen.Engine/design/cooking/geometry.md)                            | How a described geometry is cooked.                                       |
 | [design/cooking/materials.md](../../projects/Oxygen.Engine/design/cooking/materials.md)                          | How materials are cooked.                                                 |
 | [design/cooking/buffers.md](../../projects/Oxygen.Engine/design/cooking/buffers.md)                              | How bytes become buffers.                                                 |
 | [design/cooking/textures.md](../../projects/Oxygen.Engine/design/cooking/textures.md)                            | How an image becomes a texture.                                           |
@@ -285,34 +285,35 @@ Beside their code, and staying there.
 | [design/physics/physics-authoring.md](../../projects/Oxygen.Engine/design/physics/physics-authoring.md) ◆                                | The mental model of identity and versioning reaches far beyond physics. Status notes inside. |
 | [design/content/material-asset.md](../../projects/Oxygen.Engine/design/content/material-asset.md)                                        | Focused.                                                                                     |
 | [design/content/buffer.md](../../projects/Oxygen.Engine/design/content/buffer.md)                                                        | What a cooked buffer is.                                                                     |
+| [design/content/geometry-asset.md](../../projects/Oxygen.Engine/design/content/geometry-asset.md)                                        | What a cooked geometry is.                                                                   |
 | [design/content/texture.md](../../projects/Oxygen.Engine/design/content/texture.md)                                                      | What a cooked texture is.                                                                    |
 | [design/content/binary-packing.md](../../projects/Oxygen.Engine/design/content/binary-packing.md)                                        | Rules, and one feature's format that may belong elsewhere.                                   |
 | [Data/Tools/SceneSchemaCodeGen/README.md](../../projects/Oxygen.Engine/src/Oxygen/Data/Tools/SceneSchemaCodeGen/README.md)               |                                                                                              |
 
 ## Engine: cooker
 
-| Document                                                                                                                                  | First impression                                                 |
-| ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| [design/cooking/README.md](../../projects/Oxygen.Engine/design/cooking/README.md)                                                         | The introduction to all of cooking.                              |
-| [design/cooking/importing/README.md](../../projects/Oxygen.Engine/design/cooking/importing/README.md)                                     | The introduction to the five below.                              |
-| [design/cooking/importing/import-jobs.md](../../projects/Oxygen.Engine/design/cooking/importing/import-jobs.md)                           | When a job runs and how it ends.                                 |
-| [design/cooking/importing/reading-sources.md](../../projects/Oxygen.Engine/design/cooking/importing/reading-sources.md)                   | What was read, and whether it is still true.                     |
-| [design/cooking/importing/cooking-a-model.md](../../projects/Oxygen.Engine/design/cooking/importing/cooking-a-model.md)                   | The order inside one model.                                      |
-| [design/cooking/importing/publishing-results.md](../../projects/Oxygen.Engine/design/cooking/importing/publishing-results.md)             | Many jobs, one index.                                            |
-| [design/cooking/importing/model-imports.md](../../projects/Oxygen.Engine/design/cooking/importing/model-imports.md)                       | What stays the same when a model is imported again.              |
-| [design/cooking/geometry-pipeline.md](../../projects/Oxygen.Engine/design/cooking/geometry-pipeline.md)                                   | See content cooking. Three later notes come before the overview. |
-| [design/cooking/scene-pipeline.md](../../projects/Oxygen.Engine/design/cooking/scene-pipeline.md)                                         | Open items first, then a full design.                            |
-| [design/cooking/scripting-pipelines.md](../../projects/Oxygen.Engine/design/cooking/scripting-pipelines.md)                               | With the scripting cooking design.                               |
-| [design/cooking/packaging/README.md](../../projects/Oxygen.Engine/design/cooking/packaging/README.md)                                     | The introduction to the three below.                             |
-| [design/cooking/packaging/building-a-pak.md](../../projects/Oxygen.Engine/design/cooking/packaging/building-a-pak.md)                     | From cooked sources to the bytes of one pak.                     |
-| [design/cooking/packaging/patches-and-dependencies.md](../../projects/Oxygen.Engine/design/cooking/packaging/patches-and-dependencies.md) | What a pak may leave to those below it.                          |
-| [design/cooking/packaging/releasing.md](../../projects/Oxygen.Engine/design/cooking/packaging/releasing.md)                               | What the tool does around the library.                           |
-| [Tools/Common/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Tools/Common/README.md)                                           |                                                                  |
-| [Tools/ImportTool/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Tools/ImportTool/README.md)                                   | User guide and manifest reference.                               |
-| [Tools/Inspector/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Tools/Inspector/README.md)                                     |                                                                  |
-| [Tools/PakDump/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Tools/PakDump/README.md)                                         |                                                                  |
-| [Tools/PakTool/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Tools/PakTool/README.md)                                         |                                                                  |
-| [test/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/test/README.md)                                                           | One wrong folder name.                                           |
+| Document                                                                                                                                  | First impression                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| [design/cooking/README.md](../../projects/Oxygen.Engine/design/cooking/README.md)                                                         | The introduction to all of cooking.                 |
+| [design/cooking/importing/README.md](../../projects/Oxygen.Engine/design/cooking/importing/README.md)                                     | The introduction to the five below.                 |
+| [design/cooking/importing/import-jobs.md](../../projects/Oxygen.Engine/design/cooking/importing/import-jobs.md)                           | When a job runs and how it ends.                    |
+| [design/cooking/importing/reading-sources.md](../../projects/Oxygen.Engine/design/cooking/importing/reading-sources.md)                   | What was read, and whether it is still true.        |
+| [design/cooking/importing/cooking-a-model.md](../../projects/Oxygen.Engine/design/cooking/importing/cooking-a-model.md)                   | The order inside one model.                         |
+| [design/cooking/importing/publishing-results.md](../../projects/Oxygen.Engine/design/cooking/importing/publishing-results.md)             | Many jobs, one index.                               |
+| [design/cooking/importing/model-imports.md](../../projects/Oxygen.Engine/design/cooking/importing/model-imports.md)                       | What stays the same when a model is imported again. |
+| [design/cooking/model-meshes.md](../../projects/Oxygen.Engine/design/cooking/model-meshes.md)                                             | How meshes of models are built.                     |
+| [design/cooking/scene-pipeline.md](../../projects/Oxygen.Engine/design/cooking/scene-pipeline.md)                                         | Open items first, then a full design.               |
+| [design/cooking/scripting-pipelines.md](../../projects/Oxygen.Engine/design/cooking/scripting-pipelines.md)                               | With the scripting cooking design.                  |
+| [design/cooking/packaging/README.md](../../projects/Oxygen.Engine/design/cooking/packaging/README.md)                                     | The introduction to the three below.                |
+| [design/cooking/packaging/building-a-pak.md](../../projects/Oxygen.Engine/design/cooking/packaging/building-a-pak.md)                     | From cooked sources to the bytes of one pak.        |
+| [design/cooking/packaging/patches-and-dependencies.md](../../projects/Oxygen.Engine/design/cooking/packaging/patches-and-dependencies.md) | What a pak may leave to those below it.             |
+| [design/cooking/packaging/releasing.md](../../projects/Oxygen.Engine/design/cooking/packaging/releasing.md)                               | What the tool does around the library.              |
+| [Tools/Common/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Tools/Common/README.md)                                           |                                                     |
+| [Tools/ImportTool/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Tools/ImportTool/README.md)                                   | User guide and manifest reference.                  |
+| [Tools/Inspector/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Tools/Inspector/README.md)                                     |                                                     |
+| [Tools/PakDump/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Tools/PakDump/README.md)                                         |                                                     |
+| [Tools/PakTool/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Tools/PakTool/README.md)                                         |                                                     |
+| [test/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/test/README.md)                                                           | One wrong folder name.                              |
 
 ## Engine: input
 

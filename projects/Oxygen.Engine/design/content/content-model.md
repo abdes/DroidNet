@@ -283,7 +283,8 @@ The codes and the nesting rule are in the
 
 ## Entity relationships (conceptual)
 
-How a geometry asset decomposes for rendering, and what its materials name.
+How a geometry asset decomposes for rendering, and what its materials name. The
+[geometry asset](geometry-asset.md) explains why.
 
 ### Relationship summary
 

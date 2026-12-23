@@ -636,7 +636,7 @@ ignores its parent's scale does not appear in its children's anchors.
 
 ## See Also
 
-- [geometry-pipeline.md](geometry-pipeline.md)
+- [Meshes of models](model-meshes.md)
 - `src/Oxygen/Cooker/Import/Internal/Pipelines/ScenePipeline.*` (implementation)
 - `src/Oxygen/Cooker/Import/emit/SceneEmitter.*` (legacy behavior)
 - `src/Oxygen/Data/PakFormat.h` (SceneAssetDesc/NodeRecord/Component tables)

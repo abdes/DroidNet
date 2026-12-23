@@ -1540,7 +1540,7 @@ output geometry. Their changed geometry identity/anchor can change SurfaceIds
 even when the raw source-layout witness matches; witnesses do not merge
 different geometry assets. Format-specific capture and cost are owned by the
 native
-[geometry pipeline](../../../Oxygen.Engine/design/cooking/geometry-pipeline.md#surface-provenance).
+[rules for surfaces](../../../Oxygen.Engine/design/cooking/importing/model-imports.md#surfaces-keep-their-identity).
 
 Resolve a reimport in this order:
 

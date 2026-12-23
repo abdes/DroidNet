@@ -12,8 +12,8 @@ Read: [pipeline](#pipeline-and-boundaries),
 ## Pipeline and boundaries
 
 Virtual geometry is an explicit representation profile of the existing
-[geometry import pipeline](../../cooking/geometry-pipeline.md). That pipeline
-already supplies what compilation needs:
+[geometry import pipeline](../../cooking/model-meshes.md). That pipeline already
+supplies what compilation needs:
 
 - `ImportPlanner` schedules work per job and `AsyncImportService` cancels jobs;
   every work item honors its stop token and returns failure with no partial
