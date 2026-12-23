@@ -271,6 +271,7 @@ link named "Design" leads to it.
 
 | Item                                             |     | Kind              | What it is                                                                                                                                                        |
 | ------------------------------------------------ | --- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [#140]                                           | 🐞  | Bug               | Cooking a script rewrites the script table in place. An interrupted cook leaves a root that does not mount                                                        |
 | [Cooker tests that can wait for ever]            | 🐞  | Fault             | 25 waits in six test files have no time limit, 14 of them in `AsyncImportService_functional_test.cpp`.                                                            |
 | [The physics cooking design is out of date]      | 🐞  | Fault             | It describes a schema that does not exist.                                                                                                                        |
 | [No warning for content that uses a local mount] | 🧩  | Partly&nbsp;built | Such content cannot be opened on another machine.                                                                                                                 |
@@ -1071,6 +1072,7 @@ original text is in Git:
 [#125]: https://github.com/abdes/DroidNet/issues/125
 [#126]: https://github.com/abdes/DroidNet/issues/126
 [#127]: https://github.com/abdes/DroidNet/issues/127
+[#140]: https://github.com/abdes/DroidNet/issues/140
 [#138]: https://github.com/abdes/DroidNet/issues/138
 [#139]: https://github.com/abdes/DroidNet/issues/139
 [#137]: https://github.com/abdes/DroidNet/issues/137

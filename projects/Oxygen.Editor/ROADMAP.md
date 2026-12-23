@@ -77,16 +77,17 @@ Everything here is open and belongs to no milestone. Nothing is planned. For
 each item the maintainer decides: a proposal, a GitHub issue, or drop it. Then
 it leaves this list.
 
-| Item                                      |     | Kind         | What it is                                        |
-| ----------------------------------------- | --- | ------------ | ------------------------------------------------- |
-| [Deleting a folder deletes its objects]   | 🐞  | Fault        | The menu says "Remove folder (keep objects)".     |
-| [Angular diameter shows the wrong unit]   | 🐞  | Fault        | A directional light shows degrees and says "rad". |
-| [Designs that describe what is gone]      | 🐞  | Fault        | Three designs do not match the code.              |
-| [Scene instances have no recorded checks] | 🔍  | Unproven     | The three lists of checks have no result.         |
-| [Three projects without a README]         | 🐞  | Fault        | LivePreview, Materials and Scenes.                |
-| [Physics authoring]                       | 💤  | Put&nbsp;off | After V0.1, as decided.                           |
-| [Moving many objects at once]             | 💤  | Put&nbsp;off | One update for a large selection.                 |
-| [Ideas for editor views]                  | 💤  | Put&nbsp;off | Templates, pools, groups, filters, capture.       |
+| Item                                      |     | Kind         | What it is                                                                                   |
+| ----------------------------------------- | --- | ------------ | -------------------------------------------------------------------------------------------- |
+| [#141]                                    | 🐞  | Bug          | A cook does not flush the files it copies. A power cut can damage the content just published |
+| [Deleting a folder deletes its objects]   | 🐞  | Fault        | The menu says "Remove folder (keep objects)".                                                |
+| [Angular diameter shows the wrong unit]   | 🐞  | Fault        | A directional light shows degrees and says "rad".                                            |
+| [Designs that describe what is gone]      | 🐞  | Fault        | Three designs do not match the code.                                                         |
+| [Scene instances have no recorded checks] | 🔍  | Unproven     | The three lists of checks have no result.                                                    |
+| [Three projects without a README]         | 🐞  | Fault        | LivePreview, Materials and Scenes.                                                           |
+| [Physics authoring]                       | 💤  | Put&nbsp;off | After V0.1, as decided.                                                                      |
+| [Moving many objects at once]             | 💤  | Put&nbsp;off | One update for a large selection.                                                            |
+| [Ideas for editor views]                  | 💤  | Put&nbsp;off | Templates, pools, groups, filters, capture.                                                  |
 
 ### Deleting a folder deletes its objects
 
@@ -168,6 +169,7 @@ The interface is in `editor-module-refactor-api.md` beside it.
 [ED-M10]: plan/ED-M10-input-authoring.md
 [ED-M10A]: plan/ED-M10A-workspace-chrome-history-textures.md
 [ED-M11]: plan/ED-M11-v01-release-qualification.md
+[#141]: https://github.com/abdes/DroidNet/issues/141
 [Deleting a folder deletes its objects]: #deleting-a-folder-deletes-its-objects
 [Angular diameter shows the wrong unit]: #angular-diameter-shows-the-wrong-unit
 [Designs that describe what is gone]: #designs-that-describe-what-is-gone

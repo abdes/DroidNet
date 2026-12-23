@@ -3,7 +3,7 @@
 - **Purpose:** How a cooked folder is published while others read it, and what
   it records of the mounts it needs.
 - **Status:** Built.
-- **Reviewed:** Not yet
+- **Reviewed:** 2026-12-23
 
 A loose cooked root is read while it is written: a preview mounts a library that
 ImportTool is recooking, and a second cook can start on a root the first one has
@@ -108,11 +108,11 @@ A content-named file is `<stem>.<digest>.<extension>`: the stem and extension
 the layout gives it today, and the first 16 lowercase hexadecimal digits of the
 SHA-256 of its bytes. `Materials/Red.omat` becomes
 `Materials/Red.3f9a07c1d2b4e6a8.omat`; the buffer table becomes
-`Resources/buffers.5c0e91aa7d03b2f4.table`. A writer treats a file of that name
-and size as those bytes and does not write it again: two contents share a name
-only when their digests share 64 bits. The index records the full digest. The
-grammar is owned by `data::loose_cooked::ContentRelPath`; readers follow the
-paths the index records and never parse a name.
+`Resources/buffers.5c0e91aa7d03b2f4.table`. A writer that finds a file of that
+name reads it, and writes it again only when its bytes differ, so a damaged file
+is repaired. The index records the full digest. The grammar is owned by
+`data::loose_cooked::ContentRelPath`; readers follow the paths the index records
+and never parse a name.
 
 A file a reference names by path, a texture descriptor or a buffer sidecar,
 keeps that identity as the virtual path its index record carries, which the
@@ -127,10 +127,9 @@ cohort to the end of its cohort:
 1. **Lease.** `LooseCookedIndexRegistry::BeginSession` takes
    `container.writer.lock` with `FileLock::TryAcquire` exclusive, when it
    creates the root's writer. A held lease fails the session with
-   `import.cooked_root_busy` (the root and the lease file), a typed error
-   distinct from every format failure, before anything is written. Later
-   sessions of the cohort share the lease. A killed holder releases it with its
-   process.
+   `import.cooked_root_busy`, which names the root, a typed error distinct from
+   every format failure, before anything is written. Later sessions of the
+   cohort share the lease. A killed holder releases it with its process.
 2. **Read commit `N`.** The writer reads the current index once. No other writer
    can commit before it ends, so `Finish` merges with this commit and never
    re-reads.
@@ -161,8 +160,9 @@ serializes writers for the whole session, `Finish` included.
 A retired file records the commit `R` that stopped listing it; commits before
 `R` list it. Reclaiming:
 
-1. Lists `.leases`. For each `<c>.lock`, `TryAcquire` exclusive: busy means a
-   reader holds commit `c`; otherwise the file is a leftover, removed.
+1. Ends at once when nothing is retired. Otherwise lists `.leases`. For each
+   `<c>.lock`, `TryAcquire` exclusive: busy means a reader holds commit `c`;
+   otherwise the file is a leftover, removed.
 2. `L` is the oldest busy commit. A retired file with `R <= L`, or every retired
    file when no lease is busy, is deleted.
 3. The next commit drops the entries of deleted files. Until then the index
@@ -210,13 +210,13 @@ failure.
 
 A writer that starts after a crash finds, besides commit `N`:
 
-| Leftover                                                              | Action at session start                      |
-| --------------------------------------------------------------------- | -------------------------------------------- |
-| Bytes of a data file past its committed length                        | Truncated to the committed length            |
-| A content-named file no entry of commit `N` lists, current or retired | Deleted                                      |
-| A temporary sibling `.oxygen-<uuid>.tmp`                              | Deleted                                      |
-| A reader lease file nobody holds                                      | Deleted by reclaiming                        |
-| Any other unlisted file                                               | Kept, and refused by checks as `kUnexpected` |
+| Leftover                                                              | Action at session start                                  |
+| --------------------------------------------------------------------- | -------------------------------------------------------- |
+| Bytes of a data file past its committed length                        | Truncated to the committed length                        |
+| A content-named file no entry of commit `N` lists, current or retired | Deleted                                                  |
+| A temporary sibling `.oxygen-<uuid>.tmp`                              | Deleted                                                  |
+| A reader lease file nobody holds                                      | Deleted by the next reclaiming that finds a retired file |
+| Any other unlisted file                                               | Kept, and refused by checks as `kUnexpected`             |
 
 The writer deletes only names its own grammar produces, never a file someone
 else put in the root. A crash between the index and the sweep leaves files the

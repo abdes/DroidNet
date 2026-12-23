@@ -295,12 +295,6 @@ marks a fault in the code: the maintainer decides what happens to it.
 
 #### S6.1: paks, source mounts, references and loading
 
-- [Root publication](../projects/Oxygen.Engine/design/content/cooked-sources/root-publication.md)
-  promises that every listed file is flushed before the index. Its own step 5
-  flushes only what the session wrote.
-- Code: an editor cook copies files of the previous generation and does not
-  flush them (`CookRootImage.cs:81`). A power cut just after the publication
-  could damage the current content. Read in the code, not tested.
 - [Asynchronous IO](../projects/Oxygen.Engine/src/Oxygen/Serio/Docs/async-io.md)
   says that a load starts its dependencies together. Physics descriptors are
   still read one after the other:
