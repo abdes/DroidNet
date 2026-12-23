@@ -681,6 +681,18 @@ auto AssetLoader::BindDependenciesAsync(data::SceneAsset& asset,
         }
       }
     }
+    // A changed parameter of an instanced slot names its asset in this scene.
+    for (const auto& change :
+      asset.GetComponents<data::pak::scripting::ScriptParamOverrideRecord>()) {
+      if (change.param.type != data::pak::scripting::ScriptParamType::kAsset) {
+        continue;
+      }
+      const auto& value = change.param.value.as_asset;
+      nursery.Start([this, key = value.key, type = value.asset_type, &asset,
+                      &bindings, request] -> co::Co<> {
+        co_await BindSceneAssetValueAsync(key, type, asset, bindings, request);
+      });
+    }
     co_return co::kJoin;
   };
 }

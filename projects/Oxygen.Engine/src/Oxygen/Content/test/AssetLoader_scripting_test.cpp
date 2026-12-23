@@ -27,6 +27,7 @@
 #include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/PakFormat.h>
 #include <Oxygen/Data/SceneAsset.h>
+#include <Oxygen/Data/SceneIds.h>
 #include <Oxygen/Data/ScriptAsset.h>
 #include <Oxygen/Data/ScriptResource.h>
 #include <Oxygen/OxCo/Co.h>
@@ -44,6 +45,7 @@ using oxygen::co::testing::TestEventLoop;
 using oxygen::content::AssetLoader;
 using oxygen::content::AssetLoaderConfig;
 using oxygen::content::testing::AssetLoaderBasicTest;
+using oxygen::content::testing::AssetLoaderPoolTest;
 using oxygen::cooker::testing::LooseCookedRoot;
 using oxygen::data::SceneAsset;
 using oxygen::data::ScriptAsset;
@@ -384,6 +386,56 @@ NOLINT_TEST_F(AssetLoaderScriptingTest, SceneAssetParameterIsADependency)
         co_return oxygen::co::kJoin;
       };
     }(scene_key, cooked_root, &el));
+}
+
+//! A scene, and a script its load is expected to bind.
+struct SceneScript final {
+  oxygen::data::AssetKey scene;
+  oxygen::data::AssetKey script;
+};
+
+//! Loads the scene and, while it is held, says whether the script is loaded.
+auto SceneHoldsScript(AssetLoader* loader, const SceneScript expected)
+  -> Co<bool>
+{
+  const auto scene
+    = co_await loader->LoadAssetAsync<SceneAsset>(expected.scene);
+  co_return scene != nullptr && loader->HasScriptAsset(expected.script);
+}
+
+//! The asset a scene gives a changed parameter of an instanced slot is a load
+//! dependency of that scene, as the asset of a parameter of its own slots is.
+NOLINT_TEST_F(AssetLoaderPoolTest, ChangedInstanceParameterAssetIsADependency)
+{
+  // Arrange
+  auto root = LooseCookedRoot { "test" };
+  const auto named = root.Script("Named.oscript");
+  auto part = oxygen::cooker::testing::SceneBuilder { "Part" };
+  const auto wheel = part.Node("Wheel");
+  auto level = oxygen::cooker::testing::SceneBuilder { "Level" };
+  const auto holder = level.Node("Holder");
+  level.Instance(holder, root.Scene("Part.oscene", part));
+  level.ScriptChange(holder, { part.IdOf(wheel) },
+    oxygen::data::ScriptSlotId::FromStableIdentity("/test/slot"),
+    {
+      .key = "logic",
+      .value = oxygen::cooker::testing::ScriptAssetValue {
+        .key = named,
+        .type = oxygen::data::AssetType::kScript,
+      },
+    });
+  const auto scene = root.Scene("Level.oscene", level);
+  const auto cooked_root = TempDir() / "root";
+  oxygen::cooker::testing::Materialize(root.Files(), cooked_root);
+  loader_.AddLooseCookedRoot(cooked_root);
+
+  // Act
+  const auto holds = WhileActive(
+    SceneHoldsScript(&loader_, { .scene = scene, .script = named }));
+
+  // Assert
+  ASSERT_HAS_VALUE(holds);
+  EXPECT_TRUE(*holds);
 }
 
 } // namespace
