@@ -18,7 +18,7 @@ there.
 
 How the script itself is cooked is [cooking scripts](scripts.md). How a scene is
 cooked is [cooking scenes](scenes.md). What scripts do while the game runs is in
-[scene script hosting](../scripting/scene-script-hosting.md).
+[scripting](../scripting/README.md).
 
 ## Why
 
@@ -147,10 +147,8 @@ If the scene that is to be replaced cannot be read, the cook fails. It would
 otherwise lose the scripts without a word.
 
 What a script declares is not compared here. If `speed` became `rate`, the scene
-is cooked, and the
-[game reports](../scripting/scene-script-hosting.md#5-scene-script-attachment) a
-value that the script does not have. The next cook of the script file refuses
-it.
+is cooked, and the [game reports](../scripting/starting-scripts.md) a value that
+the script does not have. The next cook of the script file refuses it.
 
 ### Walk through: two cranes
 

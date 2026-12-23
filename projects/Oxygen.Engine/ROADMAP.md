@@ -332,6 +332,18 @@ link named "Design" leads to it.
 | [#234]                                             | 🐞  | Bug               | Inserting a scene node puts a script on the wrong node                                                                                                            |
 | [#235]                                             | 🐞  | Bug               | Each cook of an embedded or compiled script stores its bytes again                                                                                                |
 | [#236]                                             | 🐞  | Bug               | An external script starts with the parameters of its last cook                                                                                                    |
+| [#237]                                             | 🐞  | Bug               | Removing a script from a node stops another one                                                                                                                   |
+| [#238]                                             | 🐞  | Bug               | A changed parameter does not reach a running script                                                                                                               |
+| [#239]                                             | 🐞  | Bug               | An error in an event listener is not a diagnostic                                                                                                                 |
+| [#240]                                             | 🐞  | Bug               | A script that a script adds to a node never runs                                                                                                                  |
+| [#241]                                             | 🐞  | Bug               | A script cannot load a second file                                                                                                                                |
+| [#242]                                             | 🐞  | Bug               | The bytecode of every script is hashed several times in each frame                                                                                                |
+| [#243]                                             | 🐞  | Bug               | Deleting a folder while scripts are watched can end the engine                                                                                                    |
+| [#244]                                             | 🐞  | Bug               | A script file that is created is noticed at its second save                                                                                                       |
+| [#245]                                             | 🐞  | Bug               | Errors of running scripts never show the line                                                                                                                     |
+| [#246]                                             | 🐞  | Bug               | Diagnostics name the same script in two ways                                                                                                                      |
+| [#247]                                             | 🐞  | Bug               | Two script messages name things of one tool                                                                                                                       |
+| [#248]                                             | 🐞  | Bug               | The type definitions allow `min` and `max` for vectors, and the cook refuses them                                                                                 |
 | [Cooker tests that can wait for ever]              | 🐞  | Fault             | 25 waits in six test files have no time limit, 14 of them in `AsyncImportService_functional_test.cpp`.                                                            |
 | [A missing library asset is named by key only]     | 🐞  | Fault             | A pak build that lacks an asset of a library does not say which library.                                                                                          |
 | [Two tools read cooked content past the file port] | 🐞  | Fault             | PakDump, and the Inspector's inventory report.                                                                                                                    |
@@ -1312,6 +1324,18 @@ original text is in Git:
 [#234]: https://github.com/abdes/DroidNet/issues/234
 [#235]: https://github.com/abdes/DroidNet/issues/235
 [#236]: https://github.com/abdes/DroidNet/issues/236
+[#237]: https://github.com/abdes/DroidNet/issues/237
+[#238]: https://github.com/abdes/DroidNet/issues/238
+[#239]: https://github.com/abdes/DroidNet/issues/239
+[#240]: https://github.com/abdes/DroidNet/issues/240
+[#241]: https://github.com/abdes/DroidNet/issues/241
+[#242]: https://github.com/abdes/DroidNet/issues/242
+[#243]: https://github.com/abdes/DroidNet/issues/243
+[#244]: https://github.com/abdes/DroidNet/issues/244
+[#245]: https://github.com/abdes/DroidNet/issues/245
+[#246]: https://github.com/abdes/DroidNet/issues/246
+[#247]: https://github.com/abdes/DroidNet/issues/247
+[#248]: https://github.com/abdes/DroidNet/issues/248
 [#138]: https://github.com/abdes/DroidNet/issues/138
 [#139]: https://github.com/abdes/DroidNet/issues/139
 [#137]: https://github.com/abdes/DroidNet/issues/137

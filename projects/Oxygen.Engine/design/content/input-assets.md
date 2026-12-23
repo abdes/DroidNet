@@ -164,9 +164,9 @@ nobody runs on after a menu has opened.
 
 Nothing starts by itself, only because it is in a pak. A context that a script
 names is loaded with the scene, if it is a
-[parameter of the script](../scripting/script-parameter-declarations.md). If it
-is not loaded, activating it fails at once (S8). Loading it then would take a
-moment, and in that moment the script might have switched it off again.
+[parameter of the script](../scripting/script-parameters.md). If it is not
+loaded, activating it fails at once (S8). Loading it then would take a moment,
+and in that moment the script might have switched it off again.
 
 ### Walk through: at the wheel
 

@@ -456,7 +456,7 @@ thread.
 | `command`    | Job id, source (`local_console`, `ui`, `key`, `remote`, `config`, `automation`), client, commands and arguments, line, status, start frame, error | dispatcher        |
 | `log`        | Severity, channel, text                                                                                                                           | event log capture |
 | `lifecycle`  | `session_started`, `scene_loaded`, `scene_failed` (with issues), `paused`, `resumed`, `session_ended`, `stopping`                                 | player            |
-| `diagnostic` | A [script diagnostic](../scripting/script-diagnostics.md#2-model)                                                                                 | player            |
+| `diagnostic` | A [script diagnostic](../scripting/script-diagnostics.md#what-a-diagnostic-says)                                                                  | player            |
 | `gpu_work`   | A [GPU work summary](../vortex/gpu-work-summary.md#41-types), on each new revision                                                                | player            |
 | `stats`      | `fps`, whole frames per second, when the engine's sampled rate changes                                                                            | player            |
 

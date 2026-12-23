@@ -97,11 +97,10 @@ local Crane = oxygen.script {
 }
 ```
 
-The
-[rules](../scripting/script-parameter-declarations.md#4-recommended-declaration)
-are made so that a parser can read this. The analyser gives name, kind and usual
-value of each parameter. These are cooked. What only helps a person, such as the
-unit, is not: a tool reads it from the text.
+The [rules](../scripting/script-parameters.md#the-declaration) are made so that
+a parser can read this. The analyser gives name, kind and usual value of each
+parameter. These are cooked. What only helps a person, such as the unit, is not:
+a tool reads it from the text.
 
 A fault is reported as `script.` and the code that the
 [analyser](../scripting/script-diagnostics.md) gives it, with file, line and
@@ -167,14 +166,14 @@ The code departs from this design in these places:
 
 ## Decisions
 
-| #   | Decision                                             | Why                                                                           | Rejected                                                                  |
-| --- | ---------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| D1  | Parameters are read, not asked for                   | Reading is safe, and always gives the same answer                             | [Run the script](../scripting/script-parameter-declarations.md#3-options) |
-| D2  | A script with an error is not cooked                 | The author is there. The old script still works                               | Cook it, and let the game report. A player would see it                   |
-| D3  | External scripts keep their path                     | A change is seen while the game runs                                          | Always take the text in. Each try would need a cook                       |
-| D4  | Bytecode is always embedded                          | It belongs to one version of the compiler, and nobody edits it                | A file beside the script. It would soon be older than the script          |
-| D5  | The compiler is handed in                            | The Cooker needs no Lua machine. Programs that never compile need none either | Link it into the Cooker                                                   |
-| D6  | Units, limits and texts of parameters are not cooked | The game has no use for them                                                  | Store them. Each script would carry its manual into the pak               |
+| #   | Decision                                             | Why                                                                           | Rejected                                                                             |
+| --- | ---------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| D1  | Parameters are read, not asked for                   | Reading is safe, and always gives the same answer                             | [Run the script](../scripting/script-parameters.md#who-could-declare-the-parameters) |
+| D2  | A script with an error is not cooked                 | The author is there. The old script still works                               | Cook it, and let the game report. A player would see it                              |
+| D3  | External scripts keep their path                     | A change is seen while the game runs                                          | Always take the text in. Each try would need a cook                                  |
+| D4  | Bytecode is always embedded                          | It belongs to one version of the compiler, and nobody edits it                | A file beside the script. It would soon be older than the script                     |
+| D5  | The compiler is handed in                            | The Cooker needs no Lua machine. Programs that never compile need none either | Link it into the Cooker                                                              |
+| D6  | Units, limits and texts of parameters are not cooked | The game has no use for them                                                  | Store them. Each script would carry its manual into the pak                          |
 
 ## Limits
 

@@ -7,8 +7,7 @@ Last updated: 2026-11-03
 
 Needed by the editor's Play command
 ([script authoring](../../../Oxygen.Editor/design/asset-editors/script-authoring.md#8-play))
-and by
-[scene script hosting](../scripting/scene-script-hosting.md#5-scene-script-attachment).
+and by [starting scripts](../scripting/starting-scripts.md).
 
 Summary: turning a cooked `SceneAsset` into a running scene is today the example
 shell's job (DemoShell `SceneLoaderService`, about 3,400 lines). It moves into
@@ -24,8 +23,7 @@ would, and reports to whoever launched it.
   and may create one or rewrite its aspect and clipping, and it restores
   persisted demo settings. Play must show the scene exactly as authored.
 - Script attachment must live in the engine
-  ([hosting §5](../scripting/scene-script-hosting.md#5-scene-script-attachment));
-  its caller must too.
+  ([starting scripts](../scripting/starting-scripts.md)); its caller must too.
 
 ## 2. `Oxygen.SceneInstantiation`
 
@@ -228,7 +226,7 @@ control server:
 | Topic        | Data                                                                                                                                                                |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `lifecycle`  | `session_started`, `scene_loaded`, `scene_failed` (with issues), `paused`, `resumed`, `session_ended`, `stopping`. `stopping` means the process is ending.          |
-| `diagnostic` | A [script diagnostic](../scripting/script-diagnostics.md#2-model)                                                                                                   |
+| `diagnostic` | A [script diagnostic](../scripting/script-diagnostics.md#what-a-diagnostic-says)                                                                                    |
 | `gpu_work`   | A [GPU work summary](../vortex/gpu-work-summary.md#41-types), only when its `revision` changes (at most twice a second), while some client subscribes to `gpu_work` |
 | `stats`      | `fps`, whole frames per second from the engine's sampled rate, when it changes (at most twice a second), while some client subscribes to `stats`                    |
 

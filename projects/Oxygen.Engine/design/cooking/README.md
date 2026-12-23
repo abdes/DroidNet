@@ -48,14 +48,14 @@ flowchart LR
 This folder says **how something becomes cooked**. What it is, and what the game
 does with it, is said elsewhere:
 
-| Question                                                        | Where                                            |
-| --------------------------------------------------------------- | ------------------------------------------------ |
-| How are the triangles of an arch prepared as a collision shape? | Here                                             |
-| What does a collision shape mean, and when does an object fall? | [Physics](../physics)                            |
-| What does a cooked material hold, and how is an asset named?    | [Content](../content)                            |
-| How is cooked content loaded, and which mounted copy wins?      | [Content](../content)                            |
-| How does a scene run, or a script?                              | [Runtime](../runtime), [scripting](../scripting) |
-| How is a material drawn?                                        | [Vortex](../vortex/README.md)                    |
+| Question                                                        | Where                                                      |
+| --------------------------------------------------------------- | ---------------------------------------------------------- |
+| How are the triangles of an arch prepared as a collision shape? | Here                                                       |
+| What does a collision shape mean, and when does an object fall? | [Physics](../physics)                                      |
+| What does a cooked material hold, and how is an asset named?    | [Content](../content)                                      |
+| How is cooked content loaded, and which mounted copy wins?      | [Content](../content)                                      |
+| How does a scene run, or a script?                              | [Runtime](../runtime), [scripting](../scripting/README.md) |
+| How is a material drawn?                                        | [Vortex](../vortex/README.md)                              |
 
 A design here links to these and does not repeat them, and they do the same.
 

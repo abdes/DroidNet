@@ -18,7 +18,7 @@ scene.
 
 How a script is cooked is [cooking scripts](../cooking/scripts.md). How a scene
 gets its scripts is [scripts of a scene](../cooking/scene-scripts.md). How
-scripts run is [scene script hosting](../scripting/scene-script-hosting.md).
+scripts run is [script instances](../scripting/script-instances.md).
 
 ## Why
 
@@ -35,15 +35,15 @@ to check the speed that a scene sets, and a tool, to show a field for it.
 
 ## What happens
 
-| #   | Situation                                                   | What happens                                                                                                          |
-| --- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| R1  | The programmer runs the harbour, with the folder of scripts | The file is read and compiled. A change to it is [seen at once](../scripting/scene-script-hosting.md#6-source-reload) |
-| R2  | A player runs it from a pak                                 | The bytecode runs, or the text is compiled at the start                                                               |
-| R3  | The folder is there, and this one file is not               | As R2                                                                                                                 |
-| R4  | The file is there, and cannot be read                       | The script does not run, and the message names the file. An old copy is not run instead                               |
-| R5  | There is nothing: no file, no bytecode, no text             | The script does not run, and the scene does. The message says what is missing                                         |
-| R6  | A scene sets no speed                                       | The crane turns at the usual speed that the script declares                                                           |
-| R7  | A patch brings a new crane script                           | It has the same key, so every scene runs it                                                                           |
+| #   | Situation                                                   | What happens                                                                                       |
+| --- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| R1  | The programmer runs the harbour, with the folder of scripts | The file is read and compiled. A change to it is [seen at once](../scripting/reloading-scripts.md) |
+| R2  | A player runs it from a pak                                 | The bytecode runs, or the text is compiled at the start                                            |
+| R3  | The folder is there, and this one file is not               | As R2                                                                                              |
+| R4  | The file is there, and cannot be read                       | The script does not run, and the message names the file. An old copy is not run instead            |
+| R5  | There is nothing: no file, no bytecode, no text             | The script does not run, and the scene does. The message says what is missing                      |
+| R6  | A scene sets no speed                                       | The crane turns at the usual speed that the script declares                                        |
+| R7  | A patch brings a new crane script                           | It has the same key, so every scene runs it                                                        |
 
 ## The idea
 

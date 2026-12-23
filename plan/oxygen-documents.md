@@ -357,14 +357,12 @@ marks a fault in the code: the maintainer decides what happens to it.
 
 #### S6.7: scripting
 
-- [Scene script hosting](../projects/Oxygen.Engine/design/scripting/scene-script-hosting.md)
-  says that the order of script slots is cooked and never read. The engine reads
-  it. Its status is out of date too, and a plan of the editor schedules it.
 - [The scene scripting API](../projects/Oxygen.Engine/design/scripting/scene-scripting-api.md)
   offers `env:ensure_clouds()` and does not say that nothing draws clouds. The
   Showcase calls it, in `day-night.lua`.
-- Not checked: saving a helper script that no slot names seems to reload nothing
-  in a running game. No document says it.
+- A helper script that no slot names cannot be used at all: nothing loads it.
+  [Script instances](../projects/Oxygen.Engine/design/scripting/script-instances.md#what-is-not-so-yet)
+  says so.
 
 #### S6.8: foundations: base, coroutines, files, composition, resource registry
 
