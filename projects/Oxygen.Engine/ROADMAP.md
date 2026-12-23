@@ -315,6 +315,10 @@ link named "Design" leads to it.
 | [#217]                                             | 🐞  | Bug               | An LOD policy is not compared with the number of LODs                                                                                                             |
 | [#218]                                             | 🐞  | Bug               | A described geometry reports only the first fault                                                                                                                 |
 | [#219]                                             | 🐞  | Bug               | A described geometry drops two names without a word                                                                                                               |
+| [#220]                                             | 🐞  | Bug               | Two input names that differ only by case are found at publication                                                                                                 |
+| [#221]                                             | 🐞  | Bug               | An input source reports only the first of some faults                                                                                                             |
+| [#222]                                             | 🐞  | Bug               | A mapping with only implicit triggers never makes its action ongoing                                                                                              |
+| [#223]                                             | 🐞  | Bug               | The input snapshot misses the end of an action that was ongoing and triggered                                                                                     |
 | [Cooker tests that can wait for ever]              | 🐞  | Fault             | 25 waits in six test files have no time limit, 14 of them in `AsyncImportService_functional_test.cpp`.                                                            |
 | [A missing library asset is named by key only]     | 🐞  | Fault             | A pak build that lacks an asset of a library does not say which library.                                                                                          |
 | [Two tools read cooked content past the file port] | 🐞  | Fault             | PakDump, and the Inspector's inventory report.                                                                                                                    |
@@ -409,11 +413,10 @@ has no project either, and is named here only because one issue holds both.
 
 Keys, mouse and devices, and the actions made of them.
 
-| Item                                          |     | Kind         | What it is                                                       |
-| --------------------------------------------- | --- | ------------ | ---------------------------------------------------------------- |
-| [Input documents and code disagree]           | 🐞  | Fault        | The threshold of a trigger, and a mapping without triggers.      |
-| [Two actions whose names differ only by case] | 👀  | Suspected    | `Jump` and `jump` are both accepted.                             |
-| [What input cannot do yet]                    | 💤  | Put&nbsp;off | Gamepads and other devices, with dead zones and response curves. |
+| Item                                |     | Kind         | What it is                                                       |
+| ----------------------------------- | --- | ------------ | ---------------------------------------------------------------- |
+| [Input documents and code disagree] | 🐞  | Fault        | The threshold of a trigger.                                      |
+| [What input cannot do yet]          | 💤  | Put&nbsp;off | Gamepads and other devices, with dead zones and response curves. |
 
 ### Open items of the graphics backend
 
@@ -907,21 +910,11 @@ player. Changing keys while the game runs. A chain of modifiers: negate,
 swizzle, dead zone, smoothing. The [input README](src/Oxygen/Input/README.md)
 describes each.
 
-### Two actions whose names differ only by case
-
-`Jump` and `jump` are both accepted. No check for it was found in the cooker. On
-Windows, their files would have the same name.
-
 ### Input documents and code disagree
 
 - The pages of the [triggers](src/Oxygen/Input/Docs/Triggers) say that an input
   counts at or above the threshold. The code asks for above it
   (`ActionValue.h:128`).
-- [Input cooking](design/cooking/input-cooking.md) says that a mapping without
-  triggers always fires. In the code it never does
-  (`InputActionMapping.cpp:251`).
-- Input cooking has two rules for a broken context: skip it, or refuse the whole
-  file. This one is not confirmed.
 
 Say which side is right, and the other is corrected.
 
@@ -1100,7 +1093,7 @@ original text is in Git:
 [materials]: design/cooking/materials.md
 [Physics]: design/cooking/physics.md
 [Scripts]: design/cooking/scripting-pipelines.md
-[input]: design/cooking/input-cooking.md
+[input]: design/cooking/input.md
 [PakTool]: design/cooking/packaging/README.md
 [ImportTool]: src/Oxygen/Cooker/Tools/ImportTool/README.md
 [Inspector]: src/Oxygen/Cooker/Tools/Inspector/README.md
@@ -1156,8 +1149,6 @@ original text is in Git:
 [Half of a physics material is ignored]: #half-of-a-physics-material-is-ignored
 [Two fields of a soft body do nothing]: #two-fields-of-a-soft-body-do-nothing
 [What input cannot do yet]: #what-input-cannot-do-yet
-[Two actions whose names differ only by case]:
-  #two-actions-whose-names-differ-only-by-case
 [Input documents and code disagree]: #input-documents-and-code-disagree
 [VX-OVERLAY-01]: #vx-overlay-01
 [VX-VIEW-01]: #vx-view-01
@@ -1291,6 +1282,10 @@ original text is in Git:
 [#217]: https://github.com/abdes/DroidNet/issues/217
 [#218]: https://github.com/abdes/DroidNet/issues/218
 [#219]: https://github.com/abdes/DroidNet/issues/219
+[#220]: https://github.com/abdes/DroidNet/issues/220
+[#221]: https://github.com/abdes/DroidNet/issues/221
+[#222]: https://github.com/abdes/DroidNet/issues/222
+[#223]: https://github.com/abdes/DroidNet/issues/223
 [#138]: https://github.com/abdes/DroidNet/issues/138
 [#139]: https://github.com/abdes/DroidNet/issues/139
 [#137]: https://github.com/abdes/DroidNet/issues/137

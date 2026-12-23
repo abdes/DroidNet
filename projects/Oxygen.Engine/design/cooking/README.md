@@ -74,7 +74,7 @@ A design here links to these and does not repeat them, and they do the same.
 | [Scenes](scene-pipeline.md)                | How scenes are cooked                                            |
 | [Scripts](scripting-pipelines.md)          | How scripts are cooked and attached to scenes                    |
 | [Physics](physics.md)                      | How physics files are cooked, and kept in step with their scenes |
-| [Input](input-cooking.md)                  | How input actions and mappings are cooked                        |
+| [Input](input.md)                          | How a text about keys and actions becomes input assets           |
 
 The commands are explained by the tools themselves and by the guides of
 [ImportTool](../../src/Oxygen/Cooker/Tools/ImportTool/README.md) and

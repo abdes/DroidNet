@@ -146,18 +146,18 @@ views.
 Four subjects are explained twice, here and beside the code. Both texts of each
 pair are read together.
 
-| Document                                                                                                         | First impression                                                          |
-| ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| [design/cooking/geometry.md](../../projects/Oxygen.Engine/design/cooking/geometry.md)                            | How a described geometry is cooked.                                       |
-| [design/cooking/materials.md](../../projects/Oxygen.Engine/design/cooking/materials.md)                          | How materials are cooked.                                                 |
-| [design/cooking/buffers.md](../../projects/Oxygen.Engine/design/cooking/buffers.md)                              | How bytes become buffers.                                                 |
-| [design/cooking/textures.md](../../projects/Oxygen.Engine/design/cooking/textures.md)                            | How an image becomes a texture.                                           |
-| [input-cooking.md](../../projects/Oxygen.Engine/design/cooking/input-cooking.md) ◆                               | One known wrong statement, a removed field and a contradiction to settle. |
-| [design/cooking/physics.md](../../projects/Oxygen.Engine/design/cooking/physics.md)                              | How physics files are cooked.                                             |
-| [shaderbake.md](../../projects/Oxygen.Engine/src/Oxygen/Graphics/Direct3D12/Tools/ShaderBake/Docs/shaderbake.md) | Problem, terms, contracts. Check it against the tool's README.            |
-| [pak-v7-animation-format-specification.md](../../projects/Oxygen.Engine/design/proposals/animation/README.md)    | Specified for animation. What is built must be checked and said.          |
-| [design/physics/physics-scene.md](../../projects/Oxygen.Engine/design/physics/physics-scene.md)                  | What the physics of a scene is.                                           |
-| [pak-format-evolution-ideas.md](../../projects/Oxygen.Engine/design/proposals/pak-format-ideas/README.md)        | Ideas, none built, and it says so. Belongs with proposals.                |
+| Document                                                                                                         | First impression                                                 |
+| ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| [design/cooking/geometry.md](../../projects/Oxygen.Engine/design/cooking/geometry.md)                            | How a described geometry is cooked.                              |
+| [design/cooking/materials.md](../../projects/Oxygen.Engine/design/cooking/materials.md)                          | How materials are cooked.                                        |
+| [design/cooking/buffers.md](../../projects/Oxygen.Engine/design/cooking/buffers.md)                              | How bytes become buffers.                                        |
+| [design/cooking/textures.md](../../projects/Oxygen.Engine/design/cooking/textures.md)                            | How an image becomes a texture.                                  |
+| [design/cooking/input.md](../../projects/Oxygen.Engine/design/cooking/input.md)                                  | How input is cooked.                                             |
+| [design/cooking/physics.md](../../projects/Oxygen.Engine/design/cooking/physics.md)                              | How physics files are cooked.                                    |
+| [shaderbake.md](../../projects/Oxygen.Engine/src/Oxygen/Graphics/Direct3D12/Tools/ShaderBake/Docs/shaderbake.md) | Problem, terms, contracts. Check it against the tool's README.   |
+| [pak-v7-animation-format-specification.md](../../projects/Oxygen.Engine/design/proposals/animation/README.md)    | Specified for animation. What is built must be checked and said. |
+| [design/physics/physics-scene.md](../../projects/Oxygen.Engine/design/physics/physics-scene.md)                  | What the physics of a scene is.                                  |
+| [pak-format-evolution-ideas.md](../../projects/Oxygen.Engine/design/proposals/pak-format-ideas/README.md)        | Ideas, none built, and it says so. Belongs with proposals.       |
 
 ## Engine: running a scene
 
@@ -286,6 +286,7 @@ Beside their code, and staying there.
 | [design/content/material-asset.md](../../projects/Oxygen.Engine/design/content/material-asset.md)                                        | Focused.                                                                                     |
 | [design/content/buffer.md](../../projects/Oxygen.Engine/design/content/buffer.md)                                                        | What a cooked buffer is.                                                                     |
 | [design/content/geometry-asset.md](../../projects/Oxygen.Engine/design/content/geometry-asset.md)                                        | What a cooked geometry is.                                                                   |
+| [design/content/input-assets.md](../../projects/Oxygen.Engine/design/content/input-assets.md)                                            | What cooked input is.                                                                        |
 | [design/content/texture.md](../../projects/Oxygen.Engine/design/content/texture.md)                                                      | What a cooked texture is.                                                                    |
 | [design/content/binary-packing.md](../../projects/Oxygen.Engine/design/content/binary-packing.md)                                        | Rules, and one feature's format that may belong elsewhere.                                   |
 | [Data/Tools/SceneSchemaCodeGen/README.md](../../projects/Oxygen.Engine/src/Oxygen/Data/Tools/SceneSchemaCodeGen/README.md)               |                                                                                              |

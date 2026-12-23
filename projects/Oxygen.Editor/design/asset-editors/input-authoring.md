@@ -19,9 +19,9 @@ source by name and an action of another source by its path. Renaming an action
 or a context, and renaming or moving a source, retarget every source, scene and
 script that refers to them. Hand-written sources open in the same editors. Save
 cooks; Play runs the result. The engine owns the input model, the format and the
-cooker ([input cooking architecture][input-cooking]); the identity of input
-assets is the [asset identity contract][aid] (1.2 to 1.4); this LLD owns the
-authoring workflow. Read [scenarios](#1-purpose),
+cooker ([cooking input][input-cooking]); the identity of input assets is the
+[asset identity contract][aid] (1.2 to 1.4); this LLD owns the authoring
+workflow. Read [scenarios](#1-purpose),
 [format and identity](#7-data-contracts), [editors](#9-ui-surfaces),
 [engine gaps](#151-engine-gaps) and [open questions](#152-open-questions).
 
@@ -749,7 +749,7 @@ request; the user interface items await the owner at ED-M10.1.
 
 [mf]: ../../plan/ED-M10-input-authoring.md#must-fix-before-the-input-ui
 [findings]: ../../plan/ED-M10-input-authoring.md#findings-from-the-analysis
-[input-cooking]: ../../../Oxygen.Engine/design/cooking/input-cooking.md
+[input-cooking]: ../../../Oxygen.Engine/design/cooking/input.md
 [player-start]:
   ../../../Oxygen.Engine/design/runtime/scene-instantiation-and-player.md#scene-start-state
 [aid]: ../assets/asset-identity.md#5-target-design
