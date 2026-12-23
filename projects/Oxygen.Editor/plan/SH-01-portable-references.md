@@ -270,7 +270,7 @@ patches and tombstones, `RequestPreparation` over its fake file system,
 `PakBuilderDependencyTest` builds a library pak and a dependent pak and mounts
 both through `AssetLoader`, because only a real build proves the planner writes
 the requirements the registry checks. Docs: PakTool README, `paktool.md`,
-`binary-packing.md`, `patch-resolution.md`, `scene-instantiation-and-player.md`.
+`binary-packing.md`, `patch-resolution.md`, `player.md`.
 
 Integration tests left for S20, to move to the
 [cooked content builders](../../Oxygen.Engine/src/Oxygen/Cooker/Docs/cooked-content-builders.md):
@@ -978,7 +978,7 @@ done only when its rows are gone from the code.
 | `Cooker/Docs/Import/async-import-pipeline.md`, ImportTool README                                                                                                                     | S3, S4     |
 | `design/physics/physics.md`, `binary-packing.md`                                                                                                                                     | S3, S6     |
 | PakTool README, `paktool.md`                                                                                                                                                         | S6         |
-| `design/runtime/scene-instantiation-and-player.md`                                                                                                                                   | S6         |
+| `design/runtime/player.md`                                                                                                                                                           | S6         |
 | `asset-identity.md`, `project-layout-and-templates.md`, `content-pipeline.md`, `content-explorer-asset-identity.md`                                                                  | S7 to S17  |
 | `project-services.md`, `scene-instances.md`, `model-editor.md`, `asset-family-modules.md`, `texture-editor.md`, `asset-primitives.md`, `scene-authoring-model.md`, `live-preview.md` | S7 to S14  |
 | Module READMEs: Managed.Core, Managed.Assets (and Pak, LooseCooked), Projects (and testing), Models, ContentPipeline, World                                                          | S2 to S13  |

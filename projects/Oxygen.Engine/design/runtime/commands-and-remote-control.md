@@ -561,7 +561,7 @@ Binding for R1.
 
 | Document                                                                                         | Change                                                                                                                    |
 | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| [scene instantiation and player](scene-instantiation-and-player.md) §3, §5                       | Launch `control` replaces `diagnostics_pipe`; the event stream section points here; SIP-5 and SIP-6 restated as commands. |
+| [player](player.md)                                                                              | Launch `control` replaces `diagnostics_pipe`; the event stream section points here; SIP-5 and SIP-6 restated as commands. |
 | [runtime host](runtime-host.md) summary, §6, §7, §9, P-5                                         | "through the pipe" becomes the control server; R1 row before E2; E2's gate adds the rule of §2 for DemoShell panels.      |
 | [script authoring §8](../../../Oxygen.Editor/design/asset-editors/script-authoring.md#8-play)    | Flow steps 4–6 per [§8](#8-consumers).                                                                                    |
 | [ED-M08](../../../Oxygen.Editor/plan/ED-M08-runtime-parity-and-standalone-validation.md) M08.10m | "event stream" becomes the control protocol.                                                                              |

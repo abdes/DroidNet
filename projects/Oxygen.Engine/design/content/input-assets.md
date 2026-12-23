@@ -95,7 +95,7 @@ flowchart LR
 | [Context loader](../../src/Oxygen/Content/Loaders/InputMappingContextLoader.h) | Whether a context is, and which actions it needs | Leave out a mapping that is wrong |
 | [Hydration](../../src/Oxygen/Content/InputContextHydration.h)                  | Which live objects are made, and which exist     | Add or activate the context       |
 | [Input system](../../src/Oxygen/Input/InputSystem.h)                           | Which contexts are active, and in which order    | Know that there are assets        |
-| [Scene start](../runtime/scene-instantiation-and-player.md#scene-start-state)  | Which contexts a scene begins with               | Stop the scene for a missing one  |
+| [Scene start](../runtime/scene-instantiation.md#where-the-game-begins)         | Which contexts a scene begins with               | Stop the scene for a missing one  |
 
 What they promise:
 

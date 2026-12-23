@@ -42,7 +42,7 @@ Out of scope, and who owns it:
 | Subject                                              | Owner                                                                                              |
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | How nested scenes and their changes combine          | [Scene composition](../runtime/scene-composition.md)                                               |
-| Building the running scene, and how it starts        | [Scene instantiation](../runtime/scene-instantiation-and-player.md)                                |
+| Building the running scene, and how it starts        | [Scene instantiation](../runtime/scene-instantiation.md)                                           |
 | How a load works and fails                           | [Asset loader](asset-loader.md)                                                                    |
 | Who keeps loaded content alive                       | [Identity, ownership and caching](../../src/Oxygen/Content/Docs/identity-ownership-and-caching.md) |
 | How a name in a source file becomes a key            | [Reference resolution](portable-references/reference-resolution.md)                                |
@@ -208,8 +208,8 @@ change that opened the door would open the bonnet. So the courtyard names the
 door by the ID that the car gave it. The path has one ID for each scene on the
 way down, because the same ID can occur in two scenes, and the instance root
 says which of the two cars is meant.
-[Scene composition](../runtime/scene-composition.md#4-node-identity-and-changes-inside-an-instance-sc-2-sc-5)
-says how IDs survive a new import.
+[Scene composition](../runtime/scene-composition.md#the-way-to-a-node) says how
+IDs survive a new import.
 
 This is why every node has an ID: it is the name that others know it by. The
 scripts of a scene rely on it too. They are described apart and put into the
@@ -345,9 +345,8 @@ and a wrong name is the likely cause.
 
 The person in front of the game sees a message instead of the scene when the
 load fails, and the scene with less in it otherwise. The
-[player](../runtime/scene-instantiation-and-player.md#behavior) shows the first.
-The details are in the log and in the list that the host gets from
-instantiation.
+[player](../runtime/player.md#behavior) shows the first. The details are in the
+log and in the list that the host gets from instantiation.
 
 ### How the format grows
 

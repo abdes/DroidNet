@@ -80,8 +80,8 @@ The editor reaches the summary two ways:
   record and a WinUI panel draws it. The editor never uses ImGui for this.
 - **Out-of-process player.** The editor subscribes to `gpu_work` on the player's
   control server and reads the events it pushes
-  ([control and events](../runtime/scene-instantiation-and-player.md#control-and-events)).
-  The player serializes the summary; Vortex does not know the event format.
+  ([control and events](../runtime/player.md#control-and-events)). The player
+  serializes the summary; Vortex does not know the event format.
 
 The editor-side work is tracked as a GitHub issue opened when implementation
 reaches it; it is outside the scope of this LLD.

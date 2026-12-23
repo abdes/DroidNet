@@ -1,123 +1,17 @@
-# Scene instantiation and the player host
+# Player
 
-Status: **design; approved by owner decision SD-2 on 2026-10-11; the player
-built 2026-10-13 (`src/Oxygen/Player`)**.
+- **Purpose:** The program that runs one cooked scene as a game does, and tells
+  whoever started it what happens.
+- **Status:** Built.
+- **Reviewed:** Not yet
 
-Last updated: 2026-11-03
+[Launch](#launch) · [Command line](#command-line) · [Behavior](#behavior) ·
+[Control and events](#control-and-events) · [Exit gates](#exit-gates)
 
-Needed by the editor's Play command
-([script authoring](../../../Oxygen.Editor/design/asset-editors/script-authoring.md#8-play))
-and by [starting scripts](../scripting/starting-scripts.md).
-
-Summary: turning a cooked `SceneAsset` into a running scene is today the example
-shell's job (DemoShell `SceneLoaderService`, about 3,400 lines). It moves into
-an engine library, `Oxygen.SceneInstantiation`, which the examples and a new
-engine executable, `Oxygen.Player`, both use. The player runs one cooked scene
-through its active camera with scripting and input, the way a shipped game
-would, and reports to whoever launched it.
-
-## 1. Why
-
-- A runtime that ships with the SDK cannot depend on example code.
-- DemoShell mixes instantiation with showcase policy: it picks the first camera
-  and may create one or rewrite its aspect and clipping, and it restores
-  persisted demo settings. Play must show the scene exactly as authored.
-- Script attachment must live in the engine
-  ([starting scripts](../scripting/starting-scripts.md)); its caller must too.
-
-## 2. `Oxygen.SceneInstantiation`
-
-Depends on Data, Content, Input, Scene and Scripting; links no renderer.
-
-```cpp
-struct SceneInstantiationIssue {
-  data::AssetKey scene;               // the scene or an instanced one
-  std::optional<uint32_t> node_index; // when the record belongs to a node
-  std::string message;
-};
-
-struct SceneInstantiationRequest {
-  std::shared_ptr<const data::SceneAsset> asset;
-  observer_ptr<scene::Scene> target;
-  observer_ptr<const scripting::SceneScriptAttachment> scripts; // null: none
-  observer_ptr<engine::InputSystem> input; // null: no starting contexts
-};
-
-struct InstantiationResult {
-  std::vector<scene::SceneNode> nodes; // index = cooked node index
-  std::vector<SceneInstantiationIssue> issues;
-  std::vector<scripting::SceneScriptSlotOutcome> scripts;
-};
-
-auto Instantiate(SceneInstantiationRequest, IAssetLoader&)
-  -> co::Co<InstantiationResult>;
-```
-
-Instanced scenes and starting contexts are references, not dependencies, so
-instantiation loads them through `IAssetLoader::StartLoadScene` and
-`StartLoadInputMappingContextAsset`. Instanced scenes contribute nodes and
-scripts, never start state or environment.
-
-It runs in this order: it applies the requested scene's environment; loads the
-scenes it instances and composes the scene
-([scene composition](scene-composition.md)); builds the composed tree, creating
-nodes in index order with names, flags and transforms and attaching renderables
-with material overrides, cameras, lights and local fog volumes, the instanced
-scenes under their instance roots; applies the scene's start state (below) and
-starts its input contexts; and last attaches scripts. It applies authored values
-only: no camera is invented and no camera value is rewritten. `request.asset`
-and `request.target` must not be null.
-
-Instantiation is best effort. A record that cannot be applied, a change that
-does not resolve, a missing instanced scene or a cycle is an issue with the
-scene and node index; the rest of the scene loads, and the call does not fail
-for it.
-
-### Scene start state
-
-Games choose their camera in the scene, not in the launcher: Unity renders the
-scene's cameras and exposes the MainCamera-tagged one as `Camera.main`, Godot
-uses the camera marked `current` (else the first camera added), and Unreal uses
-the player's view target. Input works the same way: Unreal adds Enhanced Input
-mapping contexts when the player starts and Unity's `PlayerInput` names a
-default action map, rather than activating every context that happens to be
-loaded. Oxygen follows the same model for both.
-
-- **Authored starting camera.** The scene asset records one camera node as its
-  starting camera (`SceneAssetDesc::starting_camera`, a node index or none; the
-  scene format version increases). The scene descriptor carries it as
-  `starting_camera`. The editor authors it in the scene's Play section, not on
-  cameras: which camera starts is a property of the scene.
-- **Runtime active camera.** `scene::Scene` owns an active camera node:
-  `SetActiveCamera(SceneNode)` accepts a live node with a camera component;
-  `ActiveCamera()` returns it, or nothing once that node is destroyed or loses
-  its camera. Instantiation sets it to the starting camera, or, when none is
-  authored or it does not resolve, to the first camera in composed order with an
-  issue saying so.
-- **Scripts switch cameras** with `oxygen.scene.active_camera()` and
-  `oxygen.scene.set_active_camera(node)`; setting a node without a camera
-  returns `false` and changes nothing.
-- **Starting input contexts.** The scene asset records an ordered list of
-  mapping context keys, each with a priority (a descriptor-local table; the
-  scene descriptor carries it as `starting_input_contexts`). Instantiation
-  hydrates each context, adds it to the input system with its priority and
-  activates it. A context that fails to load is an issue; the others still
-  activate. The editor authors the list in the scene's Play section.
-- **Scripts switch input contexts** with
-  `oxygen.input.activate_context(context)` and
-  `oxygen.input.deactivate_context(context)`, where `context` is a mapping
-  context asset reference (an `asset` parameter of kind
-  `input_mapping_context`). A context not yet added is hydrated on first
-  activation with its asset's default priority.
-- The scene's starting contexts are the only start mechanism. The per-context
-  `auto_load` and `auto_activate` flags are removed from the input schema, the
-  cooked mapping context descriptor and every loader; RenderScene and DemoShell
-  start the contexts of the scene they instantiate, like the player.
-
-Physics hydration stays in DemoShell, running on `InstantiationResult::nodes`,
-until physics authoring is scheduled.
-
-## 3. `Oxygen.Player`
+The player runs a cooked scene through its active camera with scripting and
+input, the way a shipped game would, and reports to whoever launched it. It
+shows the scene exactly as it was made. How the scene is started, with its
+camera and its input contexts, is [scene instantiation](scene-instantiation.md).
 
 An SDK executable (`bin/Oxygen.Player.exe`) with a window, Vortex, input and
 scripting, and no physics: it reads no physics sidecar. It is built on
@@ -125,7 +19,7 @@ scripting, and no physics: it reads no physics sidecar. It is built on
 Play/Pause/Stop) and its pause and stop behaviour are specified in
 [runtime host and debug UI](runtime-host.md).
 
-### Launch
+## Launch
 
 `Oxygen.Player.exe --launch <file>`; the file validates against
 `oxygen.player-launch.schema.json`:
@@ -154,10 +48,10 @@ size, VSync and frame rate limit with `host.window.mode`, `host.window.size`,
 `gfx.vsync` and `ngin.target_fps`. A borderless window covers its display at the
 desktop resolution; its size applies once it is windowed again.
 
-### Command line
+## Command line
 
-`Oxygen.Player.exe -l <launch file> [options]`. The options are for runs outside
-the editor and override the launch file:
+`Oxygen.Player.exe -l <launch file> [options]`. The options are for runs that
+somebody starts by hand, and override the launch file:
 
 | Option                    | Effect                                                                                            |
 | ------------------------- | ------------------------------------------------------------------------------------------------- |
@@ -175,7 +69,7 @@ the editor and override the launch file:
 `-v <level>` sets the log verbosity. `Examples/RenderScene/Tools/play` writes a
 launch file for a cooked example scene and runs the player with it.
 
-### Behavior
+## Behavior
 
 - Mounts the roots in order on its first frame, as a Play remounts them:
   prepared on the loop, a verified pak checked with awaited reads, the whole set
@@ -202,7 +96,7 @@ launch file for a cooked example scene and runs the player with it.
   `ngin.session.end` end only the play session
   ([runtime host](runtime-host.md#4-pause-frame-step-and-play-sessions)).
 
-### Control and events
+## Control and events
 
 With `control` in the launch file, or `--control`, the player starts the
 [control server](commands-and-remote-control.md#4-control-server): a launcher
@@ -247,13 +141,7 @@ written as their catalog ids (`"base_pass"`), never enum values, and
 serializes it on the engine thread when it sees a new `revision`; Vortex does
 not know the event format.
 
-## 4. Migration
-
-DemoShell's scene loading calls `Instantiate` and keeps only showcase policy
-(scene picker, fallback camera, persisted settings, physics hydration).
-RenderScene behavior is otherwise unchanged.
-
-## 5. Exit gates
+## Exit gates
 
 | ID    | Check                                                                                                                                                                                                                                       |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

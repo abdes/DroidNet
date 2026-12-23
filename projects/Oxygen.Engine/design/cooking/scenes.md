@@ -153,12 +153,13 @@ puts them together in the
 [same way as the game](../runtime/scene-composition.md) does. Then it knows of
 each change whether it does something:
 
-| The change                                         | What the cook does                                |
-| -------------------------------------------------- | ------------------------------------------------- |
-| Finds its node and its property                    | Stores it                                         |
-| Names a node, a property or a surface that is gone | Leaves it out, with a warning (S5)                |
-| Has a value that the property can never have       | Refuses the scene. This is the text's own mistake |
-| Is below a scene that is not cooked yet            | Stores it. Nobody can know yet                    |
+| The change                                                               | What the cook does                                       |
+| ------------------------------------------------------------------------ | -------------------------------------------------------- |
+| Finds its node and its property                                          | Stores it                                                |
+| Names a node, a property or a surface that is gone                       | Leaves it out, with a warning (S5)                       |
+| Has a value that the property can never have                             | Refuses the scene. This is the text's own mistake        |
+| Does not fit the other values, such as a near plane behind the far plane | Leaves out the changes of this component, with a warning |
+| Is below a scene that is not cooked yet                                  | Stores it. Nobody can know yet                           |
 
 The starting camera can be a camera of an instanced ship. If it is gone, a
 warning says so, and the game starts with the first camera that it finds.
@@ -243,19 +244,22 @@ The code departs from this design in these places:
   cooked scene, whose name comes from its path. What stands under `references`
   is looked up and then forgotten
   ([#227](https://github.com/abdes/DroidNet/issues/227)).
+- **Changes that do not fit together pass.** An instanced lamp whose inner cone
+  is made wider than its outer one is cooked without a word, and is dark in the
+  game ([#249](https://github.com/abdes/DroidNet/issues/249)).
 
 ## Decisions
 
-| #   | Decision                                                  | Why                                                                                      | Rejected                                                                                                      |
-| --- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| D1  | A change that finds nothing is a warning                  | Models change. A designer must be able to work while the artist does                     | An error. Each import of a ship could stop every harbour                                                      |
-| D2  | Such a change is left out of the cooked scene             | It would do nothing there. The text still has it                                         | Store it. The game would report it at each start, to a player                                                 |
-| D3  | Values out of range are refused                           | The author is there                                                                      | Take the nearest one. The author would not learn why the lamp is dark                                         |
-| D4  | Usual values and ranges stand in the scene schema only    | The running scene uses the same list                                                     | Repeat them in the schema of the text. Two lists disagree one day                                             |
-| D5  | Usual values are stored                                   | A cooked scene does not change by itself                                                 | Leave them open. A new version of the engine would change the light in every old scene                        |
-| D6  | One pipeline for described scenes and scenes of models    | One set of rules, one order of bytes                                                     | One for each. The rules would drift apart                                                                     |
-| D7  | The cook puts instances together, but stores only changes | The author gets the answer now, and a new ship still appears without cooking the harbour | [Copy the nodes of the ship](../runtime/scene-composition.md#3-runtime-instancing-not-cook-time-copying-sc-1) |
-| D8  | A physics that must follow is cooked in the same job      | Nothing between the two can be published                                                 | Report that it is out of date. Until somebody acts, the scene would have no physics                           |
+| #   | Decision                                                  | Why                                                                                      | Rejected                                                                               |
+| --- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| D1  | A change that finds nothing is a warning                  | Models change. A designer must be able to work while the artist does                     | An error. Each import of a ship could stop every harbour                               |
+| D2  | Such a change is left out of the cooked scene             | It would do nothing there. The text still has it                                         | Store it. The game would report it at each start, to a player                          |
+| D3  | Values out of range are refused                           | The author is there                                                                      | Take the nearest one. The author would not learn why the lamp is dark                  |
+| D4  | Usual values and ranges stand in the scene schema only    | The running scene uses the same list                                                     | Repeat them in the schema of the text. Two lists disagree one day                      |
+| D5  | Usual values are stored                                   | A cooked scene does not change by itself                                                 | Leave them open. A new version of the engine would change the light in every old scene |
+| D6  | One pipeline for described scenes and scenes of models    | One set of rules, one order of bytes                                                     | One for each. The rules would drift apart                                              |
+| D7  | The cook puts instances together, but stores only changes | The author gets the answer now, and a new ship still appears without cooking the harbour | [Copy the nodes of the ship](../runtime/scene-composition.md#following-the-instances)  |
+| D8  | A physics that must follow is cooked in the same job      | Nothing between the two can be published                                                 | Report that it is out of date. Until somebody acts, the scene would have no physics    |
 
 ## Limits
 

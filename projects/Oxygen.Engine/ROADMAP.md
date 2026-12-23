@@ -344,6 +344,11 @@ link named "Design" leads to it.
 | [#246]                                             | 🐞  | Bug               | Diagnostics name the same script in two ways                                                                                                                      |
 | [#247]                                             | 🐞  | Bug               | Two script messages name things of one tool                                                                                                                       |
 | [#248]                                             | 🐞  | Bug               | The type definitions allow `min` and `max` for vectors, and the cook refuses them                                                                                 |
+| [#249]                                             | 🐞  | Bug               | Changes of an instance that contradict each other pass the cook, and the lamp is dark                                                                             |
+| [#250]                                             | 🐞  | Bug               | Hiding an instanced node also moves it back                                                                                                                       |
+| [#251]                                             | 🐞  | Bug               | An instance is made although its root is gone or taken                                                                                                            |
+| [#252]                                             | 🐞  | Bug               | An issue does not say why a light is refused                                                                                                                      |
+| [#253]                                             | 🐞  | Bug               | Instanced scenes are loaded one after the other                                                                                                                   |
 | [Cooker tests that can wait for ever]              | 🐞  | Fault             | 25 waits in six test files have no time limit, 14 of them in `AsyncImportService_functional_test.cpp`.                                                            |
 | [A missing library asset is named by key only]     | 🐞  | Fault             | A pak build that lacks an asset of a library does not say which library.                                                                                          |
 | [Two tools read cooked content past the file port] | 🐞  | Fault             | PakDump, and the Inspector's inventory report.                                                                                                                    |
@@ -1336,6 +1341,11 @@ original text is in Git:
 [#246]: https://github.com/abdes/DroidNet/issues/246
 [#247]: https://github.com/abdes/DroidNet/issues/247
 [#248]: https://github.com/abdes/DroidNet/issues/248
+[#249]: https://github.com/abdes/DroidNet/issues/249
+[#250]: https://github.com/abdes/DroidNet/issues/250
+[#251]: https://github.com/abdes/DroidNet/issues/251
+[#252]: https://github.com/abdes/DroidNet/issues/252
+[#253]: https://github.com/abdes/DroidNet/issues/253
 [#138]: https://github.com/abdes/DroidNet/issues/138
 [#139]: https://github.com/abdes/DroidNet/issues/139
 [#137]: https://github.com/abdes/DroidNet/issues/137

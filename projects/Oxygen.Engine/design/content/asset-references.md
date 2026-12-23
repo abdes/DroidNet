@@ -163,7 +163,7 @@ physics with their scene.
 instances, and the input contexts that it starts, must exist when a pak is
 built. They are loaded only when the scene is instantiated, so that a missing
 one spoils that instance and not the whole scene
-([scene composition](../runtime/scene-composition.md#3-runtime-instancing-not-cook-time-copying-sc-1)).
+([scene composition](../runtime/scene-composition.md#following-the-instances)).
 The [asset loader](asset-loader.md#dependencies) lists what is loaded with a
 scene.
 

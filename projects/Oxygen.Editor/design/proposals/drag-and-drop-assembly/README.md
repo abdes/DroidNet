@@ -18,7 +18,6 @@
 - **Locate.** Inspector asset slots gain Locate, which reveals the asset in the
   Content Browser.
 - **Models into the scene.** Dragging a model source or its scene output creates
-  a model instance node
-  ([scene composition §6](../../../../Oxygen.Engine/design/runtime/scene-composition.md#6-editor));
+  a model instance node ([scene instances](../../scenes/scene-instances.md));
   the Scene Explorer shows the model's tree under it read-only, and a reimport
   refreshes open scenes.

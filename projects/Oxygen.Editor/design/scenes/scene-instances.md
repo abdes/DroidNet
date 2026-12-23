@@ -13,7 +13,8 @@ instance root stores only its **changes** of the instanced nodes, in its
 engine must add or change (NGN1 to NGN13), section 8 what the editor must build
 (ED1 to ED12); neither section repeats the other. The engine contract is owned
 by
-[scene composition](../../../Oxygen.Engine/design/runtime/scene-composition.md);
+[scene composition](../../../Oxygen.Engine/design/runtime/scene-composition.md)
+and [live instances](../../../Oxygen.Engine/design/runtime/live-instances.md);
 the override model this extends is the [scene model](scene-authoring-model.md)
 section 5.
 

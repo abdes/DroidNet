@@ -18,7 +18,7 @@ and nothing else.
 What happens then is [script instances](script-instances.md). Which text or
 bytes a script runs is chosen by the [script asset](../content/script-asset.md).
 How the nodes got there is
-[scene instantiation](../runtime/scene-instantiation-and-player.md).
+[scene instantiation](../runtime/scene-instantiation.md).
 
 ## Why
 

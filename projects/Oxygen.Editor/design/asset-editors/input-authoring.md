@@ -751,5 +751,5 @@ request; the user interface items await the owner at ED-M10.1.
 [findings]: ../../plan/ED-M10-input-authoring.md#findings-from-the-analysis
 [input-cooking]: ../../../Oxygen.Engine/design/cooking/input.md
 [player-start]:
-  ../../../Oxygen.Engine/design/runtime/scene-instantiation-and-player.md#scene-start-state
+  ../../../Oxygen.Engine/design/runtime/scene-instantiation.md#where-the-game-begins
 [aid]: ../assets/asset-identity.md#5-target-design

@@ -161,25 +161,27 @@ pair are read together.
 
 ## Engine: running a scene
 
-| Document                                                                                                                        | First impression                                                                             |
-| ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| [runtime-core/scene-composition.md](../../projects/Oxygen.Engine/design/runtime/scene-composition.md) ◆                         | Receives the engine half of the editor's scene instances. Checkpoint 5.                      |
-| [runtime-core/scene-instantiation-and-player.md](../../projects/Oxygen.Engine/design/runtime/scene-instantiation-and-player.md) | Built. Speaks of today's code as it was before.                                              |
-| [runtime-core/runtime-host.md](../../projects/Oxygen.Engine/design/runtime/runtime-host.md) ◆                                   | Host, play sessions, debug UI and player, with a review log and a build diary in the header. |
-| [runtime-core/commands-and-remote-control.md](../../projects/Oxygen.Engine/design/runtime/commands-and-remote-control.md)       | One idea, stated in a sentence: every interaction is a command.                              |
-| [runtime-core/time-management.md](../../projects/Oxygen.Engine/design/runtime/time-management.md) ◆                             | The clock domains are excellent. Migration and checklists surround them.                     |
-| [scripting/README.md](../../projects/Oxygen.Engine/design/scripting/README.md)                                                  | What scripts are for, and where each design is.                                              |
-| [scripting/script-instances.md](../../projects/Oxygen.Engine/design/scripting/script-instances.md)                              | What a script may do, and when it is called.                                                 |
-| [scripting/script-parameters.md](../../projects/Oxygen.Engine/design/scripting/script-parameters.md)                            | What can be set on a script. Holds the comparison with other engines.                        |
-| [scripting/starting-scripts.md](../../projects/Oxygen.Engine/design/scripting/starting-scripts.md)                              | How the scripts of a scene get ready.                                                        |
-| [scripting/reloading-scripts.md](../../projects/Oxygen.Engine/design/scripting/reloading-scripts.md)                            | How a saved file reaches the game.                                                           |
-| [scripting/checking-scripts.md](../../projects/Oxygen.Engine/design/scripting/checking-scripts.md)                              | How a mistake is found before the script runs.                                               |
-| [scripting/script-diagnostics.md](../../projects/Oxygen.Engine/design/scripting/script-diagnostics.md)                          | Starts with what the user sees.                                                              |
-| [scripting/scene-scripting-api.md](../../projects/Oxygen.Engine/design/scripting/scene-scripting-api.md)                        | API reference with goals and readiness tables.                                               |
-| [scripting/content-scripting-api.md](../../projects/Oxygen.Engine/design/scripting/content-scripting-api.md)                    | Same.                                                                                        |
-| [profiling/profiling-scopes.md](../../projects/Oxygen.Engine/design/profiling/profiling-scopes.md)                              | Clear system context and diagrams.                                                           |
-| [profiling/gpu-timing.md](../../projects/Oxygen.Engine/design/profiling/gpu-timing.md)                                          | Clear. Check it against the GPU work summary.                                                |
-| [profiling/adding-profiling-scopes.md](../../projects/Oxygen.Engine/design/profiling/adding-profiling-scopes.md)                | A guide that begins with a mental model.                                                     |
+| Document                                                                                                                  | First impression                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| [runtime/scene-composition.md](../../projects/Oxygen.Engine/design/runtime/scene-composition.md)                          | How scenes in scenes become one.                                                             |
+| [runtime/scene-instantiation.md](../../projects/Oxygen.Engine/design/runtime/scene-instantiation.md)                      | How a loaded scene becomes one that runs.                                                    |
+| [runtime/live-instances.md](../../projects/Oxygen.Engine/design/runtime/live-instances.md)                                | How an instance is changed while the scene runs.                                             |
+| [runtime/player.md](../../projects/Oxygen.Engine/design/runtime/player.md)                                                | The player: launch, behavior, events. Read it with the host.                                 |
+| [runtime-core/runtime-host.md](../../projects/Oxygen.Engine/design/runtime/runtime-host.md) ◆                             | Host, play sessions, debug UI and player, with a review log and a build diary in the header. |
+| [runtime-core/commands-and-remote-control.md](../../projects/Oxygen.Engine/design/runtime/commands-and-remote-control.md) | One idea, stated in a sentence: every interaction is a command.                              |
+| [runtime-core/time-management.md](../../projects/Oxygen.Engine/design/runtime/time-management.md) ◆                       | The clock domains are excellent. Migration and checklists surround them.                     |
+| [scripting/README.md](../../projects/Oxygen.Engine/design/scripting/README.md)                                            | What scripts are for, and where each design is.                                              |
+| [scripting/script-instances.md](../../projects/Oxygen.Engine/design/scripting/script-instances.md)                        | What a script may do, and when it is called.                                                 |
+| [scripting/script-parameters.md](../../projects/Oxygen.Engine/design/scripting/script-parameters.md)                      | What can be set on a script. Holds the comparison with other engines.                        |
+| [scripting/starting-scripts.md](../../projects/Oxygen.Engine/design/scripting/starting-scripts.md)                        | How the scripts of a scene get ready.                                                        |
+| [scripting/reloading-scripts.md](../../projects/Oxygen.Engine/design/scripting/reloading-scripts.md)                      | How a saved file reaches the game.                                                           |
+| [scripting/checking-scripts.md](../../projects/Oxygen.Engine/design/scripting/checking-scripts.md)                        | How a mistake is found before the script runs.                                               |
+| [scripting/script-diagnostics.md](../../projects/Oxygen.Engine/design/scripting/script-diagnostics.md)                    | Starts with what the user sees.                                                              |
+| [scripting/scene-scripting-api.md](../../projects/Oxygen.Engine/design/scripting/scene-scripting-api.md)                  | API reference with goals and readiness tables.                                               |
+| [scripting/content-scripting-api.md](../../projects/Oxygen.Engine/design/scripting/content-scripting-api.md)              | Same.                                                                                        |
+| [profiling/profiling-scopes.md](../../projects/Oxygen.Engine/design/profiling/profiling-scopes.md)                        | Clear system context and diagrams.                                                           |
+| [profiling/gpu-timing.md](../../projects/Oxygen.Engine/design/profiling/gpu-timing.md)                                    | Clear. Check it against the GPU work summary.                                                |
+| [profiling/adding-profiling-scopes.md](../../projects/Oxygen.Engine/design/profiling/adding-profiling-scopes.md)          | A guide that begins with a mental model.                                                     |
 
 ## Engine: proposals
 
