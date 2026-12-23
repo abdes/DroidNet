@@ -1,5 +1,10 @@
 # Loose cooked content
 
+- **Purpose:** How the runtime loads cooked content from a folder instead of a
+  pak.
+- **Status:** Built.
+- **Reviewed:** 2026-12-23
+
 Read [published generations](#published-generations) for lifetime and
 replacement, [complete integrity inventory](#complete-integrity-inventory) for
 admission and validation.
@@ -97,8 +102,9 @@ time. A mounted plain root holds the reader lease of the commit it mapped,
 `.leases/<commit>.lock`, shared, for the source's life
 (`internal::LoadLeasedIndex`): no writer reclaims a file that commit lists while
 the lease is held, and each data file is read up to its committed length,
-whatever a writer appends after it. A generation is held by its own lease
-instead.
+whatever a writer appends after it. A root whose permissions refuse the lease is
+read without one, with a warning: no writer with the same permissions can change
+it. A generation is held by its own lease instead.
 
 A loose root states what its assets require of other mounts. It mounts with the
 requirements the layers below it do not meet, which
@@ -139,8 +145,9 @@ mount.
 ## Non-goals
 
 - Runtime import of source formats.
-- In-place reload: a recooked root is mounted as a new
-  [published generation](#published-generations).
+- Reload without a mount: recooked content is seen when its root is mounted
+  again, as a new [published generation](#published-generations) or as a refresh
+  of the plain root.
 - GPU uploads/residency/budgets.
 
 ---
@@ -239,36 +246,44 @@ For editor/tooling workflows, `VirtualPathResolver` exists as a helper:
 Loose cooked content replicates the conceptual structure of a PAK, split across
 files.
 
-Directory layout:
+Directory layout, where `<digest>` is the first 16 hexadecimal digits of the
+file's SHA-256:
 
 ```text
 CookedRoot/
   container.index.bin
-  assets/
-    Textures/
-      Cool.tex
-    Materials/
-      DarkWood.mat
-  resources/
-    buffers.table
+  Textures/
+    Cool.<digest>.otex
+  Materials/
+    DarkWood.<digest>.omat
+  Resources/
+    buffers.<digest>.table
     buffers.data
-    textures.table
+    textures.<digest>.table
     textures.data
+    scripts.<digest>.table
+    scripts.data
+  Physics/
+    Resources/
+      physics.<digest>.table
+      physics.data
 ```
 
-### `assets/**` (cooked descriptors)
+### Cooked descriptors
 
-Files under `assets/` are cooked descriptor files, not source assets.
+A descriptor lies at its asset's virtual path below the mount, with the digest
+before the extension. It is a cooked file, not a source asset.
 
-- `assets/Textures/Cool.tex` is a cooked texture descriptor (not a `.png`).
-- `assets/Materials/DarkWood.mat` is a cooked material descriptor.
+- `Textures/Cool.<digest>.otex` is a cooked texture descriptor (not a `.png`).
+- `Materials/DarkWood.<digest>.omat` is a cooked material descriptor.
 
 These are what `LoaderContext::desc_reader` reads.
 
-### `resources/*.table` and `resources/*.data`
+### Resource tables and data
 
 - `*.table` files provide resource descriptors/rows.
-- `*.data` files provide bulk payload byte streams.
+- `*.data` files provide bulk payload byte streams. They keep their names,
+  because they only grow.
 
 Offsets stored inside cooked descriptors are interpreted relative to the
 `AnyReader` stream opened by the mounted source for the relevant `*.data` file.
@@ -278,8 +293,8 @@ Offsets stored inside cooked descriptors are interpreted relative to the
 The cooked index is required for loose cooked roots. It provides:
 
 - `AssetKey -> descriptor relative path`.
-- Optional virtual path mapping (`VirtualPath <-> AssetKey`) when enabled by
-  index header flags.
+- Virtual path mapping (`VirtualPath <-> AssetKey`). An index without it is
+  refused.
 - Resource file metadata (names, sizes, SHA-256 digests). The resource data
   files (`buffers.data`, `textures.data`, `scripts.data`, `physics.data`) record
   an all-zero digest; see
@@ -317,165 +332,18 @@ Rules:
   last-mounted-wins + tombstone policy and logs collisions when the same virtual
   path maps to different `AssetKey`s.
 
-Strictness policy is editor-owned:
+A key is the hash of its virtual path, so content that overrides an asset has
+the same path and the same key. The newest mount wins, a loose root or a pak,
+and nothing is logged.
 
-- Editor/PIE: allow overrides but warn deterministically.
-- CI/shipping validation: treat selected collision cases as errors.
+There is no strict mode. What a mount refuses is the same everywhere:
 
----
+- a source that gives an existing `AssetKey` another asset type;
+- a second source with the `SourceKey` of a mounted one.
 
-## Editor requirements (Play-in-Editor with loose cooked)
-
-This section merges the editor capabilities required to use loose cooked roots
-as a runtime content source.
-
-### 1) Mount points and namespace management
-
-- Maintain a mount registry mapping `virtual_root -> physical_root` for
-  authoring.
-- Maintain a runtime mount list of cooked sources to register at PIE startup:
-  - loose cooked roots (directories)
-  - `.pak` containers when desired
-- Normalize physical roots to avoid duplicates (absolute/canonical/normalized
-  separators).
-- Support multiple sources under one virtual root (engine + project +
-  overrides).
-
-### 2) Canonical virtual path rules
-
-- Validate virtual paths with the rules of [virtual paths](virtual-paths.md),
-  which also state the case policy: identity is case-sensitive and case-only
-  siblings are refused.
-
-### 3) Cook pipeline must produce a valid loose cooked root
-
-- Provide a Cook action that writes a deterministic cooked root containing:
-  - `container.index.bin`
-  - cooked descriptors under `assets/**`
-  - cooked resource tables/data under `resources/*.table` and `resources/*.data`
-- Ensure directory layout and naming are stable and mirror the virtual-path
-  hierarchy for descriptors.
-- Support incremental cook (regenerate only impacted outputs).
-- Support atomic cook updates (stage then swap; avoid partial roots).
-- Ensure internal container consistency:
-  - descriptors reference valid rows in the corresponding resource tables
-  - resource data offsets are valid for the referenced `*.data` files
-
-### 4) Deterministic identity assignment and lookup
-
-- Assign `AssetKey` deterministically from virtual identity (per the project’s
-  canonical hashing scheme).
-- Persist or regenerate mappings via `container.index.bin` so they are
-  authoritative and reproducible.
-- Provide lookup in both directions:
-  - `VirtualPath -> AssetKey`
-  - `AssetKey -> VirtualPath`
-
-### 5) Build and validate `container.index.bin`
-
-- Write a versioned index with required mappings and metadata:
-  - `AssetKey -> descriptor relative path`
-  - virtual-path mapping as enabled by header flags
-  - resource file names and metadata
-  - per-file size metadata and SHA-256 digests (none for resource data files)
-- Enforce index correctness at cook time (fail early):
-  - header flags consistent with included sections
-  - no overlapping/invalid section ranges
-  - no duplicate records
-  - reject unknown/unsupported file-kind values
-  - referenced paths are container-relative and canonical
-- Provide an editor-facing validation command that:
-  - verifies referenced files exist
-  - verifies recorded sizes
-  - verifies every indexed digest during full integrity validation, and each
-    resource of a data file against its table row's SHA-256
-  - reports actionable diagnostics
-
-### 6) Runtime provisioning for PIE
-
-- Register cooked sources with the runtime asset loader at PIE startup.
-- Register sources in a deterministic order (to keep override behavior stable).
-- Ensure source-id stability where needed by your workflow:
-  - PAK ids depend on PAK registration order.
-  - Loose cooked ids depend on loose cooked registration order.
-- Surface the registered source list in editor diagnostics (debug name, id,
-  path).
-
-### 7) Descriptor and resource I/O expectations
-
-- Descriptors are readable as independent streams (one cooked descriptor per
-  file).
-- Resource tables are readable as independent streams (`*.table`).
-- Resource data is readable as independent streams (`*.data`).
-- Offsets encoded in descriptors must be meaningful relative to the `AnyReader`
-  streams the runtime opens.
-
-### 8) Content Browser integration
-
-- Provide hierarchical browsing of cooked assets based on virtual paths.
-- For loose cooked, browse using virtual-path mappings in `container.index.bin`
-  (not filesystem scans).
-- For `.pak`, browse using embedded browse/trace indexes (container-relative
-  paths; no physical paths).
-
-### 9) Override/overlap policy and collision diagnostics
-
-- Implement deterministic last-mounted-wins resolution across sources.
-- Detect and report collisions:
-  - same virtual path mapping to different `AssetKey` across sources
-  - same `AssetKey` present in multiple sources (identical or different bytes)
-- Support a strictness policy:
-  - editor mode: allow overrides but warn
-  - CI/shipping mode: treat selected collision cases as errors
-
-### 10) Dependency closure per container (authoring-time)
-
-- During cook, compute and enforce dependency closure:
-  - assets in one cooked root only reference dependencies also cooked into that
-    same root
-- Provide diagnostics when dependency graphs cross source boundaries.
-
-### 11) Error handling and developer-facing diagnostics
-
-- Present mount-time errors with:
-  - cooked root path
-  - index schema/version
-  - which validation rule failed
-- For asset load misses during PIE:
-  - show missing `AssetKey` (and, when available, the originating virtual path)
-  - list searched sources in the order tried
-- Provide a “validate cooked root” action usable without launching PIE.
-
-### 12) Minimal PIE flow enabled by these capabilities
-
-- Persist scene references as virtual paths.
-- Ensure referenced assets are cooked into a loose cooked root.
-- Resolve `VirtualPath -> AssetKey` using the cooked index.
-- Start PIE with deterministic source registration.
-- Request runtime loads by `AssetKey` and let the runtime resolve bytes via the
-  mounted content sources.
+A host can be stricter with the mounts it declares.
 
 ---
-
-## Editor checklist (PIE with loose cooked)
-
-- Mounts: virtual roots are registered; physical roots are canonicalized.
-- Virtual paths: normalization and case policy are enforced everywhere.
-- Cook outputs: `container.index.bin`, `assets/**`, `resources/*.table` +
-  `resources/*.data` are present and complete.
-- Index correctness: required sections present; header flags match; no
-  duplicates.
-- Path hygiene: recorded paths are canonical (container-relative, `/`
-  separators, no dot segments).
-- Integrity: recorded sizes match; every member other than a resource data file
-  has a digest; full validation compares it with the file bytes and verifies
-  each data-file resource against its table row.
-- Container closure: cooked container includes full dependency closure.
-- Registration order: sources register deterministically.
-- Resolution: virtual-path lookup uses cooked index; collisions are diagnosed
-  deterministically.
-- Diagnostics: mount failures and asset misses report searched sources (and
-  virtual path when available).
 
 ## Complete integrity inventory
 
@@ -536,10 +404,11 @@ payload has its SHA-256, and an empty row (the absent sentinel) has no digest.
 The index reader refuses two content paths that differ only in case
 (`kDuplicate`), since a case-insensitive file system holds them in one file; the
 loose cooked writer refuses them with `LooseCookedIdentityCollision`. When the
-writer publishes a new index it deletes every file the previous index listed
-that the new index does not list, of any kind (descriptors whose path changed
-included); a path the new index lists stays.
-`LooseCookedWriteResult::removed_files` lists them in path order.
+writer publishes a new index, every file the previous index listed that the new
+index does not list is retired, of any kind (descriptors whose path changed
+included); a path the new index lists stays. A retired file is deleted once no
+reader leases a commit that lists it. `LooseCookedWriteResult::removed_files`
+lists them in path order.
 
 Concurrent imports into one root retire participation before awaiting the shared
 index publication. Successful completion guarantees that publication finished;
