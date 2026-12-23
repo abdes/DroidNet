@@ -1,6 +1,6 @@
 # Bindless Deferred Slot Reuse Design
 
-For resource-independent identity retirement and the planned owner/use accounting
+For resource-independent identity retirement and the owner/use accounting
 adapter, see [slot retirement](slot-retirement.md).
 
 ## Problem Statement
@@ -62,7 +62,8 @@ Short‑lived, view‑specific, high allocation frequency.
 - Dynamic data (particles, dynamic vertices, compute dispatch parameters)
 - Frame‑specific uploads (streaming, animation buffers)
 
-Ownership: individual `Renderer` instances (or `Pass` instances); no cross‑surface sharing.
+Ownership: individual `Renderer` instances (or `Pass` instances); no
+cross‑surface sharing.
 
 #### Shared engine‑wide
 
@@ -91,9 +92,9 @@ descriptor allocator.
 #### Strategy selection by lifecycle
 
 - Strategy A (frame‑based): frame‑synchronized resources (scene constants,
-  draw‑item CBVs, per‑frame uploads). The owner releases frame
-  resources via its selected Strategy A instance at frame boundaries. Lifecycle: allocate →
-  use within frame → release at frame boundary.
+  draw‑item CBVs, per‑frame uploads). The owner releases frame resources via its
+  selected Strategy A instance at frame boundaries. Lifecycle: allocate → use
+  within frame → release at frame boundary.
 - Strategy B (timeline‑based): independent subsystems (upload/copy, background
   work with separate timelines). Lifecycle: allocate → use across frames →
   release when the subsystem’s GPU timeline completes.
@@ -101,8 +102,8 @@ descriptor allocator.
   - Full-frame rewritten buffers (for example draw metadata streams) where
     indices are rewritten densely each frame and no slot release/reuse occurs.
   - CPU-only identities that no GPU work reads (for example TextureBinder
-    entries, which async loads validate). Use the `IndexReuse` core directly
-    and finalize a retired identity at once; frame deferral protects nothing.
+    entries, which async loads validate). Use the `IndexReuse` core directly and
+    finalize a retired identity at once; frame deferral protects nothing.
 
 #### Tracking scope
 
@@ -123,17 +124,17 @@ Strategies are designed for concurrent access and can be shared across threads.
 
 Lifecycle threading:
 
-- Frame resources: owner releases via Strategy A at frame
-  boundaries
-- Upload resources: independent threads release via Strategy B when
-  their timelines complete
+- Frame resources: owner releases via Strategy A at frame boundaries
+- Upload resources: independent threads release via Strategy B when their
+  timelines complete
 - Ownership: resources remain single‑owner; strategy instances may be shared
   where appropriate
 
 ### Deferred reuse strategy deployment
 
 Strategies may be instantiated by whichever subsystem owns the lifecycle
-boundary (renderer, upload system, composition layer, or a higher-level service).
+boundary (renderer, upload system, composition layer, or a higher-level
+service).
 
 #### Strategy A: frame‑based reclamation
 
@@ -175,8 +176,8 @@ the headers for full APIs, invariants, and usage examples.
   `bindless::DomainToken` for semantic bindless ownership. See
   `src/Oxygen/Nexus/Types/Domain.h`
 - **oxygen::nexus::DomainRange** — Shader-visible range in the generated
-  bindless table: `{start: bindless::ShaderVisibleIndex, capacity:
-bindless::Capacity}`. See
+  bindless table:
+  `{start: bindless::ShaderVisibleIndex, capacity: bindless::Capacity}`. See
   src/Oxygen/Nexus/Types/Domain.h
 - **oxygen::nexus::GenerationTracker** — Thread-safe per-slot generation table
   used to stamp VersionedBindlessHandle and detect stale handles; supports lazy
@@ -261,8 +262,8 @@ When to choose Strategy B:
 
 When Strategy A is usually better:
 
-- Strictly frame-local allocations where owner already has reliable
-  frame-slot progression and wants lower bookkeeping overhead.
+- Strictly frame-local allocations where owner already has reliable frame-slot
+  progression and wants lower bookkeeping overhead.
 
 ### Who calls Process() and when (Strategy B)
 
@@ -305,10 +306,10 @@ When Strategy A is usually better:
 
 ### Interaction with per-frame lifecycle (Strategy B)
 
-- None. Strategy B does not interact with DeferredReclaimer or the
-  frame-index counter. An owner may call Process() once per frame for
-  scheduling convenience, but there is no coupling or cross-waiting between the
-  two timelines.
+- None. Strategy B does not interact with DeferredReclaimer or the frame-index
+  counter. An owner may call Process() once per frame for scheduling
+  convenience, but there is no coupling or cross-waiting between the two
+  timelines.
 
 ### Notes (Strategy B)
 
@@ -361,8 +362,8 @@ Atomicity guarantees:
 - Ring is full / no slots: same as above; no aliasing occurs. Optional: soft
   reservation and back‑pressure counters.
 - Double release: validated in debug; second release ignored.
-- Out‑of‑order fence values: enforce monotonic fence progression at enqueue
-  call sites and ignore regressing submissions in reclaim paths.
+- Out‑of‑order fence values: enforce monotonic fence progression at enqueue call
+  sites and ignore regressing submissions in reclaim paths.
 
 ## Ownership of pending‑free queue (design note)
 
@@ -376,8 +377,8 @@ Atomicity guarantees:
 
 - Type: `oxygen::graphics::FenceValue` wrapping the raw `uint64_t` returned by
   `CommandQueue::Signal()` / `GetCompletedValue()`.
-- Semantics: Fence is completely independent from frame index. The owner
-  calls TimelineGatedSlotReuse::Process(), which queries timelines and reclaims
+- Semantics: Fence is completely independent from frame index. The owner calls
+  TimelineGatedSlotReuse::Process(), which queries timelines and reclaims
   accordingly. No calls to OnBeginFrame/DeferredReclaimer are required.
 
 ### Example usage aligned with MainModule flow
@@ -406,8 +407,8 @@ callbacks and fakes (no real GPU submission).
 - Shared test fakes:
   - `src/Oxygen/Nexus/test/NexusMocks.h`
   - `AllocateBackend` and `FreeBackend` simulate slot allocation/reclaim paths.
-  - `FakeCommandQueue` simulates queue timeline APIs
-    (`Signal`, `QueueSignalCommand`, `GetCompletedValue`).
+  - `FakeCommandQueue` simulates queue timeline APIs (`Signal`,
+    `QueueSignalCommand`, `GetCompletedValue`).
 - Strategy A (`FrameDrivenSlotReuse`):
   - Tests drive reclaim by advancing `DeferredReclaimer` with
     `OnBeginFrame(frame::Slot{...})`.
@@ -438,18 +439,18 @@ callbacks and fakes (no real GPU submission).
 
 Where to obtain a recorder and queue:
 
-- `Graphics::AcquireCommandRecorder(queue_key, command_list_name,
-immediate_submission)` is the canonical recorder entry point. Source of truth:
-  `src/Oxygen/Graphics/Common/Graphics.h`, `src/Oxygen/Graphics/Common/Graphics.cpp`.
+- `Graphics::AcquireCommandRecorder(queue_key, command_list_name, immediate_submission)`
+  is the canonical recorder entry point. Source of truth:
+  `src/Oxygen/Graphics/Common/Graphics.h`,
+  `src/Oxygen/Graphics/Common/Graphics.cpp`.
 - Renderer integrations delegate to Graphics. Vortex call sites acquire
   recorders through the current `oxygen::Graphics` facade and stage
   orchestration in `src/Oxygen/Vortex/`.
 - `CommandRecorder::GetTargetQueue()` returns `graphics::CommandQueue*` (raw
-  observer). Source of truth:
-  `src/Oxygen/Graphics/Common/CommandRecorder.h`.
-- `Graphics::GetCommandQueue(...)` currently returns `observer_ptr<graphics::CommandQueue>`
-  (not `std::shared_ptr`). Source of truth:
-  `src/Oxygen/Graphics/Common/Graphics.h`.
+  observer). Source of truth: `src/Oxygen/Graphics/Common/CommandRecorder.h`.
+- `Graphics::GetCommandQueue(...)` currently returns
+  `observer_ptr<graphics::CommandQueue>` (not `std::shared_ptr`). Source of
+  truth: `src/Oxygen/Graphics/Common/Graphics.h`.
 - `TimelineGatedSlotReuse` currently expects
   `const std::shared_ptr<graphics::CommandQueue>&` in `Release/ReleaseBatch`.
   Integration therefore requires an owner-managed `shared_ptr` source or an
@@ -460,8 +461,8 @@ Concrete domain trace (single example):
 - Example key: `DomainKey{ bindless::generated::kTexturesDomain }`.
 - Domain layout source: bindless metadata generated artifacts in
   `src/Oxygen/Core/Bindless/Generated.*`.
-- Runtime authority: graphics allocator methods
-  (`GetDomainBaseIndex`, `AllocateBindless`, `AllocateRaw`).
+- Runtime authority: graphics allocator methods (`GetDomainBaseIndex`,
+  `AllocateBindless`, `AllocateRaw`).
 - Nexus usage: pass the same `DomainKey` through Strategy A/B allocate/release
   callbacks; optional `DomainIndexMapper` can resolve handle-to-domain for
   diagnostics/validation.
@@ -493,8 +494,8 @@ When to process:
 Notes on immediate vs deferred submission:
 
 - `Graphics::AcquireCommandRecorder(..., immediate_submission)` controls
-  immediate vs deferred submission behavior. Deferred lists are submitted through
-  `Graphics::SubmitDeferredCommandLists()`.
+  immediate vs deferred submission behavior. Deferred lists are submitted
+  through `Graphics::SubmitDeferredCommandLists()`.
 - The queued signal recorded via `RecordQueueSignal` / `QueueSignalCommand`
   follows command-list submission timing. Strategy B remains submission-mode
   agnostic.
@@ -513,9 +514,9 @@ Renderer adoption snapshot (current):
 - `MaterialBinder`: Strategy A lifecycle with release/reclaim and telemetry.
 - `DrawMetadataEmitter`: Strategy A allocate-only usage by design (full-frame
   dense rewrite; no per-entry release/reclaim).
-- `TextureBinder`: `IndexReuse` core for CPU-only entry identities. Each
-  texture version gets its own descriptor, retired with its texture through
-  Graphics retirement; not a slot-reuse strategy owner.
+- `TextureBinder`: `IndexReuse` core for CPU-only entry identities. Each texture
+  version gets its own descriptor, retired with its texture through Graphics
+  retirement; not a slot-reuse strategy owner.
 
 Operational Strategy B flow:
 
@@ -540,11 +541,11 @@ Scenario: Upload queue (transfer) batching
   `Graphics::AcquireCommandRecorder(transfer_queue_key, ...)`.
 - While recording, it stages N transient descriptors; for each, it collects
   `{domain, handle}` in a `std::vector`.
-- Before finishing, it reserves a fence on the queue (`auto v = q->Signal();
-recorder->RecordQueueSignal(v);`) and calls
+- Before finishing, it reserves a fence on the queue
+  (`auto v = q->Signal(); recorder->RecordQueueSignal(v);`) and calls
   `timelineReuse.ReleaseBatch(queue_shared, oxygen::graphics::FenceValue{v}, items)`.
-  All items are enqueued into the
-  `(queue, oxygen::graphics::FenceValue)` bucket.
+  All items are enqueued into the `(queue, oxygen::graphics::FenceValue)`
+  bucket.
 - Later, owner calls `timelineReuse.Process()`; Strategy reads
   `queue->GetCompletedValue()`, reclaims any buckets whose
   `oxygen::graphics::FenceValue <= completed`, bumps generations, and frees all
@@ -554,7 +555,8 @@ Scenario: Graphics queue single release
 
 - A streaming system updates a texture on the graphics queue. After the last
   use, it fetches the queue, reserves a fence, records the GPU-side signal, then
-  calls `Release(domain, handle, queue_shared, oxygen::graphics::FenceValue{value})`.
+  calls
+  `Release(domain, handle, queue_shared, oxygen::graphics::FenceValue{value})`.
   - Same reclamation flow as above; no batching required.
 
 Edge cases handled
@@ -571,12 +573,12 @@ Edge cases handled
 - [ ] Define and maintain a single engine policy matrix (resource class ->
       Strategy A / Strategy B / generation-only / allocate-only) and keep it
       synchronized with implementation owners.
-- [ ] Audit non-renderer subsystems that currently do ad-hoc deferred release
-      or fence-driven retire logic and either adopt Strategy B directly or
-      document explicit reasons not to.
-- [ ] Add a shared debug dump endpoint for strategy state
-      (pending_count, reclaimed_count, stale_reject_count,
-      duplicate_reject_count, null_queue_reject_count) so owners can query
-      live lifecycle state without per-module custom logging.
+- [ ] Audit non-renderer subsystems that currently do ad-hoc deferred release or
+      fence-driven retire logic and either adopt Strategy B directly or document
+      explicit reasons not to.
+- [ ] Add a shared debug dump endpoint for strategy state (pending_count,
+      reclaimed_count, stale_reject_count, duplicate_reject_count,
+      null_queue_reject_count) so owners can query live lifecycle state without
+      per-module custom logging.
 - [ ] Add one cross-subsystem integration smoke that exercises both Strategy A
       and Strategy B ownership paths in the same run.

@@ -12,9 +12,10 @@ with what the editor still lacks as an authoring tool: viewport picking,
 selection feedback, transform gizmos, scene helpers and a refined HUD, and a
 Content Browser with real previews, working commands and drag-and-drop. See
 [remaining slices](#4-execution-sequence) and
-[exit checklist](#7-exit-checklist). Captured-sky IBL is delivered by
-[VX-IBL-01](../../Oxygen.Engine/plan/vortex/VX-IBL-01/README.md); its rendering,
-precision and publication contracts remain unchanged.
+[exit checklist](#5-exit-checklist).
+[Captured-sky lighting](../../Oxygen.Engine/design/vortex/captured-sky-ibl.md)
+is delivered; its rendering, precision and publication contracts remain
+unchanged.
 
 ## 1. Outcome
 
@@ -62,14 +63,14 @@ redefined by the schedule.
 | [Live engine sync](../design/preview/live-engine-sync.md)                                                                        | Full projection, asset completion, native mutation and convergence                                         |
 | [Content pipeline](../design/assets/content-pipeline.md)                                                                         | Surface identity, migration, saved snapshots, provenance, publication, ordered mounts and native producers |
 | [Runtime integration](../design/preview/runtime-integration.md)                                                                  | Build compatibility, scene/view lifetimes and production capabilities                                      |
-| [Standalone qualification](../design/preview/standalone-runtime-validation.md)                                                   | Post-V0.1 development harness design; not executed by M08                                                  |
+| [Standalone qualification](../design/proposals/standalone-runtime-validation/README.md)                                          | Post-V0.1 development harness design; not executed by M08                                                  |
 | [Settings architecture](../design/application/settings-architecture.md)                                                          | Authored settings, local workspace state, runtime-session and startup preferences                          |
 | [Script authoring](../design/asset-editors/script-authoring.md)                                                                  | Script assets, Scripting component, parameters, script cooking, Play and Problems                          |
 | [Viewport and tools](../design/scenes/viewport-and-tools.md)                                                                     | HUD, view modes, picking, outline, framing, gizmos, snapping, helpers and drag-and-drop placement          |
 | [Content Browser asset identity](../design/assets/content-explorer-asset-identity.md)                                            | Browser layout, views, commands, thumbnails and drag sources                                               |
 | [Documents and commands](../design/documents/documents-and-commands.md)                                                          | Save/close lifecycle, command outcomes and document ownership                                              |
 | [Cooking workflows](../design/assets/content-cooking-workflows.md)                                                               | Save/Cook/reimport/recovery actions exposed by the scene toolbar and Content Browser                       |
-| [Engine deferred capabilities](../../Oxygen.Engine/plan/vortex/ED-M08/deferred-capabilities.md)                                  | Post-V0.1 exclusions and source-local TODO IDs                                                             |
+| [Engine deferred capabilities](../../Oxygen.Engine/ROADMAP.md#to-decide)                                                         | Post-V0.1 exclusions and source-local TODO IDs                                                             |
 
 ### Native implementation references
 
@@ -136,8 +137,8 @@ implementation must produce new evidence for captured sky and specular lighting.
   semantic/image comparison. It would compare the production renderer with
   itself, cost several slices of development-only code and add no authoring
   capability. The
-  [standalone LLD](../design/preview/standalone-runtime-validation.md) remains a
-  post-V0.1 design.
+  [standalone LLD](../design/proposals/standalone-runtime-validation/README.md)
+  remains a post-V0.1 design.
 - **Editor document migration and repair workflow** (former M08.5): M08.1.4
   migrated every maintained project and there are no external projects.
   Missing/broken reference detection remains as delivered by ED-M06.
@@ -145,41 +146,11 @@ implementation must produce new evidence for captured sky and specular lighting.
   validated by M08.2 and the inspector refactoring plan. Defects found while
   using them are fixed as bugs in the slice that finds them.
 
-### Architecture decisions for M08.3–M08.12
+### What M08.3–M08.12 stand on
 
-1. **WinUI draws chrome; Vortex draws anything anchored in 3D.** The HUD,
-   flyouts, tool rail, readout chips, marquee rectangle and Content Browser are
-   WinUI/DroidNet controls. Grid, selection outline, gizmos, icons, helpers and
-   the orientation triad are rendered per view by an editor overlay stage, so
-   they are depth-correct and never lag native navigation.
-2. **Generic engine primitives, editor policy in Interop.** Vortex gains
-   reusable overlay primitives (lines, screen-sized billboards and handle
-   meshes; depth-tested, always-on-top and occluded-dimmed modes) and an
-   on-demand ID/depth pick pass. Interop `EditorModule` decides what to draw
-   from selection, tool and settings. The standalone runtime never enables the
-   editor overlay stage.
-3. **Overlays and tools are view state.** They never enter the authored scene,
-   history, Save or Cook; they are composed after post-processing and are
-   excluded from exposure metering and grading. Pane-level toggles persist with
-   the M08.V2 pane state; snapping is a per-user editor setting and the active
-   tool is session state.
-4. **One mutation path.** Native code performs hover and drag math without a
-   managed round trip per pointer move. Managed code owns begin/commit/cancel: a
-   drag previews through the existing property edit session (live projection, no
-   history), release commits one undoable command for every target, and Escape
-   restores the starting values exactly.
-5. **Thumbnails are a derived local cache.** The production renderer draws them
-   offscreen; they are keyed by asset identity and content revision, stored in
-   the project's local cache, and never authored, cooked or required for
-   browsing.
-6. **Panes render on demand; the user owns the frame clock.** A pane renders
-   when an event may have changed what it shows: a scene-changing command, a
-   completed load, newly resident renderer content, input or a move of its
-   camera. An idle pane keeps its last image and costs no rendering, composition
-   or present. VSync and the frame-rate cap are engine-wide settings in the
-   scene editor's Settings flyout; the editor imposes no rate of its own, and
-   each frame has exactly one clock: the display with vsync on, the cap with it
-   off.
+Who draws what, what is view state, the one path of a change and when a pane is
+drawn are in the
+[viewport design](../design/scenes/viewport-and-tools.md#17-how-panes-are-drawn).
 
 Owners: WorldEditor `Viewport`, `ViewportViewModel`, `SceneEditorViewModel` and
 the scene document toolbar; ContentBrowser shell, panes and asset provider;
@@ -191,13 +162,8 @@ to the engine scope record. Current M08 obligations are not future TODOs.
 
 ## 4. Execution sequence
 
-ED-M08 is paused until the Vortex milestone
-[VX-GPU-01](../../Oxygen.Engine/plan/vortex/VX-GPU-01/README.md) is validated;
-work resumes at the first open slice below.
-
-Each slice ends with focused checks and a buildable code/test/doc commit. Native
-contracts and rendered behavior pass before editor implementation relies on
-them. From M08.3 on, every slice closes only after the user has reviewed the
+Native contracts and rendered behavior pass before editor implementation relies
+on them. From M08.3 on, every slice closes only after the user has reviewed the
 running editor UI; implementation pauses at that point for feedback. Order:
 M08.1 → M08.F1 → M08.2 → M08.V0 → M08.V1 → M08.V2 → M08.3 → M08.4 → M08.5 →
 M08.6 → M08.7 → M08.8 → M08.9 → M08.10 → M08.11 → M08.12. Viewport slices come
@@ -332,14 +298,12 @@ M08.1.9's three delivery stages are validated:
 
 M08.1.7's whole-slice review is complete: unnecessary complexity, duplicate
 state, owner/API integration and C++20/23 use were reviewed, with affected
-checks rerun after corrections. The validation ledger records the accepted
-scope.
+checks rerun after corrections.
 
 Execute M08.1.5 → .6 → .7 → .8 → .9 after the current-format M08.1.4 checkpoint.
-These are the approved simplification order; all are validated. The separately
-planned [M08.F1 format milestone](ED-M08.F1-descriptor-local-references.md) then
-precedes M08.2. Each format change owns its own migration and recook; M08.1.4
-verification is not deferred until F1.
+These are the approved simplification order; all are validated. The M08.F1
+format milestone then precedes M08.2. Each format change owns its own migration
+and recook; M08.1.4 verification is not deferred until F1.
 
 M08.1.4 closes in small reviewed checkpoints:
 
@@ -571,15 +535,48 @@ surface overrides; Local/Inherit; hidden/off role conflicts; Auto/Fixed records;
 finite HDR precision; primitive bounds/attributes/sidedness; obsolete format
 rejection. Cook and inspect through native tools, never managed binary decoding.
 
+### What the engine had to change
+
+M08.1 and M08.2 changed the engine as well as the editor. All of it is
+delivered. The large parts are features of the renderer, and each has its design
+there. The small ones are described here.
+
+| Large part                                                      | Slice          | Design                                                                                                                                 |
+| --------------------------------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Any number of directional lights, each with its own shadows     | M08.1, M08.2   | [Directional lights](../../Oxygen.Engine/design/vortex/editor-rendering.md#3-independent-directional-array-and-atmosphere-assignments) |
+| Two lights that also light the atmosphere, chosen by the author | M08.1          | The same                                                                                                                               |
+| Objects that do not receive shadows                             | M08.2          | [Receivers](../../Oxygen.Engine/design/vortex/editor-rendering.md#4-conventional-shadows-and-receiver-control)                         |
+| Contact shadows                                                 | M08.2          | [Contact shadows](../../Oxygen.Engine/design/vortex/editor-rendering.md#5-contactshadowcasterdepth-and-contact-attenuation)            |
+| Cameras that keep their aspect ratio, with bars                 | M08.1.2, M08.2 | [Camera framing](../../Oxygen.Engine/design/vortex/editor-rendering.md#7-basic-camera-projection-and-aspects)                          |
+| Light from the captured sky                                     | With M08.2     | [Captured sky](../../Oxygen.Engine/design/vortex/captured-sky-ibl.md)                                                                  |
+| Saturation, contrast and vignette                               | M08.2          | [Grading](../../Oxygen.Engine/design/vortex/editor-rendering.md#9-exposure-grading-and-output)                                         |
+
+| Small change                | Slice        | What it does                                                                                                        |
+| --------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Visibility and shadow flags | M08.1, M08.2 | A node has its own value or takes its parent's. A shown child of a hidden parent is drawn.                          |
+| Immediate effect            | M08.2        | A change of a flag or of a light's role refreshes the lights and the captured sky in the same operation.            |
+| Primitives                  | M08.1        | Ten shapes, Capsule included, from the same recipes in the engine and the editor, with sizes in metres and centred. |
+| Surfaces                    | M08.1.1      | A surface keeps its identity when a model is imported again, so its material stays on it.                           |
+| Emission                    | M08.1.3      | A colour and an intensity in full precision, so bright values survive cooking.                                      |
+
+These had to keep working, and still must when this part of the engine changes:
+
+- loading a scene in the demos;
+- images rendered offscreen, and the composition of several views;
+- views with a reduced set of features;
+- one-sided and two-sided materials, and geometry that is mirrored by its scale.
+
+Tools that check the renderer are separate development targets. A normal build
+of the engine or of the editor holds none of them.
+
 ### M08.F1 — Descriptor-local reference format
 
 Status: **validated — closed on 2026-10-06**. Depends on M08.1.9; prerequisite
-for M08.2 and subsequent qualification. The
-[format plan](ED-M08.F1-descriptor-local-references.md) owns execution, version
-changes, recooking and its
-[closure verification](ED-M08.F1-descriptor-local-references.md#closure-verification).
-Data and Cooker own the wire contract and packaging behavior; this milestone
-introduces no compatibility reader.
+for M08.2 and subsequent qualification. The user's Main scene of F1 Validation
+was packed and rendered from its pak alone. What loading cooked content costs
+was never measured; the maintainer accepted that. Data and Cooker own the wire
+contract and packaging behavior; this milestone introduces no compatibility
+reader.
 
 ### M08.2 — Native rendering and view behavior
 
@@ -685,15 +682,8 @@ workflow checks above.
 Interop view and compositing corrections that M08.V1 builds on. Each lands as
 its own buildable commit; no user-visible behaviour changes except R7.
 
-| Item                   | Change and rationale                                                                                                                                                                                                                            |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R1 Frame logging       | Per-frame, per-view publication and composition logs move to debug verbosity: they scale with pane count and flood the log.                                                                                                                     |
-| R2 Composite targets   | Surface composite framebuffers carry no depth attachment; composition writes colour only, and a depth texture per backbuffer per surface is wasted GPU memory.                                                                                  |
-| R3 Dead paths          | Remove the unused `EditorCompositor` copy path and the `EditorView` renderer registration/render-graph members; composition goes only through `Renderer::RegisterRuntimeComposition`.                                                           |
-| R4 Target identity     | A view names its compositing target by surface key, not a raw `Surface*`, so a view outliving its surface can never present into a new surface at a reused address.                                                                             |
-| R5 Resize flush        | One GPU queue flush per frame covers every surface resized that frame, instead of one flush per surface.                                                                                                                                        |
-| R6 Editor camera scene | Editor navigation cameras live in an editor-owned camera scene, not the authored scene: their state survives scene replacement, authored traversals and observations see only authored nodes, and navigation stops mutating the authored scene. |
-| R7 Clear colour        | Every pane uses one neutral clear colour; the per-pane diagnostic palette is removed.                                                                                                                                                           |
+The seven corrections, R1 to R7, are in the
+[viewport design](../design/scenes/viewport-and-tools.md#views-and-their-targets).
 
 Checks: a native test renders and frames through a camera-scene camera,
 including a scene replacement that keeps the editor camera pose; existing
@@ -790,44 +780,9 @@ Wireframe/Shaded/Rendered choice has no effect; Show FPS and Show Stats toggle
 nothing visible. M08.3 replaces that with one quiet, icon-led row and makes
 every control in it real.
 
-1. **HUD row.** Left to right: View camera ▾, View mode ▾, Show ▾, spacer, the
-   transform group (filled by M08.5, focused pane only), Layout ▾ and Maximize.
-   Controls are 32 px icon + short label on a translucent strip over the render,
-   with tooltips naming shortcuts. As a pane narrows, labels drop first and then
-   lower-priority controls move into a Viewport settings flyout; a quarter pane
-   at 1280×720 shows no clipped control.
-2. **View camera flyout.** Perspective modes as described rows (Turntable: orbit
-   with a level horizon; Trackball: orbit freely, including roll; Fly: move
-   through the scene), then a 3×2 grid of orthographic directions. Below: fly
-   speed in m/s with a slider and the input hint; vertical FOV (perspective
-   only); a Clipping disclosure summarizing the range, with validated near/far
-   and a lens reset that leaves mode, speed and pose unchanged; and the existing
-   scene-camera look-through, Pilot and Align to View entries. The button label
-   names the mode or orthographic direction.
-3. **View modes.** Lit, Unlit (base colour), Wireframe and Lit + wireframe; a
-   Lighting group (direct only, indirect only); and a Buffer visualization group
-   (world normals, roughness, metalness, linear depth, directional shadow mask).
-   Each maps to the existing per-view Vortex `RenderMode`/`ShaderDebugMode`,
-   applies only to its pane and persists with the pane state. The inert shading
-   enum and its Wireframe default are removed.
-4. **Show flyout.** Grid (the existing ground-grid pass, in every projection),
-   Statistics (a corner readout of FPS and frame time from engine frame
-   statistics, and the scene's node count) and the camera preview inset. Icons
-   and Selection outline join in M08.4/M08.6. The former Show FPS, Show Stats,
-   Stat1–3 and Show Toolbar toggles are removed.
-5. **Layout picker.** A flyout of pictograms for the 14 layouts in their groups
-   (One Pane, Four Quadrants; Two, Three and Four Panes with Main
-   Left/Right/Top/Bottom), current layout highlighted. It replaces the hamburger
-   menu. Maximize/restore keeps its M08.V1 semantics.
-6. **Gesture hint.** The focused pane shows a quiet bottom-left chip with its
-   mode and next gestures (for example "Alt+drag orbit · wheel zoom · RMB+WASD
-   fly"); it hides while navigating and after first use per session.
-7. **Scene document toolbar.** Save, Cook scene, Add ▾ (Empty node, the ten
-   primitives, the three light types and both camera types, created in front of
-   the focused pane's camera, selected and undoable), Browse to asset (Ctrl+B,
-   reveals the selected nodes' geometry/material assets in the Content Browser)
-   and Environment (selects the scene root's environment). Existing commands
-   only; no second document lifecycle.
+The row, the view modes, the Show and layout flyouts, the gesture hint and the
+toolbar of the scene are in the
+[viewport design](../design/scenes/viewport-and-tools.md#the-viewports-controls).
 
 Native/Interop: per-view render and debug mode commands, a per-view grid flag
 for perspective views, and a frame-statistics query.
@@ -843,12 +798,8 @@ assets across mounts.
 Today selection happens only in the Scene Explorer. M08.4 makes the viewport the
 primary place to select.
 
-1. **Pick pass.** On request, Vortex renders node IDs and depth for a pick
-   rectangle of one view (visible, non-hidden geometry; M08.6 adds icons) and
-   reads them back asynchronously. A result carries the hit nodes, nearest
-   depth, world position and geometry surface. Requests carry the view and its
-   generation; results for a recreated view, replaced scene or closed document
-   are dropped. An idle viewport pays nothing.
+1. **Pick pass.** In the
+   [viewport design](../design/scenes/viewport-and-tools.md#picking-and-selection).
 2. **Gestures.** Click selects the nearest hit node, Ctrl toggles, Shift adds
    and an empty click clears. Left-drag from empty space draws a marquee that
    selects every node with visible pixels inside it, with the same modifiers.
@@ -875,18 +826,9 @@ change.
 
 ### M08.5 — Transform gizmos and snapping
 
-1. **Gizmos.** Native translate (axis arrows, XY/XZ/YZ plane handles and a
-   view-plane centre), rotate (axis rings and a view ring) and scale (axis
-   handles, plane handles and a uniform centre). They keep a constant screen
-   size, use X red / Y green / Z blue, highlight on hover, have hit targets
-   larger than their visuals, and dim rather than hide occluded parts. Oxygen's
-   Z-up world makes XY the ground plane.
-2. **Drag feedback.** The active axis draws a guideline through the pivot and
-   other handles hide. Rotation follows the mockup's rotation-feedback contract:
-   only the active ring, start and moving spokes, and a translucent signed,
-   multi-turn swept sector in the ring plane (never the shortest arc). A chip
-   near the pointer shows the applied value ("X 1.250 m", "Z 45.0°", "Y 1.200×")
-   and "Esc cancel".
+1. **Gizmos.** Their handles are in the
+   [viewport design](../design/scenes/viewport-and-tools.md#transform-tools).
+2. **Drag feedback.** In the same section.
 3. **Space and pivot.** World/Local toggle; the pivot is the active node's
    origin; a multi-selection receives one common world delta around that pivot.
    Scale always acts along each node's own axes, spreading positions from the
@@ -906,7 +848,7 @@ change.
    offset in Local space; rotation and scale snap the applied delta. Ctrl
    inverts snapping for the current drag. Toggle state, increments and space are
    per-user editor settings that persist across sessions and projects. The
-   defaults are in [section 5](#5-interaction-defaults).
+   defaults are in the design.
 6. **Transactions.** A drag previews live through the property edit session,
    with Inspector values updating; release commits one undo entry for every
    target; Escape or right-click restores the starting transforms exactly.
@@ -1099,103 +1041,9 @@ rejection, Undo, and delete with and without referrers.
 
 ### M08.9 — Viewport performance and per-frame editor work
 
-A code review of the multi-pane editor against the native MultiView example
-found the gap in how the editor drives the shared engine, not in Vortex shading
-or managed code: both run one `AsyncEngine` frame loop on the engine thread, and
-the managed layer does no per-frame work. In priority order:
-
-1. **One frame clock, owned by the user.** Each composition surface presented
-   with a fixed `Present(1, 0)`, ignoring the vsync setting that the windowed
-   swap chain honours, while the engine also paced to a 60 FPS deadline that
-   only the editor imposed. The two clocks beat against each other, and every
-   pane added a vsync-interval present that could block the engine thread; the
-   native example presents once. Composition surfaces follow the engine's vsync
-   setting. Their swap chains carry a frame-latency waitable object at maximum
-   latency 2; with vsync on, the engine presents every surface and then waits on
-   each latency object, and because the frames retire at the same vblank, N
-   surfaces cost one wait. The wait is bounded at 100 ms so a hidden panel never
-   stalls the engine. With vsync off, surfaces present at interval 0 (DWM
-   composition cannot tear) and the frame-rate cap is the clock, or nothing when
-   the cap is off. A cap below the refresh rate with vsync on is the user's
-   choice, and both apply.
-2. **Engine settings in the Settings flyout.** The scene editor's Settings
-   flyout holds the settings that apply to the whole embedded engine, persisted
-   with the project's preview preferences: VSync, on by default; a frame-rate
-   cap, off by default and up to the engine maximum when on; idle viewports,
-   rendered on change by default or always rendered; and the existing native log
-   verbosity. The editor imposes no rate of its own:
-   `EngineConstants.DefaultTargetFps` is 0, and preferences saved earlier keep
-   their log verbosity but not their 60 FPS cap. `EngineRunner` exposes vsync
-   through the engine's `gfx.vsync` setting and the idle-pane choice through
-   `EditorModule`. Renderer tuning variables (fog, occlusion, atmosphere) stay
-   console diagnostics.
-3. **Panes render on demand.** `EditorModule::OnPublishViews` published every
-   visible pane every frame, so four panes rendered four full deferred pipelines
-   while one was navigated. A pane now renders only when what it shows may have
-   changed, and the triggers are events, not timers:
-   - every pane, when an executed command can change the scene, a completed
-     asset load or cooked-content refresh changes it, the selection outline
-     changes, a piloted scene camera moves, or the renderer's resident content
-     changes (`Renderer::GetResidentContentRevision`: streamed textures,
-     uploaded geometry, refreshed environment probes and exposure masks);
-   - one pane, when a command that only affects that view runs (its settings,
-     camera mode, visibility, framing), input is routed to it, or a pick is
-     pending for it;
-   - one pane, when its resolved view and projection matrices or its extent
-     differ from the image it last rendered.
-
-   Each command declares its reach (`EditorCommand::GetInvalidation`: scene by
-   default, one view, or nothing for queries), so a new command cannot leave
-   panes stale by omission. A surface renders all its panes or none, because a
-   host and its camera inset compose together. A held pane stays published
-   through `Renderer::HoldPublishedRuntimeView`, keeping its identity and
-   output, and its surface is neither composed nor presented, so it keeps the
-   last image. A pane whose image still moves on its own, such as auto exposure
-   adapting (M08.10), renders until the renderer reports rest. With idle
-   viewports set to render, every visible pane renders each frame.
-
-4. **One compositing submission.** `Renderer::OnCompositing` acquired a command
-   recorder per target surface; it records every surface's composition into one
-   recorder per frame, and each backbuffer reaches its present state once after
-   the last composition targeting it. The copy into each surface stays: it is
-   inherent to one swap chain per pane.
-5. **Lean per-frame editor work.** Publication is split into collecting the
-   panes, deciding which render and publishing them, so the on-demand rules live
-   in one place, and the selection outline and pane overlays are built only for
-   panes that render. Commands run through one helper that logs failures and
-   records their invalidation.
-
-6. **The editor renderer gets the runtime's capabilities.** The editor's
-   capability set left out shadowing, so shadow debug views and the shadow-only
-   profile were refused while shadows rendered, and enabled diagnostics only
-   with ImGui, which disabled the GPU timeline and pass diagnostics in the
-   editor. The editor requests all eight capability families; ImGui stays
-   governed by its own setting.
-7. **Fog follows the scene.** Editor views hardcoded height and local fog off,
-   overriding the scene. The flags derive from the scene environment as in the
-   runtime shell (fog enabled and rendered in the main pass; any enabled local
-   fog volume), so fog authored in M08.10 renders in the editor.
-8. **No unused pane depth.** Each pane allocates a depth texture that Vortex
-   never uses, since it renders depth in its own scene textures; the pane
-   framebuffer keeps only its color target.
-9. **The ground grid is stable on a floor at Z 0.** The grid writes its analytic
-   plane depth and depth-tests it against the scene, so a surface at Z 0 has the
-   same depth up to precision and the winner flips per pixel. Other editors
-   leave this unresolved: Unreal closed its grid z-fighting reports as Won't Fix
-   and users move floors off Z 0, and Blender biases its grid behind coplanar
-   geometry, losing the grid on floor objects. Our grid resolves coplanarity in
-   world units: its depth moves toward the camera by the ray distance at which a
-   surface within a height tolerance of the plane would lie (the tolerance over
-   the ray's vertical component). An object standing on the plane shows the grid
-   only within that height of its base, at any viewing angle, because the ray
-   meets it no higher than the tolerance. The tolerance grows with distance to
-   match depth precision. A floor at Z 0 shows the grid drawn steadily on it,
-   and anything clearly above the plane still hides it.
-
-Kept as they are after review: the runtime command dispatcher calls the native
-input transport under its run gate, because the gate is what keeps teardown from
-destroying the transport during the call; and the wheel's navigation-settle
-debounce, one small allocation per wheel step.
+How panes share one frame clock, are drawn on demand and publish their work once
+is in the
+[viewport design](../design/scenes/viewport-and-tools.md#when-a-pane-is-drawn).
 
 Implementation, in build order:
 
@@ -1242,9 +1090,9 @@ slice removes those lock-outs.
    light contribution, lunar surface or phase shading, celestial motion, light
    baking, finite-source directional shading, volumetric cloud pass, fog
    inscattering cubemap, depth of field or motion blur; those stay out and the
-   [engine capability record](../../Oxygen.Engine/plan/vortex/ED-M08/deferred-capabilities.md)
-   records them as engine facts. By owner decision on 2026-10-09, physics
-   authoring is post-V0.1 and script authoring joins this slice.
+   [engine capability record](../../Oxygen.Engine/ROADMAP.md#to-decide) records
+   them as engine facts. By owner decision on 2026-10-09, physics authoring is
+   post-V0.1 and script authoring joins this slice.
 2. **Fog.** Height fog, including its second layer, and volumetric fog are
    authored on the scene environment and round-trip through the scene file,
    cooking and the runtime loader, which already carry them
@@ -1293,23 +1141,8 @@ slice removes those lock-outs.
    pane-level grid toggle stays. They are an application-scoped setting restored
    with the preview preferences, with a reset to the engine defaults
    ([settings LLD](../design/application/settings-architecture.md#54-ground-grid-preferences)).
-5. **Eye adaptation in editor panes.** Auto exposure in the runtime adapts
-   gradually: when the view moves from a dark area to a bright one, the exposure
-   eases toward the new level at the authored speeds (EV per second brightening
-   and darkening), as an eye adapts. That needs the previous frame's exposure,
-   which Vortex keeps per view state. Runtime views carry a persistent
-   `ViewStateHandle` (RenderScene allocates one for its main view); editor panes
-   publish none, so editor auto exposure jumps to its metered value every frame,
-   the authored adaptation speeds have no effect, and exposure transitions and
-   other temporal history are unavailable. Each pane publishes a persistent
-   state handle derived from its unique view id; the renderer releases the state
-   with the publication, so a pane withdrawn while hidden starts its exposure
-   afresh. Adaptation then moves the image with no input change, so Vortex
-   reports a view as adapting (`Renderer::IsExposureAdapting`) while its auto
-   exposure has not reached its target, and the pane renders until it settles.
-   The flag travels in the exposure's existing completed status, which an
-   adapting-capable view now copies back on every rendered frame; panes render a
-   few frames past convergence because readbacks lag.
+5. **Eye adaptation in editor panes.** In the
+   [viewport design](../design/scenes/viewport-and-tools.md#when-a-pane-is-drawn).
 6. **Physical camera.** Aperture, shutter rate and ISO set the camera's exposure
    in the engine and already round-trip through the editor's scene model, sync
    and cooking, and the exposure section already offers the ManualCamera mode,
@@ -1333,8 +1166,8 @@ slice removes those lock-outs.
    [script diagnostics](../../Oxygen.Engine/design/scripting/script-diagnostics.md)
    and
    [scene instantiation and player](../../Oxygen.Engine/design/runtime/scene-instantiation-and-player.md)
-   documents. The owner's design decisions are recorded in
-   [scripting decisions](#scripting-decisions).
+   documents. The decisions are in its
+   [section 12](../design/asset-editors/script-authoring.md#12-decisions).
 
 Implementation, in build order:
 
@@ -1389,43 +1222,10 @@ gates of the
 [script authoring LLD](../design/asset-editors/script-authoring.md#11-exit-gates)
 and the engine's hosting (SSH), diagnostics (SDG) and player (SIP) gates.
 
-#### Scripting decisions
-
-| ID    | Priority | Decision                                                                                                                                                    | State                                                                                                                                                                                 | Next action | Owner |
-| ----- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----- |
-| SD-1  | 1        | Who owns parameter declarations ([research](../../Oxygen.Engine/design/scripting/script-parameter-declarations.md))                                         | Decided 2026-10-11: B, declared in the script and extracted statically by the engine                                                                                                  | None        | Owner |
-| SD-2  | 2        | Play runs a new SDK player on an engine scene-instantiation library ([player design](../../Oxygen.Engine/design/runtime/scene-instantiation-and-player.md)) | Decided 2026-10-11: approved                                                                                                                                                          | None        | Owner |
-| SD-3  | 3        | Type checking against Oxygen API definitions (M08.10n) is V0.1 scope                                                                                        | Decided 2026-10-11: in scope, with definitions generated from the binding registrations ([type checking](../../Oxygen.Engine/design/scripting/script-diagnostics.md#5-type-checking)) | None        | Owner |
-| SD-4  | 4        | How Play chooses its camera                                                                                                                                 | Decided 2026-10-11: the scene's starting camera, authored in the scene's Play section (first camera as fallback); scripts switch the active camera                                    | None        | Owner |
-| SD-5  | 5        | Which input contexts a played scene starts with                                                                                                             | Decided 2026-10-11: a list with priorities in the scene's Play section, moved from Scene References; scripts activate and deactivate contexts                                         | None        | Owner |
-| SD-6  | 6        | Play session settings                                                                                                                                       | Decided 2026-10-11: a split Play button whose dropdown sets window size, VSync and frame cap, persisted as per-user editor settings, while the player is external                     | None        | Owner |
-| SD-7  | 7        | Input asset authoring                                                                                                                                       | Decided 2026-10-11: V0.1 scope as [ED-M10](ED-M10-input-authoring.md); scripting cooks hand-written input files                                                                       | None        | Owner |
-| SD-8  | 8        | Where the code editor is chosen                                                                                                                             | Decided 2026-10-13: asked on the first Edit, VS Code preselected when found, remembered; changed from Open with on the Edit button                                                    | None        | Owner |
-| SD-9  | 9        | Where New Script and New Input File appear                                                                                                                  | Decided 2026-10-13: the Content Browser New menu, beside New Material; no context menu in this step                                                                                   | None        | Owner |
-| SD-10 | 10       | How Problems reacts to a save with errors                                                                                                                   | Decided 2026-10-13: counts in its tab title and badges on the script; it comes forward only for runtime errors during Play                                                            | None        | Owner |
-| SD-11 | 11       | How projects set up VS Code                                                                                                                                 | Decided 2026-10-13: write .luaurc, Types/oxygen.d.luau and .vscode/settings.json, merging only missing keys into an existing settings file                                            | None        | Owner |
-| SD-12 | 12       | How input files appear in the Content Browser                                                                                                               | Decided 2026-10-13: the file as one Input tile, and after a cook each declared action and context as its own tile; Edit on any of them opens the file                                 | None        | Owner |
-
 ### M08.11 — Asset thumbnails and previews
 
-1. **Native preview renderer.** Interop renders through Vortex into an offscreen
-   target with a private preview scene: neutral studio lighting and sky, a
-   material on a sphere, a geometry asset auto-framed at a three-quarter view,
-   at 256² scaled for DPI. Production readback returns BGRA8 pixels. At most one
-   preview renders per frame alongside the viewports, cancellable, and nothing
-   runs while idle.
-2. **Other kinds.** Textures render on a quad from cooked data; unimported
-   images decode from source. Scene thumbnails are a downscaled capture of the
-   focused pane when the scene is saved, with no extra render.
-3. **Thumbnail service.** Asynchronous and prioritized by visible items; keyed
-   by asset identity and content revision; stored in the project's local cache
-   folder, ignored by cooking and version control; invalidated by save, reimport
-   and cook. Pending or failed items show the type glyph and never block
-   browsing.
-4. **Consumers.** Content Browser tiles, rows and details pane; the Inspector's
-   geometry and material pickers, replacing flat colour swatches; and the
-   Material Editor preview, re-rendered after edits, replacing the CPU swatch
-   ball.
+Designed in [asset thumbnails](../design/proposals/asset-thumbnails/README.md).
+The design is completed before this slice starts.
 
 Checks: thumbnails for each kind appear and update after an edit, reimport or
 cook; the cache survives restart and regenerates when deleted; viewports stay
@@ -1434,58 +1234,24 @@ work cleanly.
 
 ### M08.12 — Drag-and-drop scene assembly and closeout
 
-1. **Geometry into the scene.** Dragging a geometry asset over the viewport
-   shows a placement preview at the surface under the cursor (pick depth,
-   falling back to the ground plane, with snapping) and drops a new node in one
-   undo entry; Escape cancels. Dropping on a Scene Explorer row creates the node
-   under, before or after that row.
-2. **Materials onto objects.** Dragging a material highlights the object and
-   surface under the cursor and assigns that surface on drop, in one undo entry.
-   Dropping on an Inspector surface assigns that surface.
-3. **Locate.** Inspector asset slots gain Locate, which reveals the asset in the
-   Content Browser.
-4. **Models into the scene.** Dragging a model source or its scene output
-   creates a model instance node
-   ([scene composition §6](../../Oxygen.Engine/design/runtime/scene-composition.md#6-editor));
-   the Scene Explorer shows the model's tree under it read-only, and a reimport
-   refreshes open scenes.
-5. **Closeout walkthrough.** With the user, in the normal Release editor: create
+1. **Assembly.** Geometry, materials and models dragged into the scene, and
+   Locate, are designed in
+   [drag-and-drop assembly](../design/proposals/drag-and-drop-assembly/README.md).
+   The design is completed before this slice starts.
+2. **Closeout walkthrough.** With the user, in the normal Release editor: create
    a project, import a model, author materials, assemble a scene by
    drag-and-drop, arrange it with gizmos and snapping, light it, save, cook and
    reopen; then load the cooked project in RenderScene and compare it with the
-   editor viewport.
+   editor viewport. To prove that the pak is enough, mount only the pak: list it
+   alone under `content.library.mounted_paks` in the `demo_settings.json` of
+   RenderScene, with no mounted index, and choose the scene there. Do not pass
+   `--scene`, which mounts the examples as well.
 
 Checks: drop placement on geometry, on empty space and in orthographic views;
 surface-accurate material drops on multi-surface meshes; undo and cancel; the
 walkthrough completes without manual file repair.
 
-## 5. Interaction defaults
-
-| Setting                      | Default                                                                                                |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Snapping                     | Off; 0.25 m and 15° (Unity), 0.1 scale (Godot); presets 0.01–10 m, 1–90°, 0.01–1; per-user, persistent |
-| Transform space              | World; per-user, persistent                                                                            |
-| Axis colours                 | X red, Y green, Z blue in gizmos, guides, triad and vector fields                                      |
-| Selection outline            | Accent colour; active node brighter; occluded parts dimmed                                             |
-| Frame margin                 | 10% of the framed bounds                                                                               |
-| Overlays on a new pane       | Grid, icons and outline on; statistics off                                                             |
-| VSync                        | On; engine-wide, persisted with the project's preview preferences                                      |
-| Frame-rate cap               | Off; up to the engine maximum (240 FPS) when on; engine-wide, persisted with the preview preferences   |
-| Idle viewports               | Render on change; render every frame as an option; engine-wide, persisted with the preview preferences |
-| Thumbnail render size        | 256² at 100% scaling                                                                                   |
-| Content Browser default view | Tiles, sorted by name, details pane closed                                                             |
-
-## 6. Build and verification
-
-Native work uses the existing `projects/Oxygen.Engine/out/build-ninja` tree with
-normal Ninja parallelism and CTest; install the SDK, then rebuild Interop and
-the editor with 64-bit MSBuild. Batch engine and editor rebuilds per review pass
-rather than per edit. Run only the tests for the code being changed, one GPU
-test process at a time. Viewport behavior that depends on real input is reviewed
-by the user in the running editor at each slice pause; UI tests never drive the
-system mouse or need window focus.
-
-## 7. Exit checklist
+## 5. Exit checklist
 
 - [x] Canonical formats, migration and native producer/loader mappings (M08.1,
       M08.F1).

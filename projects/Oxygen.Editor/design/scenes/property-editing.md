@@ -159,9 +159,6 @@ uses the shared `AssetPicker` of
 [`Oxygen.Editor.Pickers`](../../../Oxygen.Editor.Pickers/README.md), which
 groups choices as Engine, Packages and Content; each owner's model decides what
 the property accepts, keeps the assigned value and captures assignment targets.
-Refactoring qualification is tracked in
-[the inspector maintenance plan](../../plan/inspector-refactoring.md),
-separately from the historical verification below.
 
 Camera binds directly to typed `PropertyBinding<float>` state instead of
 duplicate observable value/mixed fields. Disposable
@@ -188,6 +185,49 @@ Exposure asset notifications use an injected reactive `IScheduler`. Inspector
 composition supplies the existing hosting dispatcher scheduler; standalone
 models use immediate delivery without acquiring a WinUI dispatcher. Disposing
 the model cancels queued asset notifications and removes the feed subscription.
+
+## Finding and Reading Properties
+
+- **Search** matches labels, original identifiers, descriptions and keywords.
+  All the words must match. It opens the sections that match, and shows a value
+  that does not apply now, with the reason. Clearing it restores what was open
+  before.
+- **Messages** stand under the field, are announced politely, and never repeat
+  the label. Disabled, None and missing look different. Inspect and Clear are
+  separate actions.
+- **One scroller.** The component list has a limited height, and the properties
+  scroll in what remains of the panel. Nothing inside them scrolls vertically.
+- **Disclosures** are quiet: the header spans the width, the chevron is at its
+  end, and a static heading does not react. The directions of the Primary and
+  Secondary lights start closed.
+- Hover and drag never change the size of the text or the shape of a row.
+
+## Choosing the WinUI Mechanism
+
+| Mechanism                     | Use it for                                                                  | Pitfall to avoid                                                                                                              |
+| ----------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `UserControl`                 | A cohesive feature section or composed field with a known layout.           | Wrapping every label individually, or embedding another section card inside a card.                                           |
+| `Control` / `ControlTemplate` | Existing reusable, themeable controls such as PropertyCard.                 | Copying their large templates into each feature view.                                                                         |
+| Dependency property (DP)      | A control input that consumers must bind, style or update.                  | A plain CLR property does not participate in the XAML property system. DP defaults must not share mutable per-instance state. |
+| `x:Bind`                      | Typed access to the view's ViewModel or a template's `x:DataType`.          | It defaults to OneTime and uses the view/template object, not automatically DataContext. Specify OneWay/TwoWay intentionally. |
+| `{Binding}`                   | DataContext-based content, including template-parent bindings.              | Assuming WinUI supports WPF's FindAncestor binding; use explicit inputs/source or the existing view contract.                 |
+| `Style` / resources           | Fonts, padding, alignment, minimum sizes and existing control defaults.     | Styles cannot encapsulate a repeated editor plus diagnostics composition by themselves.                                       |
+| `ThemeResource`               | Brushes and other values that must follow theme changes.                    | Hardcoded dark-theme colors or globally overriding unrelated windows.                                                         |
+| `Expander`                    | Native disclosure state/input with the existing quiet style.                | Clickable grids, custom pointer toggling, lost focus visuals or a second card border.                                         |
+| `DataTemplate`                | Repeated asset/curve rows; declare `x:DataType` when the row type is known. | Using templates as arbitrary file includes for unique feature sections.                                                       |
+| `ItemsRepeater`               | Existing repeated content with its existing realization lifecycle.          | Assuming it supplies ListView selection/keyboard behavior or automatic virtualization in an unbounded layout.                 |
+
+Use DIPs, not physical pixels. DPI/rasterization scaling and accessible text
+scaling are different inputs and must be checked separately. Use Auto rows,
+MinHeight and padding for wrapping content; do not fix row heights or apply
+ScaleTransform to simulate compactness. Preserve existing control instances
+during reflow so a drag does not lose capture. Keep presentation objects such as
+brushes and curve points in the view layer, not the view model.
+
+Keep small code-behind adapters for control-specific edit events, focus,
+scrolling, flyout dismissal and realization. Use Toolkit commands for semantic
+operations (reset, inspect, clear, add/remove). Do not convert every event into
+a command or introduce a behavior package merely to achieve zero code-behind.
 
 ## Verification
 

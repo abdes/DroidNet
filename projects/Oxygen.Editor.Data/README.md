@@ -423,8 +423,8 @@ Highlights:
 - Diagnostic codes: errors like `SETGEN001`/`SETGEN002`/`SETGEN103` and warnings
   like `SETGEN101`/`SETGEN102`/`SETGEN201` help guide correct usage.
 
-See `projects/Oxygen.Editor.Data/docs/source-generator.md` for the full design
-and `projects/Oxygen.Editor.Data/Generators/README.md` for a compact developer
+See [the source generator](docs/source-generator.md) for the full design and
+`projects/Oxygen.Editor.Data/Generators/README.md` for a compact developer
 summary.
 
 ## Data Model
@@ -576,8 +576,11 @@ src/
 └── *.csproj
 
 docs/
+├── batching.md              # Saving several settings at once
 ├── data-model.md            # Detailed data model documentation
-└── db-maintenance.md        # EF Core tooling guide
+├── db-maintenance.md        # EF Core tooling guide
+├── settings-management.md   # Design of the settings
+└── source-generator.md      # Descriptors of settings, generated
 
 tests/                       # (Future: unit and integration tests)
 ```
@@ -713,6 +716,8 @@ details.
 
 ## Additional Resources
 
+- [Settings management](docs/settings-management.md) and
+  [saving several settings at once](docs/batching.md)
 - [Data Model Documentation](docs/data-model.md) — Detailed entity schemas and
   relationships
 - [Database Maintenance Guide](docs/db-maintenance.md) — EF Core tooling and

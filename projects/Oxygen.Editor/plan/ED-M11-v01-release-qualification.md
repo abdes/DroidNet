@@ -68,6 +68,10 @@ the recorded build/workload for repeatable results.
 
 ## 9. Validation Gates
 
+- [ ] Every V0.1 design was reviewed, or is explicitly marked as not needed for
+      V0.1.
+- [ ] Every open issue is resolved, or moved out of V0.1 by a decision of the
+      maintainer.
 - [ ] Every PRD-required capability has implementation and relevant automated/
       manual evidence, with no unsupported required field or unresolved scope
       item.
@@ -77,9 +81,8 @@ the recorded build/workload for repeatable results.
 - [ ] User validates the full workflow and release evidence; saved/published
       identities and actual native observations are traceable.
 
-## 10. Status Ledger Hook
+## 10. When It Is Done
 
-Only after these gates pass, record the one ED-M11 row with build, fixture and
-workflow evidence. Preserve all historical milestone evidence; new gap-closing
-results belong to their own milestones. No implementation, visual, or release
-completion is implied by creating this plan.
+Only after these gates pass, the [roadmap](../ROADMAP.md) shows ED-M11 as done.
+The evidence of the build, the fixture and the workflow stays in this plan. No
+implementation, visual result or release is implied by creating it.

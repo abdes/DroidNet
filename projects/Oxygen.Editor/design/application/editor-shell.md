@@ -22,7 +22,7 @@ Module boundaries and naming are in
 container mechanics in [scope-topology.md](scope-topology.md); documents, their
 histories and saving in [editor-documents.md](../documents/editor-documents.md)
 and [document-identity.md](../documents/document-identity.md); the menu bar in
-[workspace-title-bar.md](workspace-title-bar.md). The
+[workspace-title-bar.md](../proposals/workspace-title-bar/README.md). The
 [Shell README](../../../Oxygen.Editor.Shell/README.md) describes the behavior of
 each built service in detail.
 
@@ -44,8 +44,8 @@ each built service in detail.
 - [editor-documents.md](../documents/editor-documents.md),
   [document-identity.md](../documents/document-identity.md): documents, tabs and
   document windows.
-- [workspace-title-bar.md](workspace-title-bar.md): the menu bar over the
-  contributed commands, panel reopening and the project switcher.
+- [workspace-title-bar.md](../proposals/workspace-title-bar/README.md): the menu
+  bar over the contributed commands, panel reopening and the project switcher.
 - [diagnostics-operation-results.md](diagnostics-operation-results.md):
   operation results, which the notification policy reads.
 
@@ -218,9 +218,10 @@ fails.
 | `ContextMenuContribution` | A context (`scene-node`, `asset`, `folder`), a group, an order and a command id                                     | The feature that runs the command                     |
 
 A command's category is its menu in the menu bar
-([workspace-title-bar.md](workspace-title-bar.md) decision 8). A context menu is
-built from the context-menu contributions of its context, so keys, toolbars,
-menus and context menus run the same commands with the same enabled state.
+([workspace-title-bar.md](../proposals/workspace-title-bar/README.md) decision
+8). A context menu is built from the context-menu contributions of its context,
+so keys, toolbars, menus and context menus run the same commands with the same
+enabled state.
 
 ### 5.6 Services offered to parts
 

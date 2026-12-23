@@ -8,8 +8,8 @@ Read: [evaluation contracts](#atmosphere-and-fog-evaluation-contracts),
 
 ## Atmosphere and fog evaluation contracts
 
-[VX-IBL-01.S8](../../plan/vortex/VX-IBL-01/README.md#s8--atmosphere-and-fog-correctness)
-owns delivery and regression coverage for these seven contracts.
+The [atmosphere and fog checks](../../tools/vortex/README.md#atmosphere-and-fog)
+cover these seven contracts.
 
 - The minus-sign HG helper takes the cosine between incident propagation and
   outgoing propagation. With directions toward the camera and light, pass their
@@ -347,6 +347,10 @@ volumetric-fog parity: full media/local/sky-light injection, local-fog
 injection, temporal history, volumetric shadow artifact proof, and city-scale
 capture/analyzer proof remain required.
 
+One difference from Unreal is accepted: the volumetric history is not corrected
+with a conservative depth, so a froxel that a surface crosses may keep some old
+light.
+
 ## 1. Scope and Intent
 
 ### 1.1 Goal
@@ -420,6 +424,16 @@ Environment-family execution is split as follows:
 - Sky-light coupling required by atmosphere/fog/local-volumetric media is part
   of the Environment family; surface evaluation belongs to Stage 13.
 - Clouds remain excluded; this document must not silently pull them into scope.
+
+### 2.4 What a published product must never claim
+
+- When its source becomes unavailable, its old slot goes with it. A product that
+  is missing has an invalid index and a disabled flag, never the last valid one.
+- A new revision says that something changed. It does not say that a resource
+  exists.
+- A product of the previous frame never passes for one of this frame, unless it
+  is persistent by design and still valid. A resize, a cut or a changed feature
+  resets what depends on it.
 
 ## 3. Environment Feature Summary
 
@@ -520,7 +534,7 @@ Required authored fields:
 
 Authoring file:
 
-- [SkyAtmosphere.h](/F:/projects/DroidNet/projects/Oxygen.Engine/src/Oxygen/Scene/Environment/SkyAtmosphere.h)
+- [SkyAtmosphere.h](../../src/Oxygen/Scene/Environment/SkyAtmosphere.h)
 
 Naming note:
 
@@ -602,7 +616,7 @@ Required authored fields:
 
 Authoring file:
 
-- [Fog.h](/F:/projects/DroidNet/projects/Oxygen.Engine/src/Oxygen/Scene/Environment/Fog.h)
+- [Fog.h](../../src/Oxygen/Scene/Environment/Fog.h)
 
 Both systems describe one medium. Volumetric fog covers view depths up to its
 distance; the composite excludes analytic height fog from that range along each
@@ -634,7 +648,7 @@ Required authored fields:
 
 Authoring file:
 
-- [SkyLight.h](/F:/projects/DroidNet/projects/Oxygen.Engine/src/Oxygen/Scene/Environment/SkyLight.h)
+- [SkyLight.h](../../src/Oxygen/Scene/Environment/SkyLight.h)
 
 #### 4.2.4 Per-light atmosphere authority
 
@@ -812,8 +826,8 @@ authored parameters.
 
 Relevant files:
 
-- [PakFormat_world.h](/F:/projects/DroidNet/projects/Oxygen.Engine/src/Oxygen/Data/PakFormat_world.h)
-- [SceneAsset.h](/F:/projects/DroidNet/projects/Oxygen.Engine/src/Oxygen/Data/SceneAsset.h)
+- [PakFormat_world.h](../../src/Oxygen/Data/PakFormat_world.h)
+- [SceneAsset.h](../../src/Oxygen/Data/SceneAsset.h)
 
 ### 5.1.1 Screen HZB Mandate For Local Fog
 
@@ -946,12 +960,12 @@ runtime surface is specified.
 
 The DemoShell environment authoring stack is:
 
-- [EnvironmentSettingsService.h](/F:/projects/DroidNet/projects/Oxygen.Engine/Examples/DemoShell/Services/EnvironmentSettingsService.h)
-- [EnvironmentSettingsService.cpp](/F:/projects/DroidNet/projects/Oxygen.Engine/Examples/DemoShell/Services/EnvironmentSettingsService.cpp)
-- [EnvironmentVm.h](/F:/projects/DroidNet/projects/Oxygen.Engine/Examples/DemoShell/UI/EnvironmentVm.h)
-- [EnvironmentVm.cpp](/F:/projects/DroidNet/projects/Oxygen.Engine/Examples/DemoShell/UI/EnvironmentVm.cpp)
-- [EnvironmentDebugPanel.h](/F:/projects/DroidNet/projects/Oxygen.Engine/Examples/DemoShell/UI/EnvironmentDebugPanel.h)
-- [EnvironmentDebugPanel.cpp](/F:/projects/DroidNet/projects/Oxygen.Engine/Examples/DemoShell/UI/EnvironmentDebugPanel.cpp)
+- [EnvironmentSettingsService.h](../../Examples/DemoShell/Services/EnvironmentSettingsService.h)
+- [EnvironmentSettingsService.cpp](../../Examples/DemoShell/Services/EnvironmentSettingsService.cpp)
+- [EnvironmentVm.h](../../Examples/DemoShell/UI/EnvironmentVm.h)
+- [EnvironmentVm.cpp](../../Examples/DemoShell/UI/EnvironmentVm.cpp)
+- [EnvironmentDebugPanel.h](../../Examples/DemoShell/UI/EnvironmentDebugPanel.h)
+- [EnvironmentDebugPanel.cpp](../../Examples/DemoShell/UI/EnvironmentDebugPanel.cpp)
 
 ### 6.2 `EnvironmentSettingsService` Responsibilities
 
@@ -1470,18 +1484,17 @@ Required proof surfaces:
 The current environment path implements atmosphere, two atmosphere-light slots,
 analytic height/local fog, volumetric fog, publication and DemoShell authoring.
 Captured atmosphere/height-fog and specified-cubemap diffuse/specular products
-use automatic immediate/budgeted updates through
-[VX-IBL-01](../../plan/vortex/VX-IBL-01/README.md). Stage 13 and forward
-surfaces consume the complete product set. Remaining extensions have shared
-tracker entries:
+use automatic immediate/budgeted
+[updates](captured-sky-ibl.md#42-work-scheduling-and-atomic-publication). Stage
+13 and forward surfaces consume the complete product set. Remaining extensions
+have shared tracker entries:
 
 - VX-FOG-01: height-fog inscattering cubemaps.
 - VX-AP-01: reflection/360-view aerial-perspective resources.
 - VX-SKY-01: cubemap blending, occlusion/baking and probe extensions.
 - VX-FAMILY-01: volumetric clouds and heterogeneous volumes.
 
-See [OPEN_ITEMS.md](../../plan/vortex/OPEN_ITEMS.md) for status and next
-actions.
+See [roadmap](../../ROADMAP.md#to-decide) for status and next actions.
 
 ## 11. Implemented coverage and remaining extensions
 
@@ -1492,14 +1505,8 @@ service publishes the corresponding frame/view bindings. These paths are
 implemented in `EnvironmentLightingService.cpp`, `Fog.hlsl`, the local-fog
 passes and `VolumetricFog.hlsl`.
 
-The recorded runtime, shader and publication checks belong to
-[height fog](../../plan/vortex/VTX-M04D.2/validation.md),
-[local fog](../../plan/vortex/VTX-M04D.3/validation.md),
-[volumetric fog](../../plan/vortex/VTX-M04D.4/validation.md) and
-[aerial perspective](../../plan/vortex/VTX-M04D.6/validation.md).
-
-Remaining work is tracked in [OPEN_ITEMS.md](../../plan/vortex/OPEN_ITEMS.md):
-height-fog cubemap sampling (VX-FOG-01), reflection-view AP resources
-(VX-AP-01), clouds and heterogeneous volumes (VX-FAMILY-01). The authored
-height-fog cubemap currently publishes an invalid SRV and zero mip count; the
-reflection-360 AP constant remains zero.
+Remaining work is tracked in [roadmap](../../ROADMAP.md#to-decide): height-fog
+cubemap sampling (VX-FOG-01), reflection-view AP resources (VX-AP-01), clouds
+and heterogeneous volumes (VX-FAMILY-01). The authored height-fog cubemap
+currently publishes an invalid SRV and zero mip count; the reflection-360 AP
+constant remains zero.

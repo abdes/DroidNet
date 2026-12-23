@@ -13,7 +13,7 @@ Related:
 
 - [PRD.md](PRD.md)
 - [DESIGN.md](DESIGN.md)
-- [PLAN.md](../../plan/vortex/PLAN.md)
+- [Roadmap](../../ROADMAP.md#-vortex)
 
 Reference:
 
@@ -587,19 +587,17 @@ Vortex therefore treats these as related but distinct products:
   they do not illuminate a static cubemap skybox image or move a baked sun
   inside that image
 - static specified-cubemap and captured-sky products feed canonical Stage 13
-  diffuse/specular evaluation under the ED-M08 contract. Environment produces
-  radiance/products; IndirectLighting evaluates surface illumination. This
-  activation replaces the VTX-M08 temporary Stage 12 diffuse bridge.
+  diffuse/specular evaluation. Environment produces radiance/products;
+  IndirectLighting evaluates surface illumination. This activation replaces the
+  VTX-M08 temporary Stage 12 diffuse bridge.
 
 This split preserves the UE5.7 architecture while keeping Oxygen's current
 ownership boundaries: importer/cooker create and validate cubemap assets,
 Environment owns sky/background and SkyLight product publication, Lighting owns
 direct surface illumination, and IndirectLighting owns indirect surface
 evaluation. The [V0.1 rendering contract](editor-rendering.md) and
-[captured-sky IBL contract](captured-sky-ibl.md) define the scheduled ED-M08
-extension, algorithms and qualification. Closed VTX-M08 evidence retains its
-original static diffuse-only scope; ED-M08 implementation and rendered gates
-remain distinct from that evidence.
+[captured-sky IBL contract](captured-sky-ibl.md) define this lighting, its
+algorithms and its checks.
 
 ### 5.1.4 Detailed Renderer Flow Mapping
 
@@ -631,14 +629,14 @@ remain distinct from that evidence.
 
 ### 5.2 Layer Model
 
-For the [global exposure delivery](../../plan/vortex/exposure/README.md),
-PostProcessService also owns the small pre-HDR GPU resolve of frame-pinned P.
-InitViews/Renderer Core route validated settings, source ownership and lifecycle
-events; they do not maintain a separate numerical exposure. Stage 22 updates
-current S, then tonemapping consumes S/P. Shared views pin prior root history,
-while HDR format suitability remains per view. Existing SceneTextures leases,
-allocators and asynchronous status retire resources at the last consuming fence.
-See the [runtime contract](post-process-service.md) and
+For [exposure](exposure.md), PostProcessService also owns the small pre-HDR GPU
+resolve of frame-pinned P. InitViews/Renderer Core route validated settings,
+source ownership and lifecycle events; they do not maintain a separate numerical
+exposure. Stage 22 updates current S, then tonemapping consumes S/P. Shared
+views pin prior root history, while HDR format suitability remains per view.
+Existing SceneTextures leases, allocators and asynchronous status retire
+resources at the last consuming fence. See the
+[runtime contract](post-process-service.md) and
 [HDR product inventory](scene-textures.md#exposure-hdr-domain-and-format-inventory).
 
 The Vortex layer model is best understood as an ownership and dependency diagram
@@ -796,17 +794,17 @@ for implementers to violate while still producing compiling code. These are not
 phase-local preferences; they are architectural constraints that later
 Phase-3/4/5 LLDs must preserve.
 
-| Invariant                                     | Required Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| per-view iteration owner                      | `Renderer Core` owns published-view materialization plus current-view selection/iteration for the runtime shell. Stage 2 (`InitViews`) still runs as the per-frame publisher of per-view prepared-scene packets, but downstream stages in `SceneRenderer` consume only the current view selected in `RenderContext`; they must not silently take over the outer view-selection loop.                                                                                                                   |
-| Stage 10 contract                             | The canonical stage-10 boundary is the SceneRenderer-owned `PublishDeferredBasePassSceneTextures(ctx)` seam: call `SceneTextures::RebuildWithGBuffers()` as the family-local helper, then promote setup state, refresh scene-texture bindings, and republish shared current-view routing metadata. No alternate `TransitionGBuffersToSRV()`-style API may replace or narrow this contract.                                                                                                             |
-| Stage 12 Phase-3 ownership                    | In Phase 3, stage 12 is temporary inline `SceneRenderer::RenderDeferredLighting(ctx, scene_textures)` orchestration and may carry temporary implementation scaffolding only. In Phase 4A, CPU-side ownership moves to `LightingService`, and the temporary procedural point/spot proxy generation is replaced by persistent service-owned sphere/cone geometry. During both phases, the deferred-light shader family remains owned by the Lighting domain.                                             |
-| published scene-texture routing               | Passes consume scene textures only through published `SceneTextureBindings` routed by `ViewFrameBindings`. They must not synthesize ad hoc scene-texture bindings locally or bypass the established publication stack.                                                                                                                                                                                                                                                                                 |
-| deferred opaque contract for masked materials | Masked opaque materials participate in the deferred opaque contract. They may participate in depth prepass according to policy, but they still write GBuffers in the base pass with real alpha-clip behavior; they are not a depth-only side path and must not be rerouted into translucency.                                                                                                                                                                                                          |
-| opaque velocity policy ownership              | The active desktop deferred Phase 3 policy is opaque base-pass velocity at stage 9. Stage 3 depth-pass velocity and stage-19 late velocity remain architectural options/reserved owners, but no implementation may silently mix policy semantics or publish `SceneVelocity` from a stage that did not actually produce it.                                                                                                                                                                             |
-| physics boundary                              | `SceneVelocity` is a renderer-owned screen-space history product, not a Physics-domain linear/angular velocity signal. Physics may influence scene transforms before rendering, but `src/Oxygen/Physics` and `src/Oxygen/PhysicsModule` do not own `SceneVelocity`, its encoding, or its publication policy.                                                                                                                                                                                           |
-| previous-view history validity                | Previous-view history is keyed by the published runtime view identity, rolls forward only after a successful frame completes, and is invalidated on first frame, logical-view recreation, resize/view-rect change, camera cut, scene switch, or projection/stable-projection discontinuity. Invalid previous-view history must seed current values and force zero/fallback camera-motion velocity for that frame.                                                                                      |
-| shadow receiver demand                        | Stage 8 is the single virtual-shadow-map aggregation point. Every receiver family that samples virtual shadow maps publishes its demand product before Stage 8: opaque depth and the receiver stencil bit in Stage 3, depth-only water, front-layer translucency and hair prepasses as Stage 3 sub-passes, froxels in Stage 5. A family without a producer samples coarse pages only and says so in its LLD. See [virtual-shadow-maps.md §1.2.1](virtual-shadow-maps.md#121-receiver-demand-contract). |
+| Invariant                                     | Required Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| per-view iteration owner                      | `Renderer Core` owns published-view materialization plus current-view selection/iteration for the runtime shell. Stage 2 (`InitViews`) still runs as the per-frame publisher of per-view prepared-scene packets, but downstream stages in `SceneRenderer` consume only the current view selected in `RenderContext`; they must not silently take over the outer view-selection loop.                                                                                                                                       |
+| Stage 10 contract                             | The canonical stage-10 boundary is the SceneRenderer-owned `PublishDeferredBasePassSceneTextures(ctx)` seam: call `SceneTextures::RebuildWithGBuffers()` as the family-local helper, then promote setup state, refresh scene-texture bindings, and republish shared current-view routing metadata. No alternate `TransitionGBuffersToSRV()`-style API may replace or narrow this contract.                                                                                                                                 |
+| Stage 12 Phase-3 ownership                    | In Phase 3, stage 12 is temporary inline `SceneRenderer::RenderDeferredLighting(ctx, scene_textures)` orchestration and may carry temporary implementation scaffolding only. In Phase 4A, CPU-side ownership moves to `LightingService`, and the temporary procedural point/spot proxy generation is replaced by persistent service-owned sphere/cone geometry. During both phases, the deferred-light shader family remains owned by the Lighting domain.                                                                 |
+| published scene-texture routing               | Passes consume scene textures only through published `SceneTextureBindings` routed by `ViewFrameBindings`. They must not synthesize ad hoc scene-texture bindings locally or bypass the established publication stack.                                                                                                                                                                                                                                                                                                     |
+| deferred opaque contract for masked materials | Masked opaque materials participate in the deferred opaque contract. They may participate in depth prepass according to policy, but they still write GBuffers in the base pass with real alpha-clip behavior; they are not a depth-only side path and must not be rerouted into translucency.                                                                                                                                                                                                                              |
+| opaque velocity policy ownership              | The active desktop deferred Phase 3 policy is opaque base-pass velocity at stage 9. Stage 3 depth-pass velocity and stage-19 late velocity remain architectural options/reserved owners, but no implementation may silently mix policy semantics or publish `SceneVelocity` from a stage that did not actually produce it.                                                                                                                                                                                                 |
+| physics boundary                              | `SceneVelocity` is a renderer-owned screen-space history product, not a Physics-domain linear/angular velocity signal. Physics may influence scene transforms before rendering, but `src/Oxygen/Physics` and `src/Oxygen/PhysicsModule` do not own `SceneVelocity`, its encoding, or its publication policy.                                                                                                                                                                                                               |
+| previous-view history validity                | Previous-view history is keyed by the published runtime view identity, rolls forward only after a successful frame completes, and is invalidated on first frame, logical-view recreation, resize/view-rect change, camera cut, scene switch, or projection/stable-projection discontinuity. Invalid previous-view history must seed current values and force zero/fallback camera-motion velocity for that frame.                                                                                                          |
+| shadow receiver demand                        | Stage 8 is the single virtual-shadow-map aggregation point. Every receiver family that samples virtual shadow maps publishes its demand product before Stage 8: opaque depth and the receiver stencil bit in Stage 3, depth-only water, front-layer translucency and hair prepasses as Stage 3 sub-passes, froxels in Stage 5. A family without a producer samples coarse pages only and says so in its LLD. See [virtual-shadow-maps.md §1.2.1](../proposals/virtual-shadow-maps/README.md#121-receiver-demand-contract). |
 
 Enforcement rule:
 
@@ -1502,6 +1500,18 @@ Before finalizing a subsystem design, confirm:
 6. the subsystem’s non-goals are stated so it does not quietly become a second
    frame orchestrator
 
+### 8.7 Where a Change Belongs
+
+- It selects or removes a family of features: the composition of the renderer,
+  its capability set.
+- It changes a policy with the same features: the settings of the view.
+- It changes the order or the conditions of the work: `SceneRenderer`.
+- It changes how one operation works: that pass.
+
+A boundary is probably wrong when two responsibilities are chosen together in
+every scenario, or when a facade for a scenario becomes awkward to write. A
+responsibility that several scenarios leave out deserves to stay optional.
+
 ## 9. Refinement Contract
 
 This section defines how lower-level Vortex design documents refine this
@@ -1649,8 +1659,10 @@ infrastructure that Vortex must preserve intact:
    a `nointerpolation` `DRAW_INDEX` attribute; `SV_InstanceID` still counts from
    zero within a draw. Indirect draws and dispatches use plain `DRAW` and
    `DISPATCH` command signatures that never change root arguments, so one
-   signature per kind serves every pipeline. Root constants carry pass data
-   only. The contract is restated in `Vortex/Contracts/Draw/DrawHelpers.hlsli`.
+   signature per kind serves every pipeline. A signature that sets a root
+   constant also hangs the driver of the Radeon RX 9070 XT. Root constants carry
+   pass data only. The contract is restated in
+   `Vortex/Contracts/Draw/DrawHelpers.hlsli`.
 
 ### 10.4 Layered Shader Model
 

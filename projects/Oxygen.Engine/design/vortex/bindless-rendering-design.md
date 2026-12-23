@@ -181,14 +181,15 @@ The following renderer patterns remain explicitly raw:
 
 ### Stable semantic identity
 
-If the semantic identity is unchanged, replacement should preserve the
-descriptor slot whenever supported.
+What stays stable is the identity in the renderer: the mesh, the texture, the
+material. Its index may change, because
+[a published descriptor never changes](../../src/Oxygen/Graphics/Common/README.md#descriptor-lifetime):
 
-This is why `ResourceRegistry::Replace(...)` matters:
+- a resource that is resized or replaced gets a new descriptor
+- the new index is published for the frames that follow
+- the old descriptor and resource are retired when no frame can read them
 
-- the resource instance can change
-- the registered view can be recreated
-- the published shader-facing index stays stable
+So ask the owner for the index in each frame, and do not store it across frames.
 
 ### Publication timing
 
@@ -197,8 +198,7 @@ shader consumption.
 
 For upload-driven systems such as geometry:
 
-- allocate/register the semantic descriptor once per semantic identity
-- keep the slot stable across resize/replacement
+- allocate and register a descriptor for each version of the resource
 - publish readiness only after the upload succeeds
 
 ### Release timing
@@ -293,8 +293,8 @@ When reviewing a renderer allocation site, answer these questions in order:
 2. Does that shader treat the value as belonging to a generated semantic domain?
 3. Is the descriptor persistent across frames or tied to a stable semantic
    identity?
-4. Is the resource/view replaced in place and expected to keep the same
-   published slot?
+4. When the resource is replaced, who publishes the new index and retires the
+   old one?
 5. Is this descriptor only an implementation detail of one pass?
 
 Decision rule:
@@ -316,11 +316,6 @@ Decision rule:
 
 - `design/vortex/bindless-architecture.md` — system-wide architecture and
   contracts
-- `src/Oxygen/Renderer/Docs/bindless_conventions.md` — renderer-specific
-  conventions
-- `src/Oxygen/Renderer/Docs/Upload/geometry_uploader.md` — geometry residency
-  and publication behavior
-- `src/Oxygen/Renderer/Docs/Upload/material_binder.md` — material-domain
-  publication behavior
-- `src/Oxygen/Renderer/Docs/Upload/texture-binder.md` — texture-domain
-  publication behavior
+- [Upload](upload.md) — how data reaches the resources behind the indices
+- [Slot retirement](../../src/Oxygen/Nexus/Docs/slot-retirement.md) — when a
+  slot can be used again

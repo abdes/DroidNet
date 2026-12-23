@@ -1,6 +1,6 @@
 # V0.1 captured-sky image-based lighting
 
-Implementation and progress: [VX-IBL-01](../../plan/vortex/VX-IBL-01/README.md).
+**Status:** built.
 
 Capture atmosphere and exponential height fog into coherent diffuse/specular
 products. Use immediate updates for first use and authoring, and budgeted
@@ -32,16 +32,15 @@ consumers. Existing fog consumers can read the published SH product without
 acquiring surface-indirect ownership.
 
 The current editor `ApplySkyLight` route supplies CapturedScene, enabled at
-intensity 1. Existing atmosphere/exposure controls drive that lighting; separate
-SkyLight Inspector controls remain with
-[ED-M08 field integration](../../plan/vortex/ED-M08/README.md). Native tint,
-diffuse/specular multipliers and reflection participation keep their established
-meaning and defaults. Existing native specified-cubemap support remains a valid
-source adapter feeding the same product/evaluation contract. It is not a
-fallback when captured sky fails. No HDRI picker, local probes, geometry
-reflections, SSR, GI, clouds, local/volumetric fog capture, new AO algorithm,
-reflection occlusion or temporal denoiser is introduced by this work. Immediate
-and budgeted incremental scheduling are both part of VX-IBL-01.
+intensity 1. Existing atmosphere/exposure controls drive that lighting; the
+editor has SkyLight controls beside them. Native tint, diffuse/specular
+multipliers and reflection participation keep their established meaning and
+defaults. Existing native specified-cubemap support remains a valid source
+adapter feeding the same product/evaluation contract. It is not a fallback when
+captured sky fails. No HDRI picker, local probes, geometry reflections, SSR, GI,
+clouds, local/volumetric fog capture, new AO algorithm, reflection occlusion or
+temporal denoiser is introduced by this work. Immediate and budgeted incremental
+scheduling are both part of VX-IBL-01.
 
 ### 1.1 Automatic scheduling and canonical migration
 
@@ -614,9 +613,10 @@ or let an older completion replace a newer published generation.
 ### 4.3 Performance and latency gates
 
 Qualification uses the existing RTX 3080 / Ryzen 9950X reference, Release, the
-128-face captured-source policy, and a 60-Hz scene workload. These are
-engineering acceptance targets for VX-IBL-01. Keep all formats and sample counts
-from section 3.
+128-face captured-source policy, and a 60-Hz scene workload. Keep all formats
+and sample counts from section 3. The
+[results](../../src/Oxygen/Vortex/Benchmarks/results.md#sky-lighting) meet every
+gate.
 
 Isolated cost gates use stable base GPU clocks; full-scene gates use the default
 power policy. Record the mode with every result. The isolated benchmark enables
@@ -700,8 +700,7 @@ development diagnostics. Native visual review covers dielectric and metallic
 materials, fog/horizon response, sun movement, roughness changes and editor edit
 latency. The editor's existing environment observation includes the scene's last
 rendered IBL identity. Authoring workflows distinguish that preceding render
-snapshot from the authored values sampled at the current mutation boundary. The
-milestone plan owns execution state and evidence links.
+snapshot from the authored values sampled at the current mutation boundary.
 
 ## 6. Implementation map
 
@@ -720,8 +719,8 @@ milestone plan owns execution state and evidence links.
 [indirect lighting](indirect-lighting-service.md),
 [skybox policy](skybox-static-skylight.md) and
 [cubemap conventions](cubemap-processing.md) record their current boundaries.
-The [milestone](../../plan/vortex/VX-IBL-01/README.md) owns acceptance results;
-historical VTX-M08 captures retain their original scope.
+The [Vortex tools](../../tools/vortex/README.md#sky-lighting-checks) have the
+commands of the checks.
 
 ## 7. Primary sources and bounded choices
 
@@ -778,3 +777,40 @@ Oxygen uses a fixed global anchor and two automatic execution schedules to keep
 authoring immediate and runtime frame cost bounded. Complete-generation
 publication preserves the same filtering quality in both schedules. The 128-face
 profile and section 4.3 gates define the first qualified operating point.
+
+## 8. Measured quality
+
+- **Sky samples.** The 64 native sample directions integrate constant/linear
+  radiance without the former 14.18% linear bias. A 72-azimuth synthetic
+  positive-cosine⁸ radiance lobe at 0.3 rad elevation has **1.98% maximum
+  relative error**, versus **48.30%** for UE5.7’s fixed seed, against a
+  32,768-direction reference. This qualifies angular quadrature, not atmospheric
+  transport accuracy. Ray count, integration steps, LUT formats and dispatch
+  count are unchanged. The probe stays outside the production shader archive.
+- **Cube geometry.** 179 direction and face cases and 1,093 texel areas match
+  independent face bases and spherical-triangle areas.
+- **Images.** 144 cases compare the material and rendering-path combinations.
+  All agree within the image tolerance.
+- **Generations.** A generation of 694 dispatches in five batches is published
+  only when it is complete. All 24,576 labelled pixels match.
+
+To judge the look, use the town4new scene with a fixed camera, sky and exposure:
+a shaded wall must keep the detail of its material, and the shadow of the sun
+must stay visible.
+
+## 9. What the shared parts can serve next
+
+Several parts were built for sky lighting and are shared: immutable
+[texture upload](upload.md#immutable-texture-initialization),
+[GPU feedback](gpu-feedback.md), slot retirement, managed views,
+[group reductions](shader-contracts.md#111-group-reductions) and
+[cube geometry](shader-contracts.md#112-cubemap-geometry).
+
+| Mechanism                    | Future application; outside S7 implementation                                                                         |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Upload and managed views     | Grading/lookup textures, CPU-produced terrain inputs, procedural noise inputs, bloom/terrain/cloud resource setup.    |
+| Feedback and retirement      | Terrain generation demand/completion, retained tile or mesh versions, cloud-volume statistics and cached generations. |
+| Reductions and cube geometry | Terrain min/max/error summaries, luminance/cloud statistics, probes and cube-based planetary mapping.                 |
+
+The scheduler, the work budget and the filters stay private to sky lighting. A
+policy of one subject stays with it, even when two services share the transport.

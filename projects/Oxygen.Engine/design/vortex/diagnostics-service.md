@@ -5,12 +5,13 @@
 
 ## Exposure validation boundary
 
-The user removed the proposed reusable region-statistics/consumed-gain service
-from EX08–EX10 on 2026-09-25. LightBench uses focused native tests and existing
-readback fixtures for numerical qualification; the live application does not
-claim numerical verdicts for arbitrary edited frames. No new measurement API,
-readback scheduler, instrumented tonemap shader or runtime state is required.
-See the [approved scope](../../plan/vortex/exposure/EX08/README.md).
+A reusable service for region statistics and consumed gain was proposed and
+rejected on 2026-09-25: focused native tests already answer the question.
+LightBench uses focused native tests and existing readback fixtures for
+numerical qualification; the live application does not claim numerical verdicts
+for arbitrary edited frames. No new measurement API, readback scheduler,
+instrumented tonemap shader or runtime state is required. See
+[LightBench](../../Examples/LightBench/Docs/lightbench.md#delivery-outcomes).
 
 Existing initialization/range/FP16 eligibility status remains the bounded
 PostProcessService path. Preserve its ownership and diagnostics; this scope
@@ -811,8 +812,7 @@ M05A can close with GPU debug primitives deferred. It cannot close unless:
 4. Existing GPU timeline functionality is preserved and service-facing.
 5. Capture manifest export exists and has tests.
 6. DemoShell diagnostics panel registry is implemented, or panel rendering is
-   deferred with a named entry in
-   [OPEN_ITEMS.md](../../plan/vortex/OPEN_ITEMS.md).
+   deferred with a named entry in [roadmap](../../ROADMAP.md#to-decide).
 7. Docs/status contain exact validation evidence.
 
 ## 16. Replan Triggers

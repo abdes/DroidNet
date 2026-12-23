@@ -65,8 +65,6 @@ views (§4.5).
 - [ARCHITECTURE.md §6.2](ARCHITECTURE.md) — runtime stage table
 - [ARCHITECTURE.md §6.3.1](ARCHITECTURE.md) — deferred-core invariants
 - [occlusion.md](occlusion.md) — Stage 5 umbrella scope
-- [HZB consumer qualification](../../plan/vortex/VTX-M05B/README.md) — UE5.7
-  parity closure record
 
 ### 1.5 Classification
 
@@ -494,6 +492,11 @@ Therefore:
 
 - closest pyramid uses `max`
 - furthest pyramid uses `min`
+
+Why reversed: a float is most precise near zero, and a perspective projection
+crowds distant depths together. Putting the far plane at zero lets one cancel
+the other, so distant surfaces keep their order, even with an infinite far
+plane.
 
 ### 8.2 Viewport UV → HZB UV
 

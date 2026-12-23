@@ -48,7 +48,7 @@ storing a setting outside its row.
 
 | Setting                                                       | Scope                           | Owning service                                          | Storage                                          | Mutation API                             | Dirties scene?   | Live-applied?                                                    |
 | ------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------- | ------------------------------------------------ | ---------------------------------------- | ---------------- | ---------------------------------------------------------------- |
-| `TransformComponent.LocalPosition/Rotation/Scale`             | Scene component                 | `ISceneDocumentCommandService.EditTransformAsync`       | scene file (`TransformData`)                     | command                                  | yes              | yes (sync)                                                       |
+| `TransformComponent.LocalPosition/Rotation/Scale`             | Scene component                 | `SceneAuthoring`                                        | scene file (`TransformData`)                     | command                                  | yes              | yes (sync)                                                       |
 | `GeometryComponent.Geometry` (URI)                            | Scene component                 | `EditGeometryAsync`                                     | `GeometryComponentData.GeometryUri`              | command                                  | yes              | yes                                                              |
 | Material overrides by geometry identity/SurfaceId             | Scene component                 | Surface material command                                | Canonical scene override records                 | command                                  | yes              | yes; observed effect qualified in M08                            |
 | `PerspectiveCamera.{FOV, Near, Far, AspectMode, FixedAspect}` | Scene component                 | Camera command                                          | Canonical perspective-camera data                | command                                  | yes              | yes; target resize changes only effective view state             |
@@ -204,10 +204,9 @@ its default. Nothing is written to scene documents, history or cooked output.
 
 ### 6.1 Scene-scope settings
 
-Every scene-scope setting in §5 is mutated only through
-`ISceneDocumentCommandService`. Direct property setters on `Scene`, `SceneNode`,
-components, or slots are internal and only reachable from the command
-implementation.
+Every scene-scope setting in §5 is mutated only through `SceneAuthoring`. Direct
+property setters on `Scene`, `SceneNode`, components, or slots are internal and
+only reachable from the command implementation.
 
 ```csharp
 // allowed
@@ -289,7 +288,8 @@ Settings reach the user through these surfaces:
   with a reset to the engine defaults.
 - Output/log panel + inline error placement — for `Settings`-domain diagnostics.
 - Shell Settings menu — Themes and Density radio submenus for the Appearance
-  setting (§5; [application density](./application-density.md)).
+  setting (§5;
+  [application density](../proposals/application-density/README.md)).
 
 V0.1 does not introduce a generic Settings panel.
 
@@ -348,7 +348,7 @@ Per-setting validation lives in the command/setter, not in the UI control:
 
 Allowed:
 
-- Inspector → `ISceneDocumentCommandService` (scene-scope).
+- Inspector → `SceneAuthoring` (scene-scope).
 - Scene editor toolbar → `PreviewSettingsService` → `IEngineService` (live
   application) and `IEditorSettingsManager` (persistence).
 - Existing editor preference UI → `ISettingsService<IEngineStartupSettings>`.
@@ -357,7 +357,7 @@ Forbidden:
 
 - Inspector ↔ `IEngineService` direct read/write of any setting.
 - Inspector ↔ `ISettingsService` for any scope.
-- Scene-scope write paths bypassing `ISceneDocumentCommandService`.
+- Scene-scope write paths bypassing `SceneAuthoring`.
 - Project-scope mutation outside the owning project/content services.
 
 ## 12. Validation Gates

@@ -13,6 +13,12 @@ divided by `far_plane_m`, using unbiased clip W. Authored normal bias remains in
 metres and separate from this projection-derived footprint. This correction
 retains long-range light and off-screen caster contributions.
 
+A texel of a perspective map with half-angle `theta` and resolution `N` spans
+`2*z*tan(theta)/N` at depth `z`. The record stores the span at the far distance
+`R`, so the receiver uses `published * z/R`. Without it, a 4,096 m light with a
+1,024 map would move a receiver by several metres, through a wall or past the
+light.
+
 EX07E04 replaces the old cube linear-depth/3x3 path with unbiased projected
 reversed-Z depth, cube-array hardware comparison and receiver-side depth bias.
 Point lights and hemispherical spots share this cube contract. Native cube
@@ -22,11 +28,8 @@ counts are 1/5/29/29. Authored normal displacement remains separate, and the old
 automatic cube texel offsets are removed. The
 [implementation contract](point-shadow-filtering.md) owns the current UE5.7
 source comparison, units and qualification gates. The
-[New Sponza analysis](../../plan/vortex/exposure/EX07/EX07C/sponza-analysis.md)
-remains the historical diagnosis preceding this migration. Final baseline visual
-acceptance was received on 2026-09-25;
-[accepted results](../../plan/vortex/exposure/EX07/EX07E/validation.md) retain
-the filter quality/cost difference.
+[results](../../src/Oxygen/Vortex/Benchmarks/results.md#the-better-point-shadow-filter-costs-time)
+have the difference in cost.
 
 The baseline evidence below remains historical. EX07 supersedes its bounded
 arrays and Stage-18 deferral with the
@@ -38,28 +41,26 @@ Every required point/spot shadow is consumed by both surface families. Use
 projected records for ordinary spots, including nonzero source radius. Only
 90-degree soft cones use the existing conventional cube/multiple-face technique.
 Preserve FP32 reversed depth, per-light quality and typed identity. Ordinary
-projected spots retain 3x3 PCF; cube maps use the EX07E04 contract above. The
-[audited EX07 memory work](../../plan/vortex/exposure/EX07/EX07E/shadow-memory.md)
-selects depth-only D32 conventional targets after coordinated view/clear/PSO
-migration and production qualification; conventional targets now use D32 with
-R32 SRVs. Scene/custom stencil and VSM resources are unaffected. Retain
-unchanged conventional local depth contents across frames in per-light
-resolution buckets. Re-evaluate current caster membership so newly entering and
-leaving casters invalidate the map. Recorded contents remain pending until
-successful submission; retain the producer queue/fence dependency for every
-consumer. Failed/discarded recordings never establish reusable contents. A
-camera move alone does not invalidate a complete light-space local map. Light,
-projection, resolution, geometry bindings/transforms and depth-affecting
-material changes invalidate affected maps. Build per-source dependencies before
-instancing; hash only a caster's own transform, geometry identity/content
-revision and raster state, plus its alpha-test material and base-color texture
-revision when masked. Re-select these dependencies from all current shadow
-casters against each light volume. Unrelated transforms and texture uploads must
-not invalidate that light. `GeometryUploader` advances its content revision on
-accepted creation, explicit updates and hot reload, even when topology, handle
-generation and descriptors stay unchanged. The revision is published with
-complete resident bindings and copied into each unbatched caster source.
-Revision zero means continuity is unknown and prevents reuse for lights
+projected spots retain 3x3 PCF; cube maps use the EX07E04 contract above.
+[Shadow memory](shadow-memory.md) explains why conventional targets have no
+stencil: they use D32 with R32 SRVs. Scene/custom stencil and VSM resources are
+unaffected. Retain unchanged conventional local depth contents across frames in
+per-light resolution buckets. Re-evaluate current caster membership so newly
+entering and leaving casters invalidate the map. Recorded contents remain
+pending until successful submission; retain the producer queue/fence dependency
+for every consumer. Failed/discarded recordings never establish reusable
+contents. A camera move alone does not invalidate a complete light-space local
+map. Light, projection, resolution, geometry bindings/transforms and
+depth-affecting material changes invalidate affected maps. Build per-source
+dependencies before instancing; hash only a caster's own transform, geometry
+identity/content revision and raster state, plus its alpha-test material and
+base-color texture revision when masked. Re-select these dependencies from all
+current shadow casters against each light volume. Unrelated transforms and
+texture uploads must not invalidate that light. `GeometryUploader` advances its
+content revision on accepted creation, explicit updates and hot reload, even
+when topology, handle generation and descriptors stay unchanged. The revision is
+published with complete resident bindings and copied into each unbatched caster
+source. Revision zero means continuity is unknown and prevents reuse for lights
 influenced by that caster. This also invalidates a retained map after the light
 returns to camera coverage following an unseen geometry update. The conventional
 depth shader currently consumes undeformed geometry; adding deformation to that
@@ -148,16 +149,12 @@ then extends `ShadowFrameBindings` without pretending that Phase 4 already
 shipped spot-light or point-light conventional shadow payloads.
 
 The M05D CSM audit/remediation gate was satisfied before local-light delivery;
-it is not an outstanding blocker. See the
-[M05D closure](../../plan/vortex/VTX-M05D/README.md).
+it is not an outstanding blocker.
 
 ### 1.3 Architectural Authority
 
 - [ARCHITECTURE.md §8](ARCHITECTURE.md) — `ShadowService` ownership
-- [PLAN.md §7](../../plan/vortex/PLAN.md) — Phase 5 expansion scope
 - [shadow-service.md](shadow-service.md) — Phase 4C directional-first baseline
-- [../plan/VTX-M05D-conventional-shadow-parity.md](../../plan/vortex/VTX-M05D/README.md)
-  — CSM-first M05D execution plan
 
 ## 2. Interface Contracts
 
@@ -279,8 +276,7 @@ Slice E adds the first local-light conventional payload to
 - Stage-8 depth rendering through the existing Vortex shadow-caster draw path;
 - Stage-12 spot deferred lighting multiplies local-light attenuation by the
   sampled spot shadow visibility.
-- Stage-18 translucent spot-shadow consumption is implemented and qualified; see
-  [EX07 final acceptance](../../plan/vortex/exposure/EX07/EX07F/validation.md).
+- Stage-18 translucent surfaces read the spot shadows.
 
 Current scope:
 
@@ -386,4 +382,4 @@ provides enough benefit to replace it (VX-SHADOW-02). Point-shadow enablement is
 part of the delivered conventional-shadow path, not a pending capability gate.
 
 Track the optimization decision and VSM separately in
-[OPEN_ITEMS.md](../../plan/vortex/OPEN_ITEMS.md).
+[roadmap](../../ROADMAP.md#to-decide).

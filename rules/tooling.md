@@ -18,7 +18,8 @@ The short form, `pre-commit run --files AGENTS.md`, works only in a shell where
 `pyright`, `traverse` and `get-artifacts`.
 
 Run `./init.ps1` only when the environment is missing or broken: it installs
-packages, .NET tools and hooks. Add `-NoRestore` to skip NuGet.
+packages, .NET tools and hooks. Add `-NoRestore` to skip NuGet. Run it too after
+a [skill](../tooling/doc/init.md#skills) changed, to copy it to the machine.
 
 ## Python code
 

@@ -121,9 +121,7 @@ captured resource location. Payload bytes remain deferred. Each source builds
 its physics-key index once on first demand, reading the descriptor table only.
 Duplicate keys and malformed metadata fail loading; they cannot silently select
 a lower layer. Copied descriptor values need no source lease, while deferred
-payloads retain their actual source owners. Nonanalytic shape cooking/hydration
-gaps are tracked under
-[Physics P2.1](../../../../design/physics/softbody-vehicle-remediation-plan.md#p21-add-end-to-end-acceptance-tests-for-hydration--control-behavior).
+payloads retain their actual source owners.
 
 Data::Asset retains the read-only AssetRuntimeBindings interface. Content's
 compact bundle stores child controls and exact publication metadata. It contains

@@ -1,7 +1,8 @@
 # Camera-Relative Rendering LLD
 
 - **Phase:** renderer foundation
-- **Deliverable:** [VX-VIEW-03](../../../plan/vortex/VX-VIEW-03/README.md)
+- **Deliverable:**
+  [VX-VIEW-03](../../../plan/VX-VIEW-03-camera-relative-rendering.md)
 - **Status:** `planned` — decisions made; part of V0.1.
 
 ## Summary
@@ -11,9 +12,8 @@ view origin, which is the camera position. Every position a shader handles is
 small near the camera, so float precision follows the distance to the camera
 rather than the distance to the world origin. This is UE5.7's convention
 (`PreViewTranslation`) and the numeric foundation for the temporal resolve
-([VX-POST-02](../../../plan/vortex/OPEN_ITEMS.md#p3--unscheduled-capabilities))
-and virtual shadow maps
-([VX-SHADOW-01](../../../plan/vortex/VX-SHADOW-01/README.md)).
+([VX-POST-02](../../../plan/VX-POST-02-temporal-resolve.md)) and virtual shadow
+maps ([VX-SHADOW-01](../../../plan/VX-SHADOW-01-virtual-shadow-maps.md)).
 
 - The CPU builds every view matrix and every per-view record in double
   precision, subtracts the view origin, then converts to float.
@@ -60,8 +60,8 @@ V0.1 (CR-D3).
 Every Vortex position is absolute float today: scene transforms, the view
 matrix, `inverse_view_projection_matrix`, `camera_position`, light records,
 shadow matrices and cull boxes
-([inventory](../../../plan/vortex/VX-VIEW-03/README.md#inventory)). A float
-holds 24 significant bits, so its spacing grows with magnitude:
+([inventory](../../../plan/VX-VIEW-03-camera-relative-rendering.md#inventory)).
+A float holds 24 significant bits, so its spacing grows with magnitude:
 
 | Distance from origin | Float spacing |
 | -------------------: | ------------: |
@@ -114,7 +114,7 @@ per-instance relative matrices (§5.1).
 ## 2. Decisions
 
 Decided 2026-10-12, with CR-D3 and CR-D10 revised 2026-10-28. The plan is the
-[milestone](../../../plan/vortex/VX-VIEW-03/README.md#decisions).
+[milestone](../../../plan/VX-VIEW-03-camera-relative-rendering.md#decisions).
 
 | ID     | Decision                                                                                                                                                                                                                                                                                                                                                            | Status  |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
@@ -175,8 +175,7 @@ the float camera transform:
 
 - `translated_world_to_view`: rotation only (the eye is the origin).
 - `view_to_clip`: the projection; jittered when the temporal resolve is active
-  ([VX-POST-02](../../../plan/vortex/OPEN_ITEMS.md#p3--unscheduled-capabilities)
-  owns jitter).
+  ([VX-POST-02](../../../plan/VX-POST-02-temporal-resolve.md) owns jitter).
 - `stable_view_to_clip`: the projection without jitter.
 - `translated_world_to_clip`, `stable_translated_world_to_clip` and their
   inverses.
@@ -208,13 +207,13 @@ position.
 
 ## 5. GPU ABI
 
-The layouts below are entries in the generated contract schema
-([VX-GPU-01](../../../plan/vortex/VX-GPU-01/README.md) S8); C++ and HLSL mirrors
-are generated. Records this design changes that are still hand-written move into
-the schema in the slice that changes them: the light grid constants, deferred
-light constants, `ForwardLocalLightRecord`, `EnvironmentViewData`, ground-grid
-constants, local fog instances, `IblSkySnapshot` and the transform buffers
-(`WorldTransform`).
+The layouts below are entries in the
+[generated contract schema](../../vortex/shader-contracts.md#410-generated-shared-contracts);
+C++ and HLSL mirrors are generated. Records this design changes that are still
+hand-written move into the schema in the slice that changes them: the light grid
+constants, deferred light constants, `ForwardLocalLightRecord`,
+`EnvironmentViewData`, ground-grid constants, local fog instances,
+`IblSkySnapshot` and the transform buffers (`WorldTransform`).
 
 ### 5.1 World Transform Record
 
@@ -330,17 +329,17 @@ each reads one inputs record captured at record time. Every inputs record that
 carries a view or projection matrix carries its translated form and the
 double-float origin it is relative to:
 
-| Pass                                        | Translated inputs                                                                                                            |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Contact-shadow caster depth                 | Camera origin, `translated_world_to_view`, `view_to_clip`                                                                    |
-| Shadow depth                                | Shadow origin, `shadow_translated_to_clip` (directional: the fitted cascade record), light position relative to `O_s`        |
-| Occlusion culling                           | The culling view's origin and translated clip matrix                                                                         |
-| Light grid                                  | `translated_world_to_view`                                                                                                   |
-| Receiver fit and receiver mask              | Camera origin, `clip_to_translated_world`, translated view matrix, shadow origins                                            |
-| Local fog tiled culling                     | Translated frustum planes                                                                                                    |
-| Camera aerial perspective                   | Camera position relative to the planet center                                                                                |
-| LUT and capture passes with a view position | The capture origin                                                                                                           |
-| Temporal resolve, VSM passes                | Per [temporal-resolve.md](../temporal-resolve/README.md) and [VSM §5](../../vortex/virtual-shadow-maps.md#5-epoch-algorithm) |
+| Pass                                        | Translated inputs                                                                                                         |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Contact-shadow caster depth                 | Camera origin, `translated_world_to_view`, `view_to_clip`                                                                 |
+| Shadow depth                                | Shadow origin, `shadow_translated_to_clip` (directional: the fitted cascade record), light position relative to `O_s`     |
+| Occlusion culling                           | The culling view's origin and translated clip matrix                                                                      |
+| Light grid                                  | `translated_world_to_view`                                                                                                |
+| Receiver fit and receiver mask              | Camera origin, `clip_to_translated_world`, translated view matrix, shadow origins                                         |
+| Local fog tiled culling                     | Translated frustum planes                                                                                                 |
+| Camera aerial perspective                   | Camera position relative to the planet center                                                                             |
+| LUT and capture passes with a view position | The capture origin                                                                                                        |
+| Temporal resolve, VSM passes                | Per [temporal-resolve.md](../temporal-resolve/README.md) and [VSM §5](../virtual-shadow-maps/README.md#5-epoch-algorithm) |
 
 The schema check (G6) covers inputs records as well as `b1`.
 
@@ -382,7 +381,7 @@ A shadow map's origin `O_s` is chosen on the CPU in double:
 | Directional cascade | The CPU cascade center, snapped in double absolute light space to the loose cascade's texel grid; the record also carries its texel-phase remainders |
 | Spot                | The light position                                                                                                                                   |
 | Point (each face)   | The light position                                                                                                                                   |
-| VSM clipmap level   | The snapped clipmap origin ([VSM §3](../../vortex/virtual-shadow-maps.md#3-constants-and-coordinate-spaces))                                         |
+| VSM clipmap level   | The snapped clipmap origin ([VSM §3](../virtual-shadow-maps/README.md#3-constants-and-coordinate-spaces))                                            |
 
 **Raster.** The shadow pass inputs record carries `O_s` and
 `shadow_translated_to_clip`. The mesh-position helper translates by `O_s`
@@ -484,7 +483,7 @@ images identical to the previous slice within the gate tolerance. Absolute and
 translated code never coexist for one family. The last migration slice sets the
 origin to the eye and runs the precision gates (§13). Each family is listed with
 its slice in the
-[milestone plan](../../../plan/vortex/VX-VIEW-03/README.md#slices).
+[milestone plan](../../../plan/VX-VIEW-03-camera-relative-rendering.md#slices).
 
 ## 12. Failure Modes and Diagnostics
 

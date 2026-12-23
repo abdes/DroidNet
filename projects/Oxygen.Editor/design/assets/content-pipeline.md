@@ -71,10 +71,6 @@ readers and installed schema compatibility together; recook affected content.
 Normal readers reject retired formats. Useful pre-V0.1 migration is a separate
 one-time development operation, not a shipping legacy execution path.
 
-Existing integration/evidence is recorded in the milestone ledger. That
-historical scope does not establish the newly required surface or rendering
-behavior.
-
 ## 5. Target Design
 
 ```text

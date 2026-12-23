@@ -14,9 +14,6 @@
 # in Unix via a file share from Windows, the scripts will work.
 *.sh text eol=lf
 
-# Captured Vortex evidence and source snapshots retain their recorded bytes.
-projects/Oxygen.Engine/plan/vortex/**/evidence/** -text -diff
-
 # Preserve the captured scene input byte-for-byte.
 projects/Oxygen.Engine/Examples/LightBench/test/Data/auto-full-scene.json -text -diff
 

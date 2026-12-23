@@ -1,7 +1,6 @@
 # Environment Authoring LLD
 
-Status: **Final V0.1 contract**. Delivery and rendered evidence are recorded in
-[IMPLEMENTATION_STATUS.md](../../plan/IMPLEMENTATION_STATUS.md).
+Status: **Final V0.1 contract**.
 
 Last Updated: 2026-12-10
 
@@ -27,7 +26,7 @@ belongs to workspace/view state and does not alter these values. See
 [scene model](scene-authoring-model.md),
 [live sync](../preview/live-engine-sync.md),
 [content pipeline](../assets/content-pipeline.md) and
-[standalone qualification](../preview/standalone-runtime-validation.md).
+[standalone qualification](../proposals/standalone-runtime-validation/README.md).
 
 ## 2. Canonical source and validation
 
@@ -333,8 +332,7 @@ Expected conversion examples are independently authored for qualification.
 
 ### Exposure extension and persistence layout
 
-The
-[exposure implementation package](../../../Oxygen.Engine/plan/vortex/exposure/README.md)
+The engine's [exposure](../../../Oxygen.Engine/design/vortex/exposure.md)
 extends the existing adapters; it does not introduce another editor exposure
 model. The editor presents Manual, ManualCamera and Auto; ManualCamera uses the
 selected camera's aperture, shutter rate and ISO. Use one canonical native
@@ -578,9 +576,9 @@ Required engine work includes complete two-directional surface/shadow
 processing, captured-sky diffuse/specular processing, receiver and grading
 effects, and cache invalidation. They are not deferred because source storage
 already exists. Deferred boundaries are recorded in the owning
-[engine capability record](../../../Oxygen.Engine/plan/vortex/ED-M08/deferred-capabilities.md).
-When relevant engine code is modified, add its linked TODO(post-v0.1, ID) beside
-the deferred boundary; do not annotate unrelated untouched files wholesale.
+[engine capability record](../../../Oxygen.Engine/ROADMAP.md#to-decide). When
+relevant engine code is modified, add its linked TODO(post-v0.1, ID) beside the
+deferred boundary; do not annotate unrelated untouched files wholesale.
 
 ## 10. Qualification and rejected alternatives
 

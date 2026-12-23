@@ -1,7 +1,56 @@
 # Markdown documents
 
+- **Purpose:** How to write, start and check any Markdown document.
+- **Reviewed:** Not yet
+
+[How a document starts](#how-a-document-starts) · [Writing](#writing) ·
+[READMEs](#readmes) · [Indexes](#indexes) · [Diagrams](#diagrams) ·
+[Checking](#checking) · [Root documents](#root-documents)
+
 For READMEs, guides, references and every other document.
 [Designs and proposals](designs.md) and [plans](plans.md) have more rules.
+
+## How a document starts
+
+With what its reader must know before relying on it, right under the title:
+
+```markdown
+# Loose root publication
+
+- **Purpose:** How a cooked folder is published while others read it.
+- **Status:** Partly built. Recovery after a crash is missing: CP-02.
+- **Reviewed:** 2030-01-15
+```
+
+- **Purpose** is one sentence: what the reader finds here. It says what the
+  title is too short to say, and the text below never repeats it, nor the
+  status. Write it to stay true: no counts, no list of what the document holds
+  today.
+- **Status** is for designs, proposals and plans only. It is one word, from the
+  list for [designs](designs.md#status-place-name) or for
+  [plans](plans.md#the-document), then the one thing the reader must know: what
+  is missing, what comes next, or what replaced it, with its link. Any other
+  document describes what is there now, and has no status.
+- **Reviewed** is the day the maintainer last went through the whole document
+  and made sure that it is not stale. The older it is, the less the reader
+  relies on the document. Set it only when the maintainer has done that review
+  with you. No other edit changes it, however large. Until the first review, it
+  says `Not yet`.
+
+Add no other property. The path already says which project the document belongs
+to and what kind it is, and Git says who changed it, when and why.
+
+In a document that does not fit on two screens, the links to its sections come
+next, one after the other and without a heading. Link the sections only, never
+what is inside them: that list would grow with the document.
+
+```markdown
+[Scenarios](#scenarios) · [The protocol](#the-protocol) ·
+[Decisions](#decisions)
+```
+
+READMEs have neither: their first paragraph is their purpose. The `README.md` of
+a design with several documents is a design, and starts like one.
 
 ## Writing
 
@@ -16,7 +65,6 @@ For READMEs, guides, references and every other document.
   today, but never recommend what the design will remove.
 - When you rewrite a document, keep its explanations, examples and diagrams. If
   something must go, show it to the maintainer first.
-- Start a long document with a short linked summary of its parts.
 - Documentation work does not change code or configuration. Report the faults
   you find there.
 
@@ -38,6 +86,31 @@ how to get them. The code documents the rest.
 No badges, exhaustive file trees or repeated setup. Put a list of facts in a
 table. When one subject fills several screens, give it its own document and link
 it.
+
+## Indexes
+
+An index is a `README.md` that leads to other documents, such as
+`design/README.md`. It has one job: from the root of the repository, link by
+link, anyone reaches the document they need, a person or an agent that was asked
+a question.
+
+- **It lists subjects**, one line each: the name of the subject, linked to its
+  folder, or to its document when it has only one. The names of the documents
+  and their purposes do the rest.
+- **It says nothing about them.** No questions, answers, summaries, states or
+  counts. Each would be a copy, and the copy goes stale when the document
+  changes. What a document holds is in its [purpose](#how-a-document-starts),
+  and nowhere else.
+- **It does not list what is found by its place.** Every project and module may
+  have a `README.md`, and whoever works on it
+  [reads it](../AGENTS.md#what-to-read). The same goes for `AGENTS.md`,
+  `ROADMAP.md` and the plans in `plan/`. A document with a name of its own is
+  linked: from the index, or from the README of its module.
+- **One index leads to a subject**: the nearest one above it. That index leads
+  to the documents beside the code too, through the `Docs/` folder of their
+  module.
+- **It changes only when a subject appears, moves or goes**, in the same change.
+  When it has to change more often, it says too much.
 
 ## Diagrams
 
@@ -96,7 +169,21 @@ move an existing one, unless you are asked to.
 | `BUILD_SYSTEM.md`   | How does it build, and what must I respect when I change that?                                                                           |
 | `PROJECT_LAYOUT.md` | Where does a new file go?                                                                                                                |
 | `ROADMAP.md`        | What are we doing now, what comes next, what is for later, and what is done? One line per item, linked to its [plan](plans.md) or issue. |
-| `design/README.md`  | Which design answers my question? Every design is listed there.                                                                          |
+| `design/README.md`  | Which subjects have designs, and where are they? It is an [index](#indexes).                                                             |
 
 They describe the project as it is now and leave detail to the designs. Only
 `ROADMAP.md` carries status.
+
+In a `ROADMAP.md`, the title of a project that has milestones starts with an
+icon, so that the eye finds it. No other title has one. The section of a version
+starts with the links to its projects. Beside a code, say in words what it
+stands for.
+
+A roadmap tracks the projects and their milestones, so that the reader knows
+where we are. The milestones of a project are in their order. How the work is
+scheduled is decided in the [plans](plans.md): the roadmap only warns the
+planner.
+
+Such a warning is a note under the table, and its number (¹) stands beside the
+milestone whose planner needs it. Before you write one, ask who would plan
+differently after reading it. If nobody would, leave it out.

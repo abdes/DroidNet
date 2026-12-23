@@ -127,9 +127,7 @@ When adding/modifying PakFormat structures:
 
 ## Descriptor-local references (M08.F1)
 
-Native producers, readers and packaging implement this layout. The
-[format milestone](../../../../../Oxygen.Editor/plan/ED-M08.F1-descriptor-local-references.md)
-owns the remaining editor authoring and qualification.
+Native producers, readers and packaging implement this layout.
 
 [PakFormatVersions.inc](../PakFormatVersions.inc) defines the current container,
 index and asset versions. Native format declarations, producers and inspection

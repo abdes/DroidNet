@@ -6,8 +6,7 @@ surface evaluation. Forward and translucent passes use the same evaluator.
 
 Read: [execution](#execution), [resources](#resources),
 [future families](#future-families). Algorithms and product contracts belong to
-[captured-sky IBL](captured-sky-ibl.md); delivery and validation belong to
-[VX-IBL-01](../../plan/vortex/VX-IBL-01/README.md).
+[captured-sky IBL](captured-sky-ibl.md).
 
 ## Execution
 
@@ -49,12 +48,11 @@ per-view sky history, product queue or duplicate resource pool.
 
 ## Validation
 
-The [acceptance record](../../plan/vortex/VX-IBL-01/README.md#acceptance) links
-the product, material, render-path and native/editor image checks. RenderDoc
-verifies one Stage 13 apply and no Stage 12 ambient draw. Tests cover
-independent controls, normal maps, sidedness, pre-exposure, valid/invalid
-metadata and view isolation. Matched direct-light buffers remain unchanged when
-IBL is enabled.
+The [checks](../../tools/vortex/README.md#sky-lighting-checks) cover products,
+materials and render paths. RenderDoc verifies one Stage 13 apply and no Stage
+12 ambient draw. Tests cover independent controls, normal maps, sidedness,
+pre-exposure, valid/invalid metadata and view isolation. Matched direct-light
+buffers remain unchanged when IBL is enabled.
 
 ## Future families
 
@@ -64,9 +62,8 @@ qualification; they are not dependencies of sky IBL. Future AO is produced
 before indirect apply, and reflection/history processing retains its own
 internal owner. Temporal histories remain distinct by technique and view.
 
-[VX-INDIRECT-01](../../plan/vortex/OPEN_ITEMS.md#p3--unscheduled-capabilities)
-owns two decisions: where ScreenSpaceAO is published, and which reflection
-increment follows sky lighting (SSR, captures or another bounded capability).
-Full GI, denoisers, hair-specific branches and specialized reflection
-permutations remain within
-[VX-FAMILY-01](../../plan/vortex/OPEN_ITEMS.md#p3--unscheduled-capabilities).
+[VX-INDIRECT-01](../../ROADMAP.md#vx-indirect-01) owns two decisions: where
+ScreenSpaceAO is published, and which reflection increment follows sky lighting
+(SSR, captures or another bounded capability). Full GI, denoisers, hair-specific
+branches and specialized reflection permutations remain within
+[VX-FAMILY-01](../../ROADMAP.md#vx-family-01).

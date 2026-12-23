@@ -25,7 +25,8 @@ for developing WinUI applications. Its focus on automation and quality
 assurance, combined with its modular architecture, makes it a powerful tool for
 any developer working with WinUI and WinAppSDK. Happy coding!
 
-The projects we work on are in the [roadmap](ROADMAP.md).
+The projects we work on are in the [roadmap](ROADMAP.md). How we work, and what
+to read before a change, is in [AGENTS.md](AGENTS.md).
 
 ## Key Features
 

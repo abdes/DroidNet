@@ -155,7 +155,7 @@ recorded by the owning LLD/milestone plan.
 | `SUCCESS-006` | Source import, descriptor generation, cook, mount, and standalone load have visible success/failure states.                                     |
 | `SUCCESS-007` | Material assets can be created, edited, assigned, cooked, and previewed through real editor UI.                                                 |
 | `SUCCESS-008` | Viewport selection, node icons, and transform gizmo UX are delivered late in V0.1 rather than blocking early engine/editor plumbing.            |
-| `SUCCESS-009` | [IMPLEMENTATION_STATUS.md](./plan/IMPLEMENTATION_STATUS.md) records one concise validation summary for the milestone.                           |
+| `SUCCESS-009` | The [roadmap](ROADMAP.md) has the state of every milestone, and its plan has the proof until it is finished.                                    |
 
 ## 7. Validation Policy
 
@@ -184,14 +184,15 @@ especially for domain logic, serialization round trips, descriptor generation,
 asset identity, component defaults, settings behavior, and testable view-models.
 Manual workflow validation is acceptable when automation is disproportionately
 expensive, especially for WinUI and embedded-engine integration flows. Milestone
-validation must reference the relevant `REQ-XXX` and `SUCCESS-XXX` IDs and be
-summarized once in [IMPLEMENTATION_STATUS.md](./plan/IMPLEMENTATION_STATUS.md).
+validation must reference the relevant `REQ-XXX` and `SUCCESS-XXX` IDs, in the
+plan of the milestone.
 
 ## 8. Closed V0.1 Capability And UI Scope
 
-This matrix is the release boundary. The linked field tables define the exact
-editable fields within each row; engine/schema additions do not silently expand
-V0.1. Read-only identity, diagnostics, and editor metadata do not require
+This matrix is the release boundary. An exclusion named here or in a design is
+not permission to leave out a required field. The linked field tables define the
+exact editable fields within each row; engine/schema additions do not silently
+expand V0.1. Read-only identity, diagnostics, and editor metadata do not require
 runtime projection. All editable authored fields below require commands,
 validation, undo/redo, save/reopen, cook/load preservation, and the stated
 preview behavior.

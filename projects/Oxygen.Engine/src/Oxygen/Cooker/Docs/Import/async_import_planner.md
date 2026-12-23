@@ -1,8 +1,8 @@
 # Import Planner and Readiness Tracking
 
 `ImportPlanner` builds the dependency plan of one model import and tracks the
-readiness of each plan item. It is job-scoped and not thread-safe: the model
-job creates one, registers items and dependencies, calls `MakePlan()`, and the
+readiness of each plan item. It is job-scoped and not thread-safe: the model job
+creates one, registers items and dependencies, calls `MakePlan()`, and the
 `WorkDispatcher` runs the plan (see
 [async_import_pipeline_v2.md](async_import_pipeline_v2.md#model-import-plan)).
 
@@ -10,8 +10,7 @@ The planner owns the graph and the readiness state only. It does not parse
 formats, own cooked output or store results; payloads are opaque handles into
 the job's `WorkPayloadStore`, and pipelines stay compute-only.
 
-Source:
-[ImportPlanner.h](../../Import/Internal/ImportPlanner.h) and
+Source: [ImportPlanner.h](../../Import/Internal/ImportPlanner.h) and
 [ImportPlanner.cpp](../../Import/Internal/ImportPlanner.cpp).
 
 ## Plan items
@@ -42,8 +41,8 @@ struct PlanStep { PlanItemId item_id;
 ```
 
 `PlanItemId` is the item's registration index and a lookup key into the
-planner's tables, never a constructor argument. A `PlanStep` is one item and
-the producers it waits for; the plan has one step per item.
+planner's tables, never a constructor argument. A `PlanStep` is one item and the
+producers it waits for; the plan has one step per item.
 
 ## Dependencies
 
@@ -56,9 +55,20 @@ The planner infers nothing. The job declares each edge with
 | Geometry | Its mesh build, and the materials its submeshes use |
 | Scene    | Every geometry                                      |
 
-A consumer needs only that the producer step completed. Duplicate edges
-(same consumer and producer) are ignored. The job keeps the produced results in
-its own cache keyed by `PlanItemId`; the planner only signals completion.
+A consumer needs only that the producer step completed. Duplicate edges (same
+consumer and producer) are ignored. The job keeps the produced results in its
+own cache keyed by `PlanItemId`; the planner only signals completion.
+
+## Between imports
+
+The planner orders the work inside one model import. Between imports, kinds of
+asset are equals: a scene never cooks its geometry, a geometry never cooks its
+materials, and a material never cooks its textures. Each names what it needs,
+and the need must be cooked already or be part of the same run. The manifest's
+`depends_on` gives the order.
+
+The alternative, a job that cooks what it finds missing, would hide work that
+nobody asked for, and cook a shared asset once for each asset that uses it.
 
 ## API
 
@@ -126,20 +136,20 @@ producer's result, and it enqueues each dependent whose tracker becomes ready.
 
 The dispatcher keeps ready items in per-kind buckets and submits them
 round-robin across the kinds that still have queue capacity. Results are
-collected as pipelines finish; each is emitted through the session, which
-marks its dependents. A run stops with an error when:
+collected as pipelines finish; each is emitted through the session, which marks
+its dependents. A run stops with an error when:
 
 - no pipeline can take the ready work (`import.plan.capacity_blocked`);
 - nothing is pending and the plan is incomplete (`import.plan.deadlock`);
-- a result cannot be mapped back to its item
-  (`import.plan.texture_unmapped`, `buffer_unmapped`, `material_unmapped`,
-  `mesh_build_unmapped`, `geometry_unmapped`, `scene_unmapped`);
+- a result cannot be mapped back to its item (`import.plan.texture_unmapped`,
+  `buffer_unmapped`, `material_unmapped`, `mesh_build_unmapped`,
+  `geometry_unmapped`, `scene_unmapped`);
 - a plan input is missing (`import.plan.mesh_missing`,
   `import.plan.material_key_missing`, `import.plan.surface_invalid`).
 
 Cancellation stops the pipelines through the job nursery and the items' stop
-tokens, and the job completes as cancelled
-(see [Outcome](async_import_pipeline_v2.md#outcome)).
+tokens, and the job completes as cancelled (see
+[Outcome](async_import_pipeline_v2.md#outcome)).
 
 ## See also
 

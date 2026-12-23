@@ -1,12 +1,9 @@
 # Input Authoring LLD
 
-Status: `design approved (ED-M10.1, 2026-10-11)`; identity rewritten to the
-input source contract (2026-10-19); delivered by
-[ED-M10](../../plan/ED-M10-input-authoring.md).
-
-Last updated: 2026-11-03
-
-Last Updated: 2026-10-20 01:32
+- **Purpose:** How input actions and their mappings are created and edited.
+- **Status:** Partly built. The model, its rules and the cooking exist; the
+  editors do not: [ED-M10](../../plan/ED-M10-input-authoring.md).
+- **Reviewed:** Not yet
 
 Summary: users author input actions and input mapping contexts in input sources,
 the engine's `*.input.json` files, from the Content Explorer and two focused
@@ -753,7 +750,7 @@ request; the user interface items await the owner at ED-M10.1.
 [mf]: ../../plan/ED-M10-input-authoring.md#must-fix-before-the-input-ui
 [findings]: ../../plan/ED-M10-input-authoring.md#findings-from-the-analysis
 [input-cooking]:
-  ../../../Oxygen.Engine/design/content/input-cooking-architecture.md
+  ../../../Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/input-cooking-architecture.md
 [player-start]:
   ../../../Oxygen.Engine/design/runtime/scene-instantiation-and-player.md#scene-start-state
 [aid]: ../assets/asset-identity.md#5-target-design

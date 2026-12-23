@@ -43,7 +43,7 @@ render stages, services, and composition) and a backend-agnostic graphics layer
 
 Vortex renderer:
 
-- `plan/vortex/PLAN.md` is the roadmap/status entry point.
+- `ROADMAP.md` has the milestones and their state.
 - `design/vortex/README.md` links the current renderer design package.
 - `src/Oxygen/Vortex/SceneRenderer/SceneRenderer.h` owns frame rendering,
   view-family execution, and stage orchestration.
@@ -167,29 +167,29 @@ reads and writes without blocking a thread. Serio depends on Base and OxCo.
 
 ## Module Map (Quick Reference)
 
-| Module            | Responsibility                                        | Key Entry Points                            |
-| ----------------- | ----------------------------------------------------- | ------------------------------------------- |
-| `Base`            | Core utilities, logging, resource handles, type lists | `src/Oxygen/Base/Logging.h`, `Resource.h`   |
-| `Core`            | Shared engine types, frame context                    | `src/Oxygen/Core/FrameContext.h`            |
-| `Composition`     | Object/component system with pooled storage           | `src/Oxygen/Composition/README.md`          |
-| `Engine`          | Frame orchestration and module lifecycle              | `src/Oxygen/Engine/AsyncEngine.h`           |
-| `Vortex`          | View planning, render stages, services, composition   | `plan/vortex/PLAN.md`, `src/Oxygen/Vortex/` |
-| `Graphics`        | Device abstraction, resources, command recording      | `src/Oxygen/Graphics/README.md`             |
-| `Loader`          | Graphics backend loader                               | `src/Oxygen/Loader/README.md`               |
-| `Scene`           | Scene graph, nodes, queries, environment              | `src/Oxygen/Scene/Scene.h`                  |
-| `Content`         | PAK asset pipeline and loaders                        | `src/Oxygen/Content/README.md`              |
-| `Data`            | Immutable runtime asset representations               | `src/Oxygen/Data/README.md`                 |
-| `Input`           | Actions/triggers/mappings + snapshots                 | `src/Oxygen/Input/README.md`                |
-| `Platform`        | Windowing, input capture, OS services                 | `src/Oxygen/Platform/Platform.h`            |
-| `Console`         | CVars and command execution                           | `src/Oxygen/Console/README.md`              |
-| `Config`          | Engine/graphics/renderer config structs               | `src/Oxygen/Config/`                        |
-| `OxCo`            | Structured concurrency                                | `src/Oxygen/OxCo/README.md`                 |
-| `Nexus`           | Bindless index reuse utilities                        | `src/Oxygen/Nexus/`                         |
-| `Serio`           | Devices, streams, serialization, awaitable file IO    | `src/Oxygen/Serio/`                         |
-| `ImGui`           | ImGui integration and passes                          | `src/Oxygen/ImGui/`                         |
-| `EditorInterface` | Editor-facing API and engine runner                   | `src/Oxygen/EditorInterface/Api.h`          |
-| `Clap`            | CLI utilities                                         | `src/Oxygen/Clap/README.md`                 |
-| `TextWrap`        | Text layout utilities                                 | `src/Oxygen/TextWrap/README.md`             |
+| Module            | Responsibility                                        | Key Entry Points                          |
+| ----------------- | ----------------------------------------------------- | ----------------------------------------- |
+| `Base`            | Core utilities, logging, resource handles, type lists | `src/Oxygen/Base/Logging.h`, `Resource.h` |
+| `Core`            | Shared engine types, frame context                    | `src/Oxygen/Core/FrameContext.h`          |
+| `Composition`     | Object/component system with pooled storage           | `src/Oxygen/Composition/README.md`        |
+| `Engine`          | Frame orchestration and module lifecycle              | `src/Oxygen/Engine/AsyncEngine.h`         |
+| `Vortex`          | View planning, render stages, services, composition   | `design/vortex/`, `src/Oxygen/Vortex/`    |
+| `Graphics`        | Device abstraction, resources, command recording      | `src/Oxygen/Graphics/README.md`           |
+| `Loader`          | Graphics backend loader                               | `src/Oxygen/Loader/README.md`             |
+| `Scene`           | Scene graph, nodes, queries, environment              | `src/Oxygen/Scene/Scene.h`                |
+| `Content`         | PAK asset pipeline and loaders                        | `src/Oxygen/Content/README.md`            |
+| `Data`            | Immutable runtime asset representations               | `src/Oxygen/Data/README.md`               |
+| `Input`           | Actions/triggers/mappings + snapshots                 | `src/Oxygen/Input/README.md`              |
+| `Platform`        | Windowing, input capture, OS services                 | `src/Oxygen/Platform/Platform.h`          |
+| `Console`         | CVars and command execution                           | `src/Oxygen/Console/README.md`            |
+| `Config`          | Engine/graphics/renderer config structs               | `src/Oxygen/Config/`                      |
+| `OxCo`            | Structured concurrency                                | `src/Oxygen/OxCo/README.md`               |
+| `Nexus`           | Bindless index reuse utilities                        | `src/Oxygen/Nexus/`                       |
+| `Serio`           | Devices, streams, serialization, awaitable file IO    | `src/Oxygen/Serio/`                       |
+| `ImGui`           | ImGui integration and passes                          | `src/Oxygen/ImGui/`                       |
+| `EditorInterface` | Editor-facing API and engine runner                   | `src/Oxygen/EditorInterface/Api.h`        |
+| `Clap`            | CLI utilities                                         | `src/Oxygen/Clap/README.md`               |
+| `TextWrap`        | Text layout utilities                                 | `src/Oxygen/TextWrap/README.md`           |
 
 ## Integration Contracts (What to Touch for New Features)
 
@@ -235,7 +235,7 @@ New input features:
 ## Where to Go Deeper
 
 - Frame model and phase contracts: `src/Oxygen/Engine/README.md`.
-- Vortex renderer roadmap and design: `plan/vortex/PLAN.md` and
+- Vortex renderer roadmap and design: `ROADMAP.md` and
   `design/vortex/README.md`.
 - Graphics backend contracts: `src/Oxygen/Graphics/Common/README.md`.
 - Scene environment and rendering implications:

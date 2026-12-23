@@ -794,7 +794,7 @@ recover before project validation and mounting. ED-M08 evidence lives under its
 explicit owned `EvidenceRoot`, defaulting to repository
 `artifacts/ed-m08/runs/<operation-id>/`; it is not inferred from the project
 layout. The
-[standalone qualification contract](../preview/standalone-runtime-validation.md#5-ownership-build-isolation-and-dependency-direction)
+[standalone qualification contract](../proposals/standalone-runtime-validation/README.md#5-ownership-build-isolation-and-dependency-direction)
 owns development build staging, evidence containment and protocol manifests.
 Templates ship neither cooked products nor qualification artifacts. Ordinary
 native compatibility checks each capability's actual dependencies and producer

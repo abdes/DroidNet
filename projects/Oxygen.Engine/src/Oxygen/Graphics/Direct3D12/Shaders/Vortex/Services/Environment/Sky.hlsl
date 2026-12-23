@@ -93,7 +93,7 @@ static float3 GetAtmosphereTransmittance(
 
 // TODO(post-v0.1, EV01-CELESTIAL-SURFACE): Add celestial surface/phase shading.
 // This helper renders an analytic disk; Secondary does not imply a phased Moon.
-// Scope: plan/vortex/ED-M08/deferred-capabilities.md#ev01-celestial-surface
+// Scope: ROADMAP.md#ev01-celestial-surface
 static float3 GetLightDiskLuminance(
     float3 planet_center_to_camera,
     float3 world_dir,

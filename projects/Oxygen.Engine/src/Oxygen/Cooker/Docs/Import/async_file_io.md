@@ -11,9 +11,9 @@ The import reads its sources and writes its cooked files through one
 over its `asio::io_context`. `ImportManifest::AnalyzeSources`, which builds its
 own loop, gets its driver the same way.
 
-- **Source reads** go through `IAsyncFileReader`, the import's seam for
-  sources. `ImportSourceSnapshot` decorates it to record and replay reads, and
-  tests substitute it. Its implementation, `FileSourceReader`, opens each source
+- **Source reads** go through `IAsyncFileReader`, the import's seam for sources.
+  `ImportSourceSnapshot` decorates it to record and replay reads, and tests
+  substitute it. Its implementation, `FileSourceReader`, opens each source
   through the driver and awaits `serio::AsyncReadAll`, or, for a range,
   `serio::AsyncReadExactlyAt`.
 - **Cooked writes** go through `CookerStorage` only (see below).
@@ -55,11 +55,11 @@ auto CreateAsyncFileReader(serio::IoDriver& driver,
 
 ## Errors
 
-Ports return `Result<T>`, whose error is a `std::error_code`. Callers compare
-it with Serio's conditions (`serio::Error::kNotFound`, `kAccessDenied`,
-`kIsDirectory`, `kTooLarge`) or with `std::errc` (`invalid_argument` for an empty path,
-`operation_canceled`). A caller that reports an error names the path in its own
-diagnostic.
+Ports return `Result<T>`, whose error is a `std::error_code`. Callers compare it
+with Serio's conditions (`serio::Error::kNotFound`, `kAccessDenied`,
+`kIsDirectory`, `kTooLarge`) or with `std::errc` (`invalid_argument` for an
+empty path, `operation_canceled`). A caller that reports an error names the path
+in its own diagnostic.
 
 ## Cooked writes
 
@@ -69,15 +69,14 @@ implement it, so the in-memory storage covers the import too; storages that
 never import (the pak tool's staging overlay) implement `CookerStorage` alone:
 
 - `PublishAsync(driver, path, bytes)` publishes a whole file atomically
-  (`serio::AsyncWriteFileAtomically`, buffered durability), for asset and
+  (`serio::AsyncWriteFileAtomically`, flushed to the disk), for asset and
   resource descriptors and resource tables. A cancelled or failed import never
   leaves a torn descriptor.
 - `OpenData(driver, path)` opens a data file (`buffers.data`, `textures.data`,
-  `physics.data`) once, created when missing, never truncated and sharing
-  reads and writes. The table aggregator holds it and reserves each write's
-  range; emitters await `AsyncWriteAt` at the reserved offset, padding
-  included.
+  `physics.data`) once, created when missing, never truncated and sharing reads
+  and writes. The table aggregator holds it and reserves each write's range;
+  emitters await `AsyncWriteAt` at the reserved offset, padding included.
 
 Each emitter starts its writes as tasks of the import session's nursery
-(`WriteGroup`), keeps the first error, and `Finalize` joins them. Cancelling
-the session cancels the writes through the driver.
+(`WriteGroup`), keeps the first error, and `Finalize` joins them. Cancelling the
+session cancels the writes through the driver.

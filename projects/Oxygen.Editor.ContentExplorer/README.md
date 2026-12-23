@@ -5,13 +5,13 @@ Content Folders pane, and the assets of the folders it shows in its assets pane,
 with their search, filters, layouts, details and import dialogs.
 
 The explorer shows what Assets' feed lists and the cook status the content
-pipeline reports. It renames, moves, copies and deletes through ContentPipeline's
-relocation, creates scripts, input files, scenes and materials through
-ContentPipeline's asset authoring, and applies a confirmed change of the content
-mounts through ContentPipeline's `IContentMountChanges`, which the project's
-preview implements. It opens documents and shows panels through the Shell's
-placement, and inspects cooked output through the Shell's `ICookedInspections`,
-so it references none of the panels that do those.
+pipeline reports. It renames, moves, copies and deletes through
+ContentPipeline's relocation, creates scripts, input files, scenes and materials
+through ContentPipeline's asset authoring, and applies a confirmed change of the
+content mounts through ContentPipeline's `IContentMountChanges`, which the
+project's preview implements. It opens documents and shows panels through the
+Shell's placement, and inspects cooked output through the Shell's
+`ICookedInspections`, so it references none of the panels that do those.
 
 For the window's other parts it implements the Shell's `IAssetReveal`, which
 shows and selects assets, and Scripting's `IScriptCreation`, which creates a
@@ -31,6 +31,9 @@ no messages.
 | `Importing/`            | The scene and texture import dialogs.                                                                      |
 | `Relocation/`           | Rename, move, copy and delete as the user asks for them: names, confirmations and the outcome they see.    |
 | `Authoring/`            | New Script, New Input File, New Scene and New Material: the name and folder dialog, then opening the file. |
+
+Designs: [the Content Folders pane](docs/content-folders-ui.md) and
+[the import dialog](docs/import-ui.md).
 
 The panel's view merges `Styles/GridSplitterStyles.xaml`; every other resource
 it uses is WinUI's.

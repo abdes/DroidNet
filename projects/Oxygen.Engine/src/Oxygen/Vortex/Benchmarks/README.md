@@ -1,14 +1,68 @@
 # Vortex benchmarks
 
+Programs that measure the speed and the memory of the renderer. The accepted
+values are in [results.md](results.md).
+
+## Rules of a fair measurement
+
+- Measure optimized Release builds only. Debug, the debug layer and RenderDoc
+  are for correctness.
+- Turn VSync, frame caps and logging off. Run one GPU workload at a time.
+- Warm up until assets, pipelines and capacities are ready, and say how many
+  frames were left out. A moving scene is measured over whole cycles.
+- Keep the slow frames. Reject a recording that is incomplete or overflowed.
+- Compare two versions with the same scene, quality, camera and time step. Do
+  not change them to make a result look better.
+- Do not add nested scopes, and do not add percentiles of different scopes.
+- Measure the noise too. A change within the noise proves nothing. Repeat a pair
+  once; if it is still unclear, record that no gain was shown.
+- Allocated, waiting to be freed, cached and unused memory are different
+  numbers. The 4 GiB lighting ceiling is a limit, not a target.
+- For several views, use MultiView with
+  `--resolution 2560x1440 --fps 0 --vsync false --directional-array-proof true --offscreen-proof-layout true --pip-wireframe false -v=-1`,
+  and check the real size in the trace.
+- For an image, let the exposure settle first. An early frame is not exposed
+  right.
+
+## Measuring exposure
+
+Five variables select a run:
+
+| Variable                             | Value                                                                       |
+| ------------------------------------ | --------------------------------------------------------------------------- |
+| `OXYGEN_EXPOSURE_BASELINE_CASE`      | A [recipe](results.md#recipes), such as `I02`                               |
+| `OXYGEN_EXPOSURE_TIMING_WIDTH`       | `1920` or `3840`                                                            |
+| `OXYGEN_EXPOSURE_BASELINE_PRECISION` | One of the controls below                                                   |
+| `OXYGEN_EXPOSURE_BASELINE_FRAMES`    | A number of frames, or `warmup` to run the warmup alone and write its speed |
+| `OXYGEN_EXPOSURE_BASELINE_RUN`       | A name that was not used before                                             |
+
+| Selector     | Behavior                                                                                                                                                                                                                              | Use                                                                                                      |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `production` | The default: FP32/P1, normal exposure and current range protection; no automatic half admission.                                                                                                                                      | What the engine does. The results D01 to D04 used an earlier policy that chose the format while running. |
+| `fp32`       | Existing format-only diagnostic control; qualified P and certification remain enabled.                                                                                                                                                | Existing numerical/format diagnostics.                                                                   |
+| `fp32-only`  | Qualified all-FP32 path with P=1. Preserve metering, adaptation, events, source sharing, temporal rendering and current-frame range checks. Omit FP16 candidate scans, FP16-only error certificates and eligibility-only status jobs. | Performance and memory reference.                                                                        |
+| `qualified`  | Existing checked FP16/FP32 qualification selected explicitly for diagnostics. Two actual eligible frames and all current checks remain required.                                                                                      | Preserves certified producer/consumer coverage; not automatic production policy.                         |
+
+A change of control resets the precision only. It keeps the exposure and the
+authored transitions that are waiting.
+
+Warm up for at least 300 frames and 10 seconds, and for a whole cycle of 1,200
+frames in I01 and I02. Then measure at least 1,800 frames and 30 seconds. When
+you compare two controls, take one frame count for both, from the warmup of the
+faster one.
+
+`OXYGEN_EXPOSURE_BASELINE_CPU=1` records when the exposure scopes run.
+`tools/vortex/AnalyzeExposureCpu.py` crosses them with the Windows scheduler to
+separate work from waiting. `OXYGEN_EXPOSURE_BASELINE_CPU_DETAIL=1` adds the
+nested scopes, to find a cause. Run with `-v=OFF`: the log costs measurable
+time.
+
 ## Many-light qualification and timing
 
 `Oxygen.Vortex.Lighting.Benchmarks` owns the deterministic many-light presets,
 complete-list image reference and separate Release timing runs. The accepted
-[D register](../../../../plan/vortex/exposure/EX07/EX07D/validation.md),
-[final E comparisons](../../../../plan/vortex/exposure/EX07/EX07E/validation.md)
-and [F acceptance](../../../../plan/vortex/exposure/EX07/EX07F/validation.md)
-are the durable results. Reuse unchanged records; stage closure alone does not
-justify a new capture.
+values are in the [results](results.md#many-lights). They stay valid until the
+code or the inputs change.
 
 When a relevant implementation/input change actually requires qualification, run
 from the engine root using the existing selected Ninja tree:
@@ -70,11 +124,10 @@ that workload:
 ./out/build-ninja/bin/Release/Oxygen.Vortex.Exposure.Benchmarks.exe -v=OFF --gtest_also_run_disabled_tests --gtest_filter=ExposureIndoorOutdoorBenchmarkTest.DISABLED_ReleaseIndoorOutdoorBaseline
 ```
 
-The
-[exposure inventory](../../../../plan/vortex/exposure/EX05.1/README.md#tasks-and-outcome)
-owns the recipe controls and measurement requirements. Run GPU workloads
-serially. Do not enable every disabled workload as an ordinary test suite or
-rerun timing experiments merely to validate a directory/target split. The
-benchmark targets build only in Release: ll skips them in any other
-configuration, which also refuses to link them. Existing historical evidence
-keeps the executable/source paths used when it was collected.
+[Measuring exposure](#measuring-exposure) has the controls and what a
+measurement needs. Run GPU workloads serially. Do not enable every disabled
+workload as an ordinary test suite or rerun timing experiments merely to
+validate a directory/target split. The benchmark targets build only in Release:
+ll skips them in any other configuration, which also refuses to link them.
+Existing historical evidence keeps the executable/source paths used when it was
+collected.

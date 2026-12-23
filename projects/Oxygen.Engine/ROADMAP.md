@@ -1,50 +1,1089 @@
 # Oxygen.Engine roadmap
 
-The engine's projects and their milestones. The plan of each milestone has the
-details, and small work stays in the issues.
+- **Purpose:** The engine's projects and their milestones: what is done, what
+  comes next and what is still to decide.
+- **Reviewed:** 2026-12-23
 
-## Version 0.1
+[V0.1](#v01) · [After V0.1](#after-v01) · [Codes](#codes) ·
+[To decide](#to-decide) · [The items in full](#the-items-in-full)
 
-### VX: Vortex
+The plan of each milestone has the details, and small work stays in the issues.
+A project is named by its [code](#codes).
+
+## V0.1
+
+[🌀 Vortex](#-vortex) · [💡 Exposure and lighting](#-exposure-and-lighting) ·
+[🏭 Content pipeline](#-content-pipeline) ·
+[🔬 Reviews of the pipeline](#-reviews-of-the-pipeline) ·
+[📦 Content loader](#-content-loader) · [🌳 Scene](#-scene) ·
+[🔁 Runtime](#-runtime) · [📜 Scripting](#-scripting)
+
+### 🌀 Vortex
 
 The new renderer replaces the old ones, and is precise in large worlds.
 
-| Milestone                                                           | What it brings                                                       | State |
-| ------------------------------------------------------------------- | -------------------------------------------------------------------- | ----- |
-| [VTX-M00 to VTX-M08](plan/vortex/PLAN.md#desktop-renderer-baseline) | The desktop renderer: deferred lighting, shadows, fog, several views | Done  |
-| [VX-IBL-01](plan/vortex/VX-IBL-01/README.md)                        | The sky lights the scene                                             | Done  |
-| [VX-OCC-04](plan/vortex/VX-OCC-04/README.md)                        | The GPU skips what is hidden, in the same frame                      | Done  |
-| [VX-GPU-01](plan/vortex/VX-GPU-01/README.md)                        | The GPU only reads data that can no longer change                    | Done  |
-| [VX-VIEW-03](plan/vortex/VX-VIEW-03/README.md)                      | Precise far from the origin, with a double-precision scene           | Later |
+| Milestone          |     | State            | What it brings                                                                                                                    | Where to read about it                                                                             |
+| ------------------ | --- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| VTX-M00            | ✅  | Done             | The first plan of the renderer                                                                                                    | -                                                                                                  |
+| VTX-M01            | ✅  | Done             | The core of the renderer and the stages of a frame                                                                                | [Scene renderer]                                                                                   |
+| VTX-M02            | ✅  | Done             | Deferred rendering: depth, base pass and motion                                                                                   | [Base pass]                                                                                        |
+| VTX-M03            | ✅  | Done             | Lights, shadows and post-processing                                                                                               | [Lighting], [shadows]                                                                              |
+| VTX-M04            | ✅  | Done             | Atmosphere, fog, and the first complete image                                                                                     | [Atmosphere and fog]                                                                               |
+| VTX-M05            | ✅  | Done             | Diagnostics, occlusion, translucency, and shadows of every light                                                                  | [Diagnostics], [occlusion]                                                                         |
+| VTX-M06            | ✅  | Done             | Several views, offscreen images and reduced feature sets                                                                          | [Several views], [offscreen]                                                                       |
+| VTX-M07            | ✅  | Done             | The old renderers are gone, and the examples use Vortex                                                                           | -                                                                                                  |
+| VTX-M08            | ✅  | Done             | A sky image, and light from it                                                                                                    | [Sky]                                                                                              |
+| VX-IBL-01          | ✅  | Done             | The sky lights the scene                                                                                                          | [Captured sky]                                                                                     |
+| VX-OCC-04          | ✅  | Done             | The GPU skips what is hidden, in the same frame                                                                                   | [Occlusion]                                                                                        |
+| VX-GPU-01          | ✅  | Done             | The GPU only reads data that can no longer change                                                                                 | [Descriptor lifetime]                                                                              |
+| [VX-DIAG-02]       | ⬜  | Later            | Every debug view of the menu shows something: forward views, light culling and sky lighting. Draw bounds are chosen for each view | [Design][diagnostics design]; forward views [#54], light culling and sky [#65], draw bounds [#109] |
+| [VX-API-01]        | ⬜  | Later            | No raw pointer in the API of Vortex says less than it should about ownership                                                      | [#63]                                                                                              |
+| [VX-FOG-02]        | ⬜  | Later            | Volumetric fog without flicker, bands or blocky shafts, and without temporal anti-aliasing                                        | [#20]                                                                                              |
+| [VX-VIS-01] ¹      | 🚧  | In&nbsp;progress | A shown light works under a hidden parent, and a view can hide objects. The first works, and lacks tests                          | [Plan][VX-VIS-01]                                                                                  |
+| [VX-VIEW-03]       | ⬜  | Later            | Precise far from the origin, with the double-precision scene of [SN-01]                                                           | [Camera-relative rendering]                                                                        |
+| [VX-MATERIAL-01] ² | ⬜  | Later            | Glass, cloth and lacquer are drawn as authored: transmission, thickness, specular colour, sheen, clearcoat and anisotropy         | [#111], format in [CP-01]                                                                          |
+| [VX-LIGHT-01]      | ⬜  | Later            | Area lights are drawn, with their highlights and shadows                                                                          | [#116], format in [CP-01]                                                                          |
 
-### EX: exposure and lighting
+1. The editor waits for it to hide objects in a viewport.
+2. It needs only the new format of materials, so it can start before CP-01 is
+   finished.
+
+### 💡 Exposure and lighting
 
 Light in physical units, and exposure that behaves like a camera.
 
-| Milestone                                      | What it brings                                    | State |
-| ---------------------------------------------- | ------------------------------------------------- | ----- |
-| [EX01 to EX10](plan/vortex/exposure/README.md) | Exposure, its precision and speed, and LightBench | Done  |
+| Milestone |     | State | What it brings                                              | Where to read about it                |
+| --------- | --- | ----- | ----------------------------------------------------------- | ------------------------------------- |
+| EX01      | ✅  | Done  | The equations and the rules of exposure                     | [Exposure]                            |
+| EX02      | ✅  | Done  | Fixed exposure                                              | [Exposure]                            |
+| EX03      | ✅  | Done  | Automatic exposure: measuring and adapting                  | [Exposure]                            |
+| EX04      | ✅  | Done  | Exposure of several views, separate or shared               | [Exposure]                            |
+| EX05      | ✅  | Done  | High dynamic range through the whole frame, and its speed   | [Post-processing], [exposure results] |
+| EX06      | ✅  | Done  | Exposure saved with a scene, cooked, and set by scripts     | [Exposure settings]                   |
+| EX07      | ✅  | Done  | Lights in physical units, and thousands of them             | [Lighting], [lighting results]        |
+| EX08      | ✅  | Done  | LightBench: a scene with known light, to check the renderer | [LightBench]                          |
+| EX09      | ✅  | Done  | Presets and controls of LightBench                          | [LightBench]                          |
+| EX10      | ✅  | Done  | The final checks                                            | -                                     |
 
-### R: content pipeline
+### 🏭 Content pipeline
 
-Every part that imports, cooks, packs and loads content is reviewed and
-corrected.
+Everything that turns a source file into cooked content: importing, cooking, the
+formats, the paks, and the tools that do it.
 
-| Milestone                                         | What it brings                                          | State |
-| ------------------------------------------------- | ------------------------------------------------------- | ----- |
-| [R1 to R17](design/content/engine-review-sets.md) | From file reading to paks, textures, models and scripts | Done  |
+| Milestone |     | State | What it brings                                                                                     | Where to read about it |
+| --------- | --- | ----- | -------------------------------------------------------------------------------------------------- | ---------------------- |
+| [CP-01] ¹ | ⬜  | Later | The last format changes before the release: textures, materials, material variants and area lights | [Plan][CP-01]          |
 
-### Portable references
+1. Its materials wait for the editor's new way of editing a material (ED-M09,
+   item 38). It then stops before its last part, the scenes, until the positions
+   are in double precision (SN-01): both change the format of scenes, and
+   everything is then cooked again only once.
 
-Projects can be shared, moved and used by other projects, and still cook.
+Smaller work, in its issues: the clang-tidy findings of the input import
+([#42]), and the documents that still speak of PakGen ([#100]).
 
-| Milestone                                                           | What it brings                                                                                               | State       |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ----------- |
-| [Portable references](design/proposals/portable-references/plan.md) | New references, libraries and paks are done. Asset packages come next, then an example with several projects | In progress |
+#### 🔬 Reviews of the pipeline
 
-## After version 0.1
+R stands for review. The code that imports, cooks, packs and loads content was
+cut into seventeen parts. Each part was reviewed whole. Its faults were
+corrected, or became issues. [How to review code](rules/code-review.md) keeps
+the method.
 
-| Milestone                                          | What it brings                        |
-| -------------------------------------------------- | ------------------------------------- |
-| [VX-POST-02](plan/vortex/VX-POST-02/README.md)     | Temporal super resolution             |
-| [VX-SHADOW-01](plan/vortex/VX-SHADOW-01/README.md) | Virtual shadow maps, after VX-POST-02 |
+| Milestone |     | State | The part                                                     | Where to read about it    |
+| --------- | --- | ----- | ------------------------------------------------------------ | ------------------------- |
+| R1        | ✅  | Done  | Reading and writing files                                    | [Serio]                   |
+| R2        | ✅  | Done  | The binary formats                                           | [Packing rules]           |
+| R3        | ✅  | Done  | What an asset is, and how it is read                         | [Content]                 |
+| R4        | ✅  | Done  | Mounts, which one wins, and checks of dependencies           | [Patch resolution]        |
+| R5        | ✅  | Done  | Loading, unloading, and scenes made from assets              | [Loader], [residency]     |
+| R6        | ✅  | Done  | Folders of cooked content: write, read, verify               | [Publishing a root]       |
+| R7        | ✅  | Done  | Folders of source content, references and imported models    | [Source mounts]           |
+| R8        | ✅  | Done  | Import requests, manifests and the analysis of a source file | [Import planner]          |
+| R9        | ✅  | Done  | Running an import: progress, cancellation, reports           | [Asynchronous import]     |
+| R10       | ✅  | Done  | Textures                                                     | [Textures]                |
+| R11       | ✅  | Done  | glTF and FBX models, and nodes that keep their identity      | [Scenes]                  |
+| R12       | ✅  | Done  | Geometry, buffers and materials                              | [Geometry], [materials]   |
+| R13       | ✅  | Done  | Scenes and physics                                           | [Physics]                 |
+| R14       | ✅  | Done  | Scripts, input and audio                                     | [Scripts], [input]        |
+| R15       | ✅  | Done  | Building, patching and inspecting a pak                      | [PakTool]                 |
+| R16       | ✅  | Done  | The command lines of the tools, and what the SDK promises    | [ImportTool], [Inspector] |
+| R17       | ✅  | Done  | The shared code of the tests                                 | [Cooker tests]            |
+
+### 📦 Content loader
+
+Everything that finds, reads and keeps cooked content while a game runs: mounts,
+the loader, dependencies and memory.
+
+| Milestone |     | State            | What it brings                                                                                                  | Where to read about it |
+| --------- | --- | ---------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| [CL-01]   | 🚧  | In&nbsp;progress | A scene loads faster: what does not depend on each other is read at the same time. Physics and the proof remain | [Plan][CL-01]          |
+
+### 🌳 Scene
+
+The scene while it runs: nodes, transforms, components and their life.
+
+| Milestone |     | State | What it brings                                                          | Where to read about it |
+| --------- | --- | ----- | ----------------------------------------------------------------------- | ---------------------- |
+| [SN-01] ¹ | ⬜  | Later | Positions in double precision, in the scene, in physics and in the file | [Plan][SN-01]          |
+
+1. It waits for visibility (VX-VIS-01), for a renderer that is precise far from
+   the origin (VX-VIEW-03), and for the new format of materials and geometry
+   (CP-01).
+
+Smaller work, in its issue: the SDK installs headers that are internal to the
+scene ([#103]).
+
+### 🔁 Runtime
+
+The loop that runs a game, its host and its player, and how an installed engine
+finds its files.
+
+| Milestone |     | State | What it brings                                                                                                                                 | Where to read about it |
+| --------- | --- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| [RT-01]   | ⬜  | Later | The engine knows whether it runs from its sources, an SDK or a game, and stops guessing its paths. Then the showcase runs from a read-only SDK | [#78], then [#18]      |
+
+Smaller work, in its issue: the clang-tidy findings of the engine loop ([#43]).
+
+### 📜 Scripting
+
+Lua scripts: their API, their life and their errors.
+
+| Milestone |     | State            | What it brings                                                                                                                                                                                                                                                    | Where to read about it |
+| --------- | --- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| [SR-01]   | 🚧  | In&nbsp;progress | A script reads the value of an input action, not only that it changed. The vehicle of the physics demo proves it, with smooth controls that no longer share keys with the camera. A script can read a value now; the value in the callback and the vehicle remain | [#102], then [#101]    |
+
+Smaller work, in its issue: the clang-tidy findings of the test that reloads
+scripts ([#43]).
+
+## After V0.1
+
+| Milestone      | What it brings                                                  |
+| -------------- | --------------------------------------------------------------- |
+| [VX-POST-02]   | Temporal super resolution                                       |
+| [VX-SHADOW-01] | Virtual shadow maps, after VX-POST-02, sharp in fog too ([#57]) |
+
+## Codes
+
+The projects of the engine. The [rules of codes](../../ROADMAP.md#codes) are the
+same in the whole repository.
+
+| Code                                      | Project          | What belongs to it                                                                      |
+| ----------------------------------------- | ---------------- | --------------------------------------------------------------------------------------- |
+| [VX](#-vortex)                            | Vortex           | The renderer: everything that decides what a pixel looks like, and its cost             |
+| [CP](#-content-pipeline)                  | Content pipeline | From a source file to cooked content: importing, cooking, formats, paks and their tools |
+| [CL](#-content-loader)                    | Content loader   | From cooked content to memory: mounts, loading, dependencies, residency                 |
+| [SN](#-scene)                             | Scene            | Nodes, transforms and components while a game runs                                      |
+| [PH](#open-items-of-physics)              | Physics          | Bodies, joints, vehicles and soft bodies, and how a scene describes them                |
+| [AN](#open-items-of-animation)            | Animation        | Skeletons, clips and deformation                                                        |
+| [IN](#open-items-of-input)                | Input            | Keys, mouse and devices, and the actions made of them                                   |
+| [SR](#-scripting)                         | Scripting        | Lua scripts: their API, their life and their errors                                     |
+| [RT](#-runtime)                           | Runtime          | The engine loop, its host and its player, and how an installed engine finds its files   |
+| [GX](#open-items-of-the-graphics-backend) | Graphics backend | The layer over Direct3D 12                                                              |
+
+Four codes are older than this table, and are as permanent:
+**[EX](#-exposure-and-lighting)**, exposure and lighting;
+**[R](#-reviews-of-the-pipeline)**, the reviews of the content pipeline;
+**VTX-M**, the first milestones of Vortex; **EV01**, what the first version of
+the editor leaves out. An item keeps the code it was born with. New work on
+their subjects takes the code of its project in the table, or the editor's.
+
+## To decide
+
+Everything here is open and belongs to no milestone. Nothing is planned. For
+each item the maintainer decides: a proposal, a GitHub issue, or drop it. Then
+it leaves this list. What is known is in its issue, or under
+[the items in full](#the-items-in-full). **Nothing here has a design**, unless a
+link named "Design" leads to it.
+
+### Open items of Vortex
+
+#### Materials and geometry
+
+| Item               |     | Kind         | What it is                                      |
+| ------------------ | --- | ------------ | ----------------------------------------------- |
+| [VX-CULL-01]       | 💤  | Put&nbsp;off | Culling stability                               |
+| [VX-GEOMETRY-01]   | 💤  | Put&nbsp;off | Geometry-free renderables                       |
+| [VX-MATERIAL-03]   | 💤  | Put&nbsp;off | Independent material edits                      |
+| [VX-OCC-05]        | 💤  | Put&nbsp;off | Cluster culling                                 |
+| [VX-OCC-06]        | 💤  | Put&nbsp;off | Mesh-shader raster path                         |
+| [VX-TRANS-01]      | 💤  | Put&nbsp;off | Extended translucency                           |
+| [VX-FAMILY-01]     | 💤  | Put&nbsp;off | Additional rendering families                   |
+| [Material graphs]  | 💤  | Put&nbsp;off | The engine has none.                            |
+| [#131]             | 👀  | Suspected    | Why a mesh may have at most 10 million vertices |
+| [Virtual geometry] | 📄  | Proposal     | Very dense meshes, from pages of small clusters |
+
+#### Light and shadow
+
+| Item                            |     | Kind         | What it is                                            |
+| ------------------------------- | --- | ------------ | ----------------------------------------------------- |
+| [EV01-LIGHT-BAKING]             | 💤  | Put&nbsp;off | Mixed/baked lighting                                  |
+| [EV01-LIGHT-FINITE-SOURCE]      | 💤  | Put&nbsp;off | Finite directional sources                            |
+| [EV01-LIGHT-SKY-ONLY]           | 💤  | Put&nbsp;off | Sky-only lights                                       |
+| [EV01-SHADOW-BLEND]             | 💤  | Put&nbsp;off | Blended shadow transmission                           |
+| [EV01-SHADOW-HIDDEN]            | 💤  | Put&nbsp;off | Hidden shadow casters                                 |
+| [VX-SHADOW-02]                  | ❔  | Choice       | One-pass point cubemaps                               |
+| [VX-SHADOW-03]                  | 💤  | Put&nbsp;off | VSM shadow transmission                               |
+| [VX-INDIRECT-01]                | ❔  | Choice       | AO and reflection ownership                           |
+| [Casters behind every receiver] | 👀  | Suspected    | A test of the first design that Vortex does not have. |
+| [#66]                           | 💤  | Put&nbsp;off | Contact shadows without steps. It needs VX-POST-02    |
+
+#### Sky and fog
+
+| Item                                  |     | Kind         | What it is                                                                                   |
+| ------------------------------------- | --- | ------------ | -------------------------------------------------------------------------------------------- |
+| [EV01-ATM-COUNT]                      | 💤  | Put&nbsp;off | More atmosphere contributors                                                                 |
+| [EV01-CELESTIAL-MOTION]               | 💤  | Put&nbsp;off | Celestial motion                                                                             |
+| [EV01-CELESTIAL-SURFACE]              | 💤  | Put&nbsp;off | Celestial surfaces                                                                           |
+| [VX-SKY-01]                           | 💤  | Put&nbsp;off | Extended sky lighting                                                                        |
+| [VX-SKY-02]                           | 💤  | Put&nbsp;off | Sun disk over static skybox                                                                  |
+| [VX-AP-01]                            | 💤  | Put&nbsp;off | Reflection-view aerial perspective                                                           |
+| [VX-FOG-01]                           | 💤  | Put&nbsp;off | Fog inscattering cubemaps                                                                    |
+| [Volumetric clouds]                   | 💤  | Put&nbsp;off | `VolumetricCloudsEnvironmentRecord` is loaded with a scene, but no Vortex pass draws clouds. |
+| [Fog history behind a moving surface] | 💤  | Put&nbsp;off | Unreal corrects the history of volumetric fog with a conservative depth.                     |
+
+#### The final image
+
+| Item            |     | Kind         | What it is                                                                         |
+| --------------- | --- | ------------ | ---------------------------------------------------------------------------------- |
+| [VX-AA-01]      | 💤  | Put&nbsp;off | MSAA, already [#46]                                                                |
+| [VX-POST-01]    | 💤  | Put&nbsp;off | Owned bloom, already [#12]                                                         |
+| [VX-POST-03]    | 💤  | Put&nbsp;off | Depth of field and motion blur, already [#47]                                      |
+| [VX-POST-04]    | 💤  | Put&nbsp;off | Remaining post-processing, already [#47]                                           |
+| [White balance] | 💤  | Put&nbsp;off | An optional white balance before the tone curve, checked against reference charts. |
+
+#### Views, speed and proof
+
+| Item                                          |     | Kind              | What it is                                                    |
+| --------------------------------------------- | --- | ----------------- | ------------------------------------------------------------- |
+| [VX-OVERLAY-01]                               | 🧩  | Partly&nbsp;built | World-space editor overlays                                   |
+| [VX-VIEW-01]                                  | 💤  | Put&nbsp;off      | Per-view preparation cost                                     |
+| [VX-VIEW-02]                                  | 💤  | Put&nbsp;off      | Advanced view execution                                       |
+| [VX-OFFSCREEN-01]                             | 🔍  | Unproven          | Headless lifecycle                                            |
+| [A view's depth prepass setting does nothing] | 🐞  | Fault             | `depth_prepass_mode` in `CompositionView.h:55` is never read. |
+| [VX-CPU-01]                                   | 💤  | Put&nbsp;off      | Exposure CPU cost                                             |
+| [VX-ATLAS-01]                                 | 💤  | Put&nbsp;off      | Multi-element atlas allocation                                |
+| [VX-UPLOAD-01]                                | ❔  | Choice            | UploadPlanner ownership                                       |
+| [VX-QUAL-01]                                  | 🔍  | Unproven          | Allocation-failure coverage                                   |
+| [VX-EVIDENCE-01]                              | 🔍  | Unproven          | Reproducible baselines                                        |
+| [Direct upload]                               | 📄  | Proposal          | Texture data read straight into upload memory                 |
+
+### Open items of the content pipeline
+
+| Item                                             |     | Kind              | What it is                                                                                                                                                        |
+| ------------------------------------------------ | --- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Cooker tests that can wait for ever]            | 🐞  | Fault             | 25 waits in six test files have no time limit, 14 of them in `AsyncImportService_functional_test.cpp`.                                                            |
+| [The physics cooking design is out of date]      | 🐞  | Fault             | It describes a schema that does not exist.                                                                                                                        |
+| [No warning for content that uses a local mount] | 🧩  | Partly&nbsp;built | Such content cannot be opened on another machine.                                                                                                                 |
+| [Three reviews without a record]                 | 🔍  | Unproven          | R1 (reading and writing files), R2 (binary formats) and R7 (source folders and references) were corrected, but nobody recorded which findings were closed.        |
+| [More from PakTool]                              | 💤  | Put&nbsp;off      | Commands that only plan or only validate, a richer terminal display, more outputs for other programs than the build report, and building several paks in one run. |
+| [#128]                                           | 💤  | Put&nbsp;off      | Cooking again keeps the numbers of the resources                                                                                                                  |
+| [#122]                                           | 💤  | Put&nbsp;off      | One owner for the temporary folders of the tests. The cooker has most of them                                                                                     |
+| [Pak compression]                                | 📄  | Proposal          | Smaller paks that the GPU can decompress                                                                                                                          |
+| [Pak signing]                                    | 📄  | Proposal          | Prove who built a pak and that it is intact                                                                                                                       |
+| [Pak format ideas]                               | 📄  | Proposal          | Loose ideas                                                                                                                                                       |
+
+### Open items of the content loader
+
+| Item   |     | Kind         | What it is                                        |
+| ------ | --- | ------------ | ------------------------------------------------- |
+| [#124] | 💤  | Put&nbsp;off | Cancel the load of one asset                      |
+| [#125] | 💤  | Put&nbsp;off | Read a part of a large asset                      |
+| [#126] | 💤  | Put&nbsp;off | Show what depends on what among the loaded assets |
+| [#127] | 💤  | Put&nbsp;off | Measure how fast assets load                      |
+
+### Open items of the scene
+
+| Item                   |     | Kind         | What it is              |
+| ---------------------- | --- | ------------ | ----------------------- |
+| [EV01-NODE-ACTIVATION] | 💤  | Put&nbsp;off | Cross-system activation |
+
+### Open items of physics
+
+Physics while it runs, and how a scene describes it.
+
+| Item                                           |     | Kind              | What it is                                                                                                                      |
+| ---------------------------------------------- | --- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| [A scene's physics is loaded by the demo code] | 🐞  | Fault             | `Examples/DemoShell/Services/SceneLoaderService.cpp` creates the bodies, joints and vehicles of a cooked scene.                 |
+| [No test loads a scene and checks its physics] | 🔍  | Unproven          | The tests of `SceneLoaderService` check files and lights, not bodies.                                                           |
+| [Two fields of a soft body do nothing]         | 🐞  | Fault             | `self_collision` is authored and cooked, and is only written to the log when a scene is loaded (`SceneLoaderService.cpp:1584`). |
+| [Half of a physics material is ignored]        | 🐞  | Fault             | Combine modes do nothing, and density is taken for mass.                                                                        |
+| [VX-MOTION-02]                                 | 💤  | Put&nbsp;off      | Soft-body deformation, already [#138]                                                                                           |
+| [#139]                                         | 💤  | Put&nbsp;off      | Tie a soft body to a rigid one, such as a flag to a pole                                                                        |
+| [#137]                                         | 💤  | Put&nbsp;off      | Skinned soft bodies, and how far they stretch                                                                                   |
+| [#136]                                         | 🐞  | Fault             | What is authored for a vehicle is dropped or overwritten                                                                        |
+| [#132]                                         | 🧩  | Partly&nbsp;built | Joints that break. Accepted in the file, then ignored                                                                           |
+| [#134]                                         | 🧩  | Partly&nbsp;built | Joints that start with a motor. Accepted in the file, then ignored                                                              |
+| [#135]                                         | 🧩  | Partly&nbsp;built | Whether the two bodies of a joint collide. Accepted in the file, then ignored                                                   |
+| [#133]                                         | 💤  | Put&nbsp;off      | PhysX as a second backend                                                                                                       |
+
+### Open items of animation
+
+Skeletons, clips and deformation. The engine has no animation module yet. Sound
+has no project either, and is named here only because one issue holds both.
+
+| Item           |     | Kind         | What it is                                            |
+| -------------- | --- | ------------ | ----------------------------------------------------- |
+| [VX-MOTION-01] | 💤  | Put&nbsp;off | Skinned and morph rendering and motion, already [#48] |
+| [#129]         | 💤  | Put&nbsp;off | Animation and sound as assets                         |
+| [Animation]    | 📄  | Proposal     | Skeletons, clips and deformation in a pak             |
+
+### Open items of input
+
+Keys, mouse and devices, and the actions made of them.
+
+| Item                                          |     | Kind         | What it is                                                       |
+| --------------------------------------------- | --- | ------------ | ---------------------------------------------------------------- |
+| [Input documents and code disagree]           | 🐞  | Fault        | The threshold of a trigger, and a mapping without triggers.      |
+| [Two actions whose names differ only by case] | 👀  | Suspected    | `Jump` and `jump` are both accepted.                             |
+| [What input cannot do yet]                    | 💤  | Put&nbsp;off | Gamepads and other devices, with dead zones and response curves. |
+
+### Open items of the graphics backend
+
+The layer over Direct3D 12 that the renderer uses.
+
+| Item                                                |     | Kind  | What it is                                                                     |
+| --------------------------------------------------- | --- | ----- | ------------------------------------------------------------------------------ |
+| [An API that nobody uses teaches a forbidden thing] | 🐞  | Fault | `ResourceRegistry::Replace` and `UpdateView` have no caller outside the tests. |
+
+## The items in full
+
+A comment in the source marks where a limit is, with the name of its item here,
+such as `EV01-SHADOW-BLEND`. It says what is put off and what already works. One
+comment stands at each such place, and it goes away when the item is delivered.
+
+The links that are not named "Design" show the code or the document an item
+starts from.
+
+### VX-CULL-01
+
+**Culling stability.** Reproduce grazing-edge popping; evaluate temporal
+stability beyond the existing 1% bounds inflation. Preserve conservative CPU
+frustum rejection and GPU HZB visibility.
+
+Belongs to: Scene preparation ·
+[Extraction](src/Oxygen/Vortex/ScenePrep/Extractors.h) ·
+[HZB](src/Oxygen/Vortex/SceneRenderer/Stages/Occlusion/OcclusionModule.cpp)
+
+### VX-GEOMETRY-01
+
+**Geometry-free renderables.** Define a preparation/publication path before
+extending the mesh extractor to non-mesh items.
+
+Belongs to: Scene preparation ·
+[Prefilter](src/Oxygen/Vortex/ScenePrep/Extractors.h)
+
+### VX-MATERIAL-03
+
+**Independent material edits.** Add per-object/per-instance material overrides;
+preserve asset identity and independent edits.
+
+Belongs to: Materials / authoring ·
+[Boundary](src/Oxygen/Vortex/Resources/MaterialBinder.h)
+
+### VX-OCC-05
+
+**Cluster culling.** Sequenced after VX-OCC-04; scope and design in the
+occlusion LLD.
+
+Belongs to: Occlusion ·
+[Design](design/vortex/occlusion.md#101-cluster-culling-through-vertex-pulling-vx-occ-05)
+
+### VX-OCC-06
+
+**Mesh-shader raster path.** Needs graphics-layer mesh pipelines; prerequisites
+in the occlusion LLD.
+
+Belongs to: Occlusion + Graphics ·
+[Design](design/vortex/occlusion.md#102-mesh-shader-raster-path-vx-occ-06)
+
+### VX-TRANS-01
+
+**Extended translucency.** Plan lightweight lighting/fog controls,
+separate/post-DOF composition, richer sorting, OIT,
+velocity/transmission/colored shadows and draw merging. Refraction, water and
+hair are in VX-FAMILY-01.
+
+Belongs to: Translucency ·
+[Scope](design/vortex/translucency.md#32-out-of-scope) ·
+[Sorting](src/Oxygen/Vortex/SceneRenderer/Stages/Translucency/TranslucencyMeshProcessor.cpp)
+
+### VX-FAMILY-01
+
+**Additional rendering families.** Select separate milestones for geometry
+virtualization; decals/material composition; GI/SSR/probes; clouds/heterogeneous
+volumes; water, hair, distortion and light shafts.
+
+Belongs to: Future renderer milestones ·
+[PRD](design/vortex/PRD.md#10-deferred-to-later-phases)
+
+### Material graphs
+
+The engine has none. A material is an asset with parameters and texture
+channels. The editor shows no graph, because nothing would render it.
+
+### EV01-LIGHT-BAKING
+
+**Mixed/Baked light authoring and production.** The native mobility enum names
+these workflows but does not supply a V0.1 light-baking pipeline. V0.1 authors
+realtime lights; canonical source does not expose an ineffective mobility
+choice. Future baking needs bake products, invalidation, runtime composition and
+a complete authoring/publication workflow before those choices become available.
+
+Source boundary: [LightCommon.h](src/Oxygen/Scene/Light/LightCommon.h).
+
+Next step: Deliver baking, invalidation and runtime products with their
+authoring workflow.
+
+Belongs to: Lighting + authoring
+
+### EV01-LIGHT-FINITE-SOURCE
+
+**Finite-source directional shading and variable shadow softness.** Current
+angular diameter controls the analytic atmosphere disk. Conventional shadows
+retain the existing fixed 3×3 PCF filter; directional surface shading does not
+derive finite-source specular broadening from this angle. V0.1 labels the
+control Atmosphere Disk Diameter and shows it for assigned atmosphere
+contributors. Future finite-source shading requires a separate renderer contract
+and reference images; the stored angular size alone does not implement those
+effects. With virtual shadow maps, the same angular size sets SMRT shadow
+softness
+([VSM-D12](design/proposals/virtual-shadow-maps/README.md#2-decisions)); the
+control's label changes with that slice.
+
+Source boundary:
+[DirectionalLight.h](src/Oxygen/Scene/Light/DirectionalLight.h). Existing shadow
+scope: [shadow service](design/vortex/shadow-service.md).
+
+Next step: Add finite-source directional surface shading. VSM lights get shadow
+softness from the authored angular size in VX-SHADOW-01; conventional maps keep
+fixed 3×3 PCF.
+
+Belongs to: Lighting
+
+### EV01-LIGHT-SKY-ONLY
+
+**Authored sky-only light contribution.** The V0.1 Affects Scene gate controls
+all contribution; an atmosphere assignment additionally opts a light into sky
+systems. A future sky-only mode needs explicit destination semantics and
+consistent consumers. Both atmosphere slots participate in the delivered
+direct-light path; a sky-only contribution mode remains a separate authoring
+extension.
+
+Source owners: [LightCommon.h](src/Oxygen/Scene/Light/LightCommon.h),
+[DirectionalLight.h](src/Oxygen/Scene/Light/DirectionalLight.h),
+[DirectionalLightResolver.cpp](src/Oxygen/Scene/Light/DirectionalLightResolver.cpp),
+[SceneRenderer.cpp](src/Oxygen/Vortex/SceneRenderer/SceneRenderer.cpp).
+
+Next step: Define authored sky contribution independent of direct scene
+lighting.
+
+Belongs to: Scene + Lighting
+
+### EV01-SHADOW-BLEND
+
+**Shadow casting by alpha-blended materials.** Opaque/masked shadow routing and
+masked alpha clipping already exist. Blend needs an explicit
+opacity/transmission model; routing it through ordinary opaque depth would give
+incorrect shadows. This does not defer rendering blended surfaces or their
+receiver effect.
+
+Source owners:
+[DrawMetadataEmitter.cpp](src/Oxygen/Vortex/Resources/DrawMetadataEmitter.cpp),
+[ShadowDepthPass.cpp](src/Oxygen/Vortex/Shadows/Passes/ShadowDepthPass.cpp),
+[DirectionalShadowDepth.hlsl](src/Oxygen/Graphics/Direct3D12/Shaders/Vortex/Services/Shadows/DirectionalShadowDepth.hlsl).
+
+Next step: Define and render alpha-blended shadow transmission.
+
+Belongs to: Materials + Shadows
+
+### EV01-SHADOW-HIDDEN
+
+**Authored Shadows Only / Hidden Shadow mode.** V0.1 authored Hidden suppresses
+geometry and its casting. Internal shadow-only routing already exists for
+off-camera visible casters; editor-only Hide removes geometry and its casting
+from editing views only. Neither is an authored hidden-shadow mode.
+
+Source owners: [node flags](src/Oxygen/Scene/Types/Flags.h),
+[RenderableComponent.h](src/Oxygen/Scene/Detail/RenderableComponent.h),
+[visibility and shadow extraction](src/Oxygen/Vortex/ScenePrep/Extractors.h).
+
+Next step: Define an authored mode for hidden geometry that still casts shadows.
+
+Belongs to: Scene + Shadows
+
+### VX-SHADOW-02
+
+**One-pass point cubemaps.** Measure layered one-pass rendering against the
+delivered six-face path before selecting a replacement.
+
+Belongs to: ShadowService ·
+[Face setup](src/Oxygen/Vortex/Shadows/Internal/PointShadowSetup.cpp) ·
+[Recording](src/Oxygen/Vortex/Shadows/Passes/ShadowDepthPass.cpp)
+
+### VX-SHADOW-03
+
+**VSM shadow transmission.** After VX-SHADOW-01: light transmission through
+translucent and subsurface receivers, once those shading models exist
+(VX-MATERIAL-01).
+
+Belongs to: ShadowService ·
+[VSM design](design/proposals/virtual-shadow-maps/README.md#11-what-this-covers)
+
+### VX-INDIRECT-01
+
+**AO and reflection ownership.** Choose ScreenSpaceAO resource ownership and the
+first reflection increment after sky-light activation: SSR, captures or another
+bounded step.
+
+Belongs to: IndirectLighting ·
+[Decisions](design/vortex/indirect-lighting-service.md#future-families)
+
+### Casters behind every receiver
+
+The
+[first cascade design](design/vortex/replaced/conventional-shadow-map-architecture.md)
+rejects a caster that lies wholly behind the visible receivers. Vortex uses the
+receiver mask without that depth test. It is not known whether the test was left
+out on purpose.
+
+### EV01-ATM-COUNT
+
+**More than two atmospheric directional contributors.** V0.1 supports Primary
+and Secondary, including two suns or sun and moon. Expanding the count requires
+coherent scene/schema, GPU payload, LUT/pass and shader changes; increasing one
+constant is insufficient.
+
+Source owners: [DirectionalLight.h](src/Oxygen/Scene/Light/DirectionalLight.h),
+[DirectionalLightResolver.cpp](src/Oxygen/Scene/Light/DirectionalLightResolver.cpp),
+[AtmosphereLightModel.h](src/Oxygen/Vortex/Environment/Types/AtmosphereLightModel.h).
+
+Next step: Extend the coordinated scene/schema, GPU and shader contract beyond
+two contributors.
+
+Belongs to: Scene + Environment
+
+### EV01-CELESTIAL-MOTION
+
+**Orbital/calendar-driven celestial motion.** Current directions follow scene
+transforms. Future astronomy/controller authoring should drive those transforms;
+the light resolver should not accumulate an orbital simulation responsibility.
+
+Source boundaries:
+[DirectionalLight.h](src/Oxygen/Scene/Light/DirectionalLight.h),
+[DirectionalLightResolver.cpp](src/Oxygen/Scene/Light/DirectionalLightResolver.cpp).
+
+Next step: Drive scene transforms from an orbital/calendar controller.
+
+Belongs to: Scene controllers
+
+### EV01-CELESTIAL-SURFACE
+
+**Lunar/body textures and illuminated phases.** Existing sky code draws analytic
+disks with direction, angular size and luminance. V0.1 does not add a lunar
+surface map, phase/orientation shading or a body-kind control without an effect.
+Secondary is not intrinsically Moon; the existing convenience name does not
+implement an astronomical body renderer.
+
+Source owners: [DirectionalLight.h](src/Oxygen/Scene/Light/DirectionalLight.h),
+[Sky.hlsl](src/Oxygen/Graphics/Direct3D12/Shaders/Vortex/Services/Environment/Sky.hlsl).
+
+Next step: Add body textures, orientation and illuminated phases.
+
+Belongs to: Environment
+
+### VX-SKY-01
+
+**Extended sky lighting.** Sequence cubemap blending, AO/bent normals, baked
+integration, probe arrays and cloud capture after VX-IBL-01.
+
+Belongs to: Environment ·
+[Products](design/vortex/cubemap-processing.md#remaining-products)
+
+### VX-SKY-02
+
+**Sun disk over static skybox.** Add a procedural disk overlay when a content
+requirement needs it; the static background currently uses a separate path.
+
+Belongs to: Environment ·
+[Contract](design/vortex/skybox-static-skylight.md#follow-up-capabilities)
+
+### VX-AP-01
+
+**Reflection-view aerial perspective.** Add reflection-capture resources and
+qualify angular/depth mapping; the current camera-volume pass fixes
+reflection-360 mode to zero.
+
+Belongs to: Environment ·
+[Pass](src/Oxygen/Vortex/Environment/Passes/AtmosphereCameraAerialPerspectivePass.cpp)
+·
+[What the environment has](design/vortex/environment-service.md#11-implemented-coverage-and-remaining-extensions)
+
+### VX-FOG-01
+
+**Fog inscattering cubemaps.** Bind the authored asset, sample it and qualify
+the image. Current publication uses an invalid SRV and zero mips. The cubemap is
+stored on `Fog`, but the environment lighting service never marks it usable or
+binds it.
+
+Belongs to: Environment / height fog ·
+[Publication](src/Oxygen/Vortex/Environment/EnvironmentLightingService.cpp)
+
+### Volumetric clouds
+
+`VolumetricCloudsEnvironmentRecord` is loaded with a scene, but no Vortex pass
+draws clouds. The editor does not show them for that reason. Cloud capture for
+sky lighting is in [VX-SKY-01](#vx-sky-01), and clouds as a rendering family in
+[VX-FAMILY-01](#vx-family-01).
+
+### Fog history behind a moving surface
+
+Unreal corrects the history of volumetric fog with a conservative depth. Oxygen
+accepted not to do it, so a froxel that a surface crosses may keep some old
+light. The [environment design](design/vortex/environment-service.md) records
+it. Flicker and banding of the fog are in
+[abdes/DroidNet#20](https://github.com/abdes/DroidNet/issues/20).
+
+### VX-AA-01
+
+**MSAA (after Editor V0.1).** Choose the MSAA scope for the deferred renderer,
+add multisampled targets/resolve and the reserved editor-primitive lane.
+
+Belongs to: PostProcess + Composition ·
+[abdes/DroidNet#46](https://github.com/abdes/DroidNet/issues/46) ·
+[The targets kept for editor primitives](design/vortex/multi-view-composition.md#123-editor-primitive-targets)
+
+### VX-POST-01
+
+**Owned bloom (after Editor V0.1).** Implement downsample/upsample,
+scene-referred thresholds, checked SceneColor selection, format/lifetime
+handling and image-error propagation. Bloom currently forwards an external
+texture.
+
+Belongs to: PostProcess ·
+[Current path](src/Oxygen/Vortex/PostProcess/Internal/BloomChain.cpp) ·
+[The post-processing it joins](design/vortex/post-process-service.md) ·
+[abdes/DroidNet#12](https://github.com/abdes/DroidNet/issues/12)
+
+### VX-POST-03
+
+**Depth of field and motion blur (after Editor V0.1).** Plan these rendering
+features independently of the aperture/shutter/ISO exposure controls. No Vortex
+pass draws either. Aperture and shutter rate affect exposure only.
+
+Belongs to: PostProcess ·
+[abdes/DroidNet#47](https://github.com/abdes/DroidNet/issues/47) ·
+[The post-processing it joins](design/vortex/post-process-service.md)
+
+### VX-POST-04
+
+**Remaining post-processing (after Editor V0.1).** Color grading LUTs, lens
+flare, chromatic aberration, film grain and spatial AA/sharpening; DOF and
+motion blur are VX-POST-03.
+
+Belongs to: PostProcess ·
+[abdes/DroidNet#47](https://github.com/abdes/DroidNet/issues/47) ·
+[The post-processing it joins](design/vortex/post-process-service.md)
+
+### White balance
+
+An optional white balance before the tone curve, checked against reference
+charts. The first lighting roadmap asked for it. Nothing in the engine does it.
+The original text is in Git:
+`git show fd7811cd5:projects/Oxygen.Engine/design/vortex/replaced/physical-lighting-roadmap.md`.
+
+### VX-MOTION-01
+
+**Skinned and morph rendering and motion (with the animation module).**
+Animation module, pose and morph producers, deformation execution,
+current/previous histories, vertex ABI and native velocity proof. Rigid and
+material-WPO histories already work.
+
+Belongs to: Animation + motion producers ·
+[abdes/DroidNet#48](https://github.com/abdes/DroidNet/issues/48) ·
+[The motion it extends](design/vortex/runtime-motion-producers.md)
+
+### VX-MOTION-02
+
+**Soft-body deformation.** Define the physics-to-renderer deformation/history
+contract when soft-body rendering is selected. Current physics output is rigid
+node poses.
+
+Belongs to: Physics + motion producers ·
+[abdes/DroidNet#138](https://github.com/abdes/DroidNet/issues/138) ·
+[What moves today](design/vortex/runtime-motion-producers.md#33-runtime-coverage)
+
+### EV01-NODE-ACTIVATION
+
+**Generic node activation across systems.** V0.1 visual flags do not disable
+camera use or promise simulation/script/physics lifecycle changes. Native handle
+liveness and existing script-slot activation already have their own meanings.
+Future generic activation needs a deliberate cross-system contract; it must not
+be implemented by reinterpreting visibility or editor runtime-loaded state.
+
+Source owners: [node flags](src/Oxygen/Scene/Types/Flags.h),
+[SceneFlags.h](src/Oxygen/Scene/SceneFlags.h),
+[SceneNode.h](src/Oxygen/Scene/SceneNode.h),
+[Scene.cpp](src/Oxygen/Scene/Scene.cpp).
+
+Next step: Define lifecycle semantics distinct from visibility and native handle
+lifetime.
+
+Belongs to: Scene
+
+### A scene's physics is loaded by the demo code
+
+`Examples/DemoShell/Services/SceneLoaderService.cpp` creates the bodies, joints
+and vehicles of a cooked scene. The physics module was meant to own it, so every
+host other than the demos would have to do it again. The
+[phase contracts](src/Oxygen/PhysicsModule/Docs/PhaseContracts.md) say what the
+module still lacks. The original text is in Git:
+`git show fd7811cd5:projects/Oxygen.Engine/design/physics/softbody-vehicle-remediation-plan.md`.
+
+### No test loads a scene and checks its physics
+
+The tests of `SceneLoaderService` check files and lights, not bodies. The
+physics plan asked for tests, from a scene file to the simulation, of these
+cases:
+
+- a body on a child node starts at the right place in the world;
+- control of a vehicle moves its chassis, and control written during gameplay
+  acts in the next fixed step;
+- a vehicle is found from its chassis node;
+- a soft body in the file creates a valid soft body;
+- the documents, the schema and the fields read at run time agree.
+
+### Half of a physics material is ignored
+
+A physics material is authored and cooked with a static and a dynamic friction,
+a restitution, a density, and how friction and restitution combine when two
+bodies touch. When a scene is loaded
+(`Examples/DemoShell/Services/SceneLoaderService.cpp`):
+
+- the two combine modes are not read;
+- the larger friction is used for both;
+- a body whose mass is not authored gets the density as its mass in kilograms,
+  whatever its size (`desc.mass_kg = max(…, material_desc.density)`);
+- a mesh or a height field has one material, not one for each part.
+
+### Two fields of a soft body do nothing
+
+`self_collision` is authored and cooked, and is only written to the log when a
+scene is loaded (`SceneLoaderService.cpp:1584`). The scale of a soft body is
+always 1 (`SceneLoaderService.cpp:1516`).
+
+### What input cannot do yet
+
+Gamepads and other devices, with dead zones and response curves. Input for each
+player. Changing keys while the game runs. A chain of modifiers: negate,
+swizzle, dead zone, smoothing. The [input README](src/Oxygen/Input/README.md)
+describes each.
+
+### Two actions whose names differ only by case
+
+`Jump` and `jump` are both accepted. No check for it was found in the cooker. On
+Windows, their files would have the same name.
+
+### Input documents and code disagree
+
+- The pages of the [triggers](src/Oxygen/Input/Docs/Triggers) say that an input
+  counts at or above the threshold. The code asks for above it
+  (`ActionValue.h:128`).
+- [Input cooking](src/Oxygen/Cooker/Docs/Import/input-cooking-architecture.md)
+  says that a mapping without triggers always fires. In the code it never does
+  (`InputActionMapping.cpp:251`).
+- Input cooking has two rules for a broken context: skip it, or refuse the whole
+  file. This one is not confirmed.
+
+Say which side is right, and the other is corrected.
+
+### VX-OVERLAY-01
+
+**World-space editor overlays.** Implement primitive producers/rasterization and
+the reserved MSAA composition contract for the depth-aware and foreground lanes.
+
+Belongs to: Composition / editor primitives ·
+[Overlay intent](src/Oxygen/Vortex/CompositionView.h) ·
+[Design](design/vortex/multi-view-composition.md#12-overlay-architecture)
+
+### VX-VIEW-01
+
+**Per-view preparation cost.** Profile finalized-buffer copies; evaluate
+view-owned snapshots or frame-arena slices while preserving queued-reader
+lifetimes. Measure CPU cost and retained memory.
+
+Belongs to: InitViews / scene preparation ·
+[Snapshot copies](src/Oxygen/Vortex/SceneRenderer/Stages/InitViews/InitViewsModule.cpp)
+
+### VX-VIEW-02
+
+**Advanced view execution.** Scope parallel recording, multi-GPU, per-view
+dynamic resolution, broader show flags and XR multiview as separate increments.
+Mobile is outside the desktop PRD.
+
+Belongs to: Composition ·
+[Extensions](design/vortex/multi-view-composition.md#19-non-goals-and-deferred-work)
+
+### VX-OFFSCREEN-01
+
+**Headless lifecycle.** Qualify a supported full-engine headless application/CI
+lifecycle using the existing swapchain-free backend fixture.
+
+Belongs to: Renderer integration ·
+[Fixture](src/Oxygen/Graphics/Direct3D12/test/Fixtures/OffscreenTestFixture.h)
+
+### A view's depth prepass setting does nothing
+
+`depth_prepass_mode` in `CompositionView.h:55` is never read. The renderer sets
+its own, in `SceneRenderer.cpp`.
+
+### VX-CPU-01
+
+**Exposure CPU cost.** Profile remaining cost against the original budgets. I02
+1080p active p95/p99 is 0.514935/0.625473 ms versus the 0.15/0.30-ms target;
+qualify broader CPU scaling.
+
+Belongs to: Exposure + Graphics ·
+[Budgets](src/Oxygen/Vortex/Benchmarks/results.md#budgets) ·
+[Results](src/Oxygen/Vortex/Benchmarks/results.md#sharing-command-recording-and-bindings)
+
+### VX-ATLAS-01
+
+**Multi-element atlas allocation.** Define and implement range allocation when a
+caller needs it; `Allocate` currently accepts one element.
+
+Belongs to: Upload · [Allocator](src/Oxygen/Vortex/Upload/AtlasBuffer.cpp)
+
+### VX-UPLOAD-01
+
+**UploadPlanner ownership.** Decide whether the shared abstraction belongs in
+Graphics, then migrate owners and callers together.
+
+Belongs to: Vortex + Graphics ·
+[Planner](src/Oxygen/Vortex/Upload/UploadPlanner.h)
+
+### VX-QUAL-01
+
+**Allocation-failure coverage.** In Debug, the constructor of `_Hash_vec` in the
+Microsoft library allocates a 16-byte checked-iterator proxy and cannot report a
+failure, so the registration-construction OOM tests skip every allocation of
+that size. Tell the proxies apart from other allocations of the same size.
+Preserve all-allocation denial in rollback/retirement checks.
+
+Belongs to: Graphics qualification
+
+### VX-EVIDENCE-01
+
+**Reproducible baselines.** Verify documented benchmark values and run
+conditions against source/configuration; record corrections in the results.
+
+Belongs to: Milestone owners ·
+[Benchmark results](src/Oxygen/Vortex/Benchmarks/results.md)
+
+### An API that nobody uses teaches a forbidden thing
+
+`ResourceRegistry::Replace` and `UpdateView` have no caller outside the tests.
+Their comments show how to change a descriptor that shaders may be reading,
+which the
+[Graphics rules](src/Oxygen/Graphics/Common/README.md#descriptor-lifetime)
+forbid.
+
+### Cooker tests that can wait for ever
+
+25 waits in six test files have no time limit, 14 of them in
+`AsyncImportService_functional_test.cpp`. When one of these tests fails, the run
+hangs.
+
+### More from PakTool
+
+Commands that only plan or only validate, a richer terminal display, more
+outputs for other programs than the build report, and building several paks in
+one run. They are listed in the
+[PakTool design](src/Oxygen/Cooker/Docs/Pak/paktool_design.md#14-deferred-follow-ups).
+
+### The physics cooking design is out of date
+
+The [design](src/Oxygen/Cooker/Docs/Import/physics-cooking-architecture.md)
+describes physics resource descriptors that cook to `.opres` files, with the
+schema `oxygen.physics-resource-descriptor.schema.json`. That schema does not
+exist. Its table of soft bodies may be out of date too; compare it with
+`oxygen.physics-sidecar.schema.json`.
+
+### No warning for content that uses a local mount
+
+A mount that only `.mounts.json` declares exists on one machine.
+[Source mounts](design/content/source-mounts.md#governed-use) promises a
+warning, `mount.reference_local`, when committed content refers to such a mount.
+No code gives it.
+
+### Three reviews without a record
+
+R1 (reading and writing files), R2 (binary formats) and R7 (source folders and
+references) were corrected, but nobody recorded which findings were closed. The
+original text is in Git:
+`git show fd7811cd5:projects/Oxygen.Editor/plan/v01-recovery-plan.md`.
+
+[Scene renderer]: design/vortex/scene-renderer-shell.md
+[Base pass]: design/vortex/base-pass.md
+[Lighting]: design/vortex/lighting-service.md
+[shadows]: design/vortex/shadow-service.md
+[Atmosphere and fog]: design/vortex/environment-service.md
+[Diagnostics]: design/vortex/diagnostics-service.md
+[occlusion]: design/vortex/occlusion.md
+[Several views]: design/vortex/multi-view-composition.md
+[offscreen]: design/vortex/offscreen-rendering.md
+[Sky]: design/vortex/skybox-static-skylight.md
+[Captured sky]: design/vortex/captured-sky-ibl.md
+[Descriptor lifetime]: src/Oxygen/Graphics/Common/README.md#descriptor-lifetime
+[VX-VIEW-03]: plan/VX-VIEW-03-camera-relative-rendering.md
+[Camera-relative rendering]:
+  design/proposals/camera-relative-rendering/README.md
+[Exposure]: design/vortex/exposure.md
+[Post-processing]: design/vortex/post-process-service.md
+[exposure results]: src/Oxygen/Vortex/Benchmarks/results.md#exposure
+[Exposure settings]:
+  design/vortex/exposure.md#53-compensation-curve-and-authored-settings
+[lighting results]: src/Oxygen/Vortex/Benchmarks/results.md#many-lights
+[LightBench]: Examples/LightBench/Docs/lightbench.md
+[Serio]: src/Oxygen/Serio/README.md
+[Packing rules]: src/Oxygen/Data/Docs/binary_packing_discipline.md
+[Content]: src/Oxygen/Content/Docs/overview.md
+[Patch resolution]: src/Oxygen/Content/Docs/patch_resolution_contract.md
+[Loader]: src/Oxygen/Content/Docs/truly-async-asset-loader.md
+[residency]: src/Oxygen/Content/Docs/eviction_and_residency.md
+[Publishing a root]: design/content/cooked-sources/root-publication.md
+[Source mounts]: design/content/source-mounts.md
+[Import planner]: src/Oxygen/Cooker/Docs/Import/async_import_planner.md
+[Asynchronous import]: src/Oxygen/Cooker/Docs/Import/async_import_pipeline_v2.md
+[Textures]: src/Oxygen/Cooker/Docs/Import/texture-cooking-architecture.md
+[Scenes]: src/Oxygen/Cooker/Docs/Import/scene_work_pipeline_v2.md
+[Geometry]: src/Oxygen/Cooker/Docs/Import/geometry-cooking-architecture.md
+[materials]: src/Oxygen/Cooker/Docs/Import/material-cooking-architecture.md
+[Physics]: src/Oxygen/Cooker/Docs/Import/physics-cooking-architecture.md
+[Scripts]: src/Oxygen/Cooker/Docs/Import/scripting_pipelines.md
+[input]: src/Oxygen/Cooker/Docs/Import/input-cooking-architecture.md
+[PakTool]: src/Oxygen/Cooker/Docs/Pak/paktool_design.md
+[ImportTool]: src/Oxygen/Cooker/Tools/ImportTool/README.md
+[Inspector]: src/Oxygen/Cooker/Tools/Inspector/README.md
+[Cooker tests]: src/Oxygen/Cooker/test/README.md
+[VX-POST-02]: plan/VX-POST-02-temporal-resolve.md
+[VX-SHADOW-01]: plan/VX-SHADOW-01-virtual-shadow-maps.md
+[VX-CULL-01]: #vx-cull-01
+[VX-GEOMETRY-01]: #vx-geometry-01
+[#111]: https://github.com/abdes/DroidNet/issues/111
+[VX-MATERIAL-03]: #vx-material-03
+[VX-OCC-05]: #vx-occ-05
+[VX-OCC-06]: #vx-occ-06
+[VX-TRANS-01]: #vx-trans-01
+[VX-FAMILY-01]: #vx-family-01
+[Material graphs]: #material-graphs
+[EV01-LIGHT-BAKING]: #ev01-light-baking
+[EV01-LIGHT-FINITE-SOURCE]: #ev01-light-finite-source
+[EV01-LIGHT-SKY-ONLY]: #ev01-light-sky-only
+[EV01-SHADOW-BLEND]: #ev01-shadow-blend
+[EV01-SHADOW-HIDDEN]: #ev01-shadow-hidden
+[VX-SHADOW-02]: #vx-shadow-02
+[VX-SHADOW-03]: #vx-shadow-03
+[VX-INDIRECT-01]: #vx-indirect-01
+[Casters behind every receiver]: #casters-behind-every-receiver
+[EV01-ATM-COUNT]: #ev01-atm-count
+[EV01-CELESTIAL-MOTION]: #ev01-celestial-motion
+[EV01-CELESTIAL-SURFACE]: #ev01-celestial-surface
+[VX-SKY-01]: #vx-sky-01
+[VX-SKY-02]: #vx-sky-02
+[VX-AP-01]: #vx-ap-01
+[VX-FOG-01]: #vx-fog-01
+[Volumetric clouds]: #volumetric-clouds
+[Fog history behind a moving surface]: #fog-history-behind-a-moving-surface
+[#46]: https://github.com/abdes/DroidNet/issues/46
+[VX-AA-01]: #vx-aa-01
+[#12]: https://github.com/abdes/DroidNet/issues/12
+[VX-POST-01]: #vx-post-01
+[#47]: https://github.com/abdes/DroidNet/issues/47
+[VX-POST-03]: #vx-post-03
+[VX-POST-04]: #vx-post-04
+[White balance]: #white-balance
+[#48]: https://github.com/abdes/DroidNet/issues/48
+[VX-MOTION-01]: #vx-motion-01
+[VX-MOTION-02]: #vx-motion-02
+[EV01-NODE-ACTIVATION]: #ev01-node-activation
+[A scene's physics is loaded by the demo code]:
+  #a-scenes-physics-is-loaded-by-the-demo-code
+[No test loads a scene and checks its physics]:
+  #no-test-loads-a-scene-and-checks-its-physics
+[Half of a physics material is ignored]: #half-of-a-physics-material-is-ignored
+[Two fields of a soft body do nothing]: #two-fields-of-a-soft-body-do-nothing
+[What input cannot do yet]: #what-input-cannot-do-yet
+[Two actions whose names differ only by case]:
+  #two-actions-whose-names-differ-only-by-case
+[Input documents and code disagree]: #input-documents-and-code-disagree
+[VX-OVERLAY-01]: #vx-overlay-01
+[VX-VIEW-01]: #vx-view-01
+[VX-VIEW-02]: #vx-view-02
+[VX-OFFSCREEN-01]: #vx-offscreen-01
+[#54]: https://github.com/abdes/DroidNet/issues/54
+[A view's depth prepass setting does nothing]:
+  #a-views-depth-prepass-setting-does-nothing
+[VX-CPU-01]: #vx-cpu-01
+[VX-ATLAS-01]: #vx-atlas-01
+[VX-UPLOAD-01]: #vx-upload-01
+[VX-QUAL-01]: #vx-qual-01
+[VX-EVIDENCE-01]: #vx-evidence-01
+[An API that nobody uses teaches a forbidden thing]:
+  #an-api-that-nobody-uses-teaches-a-forbidden-thing
+[Cooker tests that can wait for ever]: #cooker-tests-that-can-wait-for-ever
+[More from PakTool]: #more-from-paktool
+[The physics cooking design is out of date]:
+  #the-physics-cooking-design-is-out-of-date
+[No warning for content that uses a local mount]:
+  #no-warning-for-content-that-uses-a-local-mount
+[Three reviews without a record]: #three-reviews-without-a-record
+[diagnostics design]:
+  design/vortex/diagnostics-service.md#8-shader-debug-mode-registry
+[VX-DIAG-02]: https://github.com/abdes/DroidNet/issues/54
+[VX-API-01]: https://github.com/abdes/DroidNet/issues/63
+[VX-FOG-02]: https://github.com/abdes/DroidNet/issues/20
+[VX-MATERIAL-01]: https://github.com/abdes/DroidNet/issues/111
+[VX-LIGHT-01]: https://github.com/abdes/DroidNet/issues/116
+[RT-01]: https://github.com/abdes/DroidNet/issues/78
+[SR-01]: https://github.com/abdes/DroidNet/issues/102
+[VX-VIS-01]: plan/VX-VIS-01-visibility.md
+[#18]: https://github.com/abdes/DroidNet/issues/18
+[#20]: https://github.com/abdes/DroidNet/issues/20
+[#42]: https://github.com/abdes/DroidNet/issues/42
+[#43]: https://github.com/abdes/DroidNet/issues/43
+[#63]: https://github.com/abdes/DroidNet/issues/63
+[#65]: https://github.com/abdes/DroidNet/issues/65
+[#78]: https://github.com/abdes/DroidNet/issues/78
+[#100]: https://github.com/abdes/DroidNet/issues/100
+[#101]: https://github.com/abdes/DroidNet/issues/101
+[#102]: https://github.com/abdes/DroidNet/issues/102
+[#103]: https://github.com/abdes/DroidNet/issues/103
+[#109]: https://github.com/abdes/DroidNet/issues/109
+[#116]: https://github.com/abdes/DroidNet/issues/116
+[CP-01]: plan/CP-01-content-formats.md
+[CL-01]: plan/CL-01-parallel-loading.md
+[SN-01]: plan/SN-01-double-precision-world.md
+[#131]: https://github.com/abdes/DroidNet/issues/131
+[#66]: https://github.com/abdes/DroidNet/issues/66
+[#57]: https://github.com/abdes/DroidNet/issues/57
+[#128]: https://github.com/abdes/DroidNet/issues/128
+[#122]: https://github.com/abdes/DroidNet/issues/122
+[#124]: https://github.com/abdes/DroidNet/issues/124
+[#125]: https://github.com/abdes/DroidNet/issues/125
+[#126]: https://github.com/abdes/DroidNet/issues/126
+[#127]: https://github.com/abdes/DroidNet/issues/127
+[#138]: https://github.com/abdes/DroidNet/issues/138
+[#139]: https://github.com/abdes/DroidNet/issues/139
+[#137]: https://github.com/abdes/DroidNet/issues/137
+[#136]: https://github.com/abdes/DroidNet/issues/136
+[#132]: https://github.com/abdes/DroidNet/issues/132
+[#134]: https://github.com/abdes/DroidNet/issues/134
+[#135]: https://github.com/abdes/DroidNet/issues/135
+[#133]: https://github.com/abdes/DroidNet/issues/133
+[#129]: https://github.com/abdes/DroidNet/issues/129
+[Virtual geometry]: design/proposals/virtual-geometry/README.md
+[Direct upload]: design/proposals/vortex-direct-upload/README.md
+[Pak compression]: design/proposals/pak-compression/README.md
+[Pak signing]: design/proposals/pak-signing/README.md
+[Pak format ideas]: design/proposals/pak-format-ideas/README.md
+[Animation]: design/proposals/animation/README.md

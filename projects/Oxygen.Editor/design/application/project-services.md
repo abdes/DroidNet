@@ -192,9 +192,9 @@ Usage history never overrides an existing default. `ActiveScene` is only the
 explicitly accepted editable graph, or null after retirement; it never infers a
 scene from list order. An invalid/missing default must remain a visible,
 recoverable configuration/load failure with explicit Open Scene available; it
-must not silently load a discovered scene. Guarded cross-scene replacement
-qualification is closed under C30/T8 in the
-[Explorer plan](../../plan/scene-explorer-dynamictree-design.md).
+must not silently load a discovered scene. The
+[Scene Explorer](../scenes/scene-explorer.md#single-loaded-scene-and-switch-lifecycle)
+says what happens when one scene replaces another.
 
 Rules:
 

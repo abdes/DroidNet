@@ -4,9 +4,9 @@ The LightBench test suite validates photometric accuracy, settings
 serialization, console command bindings, and user interface workflows for the
 LightBench example application.
 
-Testing is divided into two distinct layers: **Native C++ Tests** (using
-Google Test) for data and rendering verification, and **UI Automation Tests**
-(using ImGui Test Engine) for in-app interaction coverage.
+Testing is divided into two distinct layers: **Native C++ Tests** (using Google
+Test) for data and rendering verification, and **UI Automation Tests** (using
+ImGui Test Engine) for in-app interaction coverage.
 
 ---
 
@@ -27,9 +27,8 @@ GPU readbacks.
 
 ### UI Automation Tests (ImGui Test Engine)
 
-In-app automation tests in
-[`Widgets_ui.cpp`](Widgets_ui.cpp)
-that run inside the live LightBench application frame loop.
+In-app automation tests in [`Widgets_ui.cpp`](Widgets_ui.cpp) that run inside
+the live LightBench application frame loop.
 
 | Test Case                     | Description                                                                                                                                                             |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -73,10 +72,10 @@ The DemoShell's own widget tests have a dedicated runner, `-Demo DemoShell`,
 which needs no example (see `Examples/DemoShell/test/README.md`).
 
 Build Debug and use `-Config Debug` for assertion-enabled runs. Select a case
-with `-Filter authored_mask_toggle`; filters match test names or categories.
-Use `-Output <new-directory>` to choose the report location. Each run writes
-JUnit XML, logs, launch metadata and a final client image under `out/ui-tests`.
-Failed cases get client images when the window is visible.
+with `-Filter authored_mask_toggle`; filters match test names or categories. Use
+`-Output <new-directory>` to choose the report location. Each run writes JUnit
+XML, logs, launch metadata and a final client image under `out/ui-tests`. Failed
+cases get client images when the window is visible.
 
 For a final-release build, configure with `-UiTests:$false` and rebuild.
 Dependency deployment follows the script's usual settings in either mode.
@@ -85,9 +84,14 @@ Dependency deployment follows the script's usual settings in either mode.
 
 ## Architecture Notes
 
-- **Threading Model**: In
-  [`Widgets_ui.cpp`](Widgets_ui.cpp),
-  loader setup and engine inspection run in `GuiFunc` on the main engine thread,
-  while `TestFunc` runs cooperatively on the ImGui Test Engine driver thread.
-- **Resource Mounting**: Fixture assets and settings are written into each run directory.
-  Mask tests mount real cooked textures through `AssetLoader`.
+- **Threading Model**: In [`Widgets_ui.cpp`](Widgets_ui.cpp), loader setup and
+  engine inspection run in `GuiFunc` on the main engine thread, while `TestFunc`
+  runs cooperatively on the ImGui Test Engine driver thread.
+- **Combo Boxes**: ImGui 1.92.5 needs the exact, scoped ID of a combo.
+- **Failure Images**: They are native BMP files, because the ImGui package has
+  no PNG capture. A hidden window records that no image was available, never a
+  wrong one.
+- **No Shortcuts**: A test may read the scene and the settings, but it changes
+  them only through the widget it tests.
+- **Resource Mounting**: Fixture assets and settings are written into each run
+  directory. Mask tests mount real cooked textures through `AssetLoader`.

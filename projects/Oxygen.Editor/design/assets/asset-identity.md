@@ -524,6 +524,10 @@ never by code that reads the old form.
 - Every example scene and retained import cooks into one cooked root and packs
   into one pak.
 
+One name misleads: `DedupCollisionPolicy`, in the cooker's texture, buffer and
+physics emitters, is not a rule about identity. Its key is the signature of a
+resource, used to store equal payloads once.
+
 ## 15. Open Issues
 
 - [#79](https://github.com/abdes/DroidNet/issues/79): explicit renaming of a

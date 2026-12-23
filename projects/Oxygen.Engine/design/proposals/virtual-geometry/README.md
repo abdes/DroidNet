@@ -124,7 +124,7 @@ Each decision is binding for this proposal and states its rationale.
    publication are decided on the GPU in bounded passes. There is no production
    CPU planner and no blocking readback in rendering, allocation or reuse.
    Rationale: a CPU planner fed by readback decides a frame late or stalls; the
-   accepted [VSM design](../../vortex/virtual-shadow-maps.md) rejects the same
+   accepted [VSM design](../virtual-shadow-maps/README.md) rejects the same
    pattern.
 2. **Bounded software pools.** Pools are fixed-size, budgeted device-local
    buffers or texture arrays with software page lookup. Hardware sparse backing
@@ -286,14 +286,14 @@ consumers require C++20. Do not change unrelated APIs.
 Adopting this proposal means reconciling these accepted documents. This proposal
 changes none of them.
 
-| Accepted document                                                                                      | Interaction                                                                                                                                |
-| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| [Occlusion §10.1-10.2](../../vortex/occlusion.md)                                                      | Cluster culling and its asset format are this proposal's cluster unit (decision 4); the mesh-shader path waits on Graphics `DispatchMesh`. |
-| [Virtual shadow maps](../../vortex/virtual-shadow-maps.md)                                             | Its page allocation (epoch-age free list, LRU, prefix-scan bucket sort) would consume the shared Nexus kernels (decision 11).              |
-| [Vortex architecture §6.2](../../vortex/ARCHITECTURE.md)                                               | Fills the reserved Stage 4 and the reserved `GeometryVirtualizationService` family.                                                        |
-| [Upload](../../vortex/upload.md), [GPU feedback](../../vortex/gpu-feedback.md)                         | Consumed unchanged.                                                                                                                        |
-| [Shadow service](../../vortex/shadow-service.md)                                                       | Extends caster dependencies with virtual casters (see [rendering](geometry-rendering.md#shadow-and-temporal-identity)).                    |
-| [Capabilities](../../../plan/vortex/capabilities.md), [open items](../../../plan/vortex/OPEN_ITEMS.md) | Geometry virtualization is a reserved family there; scheduling it updates both.                                                            |
+| Accepted document                                                              | Interaction                                                                                                                                |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Occlusion §10.1-10.2](../../vortex/occlusion.md)                              | Cluster culling and its asset format are this proposal's cluster unit (decision 4); the mesh-shader path waits on Graphics `DispatchMesh`. |
+| [Virtual shadow maps](../virtual-shadow-maps/README.md)                        | Its page allocation (epoch-age free list, LRU, prefix-scan bucket sort) would consume the shared Nexus kernels (decision 11).              |
+| [Vortex architecture §6.2](../../vortex/ARCHITECTURE.md)                       | Fills the reserved Stage 4 and the reserved `GeometryVirtualizationService` family.                                                        |
+| [Upload](../../vortex/upload.md), [GPU feedback](../../vortex/gpu-feedback.md) | Consumed unchanged.                                                                                                                        |
+| [Shadow service](../../vortex/shadow-service.md)                               | Extends caster dependencies with virtual casters (see [rendering](geometry-rendering.md#shadow-and-temporal-identity)).                    |
+| [Open items](../../../ROADMAP.md#to-decide)                                    | Geometry virtualization is a reserved family there; scheduling it updates them.                                                            |
 
 ## Out of scope
 

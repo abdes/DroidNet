@@ -331,10 +331,24 @@ Local draw/submission and shaded-overlap cost still scale with relevant lights.
 The
 [PBR rationale](physically-based-rendering.md#design-tradeoffs-and-rejected-alternatives)
 explains the approximation and LUT choices. The
-[EX07 plan](../../plan/vortex/exposure/EX07/README.md) owns measured
-culling/submission improvements and many-light qualification. A tiled/clustered
-deferred replacement requires profiling evidence and a revised service/ABI
-design.
+[benchmark results](../../src/Oxygen/Vortex/Benchmarks/results.md#many-lights)
+have the measured improvements. A tiled/clustered deferred replacement requires
+profiling evidence and a revised service/ABI design.
+
+### 9.3 Compared with Unreal Engine 5.7
+
+Read in the source of version 5.7.4 (change 51494982).
+
+| Subject                  | Unreal Engine 5.7.4                                                                                                                                                                                 | Oxygen                                                                                                                                      |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Batching deferred lights | `LightRendering.cpp:1380-1400` leaves out lights with features it does not support. `DeferredShadingRenderer.cpp:2257-2259` needs virtual shadow maps, projected in one pass, for a shadowed light. | Lights with conventional shadows are drawn one by one. Moving them to clusters is not a drop-in change: it needs virtual shadow maps first. |
+| Shader variants          | `LightRendering.cpp:905-936` has variants for each feature and source shape.                                                                                                                        | Point, spot and directional have their own entry points, and a point light without a size has its own shader.                               |
+| Point shadows            | `ShadowProjectionCommon.ush:153-237` compares in hardware on a cube.                                                                                                                                | The same method since the [hardware filter](point-shadow-filtering.md).                                                                     |
+| Depth of point shadows   | The cube compares projected depth and scales its bias by clip W. `ShadowRendering.cpp:83-92,1876-1881` derives the bias from 0.02 and the resolution.                                               | The same, with the bias scaled by the near plane, because Oxygen counts in metres and Unreal in centimetres.                                |
+| Depth of spot shadows    | `ShadowDepthPixelShader.usf:97-103` writes linear depth.                                                                                                                                            | Linear reversed depth along the axis of the spot. Do not apply the cube's rule to it.                                                       |
+
+A constant copied from Unreal needs its unit and its depth format checked. The
+same name is not enough.
 
 ## 10. Testability Approach
 

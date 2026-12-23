@@ -87,7 +87,7 @@ public sealed partial class RuntimeDependencyTests
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "design", "editor", "PLAN.md")))
+            if (File.Exists(Path.Combine(directory.FullName, "projects", "Directory.build.props")))
             {
                 return directory.FullName;
             }

@@ -60,9 +60,9 @@ Oxygen.Cooker.ImportTool --concurrency "t:4/64,b:2/32,g:2/32,s:2/32" batch --man
 
 ## Output Root Resolution
 
-Cooked root must resolve to an absolute path. A manifest holds no absolute
-path: its `output` is relative to the manifest's folder, and the cooked root of
-a generated manifest is passed with `--cooked-root`.
+Cooked root must resolve to an absolute path. A manifest holds no absolute path:
+its `output` is relative to the manifest's folder, and the cooked root of a
+generated manifest is passed with `--cooked-root`.
 
 Single-job commands (`texture`, `fbx`, `gltf`, `input`, `script`,
 `script-sidecar`, `physics-sidecar`):
@@ -79,17 +79,18 @@ Batch (`--manifest`):
 
 ## Command Line and Manifest
 
-A flag that a manifest key also sets wins over the key: `-o` over every `output`,
-`--root` over `project_root`, `--max-in-flight-jobs`, `--thread-pool-size`,
-`--max-source-bytes` and `--concurrency` over their keys. One flag adds instead
-of replacing: `--cooked-context-root` lies beneath the context roots the manifest
-names, so the manifest's win when both resolve a reference.
+A flag that a manifest key also sets wins over the key: `-o` over every
+`output`, `--root` over `project_root`, `--max-in-flight-jobs`,
+`--thread-pool-size`, `--max-source-bytes` and `--concurrency` over their keys.
+One flag adds instead of replacing: `--cooked-context-root` lies beneath the
+context roots the manifest names, so the manifest's win when both resolve a
+reference.
 
 ## Source mounts
 
 A source is located through a mount table (see the
-[source mounts design](../../../../../design/proposals/source-mounts/README.md)).
-Single import commands take:
+[source mounts design](../../../../../design/content/source-mounts.md)). Single
+import commands take:
 
 - `--mount <Name>=<dir>` (repeatable): declares a source mount.
 - `--mounts <file>`: a mounts file applied above every `.mounts.json` found.
@@ -138,13 +139,13 @@ Imports one FBX scene.
 
 Required:
 
-- positional `source`, or a model import record to replay (`--record <path>`,
-  or `--root` with `--virtual-path`)
+- positional `source`, or a model import record to replay (`--record <path>`, or
+  `--root` with `--virtual-path`)
 - `--virtual-path <path>` with `source`: the model's identity, the virtual path
   of its source file (`/Content/Ship/Ship.glb`). Its materials, geometry,
-  textures and scene are named flat under it (`/Content/Ship/Ship.glb/Paint.omat`,
-  `/Content/Ship/Ship.glb/Ship.oscene`); its buffers are files beside its
-  geometry (`Ship.glb/Hull.lod0.vertex.obuf`).
+  textures and scene are named flat under it
+  (`/Content/Ship/Ship.glb/Paint.omat`, `/Content/Ship/Ship.glb/Ship.oscene`);
+  its buffers are files beside its geometry (`Ship.glb/Hull.lod0.vertex.obuf`).
 - `--output <path>` with a record (`--record` or `--root`): the generations
   folder the tool owns and publishes into
 - an import without a record (`--output`) gets a fresh source identity and
@@ -165,22 +166,22 @@ Scene controls:
 - `--no-import-scene`
 - `--unit-policy <normalize|preserve|custom>`
 - `--unit-scale <float>`
-- `--bake-transforms` (bake node transforms into meshes; off by default, so
-  node pivots stay)
+- `--bake-transforms` (bake node transforms into meshes; off by default, so node
+  pivots stay)
 - `--normals <none|preserve|generate|recalculate>`
 - `--tangents <none|preserve|generate|recalculate>`
 - `--prune-nodes <keep|drop-empty>`
-- `--up-axis <from-file|y|z>` (`fbx` only): the axes the source is read in;
-  the import always produces Oxygen's +Z up. `from-file` (default) takes the
-  file's axes, or FBX's default right-handed Y up when they are incomplete
+- `--up-axis <from-file|y|z>` (`fbx` only): the axes the source is read in; the
+  import always produces Oxygen's +Z up. `from-file` (default) takes the file's
+  axes, or FBX's default right-handed Y up when they are incomplete
   (`fbx.axis_unknown`); `y` and `z` read the source as right-handed Y up or Z
   up, whatever the file states
 - `--smoothing-angle <degrees>` (default 60): faces that meet at a larger angle
   keep separate normals wherever the import generates or recalculates normals
-- `--generate-lods`: each geometry with one LOD gets generated LODs,
-  simplified from LOD 0; a geometry with authored LODs keeps them
-- `--lod-levels <count>` (default 3, from 1 to 7): the LODs generated after
-  LOD 0
+- `--generate-lods`: each geometry with one LOD gets generated LODs, simplified
+  from LOD 0; a geometry with authored LODs keeps them
+- `--lod-levels <count>` (default 3, from 1 to 7): the LODs generated after LOD
+  0
 - `--lod-reduction <percent>` (default 50, from 1 to 99): the triangles each
   generated LOD removes from the previous one
 - `--no-import-lights`, `--no-import-cameras`
@@ -193,9 +194,9 @@ The manifest job and the model import record also hold settings keyed by parts
 of the file, by the names `analyze-sources` reports. They have no command line
 flag:
 
-- `material_remap`: a material's name to a reference to an existing material
-  its surfaces use instead, absolute in another mount or relative to the folder
-  of the model's identity; the replaced material is not produced. A target that
+- `material_remap`: a material's name to a reference to an existing material its
+  surfaces use instead, absolute in another mount or relative to the folder of
+  the model's identity; the replaced material is not produced. A target that
   does not exist warns (`import.material_remap_target_missing`) and the source
   material is produced. A target the grammar refuses
   (`import.reference_invalid`) or in no mounted cooked root
@@ -208,16 +209,16 @@ flag:
 - `geometry_defaults`: by geometry anchor, the asset defaults the geometry
   carries: `lod_policy`, and by surface ID `visible` and `casts_shadows`.
 
-A key the file no longer has is kept and warns (`import.setting_target_missing`).
-Products keep the names the file gives them. Two meshes, materials or textures
-of one name, ignoring case, become `Paint` and `Paint_1` in the file's order
-and warn (`import.name_collision`): reordering them in the file would swap the
-two names, and every setting and reference that names them, so rename one in
-the file.
-`up_axis` on a glTF job warns (`import.setting_not_applicable`) and is ignored.
-A glTF primitive without normals stays faceted, as its specification requires,
-unless normals are recalculated; an FBX mesh without normals takes its smoothing
-groups when it has them, else the smoothing angle. An FBX camera that states its film height and
+A key the file no longer has is kept and warns
+(`import.setting_target_missing`). Products keep the names the file gives them.
+Two meshes, materials or textures of one name, ignoring case, become `Paint` and
+`Paint_1` in the file's order and warn (`import.name_collision`): reordering
+them in the file would swap the two names, and every setting and reference that
+names them, so rename one in the file. `up_axis` on a glTF job warns
+(`import.setting_not_applicable`) and is ignored. A glTF primitive without
+normals stays faceted, as its specification requires, unless normals are
+recalculated; an FBX mesh without normals takes its smoothing groups when it has
+them, else the smoothing angle. An FBX camera that states its film height and
 focal length takes its vertical field of view from them.
 
 ### `gltf`
@@ -248,33 +249,34 @@ data imports from it.
 
 A model is a file from elsewhere, so what it can make the import do is limited.
 A node hierarchy deeper than 256 levels is refused
-(`import.model_node_depth_exceeded`), as is an FBX file that takes more memory to
-read than its size can need (`fbx.memory_limit_exceeded`). A file the model names
-is not read when it is on a network server the model is not on, decided from its
-path alone, or when the job has mounts and the file lies in no source mount
-(`import.source.nonlocal_dependency`). A refused texture is a warning: a file of
-its name near the model is used if there is one. A refused glTF buffer is an
-error.
+(`import.model_node_depth_exceeded`), as is an FBX file that takes more memory
+to read than its size can need (`fbx.memory_limit_exceeded`). A file the model
+names is not read when it is on a network server the model is not on, decided
+from its path alone, or when the job has mounts and the file lies in no source
+mount (`import.source.nonlocal_dependency`). A refused texture is a warning: a
+file of its name near the model is used if there is one. A refused glTF buffer
+is an error.
 
 `analyze-sources` reports, for each `gltf` or `fbx` job, the source's format
 (`gltf`, `glb` or `fbx`) and the version it states (glTF `asset.version`, the
-FBX file version such as `7.4`), its unit, axes and handedness, node and mesh counts, the names of the materials and
-textures the import produces, and for glTF each scene with its selector. It
-reads a `.glb`'s JSON chunk only, never its binary chunk.
+FBX file version such as `7.4`), its unit, axes and handedness, node and mesh
+counts, the names of the materials and textures the import produces, and for
+glTF each scene with its selector. It reads a `.glb`'s JSON chunk only, never
+its binary chunk.
 
 ### Model import records
 
 A model's import state lives in its model import record
-(`oxygen.model-import.schema.json`), which the editor reads and writes too.
-The record is the model's authored file: it lives in the model's mount at the
+(`oxygen.model-import.schema.json`), which the editor reads and writes too. The
+record is the model's authored file: it lives in the model's mount at the
 model's identity with the suffix `.import.json`, so the model
 `/Content/Models/Ship.glb` has the record `Models/Ship.glb.import.json` in the
 `Content` mount's folder. The identity is where the record lives; the record
 never repeats it. It holds the source, the settings, and what earlier imports
 established (source identity, surface provenance, node continuity, published
 nodes, source fingerprint). The record holds the source identity, which never
-changes; node and surface IDs derive from it, so they survive moving or
-renaming the model.
+changes; node and surface IDs derive from it, so they survive moving or renaming
+the model.
 
 A node's ID also derives from its anchor, the path of names from the model's
 roots (`Body/Door_FL`). A node with a name of its own keeps its ID when the file
@@ -302,8 +304,8 @@ rather than adding its reverse.
 The `source` is a file reference from the record, with the grammar of every
 reference: relative within the model's mount (`Ship.glb` beside the record,
 `../SourceMedia/DCC/Ship.glb`), the mount path of a file in another mount
-(`/RawMedia/Cars/Truck.fbx`). One source may have several records, each its
-own model.
+(`/RawMedia/Cars/Truck.fbx`). One source may have several records, each its own
+model.
 
 Records are found through the mounts of the project at `--root` (the working
 directory by default), with `--mount` and `--mounts` as for any import:
@@ -316,9 +318,9 @@ Oxygen.Cooker.ImportTool fbx --recipe model.recipe.json --root H:/Game --output 
 ```
 
 `--root` with `--virtual-path` names the record at that identity; without a
-source it replays it. With a source and no `--record`, the tool finds the
-record among the records of the bound `Source` mounts, matching sources by
-mount path; the first step that matches decides:
+source it replays it. With a source and no `--record`, the tool finds the record
+among the records of the bound `Source` mounts, matching sources by mount path;
+the first step that matches decides:
 
 | Step | Finds                                                                | Result                                                                                                                                          |
 | ---- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -329,11 +331,10 @@ mount path; the first step that matches decides:
 
 Two records with one source identity are refused. `--record <record> <source>`
 rebinds that record to the source; a `--virtual-path` beside `--record` must be
-that record's identity, since moving a record is a relocation, not an import.
-A replay whose source is gone fails with `import.source_missing`, which names
-the command that rebinds it. Record imports publish into `--output`, a
-generations folder the tool owns; it is required, and never a project's own
-output folder.
+that record's identity, since moving a record is a relocation, not an import. A
+replay whose source is gone fails with `import.source_missing`, which names the
+command that rebinds it. Record imports publish into `--output`, a generations
+folder the tool owns; it is required, and never a project's own output folder.
 
 A record's `settings` are the settings of a gltf or fbx manifest job, without
 the keys the record and its publisher own (`id`, `type`, `source`,
@@ -356,20 +357,19 @@ location and source:
 
 The publisher commits the import's surface provenance, published nodes and
 source fingerprint to the record together with the validated immutable
-generation, which it selects in
-`<output>/<source_identity>/head.json`. Failed or
-interrupted attempts leave the record and the selection unchanged. External raw sources are
-read only. The
+generation, which it selects in `<output>/<source_identity>/head.json`. Failed
+or interrupted attempts leave the record and the selection unchanged. External
+raw sources are read only. The
 [pipeline owner](../../Docs/Import/async_import_pipeline_v2.md#model-import-publication)
 defines publication and lifetime.
 
 `--recipe` saves the settings of a single-job gltf or fbx manifest, without
 `defaults`, into the record of the job's `virtual_path`. Its sources are mount
 paths or project-relative paths. The command validates format and conflicting
-options before changing the record.
-Recipe application and record replay accept reporting and execution options;
-content overrides require a direct source or an updated recipe. Worker budgets
-belong to `--thread-pool-size`/`--concurrency`, outside records.
+options before changing the record. Recipe application and record replay accept
+reporting and execution options; content overrides require a direct source or an
+updated recipe. Worker budgets belong to `--thread-pool-size`/`--concurrency`,
+outside records.
 
 Reclaim unused generations without another import:
 
@@ -380,9 +380,8 @@ Oxygen.Cooker.ImportTool reclaim --record H:/Game/Content/Models/Ship.glb.import
 This uses the publisher's record lock and generation leases. It keeps the
 selected generation and any active reader/writer generations, and leaves the
 record and original sources unchanged. Repeat after readers release their old
-generations. The
-[examples project](../../../../../Examples/Showcase/README.md) owns the example
-import, recook, packaging and cleanup commands.
+generations. The [examples project](../../../../../Examples/Showcase/README.md)
+owns the example import, recook, packaging and cleanup commands.
 
 ### Model jobs in manifests
 
@@ -394,9 +393,9 @@ job may add `id`, `depends_on`, `output`, `cooked_context_roots` and
 surface provenance of their own.
 
 A batch never writes records. Each successful model job's report holds
-`model_import`, the record fields the import established
-(`surface_provenance`, `published_nodes` and `source_fingerprint`); the host
-commits them with its own publication, as the editor does.
+`model_import`, the record fields the import established (`surface_provenance`,
+`published_nodes` and `source_fingerprint`); the host commits them with its own
+publication, as the editor does.
 
 ### `script`
 
@@ -418,11 +417,10 @@ Options:
 Rules:
 
 - `compile=true` with `script-storage=external` embeds the bytecode and records
-  the source path: the runtime prefers the source when its mount folder
-  holds it and runs the bytecode otherwise.
-- An external script stores its source's mount path,
-  `/<Mount>/<path in mount>`; a source in no mount fails with
-  `script.asset.external_source_unmounted`.
+  the source path: the runtime prefers the source when its mount folder holds it
+  and runs the bytecode otherwise.
+- An external script stores its source's mount path, `/<Mount>/<path in mount>`;
+  a source in no mount fails with `script.asset.external_source_unmounted`.
 - In this tool, script compile is wired through Luau compiler callback.
 
 Script import writes script descriptors (`*.oscript`) and script payload tables:
@@ -598,12 +596,12 @@ Optional:
 - `--name <job-name>`
 - `--report <path>`
 
-Reference requirements: the target scene is named by its virtual path, and
-every reference in the payload is an absolute virtual path in another mount or
-text relative to the folder of the target scene, resolved against the target
-scene's identity. Relative text starts with one `./` or any number of `../`,
-then one or more segments; it has no empty segment, no trailing slash, no
-backslash and no later `.` or `..` segment.
+Reference requirements: the target scene is named by its virtual path, and every
+reference in the payload is an absolute virtual path in another mount or text
+relative to the folder of the target scene, resolved against the target scene's
+identity. Relative text starts with one `./` or any number of `../`, then one or
+more segments; it has no empty segment, no trailing slash, no backslash and no
+later `.` or `..` segment.
 
 Sidecar payload shape:
 
@@ -629,14 +627,14 @@ Sidecar payload shape:
 }
 ```
 
-`slot_id` is a UUID. `instance_bindings` changes a parameter of a slot of a
-node inside an instanced scene: `node_index` is the instance root and
-`node_path` names the node by ID below it.
+`slot_id` is a UUID. `instance_bindings` changes a parameter of a slot of a node
+inside an instanced scene: `node_index` is the instance root and `node_path`
+names the node by ID below it.
 
 Supported param types: `bool`, `int32`, `float`, `string`, `vec2`, `vec3`,
 `vec4`, `asset` (a reference) and `node` (`{ "node": <index> }`, with an
-optional `path` below an instance root). Each parameter must be declared by
-the script, with the same type.
+optional `path` below an instance root). Each parameter must be declared by the
+script, with the same type.
 
 Sidecar import writes no files of its own: it patches the script slots,
 parameters and instance changes into the target scene's descriptor.
@@ -668,12 +666,12 @@ Optional:
 - `--physics-backend <jolt|physx|none>`: the backend to cook for (default
   `jolt`); the manifest key is `physics_backend`
 
-Reference requirements: the target scene is named by its virtual path, and
-every reference in the payload is an absolute virtual path in another mount or
-text relative to the folder of the target scene, resolved against the target
-scene's identity. Relative text starts with one `./` or any number of `../`,
-then one or more segments; it has no empty segment, no trailing slash, no
-backslash and no later `.` or `..` segment.
+Reference requirements: the target scene is named by its virtual path, and every
+reference in the payload is an absolute virtual path in another mount or text
+relative to the folder of the target scene, resolved against the target scene's
+identity. Relative text starts with one `./` or any number of `../`, then one or
+more segments; it has no empty segment, no trailing slash, no backslash and no
+later `.` or `..` segment.
 
 Minimal payload example:
 
@@ -729,19 +727,20 @@ Runs manifest jobs.
 Validation errors always fail the batch, even when valid jobs continue without
 `--fail-fast`. Human and JSON summaries include `validation_errors` separately
 from the execution results of prepared jobs. A job whose settings or descriptor
-are refused is a `failed` entry of the report's `jobs`, at its manifest position,
-with its typed refusal in `diagnostics`, and an error the batch finds while
-ordering a job is in that job's `diagnostics`. Everything downstream of a refused
-job is `skipped`, with `import.skipped_predecessor_failed` naming the job
-it waited on. What is about no single job, such as a refused manifest or a
+are refused is a `failed` entry of the report's `jobs`, at its manifest
+position, with its typed refusal in `diagnostics`, and an error the batch finds
+while ordering a job is in that job's `diagnostics`. Everything downstream of a
+refused job is `skipped`, with `import.skipped_predecessor_failed` naming the
+job it waited on. What is about no single job, such as a refused manifest or a
 dependency cycle between jobs, is in the report's top-level `diagnostics`. The
 report is written even when nothing runs, so a stopped batch lists only the jobs
 it reached, and a refused manifest lists none. `session.cooked_root` is absent
 when no job and no `--cooked-root` names one.
 
-`--fail-fast` stops the batch at the first refusal, before anything runs, leaving
-the jobs it prepared `not_submitted`. A job that fails while it runs stops it too:
-jobs already running finish, and jobs that have not started are `cancelled`.
+`--fail-fast` stops the batch at the first refusal, before anything runs,
+leaving the jobs it prepared `not_submitted`. A job that fails while it runs
+stops it too: jobs already running finish, and jobs that have not started are
+`cancelled`.
 
 Required:
 
@@ -763,26 +762,26 @@ Optional:
   map; sources keep their logical identities. `analyze-sources` takes it too.
 - `--cooked-context-root <path>` (repeatable): a loose cooked root or pak file
   that resolves references for every material, geometry, scene, input,
-  script-sidecar and physics-sidecar job, beneath the context roots the
-  manifest names. Pass the engine content pak (`share/oxygen/engine.pak` in an
-  SDK) to reference `/Engine` assets.
+  script-sidecar and physics-sidecar job, beneath the context roots the manifest
+  names. Pass the engine content pak (`share/oxygen/engine.pak` in an SDK) to
+  reference `/Engine` assets.
 - `--max-in-flight-jobs <n>`
 
-`analyze-sources` also takes `--mounts`. It cooks nothing: for every job of
-the manifest it reports the files the job reads, the assets it produces and
-the references its authored files make, resolved as the cook resolves them,
-and the refusals the reference rules make. Each descriptor, sidecar, input
-source and script is prepared as its cook prepares it, so analysis refuses
-what the cook refuses with the same codes, each located by `json_pointer`; a
-refused job makes the analysis incomplete and the command exit non-zero. A physics or script sidecar references its target
-scene, and its references resolve against the scene's identity; a physics
-sidecar produces the scene's `.opscene`.
+`analyze-sources` also takes `--mounts`. It cooks nothing: for every job of the
+manifest it reports the files the job reads, the assets it produces and the
+references its authored files make, resolved as the cook resolves them, and the
+refusals the reference rules make. Each descriptor, sidecar, input source and
+script is prepared as its cook prepares it, so analysis refuses what the cook
+refuses with the same codes, each located by `json_pointer`; a refused job makes
+the analysis incomplete and the command exit non-zero. A physics or script
+sidecar references its target scene, and its references resolve against the
+scene's identity; a physics sidecar produces the scene's `.opscene`.
 
 ### `inspect-source`
 
 Reports a model's static metadata and external dependencies without importing
-it. `inspect-source <source> --output <path>` takes a glTF, GLB or FBX source and
-writes the `oxygen.scene-source-inspection` report.
+it. `inspect-source <source> --output <path>` takes a glTF, GLB or FBX source
+and writes the `oxygen.scene-source-inspection` report.
 
 ### `engine-content`
 
@@ -845,34 +844,33 @@ Top-level fields:
 
 Execution settings are optional; the schema states each default.
 `thread_pool_size` and `max_in_flight_jobs` default to the processor count,
-`job_admission_capacity` to 64, and each `concurrency` pipeline's `workers`
-and `queue_capacity` to the values of `ImportConcurrency.h`. A pipeline may set
-one of the two and leave the other at its default.
+`job_admission_capacity` to 64, and each `concurrency` pipeline's `workers` and
+`queue_capacity` to the values of `ImportConcurrency.h`. A pipeline may set one
+of the two and leave the other at its default.
 
 `max_source_bytes` is the most bytes a job reads from one source file, or one
 range of it: the model and its external buffers, images, sidecars and
 descriptors. Its default, 2,147,483,647 bytes (`kDefaultMaxSourceBytes` in
-`ImportLimits.h`), is a provisional limit that stays within the image
-decoders' input size. A larger source is refused before anything is
-allocated, and its job fails with `import.source_too_large`, which names the
-path, its size and the limit. A texture refused this way gets no stand-in
-found by name and no placeholder. `--max-source-bytes` overrides the manifest.
+`ImportLimits.h`), is a provisional limit that stays within the image decoders'
+input size. A larger source is refused before anything is allocated, and its job
+fails with `import.source_too_large`, which names the path, its size and the
+limit. A texture refused this way gets no stand-in found by name and no
+placeholder. `--max-source-bytes` overrides the manifest.
 
 `project_root` is relative to the manifest's folder (default: the folder);
 `--root` replaces it. `mounts` lists the mounts: `name`, optional `kind`
-(`Source`, the default, or `Cooked`, a cooked source: a loose cooked root or a `.pak`
-file; another kind fails with `mount.kind_unknown`) and optional `path`,
+(`Source`, the default, or `Cooked`, a cooked source: a loose cooked root or a
+`.pak` file; another kind fails with `mount.kind_unknown`) and optional `path`,
 relative to the project root. A mount without `path` is a placeholder a
-`.mounts.json` binds. A bound `Cooked` mount is read as a cooked source: one that
-cannot be read, whose one root is not its name, that holds more than one root
-or a script with an external source warns with its
-`mount.cooked_*` finding and is `Invalid`, never mounted. Every job reads
-the valid cooked sources after its own output root and before its
-`cooked_context_roots`. A cooked root
-holds one mount, the one its identities name (`content::MountRootOf`); a job
-whose identity names another mount is refused with `import.output_mount_mixed`.
-Every path is relative; an absolute path in any
-field is refused with `path.absolute_committed`.
+`.mounts.json` binds. A bound `Cooked` mount is read as a cooked source: one
+that cannot be read, whose one root is not its name, that holds more than one
+root or a script with an external source warns with its `mount.cooked_*` finding
+and is `Invalid`, never mounted. Every job reads the valid cooked sources after
+its own output root and before its `cooked_context_roots`. A cooked root holds
+one mount, the one its identities name (`content::MountRootOf`); a job whose
+identity names another mount is refused with `import.output_mount_mixed`. Every
+path is relative; an absolute path in any field is refused with
+`path.absolute_committed`.
 
 Job rules:
 
@@ -880,11 +878,11 @@ Job rules:
 - non-sidecar jobs other than `model` require `source`: a mount path
   (`/Content/...`) or a path relative to `project_root`
 - a job whose `source` lies in an output folder (a dot-named folder below the
-  project root) reads that derived file and names the authored source it
-  derives from in `derived_from`, a mount path in a `Source` mount; that
-  authored source is recorded as the producer. `derived_from` on a source
-  outside output folders fails with `import.derived_from_not_derived`, one that
-  is not a mount path in a `Source` mount with `import.derived_from_invalid`
+  project root) reads that derived file and names the authored source it derives
+  from in `derived_from`, a mount path in a `Source` mount; that authored source
+  is recorded as the producer. `derived_from` on a source outside output folders
+  fails with `import.derived_from_not_derived`, one that is not a mount path in
+  a `Source` mount with `import.derived_from_invalid`
 - a job that cooks one asset (`material-descriptor`, `geometry-descriptor`,
   `scene-descriptor`, `script`, `texture`, `texture-descriptor`,
   `physics-material-descriptor`, `collision-shape-descriptor`) requires
@@ -897,18 +895,18 @@ Job rules:
   referring file (`Brick.otex`, `../Textures/Brick.otex`), resolved against the
   job's identity. Text the grammar refuses fails with
   `import.reference_invalid`, whose message names the grammar's code:
-  `vpath.reference_self_absolute` for absolute text naming the file's own
-  mount, `vpath.reference_outside_mount` for a climb above the mount. A path
-  in no mount fails with `import.reference_unmounted`. A texture descriptor's `source` and
-  `sources[].file` use the same grammar and name files on disk.
+  `vpath.reference_self_absolute` for absolute text naming the file's own mount,
+  `vpath.reference_outside_mount` for a climb above the mount. A path in no
+  mount fails with `import.reference_unmounted`. A texture descriptor's `source`
+  and `sources[].file` use the same grammar and name files on disk.
 - an `input` job requires `virtual_path`, the input source's identity
   (`/Content/Input/Player.input`); each action and mapping context is named
   under it (`/Content/Input/Player.input/Jump.oiact`, written at
   `Input/Player.input/Jump.oiact`).
 - a model job (`gltf`, `fbx`) requires `virtual_path`, the model's identity: the
   virtual path of its source file, ending in its extension
-  (`/Content/Models/Ship.glb`). Each material, geometry, texture and scene is named
-  flat under it (`/Content/Models/Ship.glb/Paint.omat`, written at
+  (`/Content/Models/Ship.glb`). Each material, geometry, texture and scene is
+  named flat under it (`/Content/Models/Ship.glb/Paint.omat`, written at
   `Models/Ship.glb/Paint.omat`); the scene takes the model's stem
   (`Ship.oscene`).
 - the single-file `texture`, `script` and `input` commands require
@@ -931,8 +929,8 @@ Job rules:
   - use `source` as the container JSON path and take no `virtual_path`: the
     container produces several buffers
   - each buffer's `virtual_path` names its product relative to the container
-    (`"virtual_path": "Truck_p0_vb.obuf"` in `Truck.buffers.json`), resolved
-    as any reference
+    (`"virtual_path": "Truck_p0_vb.obuf"` in `Truck.buffers.json`), resolved as
+    any reference
 - `scene-descriptor` jobs:
   - use `source` as descriptor JSON path
   - accept `output` and `name`
@@ -947,9 +945,9 @@ Job rules:
   - optional `output`
   - allowed keys are exactly: `id`, `type`, `source`, `virtual_path`,
     `depends_on`, `output`, `cooked_context_roots`, `source_key`
-- the cooked root's layout is fixed: every descriptor is placed by its
-  identity, and the resource tables and data live under `Resources/` (physics
-  under `Physics/Resources/`). A manifest has no `layout` field.
+- the cooked root's layout is fixed: every descriptor is placed by its identity,
+  and the resource tables and data live under `Resources/` (physics under
+  `Physics/Resources/`). A manifest has no `layout` field.
 - `script-sidecar` requires exactly one of:
   - `source`
   - `bindings` (inline array)
@@ -960,8 +958,8 @@ Job rules:
   - `source`
   - `bindings` (inline object)
 - `physics-sidecar` always requires `target_scene_virtual_path`
-- `physics-sidecar` accepts `cooked_context_roots`: published roots that
-  resolve the target scene and the bound assets cooked before this manifest
+- `physics-sidecar` accepts `cooked_context_roots`: published roots that resolve
+  the target scene and the bound assets cooked before this manifest
 - duplicate `id`, missing dependency targets, and dependency cycles are rejected
 - if a dependency job fails, all transitive dependents are skipped with
   `import.skipped_predecessor_failed`
@@ -1093,11 +1091,11 @@ Ctrl+C, Ctrl+Break and SIGTERM ask a command that cooks to stop, even if they
 arrive before its service exists. Running jobs are cancelled, a published root
 keeps its last commit, the report is written and the exit code is `3`. A third
 signal ends the process at once. Commands that do not cook (`analyze-sources`,
-`inspect-source`, `engine-content`, `reclaim`, `remove-cooked`) run to completion
-unless a third signal ends them.
+`inspect-source`, `engine-content`, `reclaim`, `remove-cooked`) run to
+completion unless a third signal ends them.
 
-A hard kill, such as the editor's cancel or closing the console, writes no report
-and leaves each root at its last commit.
+A hard kill, such as the editor's cancel or closing the console, writes no
+report and leaves each root at its last commit.
 
 ### Output streams
 

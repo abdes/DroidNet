@@ -3,8 +3,7 @@
 **Phase:** 3 — Deferred Core **Deliverable:** D.7 **Status:** `ready`
 
 Shared helper contracts: [group reductions](#111-group-reductions) and
-[cubemap geometry](#112-cubemap-geometry). Implementation state is tracked in
-[VX-IBL-01.S7](../../plan/vortex/VX-IBL-01/README.md#s7--reusable-infrastructure).
+[cubemap geometry](#112-cubemap-geometry).
 
 ## Exposure ABI extension
 
@@ -23,9 +22,8 @@ confuse displayed zero gain with numerical P or an invertible latent gain.
 Exposure arithmetic uses full float32, with no dependence on subnormals.
 
 ShaderBake currently uses SM6.6, HLSL 2021, `-Ges -enable-16bit-types`, Debug
-`-Od -Zi`, Release `-O3`, no explicit denormal mode. The
-[compiler audit](../../plan/vortex/exposure/EX01/validation.md) records actual
-compiled DXIL. Any compiler-flag change must also update CompileProfile's
+`-Od -Zi`, Release `-O3`, no explicit denormal mode. An audit of the compiled
+DXIL confirmed it. Any compiler-flag change must also update CompileProfile's
 action-key schema. Qualify both profiles and explicit invalid/nonfinite inputs.
 
 HDR UAV/RTV/SRV descriptors, reflected resource types, render-target blend/PSO
@@ -410,9 +408,7 @@ Required contract:
 
 ### 4.9 Pass inputs and data integrity
 
-Every pass follows these rules;
-[VX-GPU-01](../../plan/vortex/VX-GPU-01/README.md) owns their delivery and the
-findings they close.
+Every pass follows these rules.
 
 **Inputs record.** A pass invocation reads one immutable inputs record,
 allocated at record time from the per-frame transient structured buffers. Root
@@ -998,6 +994,6 @@ hemisphere and sky/IBL images. Use the existing test shader/probe pipeline and
 unchanged product/image tolerances.
 
 ShaderBake records the header through its existing include fingerprints. Native
-probe dependencies also name it explicitly. S7.6 qualification is recorded in
-the
-[milestone validation](../../plan/vortex/VX-IBL-01/validation.md#s76-cubemap-geometry).
+probe dependencies also name it explicitly. The
+[geometry checks](../../tools/vortex/README.md#cubemap-geometry) have the
+commands.

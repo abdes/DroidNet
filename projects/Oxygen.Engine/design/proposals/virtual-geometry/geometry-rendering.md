@@ -165,8 +165,8 @@ contract; an approximation change marks localized history rejection rather than
 inventing object velocity. Dynamic deformation needs bounded geometry and
 previous-state evaluation in every geometry pass and is outside this design.
 
-When the planned [virtual shadow maps](../../vortex/virtual-shadow-maps.md)
-exist, their caster culling and raster stage (which already reuses the occlusion
+When the planned [virtual shadow maps](../virtual-shadow-maps/README.md) exist,
+their caster culling and raster stage (which already reuses the occlusion
 `IndirectListBuilder`) consumes virtual casters through this same selection
 snapshot and keeps its own page demand and invalidation.
 

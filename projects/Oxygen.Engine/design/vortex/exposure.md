@@ -560,26 +560,24 @@ Status: `reference`
 
 Updated: 2026-09-20
 
-The
-[exposure and LightBench implementation plan](../../plan/vortex/exposure/README.md)
-owns delivery order and acceptance. This design owns the exposure algorithms.
-LightBench is the visual exposure benchmark; native MultiView visual/exposure
-correctness is a mandatory delivery gate.
+This design owns the exposure algorithms. LightBench is the visual exposure
+benchmark; native MultiView visual/exposure correctness is a mandatory delivery
+gate.
 
 ## 1. Canonical contracts
 
-| Subject                                             | Owner                                                                                                                                                                                         |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Exposure equations and hybrid response              | [PBR specification](physically-based-rendering.md); runtime state/layouts in [PostProcessService LLD](post-process-service.md)                                                                |
-| View identity, transitions, sharing and HDR domains | [Exposure design section 4](#4-runtime-lifecycle-and-hdr-domains); [multiview LLD](multi-view-composition.md) owns the public view boundary                                                   |
-| Histogram, masks, curves and authoring              | [Exposure design section 5](#5-robust-metering-and-authoring)                                                                                                                                 |
-| Physical-light reference                            | [Exposure design section 6](#6-calibrated-light-and-material-reference); [PBR specification](physically-based-rendering.md) owns engine units                                                 |
-| LightBench and MultiView behavior                   | [Exposure design section 7](../../plan/vortex/exposure/validation.md#lightbench-and-multiview-acceptance)                                                                                     |
-| Numerical qualification                             | Existing native fixtures/readbacks and independent references; [LightBench](lightbench.md#independent-measurement) defines the focused calibration check. No new runtime instrument.          |
-| Compiler/format checkpoint                          | [Audit report](../../plan/vortex/exposure/EX01/validation.md), [HDR inventory](scene-textures.md#exposure-hdr-domain-and-format-inventory), per-view eligibility independent of gain validity |
-| Performance controls and execution                  | [EX051 scopes and benchmark matrix](../../plan/vortex/exposure/EX05.1/README.md#tasks-and-outcome); [FP32-only control](post-process-service.md#slice-51-fp32-baseline-and-precision-policy)  |
-| Fallback allocation ownership                       | [EX051-10A SceneColor lease contract](scene-textures.md#ex051-10a-independent-scenecolor-fallback-ownership)                                                                                  |
-| Sequence and tests                                  | [Implementation slices](../../plan/vortex/exposure/README.md#source-entry-points) and [acceptance matrix](../../plan/vortex/exposure/validation.md#qualification-protocol)                    |
+| Subject                                             | Owner                                                                                                                                                                                                               |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Exposure equations and hybrid response              | [PBR specification](physically-based-rendering.md); runtime state/layouts in [PostProcessService LLD](post-process-service.md)                                                                                      |
+| View identity, transitions, sharing and HDR domains | [Exposure design section 4](#4-runtime-lifecycle-and-hdr-domains); [multiview LLD](multi-view-composition.md) owns the public view boundary                                                                         |
+| Histogram, masks, curves and authoring              | [Exposure design section 5](#5-robust-metering-and-authoring)                                                                                                                                                       |
+| Physical-light reference                            | [Exposure design section 6](#6-calibrated-light-and-material-reference); [PBR specification](physically-based-rendering.md) owns engine units                                                                       |
+| LightBench and MultiView behavior                   | [LightBench](../../Examples/LightBench/Docs/lightbench.md) and [MultiView](#what-multiview-must-show)                                                                                                               |
+| Numerical qualification                             | Existing native fixtures/readbacks and independent references; [LightBench](../../Examples/LightBench/Docs/lightbench.md#independent-measurement) defines the focused calibration check. No new runtime instrument. |
+| Compiler/format checkpoint                          | [HDR inventory](scene-textures.md#exposure-hdr-domain-and-format-inventory), per-view eligibility independent of gain validity                                                                                      |
+| Performance controls and execution                  | [Budgets, recipes and results](../../src/Oxygen/Vortex/Benchmarks/results.md); [FP32-only control](post-process-service.md#slice-51-fp32-baseline-and-precision-policy)                                             |
+| Fallback allocation ownership                       | [EX051-10A SceneColor lease contract](scene-textures.md#ex051-10a-independent-scenecolor-fallback-ownership)                                                                                                        |
+| Tests                                               | [What must be covered](#what-must-be-covered)                                                                                                                                                                       |
 
 ## 2. UE5.7 source map
 
@@ -621,8 +619,19 @@ are not part of this global-exposure product.
 
 ## 4. Integration reminders
 
-Use the [slice file map](../../plan/vortex/exposure/README.md#file-entry-points)
-for concrete implementation entry points.
+Shader paths start at `src/Oxygen/Graphics/Direct3D12/Shaders/Vortex`; the
+others at `src/Oxygen/`, and a shortened path stays in the module before it. Do
+not copy renderer behavior into LightBench.
+
+| Subject                  | Start in these files                                                                                                                                                                                 | First thing to check                                                         |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Fixed exposure           | `Core/Types/PostProcess.h`, `Vortex/PostProcess/Passes/ExposurePass.cpp`, `Vortex/test/PostProcessService_test.cpp` under `src/Oxygen/`                                                              | EV14 reaches the tonemap constant unchanged                                  |
+| Metering and adaptation  | `Vortex/PostProcess/Types/PostProcessConfig.h`, `PostProcess/Passes/ExposurePass.*`; shader `Services/PostProcess/Exposure.hlsl`                                                                     | Known two-bin distribution and hybrid trajectory                             |
+| Lifecycle and sharing    | `Vortex/CompositionView.h`, `Internal/ViewLifecycleService.*`, `PostProcess/PostProcessService.*`, `ExposurePass.*`                                                                                  | One source update and idempotent event generation                            |
+| Pre-exposure and formats | `Vortex/Types/ExposureStateData.h`, `Types/ViewFrameBindings.h`, `SceneRenderer/SceneTextures.*`, `Stages/InitViews/InitViewsModule.cpp`; shader families in section 4.4 above                       | Opaque/emissive output invariant under a change of P                         |
+| Authoring                | `Scene/Environment/PostProcessVolume.h`, `Data/PakFormat_world.h`, `Data/PakFormatSerioLoaders.h`, cooker schemas, `Scripting/Bindings/Packs/Scene/SceneEnvironmentBindings.cpp`, DemoShell services | Current records round-trip; obsolete records are rejected                    |
+| Light units              | `Vortex/Lighting/Internal/DeferredLightPacketBuilder.cpp`; shader `Services/Lighting/DeferredLightingCommon.hlsli` and `ForwardDirectLighting.hlsli`                                                 | Point flux and spot angular integral match independent values                |
+| LightBench               | `Examples/LightBench/LightScene.*`, `MainModule.*`, `LightBenchPanel.*`; existing native reference fixtures                                                                                          | Calibrated reference resets correctly and passes a focused independent check |
 
 - Migrate atmosphere LUT producers and sky/AP consumers together. Convert
   temporal RGB by its stored P; leave transmittance, coverage, depth and normals
@@ -635,3 +644,90 @@ for concrete implementation entry points.
   isolated per-view outputs before checking final composition.
 - Extend existing capture/assertion tools; do not introduce another validation
   framework for the demos.
+
+## What must be covered
+
+The [many-light workloads](lighting-service.md#workloads-that-must-be-covered)
+extend the physical calibration rows.
+
+| Area                               | Required cases                                                                                                                                                                                                 |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fixed exposure                     | EV14/15/16 and supported limits; keys/compensation; invalid input; disabled; CPU/HLSL propagation                                                                                                              |
+| Metering                           | Known distributions; two-bin weight conservation; percentiles; masks/profiles; partial coverage; mixed/all black; zero mask; nonfinite samples; tiny and 8K outputs                                            |
+| Curves                             | Empty, single key, endpoints, interpolation, out-of-range clamp, malformed keys, raw-EV input independent of adapted gain                                                                                      |
+| Adaptation                         | Both directions; linear/exponential crossing; 30/60/120 Hz and irregular dt at equal elapsed time; pause; zero speed; long dt; no overshoot                                                                    |
+| Lifecycle                          | First valid frame; seed frame and out-of-meter-range seeds; cuts; changed settings; manual/auto; zero target precedence/restoration; invalid meter; retries; view destruction; device recovery; stateless Auto |
+| Sharing                            | Both render orders; contrasting views; source startup/inactivity/reset; source destruction and consumer-owned fallback transition; cycle rejection; multiple frames in flight                                  |
+| HDR domains                        | P invariance; FP32 bootstrap and delayed/stale status acknowledgment; bright/dark endpoints; opaque, emissive, forward, translucency, sky/AP/fog, bloom, capture and reused histories                          |
+| Authoring                          | Schema boundaries; current packed records and obsolete-format rejection; cook/load/save/reload; mask pending/failure; curve round-trip; experiment-owned activation                                            |
+| Calibration                        | Directional lux; point inverse square; spot flux normalization; near-field finite behavior; range/cone edges; production BRDF                                                                                  |
+| Many-light correctness/performance | Conservative culling/reference equivalence; dense/overflow/capacity behavior; shared shader response; shadow identity; mutation/lifetime/multi-view; CPU/GPU/memory scaling.                                   |
+| Console and user UI acceptance     | Shared command/UI validation, explicit targets and async outcomes; native unit tests plus edit/reset/save/load/panel checks, automated by the widget tests.                                                    |
+| Native reference verification      | Existing fixtures/readbacks; independent expected values and valid reference regions.                                                                                                                          |
+| LightBench calibration             | Neutral/point/spot presets and bright/dark transition; clean startup, complete reset/save/load, shared canonical scene definition, readable UI and correct exposure interaction.                               |
+| MultiView visual integration       | Ordinary lit main/PiP plus standard, auxiliary, offscreen and feature layouts; standalone/family equivalence, per-view isolation, intentional sharing, resize/reorder/lifecycle, stable UI/backgrounds         |
+
+### Comparing numbers
+
+Use independent calculations, not a second call to the production helper. For
+fixed EV14/15/16 at key 12.5/compensation zero, a scene-linear input 4096
+produces 0.25, 0.125 and 0.0625 before dithering with no tone curve and gamma
+one. Include Bayer dithering, target encoding and rounding in stored-pixel
+expectations. Use float probes for values smaller than display quantization can
+resolve.
+
+Record absolute and relative tolerances, including G-buffer packing, sampling,
+histogram quantization and readback. Freeze them before acceptance captures.
+Measure convergence in elapsed time and a specified stop error; a fixed count of
+warmup frames is not a settling criterion.
+
+A result is valid until something it depends on changes: the source, the
+shaders, the assets, the configuration or the tolerance. Then run the affected
+cases only. Set a tolerance before you see the result.
+
+## What MultiView must show
+
+`Examples/MultiView` shows these cases with the production renderer. Extend its
+controls for a new case; do not create another demo.
+
+| Scenario                                 | Required visible result and exposure behavior                                                                                               |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Main + lit PiP (`--pip-wireframe false`) | Both cameras show correctly framed, stable lit images; each view's Auto meter uses its own content rectangle                                |
+| Different view brightness/modes          | A bright view and dark view adapt independently; changing one view's mode, compensation or camera does not change the other's gain or image |
+| Explicit shared exposure                 | The consumer follows the owner's published prior gain with the specified one-frame latency; its scene content never drives the owner        |
+| Submission/layout reordering             | Identical view inputs yield the same per-view exposure and image, regardless of submission order or screen placement                        |
+| Resize and scissor                       | Correct aspect ratio, viewport/scissor and UI placement; bars and neighboring views do not enter a view's histogram                         |
+| Hide/reopen/recreate                     | Retained handles follow the inactivity policy; recreated handles initialize independently and never inherit another view's history          |
+| Cut/reset/source destruction             | Only the target history changes; source loss follows the documented detach/continuity rule without blank panes or stale bindings            |
+| Auxiliary and offscreen products         | Producer/consumer images retain the correct HDR/exposure domain; no double exposure, unintended second tonemap or stale product             |
+| Wireframe/debug/feature variants         | Diagnostic presentation remains correct and does not corrupt neighboring or retained exposure histories                                     |
+
+Run ordinary main/PiP, the standard proof layout, auxiliary, offscreen, and
+feature-variant layouts. Preserve the existing intentional `BLACK expected`
+cells for depth-only, shadow-only and diagnostics-only profiles; unexpected
+black lit views fail. ImGui, display backgrounds and fixed bars remain
+independent of scene exposure.
+
+Reuse the bounded exposure-proof modes already implemented in MultiView's
+configuration and CLI. Use `MainModule::UpdateComposition` for view
+settings/transitions, `UpdateCameras` for framing/resize, and
+`RenderOffscreenProofProducts` for visible forward/deferred products. Reuse
+producer-owned view-state handles, existing status and native comparison
+fixtures; no new renderer measurement facility.
+
+Compare the same view's pre-composition output rendered alone and in a family
+with identical input, settings, history and timestep. Its measured gain and
+image must agree within the established numerical/output tolerances. Explicit
+sharing is the exception and is tested against its source policy. Inspect the
+presented output and every lit pane, not only the main view or a final
+surface-average statistic. Validate the final composite separately: overlap and
+z-order legitimately change visible pixels. Resize can change the camera's
+framing and therefore its own metering; it must not contaminate another view's
+meter or reset unrelated history.
+
+Use a native scripted interaction sequence covering reordering, resizing, mode
+changes, camera movement and lifecycle events while all panes are visible. Use
+existing diagnostics and native numerical evidence to support manual visual
+acceptance; no new per-view measurement service is required. Physical sky and
+fog remain exposed scene radiance; only display-space backgrounds, bars, labels
+and UI are exposure-independent.

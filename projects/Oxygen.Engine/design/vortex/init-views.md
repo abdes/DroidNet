@@ -15,11 +15,10 @@ evidence remains scoped to the original prepared-scene behavior.
 
 ## Frame exposure setup
 
-For the [exposure delivery](../../plan/vortex/exposure/README.md), InitViews no
-longer converts the inactive manual EV into an overloaded scalar. Resolve
-canonical scene/camera/per-view settings and transient lifecycle input at the
-frame boundary through PostProcessService. Renderer Core supplies the validated
-source/root state and pins prior generations before view execution.
+InitViews does not convert the inactive manual EV into an overloaded scalar.
+Resolve canonical scene/camera/per-view settings and transient lifecycle input
+at the frame boundary through PostProcessService. Renderer Core supplies the
+validated source/root state and pins prior generations before view execution.
 
 PostProcessService's early GPU resolve publishes immutable FrameExposureData
 through the existing view bindings before the first HDR producer. Order its UAV

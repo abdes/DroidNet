@@ -31,9 +31,8 @@ reusing another generation's identity is rejected before changing the mount.
 lookup, unless a pak above it requires what only the generation provides
 (`DependencyRequirementError`; it stays mounted). Loads in flight complete from
 the retired generation. Neither operation clears unrelated assets, resources or
-IBL caches.
-`AddLooseCookedRoot` dispatches roots carrying this marker to the same
-lease-aware mount operation.
+IBL caches. `AddLooseCookedRoot` dispatches roots carrying this marker to the
+same lease-aware mount operation.
 
 Active sources have registry ownership. Retired sources have weak registry
 entries; decode operations and loaded asset/resource owners retain their actual
@@ -42,10 +41,10 @@ SourceOrigin. Source-qualified operations select that source exactly. A new
 logical load and its AssetKey dependencies resolve through one immutable view of
 the declared layers, with later layers winning and the tombstones of paks
 masking lower definitions; a texture another source holds, named by key,
-resolves through the same view and is recorded with the asset. Physical
-resource indices always address the container of the selected asset. Contextual reads and repeated publication preserve the object's
-recorded bindings; activating another layer never silently rebinds an existing
-object.
+resolves through the same view and is recorded with the asset. Physical resource
+indices always address the container of the selected asset. Contextual reads and
+repeated publication preserve the object's recorded bindings; activating another
+layer never silently rebinds an existing object.
 
 Cache reuse must match both the selected descriptor and its binding view. An
 unchanged base scene must acquire patched dependencies on a new load, while a
@@ -87,22 +86,22 @@ and selection rules are separate from this byte-lifetime contract; the shared
 lock primitive is owned by [Serio](../../Serio/Docs/publication.md#file-locks).
 
 A plain loose root is published by commits
-([loose root publication](../../../../design/proposals/cooked-sources/root-publication.md)):
+([loose root publication](../../../../design/content/cooked-sources/root-publication.md)):
 its index is the only commit, every other file but a data file has a content
-name, and a data file's committed length is the size its index records. A
-writer holds `container.writer.lock` for its whole session, so a root has one
-writer at a time. A mounted plain root holds the reader lease of the commit it
-mapped, `.leases/<commit>.lock`, shared, for the source's life
-(`internal::LoadLeasedIndex`): no writer reclaims a file that commit lists
-while the lease is held, and each data file is read up to its committed
-length, whatever a writer appends after it. A generation is held by its own
-lease instead.
+name, and a data file's committed length is the size its index records. A writer
+holds `container.writer.lock` for its whole session, so a root has one writer at
+a time. A mounted plain root holds the reader lease of the commit it mapped,
+`.leases/<commit>.lock`, shared, for the source's life
+(`internal::LoadLeasedIndex`): no writer reclaims a file that commit lists while
+the lease is held, and each data file is read up to its committed length,
+whatever a writer appends after it. A generation is held by its own lease
+instead.
 
-A loose root states what its assets require of other mounts. It mounts with
-the requirements the layers below it do not meet, which
+A loose root states what its assets require of other mounts. It mounts with the
+requirements the layers below it do not meet, which
 `IAssetLoader::UnmetRequirements` lists and the mount logs: a load of what one
-names fails as any missing reference does. A pak's unmet requirement refuses
-its mount.
+names fails as any missing reference does. A pak's unmet requirement refuses its
+mount.
 
 ---
 
@@ -279,8 +278,8 @@ The cooked index is required for loose cooked roots. It provides:
 - Optional virtual path mapping (`VirtualPath <-> AssetKey`) when enabled by
   index header flags.
 - Resource file metadata (names, sizes, SHA-256 digests). The resource data
-  files (`buffers.data`, `textures.data`, `scripts.data`, `physics.data`)
-  record an all-zero digest; see
+  files (`buffers.data`, `textures.data`, `scripts.data`, `physics.data`) record
+  an all-zero digest; see
   [Complete integrity inventory](#complete-integrity-inventory).
 
 Mount-time expectations:
@@ -486,12 +485,12 @@ holds a whole-file digest, and each resource is instead verified against the
 SHA-256 in its table row. Inventory membership is complete. The index's own
 digest lives in the selecting publication record; `.generation.lock`,
 `container.writer.lock` and the `.leases` folder are the explicit non-content
-exceptions. A file an earlier commit listed is retired: the index lists it
-with the commit that retired it, and it may be gone. A writer's output that no
-commit lists (a content-named file, an atomic publication's sibling) and a
-data file's bytes past its committed length are uncommitted
-(`kUncommitted`, `kUncommittedTail`): `ValidateContent`, which a mount runs,
-accepts them, and `CheckContent` reports them.
+exceptions. A file an earlier commit listed is retired: the index lists it with
+the commit that retired it, and it may be gone. A writer's output that no commit
+lists (a content-named file, an atomic publication's sibling) and a data file's
+bytes past its committed length are uncommitted (`kUncommitted`,
+`kUncommittedTail`): `ValidateContent`, which a mount runs, accepts them, and
+`CheckContent` reports them.
 
 LooseCookedWriter finalization owns inventory production after all writes and
 resource tables finish. `Finish` never hashes a file: tables and descriptors are
@@ -559,13 +558,14 @@ This does not remove incremental staging copies; that is a different
 writer-granularity problem.
 
 Runtime admission checks the current index format, canonical paths, complete
-membership, exact sizes and bounds. Full SHA-256 verification (files and data-file resources) is mandatory for
-cook/publication validation and explicit integrity checks; normal mounts retain
-opt-in `verify_content_hashes`. Metadata-only admission does not detect
-same-size payload corruption. This avoids scanning every resource blob before
-normal loading. UE5.7's `IPlatformFilePak.cpp` likewise separates
-`ShouldCheckPak` whole-container checks from requested-block signature
-verification; Oxygen does not add block signatures in this slice.
+membership, exact sizes and bounds. Full SHA-256 verification (files and
+data-file resources) is mandatory for cook/publication validation and explicit
+integrity checks; normal mounts retain opt-in `verify_content_hashes`.
+Metadata-only admission does not detect same-size payload corruption. This
+avoids scanning every resource blob before normal loading. UE5.7's
+`IPlatformFilePak.cpp` likewise separates `ShouldCheckPak` whole-container
+checks from requested-block signature verification; Oxygen does not add block
+signatures in this slice.
 
 A verified result belongs to the exact index digest and protected file opening.
 The editor retains its write-denying member handles and rechecks membership;
@@ -575,9 +575,9 @@ path, file timestamp or generation name. Input fingerprints remain separate.
 
 A cooked root holds one mount, the one its asset identities name
 (`/Content/Scenes/A/B.oscene` lives at `Scenes/A/B.oscene` under a root of the
-`Content` mount). A tool keeps sibling containers in roots it owns:
-RenderScene cooks the examples project's scenes into its own `.cooked/Showcase`,
-and a record-only model import retains generations in the caller's
+`Content` mount). A tool keeps sibling containers in roots it owns: RenderScene
+cooks the examples project's scenes into its own `.cooked/Showcase`, and a
+record-only model import retains generations in the caller's
 `<generations_root>/<source_identity>/<generation>`; the model import records
 stay in their models' mounts, at `<model identity>.import.json`. No container
 includes another container's files or ignores arbitrary nested indexes.

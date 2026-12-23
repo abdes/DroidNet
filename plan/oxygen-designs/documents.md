@@ -11,9 +11,9 @@ The notes are first impressions. Documents marked ◆ I read in depth, though no
 always to the last line. For the others I read the opening and the structure.
 
 Not listed one by one: the 103 records under
-[Vortex milestones](../../projects/Oxygen.Engine/plan/vortex), and the short
-READMEs of the editor modules, examples and tools, which are read with their
-subject. The other DroidNet projects are not part of this job.
+[Vortex milestones](../../projects/Oxygen.Engine/plan), and the short READMEs of
+the editor modules, examples and tools, which are read with their subject. The
+other DroidNet projects are not part of this job.
 
 ## Engine: the top
 
@@ -39,9 +39,8 @@ The renderer's own front door is good; I would leave its shape.
 | [DESIGN.md](../../projects/Oxygen.Engine/design/vortex/DESIGN.md)                 | Cross-cutting decisions beside a map of the other designs. Check it against ARCHITECTURE for repeated explanations. |
 | [PRD.md](../../projects/Oxygen.Engine/design/vortex/PRD.md)                       | What the renderer is for.                                                                                           |
 | [PROJECT-LAYOUT.md](../../projects/Oxygen.Engine/design/vortex/PROJECT-LAYOUT.md) | Placement rules with a decision flowchart.                                                                          |
-| [PLAN.md](../../projects/Oxygen.Engine/plan/vortex/PLAN.md)                       | Plan. Belongs to the engine.                                                                                        |
-| [STATUS.md](../../projects/Oxygen.Engine/plan/vortex/STATUS.md)                   | Generated from the milestones.                                                                                      |
-| [OPEN_ITEMS.md](../../projects/Oxygen.Engine/plan/vortex/OPEN_ITEMS.md)           | The list of unfinished work.                                                                                        |
+| [Roadmap](../../projects/Oxygen.Engine/ROADMAP.md#-vortex)                        | Plan. Belongs to the engine.                                                                                        |
+| [STATUS.md](../../projects/Oxygen.Engine/ROADMAP.md#-vortex)                      | Generated from the milestones.                                                                                      |
 | [lld/README.md](../../projects/Oxygen.Engine/design/vortex/README.md)             | Index. Could follow a frame, or a reader's question.                                                                |
 
 ## Engine: Vortex, scene and views
@@ -89,7 +88,7 @@ The largest family. The reader needs to know which of these to open first.
 | [shadow-local-lights.md](../../projects/Oxygen.Engine/design/vortex/shadow-local-lights.md)                 | Two deliveries layered on each other.                                                                                                                    |
 | [point-shadow-filtering.md](../../projects/Oxygen.Engine/design/vortex/point-shadow-filtering.md)           | A decision, its evidence and its follow-up.                                                                                                              |
 | [conventional-shadow-sharing.md](../../projects/Oxygen.Engine/design/vortex/conventional-shadow-sharing.md) | States its result first. 783 lines need a picture of who shares what.                                                                                    |
-| [virtual-shadow-maps.md](../../projects/Oxygen.Engine/design/vortex/virtual-shadow-maps.md)                 | Decided, not built.                                                                                                                                      |
+| [virtual-shadow-maps.md](../../projects/Oxygen.Engine/design/proposals/virtual-shadow-maps/README.md)       | Decided, not built.                                                                                                                                      |
 | [indirect-lighting-service.md](../../projects/Oxygen.Engine/design/vortex/indirect-lighting-service.md)     | Short and focused.                                                                                                                                       |
 | [captured-sky-ibl.md](../../projects/Oxygen.Engine/design/vortex/captured-sky-ibl.md)                       | States purpose and gives reading paths.                                                                                                                  |
 | [cubemap-processing.md](../../projects/Oxygen.Engine/design/vortex/cubemap-processing.md)                   | Focused. Check its boundary with captured sky.                                                                                                           |
@@ -112,53 +111,35 @@ The largest family. The reader needs to know which of these to open first.
 Subjects that outlived the renderer they were written for, and some that did
 not.
 
-| Document                                                                                                                   | First impression                                                                                                         |
-| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| [bindless-architecture.md](../../projects/Oxygen.Engine/design/vortex/bindless-architecture.md) ◆                          | One of the best. A few references to the old renderer to correct.                                                        |
-| [bindless-rendering-design.md](../../projects/Oxygen.Engine/design/vortex/bindless-rendering-design.md)                    | The renderer's use of bindless. Read beside the architecture and against Vortex.                                         |
-| [bindless-root-signature-design.md](../../projects/Oxygen.Engine/design/vortex/replaced/bindless-root-signature-design.md) | The original guide (2025). Shows where the current model came from.                                                      |
-| [physically-based-rendering.md](../../projects/Oxygen.Engine/design/vortex/physically-based-rendering.md)                  | The mathematics everything else relies on. Needs a way in for non-specialists.                                           |
-| [anti-aliasing-strategy.md](../../projects/Oxygen.Engine/design/vortex/replaced/anti-aliasing-strategy.md)                 | Recommended MSAA for a forward renderer. Vortex rejects it, with reasons, in temporal resolve. The pair tells the story. |
-| [forward-pipeline-design.md](../../projects/Oxygen.Engine/design/vortex/replaced/forward-pipeline-design.md)               | Defines render graphs as coroutines, interception and composition. The pipeline is gone; check which ideas Vortex kept.  |
-| [physical-lighting-roadmap.md](../../projects/Oxygen.Engine/design/vortex/replaced/physical-lighting-roadmap.md)           | A historical roadmap with principles and a glossary worth keeping within reach.                                          |
-| [lightbench.md](../../projects/Oxygen.Engine/design/vortex/lightbench.md)                                                  | What the reference scene must show.                                                                                      |
-| [post-process-panel-design.md](../../projects/Oxygen.Engine/design/vortex/post-process-panel-design.md)                    | Short. Belongs to the DemoShell's subject.                                                                               |
+| Document                                                                                                          | First impression                                                                 |
+| ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| [bindless-architecture.md](../../projects/Oxygen.Engine/design/vortex/bindless-architecture.md) ◆                 | One of the best. A few references to the old renderer to correct.                |
+| [bindless-rendering-design.md](../../projects/Oxygen.Engine/design/vortex/bindless-rendering-design.md)           | The renderer's use of bindless. Read beside the architecture and against Vortex. |
+| [physically-based-rendering.md](../../projects/Oxygen.Engine/design/vortex/physically-based-rendering.md)         | The mathematics everything else relies on. Needs a way in for non-specialists.   |
+| [lightbench.md](../../projects/Oxygen.Engine/Examples/LightBench/Docs/lightbench.md)                              | What the reference scene must show.                                              |
+| [post-process-panel-design.md](../../projects/Oxygen.Engine/Examples/DemoShell/Docs/post-process-panel-design.md) | Short. Belongs to the DemoShell's subject.                                       |
 
 ## Engine: the modular renderer
 
 The renderer before Vortex. Its split into capability families and its harnesses
 need comparing with what Vortex took.
 
-| Document                                                                                                                                   | First impression                                             |
-| ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
-| [modular-renderer-prd.md](../../projects/Oxygen.Engine/design/vortex/replaced/modular-renderer-prd.md)                                     | Scenarios, including single-pass and render-graph harnesses. |
-| [modular-renderer-architecture.md](../../projects/Oxygen.Engine/design/vortex/replaced/modular-renderer-architecture.md)                   | Layers, ownership and boundary heuristics.                   |
-| [modular-renderer-design.md](../../projects/Oxygen.Engine/design/vortex/replaced/modular-renderer-design.md)                               | The scenario factory model and the service extraction guide. |
-| [modular-renderer-implementation-plan.md](../../projects/Oxygen.Engine/design/vortex/replaced/modular-renderer-implementation-plan.md)     | Completed plan.                                              |
-| [modular-renderer-implementation-status.md](../../projects/Oxygen.Engine/design/vortex/replaced/modular-renderer-implementation-status.md) | Final status.                                                |
+| Document | First impression |
+| -------- | ---------------- |
 
 ## Engine: multiple views, first design
 
 The principles are the shortest statement anywhere of how Oxygen thinks about
 views.
 
-| Document                                                                                                                               | First impression                                                                             |
-| -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| [multiview-architecture-principles.md](../../projects/Oxygen.Engine/design/vortex/replaced/multiview-architecture-principles.md) ◆     | Ten principles. I would check each against Vortex: still true, changed, or dropped, and why. |
-| [multiview-rendering-design.md](../../projects/Oxygen.Engine/design/vortex/replaced/multiview-rendering-design.md) ◆                   | The view as the single source of truth.                                                      |
-| [multiview-per-view-culling.md](../../projects/Oxygen.Engine/design/vortex/replaced/multiview-per-view-culling.md) ◆                   | Why upload is per frame and culling per view.                                                |
-| [multiview-sparse-transform-uploads.md](../../projects/Oxygen.Engine/design/vortex/replaced/multiview-sparse-transform-uploads.md) ◆   | Atlas against transient buffer, with the comparison.                                         |
-| [multiview-basic-types.md](../../projects/Oxygen.Engine/design/vortex/replaced/multiview-basic-types.md) ◆                             | Vocabulary of that design.                                                                   |
-| [multiview-flow-diagrams.md](../../projects/Oxygen.Engine/design/vortex/replaced/multiview-flow-diagrams.md) ◆                         | The frame flow, drawn.                                                                       |
-| [multiview-legacy-implementation-plan.md](../../projects/Oxygen.Engine/design/vortex/replaced/multiview-legacy-implementation-plan.md) | Superseded plan. It records the options weighed; read for those first.                       |
+| Document | First impression |
+| -------- | ---------------- |
 
 ## Engine: shadows, first design
 
 | Document                                                                                                                                 | First impression                                                                                        |
 | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | [conventional-shadow-map-architecture.md](../../projects/Oxygen.Engine/design/vortex/replaced/conventional-shadow-map-architecture.md) ◆ | Teaches cascades, sample distribution maps and caster culling. Its ideas live on in the shadow service. |
-| [depth-prepass-remediation-plan.md](../../projects/Oxygen.Engine/design/vortex/replaced/depth-prepass-remediation-plan.md)               | Plan. Holds the comparison with Unreal; read for reasoning before anything else.                        |
-| [light-culling-remediation-plan.md](../../projects/Oxygen.Engine/design/vortex/replaced/light-culling-remediation-plan.md)               | Retired plan. Same caution.                                                                             |
 
 ## Engine: content cooking
 
@@ -167,28 +148,17 @@ pair are read together.
 
 | Document                                                                                                                                   | First impression                                                                                  |
 | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| [geometry-cooking-architecture.md](../../projects/Oxygen.Engine/design/content/geometry-cooking-architecture.md)                           | With `geometry_work_pipeline_v2`. Opens with twelve status items.                                 |
-| [material-cooking-architecture.md](../../projects/Oxygen.Engine/design/content/material-cooking-architecture.md)                           | With `material_work_pipeline_v2`.                                                                 |
-| [buffer-cooking-architecture.md](../../projects/Oxygen.Engine/design/content/buffer-cooking-architecture.md)                               | With `buffer_work_pipeline_v2`.                                                                   |
-| [texture-cooking-architecture.md](../../projects/Oxygen.Engine/design/content/texture-cooking-architecture.md)                             | With `texture_work_pipeline_v2`.                                                                  |
-| [input-cooking-architecture.md](../../projects/Oxygen.Engine/design/content/input-cooking-architecture.md) ◆                               | One known wrong statement, a removed field and a contradiction to settle.                         |
-| [physics-cooking-architecture.md](../../projects/Oxygen.Engine/design/content/physics-cooking-architecture.md)                             | Descriptor domains, authoring reference and binary contracts. The soft body table is out of date. |
-| [scene-scripting-cooking-design.md](../../projects/Oxygen.Engine/design/content/scene-scripting-cooking-design.md)                         | With `scripting_pipelines`, which is newer.                                                       |
-| [pak-builder-api-specification.md](../../projects/Oxygen.Engine/design/content/pak-builder-api-specification.md)                           | With `paktool_design`. The two share the packaging contract.                                      |
-| [pakgen-supersession-architecture.md](../../projects/Oxygen.Engine/design/content/pakgen-supersession-architecture.md)                     | Why descriptors became native. PakGen is gone; the reasoning explains today's shape.              |
-| [shaderbake-vnext-design.md](../../projects/Oxygen.Engine/design/content/shaderbake-vnext-design.md)                                       | Problem, terms, contracts. Check it against the tool's README.                                    |
-| [pak-v7-animation-format-specification.md](../../projects/Oxygen.Engine/design/content/pak-v7-animation-format-specification.md)           | Specified for animation. What is built must be checked and said.                                  |
-| [pak-v7-physics-format-specification.md](../../projects/Oxygen.Engine/design/content/pak-v7-physics-format-specification.md)               | With the physics cooking design and `physics.md`.                                                 |
-| [pak-format-evolution-ideas.md](../../projects/Oxygen.Engine/design/content/pak-format-evolution-ideas.md)                                 | Ideas, none built, and it says so. Belongs with proposals.                                        |
-| [pak-v7-input-format-historical-reference.md](../../projects/Oxygen.Engine/design/content/pak-v7-input-format-historical-reference.md)     | The earlier input format.                                                                         |
-| [scripting-pak-format-phase-2-legacy-design.md](../../projects/Oxygen.Engine/design/content/scripting-pak-format-phase-2-legacy-design.md) | The earlier scripting format, with thirty code examples.                                          |
-| [json-schema-usage-inventory.md](../../projects/Oxygen.Engine/design/content/json-schema-usage-inventory.md)                               | An audit snapshot that calls itself outdated.                                                     |
-| [cooker-test-suite-plan.md](../../projects/Oxygen.Engine/design/content/cooker-test-suite-plan.md)                                         | Plan with the rationale of the test tiers. That rationale should find a home.                     |
-| [engine-review-sets.md](../../projects/Oxygen.Engine/design/content/engine-review-sets.md)                                                 | Review working paper.                                                                             |
-| [input-cooking-implementation-plan.md](../../projects/Oxygen.Engine/design/content/input-cooking-implementation-plan.md)                   | Historical ledger.                                                                                |
-| [pak-builder-execution-plan.md](../../projects/Oxygen.Engine/design/content/pak-builder-execution-plan.md)                                 | Historical ledger.                                                                                |
-| [pakgen-supersession-implementation-plan.md](../../projects/Oxygen.Engine/design/content/pakgen-supersession-implementation-plan.md)       | Historical ledger.                                                                                |
-| [physics-cooking-implementation-plan.md](../../projects/Oxygen.Engine/design/content/physics-cooking-implementation-plan.md)               | Historical ledger.                                                                                |
+| [geometry-cooking-architecture.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/geometry-cooking-architecture.md)            | With `geometry_work_pipeline_v2`. Opens with twelve status items.                                 |
+| [material-cooking-architecture.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/material-cooking-architecture.md)            | With `material_work_pipeline_v2`.                                                                 |
+| [buffer-cooking-architecture.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/buffer-cooking-architecture.md)                | With `buffer_work_pipeline_v2`.                                                                   |
+| [texture-cooking-architecture.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/texture-cooking-architecture.md)              | With `texture_work_pipeline_v2`.                                                                  |
+| [input-cooking-architecture.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/input-cooking-architecture.md) ◆                | One known wrong statement, a removed field and a contradiction to settle.                         |
+| [physics-cooking-architecture.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/physics-cooking-architecture.md)              | Descriptor domains, authoring reference and binary contracts. The soft body table is out of date. |
+| [pak-builder-api-specification.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Pak/pak-builder-api-specification.md)               | With `paktool_design`. The two share the packaging contract.                                      |
+| [shaderbake-vnext-design.md](../../projects/Oxygen.Engine/src/Oxygen/Graphics/Direct3D12/Tools/ShaderBake/Docs/shaderbake-vnext-design.md) | Problem, terms, contracts. Check it against the tool's README.                                    |
+| [pak-v7-animation-format-specification.md](../../projects/Oxygen.Engine/design/proposals/animation/README.md)                              | Specified for animation. What is built must be checked and said.                                  |
+| [pak-v7-physics-format-specification.md](../../projects/Oxygen.Engine/src/Oxygen/Data/Docs/pak-v7-physics-format-specification.md)         | With the physics cooking design and `physics.md`.                                                 |
+| [pak-format-evolution-ideas.md](../../projects/Oxygen.Engine/design/proposals/pak-format-ideas/README.md)                                  | Ideas, none built, and it says so. Belongs with proposals.                                        |
 
 ## Engine: running a scene
 
@@ -207,35 +177,33 @@ pair are read together.
 | [profiling/unified-profiling-architecture.md](../../projects/Oxygen.Engine/design/profiling/unified-profiling-architecture.md)     | Clear system context and diagrams.                                                           |
 | [profiling/built-in-gpu-timing-architecture.md](../../projects/Oxygen.Engine/design/profiling/built-in-gpu-timing-architecture.md) | Clear. Check it against the GPU work summary.                                                |
 | [profiling/profiling-developer-guide.md](../../projects/Oxygen.Engine/design/profiling/profiling-developer-guide.md)               | A guide that begins with a mental model.                                                     |
-| [physics/softbody-vehicle-remediation-plan.md](../../projects/Oxygen.Engine/design/physics/softbody-vehicle-remediation-plan.md)   | Plan. Its transform-space contract is design and must not be lost.                           |
 
 ## Engine: proposals
 
-| Document                                                                                                                               | First impression                                                                                |
-| -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| [virtual-geometry/README.md](../../projects/Oxygen.Engine/design/proposals/virtual-geometry/README.md) ◆                               | Example to learn from.                                                                          |
-| [virtual-geometry/geometry-compilation.md](../../projects/Oxygen.Engine/design/proposals/virtual-geometry/geometry-compilation.md)     | Part of it.                                                                                     |
-| [virtual-geometry/geometry-format.md](../../projects/Oxygen.Engine/design/proposals/virtual-geometry/geometry-format.md)               | Part of it.                                                                                     |
-| [virtual-geometry/geometry-rendering.md](../../projects/Oxygen.Engine/design/proposals/virtual-geometry/geometry-rendering.md)         | Part of it.                                                                                     |
-| [virtual-geometry/geometry-resources.md](../../projects/Oxygen.Engine/design/proposals/virtual-geometry/geometry-resources.md)         | Part of it.                                                                                     |
-| [virtual-geometry/geometry-selection.md](../../projects/Oxygen.Engine/design/proposals/virtual-geometry/geometry-selection.md)         | Part of it.                                                                                     |
-| [virtual-geometry/geometry-streaming.md](../../projects/Oxygen.Engine/design/proposals/virtual-geometry/geometry-streaming.md)         | Part of it.                                                                                     |
-| [virtual-geometry/page-residency.md](../../projects/Oxygen.Engine/design/proposals/virtual-geometry/page-residency.md)                 | Part of it.                                                                                     |
-| [virtual-geometry/paged-resource-backing.md](../../projects/Oxygen.Engine/design/proposals/virtual-geometry/paged-resource-backing.md) | Part of it.                                                                                     |
-| [virtual-geometry/references.md](../../projects/Oxygen.Engine/design/proposals/virtual-geometry/references.md)                         | Part of it. Good practice: says what a reference proves.                                        |
-| [virtual-geometry/terrain.md](../../projects/Oxygen.Engine/design/proposals/virtual-geometry/terrain.md)                               | Part of it.                                                                                     |
-| [pak-compression/README.md](../../projects/Oxygen.Engine/design/proposals/pak-compression/README.md)                                   | Open proposal.                                                                                  |
-| [pak-signing/README.md](../../projects/Oxygen.Engine/design/proposals/pak-signing/README.md)                                           | Open proposal.                                                                                  |
-| [vortex-direct-upload/README.md](../../projects/Oxygen.Engine/design/proposals/vortex-direct-upload/README.md)                         | Open proposal. Mentions an alignment bug to check.                                              |
-| [portable-references/README.md](../../projects/Oxygen.Engine/design/proposals/portable-references/README.md)                           | In progress. Opens with a studio and its needs. Example to learn from.                          |
-| [portable-references/design.md](../../projects/Oxygen.Engine/design/proposals/portable-references/design.md)                           | In progress. Covers engine and editor; the boundary needs a decision at checkpoint 5.           |
-| [portable-references/plan.md](../../projects/Oxygen.Engine/design/proposals/portable-references/plan.md)                               | Live plan. Not touched while the work runs.                                                     |
-| [source-mounts/README.md](../../projects/Oxygen.Engine/design/proposals/source-mounts/README.md)                                       | Built. Becomes the design, scenarios included.                                                  |
-| [cooked-sources/README.md](../../projects/Oxygen.Engine/design/proposals/cooked-sources/README.md)                                     | Built. Becomes the design.                                                                      |
-| [cooked-sources/root-publication.md](../../projects/Oxygen.Engine/design/proposals/cooked-sources/root-publication.md)                 | Built. A protocol told through its readers and writers.                                         |
-| [cooked-content-builders/README.md](../../projects/Oxygen.Engine/design/proposals/cooked-content-builders/README.md)                   | Built. Becomes the design of the test builders.                                                 |
-| [examples-project/README.md](../../projects/Oxygen.Engine/design/proposals/examples-project/README.md)                                 | Built. Already says which section describes the past.                                           |
-| [texture-slots/plan.md](../../projects/Oxygen.Engine/design/proposals/texture-slots/plan.md)                                           | Finished plan that also holds the feature's decisions. They need a home in the material design. |
+| Document                                                                                                                               | First impression                                                                      |
+| -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [virtual-geometry/README.md](../../projects/Oxygen.Engine/design/proposals/virtual-geometry/README.md) ◆                               | Example to learn from.                                                                |
+| [virtual-geometry/geometry-compilation.md](../../projects/Oxygen.Engine/design/proposals/virtual-geometry/geometry-compilation.md)     | Part of it.                                                                           |
+| [virtual-geometry/geometry-format.md](../../projects/Oxygen.Engine/design/proposals/virtual-geometry/geometry-format.md)               | Part of it.                                                                           |
+| [virtual-geometry/geometry-rendering.md](../../projects/Oxygen.Engine/design/proposals/virtual-geometry/geometry-rendering.md)         | Part of it.                                                                           |
+| [virtual-geometry/geometry-resources.md](../../projects/Oxygen.Engine/design/proposals/virtual-geometry/geometry-resources.md)         | Part of it.                                                                           |
+| [virtual-geometry/geometry-selection.md](../../projects/Oxygen.Engine/design/proposals/virtual-geometry/geometry-selection.md)         | Part of it.                                                                           |
+| [virtual-geometry/geometry-streaming.md](../../projects/Oxygen.Engine/design/proposals/virtual-geometry/geometry-streaming.md)         | Part of it.                                                                           |
+| [virtual-geometry/page-residency.md](../../projects/Oxygen.Engine/design/proposals/virtual-geometry/page-residency.md)                 | Part of it.                                                                           |
+| [virtual-geometry/paged-resource-backing.md](../../projects/Oxygen.Engine/design/proposals/virtual-geometry/paged-resource-backing.md) | Part of it.                                                                           |
+| [virtual-geometry/references.md](../../projects/Oxygen.Engine/design/proposals/virtual-geometry/references.md)                         | Part of it. Good practice: says what a reference proves.                              |
+| [virtual-geometry/terrain.md](../../projects/Oxygen.Engine/design/proposals/virtual-geometry/terrain.md)                               | Part of it.                                                                           |
+| [pak-compression/README.md](../../projects/Oxygen.Engine/design/proposals/pak-compression/README.md)                                   | Open proposal.                                                                        |
+| [pak-signing/README.md](../../projects/Oxygen.Engine/design/proposals/pak-signing/README.md)                                           | Open proposal.                                                                        |
+| [vortex-direct-upload/README.md](../../projects/Oxygen.Engine/design/proposals/vortex-direct-upload/README.md)                         | Open proposal. Mentions an alignment bug to check.                                    |
+| [portable-references/README.md](../../projects/Oxygen.Engine/design/content/portable-references/README.md)                             | In progress. Opens with a studio and its needs. Example to learn from.                |
+| [portable-references/design.md](../../projects/Oxygen.Engine/design/content/portable-references/design.md)                             | In progress. Covers engine and editor; the boundary needs a decision at checkpoint 5. |
+| [portable-references/plan.md](../../projects/Oxygen.Editor/plan/SH-01-portable-references.md)                                          | Live plan. Not touched while the work runs.                                           |
+| [source-mounts/README.md](../../projects/Oxygen.Engine/design/content/source-mounts.md)                                                | Built. Becomes the design, scenarios included.                                        |
+| [cooked-sources/README.md](../../projects/Oxygen.Engine/design/content/cooked-sources/README.md)                                       | Built. Becomes the design.                                                            |
+| [cooked-sources/root-publication.md](../../projects/Oxygen.Engine/design/content/cooked-sources/root-publication.md)                   | Built. A protocol told through its readers and writers.                               |
+| [cooked-content-builders/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/cooked-content-builders.md)                    | Built. Becomes the design of the test builders.                                       |
+| [examples-project/README.md](../../projects/Oxygen.Engine/Examples/Docs/examples-project.md)                                           | Built. Already says which section describes the past.                                 |
 
 ## Engine: base modules
 
@@ -252,7 +220,7 @@ Beside their code, and staying there.
 | [Control/README.md](../../projects/Oxygen.Engine/src/Oxygen/Control/README.md)                                                         | Points to its design.                                      |
 | [Console/README.md](../../projects/Oxygen.Engine/src/Oxygen/Console/README.md)                                                         | Goals, model, policy.                                      |
 | [Composition/README.md](../../projects/Oxygen.Engine/src/Oxygen/Composition/README.md)                                                 | Status first, then a good account of hybrid storage.       |
-| [Composition/TRULY_GLOBAL_OBJECTS.md](../../projects/Oxygen.Engine/src/Oxygen/Composition/TRULY_GLOBAL_OBJECTS.md)                     | A real problem, then its solution.                         |
+| [Composition/TRULY_GLOBAL_OBJECTS.md](../../projects/Oxygen.Engine/src/Oxygen/Composition/Docs/TRULY_GLOBAL_OBJECTS.md)                | A real problem, then its solution.                         |
 | [Core/README.md](../../projects/Oxygen.Engine/src/Oxygen/Core/README.md)                                                               | Describes one validation pattern; its title should say so. |
 | [Core/Types/README.md](../../projects/Oxygen.Engine/src/Oxygen/Core/Types/README.md)                                                   | Short.                                                     |
 | [Core/Tools/README.md](../../projects/Oxygen.Engine/src/Oxygen/Core/Tools/README.md)                                                   | Short.                                                     |
@@ -287,7 +255,6 @@ Beside their code, and staying there.
 | [Engine/Docs/phase-summary.md](../../projects/Oxygen.Engine/src/Oxygen/Engine/Docs/phase-summary.md)                                     | The same categories, by phase.                                                              |
 | [Graphics/README.md](../../projects/Oxygen.Engine/src/Oxygen/Graphics/README.md)                                                         | Component overview. Its claims need checking against the code.                              |
 | [Graphics/Common/README.md](../../projects/Oxygen.Engine/src/Oxygen/Graphics/Common/README.md)                                           | What a backend must provide.                                                                |
-| [Graphics/Common/render_integration_plan.md](../../projects/Oxygen.Engine/src/Oxygen/Graphics/Common/render_integration_plan.md)         | Old migration checklist with a few design decisions.                                        |
 | [Graphics/Direct3D12/Shaders/README.md](../../projects/Oxygen.Engine/src/Oxygen/Graphics/Direct3D12/Shaders/README.md)                   | Layout.                                                                                     |
 | [Graphics/Direct3D12/Tools/ShaderBake/README.md](../../projects/Oxygen.Engine/src/Oxygen/Graphics/Direct3D12/Tools/ShaderBake/README.md) | Tool guide.                                                                                 |
 | [Graphics/External/RenderDoc/README.md](../../projects/Oxygen.Engine/src/Oxygen/Graphics/External/RenderDoc/README.md)                   | Policy.                                                                                     |
@@ -299,27 +266,27 @@ Beside their code, and staying there.
 
 ## Engine: content and data
 
-| Document                                                                                                                       | First impression                                                                             |
-| ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| [Content/README.md](../../projects/Oxygen.Engine/src/Oxygen/Content/README.md)                                                 | Invariants, a refactoring checklist, open work and a guide.                                  |
-| [Content/Docs/overview.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Docs/overview.md)                                   | The conceptual model, with diagrams.                                                         |
-| [Content/Docs/truly-async-asset-loader.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Docs/truly-async-asset-loader.md)   | Architecture as shipped.                                                                     |
-| [Content/Docs/deps_and_cache.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Docs/deps_and_cache.md)                       | Identities, ownership, release.                                                              |
-| [Content/Docs/eviction_and_residency.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Docs/eviction_and_residency.md)       | Requirements. A timeline would help.                                                         |
-| [Content/Docs/loose_cooked_content.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Docs/loose_cooked_content.md)           | Published generations, layout and integrity.                                                 |
-| [Content/Docs/patch_resolution_contract.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Docs/patch_resolution_contract.md) | Short contract. The licence header shows as text.                                            |
-| [Content/Docs/chunking.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Docs/chunking.md)                                   | Pak layout and alignment. Check against the current format.                                  |
-| [Content/Docs/virtual_paths.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Docs/virtual_paths.md)                         | Rules, beginning with why.                                                                   |
-| [Content/Docs/scenes_and_levels.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Docs/scenes_and_levels.md)                 | Problem and concept. Check against scene composition.                                        |
-| [Content/Docs/asset_database_and_ddc.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Docs/asset_database_and_ddc.md)       | An idea for tools. What is built must be said.                                               |
-| [Content/Docs/tooling_and_diagnostics.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Docs/tooling_and_diagnostics.md)     | Same.                                                                                        |
-| [Content/Tools/UnicodeCodeGen/README.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Tools/UnicodeCodeGen/README.md)       |                                                                                              |
-| [Content/Unicode/README.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Unicode/README.md)                                 |                                                                                              |
-| [Data/README.md](../../projects/Oxygen.Engine/src/Oxygen/Data/README.md)                                                       | Guide to the module. Its examples need checking.                                             |
-| [Data/Docs/physics.md](../../projects/Oxygen.Engine/src/Oxygen/Data/Docs/physics.md) ◆                                         | The mental model of identity and versioning reaches far beyond physics. Status notes inside. |
-| [Data/Docs/material_system.md](../../projects/Oxygen.Engine/src/Oxygen/Data/Docs/material_system.md)                           | Focused.                                                                                     |
-| [Data/Docs/binary_packing_discipline.md](../../projects/Oxygen.Engine/src/Oxygen/Data/Docs/binary_packing_discipline.md)       | Rules, and one feature's format that may belong elsewhere.                                   |
-| [Data/Tools/SceneSchemaCodeGen/README.md](../../projects/Oxygen.Engine/src/Oxygen/Data/Tools/SceneSchemaCodeGen/README.md)     |                                                                                              |
+| Document                                                                                                                           | First impression                                                                             |
+| ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| [Content/README.md](../../projects/Oxygen.Engine/src/Oxygen/Content/README.md)                                                     | Invariants, a refactoring checklist, open work and a guide.                                  |
+| [Content/Docs/overview.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Docs/overview.md)                                       | The conceptual model, with diagrams.                                                         |
+| [Content/Docs/truly-async-asset-loader.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Docs/truly-async-asset-loader.md)       | Architecture as shipped.                                                                     |
+| [Content/Docs/deps_and_cache.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Docs/deps_and_cache.md)                           | Identities, ownership, release.                                                              |
+| [Content/Docs/eviction_and_residency.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Docs/eviction_and_residency.md)           | Requirements. A timeline would help.                                                         |
+| [Content/Docs/loose_cooked_content.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Docs/loose_cooked_content.md)               | Published generations, layout and integrity.                                                 |
+| [Content/Docs/patch_resolution_contract.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Docs/patch_resolution_contract.md)     | Short contract. The licence header shows as text.                                            |
+| [Content/Docs/chunking.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Docs/chunking.md)                                       | Pak layout and alignment. Check against the current format.                                  |
+| [Content/Docs/virtual_paths.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Docs/virtual_paths.md)                             | Rules, beginning with why.                                                                   |
+| [Content/Docs/scenes_and_levels.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Docs/scenes_and_levels.md)                     | Problem and concept. Check against scene composition.                                        |
+| [Content/Docs/asset_database_and_ddc.md](../../projects/Oxygen.Engine/design/proposals/asset-database-and-derived-data/README.md)  | An idea for tools. What is built must be said.                                               |
+| [Content/Docs/tooling_and_diagnostics.md](../../projects/Oxygen.Engine/design/proposals/content-tooling-and-diagnostics/README.md) | Same.                                                                                        |
+| [Content/Tools/UnicodeCodeGen/README.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Tools/UnicodeCodeGen/README.md)           |                                                                                              |
+| [Content/Unicode/README.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Unicode/README.md)                                     |                                                                                              |
+| [Data/README.md](../../projects/Oxygen.Engine/src/Oxygen/Data/README.md)                                                           | Guide to the module. Its examples need checking.                                             |
+| [Data/Docs/physics.md](../../projects/Oxygen.Engine/src/Oxygen/Data/Docs/physics.md) ◆                                             | The mental model of identity and versioning reaches far beyond physics. Status notes inside. |
+| [Data/Docs/material_system.md](../../projects/Oxygen.Engine/src/Oxygen/Data/Docs/material_system.md)                               | Focused.                                                                                     |
+| [Data/Docs/binary_packing_discipline.md](../../projects/Oxygen.Engine/src/Oxygen/Data/Docs/binary_packing_discipline.md)           | Rules, and one feature's format that may belong elsewhere.                                   |
+| [Data/Tools/SceneSchemaCodeGen/README.md](../../projects/Oxygen.Engine/src/Oxygen/Data/Tools/SceneSchemaCodeGen/README.md)         |                                                                                              |
 
 ## Engine: cooker
 
@@ -335,7 +302,6 @@ Beside their code, and staying there.
 | [Docs/Import/scene_work_pipeline_v2.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/scene_work_pipeline_v2.md)       | Open items first, then a full design.                               |
 | [Docs/Import/scripting_pipelines.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Import/scripting_pipelines.md)             | With the scripting cooking design.                                  |
 | [Docs/Pak/paktool_design.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Pak/paktool_design.md)                             | With the pak builder specification.                                 |
-| [Docs/Pak/paktool_impl_plan.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Docs/Pak/paktool_impl_plan.md)                       | Plan.                                                               |
 | [Tools/Common/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Tools/Common/README.md)                                     |                                                                     |
 | [Tools/ImportTool/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Tools/ImportTool/README.md)                             | User guide and manifest reference.                                  |
 | [Tools/Inspector/README.md](../../projects/Oxygen.Engine/src/Oxygen/Cooker/Tools/Inspector/README.md)                               |                                                                     |
@@ -366,26 +332,24 @@ Checkpoint 1.
 
 ## Engine: scene, physics, scripting
 
-| Document                                                                                                                         | First impression                                                                  |
-| -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| [Scene/Docs/design.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/Docs/design.md) ◆                                           | Handles, storage and traversal, under a completion table that aged.               |
-| [Scene/Docs/node_name_uniqueness.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/Docs/node_name_uniqueness.md)                 | A question, how others answer it, a recommendation. Check whether it was adopted. |
-| [Scene/Docs/renderable_component.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/Docs/renderable_component.md)                 | Overrides and levels of detail, with 2025 checklists.                             |
-| [Scene/Docs/light_component.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/Docs/light_component.md)                           | The first sketch of lights.                                                       |
-| [Scene/Light/light-deisgn.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/Light/light-deisgn.md)                               | The light model and resolved decisions. The file name has a typo.                 |
-| [Scene/Environment/README.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/Environment/README.md)                               | Who owns what. Its pass order is for the old renderer.                            |
-| [Scene/SceneQuery.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/SceneQuery.md)                                               | Guide, internals and reference in one.                                            |
-| [Scene/Detail/PathMatcher.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/Detail/PathMatcher.md)                               | Design and 2025 status.                                                           |
-| [Scene/test/Helpers/README.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/test/Helpers/README.md)                             |                                                                                   |
-| [Scene/test/Helpers/README.Factory.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/test/Helpers/README.Factory.md)             |                                                                                   |
-| [Physics/AggregateMappingModel.md](../../projects/Oxygen.Engine/src/Oxygen/Physics/AggregateMappingModel.md)                     | Contract for things that are more than one body.                                  |
-| [Physics/System/DomainSeparationContract.md](../../projects/Oxygen.Engine/src/Oxygen/Physics/System/DomainSeparationContract.md) | Short contract.                                                                   |
-| [Physics/Shape/design.md](../../projects/Oxygen.Engine/src/Oxygen/Physics/Shape/design.md)                                       | Shapes and compatibility. What is built must be said.                             |
-| [Physics/Material/design.md](../../projects/Oxygen.Engine/src/Oxygen/Physics/Material/design.md)                                 | A placeholder. You decide.                                                        |
-| [Physics/review_report.md](../../projects/Oxygen.Engine/src/Oxygen/Physics/review_report.md)                                     | A review from February.                                                           |
-| [PhysicsModule/PhaseContracts.md](../../projects/Oxygen.Engine/src/Oxygen/PhysicsModule/PhaseContracts.md)                       | Who may write what, and when. A timeline would help.                              |
-| [Scripting/Bindings/README.md](../../projects/Oxygen.Engine/src/Oxygen/Scripting/Bindings/README.md)                             | Rules for contributors.                                                           |
-| [Scripting/Bindings/Packs/Physics/design.md](../../projects/Oxygen.Engine/src/Oxygen/Scripting/Bindings/Packs/Physics/design.md) | Goals, policy and API.                                                            |
+| Document                                                                                                                       | First impression                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| [Scene/Docs/design.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/Docs/design.md) ◆                                         | Handles, storage and traversal, under a completion table that aged.               |
+| [Scene/Docs/node_name_uniqueness.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/Docs/node_name_uniqueness.md)               | A question, how others answer it, a recommendation. Check whether it was adopted. |
+| [Scene/Docs/renderable_component.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/Docs/renderable_component.md)               | Overrides and levels of detail, with 2025 checklists.                             |
+| [Scene/Docs/light_component.md](../../projects/Oxygen.Engine/design/vortex/replaced/light_component.md)                        | The first sketch of lights.                                                       |
+| [Scene/Light/light-deisgn.md](../../projects/Oxygen.Engine/design/vortex/replaced/scene-lights.md)                             | The light model and resolved decisions. The file name has a typo.                 |
+| [Scene/Environment/README.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/Environment/README.md)                             | Who owns what. Its pass order is for the old renderer.                            |
+| [Scene/SceneQuery.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/Docs/SceneQuery.md)                                        | Guide, internals and reference in one.                                            |
+| [Scene/Detail/PathMatcher.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/Docs/PathMatcher.md)                               | Design and 2025 status.                                                           |
+| [Scene/test/Helpers/README.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/test/Helpers/README.md)                           |                                                                                   |
+| [Scene/test/Helpers/README.Factory.md](../../projects/Oxygen.Engine/src/Oxygen/Scene/test/Helpers/README.Factory.md)           |                                                                                   |
+| [Physics/AggregateMappingModel.md](../../projects/Oxygen.Engine/src/Oxygen/Physics/Docs/AggregateMappingModel.md)              | Contract for things that are more than one body.                                  |
+| [Physics/System/DomainSeparationContract.md](../../projects/Oxygen.Engine/src/Oxygen/Physics/Docs/DomainSeparationContract.md) | Short contract.                                                                   |
+| [Physics/Shape/design.md](../../projects/Oxygen.Engine/src/Oxygen/Physics/Docs/shapes.md)                                      | Shapes and compatibility. What is built must be said.                             |
+| [PhysicsModule/PhaseContracts.md](../../projects/Oxygen.Engine/src/Oxygen/PhysicsModule/Docs/PhaseContracts.md)                | Who may write what, and when. A timeline would help.                              |
+| [Scripting/Bindings/README.md](../../projects/Oxygen.Engine/src/Oxygen/Scripting/Bindings/README.md)                           | Rules for contributors.                                                           |
+| [Scripting/Bindings/Packs/Physics/design.md](../../projects/Oxygen.Engine/design/scripting/physics-scripting-api.md)           | Goals, policy and API.                                                            |
 
 ## Editor: the top
 
@@ -396,12 +360,9 @@ Checkpoint 1.
 | [DESIGN.md](../../projects/Oxygen.Editor/design/DESIGN.md)                                                       | Cross-cutting contracts beside rules for writing designs.          |
 | [PRD.md](../../projects/Oxygen.Editor/PRD.md)                                                                    | What the editor is for.                                            |
 | [PROJECT-LAYOUT.md](../../projects/Oxygen.Editor/PROJECT_LAYOUT.md)                                              | Three questions decide where code goes. Very good.                 |
-| [PLAN.md](../../projects/Oxygen.Editor/plan/PLAN.md)                                                             | Plan.                                                              |
-| [IMPLEMENTATION_STATUS.md](../../projects/Oxygen.Editor/plan/IMPLEMENTATION_STATUS.md)                           | Ledger.                                                            |
 | [lld/README.md](../../projects/Oxygen.Editor/design/README.md)                                                   | Index, and the home of the fifteen sections. Checkpoint 4.         |
 | [ui/PROPERTY_EDITING.md](../../projects/Oxygen.Editor/design/scenes/property-editing.md)                         | How numbers are edited. Behaviour, with verification notes.        |
 | [ui/instance-overrides-inspector.md](../../projects/Oxygen.Editor/design/scenes/instance-overrides-inspector.md) | Scenarios and mockups.                                             |
-| [ui/PROGRESS.md](../../projects/Oxygen.Editor/plan/numeric-editing-progress.md)                                  | Progress notes.                                                    |
 
 ## Editor: the application
 
@@ -415,8 +376,8 @@ Checkpoint 1.
 | [project-layout-and-templates.md](../../projects/Oxygen.Editor/design/application/project-layout-and-templates.md)   | The on-disk layout and mounts.                                                               |
 | [settings-architecture.md](../../projects/Oxygen.Editor/design/application/settings-architecture.md)                 | Where each setting lives.                                                                    |
 | [diagnostics-operation-results.md](../../projects/Oxygen.Editor/design/application/diagnostics-operation-results.md) | What the user learns when something fails. Begin there.                                      |
-| [workspace-title-bar.md](../../projects/Oxygen.Editor/design/application/workspace-title-bar.md)                     | Scenarios and mockups. Outside the template, and better for it.                              |
-| [application-density.md](../../projects/Oxygen.Editor/design/application/application-density.md)                     | Designed, not built.                                                                         |
+| [workspace-title-bar.md](../../projects/Oxygen.Editor/design/proposals/workspace-title-bar/README.md)                | Scenarios and mockups. Outside the template, and better for it.                              |
+| [application-density.md](../../projects/Oxygen.Editor/design/proposals/application-density/README.md)                | Designed, not built.                                                                         |
 
 ## Editor: documents and history
 
@@ -429,7 +390,7 @@ needs the path between them.
 | [editor-documents.md](../../projects/Oxygen.Editor/design/documents/editor-documents.md)             | One owner, one history, and how saving meets cooking.       |
 | [document-kinds.md](../../projects/Oxygen.Editor/design/documents/document-kinds.md)                 | What every document has in common.                          |
 | [document-identity.md](../../projects/Oxygen.Editor/design/documents/document-identity.md)           | One identity, one tab, one registry.                        |
-| [history-panel.md](../../projects/Oxygen.Editor/design/documents/history-panel.md)                   | Scenarios first.                                            |
+| [history-panel.md](../../projects/Oxygen.Editor/design/proposals/history-panel/README.md)            | Scenarios first.                                            |
 
 ## Editor: scenes
 
@@ -447,12 +408,12 @@ needs the path between them.
 
 ## Editor: engine and preview
 
-| Document                                                                                                         | First impression                                                                       |
-| ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| [runtime-integration.md](../../projects/Oxygen.Editor/design/preview/runtime-integration.md)                     | Lifecycle, surfaces, views, threads, with an ED-M02 baseline and additions at the end. |
-| [live-engine-sync.md](../../projects/Oxygen.Editor/design/preview/live-engine-sync.md)                           | How edits reach the engine. Read with live preview.                                    |
-| [live-preview.md](../../projects/Oxygen.Editor/design/preview/live-preview.md)                                   | The preview session, the scene's preview and Play.                                     |
-| [standalone-runtime-validation.md](../../projects/Oxygen.Editor/design/preview/standalone-runtime-validation.md) | Retired from V0.1, deferred. Its thinking on evidence stays.                           |
+| Document                                                                                                                  | First impression                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| [runtime-integration.md](../../projects/Oxygen.Editor/design/preview/runtime-integration.md)                              | Lifecycle, surfaces, views, threads, with an ED-M02 baseline and additions at the end. |
+| [live-engine-sync.md](../../projects/Oxygen.Editor/design/preview/live-engine-sync.md)                                    | How edits reach the engine. Read with live preview.                                    |
+| [live-preview.md](../../projects/Oxygen.Editor/design/preview/live-preview.md)                                            | The preview session, the scene's preview and Play.                                     |
+| [standalone-runtime-validation.md](../../projects/Oxygen.Editor/design/proposals/standalone-runtime-validation/README.md) | Retired from V0.1, deferred. Its thinking on evidence stays.                           |
 
 ## Editor: assets and content
 
@@ -473,7 +434,7 @@ needs the path between them.
 | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | [material-editor.md](../../projects/Oxygen.Editor/design/asset-editors/material-editor.md)   | Save, preview and history rules were added around it.                          |
 | [model-editor.md](../../projects/Oxygen.Editor/design/asset-editors/model-editor.md)         | Purpose, scenarios, decisions.                                                 |
-| [texture-editor.md](../../projects/Oxygen.Editor/design/asset-editors/texture-editor.md)     | Scenarios, decisions, mockups.                                                 |
+| [texture-editor.md](../../projects/Oxygen.Editor/design/proposals/texture-editor/README.md)  | Scenarios, decisions, mockups.                                                 |
 | [input-authoring.md](../../projects/Oxygen.Editor/design/asset-editors/input-authoring.md)   | Sources as containers. Mentions of the linked action need your chord decision. |
 | [script-authoring.md](../../projects/Oxygen.Editor/design/asset-editors/script-authoring.md) | Scenarios first.                                                               |
 
@@ -482,48 +443,23 @@ needs the path between them.
 Untouched. Several hold decisions or explanations that must reach a design
 before anyone considers removing them.
 
-| Document                                                                                                                                                     | First impression                                      |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
-| [README.md](../../projects/Oxygen.Editor/plan/README.md)                                                                                                     |                                                       |
-| [v01-recovery-plan.md](../../projects/Oxygen.Editor/plan/v01-recovery-plan.md)                                                                               | Live. The order of work.                              |
-| [ED-M01-project-browser-workspace-activation.md](../../projects/Oxygen.Editor/plan/ED-M01-project-browser-workspace-activation.md)                           |                                                       |
-| [ED-M02-live-viewport-stabilization.md](../../projects/Oxygen.Editor/plan/ED-M02-live-viewport-stabilization.md)                                             |                                                       |
-| [ED-M03-authoring-foundation.md](../../projects/Oxygen.Editor/plan/ED-M03-authoring-foundation.md)                                                           |                                                       |
-| [ED-M04-scene-editing-ux-component-inspectors.md](../../projects/Oxygen.Editor/plan/ED-M04-scene-editing-ux-component-inspectors.md)                         |                                                       |
-| [ED-M05-scalar-material-authoring.md](../../projects/Oxygen.Editor/plan/ED-M05-scalar-material-authoring.md)                                                 |                                                       |
-| [ED-M06-asset-identity-content-browser.md](../../projects/Oxygen.Editor/plan/ED-M06-asset-identity-content-browser.md)                                       |                                                       |
-| [ED-M06A-game-project-layout-and-template-standardization.md](../../projects/Oxygen.Editor/plan/ED-M06A-game-project-layout-and-template-standardization.md) |                                                       |
-| [ED-M07-content-pipeline-and-cooking.md](../../projects/Oxygen.Editor/plan/ED-M07-content-pipeline-and-cooking.md)                                           |                                                       |
-| [ED-M07A-authoring-integrity-and-runtime-convergence.md](../../projects/Oxygen.Editor/plan/ED-M07A-authoring-integrity-and-runtime-convergence.md)           |                                                       |
-| [ED-M07B-safe-content-publication-and-compatibility.md](../../projects/Oxygen.Editor/plan/ED-M07B-safe-content-publication-and-compatibility.md)             |                                                       |
-| [ED-M08-runtime-parity-and-standalone-validation.md](../../projects/Oxygen.Editor/plan/ED-M08-runtime-parity-and-standalone-validation.md)                   | Live.                                                 |
-| [ED-M08.F1-descriptor-local-references.md](../../projects/Oxygen.Editor/plan/ED-M08.F1-descriptor-local-references.md)                                       |                                                       |
-| [ED-M09-v01-gaps-and-blocking-issues.md](../../projects/Oxygen.Editor/plan/ED-M09-v01-gaps-and-blocking-issues.md)                                           | Live.                                                 |
-| [ED-M09.14-scene-instances.md](../../projects/Oxygen.Editor/plan/ED-M09.14-scene-instances.md)                                                               |                                                       |
-| [ED-M10-input-authoring.md](../../projects/Oxygen.Editor/plan/ED-M10-input-authoring.md)                                                                     |                                                       |
-| [ED-M10A-workspace-chrome-history-textures.md](../../projects/Oxygen.Editor/plan/ED-M10A-workspace-chrome-history-textures.md)                               |                                                       |
-| [ED-M11-v01-release-qualification.md](../../projects/Oxygen.Editor/plan/ED-M11-v01-release-qualification.md)                                                 | Live.                                                 |
-| [asset-identity-debt-elimination.md](../../projects/Oxygen.Editor/plan/asset-identity-debt-elimination.md)                                                   |                                                       |
-| [inspector-refactoring.md](../../projects/Oxygen.Editor/plan/inspector-refactoring.md)                                                                       | Holds the visual and interaction contract.            |
-| [issue-003-runtime-shutdown.md](../../projects/Oxygen.Editor/plan/issue-003-runtime-shutdown.md)                                                             | Explains when an exception helps a caller.            |
-| [issue-004-save-revisions.md](../../projects/Oxygen.Editor/plan/issue-004-save-revisions.md)                                                                 |                                                       |
-| [issue-005-asset-request-generations.md](../../projects/Oxygen.Editor/plan/issue-005-asset-request-generations.md)                                           |                                                       |
-| [scene-explorer-dynamictree-design.md](../../projects/Oxygen.Editor/plan/scene-explorer-dynamictree-design.md)                                               | A 2,000-line design of the explorer, filed as a plan. |
+| Document                                                                                                                                   | First impression |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- |
+| [ED-M08-runtime-parity-and-standalone-validation.md](../../projects/Oxygen.Editor/plan/ED-M08-runtime-parity-and-standalone-validation.md) | Live.            |
+| [ED-M09-v01-gaps-and-blocking-issues.md](../../projects/Oxygen.Editor/plan/ED-M09-v01-gaps-and-blocking-issues.md)                         | Live.            |
+| [ED-M10-input-authoring.md](../../projects/Oxygen.Editor/plan/ED-M10-input-authoring.md)                                                   |                  |
+| [ED-M10A-workspace-chrome-history-textures.md](../../projects/Oxygen.Editor/plan/ED-M10A-workspace-chrome-history-textures.md)             |                  |
+| [ED-M11-v01-release-qualification.md](../../projects/Oxygen.Editor/plan/ED-M11-v01-release-qualification.md)                               | Live.            |
 
 ## Editor: beside the code
 
-| Document                                                                                                                                                      | First impression                                                                      |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| [Oxygen.Editor.Interop/design/editor-module-refactor-architecture.md](../../projects/Oxygen.Editor.Interop/design/editor-module-refactor-architecture.md) ◆   | Views, surfaces and lifecycle. Check what still stands.                               |
-| [Oxygen.Editor.Interop/design/editor-module-refactor-flows.md](../../projects/Oxygen.Editor.Interop/design/editor-module-refactor-flows.md) ◆                 | Thirteen diagrams of it at work.                                                      |
-| [Oxygen.Editor.Interop/design/editor-module-refactor-api.md](../../projects/Oxygen.Editor.Interop/design/editor-module-refactor-api.md) ◆                     |                                                                                       |
-| [Oxygen.Editor.Interop/design/editor-module-refactor-extensibility.md](../../projects/Oxygen.Editor.Interop/design/editor-module-refactor-extensibility.md) ◆ |                                                                                       |
-| [Oxygen.Editor.Interop/design/editor-module-refactor-tasks.md](../../projects/Oxygen.Editor.Interop/design/editor-module-refactor-tasks.md) ◆                 |                                                                                       |
-| [Oxygen.Editor.Interop/docs/InputAccumulator.md](../../projects/Oxygen.Editor.Interop/docs/InputAccumulator.md)                                               |                                                                                       |
-| [Oxygen.Editor.ContentExplorer/docs/content-folders-ui.md](../../projects/Oxygen.Editor.ContentExplorer/docs/content-folders-ui.md)                           | The folders pane and its refactoring tasks.                                           |
-| [Oxygen.Editor.ContentExplorer/docs/import-ui.md](../../projects/Oxygen.Editor.ContentExplorer/docs/import-ui.md)                                             | The import dialog as a state machine. Check it against the texture and model editors. |
-| [Oxygen.Editor.Data/docs/settings-management.md](../../projects/Oxygen.Editor.Data/docs/settings-management.md)                                               |                                                                                       |
-| [Oxygen.Editor.Data/docs/batching.md](../../projects/Oxygen.Editor.Data/docs/batching.md)                                                                     |                                                                                       |
-| [Oxygen.Editor.Data/docs/data-model.md](../../projects/Oxygen.Editor.Data/docs/data-model.md)                                                                 |                                                                                       |
-| [Oxygen.Editor.Data/docs/db-maintenance.md](../../projects/Oxygen.Editor.Data/docs/db-maintenance.md)                                                         |                                                                                       |
-| [Oxygen.Editor.Data/docs/source-generator.md](../../projects/Oxygen.Editor.Data/docs/source-generator.md)                                                     |                                                                                       |
+| Document                                                                                                                            | First impression                                                                      |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [Oxygen.Editor.Interop/docs/InputAccumulator.md](../../projects/Oxygen.Editor.Interop/docs/InputAccumulator.md)                     |                                                                                       |
+| [Oxygen.Editor.ContentExplorer/docs/content-folders-ui.md](../../projects/Oxygen.Editor.ContentExplorer/docs/content-folders-ui.md) | The folders pane and its refactoring tasks.                                           |
+| [Oxygen.Editor.ContentExplorer/docs/import-ui.md](../../projects/Oxygen.Editor.ContentExplorer/docs/import-ui.md)                   | The import dialog as a state machine. Check it against the texture and model editors. |
+| [Oxygen.Editor.Data/docs/settings-management.md](../../projects/Oxygen.Editor.Data/docs/settings-management.md)                     |                                                                                       |
+| [Oxygen.Editor.Data/docs/batching.md](../../projects/Oxygen.Editor.Data/docs/batching.md)                                           |                                                                                       |
+| [Oxygen.Editor.Data/docs/data-model.md](../../projects/Oxygen.Editor.Data/docs/data-model.md)                                       |                                                                                       |
+| [Oxygen.Editor.Data/docs/db-maintenance.md](../../projects/Oxygen.Editor.Data/docs/db-maintenance.md)                               |                                                                                       |
+| [Oxygen.Editor.Data/docs/source-generator.md](../../projects/Oxygen.Editor.Data/docs/source-generator.md)                           |                                                                                       |

@@ -1,8 +1,8 @@
 # Async IO
 
-Coroutines await reads and writes through an `IoDriver`. With a loop driver,
-the event loop that awaits an operation completes it, and no thread blocks on
-the disk. With the inline driver, for code that has no loop, the same awaited
+Coroutines await reads and writes through an `IoDriver`. With a loop driver, the
+event loop that awaits an operation completes it, and no thread blocks on the
+disk. With the inline driver, for code that has no loop, the same awaited
 operations complete on the awaiting thread, which blocks for each of them.
 
 ## Contents
@@ -33,35 +33,38 @@ sequenceDiagram
 
 - **One driver per loop.** A driver binds files to one `asio::io_context`'s
   completion mechanism: IOCP on Windows, io_uring on Linux. A file opened
-  through it is an `AsyncFile`, with the blocking operations of a
-  `NativeFile` and the awaited ones.
+  through it is an `AsyncFile`, with the blocking operations of a `NativeFile`
+  and the awaited ones.
 - **The inline driver** has no loop: each awaited operation completes on the
-  awaiting thread, which blocks for it, and the coroutine never suspends.
-  Tools and unit tests that have no loop hold one, and run the same code as
-  the engine.
-- **Only a driver makes a file awaitable.** A consumer that awaits reads
-  always holds a driver and opens every file it awaits through it. It never
-  asks whether a driver exists and never wraps a blocking device to look
-  awaitable. The code that owns the loop, or knows it has none, decides the
-  kind of driver once.
+  awaiting thread, which blocks for it, and the coroutine never suspends. Tools
+  and unit tests that have no loop hold one, and run the same code as the
+  engine.
+- **Only a driver makes a file awaitable.** A consumer that awaits reads always
+  holds a driver and opens every file it awaits through it. It never asks
+  whether a driver exists and never wraps a blocking device to look awaitable.
+  The code that owns the loop, or knows it has none, decides the kind of driver
+  once.
 - **Memory is awaitable by itself.** A `MemoryFile` or `ByteView` operation is
-  ready at once, so tests and embedded content pay nothing for the awaited
-  form.
+  ready at once, so tests and embedded content pay nothing for the awaited form.
 - **A `MappedFile` is never awaitable.** See
   [mapped files](devices.md#mapped-files).
 
-The driver outlives the files it opens, and the loop outlives the driver.
-Where it lives is in
+The driver outlives the files it opens, and the loop outlives the driver. Where
+it lives is in
 [drivers, live objects and nurseries](#drivers-live-objects-and-nurseries).
 
 ## Backends
 
 A backend is what the platform's asynchronous IO differs in: registering a
-handle, submitting a request, completing it on the loop thread, cancelling
-it, and allocating the buffers it reads into best. Backends sit behind the
-driver, and no public type names one, so choosing, adding or dropping a
-backend never changes a caller. Each platform has one loop backend; the
-inline backend is shared by all.
+handle, submitting a request, completing it on the loop thread, cancelling it,
+and allocating the buffers it reads into best. Backends sit behind the driver,
+and no public type names one, so choosing, adding or dropping a backend never
+changes a caller. Each platform has one loop backend; the inline backend is
+shared by all.
+
+Windows uses IOCP. The Windows I/O ring was measured and deleted: only a
+workload that keeps many small reads in flight would be a reason to bring it
+back.
 
 ## Operations
 
@@ -69,30 +72,34 @@ inline backend is shared by all.
   target. It allocates no coroutine frame, and the OS receives it when it is
   awaited. Serio keeps no request queue and no scheduling policy.
 - **Cancellation is structural.** A coroutine cancelled by its nursery, an
-  `AnyOf` or a timeout cancels its operation in flight, and resumes only
-  after the OS has released the buffer. There is no cancel call.
+  `AnyOf` or a timeout cancels its operation in flight, and resumes only after
+  the OS has released the buffer. There is no cancel call.
 - **Concurrency is OxCo's.** `co::AllOf` over several reads of one file, or a
   nursery for open-ended work, puts reads in flight together; see
   [drivers, live objects and nurseries](#drivers-live-objects-and-nurseries).
-- **Memory is the caller's.** An operation reads into or writes from memory
-  its caller owns. A consumer that starts many reads bounds their buffers
-  itself, as Content's payload budget does.
-- **Decoding stays synchronous.** IO fills buffers; parsing runs over the
-  bytes in memory, on a thread-pool worker when it is heavy.
+- **Memory is the caller's.** An operation reads into or writes from memory its
+  caller owns. A consumer that starts many reads bounds their buffers itself, as
+  Content's payload budget does.
+- **Decoding stays synchronous.** IO fills buffers; parsing runs over the bytes
+  in memory, on a thread-pool worker when it is heavy.
 
 ## Awaiting or blocking
 
-An awaited read frees the thread while the device works, and the device
-serves reads in flight in parallel, so awaiting pays when reads overlap. A
-single read from the OS cache costs more awaited than blocking, since its
-completion goes through the loop. Await reads that can be in flight together;
-read directly when a synchronous caller needs one value now.
+An awaited read frees the thread while the device works, and the device serves
+reads in flight in parallel, so awaiting pays when reads overlap. A single read
+from the OS cache costs more awaited than blocking, since its completion goes
+through the loop. Await reads that can be in flight together; read directly when
+a synchronous caller needs one value now.
+
+Measured with `Oxygen.Serio.SmallRead.Benchmarks`: one at a time, a read that
+waits on the disk is no faster awaited than blocking. With 16 or more in flight
+it is about eight times faster.
 
 ## Example: reading payloads together
 
-A load that needs several payloads of one file starts all their reads at
-once, each into its own buffer from the driver, and decodes once they have
-all arrived:
+A load that needs several payloads of one file starts all their reads at once,
+each into its own buffer from the driver, and decodes once they have all
+arrived:
 
 ```cpp
 auto ReadPayloads(IoDriver& driver, const AsyncFile& file,
@@ -121,14 +128,14 @@ auto ReadPayloads(IoDriver& driver, const AsyncFile& file,
 }
 ```
 
-The caller bounds how many bytes it asks for at once. With an inline driver
-the same code reads one payload after another.
+The caller bounds how many bytes it asks for at once. With an inline driver the
+same code reads one payload after another.
 
 ## Drivers, live objects and nurseries
 
-Serio decides how a read reaches the OS; OxCo's structured concurrency
-decides which reads run, for how long, and who waits for them. Clean async IO
-code puts each piece where its lifetime belongs.
+Serio decides how a read reaches the OS; OxCo's structured concurrency decides
+which reads run, for how long, and who waits for them. Clean async IO code puts
+each piece where its lifetime belongs.
 
 - [Rules](#rules)
 - [Example: independent loads together](#example-independent-loads-together)
@@ -205,9 +212,8 @@ OXCO_WITH_NURSERY(nursery)
 
 ### Example: a live object that serves reads
 
-A component that reads chunks of one file for code on the loop holds the
-file, starts each read in its own nursery, and keeps at most eight reads in
-flight:
+A component that reads chunks of one file for code on the loop holds the file,
+starts each read in its own nursery, and keeps at most eight reads in flight:
 
 ```cpp
 class ChunkReader final : public co::LiveObject {
@@ -263,9 +269,9 @@ private:
 ```
 
 Its owner activates it in a nursery that its users run inside, or with
-`co::With` so the reader stays alive until the code that uses it has
-finished, cancellation included. The driver outlives the reader, and the
-reader outlives every task its nursery runs.
+`co::With` so the reader stays alive until the code that uses it has finished,
+cancellation included. The driver outlives the reader, and the reader outlives
+every task its nursery runs.
 
 ## Copies
 

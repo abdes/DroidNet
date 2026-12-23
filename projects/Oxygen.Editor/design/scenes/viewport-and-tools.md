@@ -33,7 +33,6 @@ blockers.
 - `scene-explorer.md`: later owner of hierarchy selection that viewport tools
   will consume.
 - `diagnostics-operation-results.md`: visible viewport/runtime failures.
-- `PLAN.md` ED-M02 and ED-M08.4–M08.6 split.
 
 ## 4. Current Baseline
 
@@ -402,6 +401,59 @@ with a notice, so it never adds an authored change. Double-clicking a Scene
 Explorer node row frames that node in the focused pane; the scene row frames
 everything. Rename stays on F2.
 
+Editor input goes through the engine's input system, as a game's does. Chords
+such as Alt+Shift+left drag, the state of each key and, later, shortcuts that a
+person can change then have one owner. Rejected: a second input path for the
+editor, which would track the keys again and disagree with the first.
+
+_Not built:_ the pointer during a drag that moves the camera. It should
+disappear while the camera orbits or pans, stay locked where the drag began so
+that the rotation has no limit, and come back at that place on release. Over a
+gizmo handle it should show what the handle does.
+
+### The Viewport's Controls
+
+One quiet, icon-led row, in which every control does something.
+
+- **HUD row.** Left to right: View camera ▾, View mode ▾, Show ▾, spacer, the
+  transform group (focused pane only), Layout ▾ and Maximize. Controls are 32 px
+  icon + short label on a translucent strip over the render, with tooltips
+  naming shortcuts. As a pane narrows, labels drop first and then lower-priority
+  controls move into a Viewport settings flyout; a quarter pane at 1280×720
+  shows no clipped control.
+- **View camera flyout.** Perspective modes as described rows (Turntable: orbit
+  with a level horizon; Trackball: orbit freely, including roll; Fly: move
+  through the scene), then a 3×2 grid of orthographic directions. Below: fly
+  speed in m/s with a slider and the input hint; vertical FOV (perspective
+  only); a Clipping disclosure summarizing the range, with validated near/far
+  and a lens reset that leaves mode, speed and pose unchanged; and the existing
+  scene-camera look-through, Pilot and Align to View entries. The button label
+  names the mode or orthographic direction.
+- **View modes.** Lit, Unlit (base colour), Wireframe and Lit + wireframe; a
+  Lighting group (direct only, indirect only); and a Buffer visualization group
+  (world normals, roughness, metalness, linear depth, directional shadow mask).
+  Each maps to the existing per-view Vortex `RenderMode`/`ShaderDebugMode`,
+  applies only to its pane and persists with the pane state. The inert shading
+  enum and its Wireframe default are removed.
+- **Show flyout.** Grid (the existing ground-grid pass, in every projection),
+  Statistics (a corner readout of FPS and frame time from engine frame
+  statistics, and the scene's node count) and the camera preview inset. Icons
+  and Selection outline are there too. The former Show FPS, Show Stats, Stat1–3
+  and Show Toolbar toggles are removed.
+- **Layout picker.** A flyout of pictograms for the 14 layouts in their groups
+  (One Pane, Four Quadrants; Two, Three and Four Panes with Main
+  Left/Right/Top/Bottom), current layout highlighted. It replaces the hamburger
+  menu. Maximize/restore is presentation only, as in the layouts above.
+- **Gesture hint.** The focused pane shows a quiet bottom-left chip with its
+  mode and next gestures (for example "Alt+drag orbit · wheel zoom · RMB+WASD
+  fly"); it hides while navigating and after first use per session.
+- **Scene document toolbar.** Save, Cook scene, Add ▾ (Empty node, the ten
+  primitives, the three light types and both camera types, created in front of
+  the focused pane's camera, selected and undoable), Browse to asset (Ctrl+B,
+  reveals the selected nodes' geometry/material assets in the Content Browser)
+  and Environment (selects the scene root's environment). Existing commands
+  only; no second document lifecycle.
+
 ### Picking And Selection
 
 Unmodified left click selects the nearest visible pickable geometry or camera/
@@ -421,12 +473,24 @@ lifetime and are ignored if stale. Engine-owned picking/render identity is
 mapped to authored node IDs through runtime services; UI does not maintain a
 second scene database.
 
+**The pick pass.** On request, Vortex renders node IDs and depth for a pick
+rectangle of one view (visible, non-hidden geometry; M08.6 adds icons) and reads
+them back asynchronously. A result carries the hit nodes, nearest depth, world
+position and geometry surface. Requests carry the view and its generation;
+results for a recreated view, replaced scene or closed document are dropped. An
+idle viewport pays nothing.
+
 Selection highlight follows the same IDs and updates after undo, deletion,
 reparent, scene activation and missing-geometry resolution. It is a crisp
 screen-space outline of the selected nodes and their descendants, drawn after
 post-processing in every editing pane and view mode: accent colour, brighter for
 the active node and dimmed where occluded. Each pane's Show menu has a
 "Selection outline" toggle, on by default and kept with the pane's state.
+
+Objects are picked on the GPU, in one way for all of them. Rejected: trying a
+ray on the CPU first and the GPU when it misses. Both answer at the earliest one
+frame later, because the click crosses to the engine's thread, so a miss would
+cost two frames, and the two could disagree.
 
 ### Scene Helpers And Orientation
 
@@ -488,6 +552,20 @@ node along world axes would need shear. A multi-selection scales each target
 about its own origin and spreads the positions from the pivot. The space
 toggle's tooltip states this.
 
+**The handles.** Native translate (axis arrows, XY/XZ/YZ plane handles and a
+view-plane centre), rotate (axis rings and a view ring) and scale (axis handles,
+plane handles and a uniform centre). They keep a constant screen size, use X red
+/ Y green / Z blue, highlight on hover, have hit targets larger than their
+visuals, and dim rather than hide occluded parts. Oxygen's Z-up world makes XY
+the ground plane.
+
+**Feedback during a drag.** The active axis draws a guideline through the pivot
+and other handles hide. Rotation follows the mockup's rotation-feedback
+contract: only the active ring, start and moving spokes, and a translucent
+signed, multi-turn swept sector in the ring plane (never the shortest arc). A
+chip near the pointer shows the applied value ("X 1.250 m", "Z 45.0°", "Y
+1.200×") and "Esc cancel".
+
 Gizmo interaction runs natively in the editor module: it hit tests and drags the
 handles on the engine's frame, draws them through the per-view overlay, and
 reports begin, update, commit and cancel with each target's new local transform.
@@ -507,14 +585,14 @@ their sources and in their Explorer folders, as one undo entry, and selects the
 copies. A cancelled Alt-drag leaves no copy and no history.
 
 Snapping is a toggle in the HUD transform group, off by default: translation
-0.25 metre, rotation 15 degrees, scale increment 0.1. Each increment offers
-presets (0.01–10 m, 1–90 degrees, 0.01–1) and a custom value. In World space
-translation snaps the pivot to the world grid; in Local space it snaps the
-applied offset. Rotation and scale snap the applied delta, and Ctrl inverts
-snapping for one drag. The toggle, the increments and the space are per-user
-editor settings that persist across sessions and projects, never scene render
-intent. A narrow pane folds the group into its settings flyout. One snapped or
-unsnapped drag still produces one undo entry.
+0.25 metre and rotation 15 degrees, as in Unity, and scale increment 0.1, as in
+Godot. Each increment offers presets (0.01–10 m, 1–90 degrees, 0.01–1) and a
+custom value. In World space translation snaps the pivot to the world grid; in
+Local space it snaps the applied offset. Rotation and scale snap the applied
+delta, and Ctrl inverts snapping for one drag. The toggle, the increments and
+the space are per-user editor settings that persist across sessions and
+projects, never scene render intent. A narrow pane folds the group into its
+settings flyout. One snapped or unsnapped drag still produces one undo entry.
 
 ### Overlays And Diagnostics
 
@@ -526,6 +604,10 @@ metadata; disabling them for parity does not dirty the scene. Field/tool errors
 use ED-M07A.3's current revision-scoped diagnostics and existing
 operation/output surfaces. Tool rejection leaves before-values intact. No new
 validation dashboard or independently scheduled full-scene validation is added.
+
+A new pane shows the grid, the icons and the outline, and no statistics. The
+axis colours are X red, Y green and Z blue in the gizmos, the guides, the triad
+and the vector fields.
 
 ### ED-M08.4–M08.6 Pass/Fail Gates
 
@@ -552,3 +634,165 @@ validation dashboard or independently scheduled full-scene validation is added.
 - [ ] The PRD's 100-node viewport remains responsive; actual user validation
       records interaction outcomes, not screenshots alone or engine API
       acceptance.
+
+## 17. How Panes Are Drawn
+
+### Who Draws What
+
+- **WinUI draws chrome; Vortex draws anything anchored in 3D.** The HUD,
+  flyouts, tool rail, readout chips, marquee rectangle and Content Browser are
+  WinUI/DroidNet controls. Grid, selection outline, gizmos, icons, helpers and
+  the orientation triad are rendered per view by an editor overlay stage, so
+  they are depth-correct and never lag native navigation.
+- **Generic engine primitives, editor policy in Interop.** Vortex gains reusable
+  overlay primitives (lines, screen-sized billboards and handle meshes;
+  depth-tested, always-on-top and occluded-dimmed modes) and an on-demand
+  ID/depth pick pass. Interop `EditorModule` decides what to draw from
+  selection, tool and settings. The standalone runtime never enables the editor
+  overlay stage.
+- **Overlays and tools are view state.** They never enter the authored scene,
+  history, Save or Cook; they are composed after post-processing and are
+  excluded from exposure metering and grading. Pane-level toggles persist with
+  the state of the pane; snapping is a per-user editor setting and the active
+  tool is session state.
+- **One mutation path.** Native code performs hover and drag math without a
+  managed round trip per pointer move. Managed code owns begin/commit/cancel: a
+  drag previews through the existing property edit session (live projection, no
+  history), release commits one undoable command for every target, and Escape
+  restores the starting values exactly.
+
+### When A Pane Is Drawn
+
+- **Panes render on demand; the user owns the frame clock.** A pane renders when
+  an event may have changed what it shows: a scene-changing command, a completed
+  load, newly resident renderer content, input or a move of its camera. An idle
+  pane keeps its last image and costs no rendering, composition or present.
+  VSync and the frame-rate cap are engine-wide settings in the scene editor's
+  Settings flyout; the editor imposes no rate of its own, and each frame has
+  exactly one clock: the display with vsync on, the cap with it off.
+
+These rules come from a review of the editor with several panes against the
+native MultiView example. The gap was in how the editor drove the shared engine,
+not in the shading of Vortex or in managed code: both run one `AsyncEngine`
+frame loop on the engine thread, and the managed layer does no work for each
+frame.
+
+- **One frame clock, owned by the user.** Each composition surface presented
+  with a fixed `Present(1, 0)`, ignoring the vsync setting that the windowed
+  swap chain honours, while the engine also paced to a 60 FPS deadline that only
+  the editor imposed. The two clocks beat against each other, and every pane
+  added a vsync-interval present that could block the engine thread; the native
+  example presents once. Composition surfaces follow the engine's vsync setting.
+  Their swap chains carry a frame-latency waitable object at maximum latency 2;
+  with vsync on, the engine presents every surface and then waits on each
+  latency object, and because the frames retire at the same vblank, N surfaces
+  cost one wait. The wait is bounded at 100 ms so a hidden panel never stalls
+  the engine. With vsync off, surfaces present at interval 0 (DWM composition
+  cannot tear) and the frame-rate cap is the clock, or nothing when the cap is
+  off. A cap below the refresh rate with vsync on is the user's choice, and both
+  apply.
+- **Engine settings in the Settings flyout.** The scene editor's Settings flyout
+  holds the settings that apply to the whole embedded engine, persisted with the
+  project's preview preferences: VSync, on by default; a frame-rate cap, off by
+  default and up to the engine maximum when on; idle viewports, rendered on
+  change by default or always rendered; and the existing native log verbosity.
+  The editor imposes no rate of its own: `EngineConstants.DefaultTargetFps` is
+  0, and preferences saved earlier keep their log verbosity but not their 60 FPS
+  cap. `EngineRunner` exposes vsync through the engine's `gfx.vsync` setting and
+  the idle-pane choice through `EditorModule`. Renderer tuning variables (fog,
+  occlusion, atmosphere) stay console diagnostics.
+- **Panes render on demand.** `EditorModule::OnPublishViews` published every
+  visible pane every frame, so four panes rendered four full deferred pipelines
+  while one was navigated. A pane now renders only when what it shows may have
+  changed, and the triggers are events, not timers:
+  - every pane, when an executed command can change the scene, a completed asset
+    load or cooked-content refresh changes it, the selection outline changes, a
+    piloted scene camera moves, or the renderer's resident content changes
+    (`Renderer::GetResidentContentRevision`: streamed textures, uploaded
+    geometry, refreshed environment probes and exposure masks);
+  - one pane, when a command that only affects that view runs (its settings,
+    camera mode, visibility, framing), input is routed to it, or a pick is
+    pending for it;
+  - one pane, when its resolved view and projection matrices or its extent
+    differ from the image it last rendered.
+
+  Each command declares its reach (`EditorCommand::GetInvalidation`: scene by
+  default, one view, or nothing for queries), so a new command cannot leave
+  panes stale by omission. A surface renders all its panes or none, because a
+  host and its camera inset compose together. A held pane stays published
+  through `Renderer::HoldPublishedRuntimeView`, keeping its identity and output,
+  and its surface is neither composed nor presented, so it keeps the last image.
+  A pane whose image still moves on its own, such as auto exposure adapting,
+  renders until the renderer reports rest. With idle viewports set to render,
+  every visible pane renders each frame.
+
+- **One compositing submission.** `Renderer::OnCompositing` acquired a command
+  recorder per target surface; it records every surface's composition into one
+  recorder per frame, and each backbuffer reaches its present state once after
+  the last composition targeting it. The copy into each surface stays: it is
+  inherent to one swap chain per pane.
+- **Lean per-frame editor work.** Publication is split into collecting the
+  panes, deciding which render and publishing them, so the on-demand rules live
+  in one place, and the selection outline and pane overlays are built only for
+  panes that render. Commands run through one helper that logs failures and
+  records their invalidation.
+- **The editor renderer gets the runtime's capabilities.** The editor's
+  capability set left out shadowing, so shadow debug views and the shadow-only
+  profile were refused while shadows rendered, and enabled diagnostics only with
+  ImGui, which disabled the GPU timeline and pass diagnostics in the editor. The
+  editor requests all eight capability families; ImGui stays governed by its own
+  setting.
+- **Fog follows the scene.** Editor views hardcoded height and local fog off,
+  overriding the scene. The flags derive from the scene environment as in the
+  runtime shell (fog enabled and rendered in the main pass; any enabled local
+  fog volume), so fog authored in M08.10 renders in the editor.
+- **No unused pane depth.** Each pane allocates a depth texture that Vortex
+  never uses, since it renders depth in its own scene textures; the pane
+  framebuffer keeps only its color target.
+- **The ground grid is stable on a floor at Z 0.** The grid writes its analytic
+  plane depth and depth-tests it against the scene, so a surface at Z 0 has the
+  same depth up to precision and the winner flips per pixel. Other editors leave
+  this unresolved: Unreal closed its grid z-fighting reports as Won't Fix and
+  users move floors off Z 0, and Blender biases its grid behind coplanar
+  geometry, losing the grid on floor objects. Our grid resolves coplanarity in
+  world units: its depth moves toward the camera by the ray distance at which a
+  surface within a height tolerance of the plane would lie (the tolerance over
+  the ray's vertical component). An object standing on the plane shows the grid
+  only within that height of its base, at any viewing angle, because the ray
+  meets it no higher than the tolerance. The tolerance grows with distance to
+  match depth precision. A floor at Z 0 shows the grid drawn steadily on it, and
+  anything clearly above the plane still hides it.
+- **Eye adaptation in editor panes.** Auto exposure in the runtime adapts
+  gradually: when the view moves from a dark area to a bright one, the exposure
+  eases toward the new level at the authored speeds (EV per second brightening
+  and darkening), as an eye adapts. That needs the previous frame's exposure,
+  which Vortex keeps per view state. Runtime views carry a persistent
+  `ViewStateHandle` (RenderScene allocates one for its main view); editor panes
+  publish none, so editor auto exposure jumps to its metered value every frame,
+  the authored adaptation speeds have no effect, and exposure transitions and
+  other temporal history are unavailable. Each pane publishes a persistent state
+  handle derived from its unique view id; the renderer releases the state with
+  the publication, so a pane withdrawn while hidden starts its exposure afresh.
+  Adaptation then moves the image with no input change, so Vortex reports a view
+  as adapting (`Renderer::IsExposureAdapting`) while its auto exposure has not
+  reached its target, and the pane renders until it settles. The flag travels in
+  the exposure's existing completed status, which an adapting-capable view now
+  copies back on every rendered frame; panes render a few frames past
+  convergence because readbacks lag.
+
+Kept as they are after review: the runtime command dispatcher calls the native
+input transport under its run gate, because the gate is what keeps teardown from
+destroying the transport during the call; and the wheel's navigation-settle
+debounce, one small allocation per wheel step.
+
+### Views And Their Targets
+
+| Item                   | Change and rationale                                                                                                                                                                                                                            |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R1 Frame logging       | Per-frame, per-view publication and composition logs move to debug verbosity: they scale with pane count and flood the log.                                                                                                                     |
+| R2 Composite targets   | Surface composite framebuffers carry no depth attachment; composition writes colour only, and a depth texture per backbuffer per surface is wasted GPU memory.                                                                                  |
+| R3 Dead paths          | Remove the unused `EditorCompositor` copy path and the `EditorView` renderer registration/render-graph members; composition goes only through `Renderer::RegisterRuntimeComposition`.                                                           |
+| R4 Target identity     | A view names its compositing target by surface key, not a raw `Surface*`, so a view outliving its surface can never present into a new surface at a reused address.                                                                             |
+| R5 Resize flush        | One GPU queue flush per frame covers every surface resized that frame, instead of one flush per surface.                                                                                                                                        |
+| R6 Editor camera scene | Editor navigation cameras live in an editor-owned camera scene, not the authored scene: their state survives scene replacement, authored traversals and observations see only authored nodes, and navigation stops mutating the authored scene. |
+| R7 Clear colour        | Every pane uses one neutral clear colour; the per-pane diagnostic palette is removed.                                                                                                                                                           |

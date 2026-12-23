@@ -1,15 +1,10 @@
 # LightingService LLD
 
-Current execution and qualification status lives only in
-[tracker section 3.4](../../plan/vortex/exposure/EX07/README.md#stages-and-ownership).
-The [EX07 plan](../../plan/vortex/exposure/EX07/README.md) owns execution,
-workloads and gates. This LLD owns data, execution, publication and failure
-semantics. The [A review checkpoint](lighting-decisions.md) records source
-evidence, approved decisions and remaining implementation/validation work. Its
-[GPU ABI contract](lighting-gpu-abi.md) and
-[property inventory](lighting-properties.md) make the migration reviewable
-before changing consumers. Target layouts and admission bounds are not current
-support.
+**Status:** built. This design owns data, execution, publication and failure
+semantics. The reasons and the source evidence are in the
+[lighting decisions](lighting-decisions.md), the layouts in the
+[GPU ABI contract](lighting-gpu-abi.md), and every authored field in the
+[property inventory](lighting-properties.md).
 
 ## 1. Scope and responsibility
 
@@ -259,6 +254,11 @@ dimensions match. Grid lookup uses content-relative pixels and matching
 projection-specific view depth. Test viewport offsets, partial tiles, reverse-Z,
 orthographic projection and near/far boundaries.
 
+The grid is built from the frustum and the lights alone. It never reads the
+scene's depth or HZB, as in Unreal: a cluster then has the same lights whatever
+is drawn, and translucent surfaces, fog and probes can use it as well as opaque
+ones.
+
 ## 4. Capacity, failure and recovery
 
 The [A capacity decision](lighting-decisions.md#d1--admission-capacities)
@@ -266,22 +266,21 @@ records approved D1/D6: a configurable **4 GiB** renderer-wide allocation
 ceiling and **128 MiB** aggregate compact-index sublimit included within it.
 These are uint64 byte ceilings, not preallocations; backend/driver availability
 is an additional admission check. Original per-view/count proposals remain
-withdrawn. The
-[bounded shadow-memory work](../../plan/vortex/exposure/EX07/EX07E/shadow-memory.md)
-reduces unused storage and duplication without changing these ceilings. Parent
-allocator admission accounts for other engine commitments, pending growth and
-explicit headroom (configurable `lighting_driver_headroom_bytes`, default **256
-MiB** below the driver-reported budget); the lighting ceiling is not a
-reservation. Record unique resource requirements, committed heap/slack and
-process-local DXGI usage separately. The backend adds D3D12MA's `WITHIN_BUDGET`
-hard-failure flag only to allocations with an explicit budget owner. Untagged
-material textures and other resources retain their requested allocator flags;
-the lighting admission policy must not silently change their driver-residency
-behavior. Account across all views, in-flight allocations and caches; do not
-retain fixed four-point/eight-spot cutoffs. The complete-list range sentinel
-preserves every light when compact indices exhaust their budget; invalid
-input/allocation/build failures retain the failure behavior below. Its memory
-bound cannot be presented as measured performance evidence.
+withdrawn. The [shadow-memory design](shadow-memory.md) reduces unused storage
+and duplication without changing these ceilings. Parent allocator admission
+accounts for other engine commitments, pending growth and explicit headroom
+(configurable `lighting_driver_headroom_bytes`, default **256 MiB** below the
+driver-reported budget); the lighting ceiling is not a reservation. Record
+unique resource requirements, committed heap/slack and process-local DXGI usage
+separately. The backend adds D3D12MA's `WITHIN_BUDGET` hard-failure flag only to
+allocations with an explicit budget owner. Untagged material textures and other
+resources retain their requested allocator flags; the lighting admission policy
+must not silently change their driver-residency behavior. Account across all
+views, in-flight allocations and caches; do not retain fixed
+four-point/eight-spot cutoffs. The complete-list range sentinel preserves every
+light when compact indices exhaust their budget; invalid input/allocation/build
+failures retain the failure behavior below. Its memory bound cannot be presented
+as measured performance evidence.
 
 Profile quantities are 4,294,967,296 and 134,217,728 bytes. The index ceiling
 includes live, cached and retired index allocations, not one allowance per view
@@ -370,6 +369,27 @@ spam. Optional disabled lighting is valid absence. Fault tests verify the
 application-visible outcome and recovery, not only the presence of an error
 string.
 
+### Supported limits
+
+- 1,024 mixed lights is the primary qualification workload; 4,096 lights, dense
+  overlap, 4K and multiple views are scaling cases, not a universal 60 FPS
+  promise. The
+  [results](../../src/Oxygen/Vortex/Benchmarks/results.md#many-lights) say what
+  was measured.
+- The configurable 4 GiB renderer allocation ceiling includes the 128 MiB
+  aggregate index sublimit. Actual driver/resource availability also limits
+  admission. These are ceilings, not allocations or throughput guarantees.
+- Point/spot shadow counts are budget-driven; four/eight are benchmark subsets,
+  not hard product limits. Explicit budget failure cannot silently drop shadows.
+- Sharing requires identical local depth content and compatible allocation
+  properties. Directional/contact products remain view-specific. Unsubmitted
+  readers can require copy-on-write; backing-wide hazards can serialize work.
+- Whole-process/device usage, native allocations, spare capacity and CPU payload
+  bytes are distinct quantities. Debug CRT allocation counts are not Release
+  heap totals. No long application run was measured.
+- Noisy historical rows and differences below observed variability remain
+  inconclusive. Full per-light Tracy overhead is not non-Tracy Release cost.
+
 ## 5. Authored-property coverage
 
 The [LP01-LP32 inventory](lighting-properties.md) maps current native, script,
@@ -378,13 +398,11 @@ tests. Missing transport/consumers are explicitly identified. D2 approves
 physical-only local attenuation and removal of the selector/custom exponent;
 LP16/LP17 now track that strict migration. D3 approves physical local source
 extent; D4 approves the common correlated-GGX/compensation model. Their detailed
-equations and bounds are in the PBR owner; implementation and renderer
-qualification closed with
-[EX07 final acceptance](../../plan/vortex/exposure/EX07/EX07F/validation.md).
-The accepted production model and independent-reference differences remain
-documented there. D5 retains hemispherical soft spots; the inventory also
-freezes strict scene-v7 records and atomic ingress obligations. Directional
-authority is already settled.
+equations and bounds are in the PBR owner; the
+[reference tests](../../src/Oxygen/Vortex/test/Lighting/Reference/README.md)
+measure how far the production model is from them. D5 retains hemispherical soft
+spots; the inventory also freezes strict scene-v7 records and atomic ingress
+obligations. Directional authority is already settled.
 
 EX07A records every retained field's scene definition, editor/script ingress
 where exposed, source/packed representation, default/domain, selection/GPU
@@ -403,11 +421,11 @@ feature.
 | Cast/receive, shadow resolution/bias/normal bias/contact, CSM fields | Separate light/caster/receiver roles, supported shadow consumers and correct per-light association; use existing shadow/contact contracts and eliminate dead settings. |
 
 Declared exclusions remain under the
-[capability contract](../../plan/vortex/ED-M08/deferred-capabilities.md); this
-audit does not add new baking or finite-source directional shading. Distinguish
-those explicit exclusions from ignored retained settings. No silent removal or
-legacy compatibility route is permitted. Validate complete candidates atomically
-so nonfinite values, invalid enums, overflow and unsupported input do not reach
+[capability contract](../../ROADMAP.md#to-decide); this audit does not add new
+baking or finite-source directional shading. Distinguish those explicit
+exclusions from ignored retained settings. No silent removal or legacy
+compatibility route is permitted. Validate complete candidates atomically so
+nonfinite values, invalid enums, overflow and unsupported input do not reach
 shaders. Cover current-format save/cook/load/PAK and live native/editor/script
 mutations as each field is implemented, not only during final package
 validation.
@@ -436,9 +454,7 @@ Never edit generated bytes. The common evaluator returns cosine-weighted lobes.
 Finite-source response is analytic; cone/range masks are evaluated once from the
 center. Ordinary spots use cone proxies and projected shadows, while hemispheres
 retain multi-face coverage. Current equations and the approved
-quality/performance policy are in the PBR owner;
-[section 3.4](../../plan/vortex/exposure/EX07/README.md#stages-and-ownership) is
-the only progress/acceptance record.
+quality/performance policy are in the PBR owner.
 
 Records and per-view grids/maps/constants use existing upload/frame allocators,
 immutable in-flight generations and fence retirement. Growth cannot overwrite an
@@ -463,8 +479,6 @@ lights means valid empty products and zero direct-light draws.
 
 ## 7. Implementation and validation gates
 
-The six EX07 steps are contracts, references/instrumentation, correctness
-repair, qualified operating points, scalable optimization and final validation.
 Before consumer changes, freeze the property inventory, canonical ABI and
 execution/ capacity contracts with their tests. CPU/HLSL/SDK changes land
 together; obsolete single-light/positional routes are removed rather than
@@ -482,7 +496,88 @@ Only correctness-qualified workloads become timing baselines. Report measured
 CPU/GPU/memory use, image quality, approximation differences and noise
 treatment. The user decides whether the resulting operating point is acceptable.
 Use Tracy for Release cost attribution and distinguish it from uninstrumented
-throughput. RenderDoc and debug-layer validation run separately. The plan owns
-counts/durations and final matrix; timing sources live in `Benchmarks` with a
-separate executable. Both final correctness and performance evidence are
-required for closure.
+throughput. RenderDoc and debug-layer validation run separately. The
+[benchmarks README](../../src/Oxygen/Vortex/Benchmarks/README.md) has the rules
+of a measurement. Both correctness and performance evidence are required.
+
+### Workloads that must be covered
+
+Use scenes made from a seed, with fixed camera and light paths. Record how much
+the lights overlap before you optimize, and do not change it to improve a
+result.
+
+| Family                            | Required cases                                                                                                                                                                                                                     | Purpose                                                                                                                   |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Calibration and list boundaries   | 0/1 lights; directional None/Primary/Secondary/both; 31/32/33 and 64 lights contributing to one region.                                                                                                                            | Physical response, complete lists, zero-light clearing and additive contribution.                                         |
+| Sparse indoor/city distribution   | 64, 256, 1,024 and 4,096 local lights, mixed point/spot; static and moving.                                                                                                                                                        | Separate total count from visible count and local overlap; primary target is 1,024.                                       |
+| Mostly irrelevant lights          | Fixed visible subset, with the remainder off-frustum or outside all receiver influence; include off-screen lights whose volumes do reach receivers.                                                                                | Culling removes irrelevant work without rejecting valid off-screen sources.                                               |
+| Dense overlap                     | At least 33, 64 and 256 relevant lights in the same region, narrow/wide cones and large ranges.                                                                                                                                    | Correctness when spatial culling cannot reduce real lighting work; stress, not a blanket 60-fps promise.                  |
+| Projection and receiving surfaces | Perspective/orthographic; near-plane/camera-inside volumes; viewport offsets, partial tiles, reverse-Z and depth-slice edges; opaque, masked, two-sided/normal-mapped and translucent receivers.                                   | Conservative bounds and valid shader lookups for every supported consumer.                                                |
+| Multiple views and lifecycle      | 1080p main plus 960x540 secondary; conflicting visibility, reordered views, resize/hide/recreate, scene replacement, moving/disabled/deleted lights and in-flight frames.                                                          | Per-view isolation, identity, update invalidation and resource retirement.                                                |
+| Shadowed subset                   | In a 1,024-light scene: 0/1/4 point and 0/1/8 spot shadows; 5th/9th requests must work when budget permits. Include finite and 90-degree soft spots, isolated/combined directionals, and deliberate actual-byte-budget exhaustion. | Shadow cost and stable mapping, removal of inherited 4/8 limits, explicit failure/recovery at the real resource boundary. |
+
+Both active forward and deferred paths require correctness coverage. Use
+1920x1080 as the primary timing resolution and 3840x2160 for scaling. Execute
+the full light count sweep at 1080p; restrict 4K to the primary and stress
+endpoints. The two-view case and shadowed subset are selected interaction rows,
+not a Cartesian product of every feature/count/resolution. The 4,096-light and
+dense-overlap cases remain required correctness/scaling evidence, with measured
+throughput rather than an unqualified 60-fps claim.
+
+The primary case has equal point/spot populations and at least 256 local lights
+with nonzero contribution to visible receiver samples in each timed frame.
+Record projected influence area and overlap as well as that count. A scene with
+almost all lights off-screen cannot substitute for this case. The separate
+irrelevant- light workload measures that optimization explicitly.
+
+### What must be proven
+
+1. **Independent reference.** Verify selected receiver samples with
+   double-precision CPU physical/BRDF calculations. Compare production images
+   against a small, opt-in unculled or serially accumulated reference using all
+   eligible lights. That reference may reuse shading to isolate culling errors;
+   it cannot replace the independent photometric oracle. Keep it in
+   qualification targets, not a second shipping renderer. Match material
+   decoding, P, output transform and time.
+   `tools/vortex/AssertLightingPhysicalProbe.py <native-results.json>` checks
+   report completeness, schema and model revision. Native implementation checks
+   must pass; independent numerical differences quantify model-2 approximation
+   quality rather than enforce the former reciprocal/integrated-source model.
+2. **No false negatives.** Check that every light with a nonzero supported
+   contribution at a sampled receiver is present exactly once. Conservative
+   false positives are acceptable and measured. Test tangencies, spot-axis/sign
+   conventions, near/far depth, off-screen source volumes and origin offsets. Do
+   not use opaque-depth or normal rejection for translucent/two-sided/normal-
+   mapped receivers unless its conservativeness is independently established.
+3. **No truncation.** Size/scan/allocate complete lists or implement another
+   correctness-preserving overflow path. Do not keep only the first/brightest N,
+   silently clamp counts, or claim fixed capacity implies unsupported
+   illumination. Follow the LLD's atomic input rejection and invalid-view
+   publication contract for overflow or allocation failure; verify caller
+   diagnostics, presentation and recovery. Partial lighting cannot be reported
+   as success; diagnostics do not spam frames.
+4. **Image and accumulation.** Report model-2 differences from independent
+   predictions. Apply the 0.5% relative + 2e-5 absolute float-product budget to
+   matched culled/unculled results using the same shading model. Check
+   light-order permutations, HDR accumulation, finite outputs and exactly-once
+   pre-exposure. No disappearance/pop when crossing cells or culling boundaries.
+   Freeze any summation-specific bound before results.
+5. **Visibility and mutation.** Node visibility, affects-world, range/cone,
+   intensity/color, transform and assignment edits invalidate the proper
+   selection and view products. Light removal cannot reuse another light's
+   shadow/index. Zero-light frames clear prior lists; recreated scenes/views
+   inherit no stale state.
+6. **Shadow semantics.** Direct-light admission and shadow-map capacity are
+   separate. Preserve light-to-shadow identity after reordering/culling. Test
+   supported local shadows in both consuming families, off-screen casters and
+   moving receivers. Over-capacity requests must be explicit; silently rendering
+   requested shadows as unshadowed is not a passing result. Do not imply
+   thousands of fully shadowed lights from a thousands-of-unshadowed-lights
+   result.
+7. **Lifetime and editor input.** Use immutable per-frame/view light products
+   and fence-safe retirement for growing/reused buffers, descriptors and
+   constants. Exercise failed submissions/readback delay under the D3D12 debug
+   layer. Load a deterministic editor-authored fixture through
+   source/cook/PAK/runtime and compare its resolved inputs with the native case;
+   check live supported light mutations. Keep the public headers usable from
+   C++20, and the formats strict.

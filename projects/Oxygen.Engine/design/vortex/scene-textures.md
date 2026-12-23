@@ -61,19 +61,19 @@ FP32 contract below.
 ### Producer-range qualification
 
 The EX05-16 matrix exercises the active producers in the inventory, with
-evidence linked from `plan/vortex/PLAN.md`. Native expected values use double
-arithmetic, with 2e-5 relative plus 2^-120 absolute RGB tolerance. Direct
-deferred lighting additionally propagates the R8 specular half-code uncertainty
-through the analytic BRDF; this is separate from the FP16 image-error budget.
-Material emission is checked after alpha rejection and before other lighting can
-cancel an unsupported value. Deferred emission reports product 1; forward
-emission reports product 4. Each deferred direct-light and indirect contribution
-reports product 2 or 3 before blending; forward checks individual light and IBL
-terms before summation. Zero-coverage translucent fragments produce no source
-status. Base-pass, deferred-light and translucency owners transition the
-existing status UAV. Final accumulated-image scans remain necessary for
-cumulative range failures; an invalid source retains the last valid Auto
-exposure state even if the final accumulated pixel is positive.
+evidence kept in Git. Native expected values use double arithmetic, with 2e-5
+relative plus 2^-120 absolute RGB tolerance. Direct deferred lighting
+additionally propagates the R8 specular half-code uncertainty through the
+analytic BRDF; this is separate from the FP16 image-error budget. Material
+emission is checked after alpha rejection and before other lighting can cancel
+an unsupported value. Deferred emission reports product 1; forward emission
+reports product 4. Each deferred direct-light and indirect contribution reports
+product 2 or 3 before blending; forward checks individual light and IBL terms
+before summation. Zero-coverage translucent fragments produce no source status.
+Base-pass, deferred-light and translucency owners transition the existing status
+UAV. Final accumulated-image scans remain necessary for cumulative range
+failures; an invalid source retains the last valid Auto exposure state even if
+the final accumulated pixel is positive.
 
 Opaque producer checks require completed depth. The completed-prepass shader
 permutation forces early depth while retaining alpha rejection. Without a
@@ -217,9 +217,9 @@ authored exposure mode is added. The CPU snapshot and GPU frame lease pin this
 choice before producers execute.
 
 Controlled fixtures verify qualified candidate P, exposure/history preservation,
-invalid-candidate fallbacks and forward/deferred format switches. Workload
-qualification and remaining reference coverage are recorded in
-[EX051-04](../../plan/vortex/exposure/EX05.1/README.md#tasks-and-outcome).
+invalid-candidate fallbacks and forward/deferred format switches. The
+[benchmark recipes](../../src/Oxygen/Vortex/Benchmarks/results.md#recipes)
+measure real workloads.
 
 ### Scene reference-product collection
 

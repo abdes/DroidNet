@@ -1,7 +1,6 @@
 # Scene Authoring Model LLD
 
-Status: **Final V0.1 contract**. Implementation evidence is tracked in
-[IMPLEMENTATION_STATUS.md](../../plan/IMPLEMENTATION_STATUS.md).
+Status: **Final V0.1 contract**.
 
 Last Updated: 2026-10-23 12:00
 
@@ -152,15 +151,17 @@ bits or an implicit false. Root/child creation policies and this root resolution
 are distinct from the low-level native Flags constructor and must be implemented
 explicitly; existing constructor defaults are not evidence of compliance.
 
+Each source mode is one enum with one owner, shared by World, Scenes, Interop
+and the cook.
+
 Effective Hidden removes that node's geometry, caster and light contribution. A
 locally Shown child can remain visible and illuminating under a hidden parent.
 Geometry/light consumers use the same resolved flag without a light-only
-ancestor-pruning rule: light collection does not use `VisibleFilter`, which
-stays for callers that deliberately prune hidden subtrees. Light Affects World
-remains independent of stored intensity, visibility and atmosphere assignment;
-neither setting rewrites the other. Zero intensity is not an activation
-mechanism. A visibility-only change invalidates directional membership and the
-captured lighting products that depend on it.
+ancestor-pruning rule: `VisibleFilter` skips a hidden node and still visits its
+children. Light Affects World remains independent of stored intensity,
+visibility and atmosphere assignment; neither setting rewrites the other. Zero
+intensity is not an activation mechanism. A visibility-only change invalidates
+directional membership and the captured lighting products that depend on it.
 
 A lamp shows the separation: a fixture mesh and a light are siblings under a
 visible lamp node. Hiding only the mesh leaves the illumination; turning Affects
@@ -733,7 +734,7 @@ casting, more than two atmospheric sources, sky-only light contribution, lunar
 surface/phase/orbit features or material graph, so the editor offers none of
 them. Mesh topology and surface creation are modeling tools with no engine
 counterpart. Physics authoring is post-V0.1. The
-[engine deferred-capability record](../../../Oxygen.Engine/plan/vortex/ED-M08/deferred-capabilities.md)
+[engine deferred-capability record](../../../Oxygen.Engine/ROADMAP.md#to-decide)
 owns the source-local TODO IDs of engine features not yet authored.
 
 There is one current source/cooked/runtime contract. Maintained development

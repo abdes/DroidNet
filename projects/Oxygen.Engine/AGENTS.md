@@ -7,6 +7,7 @@
 | Any C++ code, tests included    | [C++](rules/cpp.md)                   |
 | Tests                           | [Native tests](rules/native-tests.md) |
 | Builds, `oxytidy`, dependencies | [Building](rules/building.md)         |
+| Reviewing a whole subsystem     | [Code review](rules/code-review.md)   |
 
 ## Rules
 

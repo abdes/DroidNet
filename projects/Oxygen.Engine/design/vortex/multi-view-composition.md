@@ -71,6 +71,14 @@ These findings are source-derived. No internet source is used for this LLD.
 9. Avoid hidden temporal ownership. Persistent history is owned by the view
    producer through an explicit handle, not by reusing a numeric view id.
 
+What makes several views affordable: everything that is uploaded is in world
+space. A thousand objects seen by three views are a thousand transforms, not
+three thousand. A view adds its camera, its culling results and its targets,
+never a copy of the scene.
+
+One view may also have several outputs, such as a lit image and a wireframe from
+the same camera. That is not a second view.
+
 ## 4. Existing Vortex Substrate
 
 The current Vortex code already has useful anchors:

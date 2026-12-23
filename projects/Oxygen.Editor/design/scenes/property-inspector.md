@@ -1,8 +1,6 @@
 # Property Inspector LLD
 
 Status: **Final V0.1 contract**.
-[Implementation status](../../plan/IMPLEMENTATION_STATUS.md) records delivered
-behavior and remaining qualification.
 
 Last Updated: 2026-10-20 01:32
 

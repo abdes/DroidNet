@@ -1,12 +1,9 @@
-# EX07E04 — Cube hardware PCF implementation contract
+# Point-shadow filtering
 
-Status: implemented, qualified and visually accepted on 2026-09-25. The user
-approved UE-aligned point-light hardware PCF and Low/Medium/High/Ultra counts of
-**1/5/29/29**. E06 sharing subsequently completed as the last E implementation
-item. The
-[accepted comparison report](../../plan/vortex/exposure/EX07/EX07E/validation.md)
-records final quality, cost and evidence; the requirements below describe the
-delivered contract.
+**Status:** built. Point lights compare depth on the cube in hardware, like
+Unreal, with **1/5/29/29** comparisons at Low, Medium, High and Ultra. The
+[results](../../src/Oxygen/Vortex/Benchmarks/results.md#the-better-point-shadow-filter-costs-time)
+have the cost.
 
 ## Source contract
 
@@ -30,9 +27,7 @@ The local UE5.7.4 source under `F:/Epic Games/UE_5.7/Engine` establishes:
 ## Oxygen implementation
 
 All cube-local maps, including hemispherical spots, migrate together. Ordinary
-projected spots and CSM retain their accepted depth/bias/filter contract. The
-unaccepted four-gather experiment is preserved under
-`out/analysis/ex07e/e04-pcf` as evidence and removed from the product path.
+projected spots and CSM retain their accepted depth/bias/filter contract.
 
 - Retain right-handed raster transforms and reversed-Z D32. Cube SRVs become
   `TextureCubeArray`, with the physical cube index `first_array_layer / 6`.
@@ -64,6 +59,21 @@ unaccepted four-gather experiment is preserved under
   `pcf_sample_count` and one reserved word; update CPU/HLSL ABI tests together.
   Quality changes affect consumers, not stored depth or caster cache identity.
 
+## Alternatives
+
+| Alternative                                                 | Decision                                                                                                                                 |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Compare on the cube in hardware                             | Chosen.                                                                                                                                  |
+| Gather raw depth, for forward and translucent surfaces only | Rejected. It only reorders the reads of the old nine-comparison filter, for a small gain in one path, and does not give Unreal's filter. |
+| Keep nine manual reads                                      | Rejected for the product. It was the control of the measurements: faster, and lower quality.                                             |
+| Fewer than 29 comparisons at High                           | Rejected. The cost is accepted for the quality; 29 is a quality choice, not a need of correct shadows.                                   |
+| A separate shadow-mask pass                                 | Rejected here. It changes bindings, ownership and memory, and needs its own design.                                                      |
+
+Unreal filters by projection, not by rendering path. A point light compares on
+the cube, with 1, 5, 12 or 29 samples. A spot or directional light gathers raw
+depth and weighs it in the shader: four gathers for its 3x3 filter, nine for its
+5x5 (`ShadowFilteringCommon.ush:352`).
+
 ## Required evidence
 
 CPU setup tests must independently verify cube addressing at asymmetric points
@@ -79,14 +89,13 @@ comparisons. Report the quality change explicitly: old nine point comparisons
 and new 29 bilinear comparisons at High are not identical filters. New baselines
 require manual visual validation before commit.
 
-## Bounded follow-up after the GPU regression
+## Point lights without a size
 
-The first qualified 29-comparison Sponza candidate is slower than the prior
-nine-load profile (31.606 versus 24.125 ms GPU frame interval). A bounded
-specialization experiment preserves the approved PCF kernel and bias. Cooked
-source inspection confirms exactly zero source radius for all 23 Sponza and 49
-Instancing point lights. The deferred point entry can statically identify point
-attenuation and cube shadows; an exactly-zero-radius pixel permutation can
-additionally remove finite-source BRDF work. Nonzero radii, including tiny
-positive values, must retain the existing finite-source path. Qualify mixed
-punctual/finite draws in one frame before drawing performance conclusions.
+The 29 comparisons cost more than the nine reads they replace (31.606 versus
+24.125 ms per frame in New Sponza). A smaller shader keeps the filter and the
+bias. The cooked scenes have a source radius of exactly zero for all 23 Sponza
+and 49 Instancing point lights. The deferred point entry statically identifies
+point attenuation and cube shadows; a permutation for a radius of exactly zero
+also removes the finite-source BRDF work. Nonzero radii, including tiny positive
+values, must retain the existing finite-source path. Test both kinds in one
+frame.

@@ -104,11 +104,10 @@ M05C parity re-check result:
   indirect list that keeps the draws in the view frustum, in back-to-front order
   ([occlusion.md §5](occlusion.md#5-consumers)). Per-material sided rasterizer
   selection is implemented through `MeshRasterState` and the translucency
-  pipeline-cache key. Its qualification is recorded in
-  [material sidedness](../../plan/vortex/material-sidedness/README.md).
+  pipeline-cache key.
 
 The remaining translucency extensions are tracked as
-[VX-TRANS-01](../../plan/vortex/OPEN_ITEMS.md). The delivered baseline uses
+[VX-TRANS-01](../../ROADMAP.md#vx-trans-01). The delivered baseline uses
 standard alpha-blended draws, back-to-front sorting and direct SceneColor
 composition.
 
@@ -211,15 +210,15 @@ and distance-offset controls until Oxygen has those authoring fields.
 
 ## 7. Render State
 
-| State        | M05C value                                                                                                                                                                                                   |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Color target | `SceneColor`                                                                                                                                                                                                 |
-| Depth target | `SceneDepth`, read-only                                                                                                                                                                                      |
-| Depth test   | Enabled                                                                                                                                                                                                      |
-| Depth write  | Disabled                                                                                                                                                                                                     |
-| Blend        | Standard straight-alpha: source alpha over destination                                                                                                                                                       |
-| Color space  | HDR/linear scene color, before final post-process                                                                                                                                                            |
-| Rasterizer   | Material-sided PSOs: backface culling for single-sided, no culling for double-sided; front-face winding follows world handedness. Follow-up validation is tracked in the material-sidedness correction plan. |
+| State        | M05C value                                                                                                                        |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| Color target | `SceneColor`                                                                                                                      |
+| Depth target | `SceneDepth`, read-only                                                                                                           |
+| Depth test   | Enabled                                                                                                                           |
+| Depth write  | Disabled                                                                                                                          |
+| Blend        | Standard straight-alpha: source alpha over destination                                                                            |
+| Color space  | HDR/linear scene color, before final post-process                                                                                 |
+| Rasterizer   | Material-sided PSOs: backface culling for single-sided, no culling for double-sided; front-face winding follows world handedness. |
 
 The pixel shader must emit straight alpha. It must not tonemap or output LDR
 color when writing to internal `SceneColor`.
@@ -311,6 +310,6 @@ M05C cannot be marked `validated` until the single VTX-M05C ledger row records:
 - Manual visual confirmation that the validation scene shows translucent
   blending and depth occlusion correctly.
 
-Closure evidence is recorded in [Milestone roadmap](../../plan/vortex/PLAN.md):
-focused build/tests, CDB/D3D12 audit, RenderDoc analyzer proof, UE5.7 re-check,
-and manual visual confirmation all passed for the final validation scene.
+It was checked when it was delivered: focused build/tests, CDB/D3D12 audit,
+RenderDoc analyzer proof, UE5.7 re-check, and manual visual confirmation all
+passed for the final validation scene.

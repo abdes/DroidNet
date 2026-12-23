@@ -5,9 +5,8 @@
 
 > VTX-M06B implementation note: the public `ForOffscreenScene()` facade now
 > executes a Vortex-native one-view scene-renderer path into the caller-provided
-> framebuffer, with deferred and forward shading selection. Runtime closeout is
-> validated under
-> [../plan/VTX-M06B-offscreen-proof-closeout.md](../../plan/vortex/VTX-M06B/README.md).
+> framebuffer, with deferred and forward shading selection. Its runtime behavior
+> was validated.
 >
 > Scope correction: `ShadingMode::kForward` means a real solid forward scene
 > product that writes directly to SceneColor with forward lighting. A forward
@@ -19,15 +18,11 @@
 
 ### 1.1 What This Covers
 
-Validation and adaptation of the three canonical non-runtime facades for the
-Vortex substrate:
+The three facades for rendering outside a running application:
 
 - `ForSinglePassHarness()` — single pass, validated context
 - `ForRenderGraphHarness()` — render graph, validated context
 - `ForOffscreenScene()` — scene-derived offscreen rendering
-
-No new facades are introduced. Existing Oxygen facades are adapted to work with
-the Vortex substrate.
 
 ### 1.2 Architectural Authority
 
@@ -35,153 +30,89 @@ the Vortex substrate.
 - PRD §6 — offscreen rendering requirements
 - Existing facade implementations in the engine
 
-## 2. Facade Contracts
+## 2. Facades
 
-### 2.1 ForSinglePassHarness
+`Renderer` has three ways to draw outside the frames of a running application.
+Each returns a facade that is filled in with setters, checked, and turned into
+something that can run.
 
-**Purpose:** Execute a single validated pass for testing or tooling.
-
-```cpp
-auto ForSinglePassHarness(
-    graphics::IGraphics& gfx,
-    const HarnessConfig& config)
-    -> std::unique_ptr<RenderHarness>;
-```
-
-**Vortex adaptation:**
-
-- Creates a minimal Vortex `Renderer` with only the required capabilities
-- Executes one validated pass against the Vortex substrate without requiring the
-  full runtime scene path
-- Validates that the pass produces correct output to the provided render target
-
-**Validation tasks (Phase 5E):**
-
-1. Create harness with Vortex backend
-2. Execute a depth-only pass → verify depth output
-3. Execute a base-pass → verify GBuffer output
-4. Execute a tonemap pass → verify LDR output
-
-### 2.2 ForRenderGraphHarness
-
-**Purpose:** Execute a caller-defined render graph for testing.
+| Facade                    | Runs                             | You supply                                                                               | It derives                                                |
+| ------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `ForSinglePassHarness()`  | One pass that you call           | Frame session, output target; the view, the prepared frame and shader inputs when needed | The shader inputs, when you give none                     |
+| `ForRenderGraphHarness()` | One coroutine of passes, yours   | The same, and the coroutine                                                              | The same; it clears the registered passes before each run |
+| `ForOffscreenScene()`     | A whole scene through one camera | Frame session, scene, view intent, framebuffer; the pipeline when it is not deferred     | The view, the prepared frame and every shader input       |
 
 ```cpp
-auto ForRenderGraphHarness(
-    graphics::IGraphics& gfx,
-    const RenderGraphConfig& config)
-    -> std::unique_ptr<RenderGraphHarness>;
+auto facade = renderer.ForOffscreenScene();
+facade.SetFrameSession(session);
+facade.SetSceneSource({ .scene = scene });
+facade.SetViewIntent(Renderer::OffscreenSceneViewInput::FromCamera(
+  "Preview", view_id, view, camera));
+facade.SetOutputTarget({ .framebuffer = framebuffer });
+facade.SetPipeline(Renderer::OffscreenPipelineInput::Forward());
+
+if (auto offscreen = facade.Finalize()) {
+  offscreen->ExecuteNow();
+}
 ```
 
-**Vortex adaptation:**
+`FacadePresets.h` has ready ones for previews and captures.
 
-- Creates a Vortex `Renderer` and, when needed, a `SceneRenderer`
-- Allows the caller to define a custom render graph
-- Validates resource transitions and pass ordering
+### 2.1 What is checked, and what is not
 
-**Validation tasks (Phase 5E):**
+- What you set is kept apart from the `RenderContext`. **Only what `Finalize()`
+  returns can run.** Presets take the same way.
+- `Validate()` returns a report with a code for each fault, such as
+  `scene_source.missing`. `Finalize()` returns that report instead of throwing:
+  a missing camera is an ordinary answer, not an exception.
+- `CanFinalize()` is a hint. `Finalize()` can still refuse.
+- A harness checks that a context is complete enough to run a pass. It does
+  **not** check that the pass has everything it wants, or that a graph is
+  correct. Some passes need only a target; others need a view, a prepared frame
+  or a service. The author of the pass or the graph answers for that, and for
+  the state of any resource besides the output target.
+- Every run starts from a clean context, so nothing registered by one run is
+  seen by the next.
 
-1. Create graph harness with Vortex backend
-2. Define multi-pass graph (depth → base → lighting → tonemap)
-3. Execute and verify correct output
+### 2.2 Why there are three
 
-### 2.3 ForOffscreenScene
+The offscreen scene speaks of scenes, cameras and targets. If it also accepted a
+prepared frame or shader inputs, it would be a third harness, and each caller
+would have to know how a frame is prepared. If the graph harness prepared
+scenes, it would be a second runtime. So each keeps its level, even where they
+share code.
 
-**Purpose:** Render a complete scene to an offscreen target.
+Composition is not part of an offscreen scene: its framebuffer is already the
+destination.
 
-```cpp
-auto ForOffscreenScene(
-    graphics::IGraphics& gfx,
-    const OffscreenConfig& config)
-    -> std::unique_ptr<OffscreenRenderer>;
-```
+## 3. Pipelines for an offscreen scene
 
-**Vortex adaptation:**
+`OffscreenPipelineInput` chooses the shading mode and a
+[feature profile](#64-feature-gated-variant-validation).
 
-- Creates a full Vortex rendering pipeline targeting an offscreen texture
-- Supports both deferred and solid forward `ShadingMode` per config
-- Used for thumbnails, material previews, scene screenshots
+- `Deferred()`, the default: GBuffer, deferred lighting and post-processing, at
+  the full cost.
+- `Forward()`: no GBuffer. The base pass writes SceneColor with forward
+  lighting, which suits thumbnails and material previews.
+- `DepthOnly()` and `ShadowOnly()` stop after those products.
 
-**Validation tasks (Phase 5E):**
+A forward wireframe may reuse the opaque and masked draw selection, but it does
+not replace the solid forward product.
 
-1. Render scene offscreen in deferred mode → verify GBuffer + lighting
-2. Render scene offscreen in solid forward mode → verify direct SceneColor
-3. Read back offscreen texture → verify content matches expectations
-4. Thumbnail scenario: render at reduced resolution → verify correct output
+## 4. Running it
 
-## 3. ShadingMode for Offscreen
+- `ExecuteNow()` runs a frame of its own: it opens an offscreen frame session,
+  updates the scene, resolves the camera, renders the one view and submits.
+- `ExecuteInsideFrame(frame_context)` renders inside the application's frame.
+- Before you save a capture, wait for its readback and ask
+  `IsOutputCaptureEligible()`.
+- A view with persistent state, such as adapted exposure, keeps it between runs.
+  End it with `ReleaseOffscreenViewState`.
 
-### 3.1 Deferred Offscreen
+## 5. What the renderer guarantees
 
-Full deferred pipeline: GBuffer allocation, depth prepass, base pass, deferred
-lighting, post-process. Full fidelity but higher GPU cost.
-
-### 3.2 Forward Offscreen
-
-Lightweight forward pipeline: no GBuffer allocation, BasePass writes directly to
-SceneColor with forward lighting. Lower cost, suitable for thumbnails and
-material previews.
-
-Forward wireframe/debug rendering may reuse the opaque/masked draw selection
-without GBuffer publication, but it does not close this solid forward contract.
-
-### 3.3 Configuration
-
-```cpp
-struct OffscreenConfig {
-  uint32_t width;
-  uint32_t height;
-  ShadingMode shading_mode{ShadingMode::kDeferred};
-  bool enable_post_process{true};
-  // Output target (must be pre-allocated)
-  graphics::TextureHandle output_target;
-};
-```
-
-## 4. Data Flow
-
-### 4.1 Offscreen Renderer Lifecycle
-
-```text
-OffscreenRenderer::Render(scene)
-  │
-  ├─ Allocate SceneTextures (at config resolution)
-  ├─ Create temporary CompositionView (single view)
-  │
-  ├─ SceneRenderer::OnFrameStart()
-  ├─ SceneRenderer::OnPreRender()
-  ├─ SceneRenderer::OnRender(ctx)
-  │     └─ Full 23-stage dispatch (or forward-only subset)
-  ├─ SceneRenderer::OnCompositing(ctx)
-  │     └─ Produce composition submission targeting output_target
-  ├─ SceneRenderer::OnFrameEnd()
-  │
-  └─ Return (output_target contains rendered result)
-```
-
-### 4.2 Resource Cleanup
-
-All temporary resources (SceneTextures, per-view allocations) are released after
-`Render()` returns. No persistent state between offscreen renders unless the
-caller caches the `OffscreenRenderer` instance.
-
-## 5. Interface Contracts
-
-No new Vortex-specific classes. The facades are engine-level abstractions that
-delegate to Vortex internals. Phase 5E validates that the delegation works
-correctly.
-
-### 5.1 Vortex Internal Support
-
-The Vortex `Renderer` must support:
-
-- Rendering to an arbitrary output target (not just the swap chain)
-- Single-view rendering through the normal resolve / post / composition handoff
-  with an offscreen target in place of swap-chain presentation
-- Headless rendering (no window, no swap chain)
-
-These are capabilities of the existing `Renderer` facade that must be preserved
-during the Vortex migration.
+It draws to any framebuffer, with one view, and needs no window and no swap
+chain.
 
 ## 6. Testability Approach
 
@@ -202,7 +133,7 @@ during the Vortex migration.
 3. Thumbnail (256×256) → read back → verify correct downscaled output
 4. Material preview → read back → verify material appearance
 
-### 6.4 Feature-Gated Variant Validation (Phase 5F)
+### 6.4 Feature-Gated Variant Validation
 
 Per PRD §6.6, validate these variants:
 
@@ -212,11 +143,22 @@ Per PRD §6.6, validate these variants:
 - Diagnostics-only renderer (only diagnostics overlay)
 - No-shadowing renderer (shadowing capability disabled)
 
-Each variant must compile, run, and produce expected output (capability- gated
-stages are null-safe no-ops).
+Each variant must compile, run, and produce expected output (capability-gated
+stages are null-safe no-ops). `ViewFeatureProfile.h` has their masks. What each
+one must and must not produce:
 
-VTX-M06C tracks this Phase 5F closeout in
-[../plan/VTX-M06C-feature-gated-runtime-variants.md](../../plan/vortex/VTX-M06C/README.md).
+| Variant          | Required products                                                                       | Disabled products                                                                             | Consumers that must be safe                                                             |
+| ---------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Depth-only       | Prepared view, SceneDepth, optional depth diagnostics.                                  | SceneColor, GBuffer, lighting, shadows, environment, translucency, post-process color output. | Resolve/post/composition paths must not require SceneColor for the depth-only contract. |
+| Shadow-only      | Prepared view, light selection, shadow frame bindings/surfaces for eligible lights.     | Main SceneColor/GBuffer/lighting/environment/post products.                                   | Shadow service must not depend on base-pass color products.                             |
+| No-environment   | Prepared view, depth, GBuffer/SceneColor, lighting, optional shadows, post/composition. | Environment frame bindings, sky/atmosphere/fog/IBL, volumetric/local-fog products.            | Lighting/translucency must see invalid environment slots and remain stable.             |
+| No-shadowing     | Prepared view, depth, GBuffer/SceneColor, lighting, environment/post as requested.      | Shadow frame bindings and shadow surfaces.                                                    | Lighting, environment, and translucency must not sample stale shadow descriptors.       |
+| No-volumetrics   | Environment bindings may exist for sky/height fog; non-volumetric sky/fog may render.   | Integrated light scattering and volumetric fog/local-fog volumetric products.                 | Stage 15 and translucency must treat volumetric slots as invalid.                       |
+| Diagnostics-only | Diagnostics pass/product records and overlay/composition output if requested.           | Scene lighting, shadows, environment, translucency, post products unless explicitly enabled.  | Diagnostics overlay path must not fabricate scene products.                             |
+
+Every disabled state must be represented by invalid shader-visible indices,
+`valid=false` diagnostics products, omitted RenderDoc pass scopes, or explicit
+disabled diagnostics records.
 
 ## 7. Headless integration
 
@@ -225,6 +167,6 @@ surface or swapchain. `ReadbackTestFixture` and native exposure tests use it.
 Backend offscreen execution therefore exists.
 
 The remaining qualification is the supported full-engine headless application
-and CI lifecycle, tracked as [VX-OFFSCREEN-01](../../plan/vortex/OPEN_ITEMS.md).
-M06B's recorded MultiView preview/capture proof covers embedded offscreen
-rendering.
+and CI lifecycle, tracked as
+[VX-OFFSCREEN-01](../../ROADMAP.md#vx-offscreen-01). M06B's recorded MultiView
+preview/capture proof covers embedded offscreen rendering.

@@ -1,10 +1,10 @@
 # DemoShell
 
-DemoShell is the shell the engine examples share: the side panels, the
-settings services behind them, the camera rig and the panel commands. The host
+DemoShell is the shell the engine examples share: the side panels, the settings
+services behind them, the camera rig and the panel commands. The host
 (`Oxygen.Host`) owns the window, the scene stage, the toolbar and the console;
-an example turns panels on in `DemoShellPanelConfig` and binds the host hooks
-in `DemoShellConfig`.
+an example turns panels on in `DemoShellPanelConfig` and binds the host hooks in
+`DemoShellConfig`.
 
 ## At a glance
 
@@ -18,16 +18,17 @@ in `DemoShellConfig`.
 | Ground Grid     | The ground grid                                     | On by default |
 
 - Every panel control runs a command, so the console, the command palette and
-  the UI share one path: [console commands](Console.md).
-- Settings persist in one `demo_settings.json` (`SettingsService`); each
-  panel's service owns its keys.
+  the UI share one path: [console commands](Docs/Console.md).
+- Settings persist in one `demo_settings.json` (`SettingsService`); each panel's
+  service owns its keys.
 - Tests: [DemoShell tests](test/README.md).
 
 ## Content Loader
 
 The Content Loader panel lets a developer see what is mounted, load a scene,
-import a model and find out why something did not load, without an editor.
-Its user steps are in the [RenderScene guide](../RenderScene/README.md#load-content).
+import a model and find out why something did not load, without an editor. Its
+user steps are in the
+[RenderScene guide](../RenderScene/README.md#load-content).
 
 | Tab    | Job                 | Holds                                                                             |
 | ------ | ------------------- | --------------------------------------------------------------------------------- |
@@ -44,8 +45,8 @@ tab counts the errors not yet seen.
 ### How it works
 
 `ContentVm` orchestrates the panel's models; the tabs draw them and run
-commands. The host applies the mount list, mounts generations and loads
-scenes, and answers the view model.
+commands. The host applies the mount list, mounts generations and loads scenes,
+and answers the view model.
 
 ```mermaid
 flowchart TB
@@ -74,8 +75,8 @@ flowchart TB
 - **Models** (`ContentModelCatalog`): the model files of a source folder of the
   scratch project, each with its record's state: not imported, imported,
   settings changed, failed or importing.
-- **Log** (`ContentLog`): every operation with its code, including the
-  import's own diagnostics.
+- **Log** (`ContentLog`): every operation with its code, including the import's
+  own diagnostics.
 - **Source folders** (`ContentSourceFolders`): the scratch project's `Source`
   mounts. Folders the panel adds are local mounts in the scratch project's
   `.mounts.json`; the `Scratch` mount, which holds the import records, is not
@@ -93,8 +94,8 @@ flowchart TB
 | Import                      | `ModelImportRecord::Prepare`, `AsyncImportService::SubmitModelImport`     |
 
 An import publishes a new generation of the model's record. The host mounts it
-on a later frame; a scene that loads after the import loads once the
-generation is mounted, since until then no mounted source holds it.
+on a later frame; a scene that loads after the import loads once the generation
+is mounted, since until then no mounted source holds it.
 
 ### Settings
 
@@ -122,19 +123,19 @@ generation is mounted, since until then no mounted source holds it.
 
 ### Decisions
 
-- **Four tabs by job.** Scenes, Mounts, Import and Log match what the
-  developer is doing, not the code's modules.
-- **One atomic path for the list.** Prepare and commit replace the mounted
-  set and keep the engine pak beneath it; the engine has no per-source
-  unmount for the panel.
+- **Four tabs by job.** Scenes, Mounts, Import and Log match what the developer
+  is doing, not the code's modules.
+- **One atomic path for the list.** Prepare and commit replace the mounted set
+  and keep the engine pak beneath it; the engine has no per-source unmount for
+  the panel.
 - **Refusal is a state, not a log line.** A refused source stays in the list
   with its failed requirements and is retried at the next launch or on Retry.
 - **Rows name cooked sources by mount and file**, from their summary; a loose
-  root is its folder. The words library and index never appear in the panel,
-  its commands or its settings keys.
-- **Import file mounts the file's folder.** A record names its source through
-  a source mount, so a file in none cannot be imported; the folder stays a
-  source folder, so reimports work after a restart.
+  root is its folder. The words library and index never appear in the panel, its
+  commands or its settings keys.
+- **Import file mounts the file's folder.** A record names its source through a
+  source mount, so a file in none cannot be imported; the folder stays a source
+  folder, so reimports work after a restart.
 - **Selection before action.** Clicking selects; loading and importing are
   explicit, with the record and settings difference in view.
 - **Nothing disables the whole panel.** Only actions that conflict with a

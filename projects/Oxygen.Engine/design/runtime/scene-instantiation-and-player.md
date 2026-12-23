@@ -132,14 +132,14 @@ Play/Pause/Stop) and its pause and stop behaviour are specified in
 `Oxygen.Player.exe --launch <file>`; the file validates against
 `oxygen.player-launch.schema.json`:
 
-| Field           | Meaning                                                                                                                                                                 |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `version`       | `3`.                                                                                                                                                                    |
-| `mounts`        | Ordered cooked roots or PAK files (a `.pak` file), highest precedence last.                                                                                             |
-| `scene`         | Scene virtual path, e.g. `/Content/Scenes/Level/Level.oscene`.                                                                                                          |
-| `source_mounts` | Source mount folders by mount name, which external scripts' mount paths name; enables source reload when non-empty.                                                     |
-| `window`        | Title, `mode` (`windowed` or `borderless`), framebuffer size in physical pixels while windowed, VSync and frame cap (`0` is off, else frames per second); all optional. |
-| `control`       | Optional; starts the control server below: `port` (`0`, the default, takes an ephemeral one) and `exit_when_owner_leaves` (default `false`).                            |
+| Field            | Meaning                                                                                                                                                                 |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schema_version` | `4`.                                                                                                                                                                    |
+| `mounts`         | Ordered cooked roots or PAK files (a `.pak` file), highest precedence last.                                                                                             |
+| `scene`          | Scene virtual path, e.g. `/Content/Scenes/Level/Level.oscene`.                                                                                                          |
+| `source_mounts`  | Source mount folders by mount name, which external scripts' mount paths name; enables source reload when non-empty.                                                     |
+| `window`         | Title, `mode` (`windowed` or `borderless`), framebuffer size in physical pixels while windowed, VSync and frame cap (`0` is off, else frames per second); all optional. |
+| `control`        | Optional; starts the control server below: `port` (`0`, the default, takes an ephemeral one) and `exit_when_owner_leaves` (default `false`).                            |
 
 Relative paths are relative to the launch file's folder. A launch file that
 breaks the schema, or names a mount or source mount folder that does not exist,

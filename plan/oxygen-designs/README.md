@@ -2,10 +2,12 @@
 
 Last updated: 2026-12-22
 
-This is the working paper for one job that has not started: improving the design
-documents of Oxygen.Engine and of the Oxygen Editor. It says what we are after,
-what I learned from your designs and from other projects, what I will do, how we
-will know it worked, and where you decide. It goes away when the job is done.
+This is the working paper for
+[S6 of the documents plan](../oxygen-documents.md#s6-contains-what-it-should):
+improving the design documents of Oxygen.Engine and of the Oxygen Editor. It
+says what we are after, what I learned from your designs and from other
+projects, what I will do, how we will know it worked, and where you decide. It
+goes away when the job is done.
 
 - [The goal](#the-goal)
 - [What your designs taught me](#what-your-designs-taught-me)
@@ -18,8 +20,8 @@ will know it worked, and where you decide. It goes away when the job is done.
 
 Every document follows the rules for [designs](../../rules/designs.md) and
 [root documents](../../rules/documentation.md#root-documents). Beside this page:
-[the documents we have](documents.md), and [the findings](findings.md), in code
-and in designs.
+[the documents we have](documents.md). What I find in code and in designs goes
+in the [roadmap](../../ROADMAP.md#to-decide).
 
 ## The goal
 
@@ -195,7 +197,7 @@ the names. Two things about how we apply them:
 I will propose this path at its checkpoint, using
 [virtual geometry](../../projects/Oxygen.Engine/design/proposals/virtual-geometry/README.md)
 and
-[portable references](../../projects/Oxygen.Engine/design/proposals/portable-references/README.md)
+[portable references](../../projects/Oxygen.Engine/design/content/portable-references/README.md)
 as the examples to learn from:
 
 1. **Someone has a problem.** The proposal starts from their situation and says
@@ -213,17 +215,18 @@ design answers.
 
 ### Tracking what I find
 
-[The findings](findings.md) are a ledger, and it must be exact. An entry says
-which document and line, what it says, which code and line, what the code does,
-and how I confirmed it. Until that is done it is a suspicion, and is marked so.
+A finding goes in the roadmap of the engine, of the editor, or of the
+repository, under "To decide". It must be exact: which document and line, what
+it says, which code and line, and what the code does. Until that is done it is
+marked as suspected.
 
-| A confirmed finding                             | What happens                                                                                 |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| The text is wrong and we agree on what is right | It is corrected in the document at once.                                                     |
-| Anything else, in code or in design             | It becomes a GitHub issue, for the project it belongs to, and the ledger carries its number. |
-| I cannot tell what was intended                 | I ask you, with both sides quoted. Then it is one of the two above.                          |
+| A confirmed finding                             | What happens                                                                      |
+| ----------------------------------------------- | --------------------------------------------------------------------------------- |
+| The text is wrong and we agree on what is right | It is corrected in the document at once.                                          |
+| Anything else, in code or in design             | It stays in the roadmap until you decide: a proposal, a GitHub issue, or drop it. |
+| I cannot tell what was intended                 | I ask you, with both sides quoted. Then it is one of the two above.               |
 
-A set is finished only when each of its findings is corrected or has its issue.
+A set is finished only when each of its findings is corrected or in the roadmap.
 
 ## What each root document holds
 

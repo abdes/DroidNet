@@ -4,8 +4,7 @@ Upload owns CPU-to-GPU data preparation and transfer. Existing planning and
 coordinator APIs remain the foundation; immutable texture initialization adds a
 bounded path for renderer-owned lookup products.
 
-[VX-IBL-01.S7](../../plan/vortex/VX-IBL-01/README.md#s7--reusable-infrastructure)
-owns implementation state, adopter migration and integration qualification.
+**Status:** built.
 
 Read: [immutable initialization](#immutable-texture-initialization),
 [async ownership](#async-request-ownership),
@@ -180,8 +179,7 @@ workflow.
 ## Ordering and versioning
 
 Data a frame reads is complete before the frame reads it and is never rewritten
-while an earlier frame may still read it
-([VX-GPU-01](../../plan/vortex/VX-GPU-01/README.md)).
+while an earlier frame may still read it.
 
 - **Material constants.** MaterialBinder records material and procedural-grid
   uploads on the graphics-queue inline transfer path before the frame's first

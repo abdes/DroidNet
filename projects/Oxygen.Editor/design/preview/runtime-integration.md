@@ -14,9 +14,10 @@ cooked-root refresh ordering, threading, and the validation evidence needed for
 the V0.1 live viewport and development-only ED-M08 qualification.
 
 Scene synchronization, cooking and viewport tools retain their own LLDs. The
-[standalone validation LLD](standalone-runtime-validation.md) owns the
-development protocol, runner and acceptance metrics; sections 17-20 here define
-its integration boundary and the ordinary runtime behavior it exercises.
+[standalone validation LLD](../proposals/standalone-runtime-validation/README.md)
+owns the development protocol, runner and acceptance metrics; sections 17-20
+here define its integration boundary and the ordinary runtime behavior it
+exercises.
 
 ED-M07 consumes this LLD only for validated cooked-root mount refresh after
 content pipeline cook. ED-M08.V1 owns multi-viewport layouts.
@@ -247,9 +248,6 @@ Rules:
 - The application caller catches shutdown failures and publishes
   `Runtime.Shutdown` operation results and logs. Existing exit behavior is
   retained; this fix does not introduce retry dialogs or forced termination.
-
-Implementation and validation details:
-[issue #3 plan](../../plan/issue-003-runtime-shutdown.md).
 
 ### Runtime Settings Snapshot
 
@@ -631,7 +629,7 @@ Debug or Release.
 
 ED-M08's opt-in development tools verify the native runner and runtime inputs
 using ordinary build dependency identities. The concrete topology is
-[standalone validation section 5](standalone-runtime-validation.md#5-ownership-build-isolation-and-dependency-direction):
+[standalone validation section 5](../proposals/standalone-runtime-validation/README.md#5-ownership-build-isolation-and-dependency-direction):
 `Oxygen.Tools.EditorValidation.Native`, the shared
 `Oxygen.Tools.EditorValidation.Capture` module and
 `tests/EditorValidation/Oxygen.Editor.Validation.csproj`, referenced only by the
@@ -808,7 +806,7 @@ encoding finish. Both embedded and standalone hosts use this module. There is no
 duplicate loader, exposure calculation, camera-fitting algorithm or renderer.
 
 The private
-[version-1 C ABI](standalone-runtime-validation.md#86-private-capture-abi-version-1)
+[version-1 C ABI](../proposals/standalone-runtime-validation/README.md#86-private-capture-abi-version-1)
 uses an exact packed target record, opaque engine/session tokens and an
 immutable UTF-8 request path. The development Interop hook maps actual runtime
 scene/view lifetimes into the native registry; numeric view IDs alone cannot
@@ -824,9 +822,9 @@ and `profile.json` UTF-8 file bytes referenced by the request. Both hosts verify
 bytes before parsing and use those same files; they do not reconstruct a
 fingerprint by serializing parsed JSON or maintain duplicate inline payloads.
 
-[Standalone sections 8.4-8.5](standalone-runtime-validation.md#84-saved-revision-embedded-capture-session)
+[Standalone sections 8.4-8.5](../proposals/standalone-runtime-validation/README.md#84-saved-revision-embedded-capture-session)
 define gate acquisition, checkpoint hooks and release;
-[section 10](standalone-runtime-validation.md#10-process-lifetime-deadlines-and-recovery)
+[section 10](../proposals/standalone-runtime-validation/README.md#10-process-lifetime-deadlines-and-recovery)
 defines cancellation and drain ownership. On release, valid lifetimes receive a
 coherent **current** full scene projection before later delivery resumes. Old
 scene snapshots and workspace hide masks are not restored over newer intent.
@@ -905,6 +903,19 @@ workspace state outside authored assets. Preserve individual child hide choices
 across parent hide/show; Show All clears the view overrides. Do not route this
 feature through authored `SetVisibility`. The eye toggle records an undo step
 and never dirties the document or requests cooking.
+
+The mask is not built below the editor yet: the eye keeps its state, and the
+viewports draw the object. When the mask changes, the editor sends the IDs of
+the hidden nodes with a revision, through the Runtime port
+(`RuntimeSetEditingViewHiddenNodes`,
+`IRuntimeWorldCommands.SupportsEditingViewMask`) and Interop
+(`OxygenWorld::SetEditingViewHiddenNodes`,
+`EditorModule::SetEditingViewHiddenNodes`), which queues it with the world
+commands. `OnPublishViews` resolves the IDs through `NodeRegistry` into the
+snapshot of the scene's editing views, and keeps an ID that it cannot resolve
+yet. A gap in `IRuntimeWorldCommands` is closed at the port, never by casting to
+a concrete runtime type. The mask is independent of Lock and of runtime
+visibility.
 
 Visible off-screen casters remain eligible for shadows. Authored Hidden cannot
 cast shadows; editor-only Hide retains eligibility. Blended shadow casting and

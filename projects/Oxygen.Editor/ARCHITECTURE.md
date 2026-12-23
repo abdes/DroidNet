@@ -7,9 +7,9 @@ Related:
 - [README.md](./design/README.md)
 - [PRD.md](./PRD.md)
 - [DESIGN.md](./design/DESIGN.md)
-- [PLAN.md](./plan/PLAN.md)
+- [ROADMAP.md](ROADMAP.md)
+
 - [PROJECT_LAYOUT.md](./PROJECT_LAYOUT.md)
-- [IMPLEMENTATION_STATUS.md](./plan/IMPLEMENTATION_STATUS.md)
 - [Editor rules](AGENTS.md)
 - [README.md](./design/README.md)
 
@@ -902,8 +902,8 @@ all/selected are architecture-critical for V0.1 preview parity.
 
 Selection highlight, transform gizmos, non-geometry node icons, overlays, and
 debug affordances are editor presentation layers over authored scene/runtime
-state. Their sequencing belongs in [PLAN.md](./plan/PLAN.md), but the
-architecture requires they do not become alternate sources of scene truth.
+state. Their order belongs in the [roadmap](ROADMAP.md), but the architecture
+requires they do not become alternate sources of scene truth.
 
 ## 12. Content Pipeline Architecture
 
@@ -1187,13 +1187,8 @@ Architecture compliance is evaluated through three evidence classes:
 2. implementation evidence: dependency direction, command paths, persistence
    behavior, runtime integration, and operation result flow
 3. validation evidence: automated tests where useful, manual workflow validation
-   where appropriate, embedded preview, cooked output, standalone runtime load,
-   and milestone ledger summary
-
-LLDs and milestone plans must reference the relevant `GOAL-XXX`, `REQ-XXX`, and
-`SUCCESS-XXX` IDs. Milestones close only when
-[IMPLEMENTATION_STATUS.md](./plan/IMPLEMENTATION_STATUS.md) records the concise
-validation summary for the milestone.
+   where appropriate, embedded preview, cooked output, and standalone runtime
+   load
 
 Architectural drift must not be hidden behind working demos. If a path works
 only because of manual file repair, raw cooked path entry, direct native calls
@@ -1233,8 +1228,7 @@ document, content-pipeline, runtime, and standalone LLDs implement these rules:
    gate in normal startup. Standalone proof identifies exact published output
    and never relies on developer-local examples or hidden restored settings.
 
-These are design guarantees, not claims of implementation. Their evidence and
-remaining work are recorded in IMPLEMENTATION_STATUS and owning milestone plans.
+These are design guarantees, not claims of implementation.
 
 ## 19. Runtime Capability And Procedural Authority Decisions
 

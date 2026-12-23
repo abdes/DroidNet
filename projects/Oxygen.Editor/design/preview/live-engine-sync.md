@@ -38,7 +38,7 @@ opt-in development adapters; they are not production services or dependencies.
   published material state.
 - [content-pipeline.md](../assets/content-pipeline.md): surface identity,
   publication and native readers.
-- [standalone-runtime-validation.md](standalone-runtime-validation.md):
+- [standalone-runtime-validation.md](../proposals/standalone-runtime-validation/README.md):
   development-only capture ownership.
 
 ## 4. Existing Integration Points
@@ -302,14 +302,6 @@ The development adapter must cover scalar edits, topology, asset completion and
 publication delivery, release after capture/readback ownership drains, and
 restore one coherent latest scene rather than replaying an obsolete snapshot.
 Source history and dirty state remain unchanged. See
-[standalone validation section 5](standalone-runtime-validation.md#5-ownership-build-isolation-and-dependency-direction)
+[standalone validation section 5](../proposals/standalone-runtime-validation/README.md#5-ownership-build-isolation-and-dependency-direction)
 and
-[section 8.4](standalone-runtime-validation.md#84-saved-revision-embedded-capture-session).
-
-## 16. Historical Evidence
-
-Earlier request-generation and replay validation remains at its recorded scope
-in [issue 5](../../plan/issue-005-asset-request-generations.md), ED-M07A
-field/workflow results, ED-M07B workspace publication and material
-sidedness/recovery. The milestone ledger owns completion status for the
-canonical changes above.
+[section 8.4](../proposals/standalone-runtime-validation/README.md#84-saved-revision-embedded-capture-session).

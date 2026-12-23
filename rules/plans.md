@@ -1,5 +1,13 @@
 # Plans
 
+- **Purpose:** How to plan work in slices, and keep the plan true.
+- **Reviewed:** Not yet
+
+[Before you write it](#before-you-write-it) · [The document](#the-document) ·
+[No rules in a plan](#no-rules-in-a-plan) · [A good slice](#a-good-slice) ·
+[Keeping it true](#keeping-it-true) · [Place and name](#place-and-name) ·
+[Before you hand it over](#before-you-hand-it-over)
+
 A plan says in what order the work is done, what each step gives, and how we
 know it is finished. The maintainer reads it to decide what to start, what to
 cut and when to stop.
@@ -29,8 +37,9 @@ first, then plan.
 
 ## The document
 
-1. **Title and header**: the status table below, then two or three sentences:
-   what exists at the end that does not exist today.
+1. **Title and header**: the
+   [purpose, status and review](documentation.md#how-a-document-starts), then
+   two or three sentences: what exists at the end that does not exist today.
 2. **Not included**: what a reader could expect and will not get.
 3. **Slices**: why the work is sliced this way, then the table, in the order of
    the work.
@@ -40,9 +49,9 @@ first, then plan.
    place for questions: ask them.
 
 ```markdown
-| Status | Last updated | Delivers                            | Branch                          |
-| ------ | ------------ | ----------------------------------- | ------------------------------- |
-| Active | 2030-01-15   | [Asset thumbnails](../design/...md) | New: `feature/asset-thumbnails` |
+- **Purpose:** Deliver [asset thumbnails](../design/...md).
+- **Status:** Active on the new branch `feature/asset-thumbnails`. S2 is next.
+- **Reviewed:** 2030-01-15
 
 Two slices. The maintainer must choose the size and the background of a
 thumbnail in S1, before S2 renders one for every asset of a project. S1 also
@@ -56,7 +65,8 @@ editor's process, and that becomes a slice before S2.
 | Full verification | Once, for the whole feature              | S2    | -         | Not started | -                        |
 ```
 
-- The plan's status is `Planned`, `Active` or `Done`.
+- The plan's status is `Planned`, `Active` or `Done`, then its branch and the
+  next slice.
 - A slice's state is `Not started`, `In progress`, `Waiting for the maintainer`
   or `Done`.
 - The size is an estimate made after reading the code. Write `Not sized` when
@@ -91,6 +101,22 @@ approves it with the plan:
 - **New branch**, with its name: the feature cannot or should not be one commit.
   Each slice is committed there when it is finished, without asking again. The
   maintainer reviews before the [merge](git.md#a-feature-on-a-branch).
+
+## No rules in a plan
+
+How we code, test, build, commit and document is in [AGENTS.md](../AGENTS.md)
+and in the rules it leads to. A plan never repeats, changes or adds to them.
+Most plans have nothing to say about it.
+
+What stays is true only for this work and ends with it, in a section named
+`Only for this work`:
+
+- how to run its benchmarks, or how to use a tool that it needs;
+- a limit the maintainer sets for a while, such as leaving half of the GPU free;
+- a state that lasts for some slices, such as tests that a later slice corrects.
+
+If a sentence would still be true after the plan is done, it does not belong
+here. When it is worth having, propose it to the maintainer as a rule.
 
 ## A good slice
 

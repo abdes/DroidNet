@@ -1,8 +1,6 @@
 # Physically based rendering in Oxygen
 
-Updated: 2026-09-22. Mathematical specification; implementation and acceptance
-are tracked in the
-[exposure delivery plan](../../plan/vortex/exposure/README.md).
+Updated: 2026-09-22. Mathematical specification.
 
 ## Units and working color
 
@@ -169,9 +167,7 @@ RGB/luminance in [2^-24,2^32], positive displayed/latent gain in [2^-32,2^32], P
 in [2^-32,2^32]. Target zero and disabled one retain their separate semantics.
 Validate resulting gain over curve segments and bounded EV intervals; validate
 seeds separately. These are coupled gain bounds, not independent clamps on
-EV/key/compensation. The
-[checkpoint](../../plan/vortex/exposure/EX01/validation.md) records the adopted
-format-retention policy. This is a specified domain; native qualification is
+EV/key/compensation. This is a specified domain; native qualification is
 required before it can be reported as tested support.
 
 FP32 normal minimum is 2^-126. No dependence on subnormal arithmetic is
@@ -338,16 +334,31 @@ from 8.427 to 2.901 ms; frame time fell from 13.098 to 7.804 ms. These are
 combined results, not isolated savings attributed to individual table rows. The
 native 90-material matrix measured maximum energy/indirect discrepancy of
 0.7032%; this does not bound the separate finite-emitter approximation
-differences.
-[Measurement and image evidence](../../plan/vortex/exposure/EX07/README.md#stages-and-ownership)
-records the controlled recipe, reference comparisons and settled-exposure
-capture.
+differences. The
+[benchmark results](../../src/Oxygen/Vortex/Benchmarks/results.md#many-lights)
+have the later measurements, and the
+[independent reference](../../src/Oxygen/Vortex/test/Lighting/Reference/README.md)
+its proofs.
+
+## Reference scenes
+
+Values to calibrate against. The exposure is the one an incident light meter
+gives, `EV100 = log2(E * 100 / 250)`, and the luminance is that of a white
+diffuse surface, `E / π`.
+
+| Scene        | Illuminance (lx) | EV100 | Luminance (cd/m²) |
+| ------------ | ---------------: | ----: | ----------------: |
+| Sun at noon  |          100,000 | 15.29 |            31,831 |
+| Overcast sky |           10,000 | 11.97 |             3,183 |
+| Office       |              500 |  7.64 |               159 |
+| Full moon    |             0.25 | -3.32 |              0.08 |
 
 ## Qualification
 
-[LightBench](lightbench.md) provides calibrated presets, reproducible reset and
-visual controls. Focused native tests, with applicable prior evidence credited,
-validate fixed gain, trajectories, reset, zero target, light units and
-HDR-domain invariance with independent oracles. Native MultiView compares each
-view alone and in a family before composition. FPS-dependent adaptation and
-broad 10-20% brightness tolerances are not acceptance criteria.
+[LightBench](../../Examples/LightBench/Docs/lightbench.md) provides calibrated
+presets, reproducible reset and visual controls. Focused native tests, with
+applicable prior evidence credited, validate fixed gain, trajectories, reset,
+zero target, light units and HDR-domain invariance with independent oracles.
+Native MultiView compares each view alone and in a family before composition.
+FPS-dependent adaptation and broad 10-20% brightness tolerances are not
+acceptance criteria.

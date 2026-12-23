@@ -163,7 +163,7 @@ exist. The old statement that no runtime WPO bridge exists is obsolete.
 
 The renderer has no skinned/morph producers, history maps or vertex ABI. They
 arrive with the engine animation module
-([VX-MOTION-01](../../plan/vortex/OPEN_ITEMS.md), abdes/DroidNet#48), which also
+([VX-MOTION-01](../../ROADMAP.md#vx-motion-01), abdes/DroidNet#48), which also
 decides between vertex-shader deformation and a compute pre-pass. Until then
 DrawFrameBindings carries no skinned/morph publication slots. Soft-body
 deformation output is also outside the current producer set.

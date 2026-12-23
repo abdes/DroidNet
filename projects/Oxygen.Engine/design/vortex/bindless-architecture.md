@@ -234,19 +234,21 @@ Its job is to:
 - hold strong references to registered resources
 - own registered descriptor handles for views
 - cache view objects by resource + description
-- preserve stable bindless indices during supported replace/update flows
+- keep the index of a view stable for as long as the view is registered
 
 ### Important registry rules
 
 - a registered view must be backed by a valid descriptor handle
 - duplicate resource registration is a contract violation
 - duplicate view registration is a contract violation
-- `Replace(...)` preserves descriptor identity when the view is recreated in
-  place
+- [a published descriptor never changes](../../src/Oxygen/Graphics/Common/README.md#descriptor-lifetime):
+  the GPU may still read it. A resource that is resized or replaced gets a new
+  descriptor, and the new index is published
+- `Replace(...)` and `UpdateView(...)` write over a descriptor. Use them only
+  before its index is published
 - unregistering a resource releases its registered view descriptors
 
-This is why resize and replacement flows can keep shader-visible indices stable
-when the semantic identity is unchanged.
+The old descriptor is retired once no frame can read it.
 
 ## Nexus Contract
 
@@ -378,7 +380,7 @@ When adding or reviewing a descriptor allocation site:
 3. Use `AllocateBindless(domain, view_type)` for semantic bindless ownership.
 4. Use `AllocateRaw(view_type, visibility)` for explicit raw descriptors.
 5. Publish `ShaderVisibleIndex` to shader-facing structures.
-6. Keep replacement flows index-stable when semantic identity is unchanged.
+6. When the resource is replaced, publish its new index and retire the old one.
 7. Update authored metadata if legitimate resident demand changes domain sizing.
 
 ## Related Documents
@@ -388,5 +390,5 @@ When adding or reviewing a descriptor allocation site:
 - `src/Oxygen/Graphics/Common/README.md` — common allocator and registry usage
   notes
 - `src/Oxygen/Nexus/Docs/design.md` — Nexus domain/range/reuse model
-- `src/Oxygen/Renderer/Docs/bindless_conventions.md` — renderer allocation-site
-  conventions
+- [Slot retirement](../../src/Oxygen/Nexus/Docs/slot-retirement.md) — when a
+  slot can be used again

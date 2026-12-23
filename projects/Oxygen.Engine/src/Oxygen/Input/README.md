@@ -186,7 +186,7 @@ Delivered:
 
 - Keyboard and mouse slots (buttons, motion, wheel, `AnyKey`); per-binding scale
   and bias; per-action accumulation.
-- Nine trigger types with explicit/implicit/blocker composition, including
+- Ten trigger types with explicit/implicit/blocker composition, including
   cross-action Chain and Combo.
 - Context layering with priority, physical-source consumption and visible
   cancellation on context switches.

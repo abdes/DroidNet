@@ -24,6 +24,8 @@
 .PARAMETER NoPreCommitHooks
     Skips the installation of pre-commit (https://pre-commit.com/) and its
     hooks.
+.PARAMETER NoSkills
+    Skips copying the skills in tooling/skills to the Claude folder of the user.
 .PARAMETER Help
     Print all options and examples. Aliases: -h and --help.
 .EXAMPLE
@@ -36,7 +38,7 @@
     ./init.ps1 -DotNetInstall -Interactive
     Install the selected .NET SDK and allow authentication during restore.
 .EXAMPLE
-    ./init.ps1 -NoRestore -NoToolRestore -NoPythonRestore -NoPreCommitHooks
+    ./init.ps1 -NoRestore -NoToolRestore -NoPythonRestore -NoPreCommitHooks -NoSkills
     Expose already-installed repository tools in this shell without restoring packages.
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
@@ -53,6 +55,8 @@ Param (
     [switch]$Interactive,
     [Parameter()]
     [switch]$NoPreCommitHooks,
+    [Parameter()]
+    [switch]$NoSkills,
     [Parameter()]
     [Alias("h", "-help")][switch]$Help
 )
@@ -98,6 +102,26 @@ try {
         & $preCommit install
         if ($LASTEXITCODE -ne 0) { throw 'Pre-commit hook installation failed.' }
         [void](New-Item -ItemType File -Path $lockFile -Force)
+    }
+
+    # Claude Code finds a skill only in its own folder. The marker names the copies
+    # that belong to this step: a skill that somebody else put there is never touched.
+    $claudeDirectory = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }
+    if (!$NoSkills -and (Test-Path -LiteralPath $claudeDirectory -PathType Container)) {
+        foreach ($skill in Get-ChildItem -LiteralPath "$ToolsDirectory/skills" -Directory) {
+            $target = Join-Path $claudeDirectory "skills/$($skill.Name)"
+            $marker = Join-Path $target '.copied-by-init'
+            if ((Test-Path -LiteralPath $target) -and !(Test-Path -LiteralPath $marker)) {
+                Write-Warning "Skill '$($skill.Name)' was not copied: $target exists and does not come from this repository."
+                continue
+            }
+            if ($PSCmdlet.ShouldProcess($target, "Copy skill '$($skill.Name)'")) {
+                if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
+                [void](New-Item -ItemType Directory -Path $target -Force)
+                Copy-Item -Path (Join-Path $skill.FullName '*') -Destination $target -Recurse -Exclude '__pycache__'
+                [void](New-Item -ItemType File -Path $marker)
+            }
+        }
     }
 
     $pathBeforeSdk = $env:PATH

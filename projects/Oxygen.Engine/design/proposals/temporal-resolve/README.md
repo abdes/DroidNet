@@ -1,8 +1,8 @@
 # Temporal Resolve LLD
 
 **Phase:** post-baseline PostProcessService capability **Deliverable:**
-[VX-POST-02](../../../plan/vortex/VX-POST-02/README.md) **Status:** `planned` —
-decisions made; starts after camera-relative rendering (VX-VIEW-03).
+[VX-POST-02](../../../plan/VX-POST-02-temporal-resolve.md) **Status:** `planned`
+— decisions made; starts after camera-relative rendering (VX-VIEW-03).
 
 ## Summary
 
@@ -88,7 +88,7 @@ UE5.7 (`F:\Epic Games\UE_5.7\Engine`) is the reference. `R` is
 ## 2. Decisions
 
 Decided 2026-10-12; the milestone records them in the
-[milestone](../../../plan/vortex/VX-POST-02/README.md#decisions).
+[milestone](../../../plan/VX-POST-02-temporal-resolve.md#decisions).
 
 | ID     | Decision                                                                                                                                                                                                                                                                                                                                                                                | Status  |
 | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |

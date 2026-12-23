@@ -66,7 +66,12 @@ asset resolution or a visibly presented frame.
 select its target phase. [EditorModule](src/EditorModule/EditorModule.cpp)
 dispatches frame-start and scene-mutation work in the appropriate engine
 callbacks. This keeps ordinary scene/view commands out of arbitrary UI-thread
-mutation paths.
+mutation paths: the UI never waits for the engine, and nothing changes in the
+middle of a phase.
+
+At the start of a frame, commands that destroy a view run first, then those that
+create one, then the others. What a closed view held is free before a new one
+asks for it. Scene mutations run in the order in which they arrived.
 
 Cooked-root refresh prepares source metadata and a candidate path resolver on
 workers. Scene mutation rejects superseded requests, switches both owners, then
@@ -243,10 +248,10 @@ severely degrade compile and link times or trigger CLR linker metadata errors.
 
 ## Related documentation
 
+- [Input accumulator](docs/InputAccumulator.md).
 - [Live engine sync](../Oxygen.Editor/design/preview/live-engine-sync.md).
 - [Viewport and tools](../Oxygen.Editor/design/scenes/viewport-and-tools.md).
 - [Property pipeline](../Oxygen.Editor/design/scenes/property-pipeline.md).
-- [Implementation and validation status](../Oxygen.Editor/plan/IMPLEMENTATION_STATUS.md).
 
 ## License
 

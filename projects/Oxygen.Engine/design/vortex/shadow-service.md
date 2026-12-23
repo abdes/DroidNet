@@ -3,8 +3,6 @@
 **Phase:** 4C - Migration-Critical Services **Deliverable:** D.11 **Status:**
 Indexed directional/local shadows, hardware cube PCF and compatible local-map
 sharing implemented and qualified.
-[EX07F](../../plan/vortex/exposure/EX07/EX07F/validation.md) is closed,
-including manually verified editor interaction.
 
 ## V0.1 Production Extension
 
@@ -19,25 +17,27 @@ technique. The 4-point/8-spot arrays are not product limits. Requested maps for
 enabled, contributing lights cannot silently become absent. Both
 forward/translucent and deferred consumers belong to EX07 qualification.
 
-The
-[EX07 shadow-memory audit](../../plan/vortex/exposure/EX07/EX07E/shadow-memory.md)
-selects D32 for conventional CSM/local targets while preserving FP32 depth,
-reversed-Z, bias and PCF. Migrate views, PSOs and depth-only clears together;
-scene/custom stencil and independently owned VSM products are not changed.
-Compatible local maps may share compatible complete contents and retain them
-across frames; CSM/contact products remain view-specific. Re-evaluate caster
-membership, including newly entering casters, and invalidate for relevant light,
-geometry, material or projection changes. Cache publication requires successful
-submission and the producer's queue/fence dependency; discarded work cannot
-become reusable. Use Nexus `IndexReuse<ShadowSlotIndex>` and retirement tickets
-for retained local-slot identity. Removing the final allocation owner
-invalidates its generation; reuse waits for all recording/GPU uses to release.
-Content validity remains separate from physical-slot lifetime. The D32
-production cutover, focused tests and static-scene Tracy comparison are
-complete. The user visually approved the conventional-shadow changes on
-2026-09-24. Per-light caster dependencies and projected-quality behavior are
-specified in
+The [shadow-memory design](shadow-memory.md) selects D32 for conventional
+CSM/local targets while preserving FP32 depth, reversed-Z, bias and PCF. Migrate
+views, PSOs and depth-only clears together; scene/custom stencil and
+independently owned VSM products are not changed. Compatible local maps may
+share compatible complete contents and retain them across frames; CSM/contact
+products remain view-specific. Re-evaluate caster membership, including newly
+entering casters, and invalidate for relevant light, geometry, material or
+projection changes. Cache publication requires successful submission and the
+producer's queue/fence dependency; discarded work cannot become reusable. Use
+Nexus `IndexReuse<ShadowSlotIndex>` and retirement tickets for retained
+local-slot identity. Removing the final allocation owner invalidates its
+generation; reuse waits for all recording/GPU uses to release. Content validity
+remains separate from physical-slot lifetime. The D32 production cutover,
+focused tests and static-scene Tracy comparison are complete. The user visually
+approved the conventional-shadow changes on 2026-09-24. Per-light caster
+dependencies and projected-quality behavior are specified in
 [the local-shadow contract](shadow-local-lights.md#ex07-production-contract).
+
+The reasons behind fitting the cascades to the receivers, and behind the
+receiver mask, are in the
+[design this one replaced](replaced/conventional-shadow-map-architecture.md).
 
 [Editor V0.1 rendering](editor-rendering.md#4-conventional-shadows-and-receiver-control)
 extends this baseline with explicitly indexed per-light directional CSMs, GPU
@@ -104,9 +104,9 @@ Phase 4C/VTX-M05D still do **not** claim:
 - VSM activation
 
 VSM is a second `ShadowService` strategy, planned in
-[VX-SHADOW-01](../../plan/vortex/VX-SHADOW-01/README.md) and specified in
-[virtual-shadow-maps.md](virtual-shadow-maps.md). It is not part of the
-conventional shadow-map baseline.
+[VX-SHADOW-01](../../plan/VX-SHADOW-01-virtual-shadow-maps.md) and specified in
+[virtual-shadow-maps.md](../proposals/virtual-shadow-maps/README.md). It is not
+part of the conventional shadow-map baseline.
 
 ### 1.2 Stage Position
 
@@ -125,12 +125,8 @@ The published directional shadow product is consumed later by:
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) Section 8 - subsystem service ownership
 - [ARCHITECTURE.md](ARCHITECTURE.md) Section 6.2 - Stage 8 ownership
-- [PLAN.md](../../plan/vortex/PLAN.md) Section 6 - Phase 4C directional-first
-  scope
 - [shadow-local-lights.md](shadow-local-lights.md) - VTX-M05D local-light
   conventional shadow expansion after the CSM parity/stability gate
-- [../plan/VTX-M05D-conventional-shadow-parity.md](../../plan/vortex/VTX-M05D/README.md)
-  - detailed M05D execution plan
 
 ## 1.4 VTX-M05D Directional CSM Parity Gate
 
@@ -324,7 +320,7 @@ and reserved padding at 444. The
 [implementation contract](point-shadow-filtering.md) records projection/bias
 units, UE source evidence and qualification requirements. This filter/encoding
 change has an explicitly accepted quality/cost tradeoff; see the
-[final measurements](../../plan/vortex/exposure/EX07/EX07E/validation.md).
+[final measurements](../../src/Oxygen/Vortex/Benchmarks/results.md#final-results).
 
 ### Compatible local-map ownership
 
@@ -355,7 +351,7 @@ used by another view or GPU submission. Budget accounting retains native charges
 through closing resources and diagnostic references. `InspectLocalSharing`
 reports unique/spare/closing bytes, aliases, versions and cache decisions; these
 are not whole-process heap totals. See the
-[qualified lifecycle and memory results](../../plan/vortex/exposure/EX07/EX07E/validation.md).
+[measured memory](../../src/Oxygen/Vortex/Benchmarks/results.md#memory-and-submissions-of-shared-shadows).
 
 ### 2.4 Directional-Light Authority
 
@@ -615,8 +611,8 @@ Directional, spot and point conventional shadows are implemented. M05D records
 their original qualification; EX07 adds local-map caching, cross-view sharing
 and forward/translucent consumers. Spot/point shadows are no longer pending.
 
-VSM is planned in [VX-SHADOW-01](../../plan/vortex/VX-SHADOW-01/README.md) under
-[virtual-shadow-maps.md](virtual-shadow-maps.md). Layered one-pass point
-cubemaps remain an optimization decision (VX-SHADOW-02). See
-[OPEN_ITEMS.md](../../plan/vortex/OPEN_ITEMS.md) and the
+VSM is planned in [VX-SHADOW-01](../../plan/VX-SHADOW-01-virtual-shadow-maps.md)
+under [virtual-shadow-maps.md](../proposals/virtual-shadow-maps/README.md).
+Layered one-pass point cubemaps remain an optimization decision (VX-SHADOW-02).
+See [roadmap](../../ROADMAP.md#to-decide) and the
 [local-light contract](shadow-local-lights.md).

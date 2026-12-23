@@ -1,5 +1,7 @@
 # TestSceneFactory JSON Schema Documentation
 
+The [developer guide](README.Factory.md) shows how to use the factory.
+
 ## Overview
 
 The TestSceneFactory supports creating complex scene graphs from JSON templates.

@@ -15,6 +15,10 @@ Read the code you need, and these documents, in this order:
    | The editor: every `Oxygen.Editor`, `Oxygen.Editor.*` and `Oxygen.Managed.*` project | [Editor](projects/Oxygen.Editor/AGENTS.md) |
    | A project not listed above                                                          | Its `README.md`                            |
 
+   Then read the `README.md` of each module you change, in the engine and in the
+   editor, when it has one. No index lists them: their place is enough to find
+   them.
+
 2. **The kind of work you do.** Several rows can apply; read the file of each.
    Read it once, before you start that kind of work, even when you only propose
    the change in your answer. Creating, changing and deleting all count.

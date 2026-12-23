@@ -281,6 +281,12 @@ Content Explorer create/open flow and material picker. Present one compact
 shared cook-state chip near the name, current inline field diagnostics and an
 approximate swatch. Routine success does not create a banner.
 
+Each assigned texture slot has a collapsed Sampling row that names only what
+differs from the default ([mockup](mockups/material-editor-texture-slots.svg)).
+The procedural grid has a section of its own
+([mockup](mockups/material-editor-procedural-grid.svg)). Both mockups give the
+reason for each choice.
+
 The status feed includes automatic, asset, folder and project cooks. Reopening
 or reactivating a material must not replace publication facts with its last
 explicit cook result. Closing detaches document subscriptions without cancelling
@@ -297,6 +303,11 @@ explicit surface action. Each existing surface row shows its identity/label,
 default, override and resolution state; obsolete surface context is shown only
 for explicit repair. Surface topology creation/removal is not part of this
 editor.
+
+Emission has no editing fields yet. Its colour uses `ColorField` and its HDR
+intensity `NumberField`; a capability they lack is added to those controls, with
+their own tests. Its edits are records with history, as in the scene editors,
+and Save, cook and preview carry them.
 
 ## 10. Persistence And Round Trip
 
@@ -387,14 +398,6 @@ drivers.
 7. Pending and failed publication never masquerade as current scene rendering.
 8. Normal Debug/Release packages contain no development qualification
    dependency.
-
-## 15. Qualification And Historical Evidence
-
-Current requirements are above. Historical validation stays at its recorded
-scope in ED-M07A field/workflow results, ED-M07B content workflows and material
-sidedness/recovery. Those reports do not establish emission, all-surface
-identity or new-format parity. Implementation/evidence completion is recorded in
-the milestone status ledger.
 
 ## 16. Shared Property, Save, And Preview Contract
 

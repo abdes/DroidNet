@@ -1,12 +1,11 @@
 # Editor V0.1 Rendering Contract
 
-Status: **Ready for implementation**. This is the engine production contract for
-the final editor domains, not a claim that current rendering implements it.
-Existing VTX milestone evidence remains scoped to the behavior it validated.
+**Status:** partly built. Everything here exists, except
+[hiding an object in the editing views](#6-editor-representation-mask).
 
 ## 1. Scope and authority
 
-Implement ordinary engine scene/loading/rendering behavior here. Development
+This is ordinary engine scene, loading and rendering behavior. Development
 qualification consumes those capabilities through separately opted-in targets;
 protocol readers, deep observations and test-only capture controls do not become
 normal engine/editor startup requirements.
@@ -17,7 +16,7 @@ Domain field/default/validation authorities:
 - [Property inspector](../../../Oxygen.Editor/design/scenes/property-inspector.md)
 - [Environment and exact post-process domains](../../../Oxygen.Editor/design/scenes/environment-authoring.md)
 - [Captured-sky IBL algorithm](captured-sky-ibl.md)
-- [Deferred capability boundaries](../../plan/vortex/ED-M08/deferred-capabilities.md)
+- [Deferred capability boundaries](../../ROADMAP.md#to-decide)
 
 This extension replaces conflicting single-directional, implicit
 atmosphere-role, boolean-only flag, viewport-aspect overwrite and minimal
@@ -35,10 +34,9 @@ constructor.
 
 Resolve modes before render consumers use effective flags. A locally Shown child
 can remain visible/illuminating under a Hidden parent. Geometry and light gather
-must reject a node without pruning independently overridden children: use the
-existing `FilterResult::kReject` semantics where appropriate. Do not globally
-change `VisibleFilter`'s documented subtree-pruning behavior for other callers.
-`IgnoreParentTransform` affects transform composition only.
+must reject a node without pruning independently overridden children:
+`VisibleFilter` returns `FilterResult::kReject`, which skips the node and still
+visits its children. `IgnoreParentTransform` affects transform composition only.
 
 Light eligibility is effective node visibility AND `Common().affects_world`.
 Changing either preserves the other and stored intensity, colour and assignment.
@@ -115,14 +113,10 @@ surface paths and applicable fog select the matching light's shadow data; no
 slot-0-only shadow authority remains.
 
 Retain FP32 conventional depth precision, reversed-Z comparisons, stable cascade
-setup and 3x3 PCF. The
-[EX07 shadow-memory audit](../../plan/vortex/exposure/EX07/EX07E/shadow-memory.md)
-selects depth-only D32 conventional targets with coordinated view/clear/PSO
-migration and production qualification; scene/custom stencil remains separate.
-Apply authored depth bias once in the existing owner; receiver normal/texel
-offsets remain separate. Existing advanced CSM fields, contact shadows and
-per-light compensation gain complete source/cook/runtime behavior; their current
-missing consumers are implementation work.
+setup and 3x3 PCF. Conventional targets are [depth-only D32](shadow-memory.md);
+scene/custom stencil remains separate. Apply authored depth bias once in the
+existing owner; receiver normal/texel offsets remain separate. Advanced CSM
+fields, contact shadows and per-light compensation work from source to runtime.
 
 Geometry effective Cast Shadows determines occluder eligibility independently of
 Light Cast Shadows. Authored Hidden excludes casting; visible off-screen casters
@@ -159,8 +153,8 @@ at Stage 8, after frame light selection and before direct-light consumers. Reuse
 DepthPrepass mesh/material/raster helpers without reusing its main colour depth
 as the authoritative product. Render with the current resolved camera/content
 rectangle and matching projection/jitter/depth conventions. Include only
-eligible opaque/masked casters with effective Cast On; include
-editor-view-hidden geometry and exclude authored Hidden, Cast Off and Blend.
+eligible opaque/masked casters with effective Cast On; exclude authored Hidden,
+Cast Off and Blend.
 
 Allocate and execute only when an active contact-shadow light needs the product.
 No-contact frames allocate/run none and publish no usable contact binding.
@@ -177,26 +171,27 @@ excludes bars and editor masks; conventional shadows retain off-screen coverage.
 Missing required depth is a reported rendering failure, not a silently ignored
 checkbox.
 
-Targets: new `Vortex/Shadows/Passes/ContactShadowCasterDepthPass` and its
-per-view product; `SceneRenderer` scheduling/bindings; existing DepthPrepass
-mesh processor and depth shaders; shared Lighting/Shadows HLSL attenuation
-helpers. The product is normal rendering state; qualification readback uses an
-opt-in development adapter and existing Graphics readback ownership.
+Targets: `Vortex/Shadows/Passes/ContactShadowCasterDepthPass` and its per-view
+product; `SceneRenderer` scheduling/bindings; existing DepthPrepass mesh
+processor and depth shaders; shared Lighting/Shadows HLSL attenuation helpers.
+The product is normal rendering state; qualification readback uses an opt-in
+development adapter and existing Graphics readback ownership.
 
 ## 6. Editor representation mask
 
-Editing Hide is a per-view geometry/gizmo representation mask, not a node flag.
-Apply it to editing-main-view depth/colour/representation submissions while
-retaining frame caster/light eligibility. Do not alter conventional shadow maps,
-ContactShadowCasterDepth, sky capture or other scene outputs. The workspace owns
-persistence/Show All/child choices; engine view state owns scoped mask delivery.
-No authored dirty/history/cook mutation or generic activation is introduced.
+**Not built.** A view may be given a set of nodes that it does not draw. A node
+of the set, and every node below it in the scene, is absent from that view: no
+geometry, no depth and no cast shadow. Other views, the game, captures and
+cooked content are not affected, and no flag of a node changes.
 
-Targets: per-view ScenePrep refinement / prepared draw classification,
-InitViews, base/depth/velocity/translucency main-view dispatch, and Interop view
-transport. An editor-hidden geometry item can remain a caster without becoming
-an authored Shadows Only material mode. Hidden authored cameras still resolve by
-identity.
+It is a set for each view and not a node flag, because a flag would change the
+scene for everyone. An earlier version of this design kept the shadows of a
+hidden object. That was rejected: an object the author hides must stop shading
+what remains.
+
+The set is applied while the scene is prepared, in
+`ScenePrepPipeline::PrepareView`, so nothing later in the frame has to know
+about it.
 
 ## 7. Basic camera projection and aspects
 
@@ -240,9 +235,7 @@ InitViews/SceneTextures, composition and Interop EditorView projection.
 ## 8. Captured-sky IBL
 
 [Captured-sky IBL](captured-sky-ibl.md#1-ownership-and-scope) defines
-processing, products, readiness, invalidation and numerical/sample details. The
-[VX-IBL-01 plan](../../plan/vortex/VX-IBL-01/README.md) owns delivery of height
-fog, both automatic update schedules and DemoShell integration.
+processing, products, readiness, invalidation and numerical/sample details.
 EnvironmentLightingService owns environment radiance/products; Stage 13
 IndirectLightingService owns opaque indirect surface evaluation. Stage 12
 contains direct lighting only; the ambient/sky diffuse bridge is removed.
@@ -282,7 +275,7 @@ Targets: `SceneRenderer::ResolveAuthoredPostProcessConfig`,
 TonemapPass, ExposurePass and HLSL `Services/PostProcess/Tonemap.hlsl` /
 `Exposure.hlsl`; SceneEnvironment hydration and native/editor source mapping.
 
-## 10. Schema, migration and implementation order
+## 10. Schema and versions
 
 Version native scene records/schemas for source flag modes, camera aspect
 policy, canonical light assignment and complete light/shadow values. Preserve
@@ -292,23 +285,9 @@ obsolete single-light/role/reader paths rather than maintain a compatibility
 execution branch. Canonical surface/precision extensions remain with their
 material and content owners.
 
-Implement in dependency order:
-
-1. Canonical Scene flag/root resolution, assignment validation/mutation and
-   versioned load/source mapping, including all cameras.
-2. Frame directional array, forward/deferred publication, per-light CSM/fog
-   shadow association and complete retained settings.
-3. GPU receiver eligibility, dedicated contact depth and shared attenuation.
-4. Auto/Fixed view projection and representation masks with correct caster
-   retention and resource lifetimes.
-5. Companion captured-sky products and Stage-13/forward consumers.
-6. Post-process field application/output order and final integration.
-
 Keep new passes within their existing capability owner and frame-product seams.
-Update the relevant deferred-source TODOs only when modifying that engine owner,
-using IDs/links from
-[the deferred record](../../plan/vortex/ED-M08/deferred-capabilities.md). Do not
-mark contact, receiver, two-source shadows, IBL or finite validation deferred.
+When you change a place that a source comment marks as a limit, update the
+comment. The [roadmap](../../ROADMAP.md#to-decide) has the limits.
 
 ## 11. Qualification
 
@@ -316,11 +295,10 @@ Focused native tests precede editor integration and rendered checks. Required
 cases include root Inherit/defaults/local override/reparenting; visibility-only
 cache invalidation; independent node/light shadow flags; differing receiver
 values on shared/instanced geometry; no-contact allocation/dispatch absence;
-contact self/edge/end/threshold behavior and editor-Hide caster retention;
-Primary-only, Secondary-only, both shadowed, None fill, hidden/off role
-occupancy and conflicts; all camera components, Auto resize and Fixed fit; IBL
-companion tests; exact post-process golden/neutral/None/background/transparency
-cases.
+contact self/edge/end/threshold behavior; Primary-only, Secondary-only, both
+shadowed, None fill, hidden/off role occupancy and conflicts; all camera
+components, Auto resize and Fixed fit; IBL companion tests; exact post-process
+golden/neutral/None/background/transparency cases.
 
 Use actual native state/products/images and current resource generations.
 Existing storage tests, single-source VTX evidence or two disks with one

@@ -1,6 +1,13 @@
 # Conventional Cascaded Shadow Map Architecture — Oxygen Engine
 
-**Date:** 2026-04-03 **Status:** Design / Architecture
+- **Purpose:** The theory and the design of the cascaded shadow maps of the old
+  renderer.
+- **Status:** Replaced by the [shadow service](../shadow-service.md).
+- **Reviewed:** Not yet
+
+The path it describes is gone. Read it for the theory: how cascades are fitted
+to what the camera sees, why they stay still, what was tried and what failed.
+Its scripts, files and measurements belong to the old renderer.
 
 Audience: renderer engineers working on Oxygen's conventional directional shadow
 path

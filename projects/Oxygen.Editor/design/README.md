@@ -15,28 +15,27 @@ Start with the question you have. The rules for writing a design are in
 
 ## Before any subsystem
 
-| Question                                           | Document                                                                                                                                    |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| What must the editor do, and what is out of scope? | [Requirements](../PRD.md)                                                                                                                   |
-| What are its parts, and who owns what?             | [Architecture](../ARCHITECTURE.md)                                                                                                          |
-| Which contracts do all subsystems share?           | [Cross-cutting design](DESIGN.md)                                                                                                           |
-| Where does a new file go?                          | [Project layout](../PROJECT_LAYOUT.md)                                                                                                      |
-| Which rules must I follow?                         | [Editor rules](../AGENTS.md)                                                                                                                |
-| What comes next, and what was delivered?           | [Roadmap](../ROADMAP.md), [milestones](../plan/PLAN.md), [their record](../plan/IMPLEMENTATION_STATUS.md), [their plans](../plan/README.md) |
+| Question                                           | Document                               |
+| -------------------------------------------------- | -------------------------------------- |
+| What must the editor do, and what is out of scope? | [Requirements](../PRD.md)              |
+| What are its parts, and who owns what?             | [Architecture](../ARCHITECTURE.md)     |
+| Which contracts do all subsystems share?           | [Cross-cutting design](DESIGN.md)      |
+| Where does a new file go?                          | [Project layout](../PROJECT_LAYOUT.md) |
+| Which rules must I follow?                         | [Editor rules](../AGENTS.md)           |
+| What comes next, and what was delivered?           | [Roadmap](../ROADMAP.md)               |
 
 ## How is the application built, and how does a project open?
 
-| Design                                                                        | What it answers                                                                                                                  |
-| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| [Project workspace shell](application/project-workspace-shell.md)             | Project Explorer startup, project open/create, workspace activation, restoration, shell/project boundaries.                      |
-| [Project layout and templates](application/project-layout-and-templates.md)   | Standard project filesystem layout, authoring mounts, derived roots, and predefined template output rules.                       |
-| [Project services](application/project-services.md)                           | Project metadata, project settings, content roots, project cook scope and policy.                                                |
-| [Editor module architecture](application/editor-module-architecture.md)       | The editor's modules, layers, naming, ownership and dependency rules.                                                            |
-| [Scope topology](application/scope-topology.md)                               | The scope chain (editor, project session, window, panel), its modules, the session lifecycle, windows, panels and disposal.      |
-| [Settings architecture](application/settings-architecture.md)                 | Editor, project, workspace, runtime, scene, and diagnostic settings ownership.                                                   |
-| [Diagnostics operation results](application/diagnostics-operation-results.md) | Operation results, diagnostics, failure domains, presentation rules.                                                             |
-| [Workspace title bar](application/workspace-title-bar.md)                     | Workspace title bar: logo, collapsible menu bar of contributed commands, panel reopen, project switcher and Project information. |
-| [Application density](application/application-density.md)                     | Application-wide Comfortable/Compact density, the `DroidNet.Density` package, runtime switching and the shared-control contract. |
+| Design                                                                        | What it answers                                                                                                             |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| [Project workspace shell](application/project-workspace-shell.md)             | Project Explorer startup, project open/create, workspace activation, restoration, shell/project boundaries.                 |
+| [Project layout and templates](application/project-layout-and-templates.md)   | Standard project filesystem layout, authoring mounts, derived roots, and predefined template output rules.                  |
+| [Project services](application/project-services.md)                           | Project metadata, project settings, content roots, project cook scope and policy.                                           |
+| [Editor module architecture](application/editor-module-architecture.md)       | The editor's modules, layers, naming, ownership and dependency rules.                                                       |
+| [Scope topology](application/scope-topology.md)                               | The scope chain (editor, project session, window, panel), its modules, the session lifecycle, windows, panels and disposal. |
+| [Editor shell](application/editor-shell.md)                                   | The frame every window shares: areas, panels, commands, documents and dialogs.                                              |
+| [Settings architecture](application/settings-architecture.md)                 | Editor, project, workspace, runtime, scene, and diagnostic settings ownership.                                              |
+| [Diagnostics operation results](application/diagnostics-operation-results.md) | Operation results, diagnostics, failure domains, presentation rules.                                                        |
 
 ## How do documents open, change, undo and save?
 
@@ -46,7 +45,6 @@ Start with the question you have. The rules for writing a design are in
 | [Document kinds](documents/document-kinds.md)                 | What every document has in common, the document kinds and how a kind decodes, captures and relocates its content.               |
 | [Document identity](documents/document-identity.md)           | Document identity, open-once per file, tabs and editor descriptors, document windows and the cooked inspector panel.            |
 | [Documents and commands](documents/documents-and-commands.md) | Generic document abstractions, document lifecycle, command model, undo/redo, dirty state, selection state, command result flow. |
-| [History panel](documents/history-panel.md)                   | History panel over the active document's and the project's histories: replay to a step, saved state.                            |
 
 ## How is a scene edited?
 
@@ -79,29 +77,37 @@ Start with the question you have. The rules for writing a design are in
 
 ## How is each kind of asset edited?
 
-| Design                                                | What it answers                                                                                                               |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| [Model editor](asset-editors/model-editor.md)         | The Model Editor: opening an imported model to see it, check its import problems, tune its import settings and place it.      |
-| [Material editor](asset-editors/material-editor.md)   | Scalar material documents, property editing, assignment, save/cook/preview baseline.                                          |
-| [Script authoring](asset-editors/script-authoring.md) | Script assets and analysis, node Scripting component and parameters, script cooking, Play and Problems.                       |
-| [Input authoring](asset-editors/input-authoring.md)   | Input action and mapping context assets, their editors, key capture, triggers, retargeting and cooking.                       |
-| [Texture editor](asset-editors/texture-editor.md)     | Texture Editor: import with detected settings, every cooker setting with its effective value, cooked texels view, cube faces. |
+| Design                                                | What it answers                                                                                                          |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| [Model editor](asset-editors/model-editor.md)         | The Model Editor: opening an imported model to see it, check its import problems, tune its import settings and place it. |
+| [Material editor](asset-editors/material-editor.md)   | Scalar material documents, property editing, assignment, save/cook/preview baseline.                                     |
+| [Script authoring](asset-editors/script-authoring.md) | Script assets and analysis, node Scripting component and parameters, script cooking, Play and Problems.                  |
+| [Input authoring](asset-editors/input-authoring.md)   | Input action and mapping context assets, their editors, key capture, triggers, retargeting and cooking.                  |
 
 ## How does the engine run inside the editor?
 
-| Design                                                                    | What it answers                                                                                                               |
-| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| [Live preview](preview/live-preview.md)                                   | `Oxygen.Editor.LivePreview`: the preview and play sessions, scene preview, content demand and the engine adapters.            |
-| [Live engine sync](preview/live-engine-sync.md)                           | Managed-to-native live scene synchronization.                                                                                 |
-| [Runtime integration](preview/runtime-integration.md)                     | Embedded engine lifecycle, runtime settings, surface leases, views, cooked-root mounts, input bridge, threading/frame phases. |
-| [Standalone runtime validation](preview/standalone-runtime-validation.md) | Development-only targets, saved-input preparation, native/embedded capture, private protocol/ABI, comparison and cleanup.     |
+| Design                                                | What it answers                                                                                                               |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| [Live preview](preview/live-preview.md)               | `Oxygen.Editor.LivePreview`: the preview and play sessions, scene preview, content demand and the engine adapters.            |
+| [Live engine sync](preview/live-engine-sync.md)       | Managed-to-native live scene synchronization.                                                                                 |
+| [Runtime integration](preview/runtime-integration.md) | Embedded engine lifecycle, runtime settings, surface leases, views, cooked-root mounts, input bridge, threading/frame phases. |
 
 ## What are we thinking about?
 
-[Crash recovery](proposals/crash-recovery/README.md): get unsaved work back
-after the editor ends suddenly.
+Nothing here is built yet.
 
-## The capabilities of version 0.1
+| Proposal                                                                           | What it answers                                                                                                                  |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| [Crash recovery](proposals/crash-recovery/README.md)                               | How to get unsaved work back after the editor ends suddenly.                                                                     |
+| [Asset thumbnails](proposals/asset-thumbnails/README.md)                           | What an asset looks like, wherever the editor lists it.                                                                          |
+| [Drag-and-drop assembly](proposals/drag-and-drop-assembly/README.md)               | Geometry, materials and models dragged into a scene.                                                                             |
+| [Workspace title bar](proposals/workspace-title-bar/README.md)                     | Workspace title bar: logo, collapsible menu bar of contributed commands, panel reopen, project switcher and Project information. |
+| [Application density](proposals/application-density/README.md)                     | Application-wide Comfortable/Compact density, the `DroidNet.Density` package, runtime switching and the shared-control contract. |
+| [History panel](proposals/history-panel/README.md)                                 | History panel over the active document's and the project's histories: replay to a step, saved state.                             |
+| [Texture editor](proposals/texture-editor/README.md)                               | Texture Editor: import with detected settings, every cooker setting with its effective value, cooked texels view, cube faces.    |
+| [Standalone runtime validation](proposals/standalone-runtime-validation/README.md) | Development-only targets, saved-input preparation, native/embedded capture, private protocol/ABI, comparison and cleanup.        |
+
+## The capabilities of V0.1
 
 The [ED-M08 plan](../plan/ED-M08-runtime-parity-and-standalone-validation.md)
 provides the implementation document map and execution gates. The
@@ -119,7 +125,7 @@ environment for Oxygen projects. Its design must keep authoring data, cooked
 data, live engine state, project settings, content import, scene editing, and
 engine integration as one coherent product.
 
-## What version 0.1 must establish
+## What V0.1 must establish
 
 The immediate program goal is **Oxygen Editor V0.1**. This is not a prototype or
 a temporary proof. It is the first production-quality vertical slice of the

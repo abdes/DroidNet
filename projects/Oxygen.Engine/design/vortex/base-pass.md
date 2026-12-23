@@ -33,7 +33,6 @@ work.
 - [ARCHITECTURE.md §6.2](ARCHITECTURE.md) — runtime stage table
 - [ARCHITECTURE.md §6.3.1](ARCHITECTURE.md) — deferred-core invariants
 - [ARCHITECTURE.md §7.3.3](ARCHITECTURE.md) — setup milestones
-- [PLAN.md §5](../../plan/vortex/PLAN.md) — Phase 3 work items and exit gate
 - [sceneprep-refactor.md](sceneprep-refactor.md) — prepared-scene publication
   contract
 - UE5 reference: `RenderBasePass`, `BasePassVertexShader.usf`,
@@ -391,7 +390,7 @@ The current path carries rigid transforms, material WPO and motion-vector status
 histories; masked draws apply alpha clipping before writing velocity. InitViews
 leaves skinned and morph publication arrays empty. Their runtime producers,
 histories and vertex inputs are incomplete under
-[VX-MOTION-01](../../plan/vortex/OPEN_ITEMS.md).
+[VX-MOTION-01](../../ROADMAP.md#vx-motion-01).
 
 Complete deformation velocity requires current and previous rigid, skinned,
 morph and WPO positions, plus the material's

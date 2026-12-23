@@ -180,16 +180,14 @@ resources. These are conservative separate-map examples, not a requirement to
 duplicate view-independent maps. The renderer must charge actual unique
 allocations.
 
-The subsequent
-[shadow-memory review](../../plan/vortex/exposure/EX07/EX07E/shadow-memory.md)
-validates stencil ownership and selects depth-only conventional maps, compatible
-same-frame local-map sharing and bounded allocator reuse/growth. The figures
-above remain the queried **current D32S8 baseline**, not the optimized target.
-Native large-map allocation queries halve those map sizes for D32; the GPU
-format probe matches depth/PCF results. Production cutover and timing remain
-unqualified. Scene/custom stencil and VSM products retain their own owners. D6's
-ceilings are unchanged; they do not establish a comfortable whole-engine working
-set on the 10 GiB GPU.
+The subsequent [shadow-memory design](shadow-memory.md) validates stencil
+ownership and selects depth-only conventional maps, compatible same-frame
+local-map sharing and bounded allocator reuse/growth. The figures above are the
+old **D32S8** maps. Native large-map allocation queries halve those map sizes
+for D32; the GPU format probe matches depth/PCF results. The maps now use D32.
+Scene/custom stencil and VSM products retain their own owners. D6's ceilings are
+unchanged; they do not establish a comfortable whole-engine working set on the
+10 GiB GPU.
 
 Approved configurable defaults, not preallocations:
 

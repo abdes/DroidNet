@@ -353,9 +353,6 @@ writes are also serialized per destination. Successful completion advances only
 the captured saved version; failure preserves authoring state and the previous
 saved version. Save gates for destinations are removed after all users finish.
 
-See [issue #4 implementation plan](../../plan/issue-004-save-revisions.md) for
-the deterministic storage-gated validation scenarios.
-
 ### Unsaved Document Closure
 
 The Shell's `DocumentTabs` prepares closure before removing tabs or raising

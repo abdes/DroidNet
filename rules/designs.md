@@ -1,5 +1,15 @@
 # Designs and proposals
 
+- **Purpose:** How to write a design or a proposal, and how to change one.
+- **Reviewed:** Not yet
+
+[Work in this order](#work-in-this-order) · [The document](#the-document) ·
+[Strong and weak](#strong-and-weak) ·
+[A pack of documents](#a-pack-of-documents) ·
+[Before you hand it over](#before-you-hand-it-over) ·
+[Changing a design](#changing-a-design) ·
+[Status, place, name](#status-place-name)
+
 A design lets two people succeed: the one who needs the software, and the one
 who must change it in two years without its author. Their common enemy is
 whatever makes a system hard to understand or change. Some of that belongs to
@@ -8,13 +18,6 @@ case. A design brings the first out in the open and adds as little as possible
 of the second.
 
 This page is complete. You need no other design to learn how to write one.
-
-[Work in this order](#work-in-this-order) · [The document](#the-document) ·
-[Strong and weak](#strong-and-weak) ·
-[A pack of documents](#a-pack-of-documents) ·
-[Before you hand it over](#before-you-hand-it-over) ·
-[Changing a design](#changing-a-design) ·
-[Status, place, name](#status-place-name)
 
 ## Work in this order
 
@@ -53,7 +56,8 @@ applicable".
 | 10  | Impact                | What else changes or disappears?                               |
 | 11  | Reference             | Layouts, fields and signatures to look up.                     |
 
-**Title and summary.** The title, [the status table](#status-place-name), then
+**Title and summary.** The title,
+[the purpose, status and review](documentation.md#how-a-document-starts), then
 three to six sentences: who gets what, the idea, and the most important limit.
 Someone who stops here must have understood the point.
 
@@ -150,9 +154,10 @@ scene-instances/
 
 - `README.md` can be read alone and gives the reader the whole. Its table of
   parts links each file, with its module and what it decides.
-- A part starts with the status table and one sentence on its place in the
-  whole. It uses the terms and the `S` and `D` numbers of `README.md` and never
-  repeats them.
+- A part starts with its own
+  [purpose, status and review](documentation.md#how-a-document-starts), and one
+  sentence on its place in the whole. It uses the terms and the `S` and `D`
+  numbers of `README.md` and never repeats them.
 - A part that belongs to the engine stays free of the editor. The editor's part
   links to it, never the other way round.
 
@@ -191,20 +196,16 @@ unfinished.
   and agreed.
 - When code and design disagree, ask which was intended. Never weaken the design
   to match incomplete code.
+- To review a design with the maintainer, compare all of it with the code; for a
+  proposal, its section 3. Only then does its `Reviewed` date change.
 - Keep the identifiers of requirements and decisions. When you merge documents,
   check that nothing of the source was left behind.
 
 ## Status, place, name
 
-```markdown
-| Status   | Last updated | Checked against the code | Tracked by |
-| -------- | ------------ | ------------------------ | ---------- |
-| Proposed | 2030-01-15   | Never                    | -          |
-```
-
-"Last updated" is when the meaning changed. "Checked against the code" is when
-someone compared all of it with the code, and the commit; for a proposal, its
-section 3. "Tracked by" links the open issues.
+The status is the first word of the `Status` line at the
+[start of the document](documentation.md#how-a-document-starts). What follows it
+links the open issues or the plan.
 
 | Status           | Means                                                         | Place                               |
 | ---------------- | ------------------------------------------------------------- | ----------------------------------- |

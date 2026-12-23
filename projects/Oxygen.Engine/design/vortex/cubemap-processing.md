@@ -8,9 +8,7 @@ continues to sample its authored asset independently.
 Read: [source adapter](#source-adapter), [processing](#processing),
 [SH packing](#diffuse-sh-packing), [remaining products](#remaining-products).
 [Captured-sky IBL](captured-sky-ibl.md) owns HDR precision, GGX/BRDF algorithms,
-scheduling and lifetime. [VX-IBL-01](../../plan/vortex/VX-IBL-01/README.md) owns
-delivery; [VTX-M08](../../plan/vortex/VTX-M08/README.md) retains the original
-static baseline proof.
+scheduling and lifetime.
 
 ## Source adapter
 
@@ -154,15 +152,13 @@ Local UE5.7 references that informed the retained conventions:
   `ReflectionEnvironment.cpp:621–707`: packed diffuse SH and brightness.
 - `SkyLightComponent.h:87–124`: captured versus specified source authority.
 
-The [current evidence](../../plan/vortex/VX-IBL-01/validation.md) covers
-constant and directional cubes, labelled faces, horizon/seams, HDR range,
-independent GGX and BRDF references, native filtering, material images, source
-changes and retirement. Original VTX-M08 evidence remains at its recorded
-static-diffuse scope.
+The [checks](../../tools/vortex/README.md#sky-lighting-checks) cover constant
+and directional cubes, labelled faces, horizon/seams, HDR range, independent GGX
+and BRDF references, native filtering, material images, source changes and
+retirement.
 
 ## Remaining products
 
 Cubemap blending, SkyLight AO/bent normals, baked integration, probe arrays and
-cloud capture remain
-[VX-SKY-01](../../plan/vortex/OPEN_ITEMS.md#p3--unscheduled-capabilities). They
-build on the same source validation, processing identity and lifetime.
+cloud capture remain [VX-SKY-01](../../ROADMAP.md#vx-sky-01). They build on the
+same source validation, processing identity and lifetime.

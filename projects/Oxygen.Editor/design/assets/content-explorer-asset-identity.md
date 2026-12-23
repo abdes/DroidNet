@@ -259,6 +259,12 @@ Rules:
 - the optional details pane shows identity facts, referrers and copy/locate
   actions; multi-selection shows aggregated counts. No hover tooltip carries
   information that is unavailable elsewhere.
+- a new browser shows tiles sorted by name, with the details pane closed.
+- the Cook menu is grouped as build scope (Cook selected, current folder,
+  project), published output (Inspect, Validate) and the cooking service (Pause
+  automatic cooking, Show cooking jobs).
+- an empty folder and a result with no match each give one next action, such as
+  Clear search and filters.
 - `.cooked` and other derived mounts are browsable and read-only; raw cooked
   paths appear only in details or diagnostics, never as the primary identity.
 
@@ -312,6 +318,12 @@ the top even when Missing/Broken filters are off.
 Asset identity is the virtual path, and native asset keys derive from it.
 Rename, move (tree drag, Cut/Paste) and folder rename/move therefore change
 identity and must update every authored referrer in one transaction.
+
+The path stays the identity on purpose. It is the model of Unreal, where a
+rename rewrites the referrers. Rejected: a GUID as identity. It would be another
+change of format across Data, Cooker, Content and every serializer of the
+editor, and it would still need a reverse index for the warnings of a delete and
+for Find references.
 
 - **Reference index.** Built on demand from saved authored files, cached until a
   catalog change and rebuilt inside every relocation. Each file kind is read
@@ -550,10 +562,21 @@ Manual validation belongs to the user: launching the editor, browsing a project
 with source/cooked materials, filtering states, assigning material from picker,
 deleting/breaking a descriptor, and confirming visible diagnostics.
 
-## 15. Open Issues
+## 15. Measured Speed
 
-- Thumbnails are rendered by the production renderer offscreen and cached
-  locally by identity and content revision (ED-M08.11).
+On the saved scene of 100 nodes with 1,000 authored inputs, in Release, on
+2026-09-15:
+
+| What                                        | Result                           |
+| ------------------------------------------- | -------------------------------- |
+| Loading the Content Browser, list and tiles | 1.98 s and 1.73 s                |
+| Search, 95th percentile, list and tiles     | 18.42 ms and 19.09 ms            |
+| Feedback after a cook, all four scopes      | 13 to 35 ms; the limit is 100 ms |
+
+## 16. Open Issues
+
+- Thumbnails are not built:
+  [asset thumbnails](../proposals/asset-thumbnails/README.md).
 - ED-M06 does not claim authoritative runtime `Mounted`. It shows
   `Unknown`/`NotMounted` unless a later ED-M07 mount-refresh workflow supplies
   authoritative availability.

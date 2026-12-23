@@ -12,7 +12,7 @@
 - `SceneDepth` population
 - the scene-stencil shadow-receiver bit, from each instance's resolved Receive
   Shadows, when virtual shadow maps are active
-  ([virtual-shadow-maps.md §1.2.1](virtual-shadow-maps.md#121-receiver-demand-contract))
+  ([virtual-shadow-maps.md §1.2.1](../proposals/virtual-shadow-maps/README.md#121-receiver-demand-contract))
 - `PartialDepth` publication
 - truthful `DepthPrePassCompleteness`
 
@@ -32,7 +32,6 @@ publish opaque `SceneVelocity`.
 - [ARCHITECTURE.md §5.1.3](ARCHITECTURE.md) — UE family mapping
 - [ARCHITECTURE.md §6.2](ARCHITECTURE.md) — runtime stage table
 - [ARCHITECTURE.md §6.3.1](ARCHITECTURE.md) — deferred-core invariants
-- [PLAN.md §5](../../plan/vortex/PLAN.md) — Phase 3 work items
 - UE5 reference: `RenderPrePass`, `DDM_AllOpaque*` policy family
 
 ### 1.4 Required Invariants
@@ -164,6 +163,17 @@ together:
 4. docs/tests/validation are updated as one policy change
 
 Select one velocity policy explicitly for each rendering path.
+
+### 5.1 A stream of positions only
+
+_Not built._ An opaque draw needs 12 bytes of each vertex, its position, and
+fetches the 80 bytes of `data::Vertex`. A masked draw needs 20. A second buffer
+that holds only positions would save most of that fetch, and give the same depth
+to the bit, because the positions are the same. It costs a second buffer for
+each mesh, in the asset, the uploader and the draw metadata.
+
+It is worth building when profiling shows that vertex fetch dominates the
+prepass, which needs scenes of more than a million triangles in it.
 
 ## 6. Testability and Validation
 

@@ -13,14 +13,13 @@ It assumes the stable conceptual model defined in
 
 Related documents:
 
-| Document                                       | Purpose                                    |
-| ---------------------------------------------- | ------------------------------------------ |
-| [PRD.md](PRD.md)                               | Product requirements                       |
-| [ARCHITECTURE.md](ARCHITECTURE.md)             | Stable conceptual architecture             |
-| [PLAN.md](../../plan/vortex/PLAN.md)           | Phased execution plan                      |
-| [PROJECT-LAYOUT.md](PROJECT-LAYOUT.md)         | Authoritative file placement               |
-| [Milestone roadmap](../../plan/vortex/PLAN.md) | Tracker                                    |
-| [README.md](README.md)                         | LLD package index and reserved future LLDs |
+| Document                               | Purpose                                    |
+| -------------------------------------- | ------------------------------------------ |
+| [PRD.md](PRD.md)                       | Product requirements                       |
+| [ARCHITECTURE.md](ARCHITECTURE.md)     | Stable conceptual architecture             |
+| [Roadmap](../../ROADMAP.md#-vortex)    | What is done and what is next              |
+| [PROJECT-LAYOUT.md](PROJECT-LAYOUT.md) | Authoritative file placement               |
+| [README.md](README.md)                 | LLD package index and reserved future LLDs |
 
 ## 1. Design Summary
 
@@ -382,6 +381,5 @@ The Vortex design is shaped around:
   with bounded Vortex adaptation
 - shader modules organized by subsystem, mirroring UE5 ownership boundaries
 
-Subsystem and stage designs are documented under [the designs](README.md). See
-[PLAN.md](../../plan/vortex/PLAN.md) for phased execution and
-[Milestone roadmap](../../plan/vortex/PLAN.md) for progress tracking.
+Subsystem and stage designs are documented under [the designs](README.md). The
+[roadmap](../../ROADMAP.md#-vortex) has the state of the work.

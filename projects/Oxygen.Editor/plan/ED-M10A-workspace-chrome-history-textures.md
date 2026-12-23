@@ -22,11 +22,11 @@ modules #69 creates (Shell, feature modules, ProjectExplorer, Textures).
 
 ## 3. Required LLDs
 
-- [workspace-title-bar.md](../design/application/workspace-title-bar.md),
+- [workspace-title-bar.md](../design/proposals/workspace-title-bar/README.md),
   approved 2026-10-21, with its mockups.
-- [history-panel.md](../design/documents/history-panel.md), approved 2026-10-21,
-  with its mockup.
-- [texture-editor.md](../design/asset-editors/texture-editor.md), approved
+- [history-panel.md](../design/proposals/history-panel/README.md), approved
+  2026-10-21, with its mockup.
+- [texture-editor.md](../design/proposals/texture-editor/README.md), approved
   2026-10-21, with its mockups.
 
 ## 4. Scope
@@ -109,15 +109,11 @@ design, and the branch is deleted when M10A.6 lands.
 
 ## 9. Validation Gates
 
-- Every slice: its module tests, run by the owner, and the owner's editor build.
 - Visible changes: the owner's acceptance in the running editor against the
   LLDs' scenarios and mockups.
 - Milestone exit: every scenario of the three LLDs accepted in the editor.
 
-## 10. Status Ledger Hook
-
-[IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) records progress and
-evidence per slice.
+## 10. State Of The Slices
 
 | Slice   | Status        |
 | ------- | ------------- |

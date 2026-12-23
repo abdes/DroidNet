@@ -213,9 +213,8 @@ definitions described in
   labels. `oxygen.input.on_action` takes an action asset reference only, the
   name form is removed, and two actions that share a name stay distinct. Example
   scripts declare their actions as `asset` parameters.
-- `scene-scripting-api-v1.md` §3.1 and §8 and
-  `scene-scripting-cooking-design.md` §4.2 defer to this document for
-  parameters, hooks and attachment.
+- `scene-scripting-api-v1.md` §3.1 and §8 defer to this document for parameters,
+  hooks and attachment.
 
 ## 9. Exit gates
 

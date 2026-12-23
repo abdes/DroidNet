@@ -66,7 +66,10 @@ That produces:
 - `*.stdout.log`
 - `*.stderr.log`
 
-`Run-ConventionalShadowBaseline.ps1` treats [demo_settings.json](/H:/projects/DroidNet/projects/Oxygen.Engine/tools/csm/demo_settings.json) as the canonical capture baseline, copies it into the live [demo_settings.json](/H:/projects/DroidNet/projects/Oxygen.Engine/Examples/RenderScene/demo_settings.json) before launch, then restores the original live file after the run.
+`Run-ConventionalShadowBaseline.ps1` treats
+[demo_settings.json](demo_settings.json) as the canonical capture baseline,
+copies it into the live `Examples/RenderScene/demo_settings.json` before launch,
+then restores the original live file after the run.
 
 ## Replay Workflow
 
@@ -105,8 +108,8 @@ Each phase script:
 
 ## Shared RenderDoc helpers
 
-Shared pass analyzers and helper modules live in `tools/shadows/`.
-The CSM PowerShell workflows call those shared scripts directly.
+Shared pass analyzers and helper modules live in `tools/shadows/`. The CSM
+PowerShell workflows call those shared scripts directly.
 
 ## RenderDoc Python constraint
 

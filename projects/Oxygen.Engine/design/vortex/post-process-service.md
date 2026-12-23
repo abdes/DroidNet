@@ -1,8 +1,6 @@
 # PostProcessService LLD
 
-Status: `in_progress` — exposure contract checkpoint; implementation follows the
-[ten-slice delivery plan](../../plan/vortex/exposure/README.md). Historical
-VTX-M03 closure remains at its original fixed/auto baseline scope.
+**Status:** built.
 
 ## Ownership and public boundary
 
@@ -773,7 +771,7 @@ environment owner; this item owns only exposure-related precision behavior.
 ### Agreed EX051-09 precision policy
 
 Production uses FP32/P=1. The
-[four decision pairs](../../plan/vortex/exposure/EX05.1/validation.md#ex051-05-results-and-decision)
+[four measured pairs](../../src/Oxygen/Vortex/Benchmarks/results.md#half-precision-color-against-full-precision)
 explain the choice: admitted half storage saved 106.000/398.625 MiB at 1080p/4K,
 but increased GPU frame p95 by 3.063/6.640 ms. C02/I02 retained FP32 while still
 paying admission cost. All compared outputs met the image budgets.
@@ -783,7 +781,7 @@ remains the benchmark reference; `fp32` keeps certification with FP32 storage;
 `qualified` exercises checked-half admission and retained-reader behavior.
 Dynamic production admission was rejected for its measured time cost. Resource
 lifetime and numerical requirements are unchanged. Further CPU reduction is
-[VX-CPU-01](../../plan/vortex/OPEN_ITEMS.md).
+[VX-CPU-01](../../ROADMAP.md#vx-cpu-01).
 
 | State                                                 | Concrete work                                                                                                                                                                                                                                                                                   | Exit / retry decision                                                                                                                                                                                                                                                                          |
 | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -812,11 +810,9 @@ an older completed packet before it can acknowledge a seed; a fresh packet
 acknowledges the same solved seed without reapplying it. Qualification-attempt
 failures still preserve valid authored-solve acknowledgements. The existing
 delayed-status, shared/layout, failed-solve and queued-consumer cases pass with
-explicit diagnostic selection and unchanged test identities. The 0.683 ms I02
-FP32-only measurement was an intermediate checkpoint. Subsequent CPU corrections
-and final qualification are recorded in
-[EX05.1](../../plan/vortex/exposure/EX05.1/README.md); the remaining active-CPU
-budget work is VX-CPU-01.
+explicit diagnostic selection and unchanged test identities. The
+[results](../../src/Oxygen/Vortex/Benchmarks/results.md#exposure) have the final
+cost; the remaining active-CPU budget work is VX-CPU-01.
 
 The reviewed and approved ownership API is one move-only `CommandRecording`
 returned by `Graphics::AcquireCommandRecorder`. `SubmissionPolicy::kOnScopeExit`
@@ -1593,14 +1589,13 @@ seed/remeter requests target published persistent exposure-owner handles.
 Authored acceptance is distinct from renderer capture, mask readiness and
 transition acknowledgement. Commands never write GPU state or replace a
 producer's per-view override. Ordinary commands remain available in Release. See
-[the command contract](../../Examples/DemoShell/Console.md).
+[the command contract](../../Examples/DemoShell/Docs/Console.md).
 
 EX08.2's real-app widget driver and fixtures are compiled only with the explicit
 UI-test option. They reuse the existing ImGui context and settings owners; they
 add no production readback or measurement channel. Loader setup and renderer
-inspection retain their engine-thread requirement. Debug/Release qualification,
-ordinary-build isolation and final acceptance are recorded in
-[EX10 closeout](../../plan/vortex/exposure/EX10/validation.md).
+inspection retain their engine-thread requirement. Debug, Release and ordinary
+builds without the driver were qualified.
 
 ## Unified solve controls (slice 4 implementation)
 

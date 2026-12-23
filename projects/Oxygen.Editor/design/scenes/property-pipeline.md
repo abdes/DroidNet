@@ -206,9 +206,8 @@ Earlier ED-M03/04/05 evidence remains scoped to its originally recorded work:
 
 Schema properties, specialized adapters, revision-aware resynchronization, and
 explicit material Save/Cook preview are the V0.1 contract. No alternative wire
-or property architecture remains undecided. Unchecked gates are implementation/
-validation work; progress lives in
-[IMPLEMENTATION_STATUS.md](../../plan/IMPLEMENTATION_STATUS.md).
+or property architecture remains undecided. Unchecked gates are implementation
+and validation work.
 
 ## 16. Landed Foundations And Issue Ownership
 

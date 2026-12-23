@@ -128,6 +128,5 @@ See the [test guide](tests/README.md) for project selection and fixture
 ownership.
 
 Keep source-level tests, real tool execution, cooked-root validation, and
-standalone/visual validation distinct. Current workflow evidence belongs in
-[IMPLEMENTATION_STATUS.md](../Oxygen.Editor/plan/IMPLEMENTATION_STATUS.md); test
-files alone do not close those gates.
+standalone/visual validation distinct. Test files alone do not close those
+gates.

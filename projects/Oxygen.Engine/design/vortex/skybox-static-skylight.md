@@ -8,9 +8,7 @@ Read: [authoring](#authoring), [background selection](#background-selection),
 [rendering](#rendering), [follow-ups](#follow-up-capabilities).
 [Captured-sky IBL](captured-sky-ibl.md) owns lighting math, capture and
 scheduling; [cubemap processing](cubemap-processing.md) owns specified-source
-conventions. [VTX-M08](../../plan/vortex/VTX-M08/README.md) records the original
-static baseline; [VX-IBL-01](../../plan/vortex/VX-IBL-01/README.md) owns
-complete sky lighting.
+conventions.
 
 ## Authoring
 
@@ -30,6 +28,20 @@ The obsolete SkyLight capture-mode boolean is removed. Scene v8 and settings v6
 use automatic source-change scheduling; see the
 [migration contract](captured-sky-ibl.md#11-automatic-scheduling-and-canonical-migration)
 for migration and recooking. Fog's capture-visibility flag remains separate.
+
+### Giving a photographed sky a physical level
+
+The intensity of a cube is what its author put in it; the renderer never scales
+it in secret. To give a sky a known illuminance:
+
+1. Measure it: integrate the luminance over the upper hemisphere, weighted by
+   the cosine, `E_raw = ∫∫ L cos θ sin θ dθ dφ`. `CubeIlluminance` does this.
+2. Remove the photographed sun and fill it with the sky around it, when a
+   directional light plays the sun. Otherwise it lights the scene twice.
+3. Set the intensity to `E_target / E_raw`.
+
+A sky captured from the atmosphere needs none of this. It already has physical
+units, so its intensity stays 1.
 
 ## Background selection
 
@@ -97,20 +109,16 @@ DemoShell shows source readiness/failure and keeps valid lighting visible while
 runtime updates are pending. Generation, age, timing and GPU metadata belong in
 Frame Diagnostics. Existing `ibl-only` and `direct-plus-ibl` modes separate the
 indirect/direct contributions. Raw-sky, irradiance and specular diagnostic views
-remain tracked by
-[VX-DIAG-02](../../plan/vortex/OPEN_ITEMS.md#p2--engineering-follow-ups);
-product availability alone does not implement a diagnostic view.
+remain tracked by [VX-DIAG-02](../../ROADMAP.md#-vortex); product availability
+alone does not implement a diagnostic view.
 
-[VTX-M08 validation](../../plan/vortex/VTX-M08/validation.md) retains the
-original skybox, SH, ABI and allocation proofs. Current product, capture,
-forward/deferred, native/editor and lifecycle checks are in
-[VX-IBL-01 validation](../../plan/vortex/VX-IBL-01/validation.md). Paired
-captures show that direct lighting remains unchanged while previously black
-exterior walls gain sky lighting and visible material detail.
+Current product, capture, forward/deferred, native/editor and lifecycle checks
+are in the [Vortex tools](../../tools/vortex/README.md#sky-lighting-checks).
+Paired captures show that direct lighting remains unchanged while previously
+black exterior walls gain sky lighting and visible material detail.
 
 ## Follow-up capabilities
 
 Cubemap blending, SkyLight AO/shadowing, baked integration and broader probes
 remain VX-SKY-01. A procedural disk over a static cubemap is VX-SKY-02.
-[OPEN_ITEMS.md](../../plan/vortex/OPEN_ITEMS.md) owns their priority and next
-actions.
+[roadmap](../../ROADMAP.md#to-decide) owns their priority and next actions.

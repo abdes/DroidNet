@@ -80,6 +80,5 @@ execution result.
 
 - [Property pipeline LLD](../Oxygen.Editor/design/scenes/property-pipeline.md).
 - [Documents and commands LLD](../Oxygen.Editor/design/documents/documents-and-commands.md).
-- [Implementation status](../Oxygen.Editor/plan/IMPLEMENTATION_STATUS.md).
 - `JsonSchema.Net` provides schema evaluation; package versions are centrally
   managed.

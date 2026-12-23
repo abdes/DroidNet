@@ -1,8 +1,9 @@
 # Crash recovery
 
-| Status   | Last updated | Checked against the code            | Tracked by |
-| -------- | ------------ | ----------------------------------- | ---------- |
-| Proposed | 2026-12-22   | Section 3: 2026-12-22, at 0bf0de990 | -          |
+- **Purpose:** How unsaved work survives a crash of the editor.
+- **Status:** Proposed. Its section 3 was compared with the code on 2026-12-22,
+  at `0bf0de990`.
+- **Reviewed:** Not yet
 
 When the editor crashes, the author restarts it, opens the project and finds the
 work there: the same documents, with the changes they had, still unsaved. The

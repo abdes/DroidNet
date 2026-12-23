@@ -11,7 +11,7 @@ Related:
 
 - [ARCHITECTURE.md](ARCHITECTURE.md)
 - [DESIGN.md](DESIGN.md)
-- [PLAN.md](../../plan/vortex/PLAN.md)
+- [Roadmap](../../ROADMAP.md#-vortex)
 - [PROJECT-LAYOUT.md](PROJECT-LAYOUT.md)
 
 ## 1. Problem Statement

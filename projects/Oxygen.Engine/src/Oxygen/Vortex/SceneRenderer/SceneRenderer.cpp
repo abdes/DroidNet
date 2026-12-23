@@ -2155,8 +2155,9 @@ auto SceneRenderer::RenderCurrentView(
   // Select initializer lists, not temporary vectors, in diagnostic aggregates.
   // MSVC 19.51 leaks vector proxies for conditional member initializers.
   // Constructing each member directly from the selected list avoids that
-  // lifetime bug and the extra vector move. See the EX07A heap-leak validation
-  // note.
+  // lifetime bug and the extra vector move. Outside the engine, with
+  // /MDd, a vector member initialized by `flag ? Vector {"a"} : Vector {}`
+  // leaks 16 bytes.
 
   // Stage 2: InitViews
   if (ctx.current_view.prepared_frame == nullptr) {

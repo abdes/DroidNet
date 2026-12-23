@@ -732,9 +732,6 @@ separately approved:
 
 Native packaging uses descriptor-local bindings. Data owns the
 [descriptor-local reference contract](../../../Data/Docs/binary_packing_discipline.md#descriptor-local-references-m08f1).
-The
-[format milestone](../../../../../../Oxygen.Editor/plan/ED-M08.F1-descriptor-local-references.md)
-owns the remaining editor scene-reference authoring and qualification.
 
 ### Producer and packaging boundary
 
@@ -779,6 +776,18 @@ but do not force inclusion or ownership. The source's typed validation
 establishes descriptor/inventory agreement before publication; packaging
 performs generic graph/table checks rather than introducing another descriptor
 decoder.
+
+### A pak as an input
+
+A pak is planned like a loose folder: resources, dependencies and digests go
+through the same path. Copying only its directory would give a package with
+missing data.
+
+- Index zero of a resource table is its null entry. When a patch filter removes
+  the null entry of an input, the index stays reserved; otherwise the first real
+  resource would take the index that means "none".
+- Script parameters are written in the order of their owner and slot, like the
+  slot records, even when the source file stores them in another order.
 
 ### Ordered layers and patch baselines
 

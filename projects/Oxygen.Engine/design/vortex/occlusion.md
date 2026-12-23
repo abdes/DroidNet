@@ -47,7 +47,7 @@ It does not own:
 - HZB construction, owned by `ScreenHzbModule` ([hzb.md](hzb.md))
 - mesh-view splitting and bounds, owned by geometry cooking
   ([geometry pipeline](../../src/Oxygen/Cooker/Docs/Import/geometry_work_pipeline_v2.md#mesh-build-performed-by-meshbuildpipeline),
-  [format](../content/geometry-cooking-architecture.md#95-meshviewdesc-40-bytes-pakformat_geometryh))
+  [format](../../src/Oxygen/Cooker/Docs/Import/geometry-cooking-architecture.md#95-meshviewdesc-40-bytes-pakformat_geometryh))
 
 ### 1.2 Stage Position
 
@@ -117,7 +117,7 @@ struct DrawCullRecord {        // 32 bytes, std430-compatible
 - **Deformed meshes.** Skinned and morphed draws use the same bind-pose bounds
   as scene-prep frustum culling. Occlusion is never less conservative than the
   frustum test for them. Their bounds under animation are a deformation-runtime
-  concern ([VX-MOTION-01](../../plan/vortex/OPEN_ITEMS.md)).
+  concern ([VX-MOTION-01](../../ROADMAP.md#vx-motion-01)).
 - **Flags.** `DrawCullFlags` mirrors what culling needs from
   `DrawMetadata.flags`: opaque, masked, transparent, shadow caster, main-view
   visible. Everything else stays in `DrawMetadata`.
@@ -212,7 +212,7 @@ A list is a pass's ordered candidate draws plus a visibility predicate:
   segment needs its own PSO. Runs, not regrouping, keep the CPU order across
   segments, which back-to-front translucency requires. A pass that writes a
   per-draw stencil value (the depth prepass's shadow-receiver bit,
-  [virtual-shadow-maps.md §1.2.1](virtual-shadow-maps.md#121-receiver-demand-contract))
+  [virtual-shadow-maps.md §1.2.1](../proposals/virtual-shadow-maps/README.md#121-receiver-demand-contract))
   adds that value to the segment key and sets the stencil reference per segment.
 - The CPU uploads the candidates and the segment table once per list.
 
@@ -547,11 +547,11 @@ Documents updated with the implementation:
 - [translucency.md](translucency.md)
 - [shadow-service.md](shadow-service.md) (two-phase caster lists)
 
-[OPEN_ITEMS.md](../../plan/vortex/OPEN_ITEMS.md):
+[roadmap](../../ROADMAP.md#to-decide):
 
 - VX-OCC-01 (shadow reuse of camera visibility) is resolved by §6.4: no reuse.
 - VX-OCC-02 (AABB candidates) is resolved by §2.1.
-- [VX-OCC-04](../../plan/vortex/VX-OCC-04/README.md) delivered this design.
+
 - VX-OCC-05 and VX-OCC-06 track §10.
 - VX-CULL-01 (CPU per-submesh culling stability) is unaffected.
 

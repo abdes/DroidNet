@@ -2,11 +2,12 @@
 
 This directory contains Vortex-specific capture analysis and probe scripts.
 
-`AnalyzeRenderDocIblProducts.py` checks the VX-IBL-01 constant-cube producer
-fixture: dispatch order, six faces/eight mips, SH and final metadata.
+`AnalyzeRenderDocIblProducts.py` checks the constant-cube producer fixture:
+dispatch order, six faces/eight mips, SH and final metadata.
 `-PassName IblSurface` checks the shared evaluator and BRDF lookup in its
-controlled native material fixture. Capture and replay commands live in the
-[milestone validation](../../plan/vortex/VX-IBL-01/validation.md).
+controlled native material fixture. The
+[sky lighting checks](#sky-lighting-checks) have the capture and replay
+commands.
 
 `SummarizeIblUpdate.py <run-directory>` checks matching CPU/GPU sample windows
 and reports atmosphere LUT plus IBL producer interval unions. Use
@@ -25,6 +26,167 @@ new output directory per process. Each run measures 1,800 immediate updates
 after 120 warmup frames at 60 Hz, with product storage snapshots and final GPU
 metadata validation. It reports size/cost scaling; the capture performance gates
 remain at the specified 128-face reference.
+
+## Exposure checks
+
+Run them from `projects/Oxygen.Engine`. The arithmetic and format audit needs no
+GPU:
+
+```powershell
+python tools/vortex/audit_exposure_contract.py --output out/build-ninja/analysis/vortex/exposure-lightbench/contract-audit
+```
+
+The independent reference, then the real exposure pass on known inputs:
+
+```powershell
+python tools/vortex/exposure_reference.py
+./out/build-ninja/bin/Debug/Oxygen.Vortex.Exposure.Tests.exe
+```
+
+A capture of the meter with a locked exposure, and its analysis:
+
+```powershell
+./out/build-ninja/bin/Debug/Oxygen.Examples.VortexBasic.exe --validation-scene exposure-locked --validation-exposure-ev=160 --frames 20 --fps 10 --vsync false --debug-layer true --capture-provider renderdoc --capture-load search --capture-from-frame 10 --capture-frame-count 1 --capture-output out/build-ninja/analysis/vortex/exposure-lightbench/metering/locked-meter -v=-1
+./tools/shadows/Invoke-RenderDocUiAnalysis.ps1 -CapturePath out/build-ninja/analysis/vortex/exposure-lightbench/metering/locked-meter_capture.rdc -UiScriptPath tools/vortex/AnalyzeRenderDocExposureMeter.py -PassName Auto160 -ReportPath out/build-ninja/analysis/vortex/exposure-lightbench/metering/locked-meter-analysis.txt -AnalysisTimeoutSeconds 60
+```
+
+Several views at once:
+
+```powershell
+./tools/vortex/Run-VortexMultiViewValidation.ps1 -Output out/build-ninja/analysis/vortex/exposure-lightbench/multiview -Frame 5 -RunFrames 65 -Fps 30 -BuildJobs 4
+```
+
+## Sky lighting checks
+
+### Lookup textures
+
+From the engine directory in a Visual Studio developer shell, build and run
+`Oxygen.Vortex.UploadCoordinator.Tests`, `Oxygen.Vortex.UploadPlanner.Tests`,
+`Oxygen.Vortex.LightingService.Tests`, `Oxygen.Vortex.Exposure.Tests` and
+`Oxygen.Vortex.LightingGpuAbi.Tests` in Debug and Release with the normal
+`cmake --build out/build-ninja --config <configuration> --target <targets>`. Run
+the first three suites in full; Exposure filter `ExposureGpuTest.Immutable*Lut*`
+covers the six native checks. LightingGpuAbi filters `IblBrdfLookupTest.*`,
+`IblConvolutionGpuTest.BrdfLookupIsSharedAndRequiredByGenerations`,
+`IblConvolutionGpuTest.SurfaceRecordingRetainsBrdfAfterCacheAndProductRelease`
+and `LightingGpuAbiTest.IblBrdfNativeUnormSamplingHasNoSecondRemap` cover the
+four consumer checks (join with `:`).
+
+For exact-texel captures, put RenderDoc on `PATH`, set `OXYGEN_EXPOSURE_CAPTURE`
+to an absolute prefix under `out/`, and run Exposure filter
+`ExposureGpuTest.ImmutableIblLutPreservesEveryTexelAfterOwnerRelease` or
+`ExposureGpuTest.ImmutableEnergyLutPreservesEveryBitAfterServiceRelease`. The
+same capture hook with
+`IblSurfaceGpuTest.ImagesAgreeAcrossPublishedAndOffscreenPaths` runs the
+144-case image matrix. Replay captures serially with
+`tools/shadows/Invoke-RenderDocUiAnalysis.ps1`,
+`-UiScriptPath tools/vortex/AnalyzeRenderDocImmutableLut.py` and the matching
+`-PassName` documented in that analyzer. Supply absolute capture/report paths;
+keep generated output under ignored `out/`. Native readback checks texel
+contents; use production deferred, forward and translucent modes to inspect
+consumer reads.
+
+### Products, captures and timing
+
+For specified-size scaling, use
+`IblUpdateBenchmark.DISABLED_SpecifiedCubeUpdates` with `OXYGEN_IBL_FACE_SIZE`
+set to 64, 128, 256 or 512 and a fresh `OXYGEN_IBL_TIMING_OUTPUT` directory per
+process. Use the same summary tool below, and run the four one after the other.
+
+For the isolated timing workload, build `Oxygen.Vortex.Exposure.Benchmarks` in
+Release. Set `OXYGEN_IBL_STABLE_POWER=1` (Windows Developer Mode required) and
+`OXYGEN_IBL_TIMING_OUTPUT` to a new directory, then run the binary with
+`--gtest_also_run_disabled_tests`
+`--gtest_filter=IblUpdateBenchmark.DISABLED_CapturedSunUpdates -v=-1`. Run
+`tools/vortex/SummarizeIblUpdate.py <run-directory>` for CPU/GPU window checks
+and update interval unions. For Tracy attribution use the same target in
+`out/build-tracy-ninja`, activate its generated Release Conan runtime
+environment, and start `tracy-capture -a 127.0.0.1 -o <trace>` before the
+binary. `tracy-csvexport -g <trace>` exports the per-dispatch GPU events.
+
+Use `--gtest_filter=IblUpdateBenchmark.DISABLED_ScheduledSunUpdates` for the
+automatic runtime workload. Its CSV also records source age, candidate
+completion and feedback sample count; the summary reports the unchanged
+cost/latency gates. Use a fresh output directory for each measurement.
+
+From the repository root in a Visual Studio developer shell:
+
+```powershell
+cmake --build projects/Oxygen.Engine/out/build-ninja --config Release --target Oxygen.Vortex.LightingGpuAbi.Tests Oxygen.Vortex.EnvironmentLightingService.Tests --parallel 8
+& projects/Oxygen.Engine/out/build-ninja/bin/Release/Oxygen.Vortex.LightingGpuAbi.Tests.exe '--gtest_filter=*Ibl*'
+& projects/Oxygen.Engine/out/build-ninja/bin/Release/Oxygen.Vortex.EnvironmentLightingService.Tests.exe
+```
+
+For fog and sky, also build `Oxygen.Vortex.Exposure.Tests` and run its
+`--gtest_filter=*Fog*:*Sky*` subset. Run LightingGpuAbi with
+`--gtest_filter=*Ibl*:*HeightFog*`. To reproduce the visible-fog capture, set
+`OXYGEN_EXPOSURE_CAPTURE` to an absolute capture prefix and run
+`--gtest_filter=*FogOnlySky*`; replay with the existing wrapper and
+`tools/vortex/AnalyzeRenderDocSkyHeightFog.py`, pass name `SkyHeightFog`.
+
+For the capture adapter, run LightingGpuAbi test filter `*CapturedFogProduces*`
+with `OXYGEN_IBL_CAPTURE` set. Replay that capture with
+`tools/vortex/AnalyzeRenderDocIblProducts.py`, pass name `IblFogCapture`.
+
+For the atmosphere source, run Exposure test filter `*CapturedAtmosphereUses*`
+with `OXYGEN_EXPOSURE_CAPTURE` set. Replay with
+`tools/vortex/AnalyzeRenderDocCapturedSky.py`, pass name `CapturedSky`.
+
+To capture and replay the constant-cube producer test:
+
+```powershell
+$env:OXYGEN_IBL_CAPTURE = 'H:/projects/DroidNet/projects/Oxygen.Engine/out/build-ninja/ibl-capture/constant'
+& projects/Oxygen.Engine/out/build-ninja/bin/Release/Oxygen.Vortex.LightingGpuAbi.Tests.exe '--gtest_filter=IblConvolutionGpuTest.ConstantCubePreservesEveryFaceAndMip'
+Remove-Item Env:OXYGEN_IBL_CAPTURE
+& projects/Oxygen.Engine/tools/shadows/Invoke-RenderDocUiAnalysis.ps1 -CapturePath out/build-ninja/ibl-capture/constant_capture.rdc -UiScriptPath tools/vortex/AnalyzeRenderDocIblProducts.py -PassName IblProducts -ReportPath out/build-ninja/ibl-capture/products.txt
+```
+
+For the surface capture, use the same commands with test filter
+`IblConvolutionGpuTest.SurfaceEvaluationMatchesDiffuseAndSplitSumReference` and
+analyzer `-PassName IblSurface`. Set `OXYGEN_IBL_IMAGE` to an absolute `.pfm`
+path when running
+`IblConvolutionGpuTest.OffscreenDielectricAndMetalRoughnessImage` to export the
+linear samples.
+
+### Capture and editor checks
+
+Run the capture checks with Release tests
+`ExposureGpuTest.CapturedAtmosphereUsesGlobalAnchorAndIgnoresViewExposure`
+(`OXYGEN_EXPOSURE_CAPTURE`) and
+`IblConvolutionGpuTest.MultiFrameJobPublishesOnlyCompleteProducts`
+(`OXYGEN_IBL_CAPTURE`). Set each variable to an absolute prefix under ignored
+`out/`, then replay with `tools/shadows/Invoke-RenderDocUiAnalysis.ps1` and
+`AnalyzeRenderDocCapturedSky.py` / `AnalyzeRenderDocIblJobs.py` respectively.
+For the editor, build the app, Interop native tests and WorldEditor UI tests
+with `MSBuild.exe /m`; run `EnvironmentCommandCliTests` and the UI cases
+`CapturedSkyInspectorHistoryReopenAndViewRecreationUseCurrentProducts` and
+`PublicationPauseThenViewportDestructionKeepsNativeFrameAlive` using VS VSTest.
+DemoShell uses `OXYGEN_UI_TEST_FILTER` and `OXYGEN_UI_TEST_SETTINGS` to select
+the widget case and isolated settings. Captures, logs and test results stay in
+`out/`.
+
+### Cubemap geometry
+
+Reproduce geometry with LightingGpuAbi filter
+`LightingGpuAbiTest.CubemapGeometry*`; product filters are
+`IblConvolutionGpuTest.ConstantCubePreservesEveryFaceAndMip`,
+`IblConvolutionGpuTest.DirectionalCubeMatchesAnalyticDiffuseInOxygenAxes`,
+`*Rotation*` and `*Hemisphere*`. Run Exposure filter
+`IblSurfaceGpuTest.ImagesAgreeAcrossPublishedAndOffscreenPaths` for images. For
+shader identity, compare the `DXIL` chunks in ShaderBake's per-request module
+artifacts from normal Release builds of the baseline and this extraction. Keep
+generated artifacts in ignored `out/`.
+
+### Atmosphere and fog
+
+Reproduce correctness with Exposure filter
+`*Fog*:ExposureGpuTest.VolumetricPhaseScattersTowardEachAtmosphereLight`. For
+timing, run `ExposureProfilingOverheadTest.DISABLED_ReleaseMixedBaseline` with
+`OXYGEN_EXPOSURE_BASELINE_CASE=M01`, `OXYGEN_EXPOSURE_BASELINE_FRAMES=12000` and
+a fresh `OXYGEN_EXPOSURE_BASELINE_RUN`; then run
+`IblSceneBenchmark.DISABLED_Authoring` with a fresh `OXYGEN_IBL_TIMING_OUTPUT`.
+Both use the Release Exposure.Benchmarks executable and
+`--gtest_also_run_disabled_tests`. Keep generated files under ignored `out/`.
 
 ## Proof Automation Contract
 

@@ -8,8 +8,8 @@
 
 Two pipelines cook scripting content:
 
-- **ScriptAssetImportPipeline** cooks one script source into a script asset:
-  its descriptor, its declared parameters and, when embedded or compiled, its
+- **ScriptAssetImportPipeline** cooks one script source into a script asset: its
+  descriptor, its declared parameters and, when embedded or compiled, its
   payload rows in the cooked root's script tables.
 - **ScriptingSidecarImportPipeline** applies a scripting sidecar to a cooked
   scene: it gives nodes script slots with parameter values, and changes the
@@ -33,11 +33,11 @@ A scene that is cooked again keeps the scripts its sidecar gave it
    source, by static analysis (`oxygen.param.*`), never from a manifest. An
    analysis error fails the cook as `script.<analyzer code>`.
 4. Compile when asked. Empty bytecode is `script.asset.compile_failed`.
-5. Store the source: embedded as a row of the script tables, or external as
-   the source's mount path, `/<Mount>/<path>`. A source outside every mount
-   cannot be external (`script.asset.external_source_unmounted`).
-6. Store the bytecode, when compiled, as a row of the script tables. Bytecode
-   is always embedded.
+5. Store the source: embedded as a row of the script tables, or external as the
+   source's mount path, `/<Mount>/<path>`. A source outside every mount cannot
+   be external (`script.asset.external_source_unmounted`).
+6. Store the bytecode, when compiled, as a row of the script tables. Bytecode is
+   always embedded.
 7. Emit the descriptor.
 
 ### Options
@@ -55,9 +55,9 @@ Embedded payloads live in a pair of files in the cooked root:
 `Resources/scripts.data` holds the payload bytes. Row 0 is reserved and empty,
 so a payload's index is never 0.
 
-Each import that adds a payload holds the cooked root's script table lock,
-reads both files whole, appends its row and bytes, and publishes both files
-again. It writes `scripts.data` first, then `scripts.table`:
+Each import that adds a payload holds the cooked root's script table lock, reads
+both files whole, appends its row and bytes, and publishes both files again. It
+writes `scripts.data` first, then `scripts.table`:
 
 - An interrupted write leaves either the old pair, or new data whose prefix is
   the old data under the old table. Both are whole.
@@ -70,28 +70,28 @@ Both files are registered with the cooked root's index.
 
 ### Descriptor
 
-The descriptor is a `ScriptAssetDesc`, then one `ScriptParamRecord` per
-declared parameter, then the descriptor's string table, which holds the
-parameter keys, string defaults and the external source path. The runtime
-script loader (`Content/Loaders/ScriptLoader`) is the one reader of this
-format; the cooker reads declarations back through it.
+The descriptor is a `ScriptAssetDesc`, then one `ScriptParamRecord` per declared
+parameter, then the descriptor's string table, which holds the parameter keys,
+string defaults and the external source path. The runtime script loader
+(`Content/Loaders/ScriptLoader`) is the one reader of this format; the cooker
+reads declarations back through it.
 
 ## Scripting sidecars
 
-`ScriptingSidecarImportJob` reads the sidecar from the request's inline JSON
-or from its source file.
+`ScriptingSidecarImportJob` reads the sidecar from the request's inline JSON or
+from its source file.
 
 ### Document
 
-The schema is `Import/Internal/Schemas/oxygen.scripting-sidecar.schema.json`.
-A bare array of bindings is read as `{ "bindings": [...] }`.
+The schema is `Import/Internal/Schemas/oxygen.scripting-sidecar.schema.json`. A
+bare array of bindings is read as `{ "bindings": [...] }`.
 
-- `bindings`: each row gives the node `node_index` the slot `slot_id` (a
-  UUID), running `script_virtual_path`, with an optional `execution_order` and
+- `bindings`: each row gives the node `node_index` the slot `slot_id` (a UUID),
+  running `script_virtual_path`, with an optional `execution_order` and
   `params`.
 - `instance_bindings`: each row changes `params` of the slot `slot_id` of the
-  node `node_path` names below the instance root `node_index`. `node_path`
-  lists node IDs, one per level of nesting.
+  node `node_path` names below the instance root `node_index`. `node_path` lists
+  node IDs, one per level of nesting.
 - A parameter is `{ key, type, value }`. Types: `bool`, `int32`, `float`,
   `string`, `vec2`, `vec3`, `vec4`, `asset` (a reference) and `node`
   (`{ "node": <index>, "path": [...] }`, where `path` names a node inside the
@@ -112,14 +112,14 @@ node and slot are refused while the document is read.
 4. Read the declarations of every script the rows bind, and of the scripts of
    the slots of every instanced scene, through the runtime script loader.
 5. Build the scripts, row by row:
-   - The node index must be in the scene, and the script reference must name
-     a mounted script asset.
+   - The node index must be in the scene, and the script reference must name a
+     mounted script asset.
    - The script's declarations must be readable
      (`script.sidecar.script_declarations_unreadable`).
    - Each parameter must be declared (`script.sidecar.param_undeclared`), with
      the declared type (`script.sidecar.param_type_mismatch`). An asset value
-     must name an asset of the declared kind. A node value must be a node of
-     the scene; with a path, the node must be an instance root.
+     must name an asset of the declared kind. A node value must be a node of the
+     scene; with a path, the node must be an instance root.
 6. Merge: a node the sidecar names has its slots replaced; other nodes keep
    theirs. Changes of the instance roots the sidecar names are replaced; other
    changes are kept.
@@ -141,15 +141,17 @@ node and slot are refused while the document is read.
    script and asset keys only its old scripts named, and gain those its new
    scripts name.
 
-Any error leaves the scene as it was.
+Any error leaves the scene as it was. It does not undo script assets that the
+same run has already cooked: each request is committed on its own. Two in-flight
+scenes with the target's virtual path are an error, never a choice.
 
 ### Result
 
 Everything the sidecar gives lives in the scene descriptor:
 
 - the `kScripting` component table: per scripted node, its range of slots;
-- the script slot table: per slot, its ID, script key, execution order and
-  range of parameters;
+- the script slot table: per slot, its ID, script key, execution order and range
+  of parameters;
 - the parameter records, after the slots; string values and keys join the
   scene's string table;
 - the `kScriptParamOverride` component table: the instance changes, sorted by
@@ -168,8 +170,8 @@ is kept:
   keeps its own slots.
 - The slots of a node that is gone are dropped, with the warning
   `scene.scripts.node_missing`.
-- A node value naming a node that is gone, or naming a node by path below a
-  node that no longer roots an instance, is unset, with the warning
+- A node value naming a node that is gone, or naming a node by path below a node
+  that no longer roots an instance, is unset, with the warning
   `scene.scripts.node_value_missing`.
 - An instance change whose node is gone, or no longer roots an instance, is
   dropped, with the warning `scene.scripts.change_node_missing`.
@@ -180,9 +182,8 @@ When the listed scene cannot be read, the cook fails with
 ## Decisions
 
 - One encoder (`data::EncodeScript`) writes the script descriptor, for the cook
-  and for PakTool's sealing, and the runtime script loader reads it. The
-  sidecar reads declarations through the loader, never with a copy of the
-  layout.
+  and for PakTool's sealing, and the runtime script loader reads it. The sidecar
+  reads declarations through the loader, never with a copy of the layout.
 - A sidecar checks what the mounted content lets it check, and leaves the rest
   to instantiation with a warning: a missing scene or script can be cooked
   later. Content that is there but cannot be read is an error, since no later

@@ -1,7 +1,7 @@
 # Nexus slot retirement and completion-controlled reuse
 
 Nexus separates identity retirement from safe index reuse. Graphics consumers
-supply completion; the planned accounting adapter tracks owners, uses and pins.
+supply completion; the accounting adapter tracks owners, uses and pins.
 
 Read: [core API](#2-types-and-api),
 [state and synchronization](#3-state-and-synchronization),
@@ -15,7 +15,7 @@ the index only after the owning subsystem has finished every use of that
 allocation.
 
 `IndexReuse` owns generation and slot state. Its caller owns resources, the free
-list, use counts and the completion condition. The planned
+list, use counts and the completion condition. The
 [accounting adapter](#10-owner-and-use-accounting) centralizes count bookkeeping
 under the caller's lock; admission and GPU completion remain caller decisions. A
 graphics caller obtains completion from Graphics. Nexus owns no GPU resources
@@ -354,9 +354,7 @@ passed from Vortex keep the dependency direction
 
 ## 10. Owner and use accounting
 
-[`RetirementState`](../RetirementState.h) implements the accounting adapter;
-[VX-IBL-01.S7.3](../../../../plan/vortex/VX-IBL-01/README.md#s7-work-items) owns
-adopter qualification.
+[`RetirementState`](../RetirementState.h) implements the accounting adapter.
 
 **Owner:** a small `Nexus/RetirementState.h` adapter above
 [`IndexReuse`](../IndexReuse.h). Migrate

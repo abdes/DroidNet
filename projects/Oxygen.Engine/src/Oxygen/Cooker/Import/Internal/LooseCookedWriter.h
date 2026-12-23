@@ -163,7 +163,7 @@ struct LooseCookedWriteResult final {
  ### Commits
 
  It writes the root by the [loose root
- publication](../../../../../design/proposals/cooked-sources/root-publication.md)
+ publication](../../../../../design/content/cooked-sources/root-publication.md)
  protocol. The index it publishes at `Finish` is the root's next commit, and
  nothing else commits anything:
 

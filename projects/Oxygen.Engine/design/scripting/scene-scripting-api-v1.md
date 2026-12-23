@@ -1,13 +1,12 @@
 # Scene Scripting API v1 (Production)
 
-**Date:** 2026-02-19
-**Status:** Design / Reference
+**Date:** 2026-02-19 **Status:** Design / Reference
 
-Audience: Engine, tools, gameplay scripting
-Language target: Luau / Lua 5.1-style runtime with Luau extensions (vector type)
+Audience: Engine, tools, gameplay scripting Language target: Luau / Lua
+5.1-style runtime with Luau extensions (vector type)
 
-This document defines the authoritative v1 scene scripting API for Oxygen.
-It is a production API, not a transitional API.
+This document defines the authoritative v1 scene scripting API for Oxygen. It is
+a production API, not a transitional API.
 
 This document supersedes `design/Scripting_Scene_API_V1.md`.
 
@@ -20,8 +19,10 @@ This document supersedes `design/Scripting_Scene_API_V1.md`.
    - property-style access for common state where safe
 3. Keep behavior deterministic and explicit under failure.
 4. Remove obsolete/legacy script APIs entirely.
-5. Map cleanly to existing C++ scene systems without exposing internal implementation details.
-6. Reuse existing core script packs and conventions instead of duplicating utility APIs.
+5. Map cleanly to existing C++ scene systems without exposing internal
+   implementation details.
+6. Reuse existing core script packs and conventions instead of duplicating
+   utility APIs.
 
 ## 2. Conventions and Contracts
 
@@ -41,12 +42,14 @@ This document supersedes `design/Scripting_Scene_API_V1.md`.
 2. `quat` uses `oxygen.math.quat(...)` userdata.
 3. Arrays are Lua sequence tables (1-based).
 4. Optional values return `nil`.
-5. Direction defaults are sourced from `oxygen.conventions` values, not duplicated constants.
+5. Direction defaults are sourced from `oxygen.conventions` values, not
+   duplicated constants.
 
 ## 2.3 Error Model
 
 1. Programmer errors (wrong arity/type): throw Lua error.
-2. Runtime state misses (no match, missing component): return `nil` or `false` per function contract.
+2. Runtime state misses (no match, missing component): return `nil` or `false`
+   per function contract.
 3. Dead node access:
 
 - getters return `nil`
@@ -58,7 +61,8 @@ This document supersedes `design/Scripting_Scene_API_V1.md`.
 
 1. Query and read APIs are always allowed.
 2. Mutating APIs are allowed only in engine-approved phases.
-3. If mutation is disallowed for current phase, throw a clear Lua error including function name and active phase.
+3. If mutation is disallowed for current phase, throw a clear Lua error
+   including function name and active phase.
 
 ## 2.5 Stability
 
@@ -66,7 +70,8 @@ This document supersedes `design/Scripting_Scene_API_V1.md`.
 2. Legacy names listed in section 12 must not be exported.
 3. Runtime identity semantics are explicit:
 
-- `SceneNode` identity is a runtime handle (`NodeHandle`: index + scene_id), valid only while the node is alive.
+- `SceneNode` identity is a runtime handle (`NodeHandle`: index + scene_id),
+  valid only while the node is alive.
 - `scene_id` is allocated at runtime and can be reused after scene destruction.
 - No API in this spec implies cross-run persistence of scene/node ids.
 
@@ -78,19 +83,19 @@ The module is exposed as `oxygen.scene`.
 
 Superseded by [scene script hosting](scene-script-hosting.md#32-instances)
 (design, 2026-10-11): hooks receive the instance `self`, `self.node` and
-`self.params` replace both functions below, and the functions are removed
-when that design is implemented.
+`self.params` replace both functions below, and the functions are removed when
+that design is implemented.
 
-1. `scene.current_node(ctx) -> SceneNode?`
-   Returns the node bound to the executing slot context.
+1. `scene.current_node(ctx) -> SceneNode?` Returns the node bound to the
+   executing slot context.
 
-2. `scene.param(ctx, key: string) -> any?`
-   Returns effective scripting parameter for the current slot, or `nil` when absent.
+2. `scene.param(ctx, key: string) -> any?` Returns effective scripting parameter
+   for the current slot, or `nil` when absent.
 
 ## 3.2 Node Lifecycle and Hierarchy
 
-1. `scene.create_node(name: string, parent: SceneNode?) -> SceneNode`
-   Creates a node. `parent=nil` creates a root node.
+1. `scene.create_node(name: string, parent: SceneNode?) -> SceneNode` Creates a
+   node. `parent=nil` creates a root node.
 
 2. `scene.destroy_node(node: SceneNode) -> boolean`
 
@@ -101,12 +106,12 @@ when that design is implemented.
 
 5. `scene.root_nodes() -> {SceneNode}`
 
-6. `scene.active_camera() -> SceneNode?`
-   The camera node the scene is viewed through, or nil.
+6. `scene.active_camera() -> SceneNode?` The camera node the scene is viewed
+   through, or nil.
 
-7. `scene.set_active_camera(node: SceneNode) -> boolean`
-   Views the scene through `node`. Returns false, changing nothing, when
-   `node` is not a live node of the scene with a camera.
+7. `scene.set_active_camera(node: SceneNode) -> boolean` Views the scene through
+   `node`. Returns false, changing nothing, when `node` is not a live node of
+   the scene with a camera.
 
 ## 3.3 Path Queries
 
@@ -114,8 +119,8 @@ Canonical API is `scene.query(...)`.
 
 Convenience wrappers (defined as equivalent single-call query helpers):
 
-1. `scene.find_one(path: string, scope: SceneNode?) -> SceneNode?`
-   Exact path lookup.
+1. `scene.find_one(path: string, scope: SceneNode?) -> SceneNode?` Exact path
+   lookup.
 
 2. `scene.find_many(path_pattern: string, scope: SceneNode?) -> {SceneNode}`
    Supports wildcard path patterns.
@@ -142,7 +147,8 @@ Notes:
 
 1. Query objects are lightweight handles over the current active scene.
 2. Scope methods mutate query state and return `self` for chaining.
-3. Convenience wrappers in 3.3 must not introduce behavior not expressible via `SceneQuery`.
+3. Convenience wrappers in 3.3 must not introduce behavior not expressible via
+   `SceneQuery`.
 
 ## 3.5 Query Object Lifetime and Evaluation Semantics
 
@@ -178,12 +184,12 @@ Exception mapping:
 ## 4.1 Identity and State
 
 1. `node:is_alive() -> boolean`
-2. `node:runtime_id() -> table`
-   Shape: `{ scene_id: integer, node_index: integer }`. Runtime diagnostic identity only.
+2. `node:runtime_id() -> table` Shape:
+   `{ scene_id: integer, node_index: integer }`. Runtime diagnostic identity
+   only.
 3. `node:get_name() -> string?`
 4. `node:set_name(name: string) -> boolean`
-5. `node:to_string() -> string`
-   Equivalent of `__tostring`.
+5. `node:to_string() -> string` Equivalent of `__tostring`.
 
 ## 4.2 Hierarchy
 
@@ -207,10 +213,10 @@ Exception mapping:
 5. `node:get_local_scale() -> vec3?`
 6. `node:set_local_scale(v: vec3) -> boolean`
 7. `node:set_local_transform(pos: vec3, rot: quat, scale: vec3) -> boolean`
-8. `node:translate(offset: vec3, local_space: boolean?) -> boolean`
-   Default `local_space=true`.
-9. `node:rotate(delta: quat, local_space: boolean?) -> boolean`
-   Default `local_space=true`.
+8. `node:translate(offset: vec3, local_space: boolean?) -> boolean` Default
+   `local_space=true`.
+9. `node:rotate(delta: quat, local_space: boolean?) -> boolean` Default
+   `local_space=true`.
 10. `node:scale_by(factor: vec3) -> boolean`
 11. `node:get_world_position() -> vec3?`
 12. `node:get_world_rotation() -> quat?`
@@ -231,8 +237,8 @@ Notes:
 
 ## 4.5 Property Aliases (Ergonomic Layer)
 
-The following property aliases are supported for idiomatic Lua ergonomics.
-They are strict one-to-one aliases to canonical methods above.
+The following property aliases are supported for idiomatic Lua ergonomics. They
+are strict one-to-one aliases to canonical methods above.
 
 Read/write:
 
@@ -255,14 +261,17 @@ Read-only:
 
 Notes:
 
-1. Property aliases are syntax sugar only; canonical method contracts remain authoritative.
-2. No property aliases are provided for heavy operations (`destroy`, `reparent`, query, environment mutations).
-3. Axis constants/helpers are not duplicated on `SceneNode`; use `oxygen.conventions` and `oxygen.math` instead.
+1. Property aliases are syntax sugar only; canonical method contracts remain
+   authoritative.
+2. No property aliases are provided for heavy operations (`destroy`, `reparent`,
+   query, environment mutations).
+3. Axis constants/helpers are not duplicated on `SceneNode`; use
+   `oxygen.conventions` and `oxygen.math` instead.
 
 ## 5. Camera Component API
 
-Camera methods are on `SceneNode`. `node:camera()` returns that node when it
-has a camera, or `nil` otherwise.
+Camera methods are on `SceneNode`. `node:camera()` returns that node when it has
+a camera, or `nil` otherwise.
 
 ### 5.1 Attach and detach
 
@@ -286,27 +295,26 @@ has a camera, or `nil` otherwise.
 
 `node:camera_get_perspective()` returns
 `{fov_y, aspect, aspect_mode, near_plane, far_plane}`.
-`node:camera_set_perspective(fields)` updates supplied fields and returns a boolean.
-The same fields are accepted by `attach_perspective_camera`.
+`node:camera_set_perspective(fields)` updates supplied fields and returns a
+boolean. The same fields are accepted by `attach_perspective_camera`.
 
 `aspect_mode` is `"auto"` or `"fixed"`; new cameras use Auto. Auto resolves the
 aspect from each target without changing the retained `aspect` or vertical FOV.
 Fixed uses the retained ratio. An invalid mode rejects the patch before changing
 any field. Switching to Auto retains the ratio for a later switch to Fixed.
 
-Individual numeric accessors remain available as
-`camera_get_fov_y_radians` / `camera_set_fov_y_radians`,
-`camera_get_aspect_ratio` / `camera_set_aspect_ratio`,
-`camera_get_near_plane` / `camera_set_near_plane`, and
-`camera_get_far_plane` / `camera_set_far_plane`. Setting the ratio does not change
-the aspect mode.
+Individual numeric accessors remain available as `camera_get_fov_y_radians` /
+`camera_set_fov_y_radians`, `camera_get_aspect_ratio` /
+`camera_set_aspect_ratio`, `camera_get_near_plane` / `camera_set_near_plane`,
+and `camera_get_far_plane` / `camera_set_far_plane`. Setting the ratio does not
+change the aspect mode.
 
 ### 5.4 Orthographic
 
 `node:camera_get_orthographic()` returns
 `{left, right, bottom, top, near_plane, far_plane}`;
-`node:camera_set_orthographic(fields)` updates extents.
-`camera_get_extents` and `camera_set_extents` expose the same operations.
+`node:camera_set_orthographic(fields)` updates extents. `camera_get_extents` and
+`camera_set_extents` expose the same operations.
 
 ## 6. Light Component API
 
@@ -382,22 +390,22 @@ Spot-only:
 
 Geometry strings select the native procedural kinds documented in
 [Procedural Runtime Content](content-scripting-api-v7.md#38-procedural-runtime-content),
-either as a kind (for example `capsule`) or its `proc/` token
-(`proc/capsule`). Token-backed geometry always uses the native default recipe.
-Unknown tokens return `false` without changing the attached geometry; arbitrary
-asset paths must be loaded through `oxygen.assets` and passed as geometry
-userdata. No failed token resolves to a substitute cube.
+either as a kind (for example `capsule`) or its `proc/` token (`proc/capsule`).
+Token-backed geometry always uses the native default recipe. Unknown tokens
+return `false` without changing the attached geometry; arbitrary asset paths
+must be loaded through `oxygen.assets` and passed as geometry userdata. No
+failed token resolves to a substitute cube.
 
 ## 7.2 LOD and Selection
 
-1. `renderable:get_lod_policy() -> table?`
-   The policy in effect: the override, else the geometry's default, else the
-   scene schema's default (fixed, finest LOD). Shape:
-   `{kind="fixed", index}`, `{kind="distance", hysteresis_ratio, thresholds}`
-   or `{kind="screen_space_error", enter_finer_sse, exit_coarser_sse}`; LOD
-   indices are 1-based.
-2. `renderable:set_lod_policy_override(policy: table) -> boolean`
-   Takes the same shape.
+1. `renderable:get_lod_policy() -> table?` The policy in effect: the override,
+   else the geometry's default, else the scene schema's default (fixed, finest
+   LOD). Shape: `{kind="fixed", index}`,
+   `{kind="distance", hysteresis_ratio, thresholds}` or
+   `{kind="screen_space_error", enter_finer_sse, exit_coarser_sse}`; LOD indices
+   are 1-based.
+2. `renderable:set_lod_policy_override(policy: table) -> boolean` Takes the same
+   shape.
 3. `renderable:clear_lod_policy_override() -> boolean`
 4. `renderable:get_active_lod_index() -> integer?`
 5. `renderable:get_effective_lod_count() -> integer`
@@ -406,8 +414,8 @@ userdata. No failed token resolves to a substitute cube.
 
 Overrides address a surface of the geometry by its `SurfaceId`, as canonical
 UUID text. They replace the geometry's defaults for every submesh the surface
-binds; a cleared override returns to the default. A hidden surface neither
-draws nor casts shadows.
+binds; a cleared override returns to the default. A hidden surface neither draws
+nor casts shadows.
 
 1. `renderable:get_surface_ids() -> {string}?`
 2. `renderable:set_material_override(surface: string, material: string|userdata|nil) -> boolean`
@@ -425,8 +433,8 @@ draws nor casts shadows.
 ## 7.4 Bounds
 
 1. `renderable:get_world_bounding_sphere() -> vec4`
-2. `renderable:get_world_submesh_aabb(submesh: integer) -> table?`
-   Shape: `{min=vec3, max=vec3}`
+2. `renderable:get_world_submesh_aabb(submesh: integer) -> table?` Shape:
+   `{min=vec3, max=vec3}`
 
 ## 8. Node Scripting Component API
 
@@ -438,8 +446,7 @@ Slot hooks, execution order and parameter declarations are owned by
 3. `script:remove_slot(slot: SlotRef) -> boolean`
 4. `script:set_param(slot: SlotRef, key: string, value: any) -> boolean`
 5. `script:get_param(slot: SlotRef, key: string) -> any?`
-6. `script:params(slot: SlotRef) -> table`
-   Returns effective parameters.
+6. `script:params(slot: SlotRef) -> table` Returns effective parameters.
 
 Optional engine-tools APIs (may be gated by build flag):
 
@@ -457,8 +464,7 @@ On `oxygen.scene`:
 
 `Environment` object:
 
-1. `env:systems() -> {string}`
-   Canonical system names.
+1. `env:systems() -> {string}` Canonical system names.
 2. `env:has_system(name: string) -> boolean`
 3. `env:remove_system(name: string) -> boolean`
 
@@ -499,12 +505,14 @@ Only stable authored/runtime knobs are exposed.
 
 ## 10.2 SkyAtmosphereSystem
 
-Expose all stable parameters from `SkyAtmosphere`:
-planet radius, atmosphere height, ground albedo, Rayleigh/Mie/Ozone scattering profiles, anisotropy, multi-scattering factor, sun disk enable, aerial perspective controls.
+Expose all stable parameters from `SkyAtmosphere`: planet radius, atmosphere
+height, ground albedo, Rayleigh/Mie/Ozone scattering profiles, anisotropy,
+multi-scattering factor, sun disk enable, aerial perspective controls.
 
 ## 10.3 SkyLightSystem
 
-Source, cubemap resource, intensity multipliers, tint, diffuse/specular intensity.
+Source, cubemap resource, intensity multipliers, tint, diffuse/specular
+intensity.
 
 ## 10.4 SkySphereSystem
 
@@ -512,15 +520,28 @@ Source, cubemap resource, solid color, intensity, rotation, tint.
 
 ## 10.5 SunSystem
 
-Sun source, world direction, azimuth/elevation, color, illuminance (lux), source angle / angular diameter, cast shadows, temperature, optional referenced scene light.
+Sun source, world direction, azimuth/elevation, color, illuminance (lux), source
+angle / angular diameter, cast shadows, temperature, optional referenced scene
+light.
 
 ## 10.6 VolumetricCloudsSystem
 
-Base altitude, layer thickness, coverage, extinction, albedo, phase anisotropy, wind direction/speed, shadow strength.
+Base altitude, layer thickness, coverage, extinction, albedo, phase anisotropy,
+wind direction/speed, shadow strength.
 
 ## 10.7 PostProcessSystem
 
-Tonemapper, exposure mode and parameters, adaptation speeds, metering mode, bloom, saturation, contrast, vignette.
+Tonemapper, exposure mode and parameters, adaptation speeds, metering mode,
+bloom, saturation, contrast, vignette.
+
+`get` and `set` carry every exposure field and the ordered curve keys. `set`
+checks the whole candidate first: an invalid one changes nothing, returns
+`false, reason` and logs one warning.
+
+`auto_exposure_metering_mask` is a resource key written as decimal text; `"0"`
+clears it. A Luau number cannot hold all 64 bits of a key. It is a runtime
+handle, not an asset identity: descriptors name a texture path, and cooked
+scenes store a local index.
 
 ## 11. Idiomatic Lua Usage Examples
 
@@ -577,9 +598,9 @@ The following names are explicitly removed from v1 and must not be exported:
 5. Query correctness tests for exact and wildcard paths.
 6. Camera/light/environment roundtrip tests for stable authored parameters.
 7. Performance sanity tests for repeated `find_many` and scoped query use.
-8. Renderable handle interchange tests:
-   `set_geometry` / `set_material_override` must accept both token strings and
-   `oxygen.assets` userdata, and reject wrong userdata kinds deterministically.
+8. Renderable handle interchange tests: `set_geometry` / `set_material_override`
+   must accept both token strings and `oxygen.assets` userdata, and reject wrong
+   userdata kinds deterministically.
 
 ## 14. Event Integration (Code-Fact Status)
 
@@ -587,23 +608,22 @@ The following names are explicitly removed from v1 and must not be exported:
    for node/component/environment lifecycle events.
 2. Therefore, v1 must not claim guaranteed `scene.node.*` or
    `scene.environment.*` events until C++ emits them at mutation commit points.
-3. When implemented, scene-domain events must flow through `oxygen.events`
-   (core pack) instead of a parallel scene-specific bus.
-4. Event payload identity must use runtime handle parts
-   (`scene_id`, `node_index`) and document non-persistence across runs.
+3. When implemented, scene-domain events must flow through `oxygen.events` (core
+   pack) instead of a parallel scene-specific bus.
+4. Event payload identity must use runtime handle parts (`scene_id`,
+   `node_index`) and document non-persistence across runs.
 
 ### 14.1 C++ Hook Backlog (Concrete Tasks)
 
-1. Add Scene mutation notifications in `Scene` write paths:
-   `CreateNode*`, `DestroyNode*`, `ReparentNode*`, `SetEnvironment`,
-   `ClearEnvironment`.
+1. Add Scene mutation notifications in `Scene` write paths: `CreateNode*`,
+   `DestroyNode*`, `ReparentNode*`, `SetEnvironment`, `ClearEnvironment`.
 2. Define a compact event payload struct in Scene module for scripting bridge:
    `scene_id`, `node_index`, `parent_index` (optional), and event kind.
 3. Emit notifications only after mutation commit succeeds (never pre-commit).
 4. Add a scripting-runtime bridge entry point that forwards committed scene
    notifications to `oxygen.events.emit`.
-5. Reserve canonical names under `scene.node.*` and `scene.environment.*`,
-   and reject ad-hoc names to keep contract stable.
+5. Reserve canonical names under `scene.node.*` and `scene.environment.*`, and
+   reject ad-hoc names to keep contract stable.
 6. Add tests in Scene + Scripting verifying emission ordering, no duplicates,
    and no emission on failed/rolled-back mutations.
 
@@ -615,85 +635,81 @@ code facts.
 Legend:
 
 1. `backed-now`: already supported by existing C++ API shape; binding work only.
-2. `needs-hooks`: requires new C++ surface or explicit engine hooks before binding.
-3. `policy-needed`: behavior depends on engine policy decision (phase/authority).
+2. `needs-hooks`: requires new C++ surface or explicit engine hooks before
+   binding.
+3. `policy-needed`: behavior depends on engine policy decision
+   (phase/authority).
 
 ## 15.1 Scene Core
 
-1. `scene.current_node`, `scene.param`: `backed-now`
-   Via existing binding context helpers in scripting common bindings.
+1. `scene.current_node`, `scene.param`: `backed-now` Via existing binding
+   context helpers in scripting common bindings.
 2. `scene.create_node`, `scene.destroy_node`, `scene.destroy_hierarchy`,
-   `scene.reparent`, `scene.root_nodes`: `backed-now`
-   Backed by `Scene` node factory/reparent APIs.
-3. mutation phase enforcement: `policy-needed`
-   Requires a finalized phase contract in scripting runtime.
+   `scene.reparent`, `scene.root_nodes`: `backed-now` Backed by `Scene` node
+   factory/reparent APIs.
+3. mutation phase enforcement: `policy-needed` Requires a finalized phase
+   contract in scripting runtime.
 
 ## 15.2 Query
 
-1. `scene.query(...)` and `SceneQuery` (`first/all/count/any`, scope): `backed-now`
-   Backed by `SceneQuery` immediate + scoped traversal APIs.
+1. `scene.query(...)` and `SceneQuery` (`first/all/count/any`, scope):
+   `backed-now` Backed by `SceneQuery` immediate + scoped traversal APIs.
 2. persistent Lua query userdata with lazy execution and scene-bound semantics:
-   `backed-now`
-   Implemented in bindings by storing pattern/scope and invoking C++ query methods
-   on demand.
-3. batch query exposure to Lua object (`q:batch`): `needs-hooks`
-   Possible with current C++ batch API, but needs clear Lua callback contract and error model.
-4. path wrappers (`find_one/find_many/count/exists`): `backed-now`
-   Thin wrappers over query object methods.
+   `backed-now` Implemented in bindings by storing pattern/scope and invoking
+   C++ query methods on demand.
+3. batch query exposure to Lua object (`q:batch`): `needs-hooks` Possible with
+   current C++ batch API, but needs clear Lua callback contract and error model.
+4. path wrappers (`find_one/find_many/count/exists`): `backed-now` Thin wrappers
+   over query object methods.
 
 ## 15.3 SceneNode Identity and Hierarchy
 
-1. `is_alive`, `runtime_id`, `name`, parent/sibling/children, destroy: `backed-now`
-   Backed by `SceneNode` + `Scene` APIs.
+1. `is_alive`, `runtime_id`, `name`, parent/sibling/children, destroy:
+   `backed-now` Backed by `SceneNode` + `Scene` APIs.
 
 ## 15.4 Transform
 
 1. local/world get/set, set_local_transform, translate/rotate/scale_by, look_at:
-   `backed-now`
-   Backed by `SceneNode::Transform`.
+   `backed-now` Backed by `SceneNode::Transform`.
 
 ## 15.5 Camera
 
 1. attach/detach and perspective/orthographic parameter read-write: `backed-now`
    Backed by `SceneNode` camera attach/replace and camera component APIs.
 2. exact Lua-facing camera variant abstraction (`CameraComponent` unification):
-   `needs-hooks`
-   Binding layer must define and maintain a stable tagged variant surface.
+   `needs-hooks` Binding layer must define and maintain a stable tagged variant
+   surface.
 
 ## 15.6 Light
 
 1. attach/detach directional/point/spot and type-specific authored properties:
-   `backed-now`
-   Backed by light component headers and node light attach APIs.
-2. unified `LightComponent` dynamic dispatch layer: `needs-hooks`
-   Binding layer needs a strict variant/metatable strategy.
+   `backed-now` Backed by light component headers and node light attach APIs.
+2. unified `LightComponent` dynamic dispatch layer: `needs-hooks` Binding layer
+   needs a strict variant/metatable strategy.
 
 ## 15.7 Renderable
 
-1. geometry, LOD policy override, surface material/visibility/shadow
-   overrides, bounds helpers:
-   `backed-now`
-   Backed by `SceneNode::Renderable`.
+1. geometry, LOD policy override, surface material/visibility/shadow overrides,
+   bounds helpers: `backed-now` Backed by `SceneNode::Renderable`.
 2. script-friendly asset handle interchange (`string|userdata` policy):
-   `backed-now`
-   Finalized v1 policy:
-   `set_geometry` and `set_material_override` accept either string token or
-   `oxygen.assets` userdata (`GeometryAsset` / `MaterialAsset`).
-   `get_geometry` / `resolve_submesh_material` return string token when the source
-   is token-backed synthetic mapping, otherwise they return asset userdata.
+   `backed-now` Finalized v1 policy: `set_geometry` and `set_material_override`
+   accept either string token or `oxygen.assets` userdata (`GeometryAsset` /
+   `MaterialAsset`). `get_geometry` / `resolve_submesh_material` return string
+   token when the source is token-backed synthetic mapping, otherwise they
+   return asset userdata.
 
 ## 15.8 Node Scripting Component
 
 1. slot enumeration/add/remove, parameter get/set/effective params: `backed-now`
    Backed by `SceneNode::Scripting`.
-2. compile-state mutation helpers (`mark_slot_ready`, `mark_slot_compile_failed`):
-   `policy-needed`
-   Should be gated to tools/runtime authority contexts.
+2. compile-state mutation helpers (`mark_slot_ready`,
+   `mark_slot_compile_failed`): `policy-needed` Should be gated to tools/runtime
+   authority contexts.
 
 ## 15.9 Scene Environment
 
-1. scene-level presence/get/clear: `backed-now`
-   Backed by `Scene::HasEnvironment/GetEnvironment/ClearEnvironment`.
+1. scene-level presence/get/clear: `backed-now` Backed by
+   `Scene::HasEnvironment/GetEnvironment/ClearEnvironment`.
 2. typed system ensure/get/remove/list on `SceneEnvironment`: `needs-hooks`
    Current C++ API is template-typed and not runtime-name-driven; Lua needs
    non-template dispatch adapters per system type.
@@ -701,67 +717,102 @@ Legend:
 ## 15.10 Environment Systems
 
 1. Fog/SkyAtmosphere/SkyLight/SkySphere/Sun/Clouds/PostProcess parameter
-   read-write: `backed-now`
-   Each system has concrete setter/getter surface in headers.
+   read-write: `backed-now` Each system has concrete setter/getter surface in
+   headers.
 2. runtime-name generic system API (`has_system(name)`, `remove_system(name)`):
-   `needs-hooks`
-   Requires explicit type-name registry/dispatch map in bindings layer.
+   `needs-hooks` Requires explicit type-name registry/dispatch map in bindings
+   layer.
 
 ## 15.11 Events
 
 1. guaranteed scene mutation events (`scene.node.*`, `scene.environment.*`):
-   `needs-hooks`
-   No current Scene mutation event stream exists at commit points.
+   `needs-hooks` No current Scene mutation event stream exists at commit points.
 2. transport channel: `backed-now` via `oxygen.events` once hooks exist.
 
 ## 16. Implementation plan
 
 - [x] Freeze scope and traceability.
-- [x] Build a requirement matrix from `design/scripting/scene-scripting-api-v1.md` into implementation checkboxes (API item -> file(s) -> tests).
-- [x] Mark each matrix item as binding-only, needs Scene C++ hook, or policy/config.
-- [x] Implement complete `oxygen.scene` table and all submodules/types with final names/signatures.
-- [x] Add deterministic stubs/placeholders for not-yet-backed APIs during bring-up.
-- [x] Implement scene identity, node identity, lookup, hierarchy, lifecycle-safe validity checks.
-- [x] Implement transform APIs and aliases using existing math/conventions bindings (no duplication).
+- [x] Build a requirement matrix from
+      `design/scripting/scene-scripting-api-v1.md` into implementation
+      checkboxes (API item -> file(s) -> tests).
+- [x] Mark each matrix item as binding-only, needs Scene C++ hook, or
+      policy/config.
+- [x] Implement complete `oxygen.scene` table and all submodules/types with
+      final names/signatures.
+- [x] Add deterministic stubs/placeholders for not-yet-backed APIs during
+      bring-up.
+- [x] Implement scene identity, node identity, lookup, hierarchy, lifecycle-safe
+      validity checks.
+- [x] Implement transform APIs and aliases using existing math/conventions
+      bindings (no duplication).
 - [x] Implement query userdata carrying scene weak reference + pattern string.
 - [x] Ensure lazy query evaluation on `first/all/count/any` only.
-- [x] Enforce deterministic expired-scene query behavior (`nil`, `{}`, `0`, `false`) with exception mapping.
-- [x] Split scene node component bindings into grouped files by component type (`camera`, `light`, `renderable`, `scripting`) and keep `SceneNodeComponentBindings.cpp` as registrar-only.
-- [x] Implement camera component bindings per v1 surface (attach/detach/type + perspective/orthographic + viewport/exposure).
+- [x] Enforce deterministic expired-scene query behavior (`nil`, `{}`, `0`,
+      `false`) with exception mapping.
+- [x] Split scene node component bindings into grouped files by component type
+      (`camera`, `light`, `renderable`, `scripting`) and keep
+      `SceneNodeComponentBindings.cpp` as registrar-only.
+- [x] Implement camera component bindings per v1 surface (attach/detach/type +
+      perspective/orthographic + viewport/exposure).
 - [x] Implement remaining light component bindings per v1 surface.
 - [x] Implement `light_get_shadow_settings` / `light_set_shadow_settings`.
 - [x] Implement `light_get_cascaded_shadows` / `light_set_cascaded_shadows`.
-- [x] Implement renderable asset-handle marshalling for `renderable_set_geometry` / `renderable_get_geometry`.
-- [x] Implement material-handle marshalling for `renderable_set_material_override` / `renderable_resolve_submesh_material`.
-- [x] Implement full node scripting component API (`slots`, `add_slot`, `remove_slot`, `set_param`, `get_param`, `params`), beyond current attach/detach/has/slots_count.
-- [x] Add remaining capability guards (`has_*`, availability checks) and type-safe argument validation for all component calls.
-- [x] Implement full v1 environment APIs and per-system parameter read/write surface.
-- [x] Wire environment ensure/get/remove/list to existing engine systems (`fog`, `sky_atmosphere`, `sky_light`, `sky_sphere`, `sun`, `clouds`, `post_process`).
-- [x] Implement only events that are code-factual today and route through `oxygen.events` conventions. (current code-factual status: no scene mutation events exported; scene pack does not create a parallel event bus)
-- [x] For missing scene mutation/event hooks, create concrete C++ hook tasks and deterministic temporary behavior as documented. (temporary behavior: deterministic no-op/no emission for scene-domain events until Scene C++ hooks exist; hook backlog captured in Section 14)
+- [x] Implement renderable asset-handle marshalling for
+      `renderable_set_geometry` / `renderable_get_geometry`.
+- [x] Implement material-handle marshalling for
+      `renderable_set_material_override` /
+      `renderable_resolve_submesh_material`.
+- [x] Implement full node scripting component API (`slots`, `add_slot`,
+      `remove_slot`, `set_param`, `get_param`, `params`), beyond current
+      attach/detach/has/slots_count.
+- [x] Add remaining capability guards (`has_*`, availability checks) and
+      type-safe argument validation for all component calls.
+- [x] Implement full v1 environment APIs and per-system parameter read/write
+      surface.
+- [x] Wire environment ensure/get/remove/list to existing engine systems (`fog`,
+      `sky_atmosphere`, `sky_light`, `sky_sphere`, `sun`, `clouds`,
+      `post_process`).
+- [x] Implement only events that are code-factual today and route through
+      `oxygen.events` conventions. (current code-factual status: no scene
+      mutation events exported; scene pack does not create a parallel event bus)
+- [x] For missing scene mutation/event hooks, create concrete C++ hook tasks and
+      deterministic temporary behavior as documented. (temporary behavior:
+      deterministic no-op/no emission for scene-domain events until Scene C++
+      hooks exist; hook backlog captured in Section 14)
 - [x] Remove old scene APIs listed as obsolete in this doc.
-- [x] Add compatibility guards so old names fail loudly with migration hints in debug builds (if allowed by policy).
-- [x] Add exhaustive binding tests by API group: happy path, invalid args, stale handles, scene teardown, query edge cases.
-- [x] Add regression tests for observed runtime failures (nil value calls, metatable gaps, etc.).
-- [x] Add scenario tests with real Lua scripts on populated scene graphs (hierarchy + components + queries + environment).
-- [x] Clean up scene binding code paths for `clang-tidy` implicit bool conversion issues (`readability-implicit-bool-conversion`) in modified files.
-- [x] Validate and implement idiomatic Lua property/method ergonomics for `SceneNode` aliases.
-- [ ] Measure tick-path allocations/VM overhead and optimize userdata/metatable caching.
-- [x] Update this design doc with final code-factual deltas and add migration notes.
-- [x] Run full scripting + scene test suites and perform export-symbol audit before release. (`Oxygen.Scene` + `Oxygen.Scripting` test suites passing; `dumpbin /exports` audit run for `Oxygen.Scripting-d.dll`)
+- [x] Add compatibility guards so old names fail loudly with migration hints in
+      debug builds (if allowed by policy).
+- [x] Add exhaustive binding tests by API group: happy path, invalid args, stale
+      handles, scene teardown, query edge cases.
+- [x] Add regression tests for observed runtime failures (nil value calls,
+      metatable gaps, etc.).
+- [x] Add scenario tests with real Lua scripts on populated scene graphs
+      (hierarchy + components + queries + environment).
+- [x] Clean up scene binding code paths for `clang-tidy` implicit bool
+      conversion issues (`readability-implicit-bool-conversion`) in modified
+      files.
+- [x] Validate and implement idiomatic Lua property/method ergonomics for
+      `SceneNode` aliases.
+- [ ] Measure tick-path allocations/VM overhead and optimize userdata/metatable
+      caching.
+- [x] Update this design doc with final code-factual deltas and add migration
+      notes.
+- [x] Run full scripting + scene test suites and perform export-symbol audit
+      before release. (`Oxygen.Scene` + `Oxygen.Scripting` test suites passing;
+      `dumpbin /exports` audit run for `Oxygen.Scripting-d.dll`)
 
 ## 17. Future Enhancements / Missing Features
 
 ### 17.1 Missing Features (Not in v1)
 
-1. Scene mutation event emission from C++ commit points
-   (`CreateNode*`, `DestroyNode*`, `ReparentNode*`, `SetEnvironment`,
-   `ClearEnvironment`) into `oxygen.events`.
-2. Stable scene event payload contract implementation (`scene_id`,
-   `node_index`, optional `parent_index`, event kind) and bridge tests.
+1. Scene mutation event emission from C++ commit points (`CreateNode*`,
+   `DestroyNode*`, `ReparentNode*`, `SetEnvironment`, `ClearEnvironment`) into
+   `oxygen.events`.
+2. Stable scene event payload contract implementation (`scene_id`, `node_index`,
+   optional `parent_index`, event kind) and bridge tests.
 3. Query batch Lua API (`q:batch`) with finalized callback/error contract.
-4. Optional tools-authority scripting compile-state APIs
-   (`mark_slot_ready`, `mark_slot_compile_failed`) once policy gates are approved.
+4. Optional tools-authority scripting compile-state APIs (`mark_slot_ready`,
+   `mark_slot_compile_failed`) once policy gates are approved.
 
 ### 17.2 Future Enhancements
 
@@ -769,5 +820,5 @@ Legend:
    (userdata/metatable caching and hot-path allocation reduction).
 2. Additional performance regression tests focused on high-frequency query and
    component mutation script workloads.
-3. Extended diagnostics/telemetry for scripting scene hot paths
-   (timings, alloc counts, failure counters) for production tuning.
+3. Extended diagnostics/telemetry for scripting scene hot paths (timings, alloc
+   counts, failure counters) for production tuning.

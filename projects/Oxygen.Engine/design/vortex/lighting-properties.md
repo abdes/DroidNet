@@ -30,9 +30,7 @@ historical.
 | T    | Native import adapters and PakDump                                                                                                     | Import-unit conversion, packing and inspection of the same format                                     |
 
 The field table below uses these route codes. Preserve native-only fields
-through snapshot/save/cook even when the editor has no control for them. Broader
-editor field and rendered acceptance remains
-[ED-M08](../../plan/vortex/ED-M08/README.md).
+through snapshot/save/cook even when the editor has no control for them.
 
 ## Validation and invalidation keys
 

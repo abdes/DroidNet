@@ -5,9 +5,7 @@ Graphics owns readback execution and completion; each consuming service owns
 request identity, polling order and interpretation.
 
 [`GpuFeedbackPool`](../../src/Oxygen/Vortex/Internal/GpuFeedback.h) provides the
-transport below;
-[VX-IBL-01.S7](../../plan/vortex/VX-IBL-01/README.md#s7--reusable-infrastructure)
-owns adopter state and integration qualification.
+transport below.
 
 Read: [contract](#bounded-gpu-feedback), [C++ guidance](../../rules/cpp.md).
 

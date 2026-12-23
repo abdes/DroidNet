@@ -79,7 +79,7 @@ account for material packing, sampling and output encoding.
   curve, and gamma.
 - **Camera Panel**: Navigation and orthographic framing controls.
 - **Console**:
-  [Validated post-process and preset commands](../DemoShell/Console.md) are
+  [Validated post-process and preset commands](../DemoShell/Docs/Console.md) are
   available in ordinary Debug and Release builds.
 - **Save / Load Settings**:
   - Scene settings can be serialized to JSON.
