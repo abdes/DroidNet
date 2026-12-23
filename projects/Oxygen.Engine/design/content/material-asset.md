@@ -9,7 +9,7 @@
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
 [Terms](#terms) · [Design](#design) · [Decisions](#decisions) ·
-[Limits](#limits)
+[Limits](#limits) · [Reference](#reference)
 
 An artist describes a surface once, and it looks the same wherever it is used. A
 material holds the values and names the images of that surface, and it says how
@@ -109,7 +109,8 @@ flowchart LR
 - **Descriptor**: a material as a person or a tool writes it, in JSON. Its
   [schema](../../src/Oxygen/Cooker/Import/Schemas/oxygen.material-descriptor.schema.json)
   defines it.
-- **Cooked material**: the binary form that the engine loads.
+- **Cooked material**: the binary form that the engine loads. How it is made is
+  in [cooking materials](../cooking/materials.md).
 - **Factor**: a number or a colour that holds for the whole surface.
 - **Slot**: a place for one image with one purpose, such as the base colour or
   the normals. A slot is empty or names a texture.
@@ -228,6 +229,14 @@ v' = scale.x × u × sin(a) + scale.y × v × cos(a) + offset.y
 The sampling belongs to the slot, not to the image. The same brushed-metal image
 can repeat eight times in one slot and once in another, and it is still one
 texture in memory.
+
+Three filters are stated apart: for an image that is seen enlarged, for one that
+is seen small, and between its mips. An artist of a pixelated image wants hard
+edges near and calm surfaces afar, and can say so. Without mips, the image is
+always read at its full size. There is no setting for anisotropic filtering.
+
+How the renderer carries this to the GPU is in
+[bindless rendering](../vortex/bindless-rendering.md#how-a-material-samples).
 
 ### Missing images
 
@@ -481,6 +490,19 @@ imported again, from files that may be gone. _Rejected:_ approximate, such as
 glass as a blended surface. The approximation would stay in the content after
 the renderer learned the real thing.
 
+**D11. Two UV sets, and no more.** glTF asks for at least two, and most content
+needs only those. _Rejected:_ as many as a file has. Each set makes every vertex
+of every mesh larger.
+
+**D12. Magnified, minified and mip filters are stated apart.** glTF states them
+apart, too. _Rejected:_ one word for all three, such as point, linear or
+trilinear. Hard texels near with smooth mips afar are common, and could not be
+said.
+
+**D13. The directions of a rotated normal map are turned back.** _Rejected:_ use
+them as they are. glTF does not say what to do, and some viewers do that, but
+the light would come from the wrong side.
+
 ## Limits
 
 - **Emission** goes from 0 to 65504 in each channel, the largest value that a
@@ -497,3 +519,17 @@ the renderer learned the real thing.
   most. The record that the GPU reads has the same size for every material.
 - **Loading cost** depends on the images. The material itself is one small read
   ([reading and decoding](asset-loader.md#reading-and-decoding)).
+
+## Reference
+
+The record is `MaterialAssetDesc` in
+[PakFormat_render.h](../../src/Oxygen/Data/PakFormat_render.h). A cooked
+material is this record, then one reference for each shader stage in ascending
+order, then the text that both name by its position. The bytes follow each other
+without gaps. Textures are named by a slot in the
+[list of references](asset-references.md), not by a row. The number of shaders
+is the number of stages that the record names; no count is stored.
+
+The header holds the hash over all of it, computed with the hash itself at zero.
+Whoever stores the material adds it, and a reader refuses a material without
+one.

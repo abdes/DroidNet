@@ -384,6 +384,20 @@ draws nothing. So the build repairs what it can and warns:
 | UV of either set that is not finite       | Zeroes it                                    | `mesh.invalid_uvs`       |
 | Surface left with no triangle, in any LOD | Drops the submesh; its surface ID is kept    | `mesh.surface_empty`     |
 
+### Two UV Sets
+
+A vertex holds two UV sets, and each
+[slot of a material](../content/material-asset.md#slots-and-how-each-is-sampled)
+reads one of them.
+
+| Decision                                                                                                                        | Why                                                                    | Rejected                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| The second set is the last field of `data::Vertex`, which grows from 72 to 80 bytes                                             | Every pass reads one form of vertex                                    | An optional stream for the meshes that have one. Every pass would branch on it, to save 8 bytes   |
+| A mesh with one set repeats it as the second, also a procedural one                                                             | A slot that reads the second set then shows the same as with the first | Zeros. The whole surface would show one texel                                                     |
+| A glTF mesh keeps sets 0 and 1. The others are reported (`mesh.uv_sets_dropped`)                                                | The numbers in the materials stay true                                 | Move the third set into the place of the second. Other slots would read what they did not ask for |
+| An FBX mesh keeps its first set and the one that an image of its materials names, or else its second                            | FBX names sets, and the one that is used is not always the second      | Always the first two                                                                              |
+| Tangents are made for the UV set that the normal image of the surface reads. The adapter states it with each range of triangles | glTF asks for it, and the directions in the image belong to that set   | Always the first set. Normals on the second set would be lit wrongly                              |
+
 ### Mesh Types
 
 `MeshDesc.info` holds a mesh's resource references by `mesh_type`. A standard

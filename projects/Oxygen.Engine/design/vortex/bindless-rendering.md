@@ -95,6 +95,26 @@ Practical consequence:
 material/global descriptors because the published indices are consumed as stable
 shader-facing resources, not as pass-local scratch descriptors.
 
+#### How a material samples
+
+A [material](../content/material-asset.md#slots-and-how-each-is-sampled) states
+for each slot which UV set it reads, how the image is scaled, turned and moved,
+and how it is filtered. The binder turns this into one small record for each
+slot that the renderer samples, `MaterialSlotSampling`: two directions, an
+offset, the UV set and the index of a sampler. All passes read it with the same
+function, `SampleSlot` in
+[MaterialShadingConstants.hlsli](../../src/Oxygen/Graphics/Direct3D12/Shaders/Vortex/Contracts/Draw/MaterialShadingConstants.hlsli).
+
+| Decision                                                                                       | Why                                                                                                                                                   | Rejected                                                                                                                            |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| A record for the 6 slots that are sampled. Another joins when the renderer starts to sample it | A record has 32 bytes, for every material                                                                                                             | All 12 now: 192 bytes that nothing reads                                                                                            |
+| The transform is two directions and an offset, multiplied out by the binder                    | A pixel needs two multiplications and additions                                                                                                       | Scale, angle and offset as authored. Each pixel would compute a sine and a cosine for each slot                                     |
+| All 108 samplers exist from the start: 3 × 3 ways to repeat, 2 × 2 filters, 3 for mips         | The index is computed, and nothing is looked up, created or freed. The table is in [TextureSampling.h](../../src/Oxygen/Core/Types/TextureSampling.h) | Create each when it is needed. This needs a cache and a lifetime, for objects that cost one descriptor each, of 256 in their domain |
+| Without mips, the sampler takes the nearest level and stops at 0.25                            | At a limit of 0, the card treats a small image as an enlarged one, and uses the wrong filter                                                          | A limit of 0                                                                                                                        |
+| Both UV sets travel to the pixel shader, in one `float4`                                       | The slots of one material can read different sets                                                                                                     | Choose the set in the vertex shader. One vertex serves all slots                                                                    |
+| Occlusion has a sample of its own, also from a packed image                                    | It is always right. The cost is one more fetch                                                                                                        | Use the sample of the packed image when both are the same. This must compare image, set, transform and sampler to save the fetch    |
+| No anisotropic filtering                                                                       | It changes every picture and its cost, so it is a decision of its own                                                                                 | Turn it on together with the samplers                                                                                               |
+
 ### Textures
 
 `TextureBinder` owns semantic texture-domain SRVs. Placeholder, error, and

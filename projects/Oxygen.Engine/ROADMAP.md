@@ -302,6 +302,11 @@ link named "Design" leads to it.
 | [#204]                                             | 🐞  | Bug               | A buffer fault does not say which buffer or view it is in                                                                                                         |
 | [#205]                                             | 🐞  | Bug               | Buffer uses and formats are written as numbers                                                                                                                    |
 | [#206]                                             | 🐞  | Bug               | Buffer names that differ only in case are found too late                                                                                                          |
+| [#207]                                             | 🐞  | Bug               | A packed image is recognised by how its name is written                                                                                                           |
+| [#208]                                             | 🐞  | Bug               | An image is not checked against the material slot that uses it                                                                                                    |
+| [#209]                                             | 🐞  | Bug               | A glTF specular-glossiness material turns white                                                                                                                   |
+| [#210]                                             | 🐞  | Bug               | Material faults that the schema cannot find have no place in the file                                                                                             |
+| [#211]                                             | 🐞  | Bug               | A material descriptor can state a shader hash that nothing checks                                                                                                 |
 | [Cooker tests that can wait for ever]              | 🐞  | Fault             | 25 waits in six test files have no time limit, 14 of them in `AsyncImportService_functional_test.cpp`.                                                            |
 | [A missing library asset is named by key only]     | 🐞  | Fault             | A pak build that lacks an asset of a library does not say which library.                                                                                          |
 | [Two tools read cooked content past the file port] | 🐞  | Fault             | PakDump, and the Inspector's inventory report.                                                                                                                    |
@@ -1084,7 +1089,7 @@ original text is in Git:
 [Textures]: design/cooking/textures.md
 [Scenes]: design/cooking/scene-pipeline.md
 [Geometry]: design/cooking/geometry-cooking.md
-[materials]: design/cooking/material-cooking.md
+[materials]: design/cooking/materials.md
 [Physics]: design/cooking/physics.md
 [Scripts]: design/cooking/scripting-pipelines.md
 [input]: design/cooking/input-cooking.md
@@ -1265,6 +1270,11 @@ original text is in Git:
 [#204]: https://github.com/abdes/DroidNet/issues/204
 [#205]: https://github.com/abdes/DroidNet/issues/205
 [#206]: https://github.com/abdes/DroidNet/issues/206
+[#207]: https://github.com/abdes/DroidNet/issues/207
+[#208]: https://github.com/abdes/DroidNet/issues/208
+[#209]: https://github.com/abdes/DroidNet/issues/209
+[#210]: https://github.com/abdes/DroidNet/issues/210
+[#211]: https://github.com/abdes/DroidNet/issues/211
 [#138]: https://github.com/abdes/DroidNet/issues/138
 [#139]: https://github.com/abdes/DroidNet/issues/139
 [#137]: https://github.com/abdes/DroidNet/issues/137
