@@ -195,8 +195,7 @@ public:
 - Every Cooker read and write of cooked content goes through it: cooked sources,
   the pak planner and writer, manifests, catalogs, the loose writer of the
   import service and the cooked roots its jobs read, and PakTool's inputs,
-  artifacts and reports. Two tools that show what is on the disk read it
-  directly: PakDump, and the Inspector's inventory report.
+  artifacts and reports.
 - `Move` replaces a file's destination in one step on one volume, so a reader
   finds the old file or the new one, never neither. It fails, changing nothing,
   when its source names no file or its destination names a folder.
@@ -240,16 +239,15 @@ The
 
 ## Consumers
 
-| Consumer                                                                                                    | Reads through                                                                         |
-| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Pak planner (`PakPlanBuilder`)                                                                              | `CookedContent`: resource tables and named textures                                   |
-| Import: sidecar scene resolution, `MountedCookedSources`, scene and collision shape jobs, sidecar pipelines | `CookedContent::Open` over the mount's sources; `FindAsset`, `Descriptor`             |
-| `ModelImportRecord`, `TextureReferenceResolver`                                                             | `CookedContent`; named textures by virtual path                                       |
-| Import session (the session's index)                                                                        | The loose writer's own index                                                          |
-| Mount table (`SourceMounts`)                                                                                | `ReadCookedSummary` through its read-only port                                        |
-| Inspector commands, PakTool `ScriptSealing`                                                                 | `CookedContent`; resource tables                                                      |
-| PakDump                                                                                                     | `content::PakFile`, and `AssetLoader` for the assets: it shows what the runtime reads |
-| Validation                                                                                                  | `Validate(content, check)`                                                            |
+| Consumer                                                                                                    | Reads through                                                             |
+| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Pak planner (`PakPlanBuilder`)                                                                              | `CookedContent`: resource tables and named textures                       |
+| Import: sidecar scene resolution, `MountedCookedSources`, scene and collision shape jobs, sidecar pipelines | `CookedContent::Open` over the mount's sources; `FindAsset`, `Descriptor` |
+| `ModelImportRecord`, `TextureReferenceResolver`                                                             | `CookedContent`; named textures by virtual path                           |
+| Import session (the session's index)                                                                        | The loose writer's own index                                              |
+| Mount table (`SourceMounts`)                                                                                | `ReadCookedSummary` through its read-only port                            |
+| Inspector commands, PakTool `ScriptSealing`, PakDump                                                        | `CookedContent`; resource tables                                          |
+| Validation                                                                                                  | `Validate(content, check)`                                                |
 
 ## Decisions
 

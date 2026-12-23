@@ -269,20 +269,21 @@ link named "Design" leads to it.
 
 ### Open items of the content pipeline
 
-| Item                                             |     | Kind              | What it is                                                                                                                                                        |
-| ------------------------------------------------ | --- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [#140]                                           | 🐞  | Bug               | Cooking a script rewrites the script table in place. An interrupted cook leaves a root that does not mount                                                        |
-| [Cooker tests that can wait for ever]            | 🐞  | Fault             | 25 waits in six test files have no time limit, 14 of them in `AsyncImportService_functional_test.cpp`.                                                            |
-| [A missing library asset is named by key only]   | 🐞  | Fault             | A pak build that lacks an asset of a library does not say which library.                                                                                          |
-| [The physics cooking design is out of date]      | 🐞  | Fault             | It describes a schema that does not exist.                                                                                                                        |
-| [No warning for content that uses a local mount] | 🧩  | Partly&nbsp;built | Such content cannot be opened on another machine.                                                                                                                 |
-| [Three reviews without a record]                 | 🔍  | Unproven          | R1 (reading and writing files), R2 (binary formats) and R7 (source folders and references) were corrected, but nobody recorded which findings were closed.        |
-| [More from PakTool]                              | 💤  | Put&nbsp;off      | Commands that only plan or only validate, a richer terminal display, more outputs for other programs than the build report, and building several paks in one run. |
-| [#128]                                           | 💤  | Put&nbsp;off      | Cooking again keeps the numbers of the resources                                                                                                                  |
-| [#122]                                           | 💤  | Put&nbsp;off      | One owner for the temporary folders of the tests. The cooker has most of them                                                                                     |
-| [Pak compression]                                | 📄  | Proposal          | Smaller paks that the GPU can decompress                                                                                                                          |
-| [Pak signing]                                    | 📄  | Proposal          | Prove who built a pak and that it is intact                                                                                                                       |
-| [Pak format ideas]                               | 📄  | Proposal          | Loose ideas                                                                                                                                                       |
+| Item                                               |     | Kind              | What it is                                                                                                                                                        |
+| -------------------------------------------------- | --- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [#140]                                             | 🐞  | Bug               | Cooking a script rewrites the script table in place. An interrupted cook leaves a root that does not mount                                                        |
+| [Cooker tests that can wait for ever]              | 🐞  | Fault             | 25 waits in six test files have no time limit, 14 of them in `AsyncImportService_functional_test.cpp`.                                                            |
+| [A missing library asset is named by key only]     | 🐞  | Fault             | A pak build that lacks an asset of a library does not say which library.                                                                                          |
+| [Two tools read cooked content past the file port] | 🐞  | Fault             | PakDump, and the Inspector's inventory report.                                                                                                                    |
+| [The physics cooking design is out of date]        | 🐞  | Fault             | It describes a schema that does not exist.                                                                                                                        |
+| [No warning for content that uses a local mount]   | 🧩  | Partly&nbsp;built | Such content cannot be opened on another machine.                                                                                                                 |
+| [Three reviews without a record]                   | 🔍  | Unproven          | R1 (reading and writing files), R2 (binary formats) and R7 (source folders and references) were corrected, but nobody recorded which findings were closed.        |
+| [More from PakTool]                                | 💤  | Put&nbsp;off      | Commands that only plan or only validate, a richer terminal display, more outputs for other programs than the build report, and building several paks in one run. |
+| [#128]                                             | 💤  | Put&nbsp;off      | Cooking again keeps the numbers of the resources                                                                                                                  |
+| [#122]                                             | 💤  | Put&nbsp;off      | One owner for the temporary folders of the tests. The cooker has most of them                                                                                     |
+| [Pak compression]                                  | 📄  | Proposal          | Smaller paks that the GPU can decompress                                                                                                                          |
+| [Pak signing]                                      | 📄  | Proposal          | Prove who built a pak and that it is intact                                                                                                                       |
+| [Pak format ideas]                                 | 📄  | Proposal          | Loose ideas                                                                                                                                                       |
 
 ### Open items of the content loader
 
@@ -910,6 +911,15 @@ which library to add.
 promises the library's name. A loose cooked root records the mount of what each
 asset requires, which can supply it.
 
+### Two tools read cooked content past the file port
+
+[Cooked sources](design/content/cooked-sources/README.md#cooker-file-system)
+asks that every Cooker read of cooked content go through its file system port,
+and lists PakDump among the readers of `CookedContent`. PakDump opens the pak
+with `content::PakFile` and loads its assets with `AssetLoader`
+(`PakDumpCommand.cpp`). The Inspector's inventory report reads the index and the
+descriptor headers from the disk (`InventoryReport.cpp`).
+
 ### The physics cooking design is out of date
 
 The [design](src/Oxygen/Cooker/Docs/Import/physics-cooking.md) describes physics
@@ -1044,6 +1054,8 @@ original text is in Git:
 [More from PakTool]: #more-from-paktool
 [A missing library asset is named by key only]:
   #a-missing-library-asset-is-named-by-key-only
+[Two tools read cooked content past the file port]:
+  #two-tools-read-cooked-content-past-the-file-port
 [The physics cooking design is out of date]:
   #the-physics-cooking-design-is-out-of-date
 [No warning for content that uses a local mount]:
