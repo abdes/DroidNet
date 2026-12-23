@@ -500,11 +500,10 @@ does it. A second host needs a copy, and the copies differ.
   one frame more, since its command waits.
 - **A character on a lift** is drawn without delay, and the lift late. At 2 m/s
   one step is a gap of 3 cm.
-- **A slow frame loses time.** The clock keeps at most 50 ms, unless the game
-  configures another value. _Not built_
-  ([#178](https://github.com/abdes/DroidNet/issues/178)): it keeps less than
-  three steps, so physics slows down below 30 pictures a second. After a longer
-  frame the simulation does not catch up (S10).
+- **A slow frame loses time.** The clock keeps at most four steps, about 67 ms,
+  unless the game configures another value. Below 15 pictures a second, and
+  after a longer frame, the simulation does not catch up (S10). Game code loses
+  the same time, so the lift does not run ahead of the crate on it.
 - **Scale does not reach the simulation.** Writing the scale of a crate is not
   refused, and changes the picture only.
 - **Turned below different scales.** Below a parent that is turned and has

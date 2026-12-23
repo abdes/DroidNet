@@ -59,7 +59,8 @@ namespace oxygen::time {
  ### Semantics
 
  - Now(): current simulation time (steady, domain-typed).
- - DeltaTime(): last scaled physical delta passed to Advance() (not fixed).
+ - DeltaTime(): last physical delta passed to Advance(), scaled, less what did
+   not fit in the accumulator (not fixed).
  - ExecuteFixedSteps(): consumes the accumulator in fixed-size quanta, advances
    Now() by GetFixedTimestep() per step, and returns remaining fraction as
    interpolation_alpha ∈ [0, 1].
@@ -91,7 +92,8 @@ public:
 
   //! Current simulation time (monotonic, domain-typed).
   OXGN_CORE_NDAPI auto Now() const noexcept -> SimulationTime;
-  //! Last scaled physical delta passed to Advance() (not fixed).
+  //! Last scaled physical delta passed to Advance(), less what exceeded the
+  //! maximum accumulator (not fixed).
   OXGN_CORE_NDAPI auto DeltaTime() const noexcept -> CanonicalDuration;
 
   //! Pause/unpause accumulation of physical time.
@@ -105,8 +107,8 @@ public:
   OXGN_CORE_NDAPI auto GetFixedTimestep() const noexcept -> CanonicalDuration;
   OXGN_CORE_NDAPI auto GetMaxAccumulator() const noexcept -> CanonicalDuration;
 
-  //! Set the maximum accumulated time before clamping to prevent spiral of
-  //! death.
+  //! Set the maximum accumulated time, to prevent a spiral of death. What
+  //! exceeds it is lost to the steps and to `DeltaTime()`.
   OXGN_CORE_API auto SetMaxAccumulator(
     CanonicalDuration max_accumulator) noexcept -> void;
 

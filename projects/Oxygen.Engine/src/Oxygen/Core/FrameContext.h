@@ -105,7 +105,8 @@ struct ModuleTimingData {
   /*!
    Time elapsed since the last frame for variable timestep systems like
    rendering, UI, and effects. This value is scaled by time_scale and becomes
-   zero when the game is paused.
+   zero when the game is paused. What the fixed steps lose in a very long
+   frame is left out here too, so both advance by the same time.
   */
   time::CanonicalDuration game_delta_time { std::chrono::nanoseconds(0) };
 

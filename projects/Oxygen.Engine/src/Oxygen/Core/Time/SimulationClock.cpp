@@ -80,12 +80,13 @@ auto SimulationClock::Advance(CanonicalDuration physical_elapsed) noexcept
   const auto physical_ns = physical_elapsed.get();
   const auto scaled_count = static_cast<int64_t>(
     std::llround(static_cast<double>(physical_ns.count()) * time_scale_));
-  const auto sd
-    = CanonicalDuration { CanonicalDuration::UnderlyingType(scaled_count) };
-  accumulated_time_ = CanonicalDuration { CanonicalDuration::UnderlyingType(
-    (std::min)(max_accumulator_.get().count(),
-      accumulated_time_.get().count() + sd.get().count())) };
-  last_delta_ = sd;
+  // What does not fit in the accumulator is lost, for the steps and for the
+  // delta alike: otherwise the two would drift apart for ever.
+  const auto before = accumulated_time_.get();
+  const auto after = (std::min)(max_accumulator_.get(),
+    before + CanonicalDuration::UnderlyingType(scaled_count));
+  accumulated_time_ = CanonicalDuration { after };
+  last_delta_ = CanonicalDuration { after - before };
 }
 
 auto SimulationClock::StepFixed() noexcept -> void

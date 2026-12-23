@@ -427,7 +427,6 @@ Physics while it runs, and how a scene describes it.
 | [#175]                                         | 🐞  | Bug               | Soft bodies alone in a scene stand still                 |
 | [#176]                                         | 🐞  | Bug               | Tethers are never created                                |
 | [#177]                                         | 🐞  | Bug               | A world boundary is a solid box                          |
-| [#178]                                         | 🐞  | Bug               | Slow motion below 30 frames a second                     |
 | [#185]                                         | 🐞  | Bug               | A scripted body starts at the origin                     |
 | [A scene's physics is loaded by the demo code] | 🐞  | Fault             | It creates the bodies, joints and vehicles               |
 | [No test loads a scene and checks its physics] | 🔍  | Unproven          | Only files and lights are checked                        |
@@ -1291,7 +1290,6 @@ original text is in Git:
 [#175]: https://github.com/abdes/DroidNet/issues/175
 [#176]: https://github.com/abdes/DroidNet/issues/176
 [#177]: https://github.com/abdes/DroidNet/issues/177
-[#178]: https://github.com/abdes/DroidNet/issues/178
 [#179]: https://github.com/abdes/DroidNet/issues/179
 [#180]: https://github.com/abdes/DroidNet/issues/180
 [#181]: https://github.com/abdes/DroidNet/issues/181
