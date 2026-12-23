@@ -3,7 +3,7 @@
 - **Purpose:** How the Cooker reads cooked content, a folder or a pak, and
   publishes files.
 - **Status:** Built.
-- **Reviewed:** Not yet
+- **Reviewed:** 2026-12-23
 
 The Cooker reads cooked content to build paks, to resolve references while it
 imports, and to inspect and validate what was cooked. This design defines what
@@ -103,11 +103,14 @@ public:
   payload is stored, for the pak planner, which copies them verbatim; it is the
   only storage a reader sees.
 - A pak stays open while its content lives. A loose root's files are opened for
-  each read and closed after it, so the import service rewrites them while a job
-  holds the content of the root it writes.
-- A loose root and a pak answer every method; nothing is meaningful for one kind
-  only. Checks that a loose root's index agrees with its files (a named texture
-  against its table row) run at open, so every reader gets them.
+  each read and closed after it, so the import service writes the next commit
+  while a job holds the content of the root it writes. The content holds the
+  [reader lease](root-publication.md#readers) of the commit it opened, so no
+  writer reclaims a file that commit lists.
+- A loose root and a pak answer every method. Two answers are empty for one
+  kind: only a loose root has sidecars, and only a pak has a catalog. Checks
+  that a loose root's index agrees with its files (a named texture against its
+  table row) run at open, so every reader gets them.
 - `Validate(content, check)` works on either kind; `VerifyStorage(check)` checks
   the stored bytes against what the source records of them (a loose root's sizes
   and digests, a pak's CRC).
@@ -122,20 +125,22 @@ asset: the source's kind and identity, its one mount, the assets it provides
 (after a pak's deletions) with their types, the texture keys it provides, the
 assets it deletes, what it requires of other mounts, and the virtual paths of
 external script sources. `CookedContent::Summary()` returns it;
-`ReadCookedSummary(storage, source)` reads it alone, without opening the assets,
+`ReadCookedSummary(storage, path)` reads it alone, without opening the assets,
 for mount tables over many sources.
 
 ### Loose layout
 
 Where a loose root's files lie is an internal detail of the loose writer
 (`Import/Internal/LooseCookedLayout.h`): fixed names for the resource tables,
-their data files and the folders that hold them. Only the index's own name,
-`data::loose_cooked::kIndexFileName`, is part of the format; readers follow the
-paths the index records, and those paths obey one rule,
-`data::loose_cooked::RequireIndexRelPath`, that writers and readers share. A
-writer stores every file but a data file under its content name
+their data files and the folders that hold them. The names of the index
+(`data::loose_cooked::kIndexFileName`) and of the leases beside it are part of
+the format, and no other; readers follow the paths the index records, and those
+paths obey one rule, `data::loose_cooked::RequireIndexRelPath`, that writers and
+readers share. A writer stores every file but a data file under its content name
 (`data::loose_cooked::ContentRelPath`), as
-[loose root publication](root-publication.md) requires; a texture descriptor or
+[loose root publication](root-publication.md) requires. The script table breaks
+this: it is still rewritten under one name, a bug
+([#140](https://github.com/abdes/DroidNet/issues/140)). A texture descriptor or
 buffer sidecar a reference names keeps that identity as its index record's
 virtual path.
 
@@ -147,6 +152,10 @@ public:
   virtual auto KindOf(const std::filesystem::path& path) const -> PathKind = 0;
   virtual auto Open(const std::filesystem::path& path) const
     -> Result<serio::AnyDevice> = 0;
+  virtual auto List(const std::filesystem::path& path) const
+    -> Result<std::vector<content::lc::RootEntry>> = 0;
+  virtual auto TryLock(const std::filesystem::path& path,
+    serio::FileLockMode mode) const -> Result<std::unique_ptr<StorageLock>> = 0;
 };
 
 class CookerStorage : public virtual CookerStorageReader {
@@ -158,28 +167,46 @@ public:
     -> Result<bool> = 0;
   virtual auto Move(const std::filesystem::path& from,
     const std::filesystem::path& to) -> Result<void> = 0;
+  virtual auto Truncate(const std::filesystem::path& path,
+    serio::ByteCount size) -> Result<void> = 0;
   virtual auto SizeOf(const std::filesystem::path& path) const
     -> std::optional<serio::ByteCount> = 0;
+};
+
+class ImportStorage : public CookerStorage {
+public:
+  virtual auto PublishAsync(serio::IoDriver& driver, std::filesystem::path path,
+    std::span<const std::byte> bytes) -> co::Co<Result<void>> = 0;
+  virtual auto OpenData(serio::IoDriver& driver,
+    const std::filesystem::path& path) -> Result<serio::AnyAsyncDevice> = 0;
 };
 ```
 
 - `RealCookerStorage()` maps files to read and publishes through
   `serio::AtomicFileWriter`; the test `MemoryFileSystem` holds every file in
   memory, so what one build publishes is the next build's source.
+- `TryLock` takes the leases of a loose root: a reader's on its commit, a
+  writer's on the root.
+- `ImportStorage` adds the writes the import service awaits from its event loop:
+  whole files, and data files written at reserved offsets. Only the import needs
+  it; a pak build publishes through `CookerStorage`.
 - A `Publication` is a patchable output stream that replaces its destination
   only when committed.
 - Every Cooker read and write of cooked content goes through it: cooked sources,
   the pak planner and writer, manifests, catalogs, the loose writer of the
-  import service, and PakTool's artifacts and reports.
+  import service and the cooked roots its jobs read, and PakTool's inputs,
+  artifacts and reports. Two tools that show what is on the disk read it
+  directly: PakDump, and the Inspector's inventory report.
 - `Move` replaces a file's destination in one step on one volume, so a reader
   finds the old file or the new one, never neither. It fails, changing nothing,
   when its source names no file or its destination names a folder.
-- PakTool publishes a pak, its catalog, manifest and report together or not at
-  all. Each is published to a staged sibling, then moved over its destination; a
-  destination it replaces is moved to a backup sibling, restored when a later
-  artifact fails, and removed once all are in place. A backup whose destination
-  is gone is never removed: it is the only copy. Every cleanup or restore step
-  that fails is reported with the publication's result.
+- PakTool publishes a pak, its catalog and its manifest together or not at all.
+  The report is written after them, also when the build fails, and says how the
+  publication went. Each artifact is published to a staged sibling, then moved
+  over its destination; a destination it replaces is moved to a backup sibling,
+  restored when a later artifact fails, and removed once all are in place. A
+  backup whose destination is gone is never removed: it is the only copy. Every
+  cleanup or restore step that fails is reported with the publication's result.
 - PakTool seals a loose source's external scripts into a staged root that holds
   only what sealing changes: the sealed script descriptors, the script tables
   and the index. The build reads its sources through a staged storage
@@ -213,15 +240,16 @@ The
 
 ## Consumers
 
-| Consumer                                                                                                    | Reads through                                                             |
-| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Pak planner (`PakPlanBuilder`)                                                                              | `CookedContent`: resource tables and named textures                       |
-| Import: sidecar scene resolution, `MountedCookedSources`, scene and collision shape jobs, sidecar pipelines | `CookedContent::Open` over the mount's sources; `FindAsset`, `Descriptor` |
-| `ModelImportRecord`, `TextureReferenceResolver`                                                             | `CookedContent`; named textures by virtual path                           |
-| Import session (the session's index)                                                                        | The loose writer's own index                                              |
-| Mount table (`SourceMounts`)                                                                                | `ReadCookedSummary` through its read-only port                            |
-| Inspector commands, PakTool `ScriptSealing`, PakDump                                                        | `CookedContent`; resource tables                                          |
-| Validation                                                                                                  | `Validate(content, check)`                                                |
+| Consumer                                                                                                    | Reads through                                                                         |
+| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Pak planner (`PakPlanBuilder`)                                                                              | `CookedContent`: resource tables and named textures                                   |
+| Import: sidecar scene resolution, `MountedCookedSources`, scene and collision shape jobs, sidecar pipelines | `CookedContent::Open` over the mount's sources; `FindAsset`, `Descriptor`             |
+| `ModelImportRecord`, `TextureReferenceResolver`                                                             | `CookedContent`; named textures by virtual path                                       |
+| Import session (the session's index)                                                                        | The loose writer's own index                                                          |
+| Mount table (`SourceMounts`)                                                                                | `ReadCookedSummary` through its read-only port                                        |
+| Inspector commands, PakTool `ScriptSealing`                                                                 | `CookedContent`; resource tables                                                      |
+| PakDump                                                                                                     | `content::PakFile`, and `AssetLoader` for the assets: it shows what the runtime reads |
+| Validation                                                                                                  | `Validate(content, check)`                                                            |
 
 ## Decisions
 

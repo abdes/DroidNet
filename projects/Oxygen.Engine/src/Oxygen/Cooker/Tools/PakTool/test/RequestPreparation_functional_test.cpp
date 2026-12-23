@@ -23,6 +23,7 @@
 #include <Oxygen/Cooker/testing/LooseCookedRoot.h>
 #include <Oxygen/Cooker/testing/MaterialBuilder.h>
 #include <Oxygen/Cooker/testing/Materialize.h>
+#include <Oxygen/Cooker/testing/MemoryFileSystem.h>
 #include <Oxygen/Cooker/testing/Seeds.h>
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/CookedSource.h>
@@ -36,11 +37,13 @@ using oxygen::content::cooked::RealCookerStorage;
 using oxygen::content::pak::BuildMode;
 using oxygen::content::pak::tool::PakToolCliOptions;
 using oxygen::content::pak::tool::PreparePakToolRequest;
+using oxygen::content::pak::tool::test::MakeGameRoot;
 using oxygen::content::pak::tool::test::WriteGamePak;
 using oxygen::cooker::test::WriteText;
 using oxygen::cooker::testing::CookedPak;
 using oxygen::cooker::testing::LooseCookedRoot;
 using oxygen::cooker::testing::Materialize;
+using oxygen::cooker::testing::MemoryFileSystem;
 using oxygen::cooker::testing::SeedBytes;
 
 constexpr auto kSourceKey = "01234567-89ab-7def-8123-456789abcdef";
@@ -315,6 +318,34 @@ NOLINT_TEST_F(
   ASSERT_EQ(prepared->request_snapshot.base_pak_paths.size(), 2U);
   EXPECT_EQ(prepared->request_snapshot.base_pak_paths.at(0), base_a);
   EXPECT_EQ(prepared->request_snapshot.base_pak_paths.at(1), base_b);
+}
+
+//! Base paks are read through the storage, as every other input: a pak only
+//! the storage holds is a base.
+NOLINT_TEST_F(
+  PakToolRequestPreparationTest, PreparePatchRequestReadsBasesFromTheStorage)
+{
+  // Arrange
+  auto options = MakeOptions();
+  const auto base = TempDir() / "bases" / "base.pak";
+  auto storage = MemoryFileSystem {};
+  storage.AddFile(base, CookedPak { MakeGameRoot("Base") }.Encode());
+  options.request.output_pak = TempDir() / "release" / "game_patch.pak";
+  options.request.catalog_output
+    = TempDir() / "release" / "game_patch.pakcatalog.json";
+  options.patch.manifest_output
+    = TempDir() / "release" / "game_patch.manifest.json";
+  options.patch.base_paks = { base };
+
+  // Act
+  const auto prepared
+    = PreparePakToolRequest(BuildMode::kPatch, options, storage);
+
+  // Assert
+  ASSERT_HAS_VALUE(prepared)
+    << prepared.error().error_code << ": " << prepared.error().error_message;
+  ASSERT_EQ(prepared->build_request.base_catalogs.size(), 1U);
+  EXPECT_EQ(prepared->build_request.base_catalogs.front().mount, "Game");
 }
 
 //! The textures a dependency pak holds are offered to references by key.

@@ -85,7 +85,7 @@ namespace {
   }
 
   //! Reads the catalog and the browse index textures of each base or
-  //! dependency pak a request names.
+  //! dependency pak a request names, through `storage`.
   auto ReadLayerPaks(const std::span<const std::filesystem::path> paths,
     const std::string_view role, const cooked::CookerStorageReader& storage)
     -> Result<std::vector<pak::PakDependency>, RequestPreparationError>
@@ -100,8 +100,16 @@ namespace {
         !validated) {
         return ReadResult::Err(validated.error());
       }
+      auto device = storage.Open(path);
+      if (!device) {
+        return ReadResult::Err(RequestPreparationError {
+          .error_code = prefix + "_invalid",
+          .error_message = "Could not read PAK: " + device.error().message(),
+          .path = path,
+        });
+      }
       try {
-        const content::PakFile archive(path);
+        const content::PakFile archive(std::move(device).value(), path);
         paks.push_back(pak::PakDependency {
           .catalog = archive.Catalog(),
           .textures = pak::ReadPakTextures(archive),

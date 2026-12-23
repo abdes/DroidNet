@@ -15,7 +15,10 @@
 #include <utility>
 #include <vector>
 
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Content/LooseCookedIndex.h>
+#include <Oxygen/Cooker/Cooked/CookedContent.h>
+#include <Oxygen/Cooker/Import/AsyncImportService.h>
 #include <Oxygen/Cooker/Import/ImportCodes.h>
 #include <Oxygen/Cooker/Import/ImportDiagnostics.h>
 #include <Oxygen/Cooker/Import/ImportReport.h>
@@ -30,6 +33,7 @@
 #include <Oxygen/Cooker/testing/LooseCookedRoot.h>
 #include <Oxygen/Cooker/testing/MaterialBuilder.h>
 #include <Oxygen/Cooker/testing/Materialize.h>
+#include <Oxygen/Cooker/testing/MemoryFileSystem.h>
 #include <Oxygen/Cooker/testing/Seeds.h>
 #include <Oxygen/Core/Meta/Data/ResourceIndex.h>
 #include <Oxygen/Core/Types/AssetKey.h>
@@ -49,6 +53,7 @@ namespace {
   using oxygen::cooker::testing::CookedPak;
   using oxygen::cooker::testing::LooseCookedRoot;
   using oxygen::cooker::testing::Materialize;
+  using oxygen::cooker::testing::MemoryFileSystem;
   using oxygen::cooker::testing::SeedBytes;
 
   using oxygen::cooker::test::HasDiagnosticCode;
@@ -333,6 +338,62 @@ namespace {
       EXPECT_EQ(std::get<data::AssetKey>(*target),
         data::TextureKeyFromVirtualPath(kGrid));
     }
+  }
+
+  //! Material jobs of a service whose cooked storage is held in memory.
+  class MaterialDescriptorInMemoryTest
+    : public MaterialDescriptorImportJobTest {
+  protected:
+    [[nodiscard]] auto ServiceConfig() const
+      -> AsyncImportService::Config override
+    {
+      auto config = MaterialDescriptorImportJobTest::ServiceConfig();
+      config.cooked_storage = make_observer(&storage_);
+      return config;
+    }
+
+    //! The import thread uses it while an import runs, the test before and
+    //! after.
+    mutable MemoryFileSystem storage_;
+  };
+
+  //! The cooked roots a job reads are read through the service's storage, as
+  //! its own output is: a library only the storage holds binds.
+  NOLINT_TEST_F(
+    MaterialDescriptorInMemoryTest, ContextRootIsReadThroughTheStorage)
+  {
+    // Arrange
+    auto library_root = LooseCookedRoot { "Library" };
+    const auto grid = library_root.DescribeTexture(
+      "Textures/Grid.otex", library_root.AddTexture(SeedBytes(1U)));
+    const auto library = TempDir() / "library";
+    storage_.AddFiles(library, library_root.Files());
+    const auto cooked_root = TempDir() / "tiles";
+    auto request = MakeRequest(cooked_root, R"({
+      "name": "Tiles",
+      "domain": "opaque",
+      "textures": {
+        "base_color": { "virtual_path": "/Library/Textures/Grid.otex" }
+      }
+    })",
+      {
+        .asset_virtual_path = "/Cooked/Materials/Tiles.omat",
+        .job_name = "Tiles",
+      });
+    request.cooked_context_roots = { library };
+
+    // Act
+    const auto report = Import(std::move(request));
+
+    // Assert
+    ASSERT_HAS_VALUE(report);
+    ASSERT_TRUE(report->success);
+    const auto content = cooked::CookedContent::Open(storage_, cooked_root);
+    const auto* tiles = content.FindAsset("/Cooked/Materials/Tiles.omat");
+    ASSERT_NE(tiles, nullptr);
+    const auto keys = tiles->references.Keys();
+    ASSERT_EQ(keys.size(), 1U);
+    EXPECT_EQ(keys.front().key, data::TextureKeyFromVirtualPath(grid));
   }
 
 } // namespace
