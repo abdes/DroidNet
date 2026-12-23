@@ -136,9 +136,8 @@ struct ModuleTimingData {
 
   //! Whether game time progression is currently paused
   /*!
-   When true, game_delta_time becomes zero regardless of actual frame time.
-   Fixed timestep systems continue running normally to maintain deterministic
-   behavior and network synchronization.
+   When true, game_delta_time is zero regardless of actual frame time, and no
+   fixed step runs.
   */
   bool is_paused { false };
 
@@ -200,11 +199,6 @@ struct FrameError {
   FrameErrorKind kind { FrameErrorKind::kModuleFailure };
 };
 
-// Unique identifier for a surface
-using SurfaceIdTag = struct SurfaceIdTag;
-using SurfaceId = oxygen::NamedType<uint64_t, SurfaceIdTag, oxygen::Comparable,
-  oxygen::Hashable, oxygen::Printable>;
-
 struct ViewMetadata {
   std::string name;
   std::string purpose; // e.g. "primary", "shadow", "reflection"
@@ -222,10 +216,10 @@ struct ViewContext {
   ViewMetadata metadata;
 
   // Per-view render target framebuffer used while executing render passes.
-  observer_ptr<graphics::Framebuffer> render_target {};
+  observer_ptr<graphics::Framebuffer> render_target;
 
   // Per-view compositing source framebuffer sampled during composition.
-  observer_ptr<graphics::Framebuffer> composite_source {};
+  observer_ptr<graphics::Framebuffer> composite_source;
 };
 
 //=== ModuleData Facade Architecture ===--------------------------------------//
@@ -301,8 +295,8 @@ public:
 
   //! Get typed data with mutation policy enforcement
   template <IsTyped T>
-  [[nodiscard]] auto Get() const noexcept ->
-    typename MutationPolicy::template ViewType<T>
+  [[nodiscard]] auto Get() const noexcept
+    -> MutationPolicy::template ViewType<T>
   {
     const auto iter = data_.find(T::ClassTypeId());
     if (iter == data_.end()) {
@@ -404,8 +398,8 @@ struct FrameSnapshot {
 
   // Engine coordination context for adaptive scheduling
   struct BudgetContext {
-    std::chrono::milliseconds cpu_budget { 16 };
-    std::chrono::milliseconds gpu_budget { 16 };
+    std::chrono::microseconds cpu_budget { 16000 };
+    std::chrono::microseconds gpu_budget { 16000 };
     bool is_over_budget { false };
     bool should_degrade_quality { false };
   } budget;
@@ -556,19 +550,22 @@ public:
   auto GetEpoch() const noexcept { return engine_state_.epoch; }
 
   auto SetFrameSequenceNumber(
-    frame::SequenceNumber frameNumber, EngineTag) noexcept -> void
+    frame::SequenceNumber frameNumber, EngineTag /*unused*/) noexcept -> void
   {
     frame_index_ = frameNumber;
   }
 
   //! Engine-only: Set the current frame slot. Requires EngineTag capability.
-  auto SetFrameSlot(frame::Slot slot, EngineTag) noexcept -> void
+  auto SetFrameSlot(frame::Slot slot, EngineTag /*unused*/) noexcept -> void
   {
     frame_slot_ = slot;
   }
 
   //! Engine-only: Advance epoch by one. Requires EngineTag capability.
-  auto AdvanceEpoch(EngineTag) noexcept -> void { ++engine_state_.epoch; }
+  auto AdvanceEpoch(EngineTag /*unused*/) noexcept -> void
+  {
+    ++engine_state_.epoch;
+  }
 
   // Convenience getters for individual immutable members
   //! Get the engine configuration pointer.
@@ -585,8 +582,8 @@ public:
 
   //! Engine-only: Set graphics backend reference. Requires EngineTag
   //! capability.
-  auto SetGraphicsBackend(std::weak_ptr<Graphics> graphics, EngineTag) noexcept
-    -> void
+  auto SetGraphicsBackend(
+    std::weak_ptr<Graphics> graphics, EngineTag /*unused*/) noexcept -> void
   {
     engine_state_.graphics = std::move(graphics);
   }
@@ -598,15 +595,15 @@ public:
   }
 
   //! Engine-only: Update fence value after GPU submission.
-  auto SetFrameFenceValue(uint64_t value, EngineTag) noexcept -> void
+  auto SetFrameFenceValue(uint64_t value, EngineTag /*unused*/) noexcept -> void
   {
     engine_state_.frame_fence_value.store(value, std::memory_order_release);
   }
 
   // Engine-only resource integration data management RATIONALE: AsyncUploads
   // lifecycle is tied to engine GPU scheduling
-  auto SetAsyncUploads(
-    observer_ptr<ResourceIntegrationData> uploads, EngineTag) noexcept -> void
+  auto SetAsyncUploads(observer_ptr<ResourceIntegrationData> uploads,
+    EngineTag /*unused*/) noexcept -> void
   {
     engine_state_.async_uploads = uploads;
   }
@@ -614,8 +611,8 @@ public:
   auto GetAsyncUploads() const noexcept { return engine_state_.async_uploads; }
 
   // Engine-only profiler management
-  auto SetProfiler(observer_ptr<FrameProfiler> profiler, EngineTag) noexcept
-    -> void
+  auto SetProfiler(
+    observer_ptr<FrameProfiler> profiler, EngineTag /*unused*/) noexcept -> void
   {
     engine_state_.profiler = profiler;
   }
@@ -635,7 +632,8 @@ public:
   // Engine-only thread pool management RATIONALE: Thread pool lifecycle is
   // engine-managed to ensure proper shutdown sequencing and worker thread
   // coordination
-  auto SetThreadPool(co::ThreadPool* pool, EngineTag) noexcept -> void
+  auto SetThreadPool(co::ThreadPool* pool, EngineTag /*unused*/) noexcept
+    -> void
   {
     engine_state_.thread_pool = observer_ptr { pool };
   }
@@ -647,7 +645,8 @@ public:
   // UnifiedSnapshot (engine-only). Consumers should not access snapshots via
   // global getters; the engine passes the snapshot reference to parallel tasks
   // directly.
-  OXGN_CORE_API auto PublishSnapshots(EngineTag) noexcept -> UnifiedSnapshot&;
+  OXGN_CORE_API auto PublishSnapshots(EngineTag /*unused*/) noexcept
+    -> UnifiedSnapshot&;
 
   //! Stage typed module data for inclusion in next snapshot
   /*!
@@ -672,6 +671,9 @@ public:
   */
   template <IsTyped T>
     requires std::movable<std::decay_t<T>>
+  // The value is moved into the store, so it is taken by value. Only a `const
+  // T` is copied, and the check judges all types by it.
+  // NOLINTNEXTLINE(performance-unnecessary-value-param)
   auto StageModuleData(T data) -> void
   {
     using StoredT = std::decay_t<T>;
@@ -687,8 +689,8 @@ public:
   //! only through `StageModuleData`.
   OXGN_CORE_API auto GetStagingModuleData() noexcept -> ModuleDataMutable&;
 
-  OXGN_CORE_API auto SetInputSnapshot(InputBlobPtr inp, EngineTag) noexcept
-    -> void;
+  OXGN_CORE_API auto SetInputSnapshot(
+    InputBlobPtr inp, EngineTag /*unused*/) noexcept -> void;
 
   auto GetInputSnapshot() const noexcept
   {
@@ -722,10 +724,10 @@ public:
   OXGN_CORE_API auto GetViewContext(ViewId id) const -> const ViewContext&;
 
   // Clear all views with phase validation (Engine only)
-  OXGN_CORE_API auto ClearViews(EngineTag) noexcept -> void;
+  OXGN_CORE_API auto ClearViews(EngineTag /*unused*/) noexcept -> void;
 
-  OXGN_CORE_API auto SetCurrentPhase(core::PhaseId p, EngineTag) noexcept
-    -> void;
+  OXGN_CORE_API auto SetCurrentPhase(
+    core::PhaseId p, EngineTag /*unused*/) noexcept -> void;
 
   auto GetCurrentPhase() const noexcept { return engine_state_.current_phase; }
 
@@ -738,8 +740,8 @@ public:
 
   // Minimal budget stats used by PhaseBudgetAdapt
   struct BudgetStats {
-    std::chrono::milliseconds cpu_budget { 0 };
-    std::chrono::milliseconds gpu_budget { 0 };
+    std::chrono::microseconds cpu_budget { 0 };
+    std::chrono::microseconds gpu_budget { 0 };
     // other adaptive counters may be added as needed
   };
 
@@ -753,19 +755,16 @@ public:
   // EngineTag to make accidental external mutation harder. RATIONALE: Frame
   // timing affects adaptive scheduling and budget decisions that must be
   // coordinated by the engine to maintain frame rate targets
-  OXGN_CORE_API auto SetFrameTiming(const FrameTiming& t, EngineTag) noexcept
-    -> void;
-
-  OXGN_CORE_API auto SetPhaseDuration(core::PhaseId phase,
-    std::chrono::microseconds duration, EngineTag) noexcept -> void;
+  OXGN_CORE_API auto SetFrameTiming(
+    const FrameTiming& t, EngineTag /*unused*/) noexcept -> void;
 
   auto GetFrameTiming() const noexcept { return metrics_.timing; }
 
   // Engine-only: set/get the recorded frame start time (used for snapshot
   // coordination). Setter requires EngineTag to prevent accidental updates from
   // modules.
-  OXGN_CORE_API auto SetFrameStartTime(
-    std::chrono::steady_clock::time_point t, EngineTag) noexcept -> void;
+  OXGN_CORE_API auto SetFrameStartTime(std::chrono::steady_clock::time_point t,
+    EngineTag /*unused*/) noexcept -> void;
 
   auto GetFrameStartTime() const noexcept { return frame_start_time_; }
 
@@ -773,7 +772,7 @@ public:
 
   // Engine-only: set module timing data for current frame
   OXGN_CORE_API auto SetModuleTimingData(
-    const ModuleTimingData& timing, EngineTag) noexcept -> void;
+    const ModuleTimingData& timing, EngineTag /*unused*/) noexcept -> void;
 
   // Module access to timing data - clean, focused API
   OXGN_CORE_NDAPI auto GetModuleTimingData() const noexcept
@@ -791,15 +790,15 @@ public:
   // management is part of engine performance control and should not be modified
   // by application modules directly
   OXGN_CORE_API auto SetBudgetStats(
-    const BudgetStats& stats, EngineTag) noexcept -> void;
+    const BudgetStats& stats, EngineTag /*unused*/) noexcept -> void;
 
   auto GetBudgetStats() const noexcept { return metrics_.budget; }
 
   // Combined metrics access for unified performance monitoring RATIONALE:
   // Provides consolidated access to all performance-related data for monitoring
   // and adaptive scheduling decisions
-  OXGN_CORE_API auto SetMetrics(const Metrics& metrics, EngineTag) noexcept
-    -> void;
+  OXGN_CORE_API auto SetMetrics(
+    const Metrics& metrics, EngineTag /*unused*/) noexcept -> void;
 
   auto GetMetrics() const noexcept { return metrics_; }
 
@@ -829,7 +828,7 @@ public:
   // removal by index.
   OXGN_CORE_API auto RemoveSurfaceAt(size_t index) noexcept -> bool;
 
-  OXGN_CORE_API auto ClearSurfaces(EngineTag) noexcept -> void;
+  OXGN_CORE_API auto ClearSurfaces(EngineTag /*unused*/) noexcept -> void;
 
   OXGN_CORE_API auto SetSurfacePresentable(
     size_t index, bool presentable) noexcept -> void;
@@ -844,7 +843,8 @@ public:
   OXGN_CORE_API auto GetPresentableSurfaces() const noexcept
     -> std::vector<observer_ptr<graphics::Surface>>;
 
-  OXGN_CORE_API auto ClearPresentableFlags(EngineTag) noexcept -> void;
+  OXGN_CORE_API auto ClearPresentableFlags(EngineTag /*unused*/) noexcept
+    -> void;
 
   // Acquire a shared_ptr to the graphics backend if still available.
   // Coordinator or recording code should call this and check for null.
@@ -941,7 +941,7 @@ private:
 
   frame::SequenceNumber frame_index_ { 0 };
   frame::Slot frame_slot_ { 0 };
-  std::chrono::steady_clock::time_point frame_start_time_ {};
+  std::chrono::steady_clock::time_point frame_start_time_;
 
   // Module-accessible timing data (clean interface)
   ModuleTimingData module_timing_ {};
@@ -1010,7 +1010,7 @@ private:
   // own optimized component storage, and is too different from what will be
   // snapshot and finally passed for rendering. Can be mutated until
   // PhaseId::KSceneMutation (not included).
-  observer_ptr<scene::Scene> scene_ {}; // active scene (observed)
+  observer_ptr<scene::Scene> scene_; // active scene (observed)
 
   // protects staged_module_data_
   mutable std::shared_mutex staged_module_mutex_;

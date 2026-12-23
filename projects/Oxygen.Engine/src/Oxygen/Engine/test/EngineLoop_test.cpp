@@ -192,4 +192,65 @@ NOLINT_TEST_F(EngineLoopBehaviorTest, EarlyFrameWaitsForItsPeriod)
   EXPECT_GT(last_wait, kPeriod / 2);
 }
 
+//! The time of a phase is its own: all phases together are not longer than
+//! the frame.
+NOLINT_TEST_F(EngineLoopBehaviorTest, PhaseTimesDoNotOverlap)
+{
+  // Arrange: pre-render runs only with a module at the renderer's priority.
+  static constexpr auto kRenderTime = 30ms;
+  static constexpr auto kCompositingTime = 20ms;
+  constexpr auto kTolerance = 5ms;
+  auto timing = FrameContext::FrameTiming {};
+  AddAction({
+    .name = "renderer",
+    .priority = oxygen::engine::kRendererModulePriority,
+    .on_frame_start = [&timing](const FrameContext& context) -> void {
+      timing = context.GetFrameTiming();
+    },
+    .on_render = [](const FrameContext&) -> void {
+      std::this_thread::sleep_for(kRenderTime);
+    },
+    .on_compositing = [](const FrameContext&) -> void {
+      std::this_thread::sleep_for(kCompositingTime);
+    },
+  });
+
+  // Act
+  Run(EngineConfig { .frame_count = 3U });
+
+  // Assert
+  EXPECT_LT(timing.stage_timings[PhaseId::kPreRender], kCompositingTime);
+  EXPECT_GE(timing.stage_timings[PhaseId::kRender], kRenderTime);
+  EXPECT_GE(timing.stage_timings[PhaseId::kCompositing], kCompositingTime);
+  auto all_phases = microseconds { 0 };
+  for (const auto phase : enum_as_index<PhaseId>) {
+    all_phases += timing.stage_timings[phase];
+  }
+  EXPECT_LT(all_phases, timing.frame_duration + kTolerance);
+}
+
+//! The budget of a frame is the period of the frame rate, not cut to whole
+//! milliseconds.
+NOLINT_TEST_F(EngineLoopBehaviorTest, BudgetIsThePeriodOfTheFrameRate)
+{
+  // Arrange: 144 frames a second are 6.94 ms each.
+  constexpr auto kFramesPerSecond = 144U;
+  auto budget = FrameContext::BudgetStats {};
+  AddAction({
+    .name = "probe",
+    .on_frame_start = [&budget](const FrameContext& context) -> void {
+      budget = context.GetBudgetStats();
+    },
+  });
+
+  // Act
+  Run(EngineConfig { .target_fps = kFramesPerSecond, .frame_count = 2U });
+
+  // Assert
+  EXPECT_GT(budget.cpu_budget, 6900us);
+  EXPECT_LT(budget.cpu_budget, 7000us);
+  EXPECT_GT(budget.gpu_budget, 6900us);
+  EXPECT_LT(budget.gpu_budget, 7000us);
+}
+
 } // namespace

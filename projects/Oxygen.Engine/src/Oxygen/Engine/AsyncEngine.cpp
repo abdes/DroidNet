@@ -61,7 +61,6 @@ struct EngineTagFactory {
 using namespace std::chrono_literals;
 using std::chrono::duration_cast;
 using std::chrono::microseconds;
-using std::chrono::milliseconds;
 using std::chrono::nanoseconds;
 namespace t = oxygen::time;
 
@@ -686,13 +685,17 @@ auto AsyncEngine::FrameLoop() -> co::Co<>
 
     // Frame multi-view rendering
     {
-      PhaseTimer timer_pre(
+      PhaseTimer timer(
         working_stage_timings, core::PhaseId::kPreRender, GetPhysicalClock());
       co_await PhasePreRender(context);
-      PhaseTimer timer_render(
+    }
+    {
+      PhaseTimer timer(
         working_stage_timings, core::PhaseId::kRender, GetPhysicalClock());
       co_await PhaseRender(context);
-      PhaseTimer timer_comp(
+    }
+    {
+      PhaseTimer timer(
         working_stage_timings, core::PhaseId::kCompositing, GetPhysicalClock());
       co_await PhaseCompositing(context);
     }
@@ -1411,27 +1414,18 @@ auto AsyncEngine::PhaseAsyncPoll(observer_ptr<FrameContext> context) -> void
 auto AsyncEngine::PhaseBudgetAdapt(observer_ptr<FrameContext> context) const
   -> void
 {
-  // Set default budget stats based on target FPS
-  FrameContext::BudgetStats budget;
-  if (config_.target_fps > 0) {
-    const auto budget_ms = milliseconds(1000) / config_.target_fps;
-    budget.cpu_budget = budget_ms;
-    budget.gpu_budget = budget_ms;
-  } else {
-    // Uncapped: use a default 16ms budget for metrics
-    budget.cpu_budget = milliseconds(16);
-    budget.gpu_budget = milliseconds(16);
-  }
-
-  // DEBUG: Force non-zero values
-  if (budget.cpu_budget.count() == 0) {
-    budget.cpu_budget = milliseconds(16);
-  }
-  if (budget.gpu_budget.count() == 0) {
-    budget.gpu_budget = milliseconds(16);
-  }
-
-  context->SetBudgetStats(budget, EngineTagFactory::Get());
+  // A frame may take the period of the target frame rate. Without a target,
+  // the metrics compare with 16 ms.
+  constexpr auto kUncappedBudget = microseconds { 16ms };
+  const auto period = config_.target_fps > 0
+    ? microseconds { 1s } / config_.target_fps
+    : kUncappedBudget;
+  context->SetBudgetStats(
+    FrameContext::BudgetStats {
+      .cpu_budget = period,
+      .gpu_budget = period,
+    },
+    EngineTagFactory::Get());
 
   // TODO: Implement adaptive budget management
   // Monitor CPU frame time, GPU idle %, and queue depths
