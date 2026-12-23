@@ -319,6 +319,19 @@ link named "Design" leads to it.
 | [#221]                                             | 🐞  | Bug               | An input source reports only the first of some faults                                                                                                             |
 | [#222]                                             | 🐞  | Bug               | A mapping with only implicit triggers never makes its action ongoing                                                                                              |
 | [#223]                                             | 🐞  | Bug               | The input snapshot misses the end of an action that was ongoing and triggered                                                                                     |
+| [#224]                                             | 🐞  | Bug               | The environment of a described scene has no usual values and hardly any ranges                                                                                    |
+| [#225]                                             | 🐞  | Bug               | A described scene reports only the first fault                                                                                                                    |
+| [#226]                                             | 🐞  | Bug               | A fault of a whole scene does not say where it is                                                                                                                 |
+| [#227]                                             | 🐞  | Bug               | `name` and `references` of a described scene have no effect                                                                                                       |
+| [#228]                                             | 🐞  | Bug               | One camera that makes no sense fails the whole model                                                                                                              |
+| [#229]                                             | 🐞  | Bug               | Dropping empty nodes takes children away from a turned ancestor                                                                                                   |
+| [#230]                                             | 🐞  | Bug               | Dropping a hidden empty node shows its children                                                                                                                   |
+| [#231]                                             | 🐞  | Bug               | A slanted node transform loses its slant without a warning                                                                                                        |
+| [#232]                                             | 🐞  | Bug               | Scripts are accepted on the scene of an imported model                                                                                                            |
+| [#233]                                             | 🐞  | Bug               | A script that is taken out of the script file stays in the scene                                                                                                  |
+| [#234]                                             | 🐞  | Bug               | Inserting a scene node puts a script on the wrong node                                                                                                            |
+| [#235]                                             | 🐞  | Bug               | Each cook of an embedded or compiled script stores its bytes again                                                                                                |
+| [#236]                                             | 🐞  | Bug               | An external script starts with the parameters of its last cook                                                                                                    |
 | [Cooker tests that can wait for ever]              | 🐞  | Fault             | 25 waits in six test files have no time limit, 14 of them in `AsyncImportService_functional_test.cpp`.                                                            |
 | [A missing library asset is named by key only]     | 🐞  | Fault             | A pak build that lacks an asset of a library does not say which library.                                                                                          |
 | [Two tools read cooked content past the file port] | 🐞  | Fault             | PakDump, and the Inspector's inventory report.                                                                                                                    |
@@ -1088,11 +1101,11 @@ original text is in Git:
 [Import planner]: design/cooking/importing/cooking-a-model.md
 [Asynchronous import]: design/cooking/importing/import-jobs.md
 [Textures]: design/cooking/textures.md
-[Scenes]: design/cooking/scene-pipeline.md
+[Scenes]: design/cooking/scenes.md
 [Geometry]: design/cooking/geometry.md
 [materials]: design/cooking/materials.md
 [Physics]: design/cooking/physics.md
-[Scripts]: design/cooking/scripting-pipelines.md
+[Scripts]: design/cooking/scripts.md
 [input]: design/cooking/input.md
 [PakTool]: design/cooking/packaging/README.md
 [ImportTool]: src/Oxygen/Cooker/Tools/ImportTool/README.md
@@ -1286,6 +1299,19 @@ original text is in Git:
 [#221]: https://github.com/abdes/DroidNet/issues/221
 [#222]: https://github.com/abdes/DroidNet/issues/222
 [#223]: https://github.com/abdes/DroidNet/issues/223
+[#224]: https://github.com/abdes/DroidNet/issues/224
+[#225]: https://github.com/abdes/DroidNet/issues/225
+[#226]: https://github.com/abdes/DroidNet/issues/226
+[#227]: https://github.com/abdes/DroidNet/issues/227
+[#228]: https://github.com/abdes/DroidNet/issues/228
+[#229]: https://github.com/abdes/DroidNet/issues/229
+[#230]: https://github.com/abdes/DroidNet/issues/230
+[#231]: https://github.com/abdes/DroidNet/issues/231
+[#232]: https://github.com/abdes/DroidNet/issues/232
+[#233]: https://github.com/abdes/DroidNet/issues/233
+[#234]: https://github.com/abdes/DroidNet/issues/234
+[#235]: https://github.com/abdes/DroidNet/issues/235
+[#236]: https://github.com/abdes/DroidNet/issues/236
 [#138]: https://github.com/abdes/DroidNet/issues/138
 [#139]: https://github.com/abdes/DroidNet/issues/139
 [#137]: https://github.com/abdes/DroidNet/issues/137

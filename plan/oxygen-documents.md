@@ -304,9 +304,8 @@ marks a fault in the code: the maintainer decides what happens to it.
 
 - No design says how bumps become normals
   ([#117](https://github.com/abdes/DroidNet/issues/117)).
-- [Scene cooking](../projects/Oxygen.Engine/design/cooking/scene-pipeline.md)
-  lists volumetric clouds among what it supports. The schema of a scene has no
-  clouds.
+- [Scene cooking](../projects/Oxygen.Engine/design/cooking/scenes.md) lists
+  volumetric clouds among what it supports. The schema of a scene has no clouds.
 
 #### S6.3: runtime and profiling
 

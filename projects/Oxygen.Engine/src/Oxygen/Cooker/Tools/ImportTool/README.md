@@ -564,10 +564,9 @@ Installed package layout:
 
 Slot names:
 
-- Canonical runtime slot names are accepted (for example: `Up`, `RightCtrl`,
-  `PrintScreen`).
-- Authoring aliases are also accepted and normalized during import (for example:
-  `UpArrow` -> `Up`, `RightControl` -> `RightCtrl`, `Print` -> `PrintScreen`).
+- A slot has the name that the runtime gives it, for example `Up`, `RightCtrl`
+  or `PrintScreen`. The schema lists all of them, and there are no other
+  spellings.
 
 ### `script-sidecar`
 

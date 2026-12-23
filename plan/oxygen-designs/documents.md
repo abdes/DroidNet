@@ -277,6 +277,7 @@ Beside their code, and staying there.
 | [Content/Docs/pak-format.md](../../projects/Oxygen.Engine/design/content/pak-format.md)                                                  | Pak layout and alignment. Check against the current format.                                  |
 | [Content/Docs/virtual-paths.md](../../projects/Oxygen.Engine/design/content/virtual-paths.md)                                            | Rules, beginning with why.                                                                   |
 | [design/content/scene-asset.md](../../projects/Oxygen.Engine/design/content/scene-asset.md)                                              | Problem and concept. Check against scene composition.                                        |
+| [design/content/script-asset.md](../../projects/Oxygen.Engine/design/content/script-asset.md)                                            | What a cooked script is.                                                                     |
 | [Content/Docs/asset_database_and_ddc.md](../../projects/Oxygen.Engine/design/proposals/asset-database-and-derived-data/README.md)        | An idea for tools. What is built must be said.                                               |
 | [Content/Docs/tooling_and_diagnostics.md](../../projects/Oxygen.Engine/design/proposals/content-tooling-and-diagnostics/README.md)       | Same.                                                                                        |
 | [Content/Tools/UnicodeCodeGen/README.md](../../projects/Oxygen.Engine/src/Oxygen/Content/Tools/UnicodeCodeGen/README.md)                 |                                                                                              |
@@ -303,8 +304,10 @@ Beside their code, and staying there.
 | [design/cooking/importing/publishing-results.md](../../projects/Oxygen.Engine/design/cooking/importing/publishing-results.md)             | Many jobs, one index.                               |
 | [design/cooking/importing/model-imports.md](../../projects/Oxygen.Engine/design/cooking/importing/model-imports.md)                       | What stays the same when a model is imported again. |
 | [design/cooking/model-meshes.md](../../projects/Oxygen.Engine/design/cooking/model-meshes.md)                                             | How meshes of models are built.                     |
-| [design/cooking/scene-pipeline.md](../../projects/Oxygen.Engine/design/cooking/scene-pipeline.md)                                         | Open items first, then a full design.               |
-| [design/cooking/scripting-pipelines.md](../../projects/Oxygen.Engine/design/cooking/scripting-pipelines.md)                               | With the scripting cooking design.                  |
+| [design/cooking/scenes.md](../../projects/Oxygen.Engine/design/cooking/scenes.md)                                                         | How a described scene is cooked.                    |
+| [design/cooking/model-scenes.md](../../projects/Oxygen.Engine/design/cooking/model-scenes.md)                                             | How the scene of a model is made.                   |
+| [design/cooking/scripts.md](../../projects/Oxygen.Engine/design/cooking/scripts.md)                                                       | How a script is cooked.                             |
+| [design/cooking/scene-scripts.md](../../projects/Oxygen.Engine/design/cooking/scene-scripts.md)                                           | How a scene gets its scripts.                       |
 | [design/cooking/packaging/README.md](../../projects/Oxygen.Engine/design/cooking/packaging/README.md)                                     | The introduction to the three below.                |
 | [design/cooking/packaging/building-a-pak.md](../../projects/Oxygen.Engine/design/cooking/packaging/building-a-pak.md)                     | From cooked sources to the bytes of one pak.        |
 | [design/cooking/packaging/patches-and-dependencies.md](../../projects/Oxygen.Engine/design/cooking/packaging/patches-and-dependencies.md) | What a pak may leave to those below it.             |

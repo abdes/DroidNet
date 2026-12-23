@@ -214,7 +214,7 @@ says how IDs survive a new import.
 This is why every node has an ID: it is the name that others know it by. The
 scripts of a scene rely on it too. They are described apart and put into the
 cooked scene, and when the scene is cooked again they
-[return to the nodes with the same IDs](../cooking/scripting-pipelines.md#scene-recooks).
+[return to the nodes with the same IDs](../cooking/scene-scripts.md#when-the-scene-is-cooked-again).
 The name that people read is only a label. It can be empty, repeated or changed,
 and nothing here depends on it.
 

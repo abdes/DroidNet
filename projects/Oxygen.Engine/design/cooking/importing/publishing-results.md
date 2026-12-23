@@ -41,18 +41,18 @@ first. And the jobs would have to wait for each other at the tables.
 
 The numbers `S` are those of the [introduction](README.md#what-happens).
 
-| #   | Situation                                               | What the person sees                                                                              |
-| --- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| S8  | Many jobs work on one root                              | They report at about the same time, when their common index is written.                           |
-| P1  | One of them has an error                                | It is reported as failed. The others are published.                                               |
-| P2  | One of them is cancelled or stops by an exception       | The others that were running then fail with `import.cooked_root_interrupted`. They can run again. |
-| P3  | Two sources want to be the same asset                   | The second one is refused with `import.identity_collision`, and the cohort with it.               |
-| P4  | The disk is full while a mesh is written                | The import fails and names the file. The cohort publishes nothing.                                |
-| P5  | A mesh was removed from the ship                        | After the import the root no longer lists it.                                                     |
-| P6  | Nothing has changed since the last import               | Nothing is written twice. The same bytes are found and used.                                      |
-| P7  | A script is put on a scene while that scene is imported | Both changes are in the result, whichever came first.                                             |
-| P8  | A job starts in the moment in which others finish       | It waits a moment, and belongs to the next index.                                                 |
-| S10 | Another program works on the root                       | `import.cooked_root_busy`, before anything is written.                                            |
+| #   | Situation                                             | What the person sees                                                                              |
+| --- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| S8  | Many jobs work on one root                            | They report at about the same time, when their common index is written.                           |
+| P1  | One of them has an error                              | It is reported as failed. The others are published.                                               |
+| P2  | One of them is cancelled or stops by an exception     | The others that were running then fail with `import.cooked_root_interrupted`. They can run again. |
+| P3  | Two sources want to be the same asset                 | The second one is refused with `import.identity_collision`, and the cohort with it.               |
+| P4  | The disk is full while a mesh is written              | The import fails and names the file. The cohort publishes nothing.                                |
+| P5  | A mesh was removed from the ship                      | After the import the root no longer lists it.                                                     |
+| P6  | Nothing has changed since the last import             | Nothing is written twice. The same bytes are found and used.                                      |
+| P7  | A script is put on a scene while that scene is cooked | Both changes are in the result, whichever came first.                                             |
+| P8  | A job starts in the moment in which others finish     | It waits a moment, and belongs to the next index.                                                 |
+| S10 | Another program works on the root                     | `import.cooked_root_busy`, before anything is written.                                            |
 
 ## The idea
 
@@ -187,10 +187,11 @@ it.
 
 ### Two jobs change one scene
 
-A scene can get scripts from a file beside it. That job reads the cooked scene,
-adds the scripts and writes the scene again. At the same time, the scene itself
-may be imported again and wants to keep the scripts that it had. If both read
-the same old scene, the second one to finish would lose the change of the first.
+A scene can get [scripts](../scene-scripts.md) from a file beside it. That job
+reads the cooked scene, adds the scripts and writes the scene again. At the same
+time, the scene itself may be cooked again and wants to keep the scripts that it
+had. If both read the same old scene, the second one to finish would lose the
+change of the first.
 
 So a job that changes an existing descriptor first takes the lock of that asset:
 

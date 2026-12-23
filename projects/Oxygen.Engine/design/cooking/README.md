@@ -61,20 +61,22 @@ A design here links to these and does not repeat them, and they do the same.
 
 ## The designs
 
-| Subject                                    | It says                                                          |
-| ------------------------------------------ | ---------------------------------------------------------------- |
-| [Importing content](importing/README.md)   | How a source becomes a published result, whatever its kind       |
-| [Cooked sources](cooked-sources/README.md) | How the Cooker reads what is cooked already, and publishes files |
-| [Packaging content](packaging/README.md)   | How cooked content becomes a release or a patch                  |
-| [Materials](materials.md)                  | How a material is understood, completed and stored               |
-| [Textures](textures.md)                    | How an image becomes a texture                                   |
-| [Geometry](geometry.md)                    | How a geometry that somebody describes is cooked                 |
-| [Meshes of models](model-meshes.md)        | How the meshes of a glTF or FBX file become geometry             |
-| [Buffers](buffers.md)                      | How bytes that a program wrote become buffers                    |
-| [Scenes](scene-pipeline.md)                | How scenes are cooked                                            |
-| [Scripts](scripting-pipelines.md)          | How scripts are cooked and attached to scenes                    |
-| [Physics](physics.md)                      | How physics files are cooked, and kept in step with their scenes |
-| [Input](input.md)                          | How a text about keys and actions becomes input assets           |
+| Subject                                    | It says                                                                |
+| ------------------------------------------ | ---------------------------------------------------------------------- |
+| [Importing content](importing/README.md)   | How a source becomes a published result, whatever its kind             |
+| [Cooked sources](cooked-sources/README.md) | How the Cooker reads what is cooked already, and publishes files       |
+| [Packaging content](packaging/README.md)   | How cooked content becomes a release or a patch                        |
+| [Materials](materials.md)                  | How a material is understood, completed and stored                     |
+| [Textures](textures.md)                    | How an image becomes a texture                                         |
+| [Geometry](geometry.md)                    | How a geometry that somebody describes is cooked                       |
+| [Meshes of models](model-meshes.md)        | How the meshes of a glTF or FBX file become geometry                   |
+| [Buffers](buffers.md)                      | How bytes that a program wrote become buffers                          |
+| [Scenes](scenes.md)                        | How a text that describes a place becomes a scene                      |
+| [Scenes of models](model-scenes.md)        | How the nodes, cameras and lights of a glTF or FBX file become a scene |
+| [Scripts](scripts.md)                      | How a Lua file becomes a script                                        |
+| [Scripts of a scene](scene-scripts.md)     | How nodes get their scripts, and keep them                             |
+| [Physics](physics.md)                      | How physics files are cooked, and kept in step with their scenes       |
+| [Input](input.md)                          | How a text about keys and actions becomes input assets                 |
 
 The commands are explained by the tools themselves and by the guides of
 [ImportTool](../../src/Oxygen/Cooker/Tools/ImportTool/README.md) and

@@ -30,16 +30,15 @@ kind of content.
 
 ## What happens
 
-| #   | Situation                                                 | What the artist sees                                                                                   |
-| --- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| M1  | The ship is imported                                      | Images and meshes progress side by side. The scene comes last.                                         |
-| M2  | An image is missing or damaged                            | A warning. The ship is imported, with the error texture there.                                         |
-| M3  | Two materials use the same image in the same way          | It is cooked once.                                                                                     |
-| M4  | The artist wants the hull to use the project's own steel  | The material of the file is replaced by that one. It is not cooked, nor is an image that only it used. |
-| M5  | Only the meshes are wanted                                | Only they are made, with the default material.                                                         |
-| M6  | A mesh cannot be cooked                                   | The import fails and names the mesh. The published ship stays.                                         |
-| M7  | The model has one image of 8,192 by 8,192 pixels          | It takes long. Everything that does not need it goes on.                                               |
-| M8  | The scene was given scripts by hand after the last import | They are still there.                                                                                  |
+| #   | Situation                                                | What the artist sees                                                                                   |
+| --- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| M1  | The ship is imported                                     | Images and meshes progress side by side. The scene comes last.                                         |
+| M2  | An image is missing or damaged                           | A warning. The ship is imported, with the error texture there.                                         |
+| M3  | Two materials use the same image in the same way         | It is cooked once.                                                                                     |
+| M4  | The artist wants the hull to use the project's own steel | The material of the file is replaced by that one. It is not cooked, nor is an image that only it used. |
+| M5  | Only the meshes are wanted                               | Only they are made, with the default material.                                                         |
+| M6  | A mesh cannot be cooked                                  | The import fails and names the mesh. The published ship stays.                                         |
+| M7  | The model has one image of 8,192 by 8,192 pixels         | It takes long. Everything that does not need it goes on.                                               |
 
 ## The idea
 
@@ -160,13 +159,12 @@ Publishing it would replace a good one by a broken one.
 
 ### What the last import left
 
-Importing the ship again makes its scene anew from the file. But someone may
-have given it scripts since, from a file beside it. The new scene takes them
-over from the one that it replaces. How this stays safe when both happen at the
-same time is part of
-[publishing](publishing-results.md#two-jobs-change-one-scene).
-
-The nodes of the ship keep their identity as well, see
+Importing the ship again makes its scene anew from the file. Nothing in it is
+kept, because nobody else may put anything there: what a project adds to a ship
+belongs in the
+[scene that places it](../model-scenes.md#what-a-model-scene-never-has). The
+nodes of the ship keep their identity, so what such a scene has changed still
+finds them, see
 [model imports](model-imports.md#the-parts-of-a-model-keep-their-identity).
 
 ## Decisions
