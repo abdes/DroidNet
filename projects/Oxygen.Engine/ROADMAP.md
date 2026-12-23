@@ -274,7 +274,6 @@ link named "Design" leads to it.
 | Item                                               |     | Kind              | What it is                                                                                                                                                        |
 | -------------------------------------------------- | --- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [#140]                                             | 🐞  | Bug               | Cooking a script rewrites the script table in place. An interrupted cook leaves a root that does not mount                                                        |
-| [#144]                                             | 🐞  | Bug               | Loading an asset can read texture descriptors on the engine thread, when they are in a loose cooked source                                                        |
 | [#147]                                             | 🐞  | Bug               | A cooked script parameter can hold leftover memory                                                                                                                |
 | [#148]                                             | 🐞  | Bug               | Six cooked records have a flags field without any flag                                                                                                            |
 | [#153]                                             | 🐞  | Bug               | A forced packed image fails when it is missing                                                                                                                    |
@@ -317,8 +316,6 @@ link named "Design" leads to it.
 | [#219]                                             | 🐞  | Bug               | A described geometry drops two names without a word                                                                                                               |
 | [#220]                                             | 🐞  | Bug               | Two input names that differ only by case are found at publication                                                                                                 |
 | [#221]                                             | 🐞  | Bug               | An input source reports only the first of some faults                                                                                                             |
-| [#222]                                             | 🐞  | Bug               | A mapping with only implicit triggers never makes its action ongoing                                                                                              |
-| [#223]                                             | 🐞  | Bug               | The input snapshot misses the end of an action that was ongoing and triggered                                                                                     |
 | [#224]                                             | 🐞  | Bug               | The environment of a described scene has no usual values and hardly any ranges                                                                                    |
 | [#225]                                             | 🐞  | Bug               | A described scene reports only the first fault                                                                                                                    |
 | [#226]                                             | 🐞  | Bug               | A fault of a whole scene does not say where it is                                                                                                                 |
@@ -331,45 +328,6 @@ link named "Design" leads to it.
 | [#233]                                             | 🐞  | Bug               | A script that is taken out of the script file stays in the scene                                                                                                  |
 | [#234]                                             | 🐞  | Bug               | Inserting a scene node puts a script on the wrong node                                                                                                            |
 | [#235]                                             | 🐞  | Bug               | Each cook of an embedded or compiled script stores its bytes again                                                                                                |
-| [#236]                                             | 🐞  | Bug               | An external script starts with the parameters of its last cook                                                                                                    |
-| [#237]                                             | 🐞  | Bug               | Removing a script from a node stops another one                                                                                                                   |
-| [#238]                                             | 🐞  | Bug               | A changed parameter does not reach a running script                                                                                                               |
-| [#239]                                             | 🐞  | Bug               | An error in an event listener is not a diagnostic                                                                                                                 |
-| [#240]                                             | 🐞  | Bug               | A script that a script adds to a node never runs                                                                                                                  |
-| [#241]                                             | 🐞  | Bug               | A script cannot load a second file                                                                                                                                |
-| [#242]                                             | 🐞  | Bug               | The bytecode of every script is hashed several times in each frame                                                                                                |
-| [#243]                                             | 🐞  | Bug               | Deleting a folder while scripts are watched can end the engine                                                                                                    |
-| [#244]                                             | 🐞  | Bug               | A script file that is created is noticed at its second save                                                                                                       |
-| [#245]                                             | 🐞  | Bug               | Errors of running scripts never show the line                                                                                                                     |
-| [#246]                                             | 🐞  | Bug               | Diagnostics name the same script in two ways                                                                                                                      |
-| [#247]                                             | 🐞  | Bug               | Two script messages name things of one tool                                                                                                                       |
-| [#248]                                             | 🐞  | Bug               | The type definitions allow `min` and `max` for vectors, and the cook refuses them                                                                                 |
-| [#249]                                             | 🐞  | Bug               | Changes of an instance that contradict each other pass the cook, and the lamp is dark                                                                             |
-| [#250]                                             | 🐞  | Bug               | Hiding an instanced node also moves it back                                                                                                                       |
-| [#251]                                             | 🐞  | Bug               | An instance is made although its root is gone or taken                                                                                                            |
-| [#252]                                             | 🐞  | Bug               | An issue does not say why a light is refused                                                                                                                      |
-| [#253]                                             | 🐞  | Bug               | Instanced scenes are loaded one after the other                                                                                                                   |
-| [#254]                                             | 🐞  | Bug               | Reading the world position of a node written in the same frame ends the game                                                                                      |
-| [#255]                                             | 🐞  | Bug               | Removing a node that has children ends the game                                                                                                                   |
-| [#256]                                             | 🐞  | Bug               | A query whose place is gone searches the whole scene, or ends the game                                                                                            |
-| [#257]                                             | 🐞  | Bug               | A push that is not a finite number crashes physics                                                                                                                |
-| [#258]                                             | 🐞  | Bug               | Removing a joint whose body is gone crashes                                                                                                                       |
-| [#259]                                             | 🐞  | Bug               | A hull with damaged data crashes                                                                                                                                  |
-| [#260]                                             | 🐞  | Bug               | An environment that a script keeps after its scene is freed memory                                                                                                |
-| [#261]                                             | 🐞  | Bug               | A script cannot load an input action by itself                                                                                                                    |
-| [#262]                                             | 🐞  | Bug               | Two procedural shapes of the same kind are not drawn                                                                                                              |
-| [#263]                                             | 🐞  | Bug               | Mistakes in a script are answered instead of raised                                                                                                               |
-| [#264]                                             | 🐞  | Bug               | Any text is taken for a material                                                                                                                                  |
-| [#265]                                             | 🐞  | Bug               | An event listener is deaf in every phase but one                                                                                                                  |
-| [#266]                                             | 🐞  | Bug               | A script cannot make a body in the first frame of a scene                                                                                                         |
-| [#267]                                             | 🐞  | Bug               | A shape made by a script loses its settings when it is used                                                                                                       |
-| [#268]                                             | 🐞  | Bug               | Scripts get numbers of bodies where they need nodes                                                                                                               |
-| [#269]                                             | 🐞  | Bug               | Scripts are offered soft bodies and vehicles that they cannot make                                                                                                |
-| [#270]                                             | 🐞  | Bug               | Physics has no type definitions                                                                                                                                   |
-| [#271]                                             | 🐞  | Bug               | A script cannot hide a node, make it a root or place an instance                                                                                                  |
-| [#272]                                             | 🐞  | Bug               | Scripts can change the content of the game                                                                                                                        |
-| [#273]                                             | 🐞  | Bug               | A shape that is added in scene mutation misses the next steps                                                                                                     |
-| [#274]                                             | 🐞  | Bug               | Pushes and questions are refused in the fixed step                                                                                                                |
 | [Cooker tests that can wait for ever]              | 🐞  | Fault             | 25 waits in six test files have no time limit, 14 of them in `AsyncImportService_functional_test.cpp`.                                                            |
 | [A missing library asset is named by key only]     | 🐞  | Fault             | A pak build that lacks an asset of a library does not say which library.                                                                                          |
 | [Two tools read cooked content past the file port] | 🐞  | Fault             | PakDump, and the Inspector's inventory report.                                                                                                                    |
@@ -384,69 +342,116 @@ link named "Design" leads to it.
 
 ### Open items of the content loader
 
-| Item                     |     | Kind         | What it is                                        |
-| ------------------------ | --- | ------------ | ------------------------------------------------- |
-| [Test coverage]          | 🔍  | Unproven     | Critical tests that are missing                   |
-| [#164]                   | 🐞  | Bug          | One bad physics file stops every scene            |
-| [Eviction and residency] | 👀  | Suspected    | Review it, fix it, rewrite its design             |
-| [#124]                   | 💤  | Put&nbsp;off | Cancel the load of one asset                      |
-| [#125]                   | 💤  | Put&nbsp;off | Read a part of a large asset                      |
-| [#126]                   | 💤  | Put&nbsp;off | Show what depends on what among the loaded assets |
-| [#127]                   | 💤  | Put&nbsp;off | Measure how fast assets load                      |
+| Item                     |     | Kind         | What it is                                                                                                 |
+| ------------------------ | --- | ------------ | ---------------------------------------------------------------------------------------------------------- |
+| [Test coverage]          | 🔍  | Unproven     | Critical tests that are missing                                                                            |
+| [#164]                   | 🐞  | Bug          | One bad physics file stops every scene                                                                     |
+| [#144]                   | 🐞  | Bug          | Loading an asset can read texture descriptors on the engine thread, when they are in a loose cooked source |
+| [Eviction and residency] | 👀  | Suspected    | Review it, fix it, rewrite its design                                                                      |
+| [#124]                   | 💤  | Put&nbsp;off | Cancel the load of one asset                                                                               |
+| [#125]                   | 💤  | Put&nbsp;off | Read a part of a large asset                                                                               |
+| [#126]                   | 💤  | Put&nbsp;off | Show what depends on what among the loaded assets                                                          |
+| [#127]                   | 💤  | Put&nbsp;off | Measure how fast assets load                                                                               |
 
 ### Open items of the scene
 
-| Item                   |     | Kind         | What it is                  |
-| ---------------------- | --- | ------------ | --------------------------- |
-| [#150]                 | 🐞  | Bug          | A late patch mixes versions |
-| [#151]                 | 🐞  | Bug          | Input priority is ignored   |
-| [EV01-NODE-ACTIVATION] | 💤  | Put&nbsp;off | Cross-system activation     |
+| Item                   |     | Kind         | What it is                                                                            |
+| ---------------------- | --- | ------------ | ------------------------------------------------------------------------------------- |
+| [#150]                 | 🐞  | Bug          | A late patch mixes versions                                                           |
+| [#151]                 | 🐞  | Bug          | Input priority is ignored                                                             |
+| [#249]                 | 🐞  | Bug          | Changes of an instance that contradict each other pass the cook, and the lamp is dark |
+| [#250]                 | 🐞  | Bug          | Hiding an instanced node also moves it back                                           |
+| [#251]                 | 🐞  | Bug          | An instance is made although its root is gone or taken                                |
+| [#252]                 | 🐞  | Bug          | An issue does not say why a light is refused                                          |
+| [#253]                 | 🐞  | Bug          | Instanced scenes are loaded one after the other                                       |
+| [EV01-NODE-ACTIVATION] | 💤  | Put&nbsp;off | Cross-system activation                                                               |
 
 ### Open items of physics
 
 Physics while it runs, and how a scene describes it.
 
-| Item                                           |     | Kind              | What it is                                               |
-| ---------------------------------------------- | --- | ----------------- | -------------------------------------------------------- |
-| [#158]                                         | 🐞  | Bug               | Inserting a node moves physics to the wrong one          |
-| [#159]                                         | 🐞  | Bug               | Physics cooks that the game refuses                      |
-| [#160]                                         | 🐞  | Bug               | The mass of a body is ignored                            |
-| [#161]                                         | 🐞  | Bug               | Character settings do nothing                            |
-| [#162]                                         | 🐞  | Bug               | Some body and group settings do nothing                  |
-| [#163]                                         | 🐞  | Bug               | A failure leaves half of the physics                     |
-| [#165]                                         | 🐞  | Bug               | An instanced scene has no physics                        |
-| [#166]                                         | 🐞  | Bug               | Too many contacts stop the game                          |
-| [#167]                                         | 🐞  | Bug               | A moved body does not stop                               |
-| [#168]                                         | 🐞  | Bug               | A deleted body does not wake its neighbours              |
-| [#169]                                         | 🐞  | Bug               | A ray reports the wrong surface direction                |
-| [#170]                                         | 🐞  | Bug               | Contacts and queries do not name characters              |
-| [#171]                                         | 🐞  | Bug               | Unread contact events pile up                            |
-| [#172]                                         | 🐞  | Bug               | One contact is reported many times                       |
-| [#173]                                         | 🐞  | Bug               | Two bodies on one node                                   |
-| [#174]                                         | 🐞  | Bug               | Wrong place below some parents                           |
-| [#175]                                         | 🐞  | Bug               | Soft bodies alone in a scene stand still                 |
-| [#176]                                         | 🐞  | Bug               | Tethers are never created                                |
-| [#177]                                         | 🐞  | Bug               | A world boundary is a solid box                          |
-| [#185]                                         | 🐞  | Bug               | A scripted body starts at the origin                     |
-| [A scene's physics is loaded by the demo code] | 🐞  | Fault             | It creates the bodies, joints and vehicles               |
-| [No test loads a scene and checks its physics] | 🔍  | Unproven          | Only files and lights are checked                        |
-| [Two fields of a soft body do nothing]         | 🐞  | Fault             | Colliding with itself, and scale                         |
-| [Half of a physics material is ignored]        | 🐞  | Fault             | Combine modes do nothing, and density is taken for mass. |
-| [Zones]                                        | 🧩  | Partly&nbsp;built | Volumes that notice who enters them                      |
-| [#179]                                         | 🧩  | Partly&nbsp;built | Smooth motion between two steps                          |
-| [#180]                                         | 🧩  | Partly&nbsp;built | Refuse a wrong write, and teleport                       |
-| [#181]                                         | 🧩  | Partly&nbsp;built | Bodies follow their parent node                          |
-| [#182]                                         | 🧩  | Partly&nbsp;built | Every listener hears of a contact                        |
-| [#183]                                         | 🧩  | Partly&nbsp;built | How hard two objects hit                                 |
-| [#184]                                         | 🧩  | Partly&nbsp;built | Complete answers of rays and overlaps                    |
-| [VX-MOTION-02]                                 | 💤  | Put&nbsp;off      | Soft-body deformation, already [#138]                    |
-| [#139]                                         | 💤  | Put&nbsp;off      | Tie a soft body to a rigid one, such as a flag to a pole |
-| [#137]                                         | 💤  | Put&nbsp;off      | Skinned soft bodies, and how far they stretch            |
-| [#136]                                         | 🐞  | Fault             | What is authored for a vehicle is dropped or overwritten |
-| [#132]                                         | 🧩  | Partly&nbsp;built | Joints that break. The cook refuses them                 |
-| [#134]                                         | 🧩  | Partly&nbsp;built | Joints that start with a motor. The cook refuses them    |
-| [#135]                                         | 🧩  | Partly&nbsp;built | Whether joined bodies collide. The cook refuses it       |
-| [#133]                                         | 💤  | Put&nbsp;off      | PhysX as a second backend                                |
+| Item                                           |     | Kind              | What it is                                                         |
+| ---------------------------------------------- | --- | ----------------- | ------------------------------------------------------------------ |
+| [#158]                                         | 🐞  | Bug               | Inserting a node moves physics to the wrong one                    |
+| [#159]                                         | 🐞  | Bug               | Physics cooks that the game refuses                                |
+| [#160]                                         | 🐞  | Bug               | The mass of a body is ignored                                      |
+| [#161]                                         | 🐞  | Bug               | Character settings do nothing                                      |
+| [#162]                                         | 🐞  | Bug               | Some body and group settings do nothing                            |
+| [#163]                                         | 🐞  | Bug               | A failure leaves half of the physics                               |
+| [#165]                                         | 🐞  | Bug               | An instanced scene has no physics                                  |
+| [#166]                                         | 🐞  | Bug               | Too many contacts stop the game                                    |
+| [#167]                                         | 🐞  | Bug               | A moved body does not stop                                         |
+| [#168]                                         | 🐞  | Bug               | A deleted body does not wake its neighbours                        |
+| [#169]                                         | 🐞  | Bug               | A ray reports the wrong surface direction                          |
+| [#170]                                         | 🐞  | Bug               | Contacts and queries do not name characters                        |
+| [#171]                                         | 🐞  | Bug               | Unread contact events pile up                                      |
+| [#172]                                         | 🐞  | Bug               | One contact is reported many times                                 |
+| [#173]                                         | 🐞  | Bug               | Two bodies on one node                                             |
+| [#174]                                         | 🐞  | Bug               | Wrong place below some parents                                     |
+| [#175]                                         | 🐞  | Bug               | Soft bodies alone in a scene stand still                           |
+| [#176]                                         | 🐞  | Bug               | Tethers are never created                                          |
+| [#177]                                         | 🐞  | Bug               | A world boundary is a solid box                                    |
+| [#185]                                         | 🐞  | Bug               | A scripted body starts at the origin                               |
+| [A scene's physics is loaded by the demo code] | 🐞  | Fault             | It creates the bodies, joints and vehicles                         |
+| [No test loads a scene and checks its physics] | 🔍  | Unproven          | Only files and lights are checked                                  |
+| [Two fields of a soft body do nothing]         | 🐞  | Fault             | Colliding with itself, and scale                                   |
+| [Half of a physics material is ignored]        | 🐞  | Fault             | Combine modes do nothing, and density is taken for mass.           |
+| [Zones]                                        | 🧩  | Partly&nbsp;built | Volumes that notice who enters them                                |
+| [#179]                                         | 🧩  | Partly&nbsp;built | Smooth motion between two steps                                    |
+| [#180]                                         | 🧩  | Partly&nbsp;built | Refuse a wrong write, and teleport                                 |
+| [#181]                                         | 🧩  | Partly&nbsp;built | Bodies follow their parent node                                    |
+| [#182]                                         | 🧩  | Partly&nbsp;built | Every listener hears of a contact                                  |
+| [#183]                                         | 🧩  | Partly&nbsp;built | How hard two objects hit                                           |
+| [#184]                                         | 🧩  | Partly&nbsp;built | Complete answers of rays and overlaps                              |
+| [VX-MOTION-02]                                 | 💤  | Put&nbsp;off      | Soft-body deformation, already [#138]                              |
+| [#139]                                         | 💤  | Put&nbsp;off      | Tie a soft body to a rigid one, such as a flag to a pole           |
+| [#137]                                         | 💤  | Put&nbsp;off      | Skinned soft bodies, and how far they stretch                      |
+| [#136]                                         | 🐞  | Fault             | What is authored for a vehicle is dropped or overwritten           |
+| [#258]                                         | 🐞  | Bug               | Removing a joint whose body is gone crashes                        |
+| [#259]                                         | 🐞  | Bug               | A hull with damaged data crashes                                   |
+| [#266]                                         | 🐞  | Bug               | A script cannot make a body in the first frame of a scene          |
+| [#267]                                         | 🐞  | Bug               | A shape made by a script loses its settings when it is used        |
+| [#268]                                         | 🐞  | Bug               | Scripts get numbers of bodies where they need nodes                |
+| [#269]                                         | 🐞  | Bug               | Scripts are offered soft bodies and vehicles that they cannot make |
+| [#273]                                         | 🐞  | Bug               | A shape that is added in scene mutation misses the next steps      |
+| [#132]                                         | 🧩  | Partly&nbsp;built | Joints that break. The cook refuses them                           |
+| [#134]                                         | 🧩  | Partly&nbsp;built | Joints that start with a motor. The cook refuses them              |
+| [#135]                                         | 🧩  | Partly&nbsp;built | Whether joined bodies collide. The cook refuses it                 |
+| [#133]                                         | 💤  | Put&nbsp;off      | PhysX as a second backend                                          |
+
+### Open items of scripting
+
+Lua scripts: their API, their life and their errors.
+
+| Item   |     | Kind | What it is                                                                        |
+| ------ | --- | ---- | --------------------------------------------------------------------------------- |
+| [#236] | 🐞  | Bug  | An external script starts with the parameters of its last cook                    |
+| [#237] | 🐞  | Bug  | Removing a script from a node stops another one                                   |
+| [#238] | 🐞  | Bug  | A changed parameter does not reach a running script                               |
+| [#239] | 🐞  | Bug  | An error in an event listener is not a diagnostic                                 |
+| [#240] | 🐞  | Bug  | A script that a script adds to a node never runs                                  |
+| [#241] | 🐞  | Bug  | A script cannot load a second file                                                |
+| [#242] | 🐞  | Bug  | The bytecode of every script is hashed several times in each frame                |
+| [#243] | 🐞  | Bug  | Deleting a folder while scripts are watched can end the engine                    |
+| [#244] | 🐞  | Bug  | A script file that is created is noticed at its second save                       |
+| [#245] | 🐞  | Bug  | Errors of running scripts never show the line                                     |
+| [#246] | 🐞  | Bug  | Diagnostics name the same script in two ways                                      |
+| [#247] | 🐞  | Bug  | Two script messages name things of one tool                                       |
+| [#248] | 🐞  | Bug  | The type definitions allow `min` and `max` for vectors, and the cook refuses them |
+| [#254] | 🐞  | Bug  | Reading the world position of a node written in the same frame ends the game      |
+| [#255] | 🐞  | Bug  | Removing a node that has children ends the game                                   |
+| [#256] | 🐞  | Bug  | A query whose place is gone searches the whole scene, or ends the game            |
+| [#257] | 🐞  | Bug  | A push that is not a finite number crashes physics                                |
+| [#260] | 🐞  | Bug  | An environment that a script keeps after its scene is freed memory                |
+| [#261] | 🐞  | Bug  | A script cannot load an input action by itself                                    |
+| [#262] | 🐞  | Bug  | Two procedural shapes of the same kind are not drawn                              |
+| [#263] | 🐞  | Bug  | Mistakes in a script are answered instead of raised                               |
+| [#264] | 🐞  | Bug  | Any text is taken for a material                                                  |
+| [#265] | 🐞  | Bug  | An event listener is deaf in every phase but one                                  |
+| [#270] | 🐞  | Bug  | Physics has no type definitions                                                   |
+| [#271] | 🐞  | Bug  | A script cannot hide a node, make it a root or place an instance                  |
+| [#272] | 🐞  | Bug  | Scripts can change the content of the game                                        |
+| [#274] | 🐞  | Bug  | Pushes and questions are refused in the fixed step                                |
 
 ### Open items of animation
 
@@ -463,10 +468,12 @@ has no project either, and is named here only because one issue holds both.
 
 Keys, mouse and devices, and the actions made of them.
 
-| Item                                |     | Kind         | What it is                                                       |
-| ----------------------------------- | --- | ------------ | ---------------------------------------------------------------- |
-| [Input documents and code disagree] | 🐞  | Fault        | The threshold of a trigger.                                      |
-| [What input cannot do yet]          | 💤  | Put&nbsp;off | Gamepads and other devices, with dead zones and response curves. |
+| Item                                |     | Kind         | What it is                                                                    |
+| ----------------------------------- | --- | ------------ | ----------------------------------------------------------------------------- |
+| [Input documents and code disagree] | 🐞  | Fault        | The threshold of a trigger.                                                   |
+| [#222]                              | 🐞  | Bug          | A mapping with only implicit triggers never makes its action ongoing          |
+| [#223]                              | 🐞  | Bug          | The input snapshot misses the end of an action that was ongoing and triggered |
+| [What input cannot do yet]          | 💤  | Put&nbsp;off | Gamepads and other devices, with dead zones and response curves.              |
 
 ### Open items of the graphics backend
 
