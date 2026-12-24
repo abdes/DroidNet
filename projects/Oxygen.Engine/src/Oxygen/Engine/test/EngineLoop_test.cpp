@@ -14,10 +14,12 @@
 #include <string_view>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include "EngineLoop_fixture.h"
 
 #include <Oxygen/Base/EnumIndexedArray.h>
+#include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Commands/Command.h>
 #include <Oxygen/Commands/CommandRegistry.h>
@@ -26,7 +28,12 @@
 #include <Oxygen/Config/EngineConfig.h>
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/FrameContext.h>
+#include <Oxygen/Core/Meta/Scripting/ScriptCompileMode.h>
 #include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Data/PakFormat_scripting.h>
+#include <Oxygen/Engine/Scripting/IScriptCompilationService.h>
+#include <Oxygen/Engine/Scripting/IScriptCompiler.h>
+#include <Oxygen/Engine/Scripting/ScriptSourceBlob.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/Testing/GTest.h>
 
@@ -57,6 +64,7 @@ public:
     Action on_gameplay;
     Action on_render;
     Action on_compositing;
+    std::function<void()> on_shutdown;
     //! The name of a command that the module registers when it is attached.
     std::string command;
   };
@@ -103,6 +111,15 @@ public:
     }));
   }
 
+  // The actions of these tests do not throw here.
+  // NOLINTNEXTLINE(bugprone-exception-escape)
+  auto OnShutdown() noexcept -> void override
+  {
+    if (options_.on_shutdown) {
+      options_.on_shutdown();
+    }
+  }
+
   auto OnFrameStart(const observer_ptr<FrameContext> context) -> void override
   {
     Do(options_.on_frame_start, *context);
@@ -137,6 +154,36 @@ private:
   Options options_;
 };
 
+//! Tells when the service that holds it is destroyed.
+class DepartingCompiler final : public oxygen::scripting::IScriptCompiler {
+public:
+  explicit DepartingCompiler(std::function<void()> on_destroyed)
+    : on_destroyed_(std::move(on_destroyed))
+  {
+  }
+  // The actions of these tests do not throw here.
+  // NOLINTNEXTLINE(bugprone-exception-escape)
+  ~DepartingCompiler() override { on_destroyed_(); }
+
+  OXYGEN_MAKE_NON_COPYABLE(DepartingCompiler)
+  OXYGEN_MAKE_NON_MOVABLE(DepartingCompiler)
+
+  [[nodiscard]] auto Language() const noexcept
+    -> oxygen::data::pak::scripting::ScriptLanguage override
+  {
+    return oxygen::data::pak::scripting::ScriptLanguage::kLuau;
+  }
+  [[nodiscard]] auto Compile(oxygen::scripting::ScriptSourceBlob /*source*/,
+    oxygen::core::meta::scripting::ScriptCompileMode /*mode*/) const
+    -> oxygen::scripting::ScriptCompileResult override
+  {
+    return {};
+  }
+
+private:
+  std::function<void()> on_destroyed_;
+};
+
 auto FrameOf(const FrameContext& context) -> uint64_t
 {
   return context.GetFrameSequenceNumber().get();
@@ -148,6 +195,9 @@ protected:
   {
     AddModule(std::make_unique<ActionModule>(std::move(options)));
   }
+
+  //! Handed to the engine's compilation service by a test.
+  std::shared_ptr<DepartingCompiler> compiler_;
 };
 
 //! A frame that is late by more than a period has used up its wait: the next
@@ -294,6 +344,35 @@ NOLINT_TEST_F(EngineLoopBehaviorTest, RemovedModuleTakesItsCommands)
   // Assert
   EXPECT_TRUE(known_before);
   EXPECT_FALSE(known_after);
+}
+
+//! When an exception ends the loop, the engine is destroyed without an ordered
+//! shutdown. Its modules still find the engine's services when they leave.
+NOLINT_TEST_F(
+  EngineLoopBehaviorTest, ModulesLeaveBeforeServicesAfterAnException)
+{
+  // Arrange: the input phase cannot run without the input system.
+  auto departures = std::vector<std::string> {};
+  AddAction({
+    .name = "breaker",
+    .on_frame_start = [this](const FrameContext& context) -> void {
+      if (FrameOf(context) == 2U) {
+        Engine().UnregisterModule("InputSystem");
+        EXPECT_TRUE(Engine().GetScriptCompilationService().RegisterCompiler(
+          std::move(compiler_)));
+      }
+    },
+    .on_shutdown = [&departures] -> void { departures.emplace_back("module"); },
+  });
+  compiler_ = std::make_shared<DepartingCompiler>(
+    [&departures] -> void { departures.emplace_back("service"); });
+
+  // Act
+  EXPECT_THROW(Run(EngineConfig { .frame_count = 3U }), std::logic_error);
+  DestroyEngine();
+
+  // Assert
+  EXPECT_EQ(departures, (std::vector<std::string> { "module", "service" }));
 }
 
 } // namespace

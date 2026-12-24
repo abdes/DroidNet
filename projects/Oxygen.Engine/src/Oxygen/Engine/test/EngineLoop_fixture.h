@@ -106,6 +106,9 @@ protected:
 
   [[nodiscard]] auto Engine() const -> AsyncEngine& { return *engine_; }
 
+  //! Destroys the engine, as a host does after `Run` has thrown.
+  auto DestroyEngine() -> void { engine_.reset(); }
+
 private:
   auto Main() -> co::Co<int>
   {

@@ -181,7 +181,9 @@ AsyncEngine::AsyncEngine(std::shared_ptr<Platform> platform,
   LOG_F(INFO, "AsyncEngine created");
 }
 
-AsyncEngine::~AsyncEngine() = default;
+// An exception that ends the loop skips `Shutdown`. The modules leave first
+// here too, because they still use the services when they do.
+AsyncEngine::~AsyncEngine() { module_manager_.reset(); }
 
 auto AsyncEngine::ActivateAsync(co::TaskStarted<> started) -> co::Co<>
 {
