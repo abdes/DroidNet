@@ -81,7 +81,7 @@ namespace detail::channel {
 
     class ReadAwaiter : public MultiplexedReader::ParkingLotImpl::Parked {
     public:
-      using Base = typename MultiplexedReader::ParkingLotImpl::Parked;
+      using Base = MultiplexedReader::ParkingLotImpl::Parked;
 
       explicit ReadAwaiter(MultiplexedReader& self)
         : Base(self)
@@ -129,6 +129,7 @@ namespace detail::channel {
       }
       auto value = std::move(buffer_.Front());
       buffer_.PopFront();
+      channel_.writer_.ServeWaiting();
       return value;
     }
 
@@ -156,28 +157,27 @@ namespace detail::channel {
   class BroadcastingWriter final
     : public ParkingLotImpl<BroadcastingWriter<T>> {
     friend class BroadcastChannel<T>;
+    friend class MultiplexedReader<T>;
 
   public:
     OXYGEN_MAKE_NON_COPYABLE(BroadcastingWriter)
     OXYGEN_MAKE_NON_MOVABLE(BroadcastingWriter)
 
-    template <typename U>
-    class WriteAwaiter : public BroadcastingWriter::ParkingLotImpl::Parked {
+    class WriteAwaiter final
+      : public BroadcastingWriter::ParkingLotImpl::Parked {
     public:
-      using Base = typename BroadcastingWriter::ParkingLotImpl::Parked;
+      using Base = BroadcastingWriter::ParkingLotImpl::Parked;
 
-      // NOLINTNEXTLINE(*-rvalue-reference-param-not-moved) - perfect forwarding
-      WriteAwaiter(BroadcastingWriter& self, U&& data)
+      WriteAwaiter(BroadcastingWriter& self, std::shared_ptr<T> value)
         : Base(self)
-        , data_(std::forward<U>(data))
+        , value_(std::move(value))
       {
       }
 
       [[nodiscard]] auto await_ready() const noexcept -> bool
       {
         return GetWriter().channel_.Closed()
-          || (!GetWriter().channel_.bounded_
-            || GetWriter().channel_.Space() > 0);
+          || GetWriter().channel_.Space() > 0;
       }
 
       void await_suspend(Handle h)
@@ -189,10 +189,17 @@ namespace detail::channel {
 
       auto await_resume() -> bool
       {
-        return GetWriter().TrySend(std::forward<U>(data_));
+        return delivered_ || GetWriter().TrySend(std::move(value_));
       }
 
       using Base::await_cancel;
+
+      //! Sends the value while the writer still waits. There must be room.
+      auto Deliver() -> void
+      {
+        delivered_ = GetWriter().TrySend(std::move(value_));
+        DCHECK_F(delivered_);
+      }
 
     private:
       [[nodiscard]] auto GetWriter() -> BroadcastingWriter&
@@ -205,12 +212,13 @@ namespace detail::channel {
         return static_cast<const BroadcastingWriter&>(Base::Object());
       }
 
-      U&& data_; // NOLINT(*-avoid-const-or-ref-data-members)
+      std::shared_ptr<T> value_;
+      bool delivered_ { false };
     };
 
     template <typename U> auto Send(U&& value) -> Awaitable<bool> auto
     {
-      return WriteAwaiter<U>(*this, std::forward<U>(value));
+      return WriteAwaiter(*this, Share(std::forward<U>(value)));
     }
 
     template <typename U> auto TrySend(U&& value) -> bool
@@ -223,29 +231,7 @@ namespace detail::channel {
         return false;
       }
 
-      // Broadcast to all readers; use a shared_ptr to avoid expensive
-      // copies and to allow readers to eventually communicate together
-      // via the shared event value.
-      // Support three common cases:
-      //  - caller passed a std::shared_ptr<T> -> use it directly
-      //  - caller passed a std::unique_ptr<T> -> convert to std::shared_ptr<T>
-      //  - caller passed a T value (or something constructible to T) ->
-      //    construct a shared T via make_shared
-      std::shared_ptr<T> shared_value;
-      using DecayedU = std::decay_t<U>;
-      if constexpr (is_shared_ptr<DecayedU>::value) {
-        using Elem = typename is_shared_ptr<DecayedU>::element_type;
-        static_assert(std::is_convertible_v<Elem*, T*>,
-          "std::shared_ptr element type must be convertible to channel T");
-        shared_value = std::forward<U>(value);
-      } else if constexpr (is_unique_ptr<DecayedU>::value) {
-        using Elem = typename is_unique_ptr<DecayedU>::element_type;
-        static_assert(std::is_convertible_v<Elem*, T*>,
-          "std::unique_ptr element type must be convertible to channel T");
-        shared_value = std::shared_ptr<T>(std::forward<U>(value));
-      } else {
-        shared_value = std::make_shared<T>(std::forward<U>(value));
-      }
+      const auto shared_value = Share(std::forward<U>(value));
       for (auto& reader : channel_.readers_) {
         reader.buffer_.PushBack(shared_value);
         reader.UnParkOne();
@@ -276,6 +262,41 @@ namespace detail::channel {
     }
 
     ~BroadcastingWriter() override = default;
+
+    //! The value as all readers share it, from a shared or unique pointer, or
+    //! from anything that a T is made of.
+    template <typename U> static auto Share(U&& value) -> std::shared_ptr<T>
+    {
+      using DecayedU = std::decay_t<U>;
+      if constexpr (is_shared_ptr<DecayedU>::value) {
+        using Elem = is_shared_ptr<DecayedU>::element_type;
+        static_assert(std::is_convertible_v<Elem*, T*>,
+          "std::shared_ptr element type must be convertible to channel T");
+        return std::forward<U>(value);
+      } else if constexpr (is_unique_ptr<DecayedU>::value) {
+        using Elem = is_unique_ptr<DecayedU>::element_type;
+        static_assert(std::is_convertible_v<Elem*, T*>,
+          "std::unique_ptr element type must be convertible to channel T");
+        return std::shared_ptr<T>(std::forward<U>(value));
+      } else {
+        return std::make_shared<T>(std::forward<U>(value));
+      }
+    }
+
+    //! Gives free room to the writers that wait for it, the oldest first. The
+    //! value is sent here and not when the writer runs again: by then somebody
+    //! else could have taken the room.
+    auto ServeWaiting() -> void
+    {
+      while (channel_.Space() > 0) {
+        auto* const waiting = this->Peek();
+        if (waiting == nullptr) {
+          return;
+        }
+        static_cast<WriteAwaiter*>(waiting)->Deliver();
+        this->UnParkOne();
+      }
+    }
 
     BroadcastChannel<T>& channel_;
   };
@@ -448,7 +469,7 @@ public:
   [[nodiscard]] auto Space() const noexcept
   {
     if (!bounded_) {
-      return (std::numeric_limits<size_t>::max)();
+      return std::numeric_limits<size_t>::max();
     }
 
     // Start with maximum space available
@@ -486,6 +507,8 @@ private:
   {
     detail::IntrusiveList<detail::channel::MultiplexedReader<T>>::Erase(
       *reader);
+    // What this reader has not read holds nobody up any more.
+    writer_.ServeWaiting();
   }
 
   detail::channel::BroadcastingWriter<T> writer_ { *this };

@@ -7,12 +7,14 @@
 #include <chrono>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
 #include "Utils/OxCoTestFixture.h"
 #include <gmock/gmock-matchers.h>
 
+#include <Oxygen/Base/Macros.h>
 #include <Oxygen/OxCo/BroadcastChannel.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Nursery.h>
@@ -28,12 +30,6 @@ using oxygen::co::testing::OxCoTestFixture;
 namespace {
 
 class BroadcastChannelTest : public OxCoTestFixture {
-public:
-  BroadcastChannelTest()
-    : channel_()
-  {
-  }
-
 protected:
   BroadcastChannel<int> channel_;
 };
@@ -41,7 +37,7 @@ protected:
 // Split into these test cases:
 NOLINT_TEST_F(BroadcastChannelTest, SendsValueToAllReaders)
 {
-  ::Run(*el_, [this]() -> Co<> {
+  ::Run(*el_, [this] -> Co<> {
     auto reader1 = channel_.ForRead();
     auto reader2 = channel_.ForRead();
     auto& writer = channel_.ForWrite();
@@ -55,7 +51,7 @@ NOLINT_TEST_F(BroadcastChannelTest, SendsValueToAllReaders)
 
 NOLINT_TEST_F(BroadcastChannelTest, MaintainsMessageOrder)
 {
-  ::Run(*el_, [this]() -> Co<> {
+  ::Run(*el_, [this] -> Co<> {
     auto reader = channel_.ForRead();
     auto& writer = channel_.ForWrite();
 
@@ -71,7 +67,7 @@ NOLINT_TEST_F(BroadcastChannelTest, MaintainsMessageOrder)
 
 NOLINT_TEST_F(BroadcastChannelTest, ClosedChannelReturnsNullopt)
 {
-  ::Run(*el_, [this]() -> Co<> {
+  ::Run(*el_, [this] -> Co<> {
     auto reader = channel_.ForRead();
     channel_.Close();
     EXPECT_EQ(co_await reader.Receive(), nullptr);
@@ -81,7 +77,7 @@ NOLINT_TEST_F(BroadcastChannelTest, ClosedChannelReturnsNullopt)
 NOLINT_TEST_F(BroadcastChannelTest, BlocksWhenBufferFull)
 {
   BroadcastChannel<int> bounded_channel(2);
-  ::Run(*el_, [&]() -> Co<> {
+  ::Run(*el_, [&] -> Co<> {
     auto reader = bounded_channel.ForRead();
     auto& writer = bounded_channel.ForWrite();
 
@@ -92,7 +88,7 @@ NOLINT_TEST_F(BroadcastChannelTest, BlocksWhenBufferFull)
     bool sent = false;
     OXCO_WITH_NURSERY(n)
     {
-      n.Start([&]() -> Co<> { sent = co_await writer.Send(3); });
+      n.Start([&] -> Co<> { sent = co_await writer.Send(3); });
 
       co_await el_->Sleep(5ms);
       EXPECT_FALSE(sent); // Should be blocked
@@ -104,7 +100,7 @@ NOLINT_TEST_F(BroadcastChannelTest, BlocksWhenBufferFull)
 NOLINT_TEST_F(BroadcastChannelTest, UnblocksWhenSpaceAvailable)
 {
   BroadcastChannel<int> bounded_channel(2);
-  ::Run(*el_, [&]() -> Co<> {
+  ::Run(*el_, [&] -> Co<> {
     auto reader = bounded_channel.ForRead();
     auto& writer = bounded_channel.ForWrite();
 
@@ -114,12 +110,93 @@ NOLINT_TEST_F(BroadcastChannelTest, UnblocksWhenSpaceAvailable)
     bool sent = false;
     OXCO_WITH_NURSERY(n)
     {
-      n.Start([&]() -> Co<> { sent = co_await writer.Send(3); });
+      n.Start([&] -> Co<> { sent = co_await writer.Send(3); });
 
       EXPECT_EQ(*co_await reader.Receive(), 1);
       co_await el_->Sleep(5ms);
       EXPECT_TRUE(sent);
       co_return oxygen::co::kJoin;
+    };
+  });
+}
+
+//! A writer that already waits is served as soon as a reader makes room.
+NOLINT_TEST_F(BroadcastChannelTest, ServesAWaitingWriterWhenAReaderMakesRoom)
+{
+  BroadcastChannel<int> bounded_channel(2);
+  ::Run(*el_, [&] -> Co<> {
+    auto reader = bounded_channel.ForRead();
+    auto& writer = bounded_channel.ForWrite();
+    co_await writer.Send(1);
+    co_await writer.Send(2);
+    bool sent = false;
+    OXCO_WITH_NURSERY(n)
+    {
+      n.Start([&] -> Co<> { sent = co_await writer.Send(3); });
+      co_await el_->Sleep(5ms);
+      EXPECT_FALSE(sent);
+
+      EXPECT_EQ(*reader.TryReceive(), 1);
+      co_await el_->Sleep(5ms);
+
+      EXPECT_TRUE(sent);
+      EXPECT_EQ(*reader.TryReceive(), 2);
+      const auto last = reader.TryReceive();
+      EXPECT_TRUE(last != nullptr && *last == 3);
+      co_return oxygen::co::kCancel;
+    };
+  });
+}
+
+//! The room that a reader makes belongs to the writer that waits, not to
+//! whoever tries next.
+NOLINT_TEST_F(BroadcastChannelTest, AWaitingWriterKeepsItsPlace)
+{
+  BroadcastChannel<int> bounded_channel(1);
+  ::Run(*el_, [&] -> Co<> {
+    auto reader = bounded_channel.ForRead();
+    auto& writer = bounded_channel.ForWrite();
+    co_await writer.Send(0);
+    bool sent = false;
+    OXCO_WITH_NURSERY(n)
+    {
+      n.Start([&] -> Co<> { sent = co_await writer.Send(1); });
+      co_await el_->Sleep(5ms);
+
+      EXPECT_EQ(*reader.TryReceive(), 0);
+      EXPECT_FALSE(writer.TrySend(2));
+      co_await el_->Sleep(5ms);
+
+      EXPECT_TRUE(sent);
+      EXPECT_EQ(*reader.TryReceive(), 1);
+      co_return oxygen::co::kCancel;
+    };
+  });
+}
+
+//! A reader that leaves takes its unread messages along, and with them the
+//! reason to wait.
+NOLINT_TEST_F(BroadcastChannelTest, ServesAWaitingWriterWhenASlowReaderLeaves)
+{
+  BroadcastChannel<int> bounded_channel(1);
+  ::Run(*el_, [&] -> Co<> {
+    auto reader = bounded_channel.ForRead();
+    auto slow_reader = std::make_optional(bounded_channel.ForRead());
+    auto& writer = bounded_channel.ForWrite();
+    co_await writer.Send(1);
+    EXPECT_EQ(*reader.TryReceive(), 1);
+    bool sent = false;
+    OXCO_WITH_NURSERY(n)
+    {
+      n.Start([&] -> Co<> { sent = co_await writer.Send(2); });
+      co_await el_->Sleep(5ms);
+      EXPECT_FALSE(sent);
+
+      slow_reader.reset();
+      co_await el_->Sleep(5ms);
+
+      EXPECT_TRUE(sent);
+      co_return oxygen::co::kCancel;
     };
   });
 }
@@ -147,7 +224,7 @@ NOLINT_TEST_F(BroadcastChannelTest, ReaderRefCountingOnCopyAndMove)
 
 NOLINT_TEST_F(BroadcastChannelTest, BroadcastsToAllReaders)
 {
-  ::Run(*el_, [this]() -> Co<> {
+  ::Run(*el_, [this] -> Co<> {
     constexpr size_t reader_count = 5;
     std::vector<oxygen::co::ReaderContext<int>> readers;
 
@@ -173,7 +250,7 @@ NOLINT_TEST_F(BroadcastChannelTest, BroadcastsToAllReaders)
 
 NOLINT_TEST_F(BroadcastChannelTest, CloseWithPendingReaders)
 {
-  ::Run(*el_, [this]() -> Co<> {
+  ::Run(*el_, [this] -> Co<> {
     auto reader1 = channel_.ForRead();
     auto reader2 = channel_.ForRead();
 
@@ -183,12 +260,12 @@ NOLINT_TEST_F(BroadcastChannelTest, CloseWithPendingReaders)
       bool reader1_done = false;
       bool reader2_done = false;
 
-      n.Start([&]() -> Co<> {
+      n.Start([&] -> Co<> {
         co_await reader1.Receive();
         reader1_done = true;
       });
 
-      n.Start([&]() -> Co<> {
+      n.Start([&] -> Co<> {
         co_await reader2.Receive();
         reader2_done = true;
       });
@@ -233,7 +310,7 @@ NOLINT_TEST_F(BroadcastChannelTest, NonBlockingTryReceiveReturnsValue)
 NOLINT_TEST_F(BroadcastChannelTest, SpaceCalculationReflectsAllReaders)
 {
   BroadcastChannel<int> bounded_channel(2);
-  ::Run(*el_, [&]() -> Co<> {
+  ::Run(*el_, [&] -> Co<> {
     auto reader1 = bounded_channel.ForRead();
     auto reader2 = bounded_channel.ForRead();
     auto& writer = bounded_channel.ForWrite();
@@ -251,14 +328,14 @@ NOLINT_TEST_F(BroadcastChannelTest, SpaceCalculationReflectsAllReaders)
 // Test multiple writers
 NOLINT_TEST_F(BroadcastChannelTest, MultipleWritersCanSendConcurrently)
 {
-  ::Run(*el_, [this]() -> Co<> {
+  ::Run(*el_, [this] -> Co<> {
     auto reader = channel_.ForRead();
     auto& writer = channel_.ForWrite();
 
     OXCO_WITH_NURSERY(n)
     {
-      n.Start([&]() -> Co<> { co_await writer.Send(1); });
-      n.Start([&]() -> Co<> { co_await writer.Send(2); });
+      n.Start([&] -> Co<> { co_await writer.Send(1); });
+      n.Start([&] -> Co<> { co_await writer.Send(2); });
 
       std::vector<int> received;
       received.reserve(2);
@@ -276,7 +353,7 @@ NOLINT_TEST_F(BroadcastChannelTest, MultipleWritersCanSendConcurrently)
 // Test late reader behavior
 NOLINT_TEST_F(BroadcastChannelTest, LateReadersMissEarlierMessages)
 {
-  ::Run(*el_, [this]() -> Co<> {
+  ::Run(*el_, [this] -> Co<> {
     auto& writer = channel_.ForWrite();
     co_await writer.Send(1);
 
@@ -289,7 +366,7 @@ NOLINT_TEST_F(BroadcastChannelTest, LateReadersMissEarlierMessages)
 }
 NOLINT_TEST_F(BroadcastChannelTest, Close)
 {
-  ::Run(*el_, [this]() -> Co<> {
+  ::Run(*el_, [this] -> Co<> {
     auto reader = channel_.ForRead();
     auto& writer = channel_.ForWrite();
 
@@ -309,7 +386,7 @@ NOLINT_TEST_F(BroadcastChannelTest, Close)
 
 NOLINT_TEST_F(BroadcastChannelTest, CloseWithMultipleReaders)
 {
-  ::Run(*el_, [this]() -> Co<> {
+  ::Run(*el_, [this] -> Co<> {
     auto reader1 = channel_.ForRead();
     auto reader2 = channel_.ForRead();
     auto& writer = channel_.ForWrite();
@@ -331,7 +408,7 @@ NOLINT_TEST_F(BroadcastChannelTest, CloseWithPendingWriters)
 {
   BroadcastChannel<int> bounded_channel(
     1); // Use bounded channel to force blocking
-  ::Run(*el_, [&]() -> Co<> {
+  ::Run(*el_, [&] -> Co<> {
     auto reader = bounded_channel.ForRead();
     auto& writer = bounded_channel.ForWrite();
     bool write_completed = false;
@@ -342,7 +419,7 @@ NOLINT_TEST_F(BroadcastChannelTest, CloseWithPendingWriters)
       EXPECT_TRUE(co_await writer.Send(0));
 
       // Start a blocked write
-      n.Start([&]() -> Co<> { write_completed = co_await writer.Send(1); });
+      n.Start([&] -> Co<> { write_completed = co_await writer.Send(1); });
 
       // Give time for the write to block
       co_await el_->Sleep(5ms);
@@ -367,7 +444,7 @@ NOLINT_TEST_F(BroadcastChannelTest, CloseWithPendingWriters)
 
 NOLINT_TEST_F(BroadcastChannelTest, StressTestWithManyReadersAndWriters)
 {
-  ::Run(*el_, [this]() -> Co<> {
+  ::Run(*el_, [this] -> Co<> {
     constexpr size_t num_readers = 10;
 
     // Fix vector declaration with full type
@@ -386,10 +463,10 @@ NOLINT_TEST_F(BroadcastChannelTest, StressTestWithManyReadersAndWriters)
 
       // Start multiple writers
       for (size_t w = 0; w < num_writers; ++w) {
-        n.Start([&, w]() -> Co<> {
+        n.Start([&, w] -> Co<> {
           for (size_t m = 0; m < msg_per_writer; ++m) {
             EXPECT_TRUE(
-              co_await writer.Send(static_cast<int>(w * msg_per_writer + m)));
+              co_await writer.Send(static_cast<int>((w * msg_per_writer) + m)));
           }
         });
       }
@@ -411,12 +488,20 @@ NOLINT_TEST_F(BroadcastChannelTest, StressTestWithManyReadersAndWriters)
 
 // Small polymorphic hierarchy for testing
 struct Base {
+  Base() = default;
   virtual ~Base() = default;
-  virtual auto GetName() const -> std::string = 0;
+
+  OXYGEN_MAKE_NON_COPYABLE(Base)
+  OXYGEN_MAKE_NON_MOVABLE(Base)
+
+  [[nodiscard]] virtual auto GetName() const -> std::string = 0;
 };
 
 struct Derived : Base {
-  auto GetName() const -> std::string override { return "Derived"; }
+  [[nodiscard]] auto GetName() const -> std::string override
+  {
+    return "Derived";
+  }
 };
 
 class BroadcastChannelSmartPtrTest : public OxCoTestFixture { };
@@ -440,7 +525,7 @@ NOLINT_TEST_F(
 NOLINT_TEST_F(
   BroadcastChannelSmartPtrTest, AsyncSendUniquePtrPreservesDynamicType)
 {
-  ::Run(*el_, []() -> Co<> {
+  ::Run(*el_, [] -> Co<> {
     BroadcastChannel<Base> channel;
     auto reader = channel.ForRead();
     auto& writer = channel.ForWrite();
