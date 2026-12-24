@@ -1433,6 +1433,7 @@ void SceneRenderer::BeginViewFamily()
   frame_light_selection_ = {};
   frame_lighting_views_.clear();
   frame_shadow_views_.clear();
+  lights_selected_sequence_.reset();
   lighting_grid_built_sequence_.reset();
 }
 
@@ -2202,8 +2203,11 @@ auto SceneRenderer::RenderCurrentView(
       });
   }
 
+  // The first view that needs them selects the lights and builds the grid for
+  // the whole family. A view that wants only shadows needs no grid, so it
+  // leaves that to the next one.
   if ((lighting_ != nullptr || shadows_ != nullptr) && wants_lighting_selection
-    && lighting_grid_built_sequence_ != ctx.frame_sequence) {
+    && lights_selected_sequence_ != ctx.frame_sequence) {
     if (auto* scene_mutable = ctx.GetSceneMutable().get();
       scene_mutable != nullptr) {
       scene_mutable->Update(false);
@@ -2219,17 +2223,18 @@ auto SceneRenderer::RenderCurrentView(
         .selection_epoch = ctx.frame_sequence.get(),
       };
     }
-    frame_lighting_views_.clear();
-    if (lighting_ != nullptr && wants_scene_lighting) {
-      CollectLightingViewInputs(ctx, init_views_.get(), frame_lighting_views_);
-      const auto preparation = lighting_->BuildLightGrid(FrameLightingInputs {
-        .frame_light_set = &frame_light_selection_,
-        .active_views = std::span(frame_lighting_views_),
-      });
-      if (!preparation) {
-        ReportLightingFailure(preparation.error(), ctx.current_view.view_id);
-        return false;
-      }
+    lights_selected_sequence_ = ctx.frame_sequence;
+  }
+  if (lighting_ != nullptr && wants_scene_lighting
+    && lighting_grid_built_sequence_ != ctx.frame_sequence) {
+    CollectLightingViewInputs(ctx, init_views_.get(), frame_lighting_views_);
+    const auto preparation = lighting_->BuildLightGrid(FrameLightingInputs {
+      .frame_light_set = &frame_light_selection_,
+      .active_views = std::span(frame_lighting_views_),
+    });
+    if (!preparation) {
+      ReportLightingFailure(preparation.error(), ctx.current_view.view_id);
+      return false;
     }
     lighting_grid_built_sequence_ = ctx.frame_sequence;
   }

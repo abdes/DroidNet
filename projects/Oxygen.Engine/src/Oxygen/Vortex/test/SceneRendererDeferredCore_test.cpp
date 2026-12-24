@@ -918,6 +918,41 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
     oxygen::kInvalidShaderVisibleIndex);
 }
 
+//! A view that draws only shadows takes the light from nobody: the lit view
+//! after it is rendered.
+NOLINT_TEST_F(
+  SceneRendererDeferredCoreTest, RenderViewFamilyLightsAViewAfterAShadowOnlyOne)
+{
+  using Profile = oxygen::vortex::CompositionView::ViewFeatureProfile;
+  std::ignore = AddDirectionalLight("Sun");
+  StartFrame(1U);
+  UpdateSceneTransforms();
+  auto context = RenderContext {};
+  context.scene = oxygen::observer_ptr<Scene> { scene_.get() };
+  context.frame_slot = oxygen::frame::Slot { 1U };
+  context.frame_sequence = oxygen::frame::SequenceNumber { 1U };
+  context.view_constants = { .buffer = view_constants_buffer_ };
+  for (const auto& [id, view, profile] :
+    {
+      std::tuple {
+        first_view_id_, &first_resolved_view_, Profile::kShadowOnly },
+      std::tuple { second_view_id_, &second_resolved_view_, Profile::kDefault },
+    }) {
+    auto& entry = context.frame_views.emplace_back();
+    entry.view_id = id;
+    entry.is_scene_view = true;
+    entry.feature_profile = profile;
+    entry.feature_mask
+      = oxygen::vortex::ResolveViewFeatureProfileSpec(profile).feature_mask;
+    entry.resolved_view = oxygen::observer_ptr<const ResolvedView> { view };
+  }
+
+  scene_renderer_->RenderViewFamily(context);
+
+  EXPECT_TRUE(context.frame_views.at(0).rendered);
+  EXPECT_TRUE(context.frame_views.at(1).rendered);
+}
+
 NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   DisabledPrepassKeepsCompletenessDisabledAndPublishesBaseDepth)
 {

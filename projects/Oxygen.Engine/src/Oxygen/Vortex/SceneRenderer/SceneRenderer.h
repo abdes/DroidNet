@@ -341,6 +341,7 @@ private:
   std::vector<PreparedViewLightingInput> frame_lighting_views_;
   std::vector<PreparedViewShadowInput> frame_shadow_views_;
   std::vector<PreparedViewShadowInput> frame_shadow_preparation_views_;
+  std::optional<frame::SequenceNumber> lights_selected_sequence_;
   std::optional<frame::SequenceNumber> lighting_grid_built_sequence_;
   bool published_view_post_processed_ { false };
   //! The frame BeginFrame last started; a second call in it is a no-op.
