@@ -357,6 +357,12 @@ auto AsyncEngine::EndSession() -> void
   run_state_requests_.end_session = true;
 }
 
+auto AsyncEngine::IsSessionRequested() const -> bool
+{
+  std::scoped_lock lock(run_state_mutex_);
+  return run_state_requests_.begin_session;
+}
+
 auto AsyncEngine::GetSessionState() const -> SessionState
 {
   return session_state_.load();

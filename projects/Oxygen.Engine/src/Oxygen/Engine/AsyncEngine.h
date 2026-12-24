@@ -92,6 +92,7 @@ public:
   OXGN_NGIN_NDAPI auto GetPendingSteps() const -> std::uint32_t override;
   OXGN_NGIN_NDAPI auto BeginSession() -> bool override;
   OXGN_NGIN_API auto EndSession() -> void override;
+  OXGN_NGIN_NDAPI auto IsSessionRequested() const -> bool override;
   OXGN_NGIN_NDAPI auto GetSessionState() const -> SessionState override;
 
   //! Completion event that becomes triggered after the simulator finishes

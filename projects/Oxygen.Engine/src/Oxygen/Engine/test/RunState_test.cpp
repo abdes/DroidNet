@@ -474,6 +474,35 @@ NOLINT_TEST_F(RunStateTest, SessionHooksRunInOrderBeforeFrameStart)
   EXPECT_LT(IndexOf("end:observer"), IndexOf("frame:6:host"));
 }
 
+//! A session is requested until it begins, or until it is withdrawn.
+NOLINT_TEST_F(RunStateTest, SessionRequestIsOpenUntilItIsServedOrWithdrawn)
+{
+  // Arrange
+  auto requested = std::make_shared<std::map<uint64_t, bool>>();
+  AddProbe({
+    .name = "probe",
+    .on_frame_start
+    = [requested](IAsyncEngine& engine, const uint64_t frame) -> void {
+      if (frame == 1U || frame == 4U) {
+        EXPECT_TRUE(engine.BeginSession());
+      }
+      if (frame == 3U || frame == 4U) {
+        EXPECT_TRUE(frame == 3U || engine.IsSessionRequested());
+        engine.EndSession();
+      }
+      (*requested)[frame] = engine.IsSessionRequested();
+    },
+  });
+
+  // Act
+  Run(5U);
+
+  // Assert
+  EXPECT_TRUE((*requested)[1U]);
+  EXPECT_FALSE((*requested)[2U]) << "the session has begun";
+  EXPECT_FALSE((*requested)[4U]) << "the request was withdrawn";
+}
+
 //! A module that refuses the session leaves no session, the modules that
 //! began get OnSessionEnd, and a later session can be requested.
 NOLINT_TEST_F(RunStateTest, RefusedSessionRollsBack)

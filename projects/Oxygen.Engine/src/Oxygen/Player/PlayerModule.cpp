@@ -41,6 +41,7 @@
 #include <Oxygen/Engine/AsyncEngine.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/HostModule.h>
+#include <Oxygen/Host/HostViews.h>
 #include <Oxygen/Host/HostWindow.h>
 #include <Oxygen/ImGui/ImGuiModule.h>
 #include <Oxygen/Input/InputSystem.h>
@@ -48,6 +49,7 @@
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Event.h>
 #include <Oxygen/OxCo/Nursery.h>
+#include <Oxygen/OxCo/TaskCancelledException.h>
 #include <Oxygen/Platform/Window.h>
 #include <Oxygen/Player/LaunchFile.h>
 #include <Oxygen/Player/PlayerModule.h>
@@ -118,6 +120,8 @@ namespace {
     observer_ptr<engine::InputSystem> input;
     observer_ptr<control::EventLog> events;
     PathFinder path_finder;
+    //! The content of the launch file; it replaces what is mounted.
+    std::vector<content::ContentMount> mounts;
     std::string scene_path;
   };
 
@@ -153,8 +157,11 @@ struct SessionLoad {
   std::shared_ptr<scene::Scene> scene;
   //! Why the load failed.
   std::string failure;
-  //! The code of a refused scene; empty for other failures.
+  //! The code of a refused scene or mount; empty for other failures.
   std::string_view failure_code;
+  //! The refused source and why, when the failure records more than its
+  //! message; null otherwise.
+  nlohmann::json refusal;
   std::vector<instantiation::SceneInstantiationIssue> issues;
   //! Script attach problems, reported once the scene is loaded.
   std::vector<scripting::ScriptDiagnostic> diagnostics;
@@ -164,18 +171,6 @@ struct SessionLoad {
 struct PlayOutcome {
   co::Event done;
   commands::CommandResult result;
-};
-
-//! A mount replacement before a play.
-struct Remount {
-  bool finished { false };
-  std::string failure;
-  //! Why the remount failed, when a code names it.
-  std::string_view failure_code;
-  //! The refused source and why, when the failure records more than its
-  //! message; null otherwise.
-  nlohmann::json refusal;
-  std::string scene;
 };
 
 namespace {
@@ -248,36 +243,53 @@ namespace {
     load->scene = std::move(scene);
   }
 
+  //! Mounts the launch file's content as one set: all of it, or none.
+  // NOLINTBEGIN(*-avoid-reference-coroutine-parameters)
+  auto MountContent(const LoadInputs& in,
+    const std::shared_ptr<SessionLoad>& load) -> co::Co<bool>
+  // NOLINTEND(*-avoid-reference-coroutine-parameters)
+  {
+    try {
+      // The session has no scene yet, so nothing starts new loads until the
+      // commit.
+      co_await in.loader->WaitForPendingLoadsAsync();
+      auto prepared = co_await in.loader->PrepareMountsAsync(in.mounts);
+      co_await in.loader->WaitForPendingLoadsAsync();
+      auto retirement = in.loader->CommitPreparedMounts(std::move(prepared));
+      retirement.Finish();
+      co_return true;
+    } catch (const co::TaskCancelledException&) {
+      throw;
+    } catch (const std::exception& ex) {
+      load->failure
+        = fmt::format("the cooked content could not be mounted: {}", ex.what());
+      load->failure_code = MountFailureCode(std::current_exception());
+      load->refusal = MountRefusalData(std::current_exception());
+    }
+    co_return false;
+  }
+
+  //! Mounts the content, then loads the scene from it.
+  // NOLINTBEGIN(*-avoid-reference-coroutine-parameters)
+  auto MountAndLoad(
+    const LoadInputs& in, const std::shared_ptr<SessionLoad>& load) -> co::Co<>
+  // NOLINTEND(*-avoid-reference-coroutine-parameters)
+  {
+    if (co_await MountContent(in, load)) {
+      co_await LoadScene(in, load);
+    }
+  }
+
   auto RunSessionLoad(LoadInputs in, std::shared_ptr<SessionLoad> load)
     -> co::Co<>
   {
     try {
-      co_await co::AnyOf(LoadScene(in, load), load->cancel);
+      co_await co::AnyOf(MountAndLoad(in, load), load->cancel);
     } catch (const std::exception& ex) {
       load->scene.reset();
       load->failure = fmt::format("the scene failed to load: {}", ex.what());
     }
     load->finished = true;
-  }
-
-  auto RunRemount(const observer_ptr<content::IAssetLoader> loader,
-    std::vector<content::ContentMount> mounts, std::shared_ptr<Remount> remount)
-    -> co::Co<>
-  {
-    try {
-      // No session runs, so nothing starts new loads until the commit.
-      co_await loader->WaitForPendingLoadsAsync();
-      auto prepared = co_await loader->PrepareMountsAsync(std::move(mounts));
-      co_await loader->WaitForPendingLoadsAsync();
-      auto retirement = loader->CommitPreparedMounts(std::move(prepared));
-      retirement.Finish();
-    } catch (const std::exception& ex) {
-      remount->failure
-        = fmt::format("the cooked content could not be mounted: {}", ex.what());
-      remount->failure_code = MountFailureCode(std::current_exception());
-      remount->refusal = MountRefusalData(std::current_exception());
-    }
-    remount->finished = true;
   }
 
 } // namespace
@@ -320,11 +332,10 @@ auto PlayerModule::OnHostAttached(const observer_ptr<IAsyncEngine> engine)
     LOG_F(ERROR, "{}: the engine has no asset loader", GetName());
     return false;
   }
-  // The launch file's content mounts on the first frame, as a Play remounts
-  // it: prepared on the loop, verified with awaited reads, committed whole.
-  // A refusal keeps the process up, showing why, so the launcher can fix the
+  // The first session begins as a Play does, and mounts the content itself. A
+  // refusal keeps the process up, showing why, so the launcher can fix the
   // mounts and play again.
-  mount_on_first_frame_ = true;
+  RequestSession();
 
   main_view_id_ = Publisher().GetOrCreateViewId("MainView");
   main_view_state_ = vortex::CompositionView::ViewStateHandle { 1U };
@@ -357,7 +368,6 @@ auto PlayerModule::OnShutdown() noexcept -> void
     load_->cancel.Trigger();
     load_.reset();
   }
-  remount_.reset();
   gpu_work_lease_.Release();
   if (scripting_) {
     static_cast<void>(scripting_->RemoveDiagnosticHandler(diagnostic_handler_));
@@ -426,6 +436,7 @@ auto PlayerModule::OnSessionBegin(
       LOG_F(ERROR, "{}: no task nursery to load the scene in", GetName());
       return false;
     }
+    session_requested_ = false;
     session_scene_ = next_scene_;
     was_paused_ = false;
     status_ = fmt::format("Loading {}", session_scene_);
@@ -440,6 +451,7 @@ auto PlayerModule::OnSessionBegin(
         .input = Host().input_system,
         .events = events_,
         .path_finder = engine->GetPathFinder(),
+        .mounts = launch_.mounts,
         .scene_path = session_scene_,
       },
       load_);
@@ -494,10 +506,7 @@ auto PlayerModule::OnFrameStart(
     LogSessionLeftovers();
   }
   ReportUnknownStartupCVars();
-  if (std::exchange(mount_on_first_frame_, false)) {
-    StartRemount();
-  }
-  FinishRemount();
+  FinishWithdrawnSession();
   FinishLoad();
   ReportPauseChanges();
   UpdateGpuWorkLease();
@@ -534,8 +543,10 @@ auto PlayerModule::ReportUnknownStartupCVars() -> void
 auto PlayerModule::HandlePlay(const std::optional<std::string>& scene)
   -> commands::CommandResult
 {
+  // A Stop earlier in this frame may have withdrawn the last Play.
+  FinishWithdrawnSession();
   if (Host().engine->GetSessionState() != IAsyncEngine::SessionState::kNone
-    || remount_ || mount_on_first_frame_) {
+    || session_requested_) {
     return commands::CommandResult::Failure(
       commands::ExecutionStatus::kError, "a play session is already running");
   }
@@ -550,48 +561,30 @@ auto PlayerModule::HandlePlay(const std::optional<std::string>& scene)
   launch_.mounts = std::move(current.mounts);
   launch_.scene = std::move(current.scene);
   next_scene_ = scene.value_or(launch_.scene);
-  StartRemount();
+  RequestSession();
+  if (!session_requested_) {
+    return commands::CommandResult::Failure(
+      commands::ExecutionStatus::kError, "the engine refused a play session");
+  }
   return commands::CommandResult::Success();
 }
 
-auto PlayerModule::StartRemount() -> void
+auto PlayerModule::RequestSession() -> void
 {
-  const auto nursery = Host().nursery;
-  const auto loader = Host().engine->GetAssetLoader();
-  if (!nursery || nursery->GetExecutor() == nullptr || !loader) {
-    return;
-  }
-  remount_ = std::make_shared<Remount>();
-  remount_->scene = next_scene_;
   status_ = fmt::format("Loading {}", next_scene_);
-  nursery->Start(&RunRemount, loader, launch_.mounts, remount_);
+  session_requested_ = Host().engine->BeginSession();
 }
 
-auto PlayerModule::FinishRemount() -> void
+auto PlayerModule::FinishWithdrawnSession() -> void
 {
-  if (!remount_ || !remount_->finished) {
+  // A session that begins clears the flag in `OnSessionBegin`.
+  if (!session_requested_ || Host().engine->IsSessionRequested()) {
     return;
   }
-  const auto remount = std::exchange(remount_, nullptr);
-  if (!remount->failure.empty()) {
-    LOG_F(ERROR, "{}: {}", GetName(), remount->failure);
-    status_ = remount->failure;
-    session_scene_ = remount->scene;
-    auto failed = LifecycleData(LifecycleState::kSceneFailed, session_scene_,
-      remount->failure, {}, remount->failure_code);
-    if (!remount->refusal.is_null()) {
-      failed["refusal"] = remount->refusal;
-    }
-    events_->Publish("lifecycle", failed);
-    Publish(LifecycleState::kSessionEnded);
-    auto failure = commands::CommandResult::Failure(
-      commands::ExecutionStatus::kError, remount->failure);
-    failure.data = std::move(failed);
-    ResolvePlay(failure);
-    return;
-  }
-  LOG_F(INFO, "{}: mounted the cooked content", GetName());
-  static_cast<void>(Host().engine->BeginSession());
+  session_requested_ = false;
+  status_ = std::string(kStoppedStatus);
+  ResolvePlay(commands::CommandResult::Failure(
+    commands::ExecutionStatus::kCancelled, "the session did not begin"));
 }
 
 auto PlayerModule::FinishLoad() -> void
@@ -604,12 +597,19 @@ auto PlayerModule::FinishLoad() -> void
     LOG_F(ERROR, "{}: {}", GetName(), load->failure);
     status_ = load->failure;
     session_failed_ = true;
-    Publish(LifecycleState::kSceneFailed, load->failure, load->issues,
-      load->failure_code);
+    auto failed = LifecycleData(LifecycleState::kSceneFailed, session_scene_,
+      load->failure, load->issues, load->failure_code);
+    if (!load->refusal.is_null()) {
+      failed["refusal"] = load->refusal;
+    }
+    events_->Publish("lifecycle", std::move(failed));
     auto failure = commands::CommandResult::Failure(
       commands::ExecutionStatus::kError, load->failure);
     failure.data = LifecycleData(LifecycleState::kSceneFailed, session_scene_,
       {}, load->issues, load->failure_code);
+    if (!load->refusal.is_null()) {
+      failure.data["refusal"] = load->refusal;
+    }
     ResolvePlay(failure);
     Host().engine->EndSession();
     return;

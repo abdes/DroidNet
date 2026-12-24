@@ -112,6 +112,9 @@ public:
   virtual auto BeginSession() -> bool = 0;
   //! End the running session at the next frame start; no-op without one.
   virtual auto EndSession() -> void = 0;
+  //! True while a requested session has not begun. A request that is gone
+  //! without a session was withdrawn by `EndSession` or refused by a module.
+  [[nodiscard]] virtual auto IsSessionRequested() const -> bool = 0;
   [[nodiscard]] virtual auto GetSessionState() const -> SessionState = 0;
 
   using ModuleSubscription = ::oxygen::engine::ModuleManager::Subscription;

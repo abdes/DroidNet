@@ -38,17 +38,16 @@ class EventLog;
 namespace oxygen::player {
 
 struct SessionLoad;
-struct Remount;
 struct PlayOutcome;
 
 //! Runs the launch file's scene as play sessions.
 /*!
- Mounts the launch mounts in order at attach and begins a session at once.
- A session loads the scene by virtual path and instantiates it with scripts
- and starting input contexts in a task the module cancels when the session
- ends; the finished scene is staged and published at the next frame start.
- The one main view renders through the scene's active camera every frame,
- so a script that moves or switches the camera moves the view.
+ Begins a session at once. A session mounts the launch mounts in order, loads
+ the scene by virtual path and instantiates it with scripts and starting input
+ contexts, in one task that the module cancels when the session ends; the
+ finished scene is staged and published at the next frame start. The one main
+ view renders through the scene's active camera every frame, so a script that
+ moves or switches the camera moves the view.
 
  Without a scene (stopped, loading, failed) the window shows why. Play
  (`ngin.session.begin`, from the toolbar, the console or a remote client)
@@ -126,8 +125,10 @@ private:
     std::span<const instantiation::SceneInstantiationIssue> issues = {},
     std::string_view code = {}) -> void;
   auto UpdateGpuWorkLease() -> void;
-  auto StartRemount() -> void;
-  auto FinishRemount() -> void;
+  //! Asks the engine for a session on `next_scene_`.
+  auto RequestSession() -> void;
+  //! Replies to a Play whose session was stopped before it began.
+  auto FinishWithdrawnSession() -> void;
   auto FinishLoad() -> void;
   auto ReportPauseChanges() -> void;
   auto LogSessionLeftovers() const -> void;
@@ -157,10 +158,8 @@ private:
   //! The scene of the running session.
   std::string session_scene_;
   std::shared_ptr<SessionLoad> load_;
-  std::shared_ptr<Remount> remount_;
-  //! The launch file's content mounts on the first frame, once the loader
-  //! runs.
-  bool mount_on_first_frame_ { false };
+  //! A session was requested and has not begun.
+  bool session_requested_ { false };
   //! The scene of the session, once instantiated.
   std::shared_ptr<scene::Scene> scene_;
   bool with_height_fog_ { false };
