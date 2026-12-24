@@ -108,8 +108,8 @@ NOLINT_TEST(DiagnosticsTypesTest, EnumStringsCoverPublicDiagnosticsEnums)
   EXPECT_EQ(
     oxygen::vortex::to_string(DiagnosticsPassKind::kCompute), "Compute");
   EXPECT_EQ(
-    oxygen::vortex::to_string(DiagnosticsDebugPath::kForwardMeshVariant),
-    "ForwardMeshVariant");
+    oxygen::vortex::to_string(DiagnosticsDebugPath::kDeferredFullscreen),
+    "DeferredFullscreen");
 }
 
 NOLINT_TEST(DiagnosticsServiceTest, CapabilityClampDisablesRequestedFeatures)

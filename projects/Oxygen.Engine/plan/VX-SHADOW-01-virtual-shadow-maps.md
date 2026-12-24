@@ -317,10 +317,9 @@ Files:
 `Services/Shadows/Vsm/{VsmSmrt.hlsli,VsmProjection.hlsl,VsmSampling.hlsli}`;
 `Vortex/Shadows/Vsm/Passes/VsmProjectionPass.{h,cpp}`; deferred, forward,
 translucency and volumetric-fog shadow evaluation; `ShadowReferenceBuilder`;
-diagnostics registry; `Stages/Translucency/ForwardDebug_PS.hlsl` and its eight
-catalogued `DEBUG_VIRTUAL_SHADOW_MASK` permutations (`EngineShaderCatalog.h`).
-The debug modes need
-[abdes/DroidNet#54](https://github.com/abdes/DroidNet/issues/54) fixed first.
+diagnostics registry; `Stages/BasePass/BasePassDebugView.hlsl`, which draws the
+page-state modes as the other [debug views](../design/vortex/debug-views.md),
+and its variants in `EngineShaderCatalog.h`.
 
 The old shader files it takes over:
 
@@ -328,8 +327,6 @@ The old shader files it takes over:
   `VsmLocalLightProjectionPerLight.hlsl`: become `VsmSampling.hlsli` (direct
   sampling) and the SMRT projection `VsmProjection.hlsl` with per-light
   directional masks and packed local bits; the multiplied mask ends (S6, S7).
-- `Stages/Translucency/ForwardDebug_PS.hlsl` VSM mask mode: replaced by the
-  page-state debug modes (S6).
 
 The faults of the old shaders it corrects:
 

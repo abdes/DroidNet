@@ -265,7 +265,6 @@ enum class DiagnosticsPassKind : std::uint8_t {
 
 enum class DiagnosticsDebugPath : std::uint8_t {
   kNone,
-  kForwardMeshVariant,
   kDeferredFullscreen,
   kServicePass,
   kExternalToolOnly,
@@ -438,70 +437,8 @@ publication types, but the meaning must be visible in snapshots and exports.
 
 ## 8. Shader Debug Mode Registry
 
-`ShaderDebugMode` remains the stable typed ABI. The runtime registry is the
-authority for:
-
-- canonical CLI/tool name, for example `directional-shadow-mask`
-- display label, for example `Directional Shadow Mask`
-- family, for example `shadow`
-- shader define, if any
-- debug path: forward mesh variant, deferred fullscreen, service pass, or
-  external-tool-only
-- product requirements
-- capability requirements
-
-Rules:
-
-- Every enum value must have exactly one registry entry.
-- Canonical names must be stable, lowercase, hyphenated, and tool-safe.
-- A mode must not be exposed unless the active runtime path can actually render
-  it or the registry marks it unsupported with a specific reason. Forward-only
-  material probes such as UV0/opacity are not valid deferred fullscreen debug
-  views unless the G-buffer or another published product carries that data.
-- `ibl-only` and `direct-plus-ibl` use the implemented lighting service path.
-  Raw-sky, irradiance, specular and other registry-disabled IBL probes remain
-  VX-DIAG-02 until their products and visualization paths are implemented.
-- Light-culling debug modes remain unsupported until the deferred light-grid
-  visualization path exists. The presence of light-grid build code or shader
-  assets is not enough to expose a mode.
-- Direct-lighting debug modes for the deferred renderer are service-pass modes
-  owned by `DeferredLightDirectional.hlsl` and the deferred lighting pass, not
-  forward mesh variants.
-- Masked alpha coverage is a deferred fullscreen debug view only when the base
-  pass writes truthful alpha-test metadata into a published GBuffer channel.
-- Wireframe and wireframe-overlay are render modes, not shader debug modes. They
-  belong to renderer settings and the base pass.
-- The base pass's geometry view draws the opaque and masked geometry straight to
-  scene color with a view pixel shader (`BasePassGeometryView.hlsl`), with no
-  GBuffer, lighting, sky, fog or translucency. The wireframe render mode and the
-  Geometry family of debug modes (path `kGeometryView`) use it; those modes show
-  vertex attributes the GBuffer does not keep:
-  - Texture Coordinates: U in red and V in green, wrapped, with a line every 1/8
-    and blue where a coordinate lies outside [0, 1].
-  - Tangent Frame Check: the interpolated vertex tangent and bitangent against
-    the triangle's dP/dU and dP/dV from screen derivatives (`space::texture`):
-    green when both agree within 45 degrees, red when T does not, blue when B
-    does not, magenta when neither, grey on degenerate UVs. The geometry view's
-    pixel shaders are separate entry points compiled only for these modes; the
-    production base pass shaders carry none of them.
-- UI code must consume the registry rather than duplicate mode lists.
-- SceneRenderer can keep executing debug views, but mode classification must
-  move to the registry or remain tested against it.
-- Adding a debug mode requires a registry entry, test update,
-  EngineShaderCatalog and ShaderBake proof when shader variants change, and
-  status evidence.
-
-Positioning relative to `EngineShaderCatalog.h`:
-
-| Artifact                                                       | Layer                             | Purpose                                                                                                                                | Changes when                                                                                             |
-| -------------------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `src/Oxygen/Graphics/Direct3D12/Shaders/EngineShaderCatalog.h` | Graphics/D3D12 shader build layer | Declares shader files, entry points, required defines, and permutations to bake into `shaders.bin`.                                    | A shader file, entry point, or permutation variant changes.                                              |
-| `src/Oxygen/Vortex/Diagnostics/ShaderDebugModeRegistry.*`      | Vortex runtime diagnostics layer  | Describes `ShaderDebugMode` values for UI, CLI/tool names, feature requirements, owning pass path, and optional shader define linkage. | A runtime debug mode is added, renamed, exposed to UI/tools, or changes product/capability requirements. |
-
-The registry may reference a shader define string that also appears in
-`EngineShaderCatalog.h`, but it must not register shaders, generate shader bake
-requests, or own permutation expansion. Tests must verify consistency only for
-debug modes that use shader variants.
+The registry is the one list of the shader debug modes. What each mode shows,
+how it is drawn, and what is still missing is in [debug views](debug-views.md).
 
 ## 9. GPU Timeline And Breadcrumbs
 

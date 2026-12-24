@@ -69,6 +69,7 @@
 #include <Oxygen/Vortex/CompositionView.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsService.h>
 #include <Oxygen/Vortex/Diagnostics/Internal/GpuWorkStageTable.h>
+#include <Oxygen/Vortex/Diagnostics/ShaderDebugModeRegistry.h>
 #include <Oxygen/Vortex/Environment/Types/IblCaptureLease.h>
 #include <Oxygen/Vortex/Internal/CompositingPass.h>
 #include <Oxygen/Vortex/Internal/DeformationHistoryCache.h>
@@ -2858,10 +2859,11 @@ auto Renderer::GetExposureSourceIntent(const ViewId source_view_id) const
     .settings = root->exposure_override,
     .camera_ev = view != resolved_views_.end() ? view->second.CameraEv()
                                                : std::optional<float> {},
-    .diagnostic = root->shader_debug_mode_override.value_or(default_debug_mode)
-        != ShaderDebugMode::kDisabled
-      || root->render_mode_override.value_or(default_mode)
-        == RenderMode::kWireframe
+    .diagnostic
+    = ResolveViewExposureUse(
+        root->shader_debug_mode_override.value_or(default_debug_mode),
+        root->render_mode_override.value_or(default_mode))
+        == ViewExposureUse::kUnit
       || root->feature_profile
         == CompositionView::ViewFeatureProfile::kDiagnosticsOnly,
     .source_loss = root->pending_source_loss,
@@ -2893,10 +2895,10 @@ auto Renderer::GetRegisteredExposureIntents() const
       .camera_ev = view != resolved_views_.end() ? view->second.CameraEv()
                                                  : std::optional<float> {},
       .diagnostic
-      = state.shader_debug_mode_override.value_or(default_debug_mode)
-          != ShaderDebugMode::kDisabled
-        || state.render_mode_override.value_or(default_mode)
-          == RenderMode::kWireframe
+      = ResolveViewExposureUse(
+          state.shader_debug_mode_override.value_or(default_debug_mode),
+          state.render_mode_override.value_or(default_mode))
+          == ViewExposureUse::kUnit
         || state.feature_profile
           == CompositionView::ViewFeatureProfile::kDiagnosticsOnly,
       .source_loss = state.pending_source_loss,

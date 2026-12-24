@@ -178,7 +178,7 @@ public:
     CompositionView::ViewStateHandle view_state_handle
     = CompositionView::kInvalidViewStateHandle);
   OXGN_VRTX_API void PreserveRemovedExposureSource(
-    std::shared_ptr<const ExposureSourceLoss> loss);
+    const std::shared_ptr<const ExposureSourceLoss>& loss);
 
   OXGN_VRTX_API void PublishDepthPrepassProducts();
   //! False when the view's frame bindings could not be republished.
@@ -304,6 +304,12 @@ private:
   OXGN_VRTX_API auto RenderDebugVisualization(RenderContext& ctx,
     graphics::CommandRecorder& recorder, const SceneTextures& scene_textures)
     -> bool;
+  auto EnsureDebugVisualizationFramebuffer(const SceneTextures& scene_textures)
+    -> void;
+  //! Removes what the base pass wrote, such as emitted light, so that scene
+  //! color receives only the lighting terms of the debug mode.
+  auto ClearSceneColorForDebugLighting(graphics::CommandRecorder& recorder,
+    const SceneTextures& scene_textures) -> void;
   OXGN_VRTX_API auto RenderDeferredLighting(RenderContext& ctx,
     graphics::CommandRecorder& recorder, const SceneTextures& scene_textures)
     -> bool;

@@ -71,6 +71,7 @@
 #include <Oxygen/Scene/SceneTraversal.h> // IWYU pragma: keep
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsTypes.h>
+#include <Oxygen/Vortex/Diagnostics/ShaderDebugModeRegistry.h>
 #include <Oxygen/Vortex/Lighting/Internal/DeferredLightProxyGeometry.h>
 #include <Oxygen/Vortex/Lighting/Types/DeferredLightConstants.h>
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
@@ -123,6 +124,7 @@ using oxygen::scene::Scene;
 using oxygen::scene::SpotLight;
 using oxygen::vortex::CapabilitySet;
 using oxygen::vortex::CompositionView;
+using oxygen::vortex::GetShaderDebugModeInfo;
 using oxygen::vortex::RenderContext;
 using oxygen::vortex::Renderer;
 using oxygen::vortex::RendererCapabilityFamily;
@@ -1818,7 +1820,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
     };
   };
 
-  const auto cases = std::array<DebugCase, 6U> {
+  const auto cases = std::array<DebugCase, 14U> {
     DebugCase {
       .mode = ShaderDebugMode::kBaseColor,
       .pipeline_name = "Vortex.DebugVisualization.BaseColor",
@@ -1843,6 +1845,38 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
       .mode = ShaderDebugMode::kSceneDepthLinear,
       .pipeline_name = "Vortex.DebugVisualization.SceneDepthLinear",
     },
+    DebugCase {
+      .mode = ShaderDebugMode::kLightCullingHeatMap,
+      .pipeline_name = "Vortex.DebugVisualization.LightCullingHeatMap",
+    },
+    DebugCase {
+      .mode = ShaderDebugMode::kDepthSlice,
+      .pipeline_name = "Vortex.DebugVisualization.DepthSlice",
+    },
+    DebugCase {
+      .mode = ShaderDebugMode::kClusterIndex,
+      .pipeline_name = "Vortex.DebugVisualization.ClusterIndex",
+    },
+    DebugCase {
+      .mode = ShaderDebugMode::kIblRawSky,
+      .pipeline_name = "Vortex.DebugVisualization.IblRawSky",
+    },
+    DebugCase {
+      .mode = ShaderDebugMode::kIblIrradiance,
+      .pipeline_name = "Vortex.DebugVisualization.IblIrradiance",
+    },
+    DebugCase {
+      .mode = ShaderDebugMode::kIblNoBrdfLut,
+      .pipeline_name = "Vortex.DebugVisualization.IblNoBrdfLut",
+    },
+    DebugCase {
+      .mode = ShaderDebugMode::kIblSpecular,
+      .pipeline_name = "Vortex.DebugVisualization.IblSpecular",
+    },
+    DebugCase {
+      .mode = ShaderDebugMode::kIblFaceIndex,
+      .pipeline_name = "Vortex.DebugVisualization.IblFaceIndex",
+    },
   };
 
   for (const auto& debug_case : cases) {
@@ -1864,6 +1898,32 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
       graphics_->graphics_pipeline_log_.binds, [](const auto& bind) -> bool {
         return bind.desc.GetName().starts_with("Vortex.DeferredLight.");
       }));
+  }
+}
+
+//! The mode list alone decides which lights are drawn.
+NOLINT_TEST_F(
+  SceneRendererDeferredCoreTest, DebugLightingDrawsTheTermsOfTheMode)
+{
+  std::ignore = AddDirectionalLight("Sun");
+  auto lamp = AddPointLight("Lamp");
+  lamp.GetTransform().SetLocalPosition({ 0.0F, 0.0F, -20.0F });
+  UpdateSceneTransforms();
+  const auto view = MakePerspectiveResolvedView(64.0F, 64.0F);
+  for (const auto mode : {
+         ShaderDebugMode::kDirectLighting,
+         ShaderDebugMode::kDirectPlusIbl,
+         ShaderDebugMode::kIblOnly,
+         ShaderDebugMode::kDirectLightGates,
+         ShaderDebugMode::kDirectBrdfCore,
+       }) {
+    SCOPED_TRACE(std::string(to_string(mode)));
+    const auto& terms = GetShaderDebugModeInfo(mode).lighting;
+    std::ignore = RenderForView(first_view_id_, view, mode);
+
+    const auto& state = scene_renderer_->GetLastDeferredLightingState();
+    EXPECT_EQ(state.directional_light_count, terms.directional ? 1U : 0U);
+    EXPECT_EQ(state.direct_local_light_pass_count, terms.local ? 1U : 0U);
   }
 }
 

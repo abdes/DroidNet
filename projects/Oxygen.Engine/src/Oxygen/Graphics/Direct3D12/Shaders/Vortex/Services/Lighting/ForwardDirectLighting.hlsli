@@ -21,178 +21,39 @@ static void RecordForwardHdrSource(float3 scene_rgb)
 #endif
 }
 
-struct DirectionalLightDiagnosticTerms
-{
-    float3 full_direct;
-    float3 brdf_core;
-    float shadow_visibility;
-    float transmittance_luma;
-    float weight;
-};
-
-static inline float ComputePerceptualLuma(float3 rgb)
-{
-    return dot(rgb, float3(0.2126, 0.7152, 0.0722));
-}
-
-static inline DirectionalLightDiagnosticTerms EvaluateDirectionalLightDiagnosticTerms(
+static inline float3 EvaluateDirectionalLightContribution(
     DirectionalLightForwardData dl,
     float3 world_pos,
-    float2 screen_position_xy,
     float3 shadow_normal_ws,
     float3 N,
     float3 V,
-    float  NdotV,
     float3 F0,
     float3 base_rgb,
     float  metalness,
     float  roughness,
     bool receives_shadows)
 {
-    DirectionalLightDiagnosticTerms terms = (DirectionalLightDiagnosticTerms)0;
-
     const float3 L = SafeNormalize(dl.direction_to_source_ws);
-    if (dot(L, L) < 0.5) {
-        return terms;
+    if (dot(L, L) < 0.5 || saturate(dot(N, L)) <= 0.0) {
+        return 0.0.xxx;
     }
 
-    const float NdotL = saturate(dot(N, L));
-    if (NdotL <= 0.0) {
-        return terms;
-    }
-    terms.weight = NdotL;
-
-    const float3 transmittance = ResolveDirectionalLightAtmosphereTransmittance(
-        world_pos,
-        dl.direction_to_source_ws,
-        dl.ground_transmittance_rgb,
-        dl.atmosphere_mode_flags);
-    terms.transmittance_luma = ComputePerceptualLuma(transmittance);
-
-    terms.shadow_visibility = receives_shadows
+    const float shadow_visibility = receives_shadows
         ? saturate(ComputeDirectionalShadowVisibility(
             dl.selection_index, world_pos, shadow_normal_ws, L))
             * ComputeContactShadowVisibility(dl.flags, true, world_pos, shadow_normal_ws, L) : 1.0f;
-
-    terms.brdf_core = EvaluateGgxDirectResponse(N, V, L, F0, base_rgb * (1.0 - metalness),
+    const float3 brdf = EvaluateGgxDirectResponse(N, V, L, F0, base_rgb * (1.0 - metalness),
         roughness, LoadResolvedLightingFrameBindings());
-
-    const float3 raw_radiance = dl.illuminance_rgb_lux;
-    terms.full_direct = terms.brdf_core
+    const float3 radiance = brdf
         * ResolveDirectionalLightAtmosphereRadiance(
             world_pos,
             dl.direction_to_source_ws,
             dl.ground_transmittance_rgb,
             dl.atmosphere_mode_flags,
-            raw_radiance)
-        * terms.shadow_visibility;
-    return terms;
-}
-
-static inline float3 EvaluateDirectionalLightContribution(
-    DirectionalLightForwardData dl,
-    float3 world_pos,
-    float2 screen_position_xy,
-    float3 shadow_normal_ws,
-    float3 N,
-    float3 V,
-    float  NdotV,
-    float3 F0,
-    float3 base_rgb,
-    float  metalness,
-    float  roughness,
-    bool receives_shadows)
-{
-    const float3 radiance = EvaluateDirectionalLightDiagnosticTerms(
-        dl, world_pos, screen_position_xy, shadow_normal_ws, N, V, NdotV, F0, base_rgb,
-        metalness, roughness, receives_shadows).full_direct;
+            dl.illuminance_rgb_lux)
+        * shadow_visibility;
     RecordForwardHdrSource(radiance);
     return radiance;
-}
-
-static inline float3 EvaluateDirectionalLightContributionRawLambert(
-    DirectionalLightForwardData dl,
-    float3 N,
-    float3 base_rgb)
-{
-    const float3 L = SafeNormalize(dl.direction_to_source_ws);
-    if (dot(L, L) < 0.5) {
-        return 0.0.xxx;
-    }
-
-    const float NdotL = saturate(dot(N, L));
-    if (NdotL <= 0.0) {
-        return 0.0.xxx;
-    }
-
-    return base_rgb * dl.illuminance_rgb_lux * (1.0 / PI) * NdotL;
-}
-
-float3 AccumulateDirectionalLightsRawLambert(
-    float3 N,
-    float3 base_rgb)
-{
-    const LightingFrameBindings lighting = LoadResolvedLightingFrameBindings();
-    float3 result = 0.0.xxx;
-    for (uint index = 0; index < lighting.directional_count; ++index) {
-        DirectionalLightForwardData light;
-        if (TryLoadDirectionalLight(lighting, index, light))
-            result += EvaluateDirectionalLightContributionRawLambert(light, N, base_rgb);
-    }
-    return result;
-}
-
-float3 AccumulateDirectionalLightGatesDebug(
-    float3 world_pos,
-    float2 screen_position_xy,
-    GpuSkyAtmosphereParams atmo,
-    float3 shadow_normal_ws,
-    float3 N,
-    float3 V,
-    float  NdotV,
-    float3 F0,
-    float3 base_rgb,
-    float  metalness,
-    float  roughness,
-    bool receives_shadows)
-{
-    const LightingFrameBindings lighting = LoadResolvedLightingFrameBindings();
-    float3 result = 0.0.xxx;
-    float count = 0.0;
-    for (uint index = 0; index < lighting.directional_count; ++index) {
-        DirectionalLightForwardData light;
-        if (!TryLoadDirectionalLight(lighting, index, light)) continue;
-        const DirectionalLightDiagnosticTerms terms = EvaluateDirectionalLightDiagnosticTerms(
-            light, world_pos, screen_position_xy, shadow_normal_ws, N, V, NdotV, F0, base_rgb, metalness, roughness, receives_shadows);
-        result += float3(terms.shadow_visibility, terms.transmittance_luma, 0.0);
-        count += 1.0;
-    }
-    return count > 0.0 ? result / count : result;
-}
-
-float3 AccumulateDirectionalLightsBrdfCore(
-    float3 world_pos,
-    float2 screen_position_xy,
-    GpuSkyAtmosphereParams atmo,
-    float3 shadow_normal_ws,
-    float3 N,
-    float3 V,
-    float  NdotV,
-    float3 F0,
-    float3 base_rgb,
-    float  metalness,
-    float  roughness,
-    bool receives_shadows)
-{
-    const LightingFrameBindings lighting = LoadResolvedLightingFrameBindings();
-    float3 result = 0.0.xxx;
-    for (uint index = 0; index < lighting.directional_count; ++index) {
-        DirectionalLightForwardData light;
-        if (!TryLoadDirectionalLight(lighting, index, light)) continue;
-        result += EvaluateDirectionalLightDiagnosticTerms(light, world_pos, screen_position_xy,
-            shadow_normal_ws, N, V, NdotV, F0, base_rgb, metalness, roughness, receives_shadows).brdf_core;
-    }
-    return result;
 }
 
 float3 AccumulateDirectionalLights(
@@ -214,8 +75,8 @@ float3 AccumulateDirectionalLights(
     for (uint index = 0; index < lighting.directional_count; ++index) {
         DirectionalLightForwardData light;
         if (TryLoadDirectionalLight(lighting, index, light))
-            result += EvaluateDirectionalLightContribution(light, world_pos, screen_position_xy,
-                shadow_normal_ws, N, V, NdotV, F0, base_rgb, metalness, roughness, receives_shadows);
+            result += EvaluateDirectionalLightContribution(light, world_pos,
+                shadow_normal_ws, N, V, F0, base_rgb, metalness, roughness, receives_shadows);
     }
     return result;
 }

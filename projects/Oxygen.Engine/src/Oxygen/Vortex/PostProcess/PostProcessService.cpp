@@ -39,6 +39,7 @@
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Vortex/Diagnostics/Internal/GpuWorkStageTable.h>
+#include <Oxygen/Vortex/Diagnostics/ShaderDebugModeRegistry.h>
 #include <Oxygen/Vortex/Environment/SceneBackground.h>
 #include <Oxygen/Vortex/Internal/GpuFeedback.h>
 #include <Oxygen/Vortex/Internal/PerViewStructuredPublisher.h>
@@ -49,11 +50,9 @@
 #include <Oxygen/Vortex/PostProcess/Types/PostProcessConfig.h>
 #include <Oxygen/Vortex/PostProcess/Types/PostProcessFrameBindings.h>
 #include <Oxygen/Vortex/RenderContext.h>
-#include <Oxygen/Vortex/RenderMode.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/Resources/TextureBinder.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
-#include <Oxygen/Vortex/ShaderDebugMode.h>
 #include <Oxygen/Vortex/Types/ExposureSettingsStatus.h>
 #include <Oxygen/Vortex/Types/ExposureTransition.h>
 #include <Oxygen/Vortex/Types/Generated.ExposureContracts.h>
@@ -546,17 +545,21 @@ auto PostProcessService::PublishBindings(const ViewId view_id,
   return slot;
 }
 
+auto PostProcessService::UsesUnitExposure(const RenderContext& ctx) const
+  -> bool
+{
+  return GetConfig().temporary_unit_exposure
+    || ResolveViewExposureUse(ctx.shader_debug_mode, ctx.render_mode)
+    == ViewExposureUse::kUnit;
+}
+
 auto PostProcessService::CaptureConfiguredExposure(
   const ViewId view_id, RenderContext& ctx) -> const ExposureSettingsState&
 {
   CaptureRegisteredExposureControls(ctx);
   return CaptureViewExposureSettings(view_id,
     ctx.current_view.view_state_handle, GetConfig().exposure,
-    resolved_config_.CameraEv(),
-    GetConfig().temporary_unit_exposure
-      || ctx.shader_debug_mode != ShaderDebugMode::kDisabled
-      || ctx.render_mode == RenderMode::kWireframe,
-    ctx.GetScene());
+    resolved_config_.CameraEv(), UsesUnitExposure(ctx), ctx.GetScene());
 }
 
 auto PostProcessService::PrepareFrameExposure(RenderContext& ctx,
@@ -571,9 +574,7 @@ auto PostProcessService::PrepareFrameExposure(RenderContext& ctx,
     = CaptureConfiguredExposure(ctx.current_view.view_id, ctx);
   auto config = ResolvedPostProcessConfig(
     GetConfig(), settings.resolved, settings.revision, settings.camera_ev)
-                  .WithDiagnosticOverride(GetConfig().temporary_unit_exposure
-                    || ctx.shader_debug_mode != ShaderDebugMode::kDisabled
-                    || ctx.render_mode == RenderMode::kWireframe);
+                  .WithDiagnosticOverride(UsesUnitExposure(ctx));
   const auto source_handle = ctx.current_view.exposure_view_state_handle;
   const auto* source = !config.Settings().temporary_unit_exposure
       && source_handle != CompositionView::kInvalidViewStateHandle
@@ -652,10 +653,8 @@ auto PostProcessService::PrepareSceneExposure(const ViewId view_id,
     CHECK_LT_F(current_slot_.get(), frame_masks_.size());
     frame_masks_.at(current_slot_.get()).push_back(mask);
   }
-  effective_config = effective_config.WithDiagnosticOverride(
-    GetConfig().temporary_unit_exposure
-    || ctx.shader_debug_mode != ShaderDebugMode::kDisabled
-    || ctx.render_mode == RenderMode::kWireframe);
+  effective_config
+    = effective_config.WithDiagnosticOverride(UsesUnitExposure(ctx));
   CaptureRegisteredExposureControls(ctx);
   const auto transition = renderer_.CaptureExposureTransition(
     ctx.current_view.view_state_handle, ctx.frame_sequence);
@@ -674,6 +673,9 @@ auto PostProcessService::PrepareSceneExposure(const ViewId view_id,
       .metering_mask_srv = mask ? mask->srv : kInvalidShaderVisibleIndex,
       .metering_available
       = !initial_mask_unavailable && !requested_mask_missing,
+      .hold_gain
+      = ResolveViewExposureUse(ctx.shader_debug_mode, ctx.render_mode)
+        == ViewExposureUse::kHeld,
       .require_scene_range = inputs.require_scene_range,
       .transition = !effective_config.Settings().temporary_unit_exposure
         ? transition
@@ -840,9 +842,7 @@ auto PostProcessService::SelectPrecisionCandidate(RenderContext& ctx,
   const auto& settings
     = CaptureConfiguredExposure(ctx.current_view.view_id, ctx);
   const auto generation = CurrentExposureGeneration(handle, settings.lifetime);
-  const bool diagnostic = GetConfig().temporary_unit_exposure
-    || ctx.shader_debug_mode != ShaderDebugMode::kDisabled
-    || ctx.render_mode == RenderMode::kWireframe;
+  const bool diagnostic = UsesUnitExposure(ctx);
   const auto source_handle = ctx.current_view.exposure_view_state_handle;
   const auto* source = !diagnostic
       && source_handle != CompositionView::kInvalidViewStateHandle
@@ -1182,7 +1182,7 @@ auto PostProcessService::Record(const ViewId view_id, RenderContext& ctx,
 }
 
 auto PostProcessService::PreserveRemovedExposureSource(
-  std::shared_ptr<const ExposureSourceLoss> loss,
+  const std::shared_ptr<const ExposureSourceLoss>& loss,
   CompositionView::ViewStateHandle only_consumer) -> void
 {
   CHECK_NOTNULL_F(loss.get());
@@ -1219,7 +1219,7 @@ auto PostProcessService::PreserveRemovedExposureSource(
     source.config = ResolvedPostProcessConfig(
       PostProcessConfig {}, *resolved, 0U, loss->camera_ev);
   }
-  exposure_pass_->PreserveRemovedSource(std::move(loss), source, only_consumer);
+  exposure_pass_->PreserveRemovedSource(loss, source, only_consumer);
 }
 
 auto PostProcessService::RemoveViewState(const ViewId view_id,

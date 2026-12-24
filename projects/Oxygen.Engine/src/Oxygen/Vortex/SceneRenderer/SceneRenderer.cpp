@@ -95,6 +95,7 @@
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsTypes.h>
 #include <Oxygen/Vortex/Diagnostics/Internal/GpuWorkStageTable.h>
 #include <Oxygen/Vortex/Diagnostics/Passes/GpuDebugPrimitivePass.h>
+#include <Oxygen/Vortex/Diagnostics/ShaderDebugModeRegistry.h>
 #include <Oxygen/Vortex/Environment/EnvironmentLightingService.h>
 #include <Oxygen/Vortex/Environment/Internal/AtmosphereLightTranslation.h>
 #include <Oxygen/Vortex/Environment/Internal/AtmosphereState.h>
@@ -769,48 +770,6 @@ namespace {
     }
   }
 
-  auto IsDeferredDebugVisualizationMode(const ShaderDebugMode mode) -> bool
-  {
-    switch (mode) {
-    case ShaderDebugMode::kBaseColor:
-    case ShaderDebugMode::kWorldNormals:
-    case ShaderDebugMode::kRoughness:
-    case ShaderDebugMode::kMetalness:
-    case ShaderDebugMode::kDirectionalShadowMask:
-    case ShaderDebugMode::kSceneDepthRaw:
-    case ShaderDebugMode::kSceneDepthLinear:
-    case ShaderDebugMode::kMaskedAlphaCoverage:
-      return true;
-    default:
-      return false;
-    }
-  }
-
-  auto GetDeferredDebugVisualizationName(const ShaderDebugMode mode)
-    -> std::string_view
-  {
-    switch (mode) {
-    case ShaderDebugMode::kBaseColor:
-      return "BaseColor";
-    case ShaderDebugMode::kWorldNormals:
-      return "WorldNormals";
-    case ShaderDebugMode::kRoughness:
-      return "Roughness";
-    case ShaderDebugMode::kMetalness:
-      return "Metalness";
-    case ShaderDebugMode::kDirectionalShadowMask:
-      return "DirectionalShadowMask";
-    case ShaderDebugMode::kSceneDepthRaw:
-      return "SceneDepthRaw";
-    case ShaderDebugMode::kSceneDepthLinear:
-      return "SceneDepthLinear";
-    case ShaderDebugMode::kMaskedAlphaCoverage:
-      return "MaskedAlphaCoverage";
-    default:
-      return "Disabled";
-    }
-  }
-
   auto BuildDebugVisualizationFramebuffer(const SceneTextures& scene_textures)
     -> graphics::FramebufferDesc
   {
@@ -840,13 +799,14 @@ namespace {
   auto BuildDebugVisualizationPipelineDesc(const SceneTextures& scene_textures,
     const ShaderDebugMode mode) -> graphics::GraphicsPipelineDesc
   {
-    CHECK_F(IsDeferredDebugVisualizationMode(mode),
+    const auto& info = GetShaderDebugModeInfo(mode);
+    CHECK_F(info.path == DiagnosticsDebugPath::kDeferredFullscreen,
       "SceneRenderer: unsupported deferred debug visualization mode '{}'",
       to_string(mode));
 
     auto root_bindings = vortex::internal::BuildVortexRootBindings();
     auto pixel_defines = std::vector<graphics::ShaderDefine> {};
-    AddBooleanDefine(true, GetShaderDebugDefineName(mode), pixel_defines);
+    AddBooleanDefine(true, info.shader_define, pixel_defines);
 
     return graphics::GraphicsPipelineDesc::Builder {}
       .SetVertexShader(graphics::ShaderRequest {
@@ -875,8 +835,8 @@ namespace {
       })
       .SetRootBindings(std::span<const graphics::RootBindingItem>(
         root_bindings.data(), root_bindings.size()))
-      .SetDebugName(fmt::format("Vortex.DebugVisualization.{}",
-        GetDeferredDebugVisualizationName(mode)))
+      .SetDebugName(
+        fmt::format("Vortex.DebugVisualization.{}", to_string(mode)))
       .Build();
   }
 
@@ -1116,30 +1076,31 @@ namespace {
     }
     const auto camera_ev = resolved_view != nullptr ? resolved_view->CameraEv()
                                                     : std::optional<float> {};
-    const bool diagnostic
-      = (captured_view ? captured_view->shader_debug_mode_override.value_or(
-                           ctx.shader_debug_mode)
-                       : ctx.shader_debug_mode)
-        != ShaderDebugMode::kDisabled
-      || (captured_view
-             ? captured_view->render_mode_override.value_or(ctx.render_mode)
-             : ctx.render_mode)
-        == RenderMode::kWireframe;
+    const auto exposure_use = ResolveViewExposureUse(captured_view
+        ? captured_view->shader_debug_mode_override.value_or(
+            ctx.shader_debug_mode)
+        : ctx.shader_debug_mode,
+      captured_view
+        ? captured_view->render_mode_override.value_or(ctx.render_mode)
+        : ctx.render_mode);
     std::ignore = service.CaptureViewExposureSettings(
       captured_view ? captured_view->view_id : ctx.current_view.view_id,
       captured_view ? captured_view->view_state_handle
                     : ctx.current_view.view_state_handle,
-      requested, camera_ev, diagnostic, ctx.GetScene());
+      requested, camera_ev, exposure_use == ViewExposureUse::kUnit,
+      ctx.GetScene());
 
-    if (diagnostic) {
-      config.temporary_unit_exposure = true;
-      config.tone_mapper = engine::ToneMapper::kNone;
+    if (exposure_use != ViewExposureUse::kScene) {
       config.enable_bloom = false;
       config.bloom_intensity = 0.0F;
       config.bloom_threshold = 0.0F;
+      config.vignette_intensity = 0.0F;
+    }
+    if (exposure_use == ViewExposureUse::kUnit) {
+      config.temporary_unit_exposure = true;
+      config.tone_mapper = engine::ToneMapper::kNone;
       config.saturation = 1.0F;
       config.contrast = 1.0F;
-      config.vignette_intensity = 0.0F;
     }
     return service.BuildPassConfig(config,
       captured_view ? captured_view->view_id : ctx.current_view.view_id,
@@ -2121,8 +2082,12 @@ auto SceneRenderer::RenderCurrentView(
   // The geometry view (wireframe, or a geometry view debug mode) draws the
   // geometry straight to scene color: no depth prepass, lighting, sky, fog or
   // translucency.
-  const auto geometry_view_only = ctx.render_mode == RenderMode::kWireframe
-    || IsGeometryViewDebugMode(ctx.shader_debug_mode);
+  const auto geometry_view_only
+    = DrawsGeometryView(ctx.shader_debug_mode, ctx.render_mode);
+  // A debug view shows opaque surfaces only: the sky, fog and translucent
+  // surfaces would lie over what it shows.
+  const auto& debug_info = GetShaderDebugModeInfo(ctx.shader_debug_mode);
+  const auto debug_view = ctx.shader_debug_mode != ShaderDebugMode::kDisabled;
   const auto feature_spec
     = ResolveViewFeatureProfileSpec(ctx.current_view.feature_profile);
   const auto feature_mask = ctx.current_view.feature_mask;
@@ -2642,6 +2607,10 @@ auto SceneRenderer::RenderCurrentView(
   const auto rendered_debug_visualization = wants_scene_lighting
     ? RenderDebugVisualization(ctx, recorder, scene_textures)
     : false;
+  if (wants_scene_lighting && base_pass_published
+    && debug_info.path == DiagnosticsDebugPath::kServicePass) {
+    ClearSceneColorForDebugLighting(recorder, scene_textures);
+  }
   if (!rendered_debug_visualization && wants_scene_lighting
     && !RenderDeferredLighting(ctx, recorder, scene_textures)) {
     LogViewRejection(ctx.current_view.view_id, "deferred lighting failed");
@@ -2666,10 +2635,9 @@ auto SceneRenderer::RenderCurrentView(
   // Stage 13: deferred surface indirect lighting. Forward surfaces already
   // consumed the same products in Stage 9 and are not shaded a second time.
   bool indirect_executed = false;
-  if (indirect_ && environment_ && wants_scene_lighting
-    && !rendered_debug_visualization && !geometry_view_only
-    && !IsNonIblDebugMode(ctx.shader_debug_mode)
-    && shading_mode == ShadingMode::kDeferred && base_pass_published) {
+  if (indirect_ && environment_ && wants_scene_lighting && !geometry_view_only
+    && debug_info.lighting.sky && shading_mode == ShadingMode::kDeferred
+    && base_pass_published) {
     if (const auto* bindings
       = environment_->InspectBindings(ctx.current_view.view_id)) {
       indirect_executed
@@ -2700,7 +2668,7 @@ auto SceneRenderer::RenderCurrentView(
       ctx, recorder, source, source_srv);
   }
   if (environment_ != nullptr && wants_environment && !geometry_view_only
-    && !IsNonIblDebugMode(ctx.shader_debug_mode)) {
+    && !debug_view) {
     environment_->RenderSkyAndFog(ctx, recorder, scene_textures);
     const auto& stage14_state = environment_->GetLastStage14State();
     environment_lighting_state_.stage14_requested = stage14_state.requested;
@@ -2829,7 +2797,7 @@ auto SceneRenderer::RenderCurrentView(
   // Stage 18: Translucency
   auto translucency_result = TranslucencyExecutionResult {};
   if (translucency_ != nullptr && wants_translucency && !geometry_view_only
-    && !IsNonIblDebugMode(ctx.shader_debug_mode)) {
+    && !debug_view) {
     translucency_result = translucency_->Execute(ctx, recorder, scene_textures);
   }
   RecordDiagnosticsPass(renderer_,
@@ -3220,10 +3188,10 @@ void SceneRenderer::OnFrameEnd(const engine::FrameContext& /*frame*/)
 }
 
 void SceneRenderer::PreserveRemovedExposureSource(
-  std::shared_ptr<const ExposureSourceLoss> loss)
+  const std::shared_ptr<const ExposureSourceLoss>& loss)
 {
   if (post_process_) {
-    post_process_->PreserveRemovedExposureSource(std::move(loss));
+    post_process_->PreserveRemovedExposureSource(loss);
   }
 }
 
@@ -3739,6 +3707,11 @@ auto SceneRenderer::RegisterSceneTextureView(graphics::Texture& texture,
 auto SceneRenderer::ResolveShadingModeForCurrentView(
   const RenderContext& ctx) const -> ShadingMode
 {
+  // Debug views read the GBuffer, also in a view that shades forward.
+  if (ctx.shader_debug_mode != ShaderDebugMode::kDisabled
+    && renderer_.HasCapability(RendererCapabilityFamily::kDeferredShading)) {
+    return ShadingMode::kDeferred;
+  }
   if (const auto* view = ctx.GetCurrentCompositionView();
     view != nullptr && view->GetShadingMode().has_value()) {
     return view->GetShadingMode().value();
@@ -3754,7 +3727,9 @@ auto SceneRenderer::RenderDebugVisualization(RenderContext& ctx,
   -> bool
 {
   const auto mode = ctx.shader_debug_mode;
-  if (!IsDeferredDebugVisualizationMode(mode)) {
+  const auto& info = GetShaderDebugModeInfo(mode);
+  if (info.path != DiagnosticsDebugPath::kDeferredFullscreen
+    || ctx.render_mode == RenderMode::kWireframe) {
     return false;
   }
   if (ResolveShadingModeForCurrentView(ctx) != ShadingMode::kDeferred) {
@@ -3771,15 +3746,8 @@ auto SceneRenderer::RenderDebugVisualization(RenderContext& ctx,
     return false;
   }
 
-  const auto requires_gbuffer = mode == ShaderDebugMode::kBaseColor
-    || mode == ShaderDebugMode::kWorldNormals
-    || mode == ShaderDebugMode::kRoughness
-    || mode == ShaderDebugMode::kMetalness
-    || mode == ShaderDebugMode::kDirectionalShadowMask
-    || mode == ShaderDebugMode::kMaskedAlphaCoverage;
-  const auto requires_scene_depth = mode == ShaderDebugMode::kSceneDepthRaw
-    || mode == ShaderDebugMode::kSceneDepthLinear
-    || mode == ShaderDebugMode::kDirectionalShadowMask;
+  const auto requires_gbuffer = info.requires_gbuffer;
+  const auto requires_scene_depth = info.requires_scene_depth;
 
   if (requires_gbuffer
     && !HasPublishedGBufferBindings(scene_texture_bindings_)) {
@@ -3790,18 +3758,13 @@ auto SceneRenderer::RenderDebugVisualization(RenderContext& ctx,
     return false;
   }
 
-  if (NeedsDebugVisualizationFramebufferRebuild(
-        debug_visualization_framebuffer_, scene_textures)) {
-    debug_visualization_framebuffer_ = gfx_.CreateFramebuffer(
-      BuildDebugVisualizationFramebuffer(scene_textures));
-  }
+  EnsureDebugVisualizationFramebuffer(scene_textures);
 
   graphics::GpuEventScope debug_scope(recorder,
     gpu_work::kDebugVisualizationLabel,
     profiling::ProfileGranularity::kTelemetry,
     profiling::ProfileCategory::kPass,
-    profiling::Vars(
-      profiling::Var("mode", GetDeferredDebugVisualizationName(mode))));
+    profiling::Vars(profiling::Var("mode", to_string(mode))));
 
   RequireKnownPersistentState(recorder, scene_textures.GetSceneColor());
   if (requires_scene_depth) {
@@ -3818,8 +3781,9 @@ auto SceneRenderer::RenderDebugVisualization(RenderContext& ctx,
   recorder.RequireResourceState(
     scene_textures.GetSceneColor(), graphics::ResourceStates::kRenderTarget);
   if (requires_scene_depth) {
-    recorder.RequireResourceState(
-      scene_textures.GetSceneDepth(), graphics::ResourceStates::kDepthRead);
+    recorder.RequireResourceState(scene_textures.GetSceneDepth(),
+      graphics::ResourceStates::kDepthRead
+        | graphics::ResourceStates::kShaderResource);
   }
   if (requires_gbuffer) {
     recorder.RequireResourceState(scene_textures.GetGBufferNormal(),
@@ -3859,6 +3823,28 @@ auto SceneRenderer::RenderDebugVisualization(RenderContext& ctx,
   }
 
   return true;
+}
+
+auto SceneRenderer::EnsureDebugVisualizationFramebuffer(
+  const SceneTextures& scene_textures) -> void
+{
+  if (NeedsDebugVisualizationFramebufferRebuild(
+        debug_visualization_framebuffer_, scene_textures)) {
+    debug_visualization_framebuffer_ = gfx_.CreateFramebuffer(
+      BuildDebugVisualizationFramebuffer(scene_textures));
+  }
+}
+
+auto SceneRenderer::ClearSceneColorForDebugLighting(
+  graphics::CommandRecorder& recorder, const SceneTextures& scene_textures)
+  -> void
+{
+  EnsureDebugVisualizationFramebuffer(scene_textures);
+  RequireKnownPersistentState(recorder, scene_textures.GetSceneColor());
+  recorder.RequireResourceState(
+    scene_textures.GetSceneColor(), graphics::ResourceStates::kRenderTarget);
+  recorder.FlushBarriers();
+  recorder.ClearFramebuffer(*debug_visualization_framebuffer_);
 }
 
 auto SceneRenderer::RenderDeferredLighting(RenderContext& ctx,

@@ -39,6 +39,7 @@
 #include <Oxygen/Profiling/GpuEventScope.h>
 #include <Oxygen/Profiling/ProfileScope.h>
 #include <Oxygen/Vortex/Diagnostics/Internal/GpuWorkStageTable.h>
+#include <Oxygen/Vortex/Diagnostics/ShaderDebugModeRegistry.h>
 #include <Oxygen/Vortex/Internal/BindlessRootBindings.h>
 #include <Oxygen/Vortex/Internal/MeshRasterState.h>
 #include <Oxygen/Vortex/Internal/PerViewStructuredPublisher.h>
@@ -527,14 +528,16 @@ namespace {
     if (!color) {
       color = &scene_textures.GetSceneColor();
     }
-    const auto debug = IsGeometryViewDebugMode(pipeline.debug_mode);
+    const auto debug
+      = DrawsGeometryView(pipeline.debug_mode, RenderMode::kSolid);
     auto root_bindings = vortex::internal::BuildVortexRootBindings();
     auto defines = std::vector<graphics::ShaderDefine> {};
     AddBooleanDefine(pipeline.raster_state.alpha_test, "ALPHA_TEST", defines);
     auto pixel_defines = defines;
     if (debug) {
-      AddBooleanDefine(
-        true, GetShaderDebugDefineName(pipeline.debug_mode), pixel_defines);
+      AddBooleanDefine(true,
+        GetShaderDebugModeInfo(pipeline.debug_mode).shader_define,
+        pixel_defines);
     }
 
     const auto depth_state = graphics::DepthStencilStateDesc {
@@ -1066,8 +1069,8 @@ auto BasePassModule::Execute(RenderContext& ctx,
   -> BasePassExecutionResult
 {
   last_execution_result_ = {};
-  const auto geometry_view_only = config_.render_mode == RenderMode::kWireframe
-    || IsGeometryViewDebugMode(config_.shader_debug_mode);
+  const auto geometry_view_only
+    = DrawsGeometryView(config_.shader_debug_mode, config_.render_mode);
   const auto forward_solid
     = config_.shading_mode == ShadingMode::kForward && !geometry_view_only;
   if (config_.shading_mode != ShadingMode::kDeferred && !forward_solid

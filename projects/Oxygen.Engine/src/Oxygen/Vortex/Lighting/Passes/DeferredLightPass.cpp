@@ -48,6 +48,7 @@
 #include <Oxygen/Profiling/GpuEventScope.h>
 #include <Oxygen/Profiling/ProfileScope.h>
 #include <Oxygen/Vortex/Diagnostics/Internal/GpuWorkStageTable.h>
+#include <Oxygen/Vortex/Diagnostics/ShaderDebugModeRegistry.h>
 #include <Oxygen/Vortex/Internal/BindlessRootBindings.h>
 #include <Oxygen/Vortex/Internal/ViewportClamp.h>
 #include <Oxygen/Vortex/Lighting/Internal/DeferredLightPacketBuilder.h>
@@ -295,42 +296,6 @@ namespace {
     }
   }
 
-  [[nodiscard]] auto IsDirectionalDebugMode(const ShaderDebugMode mode) -> bool
-  {
-    using enum ShaderDebugMode;
-    switch (mode) {
-    case kDirectLightingOnly:
-    case kIblOnly:
-    case kDirectPlusIbl:
-    case kDirectLightingFull:
-    case kDirectLightGates:
-    case kDirectBrdfCore:
-      return true;
-    default:
-      return false;
-    }
-  }
-
-  [[nodiscard]] auto ShouldSkipLocalLightsForDirectionalDebug(
-    const ShaderDebugMode mode) -> bool
-  {
-    using enum ShaderDebugMode;
-    switch (mode) {
-    case kDirectLightingOnly:
-    case kDirectLightGates:
-    case kDirectBrdfCore:
-      return true;
-    default:
-      return false;
-    }
-  }
-
-  [[nodiscard]] auto ShouldSkipDirectLightingForIblDebug(
-    const ShaderDebugMode mode) -> bool
-  {
-    return mode == ShaderDebugMode::kIblOnly;
-  }
-
   auto BuildDirectionalFramebuffer(const SceneTextures& scene_textures)
     -> graphics::FramebufferDesc
   {
@@ -392,8 +357,8 @@ namespace {
     static const auto root_bindings
       = vortex::internal::BuildVortexRootBindings();
     auto pixel_defines = std::vector<graphics::ShaderDefine> {};
-    AddBooleanDefine(IsDirectionalDebugMode(debug_mode),
-      GetShaderDebugDefineName(debug_mode), pixel_defines);
+    const auto debug_define = GetShaderDebugModeInfo(debug_mode).shader_define;
+    AddBooleanDefine(!debug_define.empty(), debug_define, pixel_defines);
     return graphics::GraphicsPipelineDesc::Builder {}
     .SetVertexShader(graphics::ShaderRequest {
       .stage = ShaderType::kVertex,
@@ -632,9 +597,8 @@ auto DeferredLightPass::Record(RenderContext& ctx,
     }
   };
 
-  const auto skip_direct_lighting
-    = ShouldSkipDirectLightingForIblDebug(ctx.shader_debug_mode);
-  if (!skip_direct_lighting && !packets.local_lights.empty()) {
+  const auto terms = GetShaderDebugModeInfo(ctx.shader_debug_mode).lighting;
+  if (terms.local && !packets.local_lights.empty()) {
     if (point_geometry_buffer_ == nullptr) {
       const auto point_vertices
         = internal::GeneratePointLightProxySphereVertices();
@@ -652,16 +616,14 @@ auto DeferredLightPass::Record(RenderContext& ctx,
 
   auto draws = std::vector<DeferredLightDraw> {};
   draws.reserve(packets.local_lights.size() + 2U);
-  if (!skip_direct_lighting && !packets.directional.empty()) {
+  if (terms.directional && !packets.directional.empty()) {
     draws.push_back(DeferredLightDraw {
       .kind = DeferredLightKind::kDirectional,
       .geometry_vertex_count = 3U,
     });
     state.directional_draw_count = 1U;
   }
-  const auto skip_local_lights = skip_direct_lighting
-    || ShouldSkipLocalLightsForDirectionalDebug(ctx.shader_debug_mode);
-  if (!skip_local_lights) {
+  if (terms.local) {
     const auto* resolved = ctx.current_view.resolved_view.get();
     const auto frustum = resolved != nullptr
       ? std::optional { resolved->GetFrustum() }

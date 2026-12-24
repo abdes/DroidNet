@@ -63,16 +63,20 @@ NOLINT_TEST(ViewModeCatalogTest, ListsEveryDebugModeOnceExceptDisabled)
 
 NOLINT_TEST(ViewModeCatalogTest, UnsupportedModesCarryTheirReason)
 {
-  bool any_unsupported = false;
   for (const auto& mode : EnumerateViewModes()) {
     if (mode.supported) {
       EXPECT_TRUE(mode.unsupported_reason.empty()) << mode.canonical_name;
       continue;
     }
-    any_unsupported = true;
     EXPECT_FALSE(mode.unsupported_reason.empty()) << mode.canonical_name;
   }
-  EXPECT_TRUE(any_unsupported);
+}
+
+NOLINT_TEST(ViewModeCatalogTest, EveryListedModeCanBeChosen)
+{
+  for (const auto& mode : EnumerateViewModes()) {
+    EXPECT_TRUE(mode.supported) << mode.canonical_name;
+  }
 }
 
 NOLINT_TEST(ViewModeCatalogTest, FamiliesAreContiguous)

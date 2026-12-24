@@ -30,9 +30,11 @@
 #include <Oxygen/Vortex/Lighting/Types/ClusterLightRange.h>
 #include <Oxygen/Vortex/Lighting/Types/LightGridBuildStatus.h>
 #include <Oxygen/Vortex/Lighting/Types/LightGridResources.h>
+#include <Oxygen/Vortex/ShaderDebugMode.h>
 #include <Oxygen/Vortex/Types/LightCullingConfig.h>
 #include <Oxygen/Vortex/Types/LightingFrameBindings.h>
 #include <Oxygen/Vortex/Types/LightingIndices.h>
+#include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureGpuFixture.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureLightingFixture.h>
 #include <Oxygen/Vortex/test/Fixtures/RendererPublicationProbe.h>
 #include <Oxygen/Vortex/test/Support/LightingWorkload.h>
@@ -85,6 +87,33 @@ namespace {
     {
       grid_resources = {};
       ExposureLightingGpuTest::TearDown();
+    }
+    void AddLights(const unsigned count)
+    {
+      for (unsigned i = 0U; i < count; ++i) {
+        auto node = scene->CreateNode("Grid view light " + std::to_string(i));
+        auto light = std::make_unique<scene::PointLight>();
+        light->SetRange(10000.0F);
+        light->SetLuminousFluxLm(100.0F);
+        ASSERT_TRUE(node.AttachLight(std::move(light)));
+      }
+    }
+    //! What the view shows of the surface in `mode`.
+    auto ShownPixel(const ShaderDebugMode mode, const unsigned frames = 3U)
+      -> exposure::Pixel
+    {
+      renderer_->SetShaderDebugMode(mode);
+      RenderSurface(false, 0.0F, frames);
+      return ReadFloatTexture(
+        *framebuffer->GetDescriptor().color_attachments.front().texture)
+        .at(0);
+    }
+    static void ExpectColor(
+      const exposure::Pixel& pixel, const std::array<float, 3>& color)
+    {
+      for (std::size_t c = 0U; c < color.size(); ++c) {
+        EXPECT_NEAR(pixel.at(c), color.at(c), 0.01F) << "channel " << c;
+      }
     }
     void CheckSpatialMembership(const bool fallback)
     {
@@ -299,6 +328,65 @@ namespace {
     }
   }
 
+  //! The heat map counts the lights of the cell on a fixed scale.
+  NOLINT_TEST_F(SpatialLightGridGpuTest, HeatMapShowsTheLightsOfTheCell)
+  {
+    SetSurface(data::MaterialDomain::kOpaque);
+    ExpectColor(
+      ShownPixel(ShaderDebugMode::kLightCullingHeatMap), { 0.0F, 0.0F, 0.0F });
+    ASSERT_NO_FATAL_FAILURE(AddLights(4U));
+    // Four of sixteen: three quarters of the way from black to green.
+    ExpectColor(ShownPixel(ShaderDebugMode::kLightCullingHeatMap, 9U),
+      { 0.0F, 0.75F, 0.0F });
+    ASSERT_NO_FATAL_FAILURE(AddLights(12U));
+    ExpectColor(ShownPixel(ShaderDebugMode::kLightCullingHeatMap, 9U),
+      { 1.0F, 0.0F, 0.0F });
+  }
+
+  //! The views of the cell show the slice that the grid has for the depth.
+  NOLINT_TEST_F(SpatialLightGridGpuTest, GridViewsShowTheCellOfTheSurface)
+  {
+    SetSurface(data::MaterialDomain::kOpaque);
+    // Without lights there is no grid.
+    ExpectColor(ShownPixel(ShaderDebugMode::kDepthSlice), { 1.0F, 0.0F, 1.0F });
+    ASSERT_NO_FATAL_FAILURE(AddLights(1U));
+    auto lens = camera.GetCameraAs<scene::PerspectiveCamera>();
+    ASSERT_HAS_VALUE(lens);
+    lens->get().SetNearPlane(0.1F);
+    lens->get().SetFarPlane(100.0F);
+    // The surface lies one meter before the camera.
+    const auto grid = LightCullingConfig::ComputeLightGridZParams(0.1F, 100.0F);
+    ASSERT_HAS_VALUE(grid);
+    const auto slice = static_cast<unsigned>(
+      std::log2(1.0F + (grid->curve_scale * (0.9F / grid->depth_span_m)))
+      * grid->slice_scale);
+    constexpr auto kSliceColors = std::array<std::array<float, 3>, 8> {
+      {
+        { 1.0F, 0.0F, 0.0F },
+        { 1.0F, 0.5F, 0.0F },
+        { 1.0F, 1.0F, 0.0F },
+        { 0.0F, 1.0F, 0.0F },
+        { 0.0F, 0.5F, 1.0F },
+        { 0.5F, 0.0F, 0.0F },
+        { 0.0F, 0.5F, 0.0F },
+        { 1.0F, 1.0F, 0.5F },
+      },
+    };
+    ExpectColor(ShownPixel(ShaderDebugMode::kDepthSlice),
+      kSliceColors.at(slice % kSliceColors.size()));
+
+    // One tile, so the cell differs from the first one by its slice alone.
+    const auto fraction
+      = [](const float value) -> float { return value - std::floor(value); };
+    const auto shade = (slice % 2U) != 0U ? 1.0F : 0.5F;
+    const auto side = shade * (0.25F + (0.75F * 0.5F));
+    const auto depth = shade
+      * (0.25F
+        + (0.75F * fraction((static_cast<float>(slice) * 0.901F) + 0.5F)));
+    ExpectColor(
+      ShownPixel(ShaderDebugMode::kClusterIndex), { side, side, depth });
+  }
+
   class SpatialLightGridFallbackGpuTest : public SpatialLightGridGpuTest {
   protected:
     void ConfigureRenderer(RendererConfig& config) const override
@@ -306,6 +394,15 @@ namespace {
       config.lighting_compact_index_limit_bytes = 0U;
     }
   };
+
+  //! A cell without room for its list goes through every light, and says so.
+  NOLINT_TEST_F(SpatialLightGridFallbackGpuTest, HeatMapMarksCompleteCells)
+  {
+    SetSurface(data::MaterialDomain::kOpaque);
+    ASSERT_NO_FATAL_FAILURE(AddLights(2U));
+    ExpectColor(ShownPixel(ShaderDebugMode::kLightCullingHeatMap, 9U),
+      { 0.0F, 0.0F, 1.0F });
+  }
 
   NOLINT_TEST_F(
     SpatialLightGridFallbackGpuTest, ExhaustedIndexBudgetPreservesCompleteCells)

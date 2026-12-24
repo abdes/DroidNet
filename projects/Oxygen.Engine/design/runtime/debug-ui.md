@@ -2,8 +2,7 @@
 
 - **Purpose:** What is drawn over the picture of a running program, for those
   who want to look inside it.
-- **Status:** Partly built. Where the code departs from this page,
-  [the last section of the design](#what-is-not-so-yet) says so.
+- **Status:** Built.
 - **Reviewed:** 2026-12-24
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
@@ -99,7 +98,8 @@ The renderer owns the modes, so it owns their list, with names, descriptions and
 the reason why one is not possible (U5). The strip and the variable
 `host.view_mode` take them from there. A mode that is added to the renderer is
 in the menu, in the console, and in the [snapshots](host.md#pictures-of-a-view),
-without another line of code.
+without another line of code. What each mode shows is in
+[debug views](../vortex/debug-views.md).
 
 First come those that everybody needs: lit, unlit, wireframe, light alone,
 normals, roughness, depth, shadows. Below them, by family, those for people who
@@ -200,13 +200,6 @@ sequenceDiagram
 
 **When it fails.** Somebody types `host.view_mode shaodws`. The console answers
 with the names that exist. The picture stays as it is.
-
-### What is not so yet
-
-The code departs from this design in one place:
-
-- **"Scene Depth Mismatch" shows the lighting.** The menu offers it as possible,
-  but no pass of the renderer draws it.
 
 ## Decisions
 

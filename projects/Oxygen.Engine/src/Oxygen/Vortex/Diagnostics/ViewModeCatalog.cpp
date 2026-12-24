@@ -64,7 +64,7 @@ namespace {
       .display_name = "Direct Lighting",
       .description = "Light from scene lights only",
       .render_mode = std::nullopt,
-      .shader_debug_mode = ShaderDebugMode::kDirectLightingOnly,
+      .shader_debug_mode = ShaderDebugMode::kDirectLighting,
     },
     CommonMode {
       .canonical_name = "indirect-lighting",

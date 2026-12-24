@@ -1937,8 +1937,9 @@ surface and consumed by the relevant stage/service families.
 
 The debug-mode contract is:
 
-1. debug modes are an append-only typed CPU vocabulary mapped to explicit shader
-   catalog variants or dedicated debug shaders
+1. debug modes are a typed CPU vocabulary mapped to explicit shader catalog
+   variants or dedicated debug shaders; the value of a removed mode is not used
+   again
 2. each mode declares its owning family and applicability: light-grid, material,
    scene-depth, shadow, atmosphere, post, and so on
 3. a mode may switch between:

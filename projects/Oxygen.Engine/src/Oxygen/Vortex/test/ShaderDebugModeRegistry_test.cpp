@@ -14,22 +14,23 @@
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsTypes.h>
 #include <Oxygen/Vortex/Diagnostics/ShaderDebugModeRegistry.h>
+#include <Oxygen/Vortex/RenderMode.h>
 #include <Oxygen/Vortex/ShaderDebugMode.h>
 
 namespace {
 
+using oxygen::vortex::DebugViewContent;
 using oxygen::vortex::DiagnosticsDebugPath;
+using oxygen::vortex::DrawsGeometryView;
 using oxygen::vortex::EnumerateShaderDebugModes;
 using oxygen::vortex::FindShaderDebugModeInfo;
-using oxygen::vortex::GetShaderDebugDefineName;
-using oxygen::vortex::IsGeometryViewDebugMode;
-using oxygen::vortex::IsIblDebugMode;
-using oxygen::vortex::IsLightCullingDebugMode;
-using oxygen::vortex::IsNonIblDebugMode;
+using oxygen::vortex::GetShaderDebugModeInfo;
+using oxygen::vortex::RenderMode;
 using oxygen::vortex::ResolveShaderDebugMode;
+using oxygen::vortex::ResolveViewExposureUse;
 using oxygen::vortex::ShaderDebugMode;
 using oxygen::vortex::ShaderDebugModeFamily;
-using oxygen::vortex::UsesForwardMeshDebugVariant;
+using oxygen::vortex::ViewExposureUse;
 
 namespace d3d12 = oxygen::graphics::d3d12;
 
@@ -47,16 +48,14 @@ constexpr auto kAllShaderDebugModes = std::array {
   ShaderDebugMode::kMetalness,
   ShaderDebugMode::kIblFaceIndex,
   ShaderDebugMode::kIblNoBrdfLut,
-  ShaderDebugMode::kDirectLightingOnly,
   ShaderDebugMode::kIblOnly,
   ShaderDebugMode::kDirectPlusIbl,
-  ShaderDebugMode::kDirectLightingFull,
+  ShaderDebugMode::kDirectLighting,
   ShaderDebugMode::kDirectLightGates,
   ShaderDebugMode::kDirectBrdfCore,
   ShaderDebugMode::kDirectionalShadowMask,
   ShaderDebugMode::kSceneDepthRaw,
   ShaderDebugMode::kSceneDepthLinear,
-  ShaderDebugMode::kSceneDepthMismatch,
   ShaderDebugMode::kMaskedAlphaCoverage,
   ShaderDebugMode::kTextureCoordinates,
   ShaderDebugMode::kTangentFrameCheck,
@@ -145,17 +144,6 @@ NOLINT_TEST(ShaderDebugModeRegistryTest, DebugPathMatchesCatalogShaderFamily)
     }
 
     switch (info.path) {
-    case DiagnosticsDebugPath::kForwardMeshVariant:
-      EXPECT_TRUE(CatalogContainsDefineForPath({
-                    .define = info.shader_define,
-                    .path = "Vortex/Stages/Translucency/ForwardMesh_PS.hlsl",
-                  })
-        || CatalogContainsDefineForPath({
-          .define = info.shader_define,
-          .path = "Vortex/Stages/Translucency/ForwardDebug_PS.hlsl",
-        }))
-        << info.canonical_name << " define=" << info.shader_define;
-      break;
     case DiagnosticsDebugPath::kDeferredFullscreen:
       EXPECT_TRUE(CatalogContainsDefineForPath({
         .define = info.shader_define,
@@ -174,7 +162,6 @@ NOLINT_TEST(ShaderDebugModeRegistryTest, DebugPathMatchesCatalogShaderFamily)
         .path = "Vortex/Stages/BasePass/BasePassGeometryView.hlsl",
       }))
         << info.canonical_name << " define=" << info.shader_define;
-      EXPECT_TRUE(IsGeometryViewDebugMode(info.mode)) << info.canonical_name;
       break;
     case DiagnosticsDebugPath::kServicePass:
       EXPECT_TRUE(CatalogContainsDefineForPath({
@@ -201,92 +188,93 @@ NOLINT_TEST(ShaderDebugModeRegistryTest, CanonicalToolNamesStayStable)
   expect_name(ShaderDebugMode::kBaseColor, "base-color");
 }
 
-NOLINT_TEST(ShaderDebugModeRegistryTest, HelperClassificationMatchesRegistry)
+//! A supported mode has a pass that draws it, and that pass knows it.
+NOLINT_TEST(ShaderDebugModeRegistryTest, EverySupportedModeIsDrawn)
 {
   for (const auto& info : EnumerateShaderDebugModes()) {
-    EXPECT_EQ(IsLightCullingDebugMode(info.mode),
-      info.family == ShaderDebugModeFamily::kLightCulling)
-      << info.canonical_name;
-    EXPECT_EQ(IsIblDebugMode(info.mode),
-      info.mode == ShaderDebugMode::kIblSpecular
-        || info.mode == ShaderDebugMode::kIblRawSky
-        || info.mode == ShaderDebugMode::kIblIrradiance
-        || info.mode == ShaderDebugMode::kIblFaceIndex)
-      << info.canonical_name;
-    EXPECT_EQ(UsesForwardMeshDebugVariant(info.mode),
-      info.path == DiagnosticsDebugPath::kForwardMeshVariant)
-      << info.canonical_name;
-
-    const bool is_legacy_non_ibl
-      = info.mode == ShaderDebugMode::kLightCullingHeatMap
-      || info.mode == ShaderDebugMode::kDepthSlice
-      || info.mode == ShaderDebugMode::kClusterIndex
-      || info.mode == ShaderDebugMode::kBaseColor
-      || info.mode == ShaderDebugMode::kWorldNormals
-      || info.mode == ShaderDebugMode::kRoughness
-      || info.mode == ShaderDebugMode::kMetalness
-      || info.mode == ShaderDebugMode::kDirectLightingOnly
-      || info.mode == ShaderDebugMode::kIblOnly
-      || info.mode == ShaderDebugMode::kDirectPlusIbl
-      || info.mode == ShaderDebugMode::kDirectLightingFull
-      || info.mode == ShaderDebugMode::kDirectLightGates
-      || info.mode == ShaderDebugMode::kDirectBrdfCore
-      || info.mode == ShaderDebugMode::kDirectionalShadowMask
-      || info.mode == ShaderDebugMode::kSceneDepthRaw
-      || info.mode == ShaderDebugMode::kSceneDepthLinear
-      || info.mode == ShaderDebugMode::kSceneDepthMismatch
-      || info.mode == ShaderDebugMode::kMaskedAlphaCoverage
-      || info.mode == ShaderDebugMode::kTextureCoordinates
-      || info.mode == ShaderDebugMode::kTangentFrameCheck;
-    EXPECT_EQ(IsNonIblDebugMode(info.mode), is_legacy_non_ibl)
-      << info.canonical_name;
-    EXPECT_EQ(IsGeometryViewDebugMode(info.mode),
-      info.path == DiagnosticsDebugPath::kGeometryView)
-      << info.canonical_name;
-  }
-}
-
-NOLINT_TEST(ShaderDebugModeRegistryTest, ShaderDefineNamesMatchLegacyHelper)
-{
-  for (const auto& info : EnumerateShaderDebugModes()) {
-    if (!info.supported) {
+    if (info.mode == ShaderDebugMode::kDisabled || !info.supported) {
       continue;
     }
-    EXPECT_EQ(info.shader_define, GetShaderDebugDefineName(info.mode))
-      << info.canonical_name;
+    SCOPED_TRACE(info.canonical_name);
+    const auto adds_light
+      = info.lighting.directional || info.lighting.local || info.lighting.sky;
+    switch (info.path) {
+    case DiagnosticsDebugPath::kDeferredFullscreen:
+    case DiagnosticsDebugPath::kGeometryView:
+      EXPECT_FALSE(info.shader_define.empty());
+      EXPECT_FALSE(adds_light);
+      break;
+    case DiagnosticsDebugPath::kServicePass:
+      EXPECT_TRUE(adds_light);
+      break;
+    case DiagnosticsDebugPath::kNone:
+    case DiagnosticsDebugPath::kExternalToolOnly:
+      ADD_FAILURE() << "supported, but nothing draws it";
+      break;
+    }
   }
 }
 
-NOLINT_TEST(ShaderDebugModeRegistryTest, DocumentsKnownUnwiredIblNoBrdfLutMode)
+NOLINT_TEST(ShaderDebugModeRegistryTest, LightingModesNameTheirTerms)
 {
-  const auto* info = FindShaderDebugModeInfo(ShaderDebugMode::kIblNoBrdfLut);
-  ASSERT_NE(info, nullptr);
-  EXPECT_FALSE(info->supported);
-  EXPECT_EQ(info->path, DiagnosticsDebugPath::kNone);
-  EXPECT_FALSE(info->unsupported_reason.empty());
+  const auto terms = [](const ShaderDebugMode mode) -> std::array<bool, 3> {
+    const auto& lighting = GetShaderDebugModeInfo(mode).lighting;
+    return { lighting.directional, lighting.local, lighting.sky };
+  };
+  using Terms = std::array<bool, 3>;
+  EXPECT_EQ(terms(ShaderDebugMode::kDisabled), (Terms { true, true, true }));
+  EXPECT_EQ(
+    terms(ShaderDebugMode::kDirectLighting), (Terms { true, true, false }));
+  EXPECT_EQ(terms(ShaderDebugMode::kIblOnly), (Terms { false, false, true }));
+  EXPECT_EQ(
+    terms(ShaderDebugMode::kDirectPlusIbl), (Terms { true, true, true }));
+  EXPECT_EQ(
+    terms(ShaderDebugMode::kDirectBrdfCore), (Terms { true, false, false }));
 }
 
-NOLINT_TEST(
-  ShaderDebugModeRegistryTest, StaticSkyLightDiffuseDebugModesUseServicePass)
+NOLINT_TEST(ShaderDebugModeRegistryTest, OnlyLightIsExposed)
 {
+  for (const auto& info : EnumerateShaderDebugModes()) {
+    SCOPED_TRACE(info.canonical_name);
+    const auto solid = ResolveViewExposureUse(info.mode, RenderMode::kSolid);
+    if (info.mode == ShaderDebugMode::kDisabled) {
+      EXPECT_EQ(solid, ViewExposureUse::kScene);
+    } else {
+      EXPECT_EQ(solid,
+        info.content == DebugViewContent::kLight ? ViewExposureUse::kHeld
+                                                 : ViewExposureUse::kUnit);
+    }
+    // Wires are no light, whatever the mode.
+    EXPECT_EQ(ResolveViewExposureUse(info.mode, RenderMode::kWireframe),
+      ViewExposureUse::kUnit);
+  }
+  EXPECT_EQ(ResolveViewExposureUse(
+              ShaderDebugMode::kDisabled, RenderMode::kOverlayWireframe),
+    ViewExposureUse::kScene);
   for (const auto mode : {
+         ShaderDebugMode::kDirectLighting,
          ShaderDebugMode::kIblOnly,
          ShaderDebugMode::kDirectPlusIbl,
+         ShaderDebugMode::kIblRawSky,
+         ShaderDebugMode::kIblIrradiance,
+         ShaderDebugMode::kIblNoBrdfLut,
+         ShaderDebugMode::kIblSpecular,
        }) {
-    const auto* info = FindShaderDebugModeInfo(mode);
-    ASSERT_NE(info, nullptr);
-    EXPECT_TRUE(info->supported) << info->canonical_name;
-    EXPECT_EQ(info->path, DiagnosticsDebugPath::kServicePass)
-      << info->canonical_name;
-    EXPECT_TRUE(info->requires_scene_depth) << info->canonical_name;
-    EXPECT_TRUE(info->requires_gbuffer) << info->canonical_name;
-    EXPECT_TRUE(info->requires_lighting_products) << info->canonical_name;
-    EXPECT_TRUE(CatalogContainsDefineForPath({
-      .define = info->shader_define,
-      .path = "Vortex/Services/Lighting/DeferredLightDirectional.hlsl",
-    }))
-      << info->canonical_name;
+    EXPECT_EQ(GetShaderDebugModeInfo(mode).content, DebugViewContent::kLight)
+      << to_string(mode);
   }
+}
+
+NOLINT_TEST(ShaderDebugModeRegistryTest, WireframeAndGeometryModesDrawGeometry)
+{
+  EXPECT_TRUE(
+    DrawsGeometryView(ShaderDebugMode::kDisabled, RenderMode::kWireframe));
+  EXPECT_TRUE(DrawsGeometryView(
+    ShaderDebugMode::kTextureCoordinates, RenderMode::kSolid));
+  EXPECT_FALSE(
+    DrawsGeometryView(ShaderDebugMode::kDisabled, RenderMode::kSolid));
+  EXPECT_FALSE(DrawsGeometryView(
+    ShaderDebugMode::kBaseColor, RenderMode::kOverlayWireframe));
 }
 
 NOLINT_TEST(ShaderDebugModeRegistryTest, FamilyStringsAreStableForUiGroups)

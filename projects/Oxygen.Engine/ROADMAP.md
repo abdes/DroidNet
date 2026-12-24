@@ -22,27 +22,27 @@ A project is named by its [code](#codes).
 
 The new renderer replaces the old ones, and is precise in large worlds.
 
-| Milestone          |     | State            | What it brings                                                                                                                    | Where to read about it                                                                             |
-| ------------------ | --- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| VTX-M00            | ✅  | Done             | The first plan of the renderer                                                                                                    | -                                                                                                  |
-| VTX-M01            | ✅  | Done             | The core of the renderer and the stages of a frame                                                                                | [Scene renderer]                                                                                   |
-| VTX-M02            | ✅  | Done             | Deferred rendering: depth, base pass and motion                                                                                   | [Base pass]                                                                                        |
-| VTX-M03            | ✅  | Done             | Lights, shadows and post-processing                                                                                               | [Lighting], [shadows]                                                                              |
-| VTX-M04            | ✅  | Done             | Atmosphere, fog, and the first complete image                                                                                     | [Atmosphere and fog]                                                                               |
-| VTX-M05            | ✅  | Done             | Diagnostics, occlusion, translucency, and shadows of every light                                                                  | [Diagnostics], [occlusion]                                                                         |
-| VTX-M06            | ✅  | Done             | Several views, offscreen images and reduced feature sets                                                                          | [Several views], [offscreen]                                                                       |
-| VTX-M07            | ✅  | Done             | The old renderers are gone, and the examples use Vortex                                                                           | -                                                                                                  |
-| VTX-M08            | ✅  | Done             | A sky image, and light from it                                                                                                    | [Sky]                                                                                              |
-| VX-IBL-01          | ✅  | Done             | The sky lights the scene                                                                                                          | [Captured sky]                                                                                     |
-| VX-OCC-04          | ✅  | Done             | The GPU skips what is hidden, in the same frame                                                                                   | [Occlusion]                                                                                        |
-| VX-GPU-01          | ✅  | Done             | The GPU only reads data that can no longer change                                                                                 | [Descriptor lifetime]                                                                              |
-| [VX-DIAG-02]       | ⬜  | Later            | Every debug view of the menu shows something: forward views, light culling and sky lighting. Draw bounds are chosen for each view | [Design][diagnostics design]; forward views [#54], light culling and sky [#65], draw bounds [#109] |
-| [VX-API-01]        | ⬜  | Later            | No raw pointer in the API of Vortex says less than it should about ownership                                                      | [#63]                                                                                              |
-| [VX-FOG-02]        | ⬜  | Later            | Volumetric fog without flicker, bands or blocky shafts, and without temporal anti-aliasing                                        | [#20]                                                                                              |
-| [VX-VIS-01] ¹      | 🚧  | In&nbsp;progress | A shown light works under a hidden parent, and a view can hide objects. The first works, and lacks tests                          | [Plan][VX-VIS-01]                                                                                  |
-| [VX-VIEW-03]       | ⬜  | Later            | Precise far from the origin, with the double-precision scene of [SN-01]                                                           | [Camera-relative rendering]                                                                        |
-| [VX-MATERIAL-01] ² | ⬜  | Later            | Glass, cloth and lacquer are drawn as authored: transmission, thickness, specular colour, sheen, clearcoat and anisotropy         | [#111], format in [CP-01]                                                                          |
-| [VX-LIGHT-01]      | ⬜  | Later            | Area lights are drawn, with their highlights and shadows                                                                          | [#116], format in [CP-01]                                                                          |
+| Milestone          |     | State            | What it brings                                                                                                            | Where to read about it                    |
+| ------------------ | --- | ---------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| VTX-M00            | ✅  | Done             | The first plan of the renderer                                                                                            | -                                         |
+| VTX-M01            | ✅  | Done             | The core of the renderer and the stages of a frame                                                                        | [Scene renderer]                          |
+| VTX-M02            | ✅  | Done             | Deferred rendering: depth, base pass and motion                                                                           | [Base pass]                               |
+| VTX-M03            | ✅  | Done             | Lights, shadows and post-processing                                                                                       | [Lighting], [shadows]                     |
+| VTX-M04            | ✅  | Done             | Atmosphere, fog, and the first complete image                                                                             | [Atmosphere and fog]                      |
+| VTX-M05            | ✅  | Done             | Diagnostics, occlusion, translucency, and shadows of every light                                                          | [Diagnostics], [occlusion]                |
+| VTX-M06            | ✅  | Done             | Several views, offscreen images and reduced feature sets                                                                  | [Several views], [offscreen]              |
+| VTX-M07            | ✅  | Done             | The old renderers are gone, and the examples use Vortex                                                                   | -                                         |
+| VTX-M08            | ✅  | Done             | A sky image, and light from it                                                                                            | [Sky]                                     |
+| VX-IBL-01          | ✅  | Done             | The sky lights the scene                                                                                                  | [Captured sky]                            |
+| VX-OCC-04          | ✅  | Done             | The GPU skips what is hidden, in the same frame                                                                           | [Occlusion]                               |
+| VX-GPU-01          | ✅  | Done             | The GPU only reads data that can no longer change                                                                         | [Descriptor lifetime]                     |
+| [VX-DIAG-02]       | ⬜  | Later            | Draw bounds are chosen for each view, and the editor can show them                                                        | [Design][Diagnostics]; draw bounds [#109] |
+| [VX-API-01]        | ⬜  | Later            | No raw pointer in the API of Vortex says less than it should about ownership                                              | [#63]                                     |
+| [VX-FOG-02]        | ⬜  | Later            | Volumetric fog without flicker, bands or blocky shafts, and without temporal anti-aliasing                                | [#20]                                     |
+| [VX-VIS-01] ¹      | 🚧  | In&nbsp;progress | A shown light works under a hidden parent, and a view can hide objects. The first works, and lacks tests                  | [Plan][VX-VIS-01]                         |
+| [VX-VIEW-03]       | ⬜  | Later            | Precise far from the origin, with the double-precision scene of [SN-01]                                                   | [Camera-relative rendering]               |
+| [VX-MATERIAL-01] ² | ⬜  | Later            | Glass, cloth and lacquer are drawn as authored: transmission, thickness, specular colour, sheen, clearcoat and anisotropy | [#111], format in [CP-01]                 |
+| [VX-LIGHT-01]      | ⬜  | Later            | Area lights are drawn, with their highlights and shadows                                                                  | [#116], format in [CP-01]                 |
 
 1. The editor waits for it to hide objects in a viewport.
 2. It needs only the new format of materials, so it can start before CP-01 is
@@ -1384,7 +1384,6 @@ original text is in Git:
 [VX-VIEW-02]: #vx-view-02
 [VX-RECORD-01]: #vx-record-01
 [VX-OFFSCREEN-01]: #vx-offscreen-01
-[#54]: https://github.com/abdes/DroidNet/issues/54
 [A view's depth prepass setting does nothing]:
   #a-views-depth-prepass-setting-does-nothing
 [VX-CPU-01]: #vx-cpu-01
@@ -1403,9 +1402,7 @@ original text is in Git:
 [No warning for content that uses a local mount]:
   #no-warning-for-content-that-uses-a-local-mount
 [Three reviews without a record]: #three-reviews-without-a-record
-[diagnostics design]:
-  design/vortex/diagnostics-service.md#8-shader-debug-mode-registry
-[VX-DIAG-02]: design/vortex/diagnostics-service.md#8-shader-debug-mode-registry
+[VX-DIAG-02]: design/vortex/diagnostics-service.md#12-gpu-debug-primitives
 [VX-API-01]: https://github.com/abdes/DroidNet/issues/63
 [VX-FOG-02]: https://github.com/abdes/DroidNet/issues/20
 [VX-MATERIAL-01]: https://github.com/abdes/DroidNet/issues/111
@@ -1422,7 +1419,6 @@ original text is in Git:
 [#42]: https://github.com/abdes/DroidNet/issues/42
 [#43]: https://github.com/abdes/DroidNet/issues/43
 [#63]: https://github.com/abdes/DroidNet/issues/63
-[#65]: https://github.com/abdes/DroidNet/issues/65
 [#78]: https://github.com/abdes/DroidNet/issues/78
 [#100]: https://github.com/abdes/DroidNet/issues/100
 [#101]: https://github.com/abdes/DroidNet/issues/101

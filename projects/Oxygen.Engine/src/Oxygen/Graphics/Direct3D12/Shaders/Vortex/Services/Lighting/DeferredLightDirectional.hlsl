@@ -38,9 +38,6 @@ float4 DeferredLightDirectionalPS(VortexFullscreenTriangleOutput input) : SV_Tar
         ReconstructDeferredWorldPosition(input.uv, scene_depth);
     const DeferredLightingSurfaceData surface = LoadDeferredLightingSurface(
         input.uv, world_position, camera_position, bindings);
-#if defined(DEBUG_IBL_ONLY)
-    return 0.0f.xxxx;
-#endif
 
     const LightingFrameBindings lighting_bindings = LoadResolvedLightingFrameBindings();
     const GgxDirectContext brdf = PrepareGgxDirect(surface.world_normal,
@@ -66,9 +63,7 @@ float4 DeferredLightDirectionalPS(VortexFullscreenTriangleOutput input) : SV_Tar
         const float3 radiance = ResolveDirectionalLightAtmosphereRadiance(
             world_position, light_dir, light.ground_transmittance_rgb,
             light.atmosphere_mode_flags, light.illuminance_rgb_lux);
-#if defined(DEBUG_DIRECT_LIGHTING_ONLY)
-        accumulated += surface.base_color * radiance * saturate(dot(surface.world_normal, light_dir));
-#elif defined(DEBUG_DIRECT_LIGHT_GATES)
+#if defined(DEBUG_DIRECT_LIGHT_GATES)
         accumulated += float3(saturate(visibility), dot(saturate(light.ground_transmittance_rgb),
             float3(0.2126, 0.7152, 0.0722)), 0.0);
 #else

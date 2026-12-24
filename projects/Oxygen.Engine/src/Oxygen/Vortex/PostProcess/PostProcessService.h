@@ -237,7 +237,7 @@ public:
     CompositionView::ViewStateHandle view_state_handle
     = CompositionView::kInvalidViewStateHandle) -> void;
   OXGN_VRTX_API auto PreserveRemovedExposureSource(
-    std::shared_ptr<const ExposureSourceLoss> loss,
+    const std::shared_ptr<const ExposureSourceLoss>& loss,
     CompositionView::ViewStateHandle only_consumer
     = CompositionView::kInvalidViewStateHandle) -> void;
 
@@ -260,6 +260,9 @@ private:
   friend struct testing::RendererPublicationProbe;
   auto ValidatePreparedExposure(ViewId view_id, const RenderContext& ctx,
     const PreparedExposure& prepared) const -> void;
+  //! Whether the view shows values rather than light, which exposure would
+  //! only distort.
+  [[nodiscard]] auto UsesUnitExposure(const RenderContext& ctx) const -> bool;
   auto CaptureConfiguredExposure(ViewId view_id, RenderContext& ctx)
     -> const ExposureSettingsState&;
   struct CapturedExposureSettings {

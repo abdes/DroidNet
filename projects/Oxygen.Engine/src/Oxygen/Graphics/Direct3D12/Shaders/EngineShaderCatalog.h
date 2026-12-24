@@ -35,28 +35,24 @@ using enum ShaderViewBinding;
 //! - Eliminates manual duplication for permutations
 //! - Compile-time count verification (array size is deduced)
 //! - Makes it obvious which permutations apply to which shaders
-// Debug mode defines for ForwardMesh_PS.hlsl
-// These create shader variants for different visualization modes.
-// Each debug define enables a specific visualization:
-//   (none): Normal PBR rendering
-//   DEBUG_LIGHT_HEATMAP: Light count heat map
-//   DEBUG_DEPTH_SLICE: Depth slice visualization
-//   DEBUG_CLUSTER_INDEX: Cluster index checkerboard
+// Each debug define selects what a debug pixel shader shows:
 //   DEBUG_BASE_COLOR: Base color/albedo visualization
 //   DEBUG_WORLD_NORMALS: World-space normals visualization
 //   DEBUG_ROUGHNESS: Roughness visualization
 //   DEBUG_METALNESS: Metalness visualization
-//   DEBUG_DIRECT_LIGHTING_ONLY: Forward mesh direct-light term only
-//   DEBUG_IBL_ONLY: IBL term only
-//   DEBUG_DIRECT_PLUS_IBL: Direct + IBL terms only
-//   DEBUG_DIRECT_LIGHTING_FULL: Full forward direct-light term only
+//   DEBUG_LIGHT_HEATMAP: Light grid, number of lights in the cell
+//   DEBUG_DEPTH_SLICE: Light grid, depth slice of the cell
+//   DEBUG_CLUSTER_INDEX: Light grid, the cell
+//   DEBUG_IBL_RAW_SKY: Captured sky, mirrored and behind the scene
+//   DEBUG_IBL_IRRADIANCE: Sky light on white matte surfaces
+//   DEBUG_IBL_NO_BRDF_LUT: Captured sky filtered for the roughness
+//   DEBUG_IBL_SPECULAR: Sky reflection after the material
+//   DEBUG_IBL_FACE_INDEX: Cube side in the mirror direction
 //   DEBUG_DIRECT_LIGHT_GATES: R=shadow visibility, G=sun transmittance
 //   DEBUG_DIRECT_BRDF_CORE: Ungated directional BRDF core only
-//   DEBUG_VIRTUAL_SHADOW_MASK: Stage 15 VSM screen-space shadow mask
 //   DEBUG_DIRECTIONAL_SHADOW_MASK: Deferred conventional directional CSM mask
 //   DEBUG_SCENE_DEPTH_RAW: Published scene depth in reversed-Z space
 //   DEBUG_SCENE_DEPTH_LINEAR: Published scene depth reconstructed to eye depth
-//   DEBUG_SCENE_DEPTH_MISMATCH: Shading depth disagreement vs pre-pass depth
 //   DEBUG_MASKED_ALPHA_COVERAGE: Masked alpha pass/fail classification
 //   DEBUG_TEXTURE_COORDINATES: Geometry view, texture coordinates
 //   DEBUG_TANGENT_FRAME_CHECK: Geometry view, vertex frame vs dP/dU and dP/dV
@@ -80,193 +76,6 @@ inline constexpr auto kEngineShaders = GenerateCatalog(
     .required_defines=std::array<std::string_view, 3>
       { "OXYGEN_HDR_OUTPUT", "OXYGEN_OPAQUE_OUTPUT", "OXYGEN_DEPTH_COMPLETE" },
     .permutations=std::array<std::string_view, 1> { "ALPHA_TEST" },
-  },
-  RequiredDefineShaderFileSpec<1, 1, 2> {
-    .path="Vortex/Stages/Translucency/ForwardMesh_PS.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="PS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1>
-      { "DEBUG_DIRECT_LIGHTING_ONLY" },
-    .permutations=std::array<std::string_view, 2>
-      { "ALPHA_TEST", "OXYGEN_HDR_OUTPUT" },
-  },
-  RequiredDefineShaderFileSpec<1, 1, 2> {
-    .path="Vortex/Stages/Translucency/ForwardMesh_PS.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="PS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1>
-      { "DEBUG_IBL_ONLY" },
-    .permutations=std::array<std::string_view, 2>
-      { "ALPHA_TEST", "OXYGEN_HDR_OUTPUT" },
-  },
-  RequiredDefineShaderFileSpec<1, 1, 2> {
-    .path="Vortex/Stages/Translucency/ForwardMesh_PS.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="PS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1>
-      { "DEBUG_DIRECT_PLUS_IBL" },
-    .permutations=std::array<std::string_view, 2>
-      { "ALPHA_TEST", "OXYGEN_HDR_OUTPUT" },
-  },
-  RequiredDefineShaderFileSpec<1, 1, 2> {
-    .path="Vortex/Stages/Translucency/ForwardMesh_PS.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="PS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1>
-      { "DEBUG_DIRECT_LIGHTING_FULL" },
-    .permutations=std::array<std::string_view, 2>
-      { "ALPHA_TEST", "OXYGEN_HDR_OUTPUT" },
-  },
-  RequiredDefineShaderFileSpec<1, 1, 2> {
-    .path="Vortex/Stages/Translucency/ForwardMesh_PS.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="PS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1>
-      { "DEBUG_DIRECT_LIGHT_GATES" },
-    .permutations=std::array<std::string_view, 2>
-      { "ALPHA_TEST", "OXYGEN_HDR_OUTPUT" },
-  },
-  RequiredDefineShaderFileSpec<1, 1, 2> {
-    .path="Vortex/Stages/Translucency/ForwardMesh_PS.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="PS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1>
-      { "DEBUG_DIRECT_BRDF_CORE" },
-    .permutations=std::array<std::string_view, 2>
-      { "ALPHA_TEST", "OXYGEN_HDR_OUTPUT" },
-  },
-  // Wireframe pass pixel shader: ALPHA_TEST permutation
-  ShaderFileSpec {
-    .path="Vortex/Stages/Translucency/ForwardWireframe_PS.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="PS", .view_binding=kCamera } },
-    .permutations=std::array<std::string_view, 1> { "ALPHA_TEST" },
-  },
-  // Forward pass pixel shader: required DEBUG_LIGHT_HEATMAP plus ALPHA_TEST /
-  // HDR output permutations.
-  RequiredDefineShaderFileSpec<1, 1, 2> {
-    .path="Vortex/Stages/Translucency/ForwardDebug_PS.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="PS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1> { "DEBUG_LIGHT_HEATMAP" },
-    .permutations=std::array<std::string_view, 2>
-      { "ALPHA_TEST", "OXYGEN_HDR_OUTPUT" },
-  },
-  // Forward pass pixel shader: required DEBUG_DEPTH_SLICE plus ALPHA_TEST /
-  // HDR output permutations.
-  RequiredDefineShaderFileSpec<1, 1, 2> {
-    .path="Vortex/Stages/Translucency/ForwardDebug_PS.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="PS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1> { "DEBUG_DEPTH_SLICE" },
-    .permutations=std::array<std::string_view, 2>
-      { "ALPHA_TEST", "OXYGEN_HDR_OUTPUT" },
-  },
-  // Forward pass pixel shader: required DEBUG_CLUSTER_INDEX plus ALPHA_TEST /
-  // HDR output permutations.
-  RequiredDefineShaderFileSpec<1, 1, 2> {
-    .path="Vortex/Stages/Translucency/ForwardDebug_PS.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="PS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1> { "DEBUG_CLUSTER_INDEX" },
-    .permutations=std::array<std::string_view, 2>
-      { "ALPHA_TEST", "OXYGEN_HDR_OUTPUT" },
-  },
-  // Forward pass pixel shader: required DEBUG_IBL_SPECULAR plus ALPHA_TEST /
-  // HDR output permutations.
-  RequiredDefineShaderFileSpec<1, 1, 2> {
-    .path="Vortex/Stages/Translucency/ForwardDebug_PS.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="PS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1> { "DEBUG_IBL_SPECULAR" },
-    .permutations=std::array<std::string_view, 2>
-      { "ALPHA_TEST", "OXYGEN_HDR_OUTPUT" },
-  },
-  // Forward pass pixel shader: required DEBUG_IBL_RAW_SKY plus ALPHA_TEST /
-  // HDR output permutations.
-  RequiredDefineShaderFileSpec<1, 1, 2> {
-    .path="Vortex/Stages/Translucency/ForwardDebug_PS.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="PS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1> { "DEBUG_IBL_RAW_SKY" },
-    .permutations=std::array<std::string_view, 2>
-      { "ALPHA_TEST", "OXYGEN_HDR_OUTPUT" },
-  },
-  // Forward pass pixel shader: required DEBUG_IBL_IRRADIANCE plus ALPHA_TEST /
-  // HDR output permutations.
-  RequiredDefineShaderFileSpec<1, 1, 2> {
-    .path="Vortex/Stages/Translucency/ForwardDebug_PS.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="PS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1> { "DEBUG_IBL_IRRADIANCE" },
-    .permutations=std::array<std::string_view, 2>
-      { "ALPHA_TEST", "OXYGEN_HDR_OUTPUT" },
-  },
-  // Forward pass pixel shader: required DEBUG_IBL_FACE_INDEX plus ALPHA_TEST /
-  // HDR output permutations.
-  RequiredDefineShaderFileSpec<1, 1, 2> {
-    .path="Vortex/Stages/Translucency/ForwardDebug_PS.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="PS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1> { "DEBUG_IBL_FACE_INDEX" },
-    .permutations=std::array<std::string_view, 2>
-      { "ALPHA_TEST", "OXYGEN_HDR_OUTPUT" },
-  },
-  // Forward pass pixel shader: required DEBUG_BASE_COLOR plus ALPHA_TEST /
-  // HDR output permutations.
-  RequiredDefineShaderFileSpec<1, 1, 2> {
-    .path="Vortex/Stages/Translucency/ForwardDebug_PS.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="PS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1> { "DEBUG_BASE_COLOR" },
-    .permutations=std::array<std::string_view, 2>
-      { "ALPHA_TEST", "OXYGEN_HDR_OUTPUT" },
-  },
-  // Forward pass pixel shader: required DEBUG_WORLD_NORMALS plus ALPHA_TEST /
-  // HDR output permutations.
-  RequiredDefineShaderFileSpec<1, 1, 2> {
-    .path="Vortex/Stages/Translucency/ForwardDebug_PS.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="PS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1> { "DEBUG_WORLD_NORMALS" },
-    .permutations=std::array<std::string_view, 2>
-      { "ALPHA_TEST", "OXYGEN_HDR_OUTPUT" },
-  },
-  // Forward pass pixel shader: required DEBUG_ROUGHNESS plus ALPHA_TEST / HDR
-  // output permutations.
-  RequiredDefineShaderFileSpec<1, 1, 2> {
-    .path="Vortex/Stages/Translucency/ForwardDebug_PS.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="PS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1> { "DEBUG_ROUGHNESS" },
-    .permutations=std::array<std::string_view, 2>
-      { "ALPHA_TEST", "OXYGEN_HDR_OUTPUT" },
-  },
-  // Forward pass pixel shader: required DEBUG_METALNESS plus ALPHA_TEST / HDR
-  // output permutations.
-  RequiredDefineShaderFileSpec<1, 1, 2> {
-    .path="Vortex/Stages/Translucency/ForwardDebug_PS.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="PS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1> { "DEBUG_METALNESS" },
-    .permutations=std::array<std::string_view, 2>
-      { "ALPHA_TEST", "OXYGEN_HDR_OUTPUT" },
-  },
-  ShaderFileSpec {
-    .path="Vortex/Stages/Translucency/ForwardDebug_PS.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="PS", .view_binding=kCamera } },
-    .permutations=std::array<std::string_view, 3>
-      { "DEBUG_VIRTUAL_SHADOW_MASK", "ALPHA_TEST", "OXYGEN_HDR_OUTPUT" },
-  },
-  RequiredDefineShaderFileSpec<1, 1, 2> {
-    .path="Vortex/Stages/Translucency/ForwardDebug_PS.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="PS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1> { "DEBUG_SCENE_DEPTH_RAW" },
-    .permutations=std::array<std::string_view, 2>
-      { "ALPHA_TEST", "OXYGEN_HDR_OUTPUT" },
-  },
-  RequiredDefineShaderFileSpec<1, 1, 2> {
-    .path="Vortex/Stages/Translucency/ForwardDebug_PS.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="PS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1> { "DEBUG_SCENE_DEPTH_LINEAR" },
-    .permutations=std::array<std::string_view, 2>
-      { "ALPHA_TEST", "OXYGEN_HDR_OUTPUT" },
-  },
-  RequiredDefineShaderFileSpec<1, 1, 2> {
-    .path="Vortex/Stages/Translucency/ForwardDebug_PS.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="PS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1> { "DEBUG_SCENE_DEPTH_MISMATCH" },
-    .permutations=std::array<std::string_view, 2>
-      { "ALPHA_TEST", "OXYGEN_HDR_OUTPUT" },
-  },
-  RequiredDefineShaderFileSpec<1, 1, 2> {
-    .path="Vortex/Stages/Translucency/ForwardDebug_PS.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="PS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1> { "DEBUG_MASKED_ALPHA_COVERAGE" },
-    .permutations=std::array<std::string_view, 2>
-      { "ALPHA_TEST", "OXYGEN_HDR_OUTPUT" },
   },
   // Vortex deferred-core seed shaders: initial depth/base requests only.
   ShaderFileSpec {
@@ -378,6 +187,46 @@ inline constexpr auto kEngineShaders = GenerateCatalog(
     .entries=std::array { EntryPoint { .type=kPixel, .name="BasePassDebugViewPS", .view_binding=kCamera } },
     .required_defines=std::array<std::string_view, 1> { "DEBUG_MASKED_ALPHA_COVERAGE" },
   },
+  RequiredDefineShaderFileSpec<1, 1> {
+    .path="Vortex/Stages/BasePass/BasePassDebugView.hlsl",
+    .entries=std::array { EntryPoint { .type=kPixel, .name="BasePassDebugViewPS", .view_binding=kCamera } },
+    .required_defines=std::array<std::string_view, 1> { "DEBUG_LIGHT_HEATMAP" },
+  },
+  RequiredDefineShaderFileSpec<1, 1> {
+    .path="Vortex/Stages/BasePass/BasePassDebugView.hlsl",
+    .entries=std::array { EntryPoint { .type=kPixel, .name="BasePassDebugViewPS", .view_binding=kCamera } },
+    .required_defines=std::array<std::string_view, 1> { "DEBUG_DEPTH_SLICE" },
+  },
+  RequiredDefineShaderFileSpec<1, 1> {
+    .path="Vortex/Stages/BasePass/BasePassDebugView.hlsl",
+    .entries=std::array { EntryPoint { .type=kPixel, .name="BasePassDebugViewPS", .view_binding=kCamera } },
+    .required_defines=std::array<std::string_view, 1> { "DEBUG_CLUSTER_INDEX" },
+  },
+  RequiredDefineShaderFileSpec<1, 1> {
+    .path="Vortex/Stages/BasePass/BasePassDebugView.hlsl",
+    .entries=std::array { EntryPoint { .type=kPixel, .name="BasePassDebugViewPS", .view_binding=kCamera } },
+    .required_defines=std::array<std::string_view, 1> { "DEBUG_IBL_RAW_SKY" },
+  },
+  RequiredDefineShaderFileSpec<1, 1> {
+    .path="Vortex/Stages/BasePass/BasePassDebugView.hlsl",
+    .entries=std::array { EntryPoint { .type=kPixel, .name="BasePassDebugViewPS", .view_binding=kCamera } },
+    .required_defines=std::array<std::string_view, 1> { "DEBUG_IBL_IRRADIANCE" },
+  },
+  RequiredDefineShaderFileSpec<1, 1> {
+    .path="Vortex/Stages/BasePass/BasePassDebugView.hlsl",
+    .entries=std::array { EntryPoint { .type=kPixel, .name="BasePassDebugViewPS", .view_binding=kCamera } },
+    .required_defines=std::array<std::string_view, 1> { "DEBUG_IBL_NO_BRDF_LUT" },
+  },
+  RequiredDefineShaderFileSpec<1, 1> {
+    .path="Vortex/Stages/BasePass/BasePassDebugView.hlsl",
+    .entries=std::array { EntryPoint { .type=kPixel, .name="BasePassDebugViewPS", .view_binding=kCamera } },
+    .required_defines=std::array<std::string_view, 1> { "DEBUG_IBL_SPECULAR" },
+  },
+  RequiredDefineShaderFileSpec<1, 1> {
+    .path="Vortex/Stages/BasePass/BasePassDebugView.hlsl",
+    .entries=std::array { EntryPoint { .type=kPixel, .name="BasePassDebugViewPS", .view_binding=kCamera } },
+    .required_defines=std::array<std::string_view, 1> { "DEBUG_IBL_FACE_INDEX" },
+  },
   // VortexShadowDepthVS / VortexShadowDepthMaskedPS
   ShaderFileSpec {
     .path="Vortex/Services/Shadows/DirectionalShadowDepth.hlsl",
@@ -398,26 +247,6 @@ inline constexpr auto kEngineShaders = GenerateCatalog(
   ShaderFileSpec {
     .path="Vortex/Services/Lighting/DeferredLightDirectional.hlsl",
     .entries=std::array { EntryPoint { .type=kPixel, .name="DeferredLightDirectionalPS", .view_binding=kCamera }, EntryPoint { .type=kVertex, .name="DeferredLightDirectionalVS", .view_binding=kCamera } },
-  },
-  RequiredDefineShaderFileSpec<1, 1> {
-    .path="Vortex/Services/Lighting/DeferredLightDirectional.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="DeferredLightDirectionalPS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1> { "DEBUG_DIRECT_LIGHTING_ONLY" },
-  },
-  RequiredDefineShaderFileSpec<1, 1> {
-    .path="Vortex/Services/Lighting/DeferredLightDirectional.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="DeferredLightDirectionalPS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1> { "DEBUG_IBL_ONLY" },
-  },
-  RequiredDefineShaderFileSpec<1, 1> {
-    .path="Vortex/Services/Lighting/DeferredLightDirectional.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="DeferredLightDirectionalPS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1> { "DEBUG_DIRECT_PLUS_IBL" },
-  },
-  RequiredDefineShaderFileSpec<1, 1> {
-    .path="Vortex/Services/Lighting/DeferredLightDirectional.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="DeferredLightDirectionalPS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1> { "DEBUG_DIRECT_LIGHTING_FULL" },
   },
   RequiredDefineShaderFileSpec<1, 1> {
     .path="Vortex/Services/Lighting/DeferredLightDirectional.hlsl",
@@ -648,22 +477,17 @@ inline constexpr auto kEngineShaders = GenerateCatalog(
 // - ForwardMesh_VS: 1 entry
 // - ForwardMesh_PS base: 16 (ALPHA_TEST x OXYGEN_HDR_OUTPUT x
 // OXYGEN_OPAQUE_OUTPUT x OXYGEN_DEPTH_COMPLETE)
-// - ForwardMesh_PS DEBUG_DIRECT_* / DEBUG_IBL_*: 4 each (required debug define
-//   x ALPHA_TEST x OXYGEN_HDR_OUTPUT)
-// - ForwardWireframe_PS base: 2 (with/without ALPHA_TEST)
-// - ForwardDebug_PS debug-required variants: 60
-// - ForwardDebug_PS virtual-shadow-mask permutations: 8
 // - VortexDepthPrepass: 8 (2 entries x HAS_VELOCITY x ALPHA_TEST)
 // - VortexBasePassGBuffer: 8 (2 entries x HAS_VELOCITY x ALPHA_TEST)
 // - VortexBasePassVelocityAux: 4 (2 entries x required MVWO define x
 // ALPHA_TEST)
 // - VortexBasePassVelocityMerge: 1
-// - VortexBasePassDebugView: 8 (VS + 7 required debug PS variants)
+// - VortexBasePassDebugView: 17 (VS + 16 required debug PS variants)
 // - VortexBasePassGeometryView: 4 (VS + wireframe PS, x ALPHA_TEST) and 4
 //   geometry debug PS (2 required debug defines x ALPHA_TEST)
 // - VortexShadowDepth: 8 (2 entries x ALPHA_TEST x CUBE_SHADOW)
 // - VortexContactShadowCasterDepth: 4 (2 entries x ALPHA_TEST)
-// - VortexDeferredLightDirectional: 2 entries
+// - VortexDeferredLightDirectional: 4 (VS + PS, and 2 debug PS variants)
 // - VortexDeferredLightPoint: 2 entries
 // - VortexDeferredLightSpot: 2 entries
 // - VortexEnvironmentSky: 4 entries
@@ -681,6 +505,5 @@ inline constexpr auto kEngineShaders = GenerateCatalog(
 // - LightCulling: 1
 // - ImGui: 2 entries
 // - Compositing: 2 entries
-// Total: 129
 
 } // namespace oxygen::graphics::d3d12

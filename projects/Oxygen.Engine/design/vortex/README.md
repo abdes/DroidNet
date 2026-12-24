@@ -29,6 +29,7 @@ replaced is in [`replaced/`](replaced). Decided and not built:
 - [Captured-sky IBL](captured-sky-ibl.md)
 - [Conventional shadow sharing](conventional-shadow-sharing.md)
 - [Cubemap processing](cubemap-processing.md)
+- [Debug views](debug-views.md)
 - [Deferred lighting](deferred-lighting.md)
 - [Depth prepass](depth-prepass.md)
 - [Diagnostics](diagnostics-service.md)

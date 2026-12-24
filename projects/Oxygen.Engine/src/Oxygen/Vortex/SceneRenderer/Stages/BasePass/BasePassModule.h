@@ -58,8 +58,8 @@ struct BasePassConfig {
   bool early_z_pass_done { true };
   ShadingMode shading_mode { ShadingMode::kDeferred };
   RenderMode render_mode { RenderMode::kSolid };
-  //! A geometry view debug mode (`IsGeometryViewDebugMode`) draws the
-  //! geometry view instead of the GBuffer.
+  //! A mode that `DrawsGeometryView` draws the geometry view instead of the
+  //! GBuffer.
   ShaderDebugMode shader_debug_mode { ShaderDebugMode::kDisabled };
 };
 

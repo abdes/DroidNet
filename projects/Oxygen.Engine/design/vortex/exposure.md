@@ -176,6 +176,7 @@ settings/mode/ownership validation at the frame boundary.
 | Manual/ManualCamera entry                        | Apply authored exposure immediately                                                          |
 | Exposure disabled                                | Displayed scale one                                                                          |
 | Temporary diagnostic/wireframe exposure override | Use transient unit-exposure output; preserve authored mode and persistent adaptation history |
+| Debug view of light                              | Hold the gain without metering; meter only while the view has no gain                        |
 | Stateless Auto view                              | Meter current frame without temporal adaptation; transient GPU state only                    |
 | Destroyed view                                   | Retire resources after all GPU readers complete                                              |
 
@@ -190,6 +191,9 @@ Separate request submission from GPU application. Repeated submission of the
 same generation is idempotent. Failed recording/submission cannot consume it. A
 metered reset remains pending through invalid inputs; an explicit seed or
 locked-range fixed solve does not depend on histogram validity.
+
+A [debug view](debug-views.md#brightness) of a value uses this override. A debug
+view of light does not: it holds the exposure of the lit picture.
 
 Temporary diagnostic overrides do not consume pending exposure transitions or
 overwrite persistent gain. Leaving the override resumes the same history unless

@@ -621,7 +621,12 @@ void VortexExposureAverageCS(uint3 dispatch_thread_id : SV_DispatchThreadID)
     bool dark = false;
     bool valid_meter = false;
     float log_luminance = 0.0;
-    if (pass.histogram_buffer_index != K_INVALID_BINDLESS_INDEX && LoadProducerFailure(pass).y == 0u) {
+    // A view that holds its gain ignores the meter once it has a gain. The
+    // path of an invalid meter then keeps the gain, and a pending remeter
+    // request waits until the view meters again.
+    const bool held = (pass.control_flags & 256u) != 0u && previous_valid
+        && (previous.flags & EXPOSURE_INITIALIZED) != 0u;
+    if (!held && pass.histogram_buffer_index != K_INVALID_BINDLESS_INDEX && LoadProducerFailure(pass).y == 0u) {
         RWByteAddressBuffer histogram = ResourceDescriptorHeap[pass.histogram_buffer_index];
         const uint weighted = histogram.Load(METER_WEIGHTED * 4u);
         dark = weighted > 0u && weighted == histogram.Load(METER_DARK * 4u);

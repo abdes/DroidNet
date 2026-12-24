@@ -18,6 +18,7 @@
 #include <Oxygen/Host/MainViewOptions.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/CompositionView.h>
+#include <Oxygen/Vortex/Diagnostics/ViewModeCatalog.h>
 #include <Oxygen/Vortex/RenderMode.h>
 #include <Oxygen/Vortex/ShaderDebugMode.h>
 
@@ -112,14 +113,18 @@ NOLINT_TEST_F(MainViewOptionsTest, ViewModeSetsRenderSettings)
     view.render_settings.shader_debug_mode, ShaderDebugMode::kBaseColor);
 }
 
-//! Unknown and unsupported modes are rejected by the console.
-NOLINT_TEST_F(MainViewOptionsTest, RejectsUnknownAndUnsupportedModes)
+//! The console takes every mode that the renderer can draw, and no other.
+NOLINT_TEST_F(MainViewOptionsTest, AcceptsTheModesOfTheRendererOnly)
 {
   EXPECT_EQ(
     Run("host.view_mode no-such-mode"), ExecutionStatus::kInvalidArguments);
-  EXPECT_EQ(Run("host.view_mode light-culling-heat-map"),
-    ExecutionStatus::kInvalidArguments);
   EXPECT_EQ(Options().view_mode, "lit");
+  for (const auto& mode : oxygen::vortex::EnumerateViewModes()) {
+    SCOPED_TRACE(mode.canonical_name);
+    EXPECT_EQ(Run("host.view_mode " + std::string(mode.canonical_name)),
+      ExecutionStatus::kOk);
+    EXPECT_EQ(Options().view_mode, mode.canonical_name);
+  }
 }
 
 //! Each show flag clears its own feature and nothing else.

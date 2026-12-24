@@ -190,8 +190,7 @@ namespace oxygen::interop::module {
         settings.render_mode = vortex::RenderMode::kOverlayWireframe;
         break;
       case EditorViewMode::kDirectLighting:
-        settings.shader_debug_mode
-          = vortex::ShaderDebugMode::kDirectLightingOnly;
+        settings.shader_debug_mode = vortex::ShaderDebugMode::kDirectLighting;
         break;
       case EditorViewMode::kIndirectLighting:
         settings.shader_debug_mode = vortex::ShaderDebugMode::kIblOnly;

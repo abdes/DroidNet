@@ -107,10 +107,8 @@ lifetime contract.
 
 DemoShell shows source readiness/failure and keeps valid lighting visible while
 runtime updates are pending. Generation, age, timing and GPU metadata belong in
-Frame Diagnostics. Existing `ibl-only` and `direct-plus-ibl` modes separate the
-indirect/direct contributions. Raw-sky, irradiance and specular diagnostic views
-remain tracked by [VX-DIAG-02](../../ROADMAP.md#-vortex); product availability
-alone does not implement a diagnostic view.
+Frame Diagnostics. The [debug views](debug-views.md) of the sky light show each
+step from the caught sky to the reflection.
 
 Current product, capture, forward/deferred, native/editor and lifecycle checks
 are in the [Vortex tools](../../tools/vortex/README.md#sky-lighting-checks).

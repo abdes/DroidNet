@@ -894,10 +894,9 @@ retired entry is released after the last submitted epoch that used it.
 
 Shader debug modes (registered with the diagnostics service): page state per
 pixel (cached, rendered this epoch, fallback LOD, unmapped), clipmap level or
-mip, the physical pool with page ownership, and each light's SMRT mask. They
-need working forward debug output
-([abdes/DroidNet#54](https://github.com/abdes/DroidNet/issues/54)). Statistics
-appear in the diagnostics panel from GPU feedback.
+mip, the physical pool with page ownership, and each light's SMRT mask. They are
+drawn as all [debug views](../../vortex/debug-views.md) are, in one pass over
+the screen. Statistics appear in the diagnostics panel from GPU feedback.
 
 ## 11. Source Layout
 

@@ -39,6 +39,7 @@
 #include <Oxygen/Content/ResourceKey.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Core/Types/Format.h>
+#include <Oxygen/Core/Types/PostProcess.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Data/GeometryAsset.h>
 #include <Oxygen/Data/MaterialAsset.h>
@@ -61,6 +62,7 @@
 #include <Oxygen/Scene/Environment/SkyAtmosphere.h>
 #include <Oxygen/Scene/Environment/SkyLight.h>
 #include <Oxygen/Scene/Environment/SkySphere.h>
+#include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsService.h>
@@ -72,10 +74,13 @@
 #include <Oxygen/Vortex/Environment/Internal/IblProcessor.h>
 #include <Oxygen/Vortex/Environment/Types/IblCaptureLease.h>
 #include <Oxygen/Vortex/Environment/Types/IblProductMetadata.h>
+#include <Oxygen/Vortex/Environment/Types/SkyLightEnvironmentModel.h>
+#include <Oxygen/Vortex/Environment/Types/StaticSkyLightProducts.h>
 #include <Oxygen/Vortex/RendererCapability.h>
 #include <Oxygen/Vortex/Resources/TextureBinder.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneRenderer.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
+#include <Oxygen/Vortex/ShaderDebugMode.h>
 #include <Oxygen/Vortex/Types/Generated.ExposureContracts.h>
 #include <Oxygen/Vortex/Types/SkyLightRuntimeState.h>
 #include <Oxygen/Vortex/ViewExtension.h>
@@ -2347,6 +2352,165 @@ namespace {
     }));
     RecordProperty("image_cases", cases);
     RecordProperty("maximum_image_relative_error", maximum_relative);
+  }
+
+  //! Each view of the sky light shows its own step, from the captured sky to
+  //! the lit surface, also in a view that shades forward.
+  NOLINT_TEST_F(IblSurfaceGpuTest, DebugViewsShowEachStepOfTheSkyLight)
+  {
+    constexpr Pixel radiance { 0.25F, 0.5F, 1.0F, 1.0F };
+    constexpr SkyControls sky {
+      .intensity = 2.0F,
+      .diffuse = 0.25F,
+      .specular = 1.75F,
+      .tint = { 0.5F, 1.0F, 0.25F },
+    };
+    constexpr SurfaceInputs surface {
+      .color = { 0.8F, 0.4F, 0.2F },
+      .roughness = 0.2F,
+    };
+    // The GBuffer keeps eight bits of the material.
+    constexpr double kTolerance = 0.03;
+    Sky().SetCubemapResource(AddUniformCube(radiance));
+    ApplySky(sky);
+    Material(MaterialDomain::kOpaque,
+      { .roughness = surface.roughness, .metallic = 0.0F }, surface.color);
+    ASSERT_NO_FATAL_FAILURE(RenderDeferred());
+
+    auto reflection_only = sky;
+    reflection_only.diffuse = 0.0F;
+    for (const bool forward : { false, true }) {
+      const auto expect_view
+        = [&](const ShaderDebugMode mode, const auto& expected) -> void {
+        SCOPED_TRACE(
+          ::testing::Message() << to_string(mode) << " forward=" << forward);
+        renderer_->SetShaderDebugMode(mode);
+        ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0.0F, 1U));
+        const auto pixel = SurfaceColor();
+        for (unsigned c = 0; c < 3; ++c) {
+          EXPECT_NEAR(pixel[c], expected(c), expected(c) * kTolerance);
+        }
+      };
+      const auto sky_radiance = [&](const unsigned c) -> double {
+        return static_cast<double>(radiance[c]) * sky.intensity
+          * sky.tint[static_cast<glm::length_t>(c)];
+      };
+      const auto lit = [&](const unsigned c) -> double {
+        return SplitSum(radiance, surface, sky, c);
+      };
+      expect_view(ShaderDebugMode::kIblRawSky, sky_radiance);
+      expect_view(
+        ShaderDebugMode::kIblIrradiance, [&](const unsigned c) -> double {
+          return sky_radiance(c) * sky.diffuse;
+        });
+      expect_view(
+        ShaderDebugMode::kIblNoBrdfLut, [&](const unsigned c) -> double {
+          return sky_radiance(c) * sky.specular;
+        });
+      expect_view(
+        ShaderDebugMode::kIblSpecular, [&](const unsigned c) -> double {
+          return SplitSum(radiance, surface, reflection_only, c);
+        });
+      expect_view(ShaderDebugMode::kIblOnly, lit);
+      expect_view(ShaderDebugMode::kDirectPlusIbl, lit);
+      expect_view(ShaderDebugMode::kDirectLighting,
+        [](const unsigned /*channel*/) -> double { return 0.0; });
+    }
+  }
+
+  //! Light that a surface emits belongs to no term of the lighting.
+  NOLINT_TEST_F(IblSurfaceGpuTest, DebugLightingLeavesEmittedLightOut)
+  {
+    Sky().SetCubemapResource(AddUniformCube({ 1, 1, 1, 1 }));
+    SetSurface(MaterialDomain::kOpaque, 0.0F);
+    renderer_->SetShaderDebugMode(ShaderDebugMode::kIblOnly);
+    ASSERT_NO_FATAL_FAILURE(RenderDeferred());
+    const auto sky_only = SurfaceColor();
+    EXPECT_GT(sky_only[0], 0.1F);
+
+    SetSurface(MaterialDomain::kOpaque, 4.0F);
+    ASSERT_NO_FATAL_FAILURE(RenderDeferred());
+    EXPECT_NEAR(SurfaceColor()[0], sky_only[0], 1.0e-4F);
+    renderer_->SetShaderDebugMode(ShaderDebugMode::kDirectLighting);
+    ASSERT_NO_FATAL_FAILURE(RenderDeferred(1U));
+    ExpectUnlit(SurfaceColor());
+  }
+
+  //! What does not exist is magenta, whatever the exposure.
+  NOLINT_TEST_F(IblSurfaceGpuTest, DebugViewsMarkAMissingSkyLight)
+  {
+    Sky().SetEnabled(false);
+    Material(MaterialDomain::kOpaque, kRoughDielectric);
+    renderer_->SetShaderDebugMode(ShaderDebugMode::kIblRawSky);
+    for (const float ev : { 0.0F, 10.0F }) {
+      SCOPED_TRACE(ev);
+      ASSERT_NO_FATAL_FAILURE(RenderSurface(false, ev, 5U));
+      const auto shown = DisplayImage().at(0);
+      EXPECT_NEAR(shown[0], 1.0F, 0.01F);
+      EXPECT_NEAR(shown[1], 0.0F, 0.01F);
+      EXPECT_NEAR(shown[2], 1.0F, 0.01F);
+    }
+  }
+
+  //! A view of light keeps the exposure of the lit view: its parts can be
+  //! compared with the whole, and the way back needs no adaptation.
+  NOLINT_TEST_F(IblSurfaceGpuTest, DebugViewsOfLightHoldTheAutoExposure)
+  {
+    settings.mode = engine::ExposureMode::kAuto;
+    settings.min_ev = -10.0F;
+    settings.max_ev = 20.0F;
+    settings.low_percentile = 0.0F;
+    settings.high_percentile = 1.0F;
+    ASSERT_TRUE(scene::ResolveExposureSettings(settings).has_value());
+    frame_delta_seconds = 1.0F;
+    Sky().SetCubemapResource(AddUniformCube({ 64, 64, 64, 1 }));
+    Material(MaterialDomain::kOpaque, kRoughDielectric);
+    const auto gain = [&] -> float {
+      return Read<ExposureStateData>(*probe->exposure->current_state->buffer,
+        ResourceStates::kShaderResource)
+        .displayed_scale;
+    };
+    const auto shown = [&] -> float { return DisplayImage().at(0)[0]; };
+    const auto render
+      = [&](const ShaderDebugMode mode, const unsigned frames) -> void {
+      renderer_->SetShaderDebugMode(mode);
+      ASSERT_NO_FATAL_FAILURE(RenderDeferred(frames));
+    };
+
+    ASSERT_NO_FATAL_FAILURE(render(ShaderDebugMode::kDisabled, 30U));
+    const auto lit_gain = gain();
+    const auto lit_shown = shown();
+    ASSERT_GT(lit_gain, 0.0F);
+    ASSERT_LT(lit_gain, 0.1F);
+    ASSERT_GT(lit_shown, 0.05F);
+
+    // The reflection alone is dark, and no lamp gives a black picture: a meter
+    // would raise the gain for both.
+    ASSERT_NO_FATAL_FAILURE(render(ShaderDebugMode::kIblSpecular, 10U));
+    EXPECT_EQ(gain(), lit_gain);
+    EXPECT_LT(shown(), lit_shown * 0.5F);
+    ASSERT_NO_FATAL_FAILURE(render(ShaderDebugMode::kDirectLighting, 10U));
+    EXPECT_EQ(gain(), lit_gain);
+    // The sky is all the light here, so its view is the lit picture.
+    ASSERT_NO_FATAL_FAILURE(render(ShaderDebugMode::kIblOnly, 10U));
+    EXPECT_EQ(gain(), lit_gain);
+    EXPECT_NEAR(shown(), lit_shown, 0.01F);
+    // A value ignores the exposure, and leaves it alone.
+    ASSERT_NO_FATAL_FAILURE(render(ShaderDebugMode::kRoughness, 10U));
+    EXPECT_NEAR(shown(), 1.0F, 0.01F);
+
+    ASSERT_NO_FATAL_FAILURE(render(ShaderDebugMode::kDisabled, 1U));
+    EXPECT_NEAR(gain() / lit_gain, 1.0F, 0.01F);
+    EXPECT_NEAR(shown(), lit_shown, 0.01F);
+
+    // A view that starts with a debug view has no gain to hold: it meters
+    // once, and not again.
+    surface_view_id = 7777U;
+    ASSERT_NO_FATAL_FAILURE(render(ShaderDebugMode::kIblOnly, 2U));
+    const auto first_gain = gain();
+    EXPECT_NEAR(first_gain / lit_gain, 1.0F, 0.05F);
+    ASSERT_NO_FATAL_FAILURE(render(ShaderDebugMode::kDirectLighting, 10U));
+    EXPECT_EQ(gain(), first_gain);
   }
 } // namespace
 } // namespace oxygen::vortex::testing::exposure
