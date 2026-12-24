@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -26,6 +27,7 @@
 #include <Oxygen/Vortex/ScenePrep/RenderItemProto.h>
 #include <Oxygen/Vortex/ScenePrep/ScenePrepContext.h>
 #include <Oxygen/Vortex/ScenePrep/Types.h>
+#include <Oxygen/Vortex/ScenePrep/ViewSceneState.h>
 
 namespace oxygen::vortex::sceneprep {
 
@@ -113,15 +115,52 @@ inline auto TransformResolveStage(const ScenePrepContext& ctx,
 }
 static_assert(RenderItemDataExtractor<decltype(TransformResolveStage)>);
 
-//! Resolve active mesh LOD and mesh resource
+//! The LOD that the view of `ctx` shows of a shape from now on.
 /*!
- Delegates LOD selection to the node's `Renderable` so policy and hysteresis
- remain centralized. Supports distance-based and screen-space-error (SSE)
- policies. After selection, resolves the active mesh from `item.Geometry()` via
- `MeshAt(lod)`. On failure, marks the item as dropped.
+ It follows the policy of the shape, from the LOD that this view shows now. A
+ shape whose policy gives no answer keeps it, or starts with the finest one.
+*/
+[[nodiscard]] inline auto SelectViewLod(
+  const ScenePrepContext& ctx, const RenderItemProto& item) -> data::LodIndex
+{
+  const auto& shape = item.Renderable();
+  if (const auto fixed = shape.GetFixedLod()) {
+    return *fixed;
+  }
 
- @param ctx Scene preparation context (provides camera position and focal
- length).
+  const auto view_state = ctx.GetViewState();
+  const auto shown = view_state != nullptr
+    ? view_state->FindLod(item.GetNodeHandle())
+    : std::nullopt;
+  const auto sphere = shape.GetWorldBoundingSphere(shown);
+  const auto radius = std::max(sphere.w, oxygen::math::Epsilon);
+  const auto distance
+    = glm::length(ctx.GetView().CameraPosition() - glm::vec3(sphere));
+
+  auto selected = std::optional<data::LodIndex> {};
+  if (shape.UsesDistancePolicy()) {
+    selected
+      = shape.SelectLod(scn::NormalizedDistance { distance / radius }, shown);
+  } else if (const auto focal_length = ctx.GetView().FocalLengthPixels();
+    focal_length > 0.0F) {
+    const auto error
+      = focal_length * radius / std::max(distance, oxygen::math::Epsilon);
+    selected = shape.SelectLod(scn::ScreenSpaceError { error }, shown);
+  }
+  const auto lod = selected.value_or(shown.value_or(data::LodIndex {}));
+
+  if (view_state != nullptr) {
+    view_state->ShowLod(item.GetNodeHandle(), lod);
+  }
+  return lod;
+}
+
+//! Resolve the mesh that the view shows of a shape.
+/*!
+ The view chooses the LOD, and the mesh is that of `item.Geometry()` at this
+ LOD. On failure, marks the item as dropped.
+
+ @param ctx Scene preparation context: the camera and the state of the view.
  @param state Scene preparation state (unused).
  @param item Item to update with resolved mesh and LOD index.
 
@@ -129,7 +168,7 @@ static_assert(RenderItemDataExtractor<decltype(TransformResolveStage)>);
  - Time Complexity: O(1)
  - Memory: O(1)
 
- @see ExtractionPreFilter, SubMeshVisibilityFilter
+ @see SelectViewLod, ExtractionPreFilter, SubMeshVisibilityFilter
 */
 inline auto MeshResolver(const ScenePrepContext& ctx,
   [[maybe_unused]] ScenePrepState& state, RenderItemProto& item) noexcept
@@ -147,31 +186,8 @@ inline auto MeshResolver(const ScenePrepContext& ctx,
     return;
   }
 
-  // Perform LOD selection here to keep policy and resolution together.
-  const auto sphere = item.Renderable().GetWorldBoundingSphere();
-  const auto center = glm::vec3(sphere.x, sphere.y, sphere.z);
-  const auto cam_pos = ctx.GetView().CameraPosition();
-
-  if (item.Renderable().UsesDistancePolicy()) {
-    const float dist = glm::length(cam_pos - center);
-    const float radius = (std::max)(sphere.w, oxygen::math::Epsilon);
-    const float normalized_distance = dist / radius;
-    item.Renderable().SelectActiveMesh(
-      scn::NormalizedDistance { normalized_distance });
-  } else if (item.Renderable().UsesScreenSpaceErrorPolicy()) {
-    const float z
-      = (std::max)(glm::length(center - cam_pos), oxygen::math::Epsilon);
-    const float r_world = (std::max)(sphere.w, oxygen::math::Epsilon);
-    const float f = ctx.GetView().FocalLengthPixels();
-    if (f > 0.0F) {
-      const float sse = f * r_world / z;
-      item.Renderable().SelectActiveMesh(scn::ScreenSpaceError { sse });
-    }
-  }
-  // Use the selected LOD or fallback to the first mesh
-  const auto lod
-    = item.Renderable().GetActiveLodIndex().value_or(data::LodIndex {});
   try {
+    const auto lod = SelectViewLod(ctx, item);
     item.ResolveMesh(item.Geometry()->MeshAt(lod), lod);
   } catch (...) {
     item.MarkDropped();
@@ -256,7 +272,7 @@ inline auto SubMeshVisibilityFilter(const ScenePrepContext& ctx,
     bool in_frustum = true;
     if (!kDisableSubmeshFrustumCulling) {
       if (const auto aabb
-        = item.Renderable().GetWorldSubMeshBoundingBox(submesh)) {
+        = item.Renderable().GetWorldSubMeshBoundingBox(lod, submesh)) {
         // Inflate AABB slightly if requested (abs or relative)
         auto min = aabb->first;
         auto max = aabb->second;
@@ -270,7 +286,7 @@ inline auto SubMeshVisibilityFilter(const ScenePrepContext& ctx,
         }
         in_frustum = frustum.IntersectsAABB(min, max);
       } else {
-        const auto sphere = rend.GetWorldBoundingSphere();
+        const auto sphere = rend.GetWorldBoundingSphere(lod);
         const auto c = glm::vec3(sphere);
         float r = sphere.w;
         const float rel
@@ -337,7 +353,7 @@ inline auto EmitPerVisibleSubmesh(const ScenePrepContext& ctx,
   float sort_distance2 = 0.0F;
   if (ctx.HasView()) {
     const auto cam_pos = ctx.GetView().CameraPosition();
-    const auto sphere = item.Renderable().GetWorldBoundingSphere();
+    const auto sphere = item.Renderable().GetWorldBoundingSphere(lod);
     const glm::vec3 center { sphere.x, sphere.y, sphere.z };
     const glm::vec3 d = center - cam_pos;
     sort_distance2 = glm::dot(d, d);
@@ -389,9 +405,9 @@ inline auto EmitPerVisibleSubmesh(const ScenePrepContext& ctx,
       .mesh = item.ResolvedMesh(),
     };
 
-    auto world_bound = item.Renderable().GetWorldBoundingSphere();
+    auto world_bound = item.Renderable().GetWorldBoundingSphere(lod);
     if (const auto bounds
-      = item.Renderable().GetWorldSubMeshBoundingBox(submesh)) {
+      = item.Renderable().GetWorldSubMeshBoundingBox(lod, submesh)) {
       const auto center = 0.5F * (bounds->first + bounds->second);
       world_bound = glm::vec4(center, glm::length(bounds->second - center));
     }

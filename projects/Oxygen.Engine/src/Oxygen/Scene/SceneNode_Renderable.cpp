@@ -23,10 +23,8 @@
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
-#include <Oxygen/Scene/Types/Strong.h>
 
 using oxygen::scene::SceneNode;
-using oxygen::scene::SceneNodeImpl;
 
 // =============================================================================
 // SceneNode::Renderable Validator Implementations
@@ -312,39 +310,12 @@ auto SceneNode::Renderable::HasLodPolicyOverride() const noexcept -> bool
     });
 }
 
-auto SceneNode::Renderable::SelectActiveMesh(
-  const NormalizedDistance d) const noexcept -> void
-{
-  SafeCall(
-    RequiresRenderable(), [&](const SafeCallState& state) noexcept -> void {
-      state.renderable->SelectActiveMesh(d);
-    });
-}
-
-auto SceneNode::Renderable::SelectActiveMesh(
-  const ScreenSpaceError e) const noexcept -> void
-{
-  SafeCall(
-    RequiresRenderable(), [&](const SafeCallState& state) noexcept -> void {
-      state.renderable->SelectActiveMesh(e);
-    });
-}
-
-auto SceneNode::Renderable::GetActiveMesh() const noexcept
-  -> std::optional<ActiveMesh>
-{
-  return SafeCall(RequiresRenderable(),
-    [&](const SafeCallState& state) noexcept -> std::optional<ActiveMesh> {
-      return state.renderable->GetActiveMesh();
-    });
-}
-
-auto SceneNode::Renderable::GetActiveLodIndex() const noexcept
+auto SceneNode::Renderable::GetFixedLod() const noexcept
   -> std::optional<data::LodIndex>
 {
   return SafeCall(RequiresRenderable(),
     [&](const SafeCallState& state) noexcept -> std::optional<data::LodIndex> {
-      return state.renderable->GetActiveLodIndex();
+      return state.renderable->GetFixedLod();
     });
 }
 

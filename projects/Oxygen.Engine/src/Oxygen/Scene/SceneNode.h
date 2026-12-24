@@ -43,7 +43,6 @@ class MaterialAsset; // forward declaration for material override APIs
 
 namespace oxygen::scene {
 
-struct ActiveMesh;
 class SceneNode;
 class SceneNodeImpl;
 
@@ -806,13 +805,8 @@ public:
   OXGN_SCN_API void ClearLodPolicyOverride();
   OXGN_SCN_NDAPI auto HasLodPolicyOverride() const noexcept -> bool;
 
-  // Select active LOD using strong types (mirror RenderableComponent)
-  OXGN_SCN_API void SelectActiveMesh(NormalizedDistance d) const noexcept;
-  OXGN_SCN_API void SelectActiveMesh(ScreenSpaceError e) const noexcept;
-
-  OXGN_SCN_NDAPI auto GetActiveMesh() const noexcept
-    -> std::optional<ActiveMesh>;
-  OXGN_SCN_NDAPI auto GetActiveLodIndex() const noexcept
+  //! The LOD that every view shows. Empty when each view chooses its own.
+  OXGN_SCN_NDAPI auto GetFixedLod() const noexcept
     -> std::optional<data::LodIndex>;
   OXGN_SCN_NDAPI auto EffectiveLodCount() const noexcept -> std::size_t;
 
@@ -823,7 +817,8 @@ public:
 
   //! Hook to notify the component that world transform changed.
   OXGN_SCN_API void OnWorldTransformUpdated(const Mat4& world);
-  //! On-demand per-submesh world AABB for current LOD.
+  //! World AABB of a submesh of the fixed LOD, or of the finest one when each
+  //! view chooses.
   OXGN_SCN_NDAPI auto GetWorldSubMeshBoundingBox(
     data::SubmeshIndex submesh) const noexcept
     -> std::optional<std::pair<Vec3, Vec3>>;

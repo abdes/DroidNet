@@ -129,12 +129,13 @@ class InitViewsModule {
 
 ### 2.3 Ownership and Lifetime
 
-| Owner                           | Owned By                       | Lifetime                                |
-| ------------------------------- | ------------------------------ | --------------------------------------- |
-| `InitViewsModule`               | `SceneRenderer` (unique_ptr)   | Same as SceneRenderer                   |
-| `ScenePrepPipeline`             | `InitViewsModule` (unique_ptr) | Same as InitViewsModule                 |
-| `ScenePrepState`                | `InitViewsModule`              | Persistent across frames                |
-| per-view prepared-scene storage | `InitViewsModule`              | Reused across frames, isolated per view |
+| Owner                                                            | Owned By                       | Lifetime                                                    |
+| ---------------------------------------------------------------- | ------------------------------ | ----------------------------------------------------------- |
+| `InitViewsModule`                                                | `SceneRenderer` (unique_ptr)   | Same as SceneRenderer                                       |
+| `ScenePrepPipeline`                                              | `InitViewsModule` (unique_ptr) | Same as InitViewsModule                                     |
+| `ScenePrepState`                                                 | `InitViewsModule`              | Persistent across frames                                    |
+| per-view prepared-scene storage                                  | `InitViewsModule`              | Reused across frames, isolated per view                     |
+| `ViewSceneState`: the level of detail a view shows of each shape | `InitViewsModule`              | Per `ViewId`, until `RemoveViewState`; nobody else reads it |
 
 ## 3. Data Flow and Dependencies
 

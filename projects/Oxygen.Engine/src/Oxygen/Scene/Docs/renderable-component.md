@@ -47,23 +47,23 @@ below:
     `node.GetRenderable()` with:
     - `SetGeometry(...)`, `Detach()`, `GetGeometry()`, `HasGeometry()`
     - LOD controls: `GetLodPolicy()`, `SetLodPolicyOverride(...)`,
-      `ClearLodPolicyOverride()`, `SelectActiveMesh(...)`, `GetActiveMesh()`
+      `ClearLodPolicyOverride()`, `GetFixedLod()`
   - Transform hook wired for Renderable:
     `OnWorldTransformUpdated(const glm::mat4&)` recomputes world-sphere and
     invalidates AABB cache (called from `SceneNodeImpl::UpdateTransforms`).
   - `SetGeometry` rebuilds the per-LOD/per-submesh local-bounds cache and
     re-resolves the surface overrides and the LOD policy. A fixed LOD index is
     clamped when the LOD is resolved.
-  - Aggregated world-sphere bounds computed from selected LOD (fallback to asset
-    AABB-derived sphere).
-  - On-demand per-submesh world AABB computation for current LOD via 8-corner
+  - World-sphere bounds of any LOD, or of the whole asset.
+  - On-demand per-submesh world AABB computation for any LOD via 8-corner
     transform.
   - LOD evaluation helpers and hysteresis:
     - Distance thresholds with simple hysteresis ratio.
     - SSE enter/exit thresholds with directional hysteresis.
-  - Per-view dynamic LOD evaluation path: renderer extraction
-    (`SceneExtraction`) computes distance/SSE per view and calls
-    `Renderable::SelectActiveMesh(...)` to set the active LOD for the frame.
+  - Per-view dynamic LOD: scene preparation computes distance/SSE for each view,
+    and asks the component with `SelectLod(...)` for the next LOD, given the one
+    that this view shows. The renderer keeps it with the view, so views do not
+    influence each other, and nobody else knows it.
   - Surface overrides (material, visibility, shadow casting) and a LOD policy
     override, resolved per submesh.
 
@@ -204,17 +204,14 @@ Hysteresis
 
 Evaluation
 
-- Evaluate after transform/bounds updates and camera movement; cache current LOD
-  to avoid churn.
+- Evaluate after transform/bounds updates and camera movement, for each view.
+  The view keeps the LOD it shows, to avoid churn.
 
 Practical note (current behavior)
 
-- `GetActiveMesh()` returns empty when:
-  - No GeometryAsset is set or it has zero LODs, or
-  - Policy is Distance/SSE and no evaluation has yet set the current LOD for the
-    frame. Today, this evaluation happens during renderer scene extraction
-    per-view, which computes normalized distance or SSE and calls
-    `Renderable::SelectActiveMesh(...)` accordingly.
+- `GetFixedLod()` returns the LOD that every view shows: that of a Fixed policy,
+  or the only one there is. It is empty when no GeometryAsset is set, and when
+  each view chooses its own LOD.
 - For Fixed policy, the requested LOD index is clamped to the available range.
 
 ## 7) Surface Controls
@@ -272,7 +269,7 @@ Current state
   ```cpp
   auto r = node.GetRenderable();
   r.SetGeometry(geometry);
-  auto active = r.GetActiveMesh();
+  auto lod = r.GetFixedLod();
   ```
 
 Migration plan
@@ -389,8 +386,8 @@ Edge considerations
 - Non-uniform scale: use max-scale for world sphere; only compute per-submesh
   AABB on demand.
 - Empty geometry or 0 LODs: not renderable; empty bounds; ignored by submission.
-- LOD hysteresis: apply enter/exit separately and cache the last LOD; clamp LOD
-  within [0, lod_count-1].
+- LOD hysteresis: apply enter/exit separately from the LOD the view shows; clamp
+  LOD within [0, lod_count-1].
 
 ---
 

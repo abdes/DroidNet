@@ -17,7 +17,6 @@
 #include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
-#include <Oxygen/Scene/Types/ActiveMesh.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
 #include <Oxygen/Scene/Types/Strong.h>
 #include <Oxygen/Scene/api_export.h>
@@ -86,33 +85,50 @@ public:
   OXGN_SCN_API void ClearLodPolicyOverride();
   OXGN_SCN_NDAPI auto HasLodPolicyOverride() const noexcept -> bool;
 
-  // Select active LOD based on current policy using strong types.
-  // For distance policy, pass NormalizedDistance (||cam-center|| / radius).
-  // For SSE policy, pass ScreenSpaceError (projected radius in pixels).
-  OXGN_SCN_API void SelectActiveMesh(NormalizedDistance d) const noexcept;
-  OXGN_SCN_API void SelectActiveMesh(ScreenSpaceError e) const noexcept;
+  //! The LOD that a view should show, given the one it shows now.
+  /*!
+   Each view keeps its own LOD, so this changes nothing in the shape.
 
-  //! Returns the currently active Mesh and its LOD index when available.
-  OXGN_SCN_NDAPI auto GetActiveMesh() const noexcept
-    -> std::optional<ActiveMesh>;
+   @param distance From the camera to the center, over the radius.
+   @param shown Empty when the view has not shown the shape yet.
+   @return Empty when the policy in effect does not go by distance.
+  */
+  OXGN_SCN_NDAPI auto SelectLod(NormalizedDistance distance,
+    std::optional<data::LodIndex> shown) const noexcept
+    -> std::optional<data::LodIndex>;
+  //! @param error The projected radius, in pixels.
+  //! @return Empty when the policy in effect does not go by this error.
+  OXGN_SCN_NDAPI auto SelectLod(
+    ScreenSpaceError error, std::optional<data::LodIndex> shown) const noexcept
+    -> std::optional<data::LodIndex>;
 
-  // Utilities
-  OXGN_SCN_NDAPI auto GetActiveLodIndex() const noexcept
+  //! The LOD that every view shows, because the policy says so or there is no
+  //! other. Empty when each view chooses its own.
+  OXGN_SCN_NDAPI auto GetFixedLod() const noexcept
     -> std::optional<data::LodIndex>;
   OXGN_SCN_NDAPI auto EffectiveLodCount() const noexcept -> std::size_t;
 
   // Bounds and transform hook
   void OnWorldTransformUpdated(const Mat4& world);
 
-  // Aggregated world bounding sphere (center.xyz, radius.w). Returns (0,0,0,0)
-  // if not available (e.g., no geometry or unresolved LOD).
+  //! World sphere (center.xyz, radius.w) of the fixed LOD, or of the whole
+  //! asset when each view chooses. All zero without a geometry.
   [[nodiscard]] auto GetWorldBoundingSphere() const noexcept -> Vec4
   {
     return world_bounding_sphere_;
   }
 
-  // On-demand per-submesh world AABB for the current LOD.
-  // Returns nullopt if unavailable (no geometry, LOD unresolved, or index OOB).
+  //! The world sphere of one LOD, or of the whole asset without one.
+  OXGN_SCN_NDAPI auto GetWorldBoundingSphere(
+    std::optional<data::LodIndex> lod) const noexcept -> Vec4;
+
+  //! World AABB of a submesh of one LOD, computed on demand.
+  OXGN_SCN_NDAPI auto GetWorldSubMeshBoundingBox(
+    data::LodIndex lod, data::SubmeshIndex submesh) const noexcept
+    -> std::optional<std::pair<Vec3, Vec3>>;
+
+  //! World AABB of a submesh of the fixed LOD, or of the finest one when each
+  //! view chooses.
   OXGN_SCN_NDAPI auto GetWorldSubMeshBoundingBox(
     data::SubmeshIndex submesh) const noexcept
     -> std::optional<std::pair<Vec3, Vec3>>;
@@ -174,15 +190,13 @@ protected:
     -> void override;
 
 private:
-  [[nodiscard]] auto ResolveEffectiveLod(std::size_t lod_count) const noexcept
-    -> std::optional<data::LodIndex>;
   struct LodBounds {
     Vec3 mesh_bbox_min { 0.0F, 0.0F, 0.0F };
     Vec3 mesh_bbox_max { 0.0F, 0.0F, 0.0F };
     Vec4 mesh_sphere { 0.0F, 0.0F, 0.0F, 0.0F };
     std::vector<std::pair<Vec3, Vec3>> submesh_aabbs; // local
     //! World AABB per submesh, computed on demand and reset when the world
-    //! transform or LOD changes. Sized with the local bounds, so reading it
+    //! transform changes. Sized with the local bounds, so reading it
     //! never allocates.
     mutable std::vector<std::optional<std::pair<Vec3, Vec3>>>
       submesh_world_aabbs;
@@ -203,7 +217,13 @@ private:
   };
 
   void RebuildLocalBoundsCache();
-  void RecomputeWorldBoundingSphere() const noexcept;
+  [[nodiscard]] auto ComputeWorldBoundingSphere(
+    std::optional<data::LodIndex> lod) const noexcept -> Vec4;
+  void RecomputeWorldBoundingSphere() noexcept;
+  template <typename Policy>
+  [[nodiscard]] auto SelectLodBy(
+    float measure, std::optional<data::LodIndex> shown) const noexcept
+    -> std::optional<data::LodIndex>;
   void InvalidateWorldAabbCache() const noexcept;
   void RebuildSubmeshStateCache(
     const data::GeometryAsset* previous_geometry = nullptr);
@@ -224,9 +244,6 @@ private:
   // LOD policy in effect, resolved on geometry and override changes.
   LodPolicy policy_ { FixedPolicy {} };
 
-  // Cached dynamic LOD result (updated during updates/submission)
-  mutable std::optional<data::LodIndex> current_lod_;
-
   // Per-LOD and per-submesh local bounds cache (rebuilt on SetGeometry)
   std::vector<LodBounds> lod_bounds_;
 
@@ -236,7 +253,7 @@ private:
 
   // World transform state and derived bounds
   Mat4 world_matrix_ { 1.0F };
-  mutable Vec4 world_bounding_sphere_ { 0.0F, 0.0F, 0.0F, 0.0F };
+  Vec4 world_bounding_sphere_ { 0.0F, 0.0F, 0.0F, 0.0F };
 
   // Per-LOD submesh state resolved from the surface overrides and defaults.
   std::vector<std::vector<SubmeshState>> submesh_state_;

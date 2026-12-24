@@ -3182,6 +3182,9 @@ void SceneRenderer::RemoveViewState(const ViewId view_id,
 {
   view_render_status_.erase(view_id);
   reported_lighting_failures_.erase(view_id);
+  if (init_views_) {
+    init_views_->RemoveViewState(view_id);
+  }
   if (selection_outline_pass_) {
     selection_outline_pass_->RemoveView(view_id);
   }

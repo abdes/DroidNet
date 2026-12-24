@@ -168,7 +168,8 @@ auto MakeContractTestPipeline() -> std::unique_ptr<sceneprep::ScenePrepPipeline>
         .resolved_asset_key = default_material_key,
         .resolved_asset = default_material,
       };
-      item.world_bounding_sphere = it.Renderable().GetWorldBoundingSphere();
+      item.world_bounding_sphere
+        = it.Renderable().GetWorldBoundingSphere(it.ResolvedMeshIndex());
       item.cast_shadows = it.CastsShadows();
       item.receive_shadows = it.ReceivesShadows();
       st.CollectItem(std::move(item));
@@ -241,7 +242,8 @@ NOLINT_TEST_F(
         .resolved_asset_key = default_material_key,
         .resolved_asset = default_material,
       };
-      item.world_bounding_sphere = it.Renderable().GetWorldBoundingSphere();
+      item.world_bounding_sphere
+        = it.Renderable().GetWorldBoundingSphere(it.ResolvedMeshIndex());
       item.cast_shadows = it.CastsShadows();
       item.receive_shadows = it.ReceivesShadows();
       st.CollectItem(std::move(item));
@@ -334,7 +336,8 @@ NOLINT_TEST_F(
       .resolved_asset_key = default_material_key,
       .resolved_asset = default_material,
     };
-    item.world_bounding_sphere = it.Renderable().GetWorldBoundingSphere();
+    item.world_bounding_sphere
+      = it.Renderable().GetWorldBoundingSphere(it.ResolvedMeshIndex());
     item.cast_shadows = it.CastsShadows();
     item.receive_shadows = it.ReceivesShadows();
     st.CollectItem(std::move(item));
@@ -425,7 +428,8 @@ NOLINT_TEST_F(ScenePrepPipelineTest,
       .resolved_asset_key = default_material_key,
       .resolved_asset = default_material,
     };
-    item.world_bounding_sphere = it.Renderable().GetWorldBoundingSphere();
+    item.world_bounding_sphere
+      = it.Renderable().GetWorldBoundingSphere(it.ResolvedMeshIndex());
     item.cast_shadows = it.CastsShadows();
     item.receive_shadows = it.ReceivesShadows();
     st.CollectItem(std::move(item));

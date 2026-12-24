@@ -57,19 +57,23 @@ struct RenderableFacade {
     return comp_->UsesScreenSpaceErrorPolicy();
   }
 
-  void SelectActiveMesh(scn::NormalizedDistance d) const noexcept
-  {
-    comp_->SelectActiveMesh(d);
-  }
-  void SelectActiveMesh(scn::ScreenSpaceError e) const noexcept
-  {
-    comp_->SelectActiveMesh(e);
-  }
-
-  [[nodiscard]] auto GetActiveLodIndex() const noexcept
+  [[nodiscard]] auto SelectLod(scn::NormalizedDistance distance,
+    std::optional<data::LodIndex> shown) const noexcept
     -> std::optional<data::LodIndex>
   {
-    return comp_->GetActiveLodIndex();
+    return comp_->SelectLod(distance, shown);
+  }
+  [[nodiscard]] auto SelectLod(scn::ScreenSpaceError error,
+    std::optional<data::LodIndex> shown) const noexcept
+    -> std::optional<data::LodIndex>
+  {
+    return comp_->SelectLod(error, shown);
+  }
+  //! The LOD that every view shows; empty when they choose.
+  [[nodiscard]] auto GetFixedLod() const noexcept
+    -> std::optional<data::LodIndex>
+  {
+    return comp_->GetFixedLod();
   }
 
   [[nodiscard]] auto IsSubmeshVisible(
@@ -98,18 +102,20 @@ struct RenderableFacade {
     return comp_->GetGeometry();
   }
 
-  [[nodiscard]] auto GetWorldBoundingSphere() const noexcept -> glm::vec4
+  //! The world sphere of one LOD, or of the whole asset without one.
+  [[nodiscard]] auto GetWorldBoundingSphere(
+    std::optional<data::LodIndex> lod) const noexcept -> glm::vec4
   {
-    return comp_->GetWorldBoundingSphere();
+    return comp_->GetWorldBoundingSphere(lod);
   }
 
-  // On-demand world-space AABB for a submesh of the current LOD.
-  // Returns nullopt if unavailable (no geometry, unresolved LOD, or OOB).
+  // On-demand world-space AABB for a submesh of one LOD.
+  // Returns nullopt if unavailable (no geometry, or OOB).
   [[nodiscard]] auto GetWorldSubMeshBoundingBox(
-    data::SubmeshIndex submesh) const noexcept
+    data::LodIndex lod, data::SubmeshIndex submesh) const noexcept
     -> std::optional<std::pair<glm::vec3, glm::vec3>>
   {
-    return comp_->GetWorldSubMeshBoundingBox(submesh);
+    return comp_->GetWorldSubMeshBoundingBox(lod, submesh);
   }
 
 private:

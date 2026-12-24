@@ -96,7 +96,6 @@ set(
   "Detail/RenderableComponent.h"
   "Detail/Scene_safecall_impl.h"
   "Detail/TransformComponent.h"
-  "Types/ActiveMesh.h"
   "Types/Flags.h"
   "Types/NodeHandle.h"
   "Types/ScriptSlotIndex.h"

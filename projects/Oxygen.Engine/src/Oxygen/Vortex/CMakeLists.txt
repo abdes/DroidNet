@@ -323,6 +323,7 @@ set(
   "ScenePrep/RenderItemProto.h"
   "ScenePrep/ScenePrepContext.h"
   "ScenePrep/ScenePrepState.h"
+  "ScenePrep/ViewSceneState.h"
   "ScenePrep/Types.h"
   "Resources/CubeIlluminance.h"
   "Resources/DrawMetadataEmitter.h"

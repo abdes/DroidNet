@@ -45,6 +45,7 @@
 #include <Oxygen/Vortex/ScenePrep/RenderItemData.h>
 #include <Oxygen/Vortex/ScenePrep/ScenePrepPipeline.h>
 #include <Oxygen/Vortex/ScenePrep/ScenePrepState.h>
+#include <Oxygen/Vortex/ScenePrep/ViewSceneState.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/InitViews/InitViewsModule.h>
 #include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
@@ -675,8 +676,12 @@ void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
     auto [it, _] = prepared_views_.try_emplace(view_entry.view_id);
     auto& storage = it->second;
 
-    scene_prep_->PrepareView(
-      *scene, *view_entry.resolved_view, ctx.frame_sequence, scene_prep_state_);
+    const bool keeps_state = view_entry.view_state_handle
+      != CompositionView::kInvalidViewStateHandle;
+    scene_prep_->PrepareView(*scene, *view_entry.resolved_view,
+      ctx.frame_sequence, scene_prep_state_,
+      keeps_state ? observer_ptr { &view_scene_states_[view_entry.view_id] }
+                  : observer_ptr<sceneprep::ViewSceneState> {});
     scene_prep_->FinalizeView(scene_prep_state_);
     if (next_preparation_revision_
       == std::numeric_limits<std::uint64_t>::max()) {
@@ -712,6 +717,11 @@ void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
 
   std::erase_if(prepared_views_,
     [](const auto& entry) -> bool { return !entry.second.published; });
+}
+
+auto InitViewsModule::RemoveViewState(const ViewId view_id) -> void
+{
+  view_scene_states_.erase(view_id);
 }
 
 auto InitViewsModule::GetTextureContentRevision() const noexcept

@@ -8,7 +8,6 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <functional>
 #include <iterator>
 #include <limits>
@@ -17,6 +16,7 @@
 #include <ranges>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include <glm/common.hpp>
 #include <glm/ext/matrix_float4x4.hpp>
@@ -31,10 +31,10 @@
 #include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Data/MaterialAsset.h>
 #include <Oxygen/Data/Schema/Generated.SceneComponents.h>
+#include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Data/SurfaceInventory.h>
 #include <Oxygen/Scene/Detail/RenderableComponent.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
-#include <Oxygen/Scene/Types/ActiveMesh.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
 #include <Oxygen/Scene/Types/Strong.h>
 
@@ -81,8 +81,6 @@ void RenderableComponent::ResolveLodPolicy()
   } else {
     policy_ = MakeLodPolicy(data::schema::geometry::kLodPolicyDefault);
   }
-  current_lod_.reset();
-  InvalidateWorldAabbCache();
   RecomputeWorldBoundingSphere();
 }
 
@@ -97,58 +95,17 @@ RenderableComponent::RenderableComponent(
   ResolveLodPolicy();
 }
 
-/*!
- Behavior:
- - If no GeometryAsset or it has zero LODs -> returns empty.
- - If policy is kFixed -> returns the clamped fixed LOD mesh.
- - If policy is dynamic (kDistance/kScreenSpaceError) and no evaluation has
-   been performed yet, returns empty until an evaluation sets a current LOD.
-
- This avoids exposing raw indices and lets callers work directly with the
- Mesh object (for submeshes, bounds, and draw views).
-
- @return std::optional with ActiveMesh view; empty if unresolved.
-*/
-auto RenderableComponent::GetActiveMesh() const noexcept
-  -> std::optional<ActiveMesh>
-{
-  if (!geometry_asset_) {
-    return std::nullopt;
-  }
-
-  const auto lod_count = geometry_asset_->LodCount();
-  if (lod_count == 0) {
-    return std::nullopt;
-  }
-
-  const auto resolved = ResolveEffectiveLod(lod_count);
-  if (!resolved) {
-    return std::nullopt;
-  }
-  const auto lod = *resolved;
-
-  const auto& mesh_ptr = geometry_asset_->MeshAt(lod);
-  if (!mesh_ptr) {
-    return std::nullopt;
-  }
-
-  return ActiveMesh { .mesh = mesh_ptr, .lod = lod };
-}
-
-auto RenderableComponent::GetActiveLodIndex() const noexcept
+auto RenderableComponent::GetFixedLod() const noexcept
   -> std::optional<data::LodIndex>
 {
-  if (!geometry_asset_) {
-    return std::nullopt;
-  }
-  const auto lod_count = geometry_asset_->LodCount();
+  const auto lod_count = EffectiveLodCount();
   if (lod_count == 0) {
     return std::nullopt;
   }
-  if (const auto lod = ResolveEffectiveLod(lod_count)) {
-    return lod;
+  if (const auto* const fixed = std::get_if<FixedPolicy>(&policy_)) {
+    return fixed->Clamp(lod_count);
   }
-  return std::nullopt;
+  return lod_count == 1 ? std::optional { data::LodIndex {} } : std::nullopt;
 }
 
 auto RenderableComponent::EffectiveLodCount() const noexcept -> std::size_t
@@ -299,19 +256,29 @@ static inline auto IsUsableSphere(const glm::vec4& sphere) noexcept -> bool
     && std::isfinite(sphere.z) && std::isfinite(sphere.w) && sphere.w > 0.0F;
 }
 
-void RenderableComponent::RecomputeWorldBoundingSphere() const noexcept
+void RenderableComponent::RecomputeWorldBoundingSphere() noexcept
 {
-  world_bounding_sphere_ = { 0.0F, 0.0F, 0.0F, 0.0F };
+  world_bounding_sphere_ = ComputeWorldBoundingSphere(GetFixedLod());
+}
+
+auto RenderableComponent::GetWorldBoundingSphere(
+  const std::optional<data::LodIndex> lod) const noexcept -> glm::vec4
+{
+  return lod == GetFixedLod() ? world_bounding_sphere_
+                              : ComputeWorldBoundingSphere(lod);
+}
+
+auto RenderableComponent::ComputeWorldBoundingSphere(
+  const std::optional<data::LodIndex> lod) const noexcept -> glm::vec4
+{
+  constexpr auto kNone = glm::vec4 { 0.0F, 0.0F, 0.0F, 0.0F };
   if (!geometry_asset_) {
-    return;
+    return kNone;
   }
 
-  // Prefer LOD-specific sphere if we have an active LOD (fixed or evaluated)
-  const auto lod_opt = ResolveEffectiveLod(geometry_asset_->LodCount());
-
-  glm::vec4 local_sphere { 0.0F, 0.0F, 0.0F, 0.0F };
-  if (lod_opt.has_value()) {
-    const auto& mesh_ptr = geometry_asset_->MeshAt(*lod_opt);
+  auto local_sphere = kNone;
+  if (lod.has_value() && lod->get() < geometry_asset_->LodCount()) {
+    const auto& mesh_ptr = geometry_asset_->MeshAt(*lod);
     if (mesh_ptr) {
       local_sphere = mesh_ptr->BoundingSphere();
       if (!IsUsableSphere(local_sphere)) {
@@ -333,15 +300,17 @@ void RenderableComponent::RecomputeWorldBoundingSphere() const noexcept
   }
 
   if (!IsUsableSphere(local_sphere)) {
-    return;
+    // An asset that was made at run time may have no box of its own.
+    return lod.has_value() || geometry_asset_->LodCount() == 0
+      ? kNone
+      : ComputeWorldBoundingSphere(data::LodIndex {});
   }
 
   // Transform sphere: center by full transform, radius by max-scale
   const auto world_center = TransformPoint(world_matrix_,
     glm::vec3 { local_sphere.x, local_sphere.y, local_sphere.z });
   const float s = MaxScaleFromMatrix(world_matrix_);
-  world_bounding_sphere_
-    = { world_center.x, world_center.y, world_center.z, local_sphere.w * s };
+  return { world_center.x, world_center.y, world_center.z, local_sphere.w * s };
 }
 
 void RenderableComponent::InvalidateWorldAabbCache() const noexcept
@@ -355,16 +324,14 @@ auto RenderableComponent::GetWorldSubMeshBoundingBox(
   const data::SubmeshIndex submesh) const noexcept
   -> std::optional<std::pair<glm::vec3, glm::vec3>>
 {
-  if (!geometry_asset_) {
-    return std::nullopt;
-  }
+  return GetWorldSubMeshBoundingBox(
+    GetFixedLod().value_or(data::LodIndex {}), submesh);
+}
 
-  auto active = GetActiveMesh();
-  if (!active) {
-    return std::nullopt;
-  }
-
-  const auto lod = active->lod;
+auto RenderableComponent::GetWorldSubMeshBoundingBox(
+  const data::LodIndex lod, const data::SubmeshIndex submesh) const noexcept
+  -> std::optional<std::pair<glm::vec3, glm::vec3>>
+{
   if (lod.get() >= lod_bounds_.size()) {
     return std::nullopt;
   }
@@ -556,44 +523,36 @@ auto RenderableComponent::ResolveSubmeshMaterial(
 
 //=== LOD evaluation with hysteresis ===-----------------------------------//
 
-void RenderableComponent::SelectActiveMesh(NormalizedDistance d) const noexcept
+template <typename Policy>
+auto RenderableComponent::SelectLodBy(const float measure,
+  std::optional<oxygen::data::LodIndex> shown) const noexcept
+  -> std::optional<oxygen::data::LodIndex>
 {
-  const auto* dp = std::get_if<DistancePolicy>(&policy_);
-  if (!dp) {
-    return;
+  const auto* const policy = std::get_if<Policy>(&policy_);
+  const auto lod_count = EffectiveLodCount();
+  if (policy == nullptr || lod_count == 0) {
+    return std::nullopt;
   }
-  if (!geometry_asset_) {
-    return;
+  if (shown.has_value() && shown->get() >= lod_count) {
+    // The view showed another geometry, with more levels.
+    shown.reset();
   }
-  const auto lod_count = geometry_asset_->LodCount();
-  if (lod_count == 0) {
-    return;
-  }
-
-  const auto base = dp->SelectBase(d, lod_count);
-  current_lod_ = dp->ApplyHysteresis(current_lod_, base, d, lod_count);
-  InvalidateWorldAabbCache();
-  RecomputeWorldBoundingSphere();
+  const auto base = policy->SelectBase(measure, lod_count);
+  return policy->ApplyHysteresis(shown, base, measure, lod_count);
 }
 
-void RenderableComponent::SelectActiveMesh(ScreenSpaceError e) const noexcept
+auto RenderableComponent::SelectLod(const NormalizedDistance distance,
+  const std::optional<data::LodIndex> shown) const noexcept
+  -> std::optional<data::LodIndex>
 {
-  const auto* sp = std::get_if<ScreenSpaceErrorPolicy>(&policy_);
-  if (!sp) {
-    return;
-  }
-  if (!geometry_asset_) {
-    return;
-  }
-  const auto lod_count = geometry_asset_->LodCount();
-  if (lod_count == 0) {
-    return;
-  }
+  return SelectLodBy<DistancePolicy>(distance, shown);
+}
 
-  const auto base = sp->SelectBase(e, lod_count);
-  current_lod_ = sp->ApplyHysteresis(current_lod_, base, e, lod_count);
-  InvalidateWorldAabbCache();
-  RecomputeWorldBoundingSphere();
+auto RenderableComponent::SelectLod(const ScreenSpaceError error,
+  const std::optional<data::LodIndex> shown) const noexcept
+  -> std::optional<data::LodIndex>
+{
+  return SelectLodBy<ScreenSpaceErrorPolicy>(error, shown);
 }
 
 void RenderableComponent::OnWorldTransformUpdated(const glm::mat4& world)
@@ -611,20 +570,4 @@ auto RenderableComponent::UpdateDependencies(
   if (!transform.IsDirty()) {
     OnWorldTransformUpdated(transform.GetWorldMatrix());
   }
-}
-
-auto RenderableComponent::ResolveEffectiveLod(
-  std::size_t lod_count) const noexcept -> std::optional<data::LodIndex>
-{
-  if (lod_count == 0) {
-    return std::nullopt;
-  }
-  if (const auto* fixed = std::get_if<FixedPolicy>(&policy_)) {
-    return fixed->Clamp(lod_count);
-  }
-  if (!current_lod_.has_value()) {
-    return std::nullopt;
-  }
-  return (std::min)(*current_lod_,
-    data::LodIndex { static_cast<std::uint32_t>(lod_count - 1) });
 }

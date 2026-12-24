@@ -25,6 +25,7 @@
 #include <Oxygen/Vortex/ScenePrep/ScenePrepContext.h>
 #include <Oxygen/Vortex/ScenePrep/ScenePrepPipeline.h>
 #include <Oxygen/Vortex/ScenePrep/ScenePrepState.h>
+#include <Oxygen/Vortex/ScenePrep/ViewSceneState.h>
 
 namespace oxygen::vortex::sceneprep {
 
@@ -111,8 +112,8 @@ auto ScenePrepPipeline::BeginFrameCollection(const scene::Scene& scene,
 }
 
 auto ScenePrepPipeline::PrepareView(const scene::Scene& scene,
-  const ResolvedView& view, frame::SequenceNumber fseq, ScenePrepState& state)
-  -> void
+  const ResolvedView& view, frame::SequenceNumber fseq, ScenePrepState& state,
+  const observer_ptr<ViewSceneState> view_state) -> void
 {
   const profiling::CpuProfileScope cpu_scope(
     "Vortex.ScenePrep.PrepareView", profiling::ProfileCategory::kPass);
@@ -133,12 +134,16 @@ auto ScenePrepPipeline::PrepareView(const scene::Scene& scene,
     2, fmt::format("ScenePrep PrepareView f:{}", fseq.get()).c_str());
 
   prep_state_.reset(&state);
-  ctx_.emplace(fseq, ::oxygen::observer_ptr<const ResolvedView>(&view), scene);
+  ctx_.emplace(
+    fseq, ::oxygen::observer_ptr<const ResolvedView>(&view), scene, view_state);
   prep_state_->ResetViewData();
   prepared_view_source_ = PreparedViewSource::kFrameCollection;
 
   const auto& nodes = prep_state_->GetFilteredSceneNodes();
   state.ReserveCapacityForItems(nodes.size());
+  if (view_state != nullptr) {
+    view_state->BeginPreparation();
+  }
   for (const auto* node_impl : nodes) {
     if (node_impl == nullptr) {
       continue;
@@ -149,6 +154,9 @@ auto ScenePrepPipeline::PrepareView(const scene::Scene& scene,
     } catch (const std::exception& ex) {
       RecordCollectionFailure("node_collect", ctx_, node_impl, ex);
     }
+  }
+  if (view_state != nullptr) {
+    view_state->EndPreparation();
   }
 }
 

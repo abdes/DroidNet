@@ -24,7 +24,6 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Core/Constants.h>
-#include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/GeometryAsset.h>
 #include <Oxygen/Data/GeometryIndices.h>
@@ -32,6 +31,7 @@
 #include <Oxygen/Data/PakFormat_geometry.h>
 #include <Oxygen/Data/PakFormat_render.h>
 #include <Oxygen/Data/ProceduralMeshes.h>
+#include <Oxygen/Data/StableId.h>
 #include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Data/Vertex.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
@@ -591,22 +591,6 @@ namespace {
     return 1;
   }
 
-  auto SceneNodeRenderableGetActiveLodIndex(lua_State* state) -> int
-  {
-    auto* node = TryCheckSceneNode(state, 1);
-    if (node == nullptr) {
-      lua_pushnil(state);
-      return 1;
-    }
-    if (const auto index = node->GetRenderable().GetActiveLodIndex();
-      index.has_value()) {
-      lua_pushinteger(state, static_cast<lua_Integer>(index->get() + 1));
-      return 1;
-    }
-    lua_pushnil(state);
-    return 1;
-  }
-
   auto SceneNodeRenderableGetEffectiveLodCount(lua_State* state) -> int
   {
     auto* node = TryCheckSceneNode(state, 1);
@@ -916,11 +900,6 @@ namespace {
       .name = "renderable_clear_lod_policy_override",
       .function = SceneNodeRenderableClearLodPolicyOverride,
       .signature = "() -> boolean",
-    },
-    {
-      .name = "renderable_get_active_lod_index",
-      .function = SceneNodeRenderableGetActiveLodIndex,
-      .signature = "() -> number?",
     },
     {
       .name = "renderable_get_effective_lod_count",

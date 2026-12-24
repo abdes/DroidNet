@@ -4,40 +4,31 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <stdexcept>
+
 #include <glm/gtc/matrix_access.hpp>
 
-#include <Oxygen/Core/Types/View.h>
-#include <Oxygen/Data/GeometryAsset.h>
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Data/GeometryIndices.h>
-#include <Oxygen/Data/MaterialAsset.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
-#include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/ScenePrep/Extractors.h>
 #include <Oxygen/Vortex/ScenePrep/RenderItemProto.h>
-#include <Oxygen/Vortex/ScenePrep/ScenePrepState.h>
 #include <Oxygen/Vortex/ScenePrep/Types.h>
+#include <Oxygen/Vortex/ScenePrep/ViewSceneState.h>
 #include <Oxygen/Vortex/test/Fixtures/ScenePrepTestFixture.h>
 #include <Oxygen/Vortex/test/ScenePrep/ScenePrepHelpers.h>
 
-using oxygen::View;
-
-using oxygen::vortex::sceneprep::ExtractionPreFilter;
 using oxygen::vortex::sceneprep::RenderItemProto;
 using oxygen::vortex::sceneprep::ScenePrepContext;
-using oxygen::vortex::sceneprep::ScenePrepState;
+using oxygen::vortex::sceneprep::ViewSceneState;
 
-using oxygen::data::GeometryAsset;
 using oxygen::data::LodIndex;
-using oxygen::data::MaterialAsset;
-using oxygen::data::MeshBuilder;
 using oxygen::scene::DistancePolicy;
 using oxygen::scene::FixedPolicy;
 using oxygen::scene::Scene;
-using oxygen::scene::SceneNode;
-using oxygen::scene::SceneNodeFlags;
 using oxygen::scene::ScreenSpaceErrorPolicy;
 
 using oxygen::vortex::sceneprep::testing::MakeGeometryWithLods;
@@ -357,6 +348,89 @@ NOLINT_TEST_F(MeshResolverTest, FixedPolicy_IndexBeyondRange_ClampsToLast)
   // Assert: clamped to last LOD (index 1)
   EXPECT_EQ(Proto().ResolvedMeshIndex(), LodIndex { 1U });
   EXPECT_TRUE(static_cast<bool>(Proto().ResolvedMesh()));
+}
+
+//=== Each view has its own levels ===---------------------------------------//
+
+//! A shape with three levels, looked at by views that remember what they show.
+class ViewSceneStateTest : public MeshResolverTest {
+protected:
+  //! The shape then has the size of its meshes, which is the same at all
+  //! levels.
+  static constexpr auto kNoAssetBox = glm::vec3 { 0.0F };
+
+  auto SetUp() -> void override
+  {
+    MeshResolverTest::SetUp();
+    Node().GetRenderable().SetGeometry(
+      MakeGeometryWithLods(3, kNoAssetBox, kNoAssetBox));
+    // The view stays at its level between 1.8 and 2.2, and between 9 and 11.
+    Node().GetRenderable().SetLodPolicyOverride(DistancePolicy {
+      .thresholds = { 2.0F, 10.0F },
+      .hysteresis_ratio = 0.1F,
+    });
+  }
+
+  //! The level that a view shows from this distance, in radiuses of the shape.
+  auto LookFrom(ViewSceneState& view, const float distance) -> LodIndex
+  {
+    const auto sphere = Node().GetRenderable().GetWorldBoundingSphere();
+    ConfigureView(
+      glm::vec3(sphere) + glm::vec3(distance * sphere.w, 0.0F, 0.0F), 720.0F);
+    const auto node = Node().GetImpl();
+    if (!node.has_value()) {
+      throw std::logic_error("the node is no longer there");
+    }
+    RenderItemProto item { node->get(), Node().GetHandle() };
+    item.SetVisible();
+    item.SetGeometry(Node().GetRenderable().GetGeometry());
+    view.BeginPreparation();
+    MeshResolver(
+      ScenePrepContext { oxygen::frame::SequenceNumber { 1 },
+        oxygen::observer_ptr<const oxygen::ResolvedView> { view_.get() },
+        *scene_, oxygen::observer_ptr { &view } },
+      State(), item);
+    view.EndPreparation();
+    return item.ResolvedMeshIndex();
+  }
+};
+
+//! A view near a shape and one far from it do not change the choice of the
+//! other, and each stays at its level at the border.
+NOLINT_TEST_F(ViewSceneStateTest, EachViewKeepsItsOwnLevel)
+{
+  ViewSceneState near;
+  ViewSceneState far;
+  EXPECT_EQ(LookFrom(near, 1.0F), LodIndex { 0U });
+  EXPECT_EQ(LookFrom(far, 5.0F), LodIndex { 1U });
+
+  for (int frame = 0; frame < 3; ++frame) {
+    EXPECT_EQ(LookFrom(near, 2.1F), LodIndex { 0U });
+    EXPECT_EQ(LookFrom(far, 1.9F), LodIndex { 1U });
+  }
+}
+
+//! A geometry with fewer levels takes the place of the one that was shown.
+NOLINT_TEST_F(ViewSceneStateTest, ALevelThatIsGoneIsNotShown)
+{
+  ViewSceneState view;
+  EXPECT_EQ(LookFrom(view, 10.5F), LodIndex { 2U });
+
+  Node().GetRenderable().SetGeometry(
+    MakeGeometryWithLods(2, kNoAssetBox, kNoAssetBox));
+  EXPECT_EQ(LookFrom(view, 10.5F), LodIndex { 1U });
+}
+
+//! A view does not remember what it no longer meets.
+NOLINT_TEST_F(ViewSceneStateTest, AShapeThatIsNotMetIsForgotten)
+{
+  ViewSceneState view;
+  EXPECT_EQ(LookFrom(view, 5.0F), LodIndex { 1U });
+  EXPECT_EQ(view.FindLod(Node().GetHandle()), LodIndex { 1U });
+
+  view.BeginPreparation();
+  view.EndPreparation();
+  EXPECT_FALSE(view.FindLod(Node().GetHandle()).has_value());
 }
 
 } // namespace

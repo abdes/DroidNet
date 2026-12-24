@@ -20,6 +20,7 @@
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/ScenePrep/RenderItemData.h>
 #include <Oxygen/Vortex/ScenePrep/ScenePrepState.h>
+#include <Oxygen/Vortex/ScenePrep/ViewSceneState.h>
 #include <Oxygen/Vortex/api_export.h>
 
 namespace oxygen::vortex {
@@ -79,6 +80,9 @@ public:
 
   OXGN_VRTX_API void Execute(RenderContext& ctx, SceneTextures& scene_textures);
 
+  //! Forgets what a view that is gone knew about the scene.
+  OXGN_VRTX_API auto RemoveViewState(ViewId view_id) -> void;
+
   OXGN_VRTX_NDAPI auto GetPreparedSceneFrame(ViewId view_id) const
     -> const PreparedSceneFrame*;
 
@@ -109,6 +113,7 @@ private:
   std::unique_ptr<sceneprep::ScenePrepPipeline> scene_prep_;
   sceneprep::ScenePrepState scene_prep_state_;
   std::unordered_map<ViewId, PreparedSceneViewStorage> prepared_views_;
+  std::unordered_map<ViewId, sceneprep::ViewSceneState> view_scene_states_;
 };
 
 } // namespace oxygen::vortex
