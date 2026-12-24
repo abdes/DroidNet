@@ -3,8 +3,8 @@
 `Oxygen.Control` runs commands for every caller and lets programs drive a
 running host application. It holds the command dispatcher and its jobs, the
 event log, and the JSON-RPC control server. The design is
-[commands and remote control](../../../design/runtime/commands-and-remote-control.md);
-commands themselves are [`Oxygen.Commands`](../Commands/README.md).
+[remote control](../../../design/runtime/remote-control.md); commands themselves
+are [`Oxygen.Commands`](../Commands/README.md).
 
 The host composes it: the dispatcher, the event log and the optional server are
 owned by the host and activated in its nursery, so jobs outlive module teardown

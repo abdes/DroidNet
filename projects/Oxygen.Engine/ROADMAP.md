@@ -279,6 +279,20 @@ The loop, its modules and its time.
 | [#275] | 🐞  | Bug  | A critical module that fails does not stop the engine |
 | [#276] | 🐞  | Bug  | Examples update the scene a second time in a frame    |
 
+### Open items of remote control
+
+What an agent, a test or a tool still lacks when it drives a running game. It
+can see the picture, play, stop the time and follow the events. It cannot look
+behind the picture. RT-02 and RT-04 stand on their own, and RT-02 brings the
+most.
+
+| Item    |     | Kind         | What it is                                               |
+| ------- | --- | ------------ | -------------------------------------------------------- |
+| [RT-02] | 💤  | Put&nbsp;off | Kinds of scripts, and debug scripts that a program sends |
+| [RT-03] | 💤  | Put&nbsp;off | What only a debug script may do                          |
+| [RT-04] | 💤  | Put&nbsp;off | A layout of views, described as data                     |
+| [RT-05] | 💤  | Put&nbsp;off | A server that offers all of this to agents through MCP   |
+
 ### Open items of the content pipeline
 
 | Item                                               |     | Kind              | What it is                                                                                                                                                        |
@@ -1030,6 +1044,136 @@ Belongs to: Vortex + Graphics ·
 [Recorder](src/Oxygen/Graphics/Common/CommandRecorder.h) ·
 [Registry](src/Oxygen/Graphics/Common/ResourceRegistry.h)
 
+### RT-02
+
+**Kinds of scripts, and debug scripts.** All scripts are alike today, and a
+pause shows that this is wrong. A game script still gets `on_scene_mutation` in
+a paused frame, so it can go on moving a crane. And no script can open a pause
+menu, because gameplay stands still for all of them.
+
+A script gets a **kind**, which says in whose time it lives. The scripting
+module asks for its turn in a pause (`TicksWhenPaused`) and gives it only to
+those whose time goes on. The engine loop does not change.
+
+| Kind  | Its time   | In a pause             | It lives                                        |
+| ----- | ---------- | ---------------------- | ----------------------------------------------- |
+| Game  | The game's | It gets no hook at all | On a node, for a session                        |
+| Debug | Real time  | It runs                | From the command that sends it until it returns |
+
+A third kind, for scripts of a user interface, comes with the first one that is
+needed.
+
+**A debug script** is Lua that a program sends while the game is paused. It uses
+the API of the game's scripts, and can also wait for a step and run any
+[command](design/runtime/commands.md). So it drives the time: let one step pass,
+look, and go on until the crate is below the ground; then take a picture. Steps
+have a fixed length, so the same script finds the same thing again. That makes
+it a test, too. What it returns is the answer to the command.
+
+`ScriptingModule::ExecuteScript` runs a text already, but only tests use it. It
+gets no frame context, so it sees no scene. It gives back no values. It shares
+its global variables with the scripts of the game.
+
+A design has to settle:
+
+- where in a paused frame a debug script runs, so that it may change the scene
+  and sees the effect in the same frame;
+- its own global variables, in the same Lua state;
+- a limit for its time. Nothing interrupts an endless loop today;
+- what is left of it when it ends, fails or is called off, such as its
+  listeners;
+- that game scripts lose `on_scene_mutation` in a pause, which the
+  [design of scripts](design/scripting/script-instances.md#hooks) promises now.
+
+What happens only in real time, such as a frame that takes too long, is not
+found this way.
+
+Belongs to: Runtime + Scripting ·
+[Pause](design/engine/pause-and-sessions.md#a-paused-frame) ·
+[Scripting module](src/Oxygen/Scripting/Module/ScriptingModule.cpp)
+
+### RT-03
+
+**What only a debug script may do.** The API of the game's scripts finds nodes
+and reads where they are. To find a mistake one needs more, which a game should
+not have:
+
+- the scripts that run, on which node and in which state, and the fields of
+  their `self`;
+- everything that is on a node;
+- the node at a point of the picture. The renderer can find it already, for
+  tools that show its picture in their own window
+  (`RequestPublishedRuntimeViewPick`);
+- the times of the processor, by phase. They are only drawn in the
+  [overlay](design/runtime/debug-ui.md#times).
+
+It waits for RT-02.
+
+Belongs to: Runtime + Scripting · [Script API](design/scripting/script-api.md) ·
+[Renderer](src/Oxygen/Vortex/Renderer.h)
+
+### RT-04
+
+**A layout of views, as data.** One frame can answer several questions at once:
+lit from the front, as wires from above, only the shadows from the lamp. The
+renderer does this already, and the
+[MultiView example](Examples/MultiView/README.md) shows how much it can do. But
+views are written in C++, and the player has one.
+
+A small JSON text describes them, checked by a schema like every other file of
+the engine. A program sends it with a command, or the player gets it at its
+start:
+
+```json
+{
+  "views": [
+    { "name": "front", "camera": "scene" },
+    {
+      "name": "behind the crane",
+      "camera": { "position": [4, 12, 3], "look_at": [0, 0, 2] },
+      "mode": "wireframe",
+      "show": { "shadows": false },
+      "size": [1280, 720]
+    }
+  ]
+}
+```
+
+A view says where its camera is, or that it is the one of the scene, and what
+differs from the main view: the view mode, the features, the size.
+`host.snapshot` takes the picture of any of them by its name, all from the same
+frame. The window goes on showing the game, unless the layout gives a view a
+place in it.
+
+No script is needed for this, and none should be. A script would only move a
+camera from one step to the next, by sending a layout again.
+
+A design has to settle:
+
+- where the cameras live. In a scene of their own, no script of the game finds
+  them;
+- that a view which is not shown is drawn only in a frame in which somebody asks
+  for its picture. Otherwise the times that one measures are not those of the
+  game;
+- how the pictures of a whole layout are taken from one frame.
+
+It does not wait for RT-02.
+
+Belongs to: Runtime + Vortex · [Host](design/runtime/host.md#the-views) ·
+[Views](design/vortex/multi-view-composition.md)
+
+### RT-05
+
+**A server for agents.** Agents speak the Model Context Protocol, and the player
+speaks JSON-RPC. A small program between them would offer a few tools: run a
+debug script, run a command, take a picture, catch up on the events. It adds no
+abilities. It lets agents in that have no shell and no client of their own, and
+the user can allow or forbid each tool.
+
+It comes last. With RT-02 it becomes small.
+
+Belongs to: Runtime · [Remote control](design/runtime/remote-control.md)
+
 ### VX-OFFSCREEN-01
 
 **Headless lifecycle.** Qualify a supported full-engine headless application/CI
@@ -1267,6 +1411,10 @@ original text is in Git:
 [VX-MATERIAL-01]: https://github.com/abdes/DroidNet/issues/111
 [VX-LIGHT-01]: https://github.com/abdes/DroidNet/issues/116
 [RT-01]: https://github.com/abdes/DroidNet/issues/78
+[RT-02]: #rt-02
+[RT-03]: #rt-03
+[RT-04]: #rt-04
+[RT-05]: #rt-05
 [SR-01]: https://github.com/abdes/DroidNet/issues/102
 [VX-VIS-01]: plan/VX-VIS-01-visibility.md
 [#18]: https://github.com/abdes/DroidNet/issues/18

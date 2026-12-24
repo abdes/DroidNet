@@ -1,153 +1,270 @@
 # Player
 
-- **Purpose:** The program that runs one cooked scene as a game does, and tells
-  whoever started it what happens.
+- **Purpose:** How the player runs one cooked scene as a game would, lets it be
+  stopped and played again, and tells others how it goes.
 - **Status:** Built.
-- **Reviewed:** Not yet
+- **Reviewed:** 2026-12-24
 
-[Launch](#launch) · [Command line](#command-line) · [Behavior](#behavior) ·
-[Control and events](#control-and-events) · [Exit gates](#exit-gates)
+[Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
+[Terms](#terms) · [Design](#design) · [Decisions](#decisions) ·
+[Limits](#limits) · [Reference](#reference)
 
-The player runs a cooked scene through its active camera with scripting and
-input, the way a shipped game would, and reports to whoever launched it. It
-shows the scene exactly as it was made. How the scene is started, with its
-camera and its input contexts, is [scene instantiation](scene-instantiation.md).
+The player is a small program: it takes a file that says which content and which
+scene, and shows this scene through its own camera, with its scripts and its
+input. It adds nothing and corrects nothing. What is wrong with the scene can be
+seen in it. It stays open when a scene cannot be shown or has been stopped, and
+"play" reads everything again. So one player serves a whole day of trying things
+out, by hand or [from another program](remote-control.md).
 
-An SDK executable (`bin/Oxygen.Player.exe`) with a window, Vortex, input and
-scripting, and no physics: it reads no physics sidecar. It is built on
-`Oxygen.Host`, and its debug UI (console, command palette, viewport toolbar,
-Play/Pause/Stop) and its pause and stop behaviour are specified in
-[runtime host and debug UI](runtime-host.md).
+## Why
 
-## Launch
+Somebody has built a harbour in a tool. There, everything looks fine. But a tool
+has its own camera, its own light, and shows a scene also when half of it is
+missing. Is it still fine when it is played?
 
-`Oxygen.Player.exe --launch <file>`; the file validates against
-`oxygen.player-launch.schema.json`:
+So it has to be tried out, fifty times a day. A program that starts for it each
+time needs seconds, and closes its window over and over. If the scene has a
+mistake, it is gone before one can read why.
 
-| Field            | Meaning                                                                                                                                                                 |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schema_version` | `4`.                                                                                                                                                                    |
-| `mounts`         | Ordered cooked roots or PAK files (a `.pak` file), highest precedence last.                                                                                             |
-| `scene`          | Scene virtual path, e.g. `/Content/Scenes/Level/Level.oscene`.                                                                                                          |
-| `source_mounts`  | Source mount folders by mount name, which external scripts' mount paths name; enables source reload when non-empty.                                                     |
-| `window`         | Title, `mode` (`windowed` or `borderless`), framebuffer size in physical pixels while windowed, VSync and frame cap (`0` is off, else frames per second); all optional. |
-| `control`        | Optional; starts the control server below: `port` (`0`, the default, takes an ephemeral one) and `exit_when_owner_leaves` (default `false`).                            |
+## What happens
 
-Relative paths are relative to the launch file's folder. A launch file that
-breaks the schema, or names a mount or source mount folder that does not exist,
-ends the process with an error naming the file, the value and the rule.
+| #   | Situation                                               | What happens                                                                           |
+| --- | ------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| L1  | The player starts with a launch file                    | A window opens, says "Loading", and then shows the scene                               |
+| L2  | The launch file is wrong                                | No window. The program ends and names the file, the value and the rule                 |
+| L3  | The content is missing, damaged or too old              | The window says what is wrong, and stays. "Play" tries again                           |
+| L4  | The scene does not exist, or cannot be built            | The same                                                                               |
+| L5  | Something small is missing, such as the starting camera | It is played. The [issues](scene-instantiation.md) are in the answer and in the events |
+| L6  | Somebody clicks "stop"                                  | The harbour disappears, the window says "Stopped"                                      |
+| L7  | The content is cooked again, then "play"                | The new content is shown                                                               |
+| L8  | "Stop" comes while the scene is still loading           | The loading is called off. "Play" is told that the session ended                       |
+| L9  | "Play" comes while a game runs                          | It is refused, with the reason                                                         |
+| L10 | A script switches to another camera                     | The view follows, as a cut                                                             |
+| L11 | A script has a mistake                                  | The rest goes on. The mistake is an event, with file and line                          |
+| L12 | A script or a person ends the program                   | It ends, with the exit code 0                                                          |
 
-No setting persists between launches; the launch file is the whole input: the
-player neither loads nor saves archived console variables or console history
-(`EngineConfig::load_console_state` and `save_console_state` are both off).
-Every Play reads the launch file again and takes its `mounts` and `scene`, so a
-launcher that publishes content to new roots rewrites the file before Play.
-`control` and `source_mounts` apply at launch only. `window` sets the window a
-launch opens with; a launcher changes a running player's display mode, window
-size, VSync and frame rate limit with `host.window.mode`, `host.window.size`,
-`gfx.vsync` and `ngin.target_fps`. A borderless window covers its display at the
-desktop resolution; its size applies once it is windowed again.
+## The idea
 
-## Command line
+**The launch file is all that the player knows. Each "play" reads it again and
+begins from nothing.**
 
-`Oxygen.Player.exe -l <launch file> [options]`. The options are for runs that
-somebody starts by hand, and override the launch file:
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> Loading: start
+  Loading --> Playing: scene is there
+  Loading --> Failed: something is wrong
+  Loading --> Stopped: stop
+  Playing --> Stopped: stop
+  Failed --> Loading: play
+  Stopped --> Loading: play
+```
 
-| Option                    | Effect                                                                                            |
-| ------------------------- | ------------------------------------------------------------------------------------------------- |
-| `-l`, `--launch <file>`   | The launch file; required.                                                                        |
-| `-w`, `--resolution WxH`  | Client size.                                                                                      |
-| `-F`, `--fullscreen`      | Full screen.                                                                                      |
-| `-s`, `--vsync <bool>`    | VSync.                                                                                            |
-| `-r`, `--fps <n>`         | Frame cap; `0` is off.                                                                            |
-| `-f`, `--frames <n>`      | Stop after `n` frames.                                                                            |
-| `-c`, `--cvar name=value` | Set a console variable at startup, parsed for its type; repeatable. An unknown name is a warning. |
-| `--verify-hashes`         | Verify cooked content hashes when mounting.                                                       |
-| `--control [port]`        | Start the control server on a loopback port; `0`, the default, takes an ephemeral one.            |
-| graphics tooling, capture | `--debug-layer`, `--aftermath` and the frame capture options of `RuntimeCli`.                     |
+- What the player shows does not depend on what was played before, or on what
+  was set yesterday. Whoever has the file sees the same harbour.
+- To start the player and to click "play" are the same thing. There is no second
+  way to load a scene, which could behave differently.
+- A failure is a state like any other, and not an end.
 
-`-v <level>` sets the log verbosity. `Examples/RenderScene/Tools/play` writes a
-launch file for a cooked example scene and runs the player with it.
+## Terms
 
-## Behavior
+- **Launch file**: says what to play, and how the window looks at first.
+- **Session**: one game, from "play" to its end, as the
+  [engine](../engine/pause-and-sessions.md#sessions) knows it.
+- **Launcher**: a program that starts the player and drives it.
+- **Outcome**: what becomes of a "play": the scene and its camera, or the reason
+  why not.
 
-- Mounts the roots in order on its first frame, as a Play remounts them:
-  prepared on the loop, a verified pak checked with awaited reads, the whole set
-  committed or none of it. It then loads the scene, instantiates it with
-  scripts, and renders through the scene's active camera every frame, so a
-  script that moves or switches the camera moves the view. Aspect follows the
-  window according to the camera's Auto/Fixed policy.
-- A scene without an active camera, or a scene that fails to load, shows a
-  message in the window and reports a lifecycle failure; the process stays up so
-  the user can read it.
-- A pak whose requirements the roots and paks mounted below it do not meet
-  ([patch admission](../content/patch-resolution.md#compatibility-validation))
-  is refused the same way, at launch or at a Play's remount: `scene_failed` with
-  code `player.launch.dependency_missing`, a message naming the pak, and a
-  `refusal` holding the pak and each failed requirement (mount, asset or
-  texture, key, type, failure, and the type or mount found). Every other refusal
-  of the mounts has its code too: `content_missing` (no such pak or index),
-  `content_refused` (another format or version, corrupt or unverifiable),
-  `source_key_conflict` (with a `refusal` naming both sources),
-  `content_unreadable` (an I/O failure) or `mount_failed`, each under
-  `player.launch.`. A refused launch begins no session.
-- Input reaches the scene's mapping contexts. Closing the window, `ngin.quit`,
-  or `oxygen.app.request_stop()` ends the process. The toolbar's Stop and
-  `ngin.session.end` end only the play session
-  ([pause and sessions](../engine/pause-and-sessions.md)).
+## Design
 
-## Control and events
+### Parts
 
-With `control` in the launch file, or `--control`, the player starts the
-[control server](commands-and-remote-control.md#4-control-server): a launcher
-reads the discovery file of the process it started, connects with `rpc.hello`
-(as owner, when it set `exit_when_owner_leaves`) and runs commands as JSON-RPC
-methods:
+| Part                                                    | It decides                                            | It refuses to         |
+| ------------------------------------------------------- | ----------------------------------------------------- | --------------------- |
+| [Launch file](../../src/Oxygen/Player/LaunchFile.h)     | What is to be played, and if the file is right        | Guess what is missing |
+| [Player module](../../src/Oxygen/Player/PlayerModule.h) | When a scene is loaded, shown and given up            | Improve a scene       |
+| [Events](../../src/Oxygen/Player/PlayerProtocol.h)      | How it is told to other programs                      | Know who listens      |
+| [Host](host.md)                                         | Window, views, start and end                          | Know what a scene is  |
+| [Scene instantiation](scene-instantiation.md)           | What is in the scene, and which camera it starts with | Show it               |
 
-| Command                      | Effect                                                                                                                                                                                                                                                                                                                                                                    |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ngin.session.begin [scene]` | Reads the launch file again, remounts its cooked roots and PAK files as one prepared mount set and begins a session on `scene` (a scene virtual path; the launch file's scene when omitted); refused while one runs ([runtime host](runtime-host.md#44-session-lifecycle)). Replies with the load outcome: the scene and the camera it is viewed through, or the failure. |
-| `ngin.pause`, `ngin.resume`  | Pause or resume the engine.                                                                                                                                                                                                                                                                                                                                               |
-| `ngin.step [frames]`         | Simulates `frames` frames (default 1) and stays paused; replies once they have run.                                                                                                                                                                                                                                                                                       |
-| `ngin.session.end`           | Ends the session; the process stays up. Replies once it has ended.                                                                                                                                                                                                                                                                                                        |
-| `ngin.quit`                  | Ends the process.                                                                                                                                                                                                                                                                                                                                                         |
+What they promise:
 
-The toolbar's Play, Pause, Step and Stop run the same commands. The player
-publishes these topics to the event log; their data is validated by
-`oxygen.player-events.schema.json`, and `log` and `command` events come from the
-control server:
+- Each "play" has one outcome, whatever comes in between.
+- After a session, nothing of it is left: no node, no script, no input context.
+- What has failed can be read: in the window, in the log, in the answer and in
+  the events, in the same words.
 
-| Topic        | Data                                                                                                                                                                |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lifecycle`  | `session_started`, `scene_loaded`, `scene_failed` (with issues), `paused`, `resumed`, `session_ended`, `stopping`. `stopping` means the process is ending.          |
-| `diagnostic` | A [script diagnostic](../scripting/script-diagnostics.md#what-a-diagnostic-says)                                                                                    |
-| `gpu_work`   | A [GPU work summary](../vortex/gpu-work-summary.md#41-types), only when its `revision` changes (at most twice a second), while some client subscribes to `gpu_work` |
-| `stats`      | `fps`, whole frames per second from the engine's sampled rate, when it changes (at most twice a second), while some client subscribes to `stats`                    |
+### Playing
 
-A `scene_failed` is followed by `session_ended`, so the launcher can play again;
-a play whose remount fails reports both too. While a client subscribes to
-`gpu_work` the player holds a GPU timeline lease, released when the last
-subscriber leaves; the lease survives sessions. When the owner disconnects and
-`exit_when_owner_leaves` is set, the player stops.
+"Play" is the command `ngin.session.begin`. The strip gives it, the console, and
+a launcher. The player gives it to itself when it starts. Then:
 
-Script diagnostics come from the scripting module's handlers (hook errors,
-source reload) and from instantiation: attach problems are published after
-`scene_loaded`, and a script whose compilation fails later is reported when it
-fails (`SceneScriptAttachment`'s late diagnostic handler).
+1. The launch file is read again. A launcher that has cooked into a new folder
+   has written this folder into it.
+2. The engine [begins a session](../engine/pause-and-sessions.md#sessions).
+3. The content is mounted: all of it, or nothing. What was mounted before is
+   replaced, so nothing old can be seen (L7).
+4. The scene is loaded and [built](scene-instantiation.md), behind the
+   [stage](host.md#the-stage). The window says "Loading".
+5. It is shown at the start of a frame.
+6. "Play" gets its answer, with the name of the camera.
 
-The `gpu_work` payload mirrors `GpuWorkSummary` field for field, with buckets
-written as their catalog ids (`"base_pass"`), never enum values, and
-`schema_version` from `GpuWorkSummary::kSchemaVersion`. The player module
-serializes it on the engine thread when it sees a new `revision`; Vortex does
-not know the event format.
+Steps 3 to 5 are one task, a [coroutine](../engine/coroutines.md) that takes
+many frames. Meanwhile the window, the console and all commands go on.
 
-## Exit gates
+### Stopping
 
-| ID    | Check                                                                                                                                                                                                                                       |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| SIP-1 | Instantiation tests for each record family, the starting camera and its first-camera fallback, the starting input contexts and their priorities, a missing asset and an unsupported record.                                                 |
-| SIP-2 | RenderScene loads every maintained scene with the same result as before the move.                                                                                                                                                           |
-| SIP-3 | The player loads a launch file, applies its window settings, renders through the starting camera with the starting input contexts active, follows a script's camera and context switches, and publishes lifecycle and log events.           |
-| SIP-4 | A failing script in the player publishes its diagnostic; a source edit reloads it while running.                                                                                                                                            |
-| SIP-5 | `ngin.session.end` ends the session and leaves the process ready for `ngin.session.begin`; `ngin.quit` ends the process cleanly; a bad launch file fails with a schema diagnostic.                                                          |
-| SIP-6 | Subscribing to `gpu_work` produces schema-valid `gpu_work` events, one per summary revision; the last unsubscribe or disconnect stops them and releases the timeline lease; no `gpu_work` event is published before the first subscription. |
+"Stop" ends the session, not the program. The scene stays until all modules have
+said goodbye to it. Then the stage is empty, and the window says "Stopped".
+
+If the scene is still loading, the task is called off (L8). It stops where it
+was waiting. What it had begun is thrown away, and a file that arrives late
+finds nobody who is interested in it. This is also true when "stop" comes so
+early that the session has not even begun: "play" is told that it did not.
+
+The view keeps its size and its textures, for the next scene. Its history ends:
+the new harbour does not begin with the exposure of the old one.
+
+### What it shows
+
+The view goes through the camera that is active in the scene, in each frame
+anew. A script that moves it, or
+[chooses another one](../content/scene-asset.md), moves the view (L10). A camera
+with a fixed shape keeps it, with bars at the sides. There is no free camera, no
+other light and no exposure of its own.
+
+When a script writes to the log or fails, it goes on as in every other program
+that [runs scripts](../scripting/script-diagnostics.md) (L11). With source
+folders in the launch file, scripts can lie outside of the content, and are
+[read again](../scripting/reloading-scripts.md) when they change.
+
+### Telling others
+
+A launcher wants to know more than a person sees. So the player publishes
+[events](remote-control.md#following): what becomes of a session, the mistakes
+in scripts, how fast it runs, and what the graphics card does.
+
+The answer to "play" is the outcome. The events say the same to everybody else.
+They always come in this order: a session has started, its scene is there or has
+failed, it has ended. A launcher that sees the end can play again.
+
+When the content is refused, there is a code for each reason, and for a
+[patch](../content/patch-resolution.md) also what it was missing. So a tool can
+say "cook again" instead of showing a text that it does not understand.
+
+### Walk through: cooked again
+
+```mermaid
+sequenceDiagram
+  participant launcher as Launcher
+  participant player as Player
+  participant task as Loading task
+  participant stage as Stage
+  launcher->>player: 1. stop
+  Note over launcher: 2. cooks,<br/>writes the file
+  launcher->>player: 3. play
+  Note over player: 4. reads the file
+  player->>task: 5. begin
+  Note over task: 6. mounts, loads,<br/>builds
+  task->>stage: 7. the new harbour
+  player-->>launcher: 8. playing, camera "quay"
+```
+
+1. The harbour disappears. The window stays where the person has put it.
+2. The crane is a little higher now.
+3. The launcher asks, and waits for the answer.
+4. The mounts and the scene come from the file, and nothing from before.
+5. A session begins.
+6. The window says "Loading". It can be moved, and "stop" would work.
+7. The harbour is finished, and is shown in the next frame.
+8. The launcher knows that it can be seen.
+
+**When it fails (L3).** In step 2 the cook was called off, and the folder is
+empty. Step 6 finds this out before anything is loaded. The window says that the
+content could not be mounted, and where. "Play" fails with the code
+`player.launch.content_missing`. The session ends. The launcher cooks again,
+plays again, and the harbour is there.
+
+## Decisions
+
+| #    | Decision                                       | Why                                                                            | Rejected                                                                                                                    |
+| ---- | ---------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| L-D1 | The player stays when a game ends or fails     | A person can read why. The next "play" saves the start of a program            | A new player for each "play". This is how it was. Each time, a new window came up                                           |
+| L-D2 | "Play" always mounts again                     | What was cooked is what is seen                                                | Only when something has changed, if the launcher says so. When it is wrong, one looks at old content and does not know it   |
+| L-D3 | Nothing is saved                               | The same file shows the same harbour, on every computer                        | Keep the settings of the last time. "It works for me" would have one more reason                                            |
+| L-D4 | It shows the camera of the scene, and no other | It is there to show what a player will see                                     | A free camera, to look around. This is what tools have                                                                      |
+| L-D5 | Light and exposure cannot be changed           | They come from the scene alone                                                 | Panels for them. What was set there would be missing in the game                                                            |
+| L-D6 | No physics                                     | Whoever makes scenes cannot author physics yet, so there is nothing to try out | Load it anyway. Nobody could say if what they see is right                                                                  |
+| L-D7 | Loading is called off when the session ends    | A task that is called off can do no harm later                                 | Let it finish, and compare numbers to find out that it is too late. Each step would have to ask                             |
+| L-D8 | The start is a "play" too                      | One way to load a scene, and one set of failures                               | Mount and load once at the start, in its own way. It was like this, and missing content ended the program at the start only |
+
+## Limits
+
+- **One scene at a time.** A script cannot go on to the next level.
+- **No physics** (L-D6). Crates hang in the air, and nothing collides.
+- **It is made for trying out, and is not yet what a studio would ship.** For
+  this there is still missing: the choice of a display, what happens when the
+  graphics card is lost during a game, reports of crashes, exit codes that tell
+  one failure from another, sound, and a pause menu that a script could draw.
+- **Another program could play in its own window.** The session of the engine
+  does not care who had a scene before it. But a tool that wants to play the
+  scene that is being edited still needs a cooked one, and scripts that only
+  begin with the session.
+
+## Reference
+
+### Launch file
+
+`Oxygen.Player --launch <file>`. Its
+[schema](../../src/Oxygen/Player/Schemas/oxygen.player-launch.schema.json) says
+what is allowed. Paths are relative to its folder.
+
+| Field            | What it means                                                                                                         | Read again |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------- | ---------- |
+| `schema_version` | `4`                                                                                                                   | Yes        |
+| `mounts`         | Cooked folders and `.pak` files. [The later one wins](../content/asset-loader.md)                                     | Yes        |
+| `scene`          | The scene, such as `/Content/Scenes/Harbour.oscene`                                                                   | Yes        |
+| `source_mounts`  | Folders of scripts that are outside of the content, by the name of their mount                                        | No         |
+| `window`         | `title`, `mode` (`windowed`, `borderless`), `width` and `height` in physical pixels, `vsync`, `frame_cap` (0 is none) | No         |
+| `control`        | `port` (0 lets the system choose) and `exit_when_owner_leaves`, for [remote control](remote-control.md#owners)        | No         |
+
+What is not read again is changed by [commands](host.md#reference), and by the
+variables `gfx.vsync` and `ngin.target_fps`.
+
+### Command line
+
+The [options of the host](host.md#command-line) win over the launch file. In
+addition:
+
+| Option                    | What it does                                                                           |
+| ------------------------- | -------------------------------------------------------------------------------------- |
+| `-l`, `--launch <file>`   | The launch file                                                                        |
+| `-c`, `--cvar name=value` | Sets a variable at the start. Can be repeated. A name that does not exist is a warning |
+| `--verify-hashes`         | Checks all content when it is mounted                                                  |
+
+`Examples/RenderScene/Tools/play` writes a launch file for a scene of the
+examples and plays it.
+
+### Events
+
+Their form is in the
+[schema](../../src/Oxygen/Player/Schemas/oxygen.player-events.schema.json).
+
+| Topic        | What it tells                                                                                                                 |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `lifecycle`  | `session_started`, `scene_loaded`, `scene_failed`, `paused`, `resumed`, `session_ended`, and `stopping` when the program ends |
+| `diagnostic` | A [mistake in a script](../scripting/script-diagnostics.md#what-a-diagnostic-says)                                            |
+| `stats`      | `fps`, when it changes, while somebody listens                                                                                |
+| `gpu_work`   | A [summary of the graphics card](../vortex/gpu-work-summary.md#41-types), twice a second at most, while somebody listens      |
+
+`scene_failed` has a `code` when the content was refused. Each begins with
+`player.launch.`:
+
+| Code                  | What is wrong                                                            |
+| --------------------- | ------------------------------------------------------------------------ |
+| `content_missing`     | There is no such pak, or no index in the folder                          |
+| `content_refused`     | Another format or version, or damaged                                    |
+| `content_unreadable`  | It could not be read                                                     |
+| `dependency_missing`  | A pak needs something that is not mounted below it. `refusal` lists what |
+| `source_key_conflict` | Two mounts say that they are the same. `refusal` names both              |
+| `mount_failed`        | Anything else                                                            |

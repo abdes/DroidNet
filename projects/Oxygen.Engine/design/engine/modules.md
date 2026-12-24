@@ -108,8 +108,8 @@ Then, in this order:
 5. Whoever wanted to know is told (M5).
 
 Modules join between frames, usually before the first one. The
-[host](../runtime/runtime-host.md) offers a call for a module that the
-application cannot do without: when it refuses, the program does not start.
+[host](../runtime/host.md) offers a call for a module that the application
+cannot do without: when it refuses, the program does not start.
 
 ### The order
 

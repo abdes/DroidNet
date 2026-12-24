@@ -399,8 +399,8 @@ They are not scene data and are never cooked.
 4. **Launch or reuse.** No player: start `Oxygen.Player.exe` from the installed
    SDK on the launch file, read the discovery file of that process and connect
    to its
-   [control server](../../../Oxygen.Engine/design/runtime/commands-and-remote-control.md#4-control-server)
-   as owner; the player plays the launch file's scene. A player running: end its
+   [control server](../../../Oxygen.Engine/design/runtime/remote-control.md) as
+   owner; the player plays the launch file's scene. A player running: end its
    session, then run `ngin.session.begin` with the scene; the player reads the
    launch file again and remounts, so the cook from step 2 is always seen.
 5. **Focus.** On every session start the player window comes to the front with

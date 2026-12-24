@@ -199,7 +199,7 @@ file, and some of them come only when a compiler has finished.
   scene is half made. So the host shows it only when all is done, and throws it
   away when somebody has left (N11).
 - **It says no to a model.** The scene of a model has no start. The player
-  [refuses to play it](player.md#behavior).
+  [refuses to play it](player.md#what-happens).
 - **It decides about the list.** The player shows a scene with issues, and
   passes the list on. It does not show one without a camera.
 - **It may add what is its own**, once the scene is there. The examples make a

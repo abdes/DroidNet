@@ -30,10 +30,9 @@ sees. Then they look for a fault that is not in their game.
 In scope: what the engine does for pause, steps and sessions. Not in scope, and
 who owns it:
 
-- What a session shows, and the buttons for it:
-  [runtime host](../runtime/runtime-host.md#4-pause-frame-step-and-play-sessions)
-  and [player](../runtime/player.md).
-- The commands: [commands](../runtime/commands-and-remote-control.md).
+- What a session shows: [player](../runtime/player.md).
+- The buttons for it: [debug UI](../runtime/debug-ui.md#play-controls).
+- The commands: [commands](../runtime/commands.md).
 
 ## What happens
 
@@ -315,4 +314,4 @@ The commands are `ngin.pause`, `ngin.resume`, `ngin.step` and
 `ngin.session.end`. The last two answer when the steps have run and the session
 has ended. To begin a session, one must know what to play, so
 `ngin.session.begin` comes from the application, for example
-[the player](../runtime/player.md#control-and-events).
+[the player](../runtime/player.md#playing).

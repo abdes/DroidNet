@@ -345,8 +345,8 @@ and a wrong name is the likely cause.
 
 The person in front of the game sees a message instead of the scene when the
 load fails, and the scene with less in it otherwise. The
-[player](../runtime/player.md#behavior) shows the first. The details are in the
-log and in the list that the host gets from instantiation.
+[player](../runtime/player.md#what-happens) shows the first. The details are in
+the log and in the list that the host gets from instantiation.
 
 ### How the format grows
 

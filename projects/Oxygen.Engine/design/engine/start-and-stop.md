@@ -155,7 +155,7 @@ sequenceDiagram
 3. In this frame the command is carried out, and the frame is finished.
 4. The graphics card finishes the last pictures.
 5. Nothing is sent to it any more.
-6. The renderer joined before the application, so it leaves after it.
+6. The player let the renderer join last, so it leaves first.
 7. Textures and buffers go back.
 8. They are freed.
 9. The volume of the horn is saved. The program ends with 0.

@@ -161,36 +161,39 @@ pair are read together.
 
 ## Engine: running a scene
 
-| Document                                                                                                                  | First impression                                                                             |
-| ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| [runtime/scene-composition.md](../../projects/Oxygen.Engine/design/runtime/scene-composition.md)                          | How scenes in scenes become one.                                                             |
-| [runtime/scene-instantiation.md](../../projects/Oxygen.Engine/design/runtime/scene-instantiation.md)                      | How a loaded scene becomes one that runs.                                                    |
-| [runtime/live-instances.md](../../projects/Oxygen.Engine/design/runtime/live-instances.md)                                | How an instance is changed while the scene runs.                                             |
-| [runtime/player.md](../../projects/Oxygen.Engine/design/runtime/player.md)                                                | The player: launch, behavior, events. Read it with the host.                                 |
-| [runtime-core/runtime-host.md](../../projects/Oxygen.Engine/design/runtime/runtime-host.md) ◆                             | Host, play sessions, debug UI and player, with a review log and a build diary in the header. |
-| [runtime-core/commands-and-remote-control.md](../../projects/Oxygen.Engine/design/runtime/commands-and-remote-control.md) | One idea, stated in a sentence: every interaction is a command.                              |
-| [engine/README.md](../../projects/Oxygen.Engine/design/engine/README.md)                                                  | What the core is for, and where each design is.                                              |
-| [engine/coroutines.md](../../projects/Oxygen.Engine/design/engine/coroutines.md)                                          | Why everything that takes time is a coroutine.                                               |
-| [engine/frame.md](../../projects/Oxygen.Engine/design/engine/frame.md)                                                    | What happens in a frame, and in which order.                                                 |
-| [engine/modules.md](../../projects/Oxygen.Engine/design/engine/modules.md)                                                | How a part joins the engine, and how it leaves.                                              |
-| [engine/execution-model.md](../../projects/Oxygen.Engine/design/engine/execution-model.md)                                | What runs on other threads, and what waits for what.                                         |
-| [engine/time.md](../../projects/Oxygen.Engine/design/engine/time.md)                                                      | Equal steps, long frames, and the clocks.                                                    |
-| [engine/pause-and-sessions.md](../../projects/Oxygen.Engine/design/engine/pause-and-sessions.md)                          | Pause, single steps and play sessions.                                                       |
-| [engine/start-and-stop.md](../../projects/Oxygen.Engine/design/engine/start-and-stop.md)                                  | The way up and the way down.                                                                 |
-| [scripting/README.md](../../projects/Oxygen.Engine/design/scripting/README.md)                                            | What scripts are for, and where each design is.                                              |
-| [scripting/script-instances.md](../../projects/Oxygen.Engine/design/scripting/script-instances.md)                        | What a script may do, and when it is called.                                                 |
-| [scripting/script-parameters.md](../../projects/Oxygen.Engine/design/scripting/script-parameters.md)                      | What can be set on a script. Holds the comparison with other engines.                        |
-| [scripting/starting-scripts.md](../../projects/Oxygen.Engine/design/scripting/starting-scripts.md)                        | How the scripts of a scene get ready.                                                        |
-| [scripting/reloading-scripts.md](../../projects/Oxygen.Engine/design/scripting/reloading-scripts.md)                      | How a saved file reaches the game.                                                           |
-| [scripting/checking-scripts.md](../../projects/Oxygen.Engine/design/scripting/checking-scripts.md)                        | How a mistake is found before the script runs.                                               |
-| [scripting/script-diagnostics.md](../../projects/Oxygen.Engine/design/scripting/script-diagnostics.md)                    | Starts with what the user sees.                                                              |
-| [scripting/script-api.md](../../projects/Oxygen.Engine/design/scripting/script-api.md)                                    | What all functions for scripts have in common.                                               |
-| [scripting/script-events.md](../../projects/Oxygen.Engine/design/scripting/script-events.md)                              | How scripts tell each other something, and how they hear the keys.                           |
-| [scripting/scene-scripting-api.md](../../projects/Oxygen.Engine/design/scripting/scene-scripting-api.md)                  | What a script can do with nodes and the sky.                                                 |
-| [scripting/content-scripting-api.md](../../projects/Oxygen.Engine/design/scripting/content-scripting-api.md)              | What a script can do with materials and geometry.                                            |
-| [profiling/profiling-scopes.md](../../projects/Oxygen.Engine/design/profiling/profiling-scopes.md)                        | Clear system context and diagrams.                                                           |
-| [profiling/gpu-timing.md](../../projects/Oxygen.Engine/design/profiling/gpu-timing.md)                                    | Clear. Check it against the GPU work summary.                                                |
-| [profiling/adding-profiling-scopes.md](../../projects/Oxygen.Engine/design/profiling/adding-profiling-scopes.md)          | A guide that begins with a mental model.                                                     |
+| Document                                                                                                         | First impression                                                      |
+| ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| [runtime/scene-composition.md](../../projects/Oxygen.Engine/design/runtime/scene-composition.md)                 | How scenes in scenes become one.                                      |
+| [runtime/scene-instantiation.md](../../projects/Oxygen.Engine/design/runtime/scene-instantiation.md)             | How a loaded scene becomes one that runs.                             |
+| [runtime/live-instances.md](../../projects/Oxygen.Engine/design/runtime/live-instances.md)                       | How an instance is changed while the scene runs.                      |
+| [runtime/player.md](../../projects/Oxygen.Engine/design/runtime/player.md)                                       | How one cooked scene is played, stopped and played again.             |
+| [runtime/README.md](../../projects/Oxygen.Engine/design/runtime/README.md)                                       | What stands between the engine and a program that shows a world.      |
+| [runtime/host.md](../../projects/Oxygen.Engine/design/runtime/host.md)                                           | How a program gets a window, shows a scene, starts and ends.          |
+| [runtime/debug-ui.md](../../projects/Oxygen.Engine/design/runtime/debug-ui.md)                                   | What is drawn over the picture to look inside a running program.      |
+| [runtime/commands.md](../../projects/Oxygen.Engine/design/runtime/commands.md)                                   | Why everything that somebody does is a command.                       |
+| [runtime/remote-control.md](../../projects/Oxygen.Engine/design/runtime/remote-control.md)                       | How another program sees, drives and follows a running one.           |
+| [engine/README.md](../../projects/Oxygen.Engine/design/engine/README.md)                                         | What the core is for, and where each design is.                       |
+| [engine/coroutines.md](../../projects/Oxygen.Engine/design/engine/coroutines.md)                                 | Why everything that takes time is a coroutine.                        |
+| [engine/frame.md](../../projects/Oxygen.Engine/design/engine/frame.md)                                           | What happens in a frame, and in which order.                          |
+| [engine/modules.md](../../projects/Oxygen.Engine/design/engine/modules.md)                                       | How a part joins the engine, and how it leaves.                       |
+| [engine/execution-model.md](../../projects/Oxygen.Engine/design/engine/execution-model.md)                       | What runs on other threads, and what waits for what.                  |
+| [engine/time.md](../../projects/Oxygen.Engine/design/engine/time.md)                                             | Equal steps, long frames, and the clocks.                             |
+| [engine/pause-and-sessions.md](../../projects/Oxygen.Engine/design/engine/pause-and-sessions.md)                 | Pause, single steps and play sessions.                                |
+| [engine/start-and-stop.md](../../projects/Oxygen.Engine/design/engine/start-and-stop.md)                         | The way up and the way down.                                          |
+| [scripting/README.md](../../projects/Oxygen.Engine/design/scripting/README.md)                                   | What scripts are for, and where each design is.                       |
+| [scripting/script-instances.md](../../projects/Oxygen.Engine/design/scripting/script-instances.md)               | What a script may do, and when it is called.                          |
+| [scripting/script-parameters.md](../../projects/Oxygen.Engine/design/scripting/script-parameters.md)             | What can be set on a script. Holds the comparison with other engines. |
+| [scripting/starting-scripts.md](../../projects/Oxygen.Engine/design/scripting/starting-scripts.md)               | How the scripts of a scene get ready.                                 |
+| [scripting/reloading-scripts.md](../../projects/Oxygen.Engine/design/scripting/reloading-scripts.md)             | How a saved file reaches the game.                                    |
+| [scripting/checking-scripts.md](../../projects/Oxygen.Engine/design/scripting/checking-scripts.md)               | How a mistake is found before the script runs.                        |
+| [scripting/script-diagnostics.md](../../projects/Oxygen.Engine/design/scripting/script-diagnostics.md)           | Starts with what the user sees.                                       |
+| [scripting/script-api.md](../../projects/Oxygen.Engine/design/scripting/script-api.md)                           | What all functions for scripts have in common.                        |
+| [scripting/script-events.md](../../projects/Oxygen.Engine/design/scripting/script-events.md)                     | How scripts tell each other something, and how they hear the keys.    |
+| [scripting/scene-scripting-api.md](../../projects/Oxygen.Engine/design/scripting/scene-scripting-api.md)         | What a script can do with nodes and the sky.                          |
+| [scripting/content-scripting-api.md](../../projects/Oxygen.Engine/design/scripting/content-scripting-api.md)     | What a script can do with materials and geometry.                     |
+| [profiling/profiling-scopes.md](../../projects/Oxygen.Engine/design/profiling/profiling-scopes.md)               | Clear system context and diagrams.                                    |
+| [profiling/gpu-timing.md](../../projects/Oxygen.Engine/design/profiling/gpu-timing.md)                           | Clear. Check it against the GPU work summary.                         |
+| [profiling/adding-profiling-scopes.md](../../projects/Oxygen.Engine/design/profiling/adding-profiling-scopes.md) | A guide that begins with a mental model.                              |
 
 ## Engine: proposals
 

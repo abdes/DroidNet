@@ -23,7 +23,7 @@ The ImGui half of the work, Vortex no longer linking ImGui, is specified by its
 owners: the Vortex side in
 [multi-view composition §12.4](multi-view-composition.md#124-surface-layer-sources)
 and the ImGui module, widget and host wiring in
-[runtime host §5.3](../runtime/runtime-host.md#53-oxygenimgui-widgets).
+[debug UI](../runtime/debug-ui.md#drawing-it).
 
 ## 1. Purpose and non-goals
 
@@ -67,10 +67,6 @@ flowchart LR
 | Editor interop  | Managed copy of the snapshot next to `EditorFrameStatistics`; WinUI panel                  | `GpuWorkSummary`, catalog |
 | DemoShell       | Nothing of its own; it gets the overlay from Host                                          | —                         |
 
-Until `Oxygen.Host` exists, `GpuWorkOverlay` lives in DemoShell and moves to
-Host in the [runtime host migration](../runtime/runtime-host.md#8-migration), as
-`StatsOverlay` does.
-
 The editor reaches the summary two ways:
 
 - **In-process viewports.** `EditorModule` already publishes
@@ -80,8 +76,8 @@ The editor reaches the summary two ways:
   record and a WinUI panel draws it. The editor never uses ImGui for this.
 - **Out-of-process player.** The editor subscribes to `gpu_work` on the player's
   control server and reads the events it pushes
-  ([control and events](../runtime/player.md#control-and-events)). The player
-  serializes the summary; Vortex does not know the event format.
+  ([events](../runtime/player.md#events)). The player serializes the summary;
+  Vortex does not know the event format.
 
 The editor-side work is tracked as a GitHub issue opened when implementation
 reaches it; it is outside the scope of this LLD.

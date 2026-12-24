@@ -54,9 +54,9 @@ is said elsewhere:
 
 | Question                                              | Where                                                      |
 | ----------------------------------------------------- | ---------------------------------------------------------- |
-| How does a program make a window and start an engine? | [Runtime host](../runtime/runtime-host.md)                 |
+| How does a program make a window and start an engine? | [Host](../runtime/host.md)                                 |
 | What does the player do with it?                      | [Player](../runtime/player.md)                             |
-| How is a command given, by a key or from outside?     | [Commands](../runtime/commands-and-remote-control.md)      |
+| How is a command given, by a key or from outside?     | [Commands](../runtime/commands.md)                         |
 | Who moves an object, the game or the physics?         | [Scene and simulation](../physics/scene-and-simulation.md) |
 | When does a script run?                               | [Script instances](../scripting/script-instances.md)       |
 | How is an asset loaded?                               | [Asset loader](../content/asset-loader.md)                 |

@@ -5,7 +5,7 @@ runs commands through: the console, toolbars, key bindings and remote clients. A
 command declares typed parameters, a label, availability and a structured
 result; the same declaration gives the console its grammar and help and gives
 remote callers a JSON Schema. The design is
-[commands and remote control](../../../design/runtime/commands-and-remote-control.md).
+[commands](../../../design/runtime/commands.md).
 
 It depends only on Base, OxCo and nlohmann json; it has no UI and no engine
 dependency.

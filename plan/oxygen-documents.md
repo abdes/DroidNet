@@ -309,10 +309,6 @@ marks a fault in the code: the maintainer decides what happens to it.
 
 #### S6.3: runtime and profiling
 
-- [Runtime host](../projects/Oxygen.Engine/design/runtime/runtime-host.md) lists
-  borderless windows as missing. The launch file has them.
-- Runtime host and the design of remote commands speak of milestones of the
-  editor. The engine knows nothing of the editor.
 - No document says how a game is shipped: which files, in which layout.
   [#78](https://github.com/abdes/DroidNet/issues/78) is part of it.
 

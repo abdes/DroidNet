@@ -622,11 +622,11 @@ Automation hardening requirements:
 Panels consume snapshots and live in the application that draws them, not in
 Vortex: DemoShell registers its panels in its own `PanelRegistry`, and
 `Oxygen.Host` provides the GPU work overlay
-([runtime host §5.5](../runtime/runtime-host.md#55-gpu-work-overlay)). Vortex
-exposes data only. DemoShell's Vortex-facing runtime debugging surface is the
-Diagnostics panel. The old Rendering panel name is not kept as a migration alias
-for Vortex samples; clean UX and clear ownership are more valuable than
-preserving an ambiguous panel label.
+([debug UI](../runtime/debug-ui.md#times)). Vortex exposes data only.
+DemoShell's Vortex-facing runtime debugging surface is the Diagnostics panel.
+The old Rendering panel name is not kept as a migration alias for Vortex
+samples; clean UX and clear ownership are more valuable than preserving an
+ambiguous panel label.
 
 Developer workflow target:
 

@@ -5,7 +5,7 @@ of the program its turn, and tells all of them how much time has passed. Input,
 physics, scripts, the renderer and the game itself are modules that join it.
 Whoever writes an application or a new part of the engine uses it. How a program
 gets a window and starts an engine is the business of the
-[host](../../../design/runtime/runtime-host.md).
+[host](../../../design/runtime/host.md).
 
 ## Writing a module
 
@@ -103,5 +103,5 @@ and the commands, the asset loader, the graphics, and the other modules with
 - [OxCo](../OxCo/README.md): how to write and start one.
 - [Commands](../Commands/README.md) and [console](../Console/README.md): how a
   module offers commands and variables.
-- [Runtime host](../../../design/runtime/runtime-host.md): windows, views and
-  the start of a program.
+- [Host](../../../design/runtime/host.md): windows, views and the start of a
+  program.

@@ -170,7 +170,7 @@ reason, and does not guess (G8).
   every problem of a running script and of a reload. For the start of a scene,
   they are in the [result](starting-scripts.md#design).
 - **Another program**, as JSON. The player sends them as
-  [events](../runtime/commands-and-remote-control.md). The form is fixed in a
+  [events](../runtime/remote-control.md#following). The form is fixed in a
   [schema](../../src/Oxygen/Scripting/Analysis/Schemas/oxygen.script-diagnostic.schema.json),
   and a diagnostic that is written and read again is the same.
 - **The cook**, as [its own diagnostics](../cooking/scripts.md), with the code

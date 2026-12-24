@@ -1001,8 +1001,7 @@ Removed from Vortex by this contract:
 | `CompositionView::ForImGui` and the empty ImGui views examples submit     | none; `on_overlay` stays the view-screen compatibility producer       |
 
 The ImGui module, the adapter that registers it as a source and the call-site
-migration are specified in
-[runtime host §5.3](../runtime/runtime-host.md#53-oxygenimgui-widgets). The
+migration are specified in [debug UI](../runtime/debug-ui.md#drawing-it). The
 editor drops its `renderer.enable_imgui` mapping
 (`EditorInterface/EngineRunner.cpp`, `Oxygen.Editor.Interop/src/Config.h`).
 
