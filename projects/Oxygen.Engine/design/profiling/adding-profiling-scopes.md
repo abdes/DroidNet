@@ -269,6 +269,20 @@ Tracy sees:
 2. GPU telemetry scopes,
 3. GPU diagnostic scopes.
 
+Without any work of your own, a trace already shows:
+
+1. the frames, marked by the frame loop,
+2. each phase of a frame, named `Engine.<phase>`, and the wait between frames,
+   named `Engine.Pacing`,
+3. by its name, each module of a phase whose handlers are plain functions: the
+   handlers of the other phases are coroutines, which add their own scopes,
+4. the wait for the GPU to release a frame slot, `Graphics.WaitForFrameSlot`,
+5. the main steps of the renderer, and the update of the scene.
+
+Start from these, and add a scope only where one of them hides what takes the
+time. A CPU scope costs a few hundred nanoseconds in a Tracy build, so put it
+around a stage, never around each node or draw.
+
 ### 8.2 When to Prefer Tracy
 
 Use Tracy when you need:
@@ -348,7 +362,10 @@ Avoid:
 4. adding profiling-only labels to objects that already have a stable debug
    name,
 5. inventing new Tracy-specific compile defines,
-6. linking `TracyClient` outside `Oxygen.Tracy`.
+6. linking `TracyClient` outside `Oxygen.Tracy`,
+7. keeping a CPU scope open while a coroutine waits, when another coroutine of
+   the same thread can open one meanwhile: the scopes of a thread must close in
+   reverse order.
 
 ## 12. Practical Flow
 

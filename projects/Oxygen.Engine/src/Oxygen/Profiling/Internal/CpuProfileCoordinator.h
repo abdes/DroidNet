@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <source_location>
@@ -15,7 +16,7 @@
 namespace oxygen::profiling::internal {
 
 struct CpuScopeState {
-  alignas(std::max_align_t) std::byte tracy_zone_state[16] {};
+  alignas(std::max_align_t) std::array<std::byte, 16> tracy_zone_state {};
   uint8_t flags { 0 };
 };
 

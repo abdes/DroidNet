@@ -98,6 +98,8 @@ target_link_libraries(
     oxygen::graphics-common
     oxygen::content
     oxygen::scripting-analysis
+  PRIVATE
+    oxygen::profiling-cpu
 )
 
 # ------------------------------------------------------------------------------

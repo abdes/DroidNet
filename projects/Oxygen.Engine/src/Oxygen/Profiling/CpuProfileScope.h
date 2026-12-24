@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <source_location>
@@ -29,8 +30,11 @@ public:
   OXYGEN_MAKE_NON_MOVABLE(CpuProfileScope)
 
 private:
-  alignas(std::max_align_t) std::byte tracy_zone_state_[16] {};
+  alignas(std::max_align_t) std::array<std::byte, 16> tracy_zone_state_ {};
   uint8_t flags_ { 0 };
 };
+
+//! Tells the profilers that a frame ends here and the next one begins.
+OXGN_PROF_API auto MarkFrame() -> void;
 
 } // namespace oxygen::profiling

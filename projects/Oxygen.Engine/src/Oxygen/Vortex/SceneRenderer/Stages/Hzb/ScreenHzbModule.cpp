@@ -29,6 +29,7 @@
 #include <Oxygen/Graphics/Common/SubmissionCallback.h>
 #include <Oxygen/Graphics/Common/Texture.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
+#include <Oxygen/Profiling/CpuProfileScope.h>
 #include <Oxygen/Profiling/GpuEventScope.h>
 #include <Oxygen/Profiling/ProfileScope.h>
 #include <Oxygen/Vortex/Diagnostics/Internal/GpuWorkStageTable.h>
@@ -495,6 +496,8 @@ auto ScreenHzbModule::BuildOcclusionPyramid(RenderContext& ctx,
 void ScreenHzbModule::Execute(RenderContext& ctx,
   graphics::CommandRecorder& recorder, SceneTextures& scene_textures)
 {
+  const profiling::CpuProfileScope cpu_scope(
+    "Vortex.ScreenHzb.Execute", profiling::ProfileCategory::kPass);
   current_output_ = {};
   previous_output_ = {};
 

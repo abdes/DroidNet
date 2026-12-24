@@ -63,6 +63,7 @@
 #include <Oxygen/OxCo/Algorithms.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Coroutine.h>
+#include <Oxygen/Profiling/CpuProfileScope.h>
 using oxygen::observer_ptr;
 using oxygen::core::ExecutionModel;
 using oxygen::core::kPhaseRegistry;
@@ -696,6 +697,10 @@ auto RunHandlerImpl(oxygen::co::Co<> awaitable, const EngineModule* module,
 // Overload that accepts a callable and its arguments. If the callable returns
 // an awaitable, invoke it and forward the resulting awaitable to the awaitable
 // overload above; otherwise just invoke it (synchronous handlers).
+//
+// Only a synchronous handler is a profiling scope. The scopes of a thread must
+// close in reverse order, and the coroutine of one handler resumes after that
+// of the next one has started.
 template <typename F, typename... Args>
   requires std::invocable<F, Args...>
 auto RunHandlerImpl(F&& f, EngineModule* module, observer_ptr<FrameContext> ctx,
@@ -706,6 +711,7 @@ auto RunHandlerImpl(F&& f, EngineModule* module, observer_ptr<FrameContext> ctx,
     "This overload should not be used for coroutines");
 
   try {
+    const oxygen::profiling::CpuProfileScope module_scope(module->GetName());
     if constexpr (std::same_as<Ret, void>) {
       std::invoke(std::forward<F>(f), std::forward<Args>(args)...);
     } else {

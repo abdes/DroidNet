@@ -36,6 +36,7 @@
 #include <Oxygen/Graphics/Common/Types/DescriptorVisibility.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Graphics/Common/Types/ResourceViewType.h>
+#include <Oxygen/Profiling/CpuProfileScope.h>
 #include <Oxygen/Profiling/GpuEventScope.h>
 #include <Oxygen/Profiling/ProfileScope.h>
 #include <Oxygen/Vortex/Diagnostics/Internal/GpuWorkStageTable.h>
@@ -1068,6 +1069,8 @@ auto BasePassModule::Execute(RenderContext& ctx,
   graphics::CommandRecorder& recorder, SceneTextures& scene_textures)
   -> BasePassExecutionResult
 {
+  const profiling::CpuProfileScope cpu_scope(
+    "Vortex.BasePass.Execute", profiling::ProfileCategory::kPass);
   last_execution_result_ = {};
   const auto geometry_view_only
     = DrawsGeometryView(config_.shader_debug_mode, config_.render_mode);

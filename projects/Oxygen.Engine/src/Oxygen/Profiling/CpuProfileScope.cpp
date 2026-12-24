@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <cstring>
 #include <source_location>
 #include <string>
 #include <string_view>
@@ -13,6 +12,9 @@
 #include <Oxygen/Profiling/CpuProfileScope.h>
 #include <Oxygen/Profiling/Internal/CpuProfileCoordinator.h>
 #include <Oxygen/Profiling/ProfileScope.h>
+#ifdef OXYGEN_WITH_TRACY
+#  include <Oxygen/Tracy/Cpu.h>
+#endif
 
 namespace oxygen::profiling {
 
@@ -20,8 +22,7 @@ CpuProfileScope::CpuProfileScope(
   const CpuProfileScopeDesc& desc, const std::source_location callsite)
 {
   const auto state = internal::BeginCpuScope(desc, callsite);
-  std::memcpy(
-    tracy_zone_state_, state.tracy_zone_state, sizeof(tracy_zone_state_));
+  tracy_zone_state_ = state.tracy_zone_state;
   flags_ = state.flags;
 }
 
@@ -41,11 +42,17 @@ CpuProfileScope::CpuProfileScope(const std::string_view label,
 
 CpuProfileScope::~CpuProfileScope()
 {
-  internal::CpuScopeState state {};
-  std::memcpy(
-    state.tracy_zone_state, tracy_zone_state_, sizeof(tracy_zone_state_));
-  state.flags = flags_;
-  internal::EndCpuScope(state);
+  internal::EndCpuScope(internal::CpuScopeState {
+    .tracy_zone_state = tracy_zone_state_,
+    .flags = flags_,
+  });
+}
+
+auto MarkFrame() -> void
+{
+#ifdef OXYGEN_WITH_TRACY
+  tracy::cpu::MarkFrame();
+#endif
 }
 
 } // namespace oxygen::profiling

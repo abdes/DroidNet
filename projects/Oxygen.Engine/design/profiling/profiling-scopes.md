@@ -165,7 +165,11 @@ Contract:
 1. it is the engine-owned CPU profiling primitive,
 2. it consumes the same scope metadata model as GPU scopes,
 3. it captures source location automatically,
-4. it does not require a `CommandRecorder`.
+4. it does not require a `CommandRecorder`,
+5. the scopes of one thread close in the reverse order they open.
+
+`MarkFrame` tells the CPU profilers where a frame ends. Only the frame loop
+calls it.
 
 ### 7.2 GPU
 
@@ -238,6 +242,8 @@ flowchart LR
   ProfGPU --> GfxCommon
   D3D12 --> Tracy
   D3D12 --> GfxCommon
+  Engine[Oxygen.Engine] --> ProfCPU
+  Scene[Oxygen.Scene] --> ProfCPU
   Renderer --> ProfGPU
   Renderer --> GfxCommon
 ```

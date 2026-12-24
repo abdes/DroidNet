@@ -23,6 +23,8 @@
 #include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Core/Types/PostProcess.h>
 #include <Oxygen/Core/Types/ResolvedView.h>
+#include <Oxygen/Profiling/CpuProfileScope.h>
+#include <Oxygen/Profiling/ProfileScope.h>
 #include <Oxygen/Scene/Environment/PostProcessVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/ExposureSettings.h>
@@ -621,6 +623,8 @@ auto InitViewsModule::OnFrameStart(
 
 void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
 {
+  const profiling::CpuProfileScope cpu_scope(
+    "Vortex.InitViews.Execute", profiling::ProfileCategory::kPass);
   OnFrameStart(ctx.frame_sequence, ctx.frame_slot);
   (void)scene_textures;
   (void)renderer_;

@@ -20,6 +20,8 @@
 #include <utility>
 #include <vector>
 
+#include <fmt/format.h>
+
 #include <Oxygen/Base/EnumIndexedArray.h>
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/Macros.h>
@@ -51,6 +53,7 @@
 #include <Oxygen/OxCo/Nursery.h>
 #include <Oxygen/OxCo/ThreadPool.h>
 #include <Oxygen/Platform/Platform.h>
+#include <Oxygen/Profiling/CpuProfileScope.h>
 
 namespace oxygen::engine::internal {
 struct EngineTagFactory {
@@ -108,7 +111,8 @@ namespace {
     };
   }
 
-  //! Records how long a phase took when it goes out of scope.
+  //! Shows a phase to the profilers, and records how long it took when it goes
+  //! out of scope.
   class PhaseTimer {
   public:
     using StageTimings
@@ -119,6 +123,7 @@ namespace {
       : stage_timings_(&stage_timings)
       , phase_(phase)
       , clock_(&clock)
+      , profile_scope_(fmt::format("Engine.{}", core::detail::PhaseName(phase)))
       , start_(clock.Now())
     {
     }
@@ -136,6 +141,7 @@ namespace {
     observer_ptr<StageTimings> stage_timings_;
     core::PhaseId phase_;
     observer_ptr<const time::PhysicalClock> clock_;
+    profiling::CpuProfileScope profile_scope_;
     time::PhysicalTime start_;
   };
 } // namespace
@@ -594,6 +600,7 @@ auto AsyncEngine::FrameLoop() -> co::Co<>
     }
 
     LOG_SCOPE_F(1, "Frame {}", frame_number_.get());
+    profiling::MarkFrame();
 
     // Use persistent frame context (views persist across frames with stable
     // IDs)
@@ -738,10 +745,14 @@ auto AsyncEngine::FrameLoop() -> co::Co<>
 
     // Yield control to thread pool before pacing so any residual
     // work doesn't skew the next frame start timestamp.
-    co_await platform_->Threads().Run(
-      [](co::ThreadPool::CancelToken) -> void { });
+    {
+      const profiling::CpuProfileScope yield_scope("Engine.YieldToThreadPool");
+      co_await platform_->Threads().Run(
+        [](co::ThreadPool::CancelToken) -> void { });
+    }
 
     // Measure pacing separately
+    const profiling::CpuProfileScope pacing_scope("Engine.Pacing");
     const auto pacing_start = GetPhysicalClock().Now();
 
     // Deadline-based frame pacing for improved accuracy. Even in uncapped

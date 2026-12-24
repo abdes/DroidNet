@@ -16,6 +16,8 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/ResolvedView.h>
+#include <Oxygen/Profiling/CpuProfileScope.h>
+#include <Oxygen/Profiling/ProfileScope.h>
 #include <Oxygen/Scene/Detail/RenderableComponent.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
@@ -66,6 +68,8 @@ auto ScenePrepPipeline::RecordCollectionFailure(const std::string_view stage,
 auto ScenePrepPipeline::BeginFrameCollection(const scene::Scene& scene,
   frame::SequenceNumber fseq, ScenePrepState& state) -> void
 {
+  const profiling::CpuProfileScope cpu_scope(
+    "Vortex.ScenePrep.CollectFrame", profiling::ProfileCategory::kPass);
   CHECK_F(prepared_view_source_ == PreparedViewSource::kNone,
     "BeginFrameCollection requires FinalizeView before starting a new frame");
 
@@ -120,6 +124,8 @@ auto ScenePrepPipeline::PrepareView(const scene::Scene& scene,
   const ResolvedView& view, frame::SequenceNumber fseq, ScenePrepState& state)
   -> void
 {
+  const profiling::CpuProfileScope cpu_scope(
+    "Vortex.ScenePrep.PrepareView", profiling::ProfileCategory::kPass);
   CHECK_F(frame_collection_ready_,
     "PrepareView requires BeginFrameCollection for the current frame");
   CHECK_F(prepared_view_source_ == PreparedViewSource::kNone,
@@ -200,6 +206,8 @@ auto ScenePrepPipeline::CollectSingleView(const scene::Scene& scene,
 
 auto ScenePrepPipeline::FinalizeView(ScenePrepState& state) -> void
 {
+  const profiling::CpuProfileScope cpu_scope(
+    "Vortex.ScenePrep.FinalizeView", profiling::ProfileCategory::kPass);
   CHECK_F(prepared_view_source_ != PreparedViewSource::kNone,
     "FinalizeView requires PrepareView or CollectSingleView before "
     "finalization");

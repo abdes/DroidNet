@@ -20,6 +20,7 @@ OXGN_TRACY_NDAPI auto BeginZone(std::span<std::byte> storage,
   uint32_t color_rgb24) -> bool;
 
 OXGN_TRACY_API auto EndZone(std::span<const std::byte> storage) -> void;
+OXGN_TRACY_API auto MarkFrame() -> void;
 OXGN_TRACY_API auto CachedSourceLocationCountForTesting() -> std::size_t;
 
 } // namespace oxygen::tracy::cpu

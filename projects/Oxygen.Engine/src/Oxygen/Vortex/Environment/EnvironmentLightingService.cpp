@@ -30,6 +30,8 @@
 #include <Oxygen/Data/TextureResource.h>
 #include <Oxygen/Graphics/Common/CommandRecorder.h>
 #include <Oxygen/Graphics/Common/SubmissionCallback.h>
+#include <Oxygen/Profiling/CpuProfileScope.h>
+#include <Oxygen/Profiling/ProfileScope.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/Environment/SkyAtmosphere.h>
 #include <Oxygen/Scene/Environment/SkySphere.h>
@@ -1254,6 +1256,8 @@ auto EnvironmentLightingService::RenderSkyAndFog(RenderContext& ctx,
   graphics::CommandRecorder& recorder, const SceneTextures& scene_textures)
   -> void
 {
+  const profiling::CpuProfileScope cpu_scope(
+    "Vortex.Environment.RenderSkyAndFog", profiling::ProfileCategory::kPass);
   RefreshStableAtmosphereState(ctx.GetScene().get());
   const auto& local_fog_products
     = PrepareLocalFogForStage14(ctx, recorder, scene_textures);

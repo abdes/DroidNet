@@ -22,6 +22,8 @@
 #include <Oxygen/Graphics/Common/NativeObject.h>
 #include <Oxygen/Graphics/Common/Queues.h>
 #include <Oxygen/Graphics/Common/Types/QueueRole.h>
+#include <Oxygen/Profiling/CpuProfileScope.h>
+#include <Oxygen/Profiling/ProfileScope.h>
 
 namespace oxygen::graphics::internal {
 
@@ -33,7 +35,7 @@ QueueManager::QueueManager()
 auto QueueManager::ForgetKnownResourceState(
   const NativeResource& resource) noexcept -> void
 {
-  std::lock_guard lock(queue_cache_mutex_);
+  std::scoped_lock lock(queue_cache_mutex_);
   for (const auto& [key, entry] : queues_by_key_) {
     if (entry.second) {
       // Aliased queues may be visited again; erasing absent state is harmless
@@ -92,7 +94,7 @@ auto QueueManager::CreateQueues(const QueuesStrategy& queue_strategy,
   }
   std::shared_ptr<const QueueSnapshot> previous;
   {
-    std::lock_guard lock(queue_cache_mutex_);
+    std::scoped_lock lock(queue_cache_mutex_);
     queues_by_key_.swap(replacement);
     previous = std::move(queue_snapshot_);
     queue_snapshot_ = std::move(snapshot);
@@ -121,7 +123,7 @@ auto QueueManager::CreateQueues(const QueuesStrategy& queue_strategy,
 auto QueueManager::GetQueueByName(const QueueKey& key) const
   -> observer_ptr<graphics::CommandQueue>
 {
-  std::lock_guard lk(queue_cache_mutex_);
+  std::scoped_lock lk(queue_cache_mutex_);
   if (key.get().empty()) {
     LOG_F(WARNING, "GetQueueByName called with empty key");
     return {};
@@ -150,7 +152,7 @@ auto QueueManager::GetQueueByName(const QueueKey& key) const
 auto QueueManager::GetQueueByRole(QueueRole role) const
   -> observer_ptr<graphics::CommandQueue>
 {
-  std::lock_guard lk(queue_cache_mutex_);
+  std::scoped_lock lk(queue_cache_mutex_);
   DCHECK_LT_F(role, QueueRole::kMax);
   if (role >= QueueRole::kMax) {
     LOG_F(WARNING, "GetQueueByRole called with invalid role: {}",
@@ -192,16 +194,18 @@ auto QueueManager::WaitForFrameSlot(const frame::Slot slot) -> void
   auto& fences = frame_fences_.at(slot.get());
   for (const auto& fence : fences) {
     if (fence.queue->GetCompletedValue()
-      == (std::numeric_limits<uint64_t>::max)()) {
+      == std::numeric_limits<uint64_t>::max()) {
       if (auto lifetime = fence.queue->BackendLifetimeState()) {
         lifetime->MarkSubmissionFault();
       }
       throw std::runtime_error("Device loss is not a frame completion proof");
     }
     if (fence.queue->GetCompletedValue() < fence.value) {
+      const profiling::CpuProfileScope wait_scope("Graphics.WaitForFrameSlot",
+        profiling::ProfileCategory::kSynchronization);
       fence.queue->Wait(fence.value);
       if (fence.queue->GetCompletedValue()
-        == (std::numeric_limits<uint64_t>::max)()) {
+        == std::numeric_limits<uint64_t>::max()) {
         if (auto lifetime = fence.queue->BackendLifetimeState()) {
           lifetime->MarkSubmissionFault();
         }
@@ -218,7 +222,7 @@ auto QueueManager::SignalFrameSlot(const frame::Slot slot) -> void
   auto& fences = frame_fences_.at(slot.get());
   fences.clear();
   {
-    std::lock_guard lock(queue_cache_mutex_);
+    std::scoped_lock lock(queue_cache_mutex_);
     fences.reserve(queues_by_key_.size());
     for (const auto& [key, entry] : queues_by_key_) {
       const auto& queue = entry.second;

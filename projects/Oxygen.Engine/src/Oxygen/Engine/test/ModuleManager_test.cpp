@@ -7,6 +7,7 @@
 #include <atomic>
 #include <memory>
 #include <ranges>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -19,16 +20,26 @@
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Run.h>
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
+#include <Oxygen/Profiling/CpuScopeObserver.h>
+#include <Oxygen/Profiling/ProfileScope.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace {
 
-using namespace oxygen::core;
-using namespace oxygen::engine;
-using namespace oxygen::engine::test;
-using oxygen::co::testing::TestEventLoop;
-using namespace oxygen::co;
 using oxygen::observer_ptr;
+using oxygen::co::Co;
+using oxygen::co::testing::TestEventLoop;
+using oxygen::core::MakePhaseMask;
+using oxygen::core::PhaseId;
+using oxygen::engine::EngineModule;
+using oxygen::engine::FrameContext;
+using oxygen::engine::MakeModuleMask;
+using oxygen::engine::ModuleManager;
+using oxygen::engine::ModulePriority;
+using oxygen::engine::test::AsyncModule;
+using oxygen::engine::test::DummyModule;
+using oxygen::engine::test::InitModule;
+using oxygen::engine::test::SyncModule;
 
 // Test fixture that owns a ModuleManager and provides helpers built on the
 // public ModuleManager API. This demonstrates how tests can derive filtered
@@ -40,7 +51,7 @@ protected:
 
   // Return non-owning pointers to modules that support the given phase by
   // filtering the view returned by ModuleManager::GetModules().
-  auto GetModulesForPhase(PhaseId id) const -> decltype(auto)
+  [[nodiscard]] auto GetModulesForPhase(PhaseId id) const -> decltype(auto)
   {
     using std::views::filter;
     using std::views::transform;
@@ -57,7 +68,7 @@ protected:
   }
 };
 
-TEST_F(ModuleManagerBasicTest, RegisterMultipleModules_CountAndQueryWork)
+NOLINT_TEST_F(ModuleManagerBasicTest, RegisterMultipleModules_CountAndQueryWork)
 {
   // Arrange
   mgr_.RegisterModule(std::make_unique<DummyModule>(
@@ -76,7 +87,8 @@ TEST_F(ModuleManagerBasicTest, RegisterMultipleModules_CountAndQueryWork)
 
 //! Verify module lifecycle callbacks are invoked during registration and
 //! unregistration
-TEST_F(ModuleManagerBasicTest, ModuleLifecycle_OnAttachedAndOnShutdownCalled)
+NOLINT_TEST_F(
+  ModuleManagerBasicTest, ModuleLifecycle_OnAttachedAndOnShutdownCalled)
 {
   // Arrange
   // Create an external atomic to observe lifecycle state. Construct the
@@ -92,7 +104,7 @@ TEST_F(ModuleManagerBasicTest, ModuleLifecycle_OnAttachedAndOnShutdownCalled)
 
   // Query the module via the public API to ensure it's exposed by GetModule.
   auto opt = mgr_.GetModule("init");
-  ASSERT_TRUE(opt.has_value());
+  ASSERT_HAS_VALUE(opt);
 
   // Act: Unregister the module via public API; this should call OnShutdown
   // and set the external state to 2, and remove it from the manager.
@@ -103,7 +115,7 @@ TEST_F(ModuleManagerBasicTest, ModuleLifecycle_OnAttachedAndOnShutdownCalled)
 
 //! Verify barriered async phase execution gathers all module tasks and awaits
 //! completion
-TEST_F(ModuleManagerBasicTest, AsyncPhaseExecution_BarrieredConcurrency)
+NOLINT_TEST_F(ModuleManagerBasicTest, AsyncPhaseExecution_BarrieredConcurrency)
 {
   // Arrange
   TestEventLoop loop;
@@ -116,7 +128,7 @@ TEST_F(ModuleManagerBasicTest, AsyncPhaseExecution_BarrieredConcurrency)
   mgr_.RegisterModule(std::move(am));
 
   // Act: run ExecutePhase for Input which is BarrieredConcurrency
-  oxygen::co::Run(loop, [&]() -> Co<> {
+  oxygen::co::Run(loop, [&] -> Co<> {
     co_await mgr_.ExecutePhase(
       PhaseId::kInput, observer_ptr<FrameContext> { &ctx });
     co_return;
@@ -128,9 +140,53 @@ TEST_F(ModuleManagerBasicTest, AsyncPhaseExecution_BarrieredConcurrency)
   EXPECT_EQ(am_ptr->calls.back(), "OnInput-end");
 }
 
+//! Writes down when the CPU scopes of the current thread open and close.
+class ScopeRecorder final : public oxygen::profiling::CpuScopeObserver {
+public:
+  auto OnScopeBegin(const oxygen::profiling::CpuProfileScopeDesc& desc) noexcept
+    -> bool override
+  {
+    events.push_back(desc.label);
+    return true;
+  }
+  auto OnScopeEnd() noexcept -> void override { events.emplace_back("end"); }
+
+  std::vector<std::string> events;
+};
+
+//! A profiler must be able to tell which module takes the time of a phase that
+//! runs its modules one after the other.
+NOLINT_TEST_F(
+  ModuleManagerBasicTest, EachModuleOfAnOrderedPhaseIsAProfilingScope)
+{
+  // Arrange
+  constexpr auto kPhases = MakeModuleMask<PhaseId::kFrameStart>();
+  mgr_.RegisterModule(
+    std::make_unique<SyncModule>("first", ModulePriority { 10 }, kPhases));
+  mgr_.RegisterModule(
+    std::make_unique<SyncModule>("second", ModulePriority { 20 }, kPhases));
+  TestEventLoop loop;
+  FrameContext ctx;
+  ScopeRecorder scopes;
+
+  // Act
+  {
+    const oxygen::profiling::ScopedCpuScopeObserver observing { scopes };
+    oxygen::co::Run(loop, [&] -> Co<> {
+      co_await mgr_.ExecutePhase(
+        PhaseId::kFrameStart, observer_ptr<FrameContext> { &ctx });
+    });
+  }
+
+  // Assert
+  EXPECT_EQ(scopes.events,
+    (std::vector<std::string> { "first", "end", "second", "end" }));
+}
+
 //! Verify unregistering modules removes them from manager and rebuilds phase
 //! cache
-TEST_F(ModuleManagerBasicTest, UnregisterModule_RemovesFromManagerAndPhaseCache)
+NOLINT_TEST_F(
+  ModuleManagerBasicTest, UnregisterModule_RemovesFromManagerAndPhaseCache)
 {
   // Arrange
   mgr_.RegisterModule(std::make_unique<DummyModule>(
@@ -153,7 +209,7 @@ TEST_F(ModuleManagerBasicTest, UnregisterModule_RemovesFromManagerAndPhaseCache)
 }
 
 //! Verify modules with equal priority maintain registration order (stable sort)
-TEST_F(ModuleManagerBasicTest, EqualPriorities_PreserveRegistrationOrder)
+NOLINT_TEST_F(ModuleManagerBasicTest, EqualPriorities_PreserveRegistrationOrder)
 {
   // Arrange
   mgr_.RegisterModule(std::make_unique<SyncModule>(
@@ -171,7 +227,7 @@ TEST_F(ModuleManagerBasicTest, EqualPriorities_PreserveRegistrationOrder)
 }
 
 //! Verify ordered sync phases execute modules sequentially in priority order
-TEST_F(ModuleManagerBasicTest, SyncPhaseExecution_OrderedByPriority)
+NOLINT_TEST_F(ModuleManagerBasicTest, SyncPhaseExecution_OrderedByPriority)
 {
   // Arrange
   FrameContext ctx; // Need real FrameContext for error handling
@@ -188,7 +244,7 @@ TEST_F(ModuleManagerBasicTest, SyncPhaseExecution_OrderedByPriority)
   // is a coroutine; run it on a TestEventLoop and co_await it to ensure
   // synchronous handlers were invoked.
   TestEventLoop loop;
-  oxygen::co::Run(loop, [&]() -> Co<> {
+  oxygen::co::Run(loop, [&] -> Co<> {
     co_await mgr_.ExecutePhase(
       PhaseId::kFrameStart, observer_ptr<FrameContext> { &ctx });
     co_return;
@@ -204,7 +260,7 @@ TEST_F(ModuleManagerBasicTest, SyncPhaseExecution_OrderedByPriority)
 
 //! Verify multiple async modules run concurrently and all complete in barriered
 //! phase
-TEST_F(ModuleManagerBasicTest, MultipleAsyncModules_ConcurrentExecution)
+NOLINT_TEST_F(ModuleManagerBasicTest, MultipleAsyncModules_ConcurrentExecution)
 {
   // Arrange
   TestEventLoop loop;
@@ -222,7 +278,7 @@ TEST_F(ModuleManagerBasicTest, MultipleAsyncModules_ConcurrentExecution)
   mgr_.RegisterModule(std::move(a2));
 
   // Act: run ExecutePhase on Input which should await both coroutine handlers
-  oxygen::co::Run(loop, [&]() -> Co<> {
+  oxygen::co::Run(loop, [&] -> Co<> {
     co_await mgr_.ExecutePhase(
       PhaseId::kInput, observer_ptr<FrameContext> { &ctx });
     co_return;
@@ -238,7 +294,8 @@ TEST_F(ModuleManagerBasicTest, MultipleAsyncModules_ConcurrentExecution)
 }
 
 //! Verify GetModule returns optional that reflects module registration state
-TEST_F(ModuleManagerBasicTest, GetModuleOptional_ReflectsRegistrationState)
+NOLINT_TEST_F(
+  ModuleManagerBasicTest, GetModuleOptional_ReflectsRegistrationState)
 {
   // Arrange
   mgr_.RegisterModule(std::make_unique<DummyModule>(
@@ -247,7 +304,7 @@ TEST_F(ModuleManagerBasicTest, GetModuleOptional_ReflectsRegistrationState)
   // Act/Assert: GetModule returns value, UnregisterModule removes it
   {
     auto opt = mgr_.GetModule("solo");
-    ASSERT_TRUE(opt.has_value());
+    ASSERT_HAS_VALUE(opt);
     EXPECT_EQ(opt->get().GetName(), std::string_view("solo"));
   }
 

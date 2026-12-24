@@ -24,6 +24,7 @@
 #include <Oxygen/Graphics/Common/Shaders.h>
 #include <Oxygen/Graphics/Common/Texture.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
+#include <Oxygen/Profiling/CpuProfileScope.h>
 #include <Oxygen/Profiling/GpuEventScope.h>
 #include <Oxygen/Profiling/ProfileScope.h>
 #include <Oxygen/Vortex/Diagnostics/Internal/GpuWorkStageTable.h>
@@ -277,6 +278,8 @@ auto TranslucencyModule::Execute(RenderContext& ctx,
   graphics::CommandRecorder& recorder, SceneTextures& scene_textures)
   -> TranslucencyExecutionResult
 {
+  const profiling::CpuProfileScope cpu_scope(
+    "Vortex.Translucency.Execute", profiling::ProfileCategory::kPass);
   auto result = TranslucencyExecutionResult {
     .requested = mesh_processor_ != nullptr
       && ctx.current_view.prepared_frame != nullptr
