@@ -14,7 +14,8 @@
 
 namespace oxygen::vortex::sceneprep {
 
-//! Configuration for the Collection phase (scene traversal/extraction).
+//! Configuration for the Collection phase (extraction from the shapes of a
+//! scene).
 /*!
  ### Contracts
 

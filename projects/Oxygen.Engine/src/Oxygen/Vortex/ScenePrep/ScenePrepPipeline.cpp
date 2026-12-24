@@ -8,7 +8,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <tuple>
 
 #include <fmt/format.h>
 
@@ -21,8 +20,7 @@
 #include <Oxygen/Scene/Detail/RenderableComponent.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
-#include <Oxygen/Scene/SceneTraversal.h>
-#include <Oxygen/Scene/Types/Traversal.h>
+#include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Vortex/ScenePrep/RenderItemProto.h>
 #include <Oxygen/Vortex/ScenePrep/ScenePrepContext.h>
 #include <Oxygen/Vortex/ScenePrep/ScenePrepPipeline.h>
@@ -85,19 +83,12 @@ auto ScenePrepPipeline::BeginFrameCollection(const scene::Scene& scene,
     fseq, ::oxygen::observer_ptr<const ResolvedView>(nullptr), scene);
   prep_state_->ResetFrameData();
 
-  state.ReserveCapacityForItems(scene.GetNodeCount());
-
-  auto traversal = scene::SceneTraversal(scene.shared_from_this());
-  std::ignore = traversal.Traverse(
-    [&](const auto& visited, bool /*dry_run*/) -> scene::VisitResult {
-      const auto& node_impl = *visited.node_impl;
-      if (!node_impl
-            .template HasComponent<scene::detail::RenderableComponent>()) {
-        return scene::VisitResult::kContinue;
-      }
+  scene.ForEachNodeWith<scene::detail::RenderableComponent>(
+    [&](const scene::NodeHandle& handle, const scene::SceneNodeImpl& node_impl,
+      const scene::detail::RenderableComponent& /*shape*/) -> void {
       DLOG_F(3, "Node: {}", node_impl.GetName());
       try {
-        RenderItemProto item { node_impl, visited.handle };
+        RenderItemProto item { node_impl, handle };
         CollectImpl(ctx_, *prep_state_, item);
 
         if (!item.IsDropped()) {
@@ -116,7 +107,6 @@ auto ScenePrepPipeline::BeginFrameCollection(const scene::Scene& scene,
       } catch (const std::exception& ex) {
         RecordCollectionFailure("node_collect", ctx_, &node_impl, ex);
       }
-      return scene::VisitResult::kContinue;
     });
 }
 
@@ -185,22 +175,16 @@ auto ScenePrepPipeline::CollectSingleView(const scene::Scene& scene,
 
   state.ReserveCapacityForItems(scene.GetNodeCount());
 
-  auto traversal = scene::SceneTraversal(scene.shared_from_this());
-  std::ignore = traversal.Traverse(
-    [&](const auto& visited, bool /*dry_run*/) -> scene::VisitResult {
-      const auto& node_impl = *visited.node_impl;
-      if (!node_impl
-            .template HasComponent<scene::detail::RenderableComponent>()) {
-        return scene::VisitResult::kContinue;
-      }
+  scene.ForEachNodeWith<scene::detail::RenderableComponent>(
+    [&](const scene::NodeHandle& handle, const scene::SceneNodeImpl& node_impl,
+      const scene::detail::RenderableComponent& /*shape*/) -> void {
       DLOG_F(3, "Node: {}", node_impl.GetName());
       try {
-        RenderItemProto item { node_impl, visited.handle };
+        RenderItemProto item { node_impl, handle };
         CollectImpl(ctx_, *prep_state_, item);
       } catch (const std::exception& ex) {
         RecordCollectionFailure("node_collect", ctx_, &node_impl, ex);
       }
-      return scene::VisitResult::kContinue;
     });
 }
 

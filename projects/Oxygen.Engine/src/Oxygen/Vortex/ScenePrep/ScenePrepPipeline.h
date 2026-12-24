@@ -45,7 +45,7 @@ public:
 
   virtual ~ScenePrepPipeline() = default;
 
-  //! Runs the frame-shared scene traversal and rebuilds per-frame caches.
+  //! Goes once over the shapes of the scene and rebuilds per-frame caches.
   OXGN_VRTX_API auto BeginFrameCollection(const scene::Scene& scene,
     frame::SequenceNumber fseq, ScenePrepState& state) -> void;
 
@@ -57,8 +57,8 @@ public:
   //! Finalizes the current view after PrepareView() populated transient state.
   OXGN_VRTX_API auto FinalizeView(ScenePrepState& state) -> void;
 
-  //! Explicit fused harness/test path for one isolated scene-view traversal.
-  //! Traverses the full scene node table once with an active view.
+  //! Explicit fused harness/test path for one isolated view of a scene.
+  //! Goes once over the shapes of the scene with an active view.
   OXGN_VRTX_API auto CollectSingleView(const scene::Scene& scene,
     ::oxygen::observer_ptr<const ResolvedView> view, frame::SequenceNumber fseq,
     ScenePrepState& state) -> void;
@@ -109,7 +109,7 @@ public:
   {
   }
 
-  //! Traverse scene and run collection extractors.
+  //! Run the collection extractors on one shape.
   auto CollectImpl(std::optional<ScenePrepContext> ctx, ScenePrepState& state,
     RenderItemProto& item) -> void override
   {

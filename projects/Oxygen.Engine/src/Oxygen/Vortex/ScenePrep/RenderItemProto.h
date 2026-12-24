@@ -157,7 +157,7 @@ private:
 
  ### Usage Patterns
 
- - Construct from a `scn::SceneNodeImpl` during collection traversal.
+ - Construct from a `scn::SceneNodeImpl` during collection.
  - Fill `proto` (transform/material/geometry), then decide LOD/submeshes.
  - Emit one or many `RenderItemData` derived from `proto` to the output list.
 

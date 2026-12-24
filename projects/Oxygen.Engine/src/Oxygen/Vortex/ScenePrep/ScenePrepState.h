@@ -215,7 +215,7 @@ public:
   {
     // Clear per-view transient data while preserving frame-phase caches
     // (filtered node list and cached node basics) so later views can reuse the
-    // frame traversal without inheriting the previous view's collected items.
+    // frame collection without inheriting the previous view's collected items.
     view_local_ = {};
     if (draw_emitter_) {
       draw_emitter_->ResetViewData();
@@ -223,7 +223,7 @@ public:
   }
 
   //! Add a node pointer to the cached filtered scene nodes list. Populated
-  //! during Frame-phase traversal and used during View-phase to reconstruct
+  //! during the frame phase and used during View-phase to reconstruct
   //! `RenderItemProto` objects rapidly without scanning the full scene.
   //! This method deduplicates consecutive inserts (many producers emit
   //! multiple RenderItemData entries per node) by checking the last added

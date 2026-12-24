@@ -70,8 +70,8 @@ This module must preserve the following invariants from
   the selected current view
 - downstream stages consume the published prepared-scene payload for the current
   view selected in `RenderContext`
-- the desktop runtime path pays one full scene traversal per scene per frame,
-  then only per-view refinement over cached candidates
+- the desktop runtime path goes once over the shapes of a scene per frame, then
+  only per-view refinement over cached candidates
 
 ## 2. Interface Contracts
 
@@ -143,7 +143,7 @@ class InitViewsModule {
 | Source        | Data                         | Access Pattern                                               |
 | ------------- | ---------------------------- | ------------------------------------------------------------ |
 | Renderer Core | `RenderContext::frame_views` | Per-frame view set materialized from published runtime views |
-| Renderer Core | `RenderContext::scene`       | Active scene for one frame-shared ScenePrep traversal        |
+| Renderer Core | `RenderContext::scene`       | Active scene for one frame-shared pass over its shapes       |
 | SceneTextures | Resolution, format config    | Via SceneTexturesConfig                                      |
 
 ### 3.2 Outputs
@@ -170,7 +170,7 @@ SceneRenderer::OnRender(ctx)
   ├─ InitViewsModule::Execute(ctx, scene_textures)
   │     │
   │     ├─ ScenePrepPipeline::BeginFrameCollection(scene, frame_id, persistent_state)
-  │     │     └─ one full scene traversal for the scene + one frame-global motion-history resolution pass
+  │     │     └─ one pass over the shapes of the scene + one frame-global motion-history resolution pass
   │     │
   │     ├─ for each published view:
   │     │     ├─ ScenePrepPipeline::PrepareView(scene, view, frame_id, persistent_state)
@@ -250,7 +250,7 @@ void InitViewsModule::Execute(RenderContext& ctx,
 
   CHECK_NOTNULL_F(scene, "InitViewsModule requires an active scene");
 
-  // Exactly one full scene traversal for the scene in this frame, including
+  // Exactly one pass over the shapes of the scene in this frame, including
   // frame-global motion-history / transform-resolution work.
   scene_prep_->BeginFrameCollection(*scene, frame_id, state);
 
@@ -271,7 +271,7 @@ void InitViewsModule::Execute(RenderContext& ctx,
 
 Phase 3 implements CPU view refinement with this required cost model:
 
-1. perform one full scene traversal to build frame-shared candidate caches
+1. go once over the shapes of the scene to build frame-shared candidate caches
 2. in the frame-shared phase, resolve current/previous transform and deformation
    publication handles once per node
 3. for each published view, iterate cached candidates only
@@ -300,7 +300,7 @@ It must not reconstruct previous-frame identity from traversal order.
 ## 9. Testability Approach
 
 1. **Unit test:** Construct `InitViewsModule` with a mock scene containing known
-   geometry. Verify one frame-shared collection traversal and correct per-view
+   geometry. Verify one frame-shared collection pass and correct per-view
    refinement for a given camera.
 2. **Integration test:** Run full InitViews → DepthPrepass → BasePass pipeline.
    Verify that GBuffer contains data only for geometry present in the published

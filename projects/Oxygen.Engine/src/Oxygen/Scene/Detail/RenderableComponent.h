@@ -44,6 +44,7 @@ namespace oxygen::scene::detail {
 */
 class RenderableComponent final : public Component {
   OXYGEN_COMPONENT(RenderableComponent)
+  OXYGEN_COMPONENT_LISTED
   OXYGEN_COMPONENT_REQUIRES(TransformComponent)
 
 public:

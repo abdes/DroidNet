@@ -54,7 +54,9 @@ This LLD closes those gaps.
 
 ### 1.4 Non-Negotiable Design Goals
 
-1. **One full scene traversal per scene per frame.**
+1. **Stage 2 goes once over the shapes of a scene per frame**, and never over
+   its other nodes. The scene keeps the
+   [list of its shapes](../composition/component-store.md#who-has-what).
 2. **Zero full scene traversals in downstream stages.**
 3. **No pass is allowed to rediscover pass routing from the scene graph.**
 4. **The canonical published payload must be stable, explicit, and
@@ -320,18 +322,18 @@ This budget is mandatory for the normal desktop runtime path.
 
 | Operation                                                                          | Allowed Count                |
 | ---------------------------------------------------------------------------------- | ---------------------------- |
-| full scene graph traversal for one active scene                                    | exactly 1 per frame          |
+| full scene graph traversal                                                         | 0                            |
+| pass over the shapes of one active scene                                           | exactly 1 per frame          |
 | scan over cached filtered candidates                                               | at most 1 per published view |
 | build pass routing / partitions                                                    | exactly 1 per published view |
-| full scene graph traversal in stages 3, 9, 18, 22                                  | 0                            |
 | reclassification of material/pass routing from raw scene data in downstream stages | 0                            |
 
 Interpretation:
 
-- Vortex may pay `O(scene)` once per scene per frame
+- Vortex may pay `O(shapes)` once per scene per frame
 - Vortex may then pay `O(candidates_for_view)` per view
-- Vortex must not degrade into `O(scene * number_of_views * number_of_passes)`
-- previous-frame motion identity must also be resolved in the `O(scene)` phase,
+- Vortex must not degrade into `O(shapes * number_of_views * number_of_passes)`
+- previous-frame motion identity must also be resolved in the `O(shapes)` phase,
   not once per view
 - current authoritative producer state is instance-keyed, while renderer
   publications/history are LOD-aware render identities materialized for the
@@ -342,7 +344,7 @@ Interpretation:
 If a frame ever contains multiple distinct scenes, the budget applies per scene:
 
 - one `ScenePrepState` per active scene domain
-- one full traversal per scene
+- one pass over the shapes per scene
 - per-view preparation for the views that belong to that scene
 
 Scene preparation handles one scene per `ScenePrepState`.
@@ -523,7 +525,7 @@ This is required even when:
 
 Shared across views:
 
-- one full scene traversal
+- one pass over the shapes of the scene
 - frame-shared candidate filtering
 - view-invariant cached node basics
 
@@ -547,8 +549,8 @@ The contract is:
 
 ## 9. Testability Approach
 
-1. **Traversal-budget test:** Instrument the runtime path and verify one full
-   scene traversal for one scene across an N-view frame.
+1. **Budget test:** Instrument the runtime path and verify one pass over the
+   shapes of one scene across an N-view frame.
 2. **Downstream no-retraversal test:** Verify stage 3 and stage 9 execute
    without invoking scene traversal utilities.
 3. **Publication test:** Verify each published view receives a distinct
