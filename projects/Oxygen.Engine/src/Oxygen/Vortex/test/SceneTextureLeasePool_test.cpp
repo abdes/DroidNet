@@ -5,13 +5,16 @@
 //===----------------------------------------------------------------------===//
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <stdexcept>
 #include <tuple>
+#include <vector>
 
 #include <glm/ext/vector_uint2.hpp>
 
 #include <Oxygen/Core/Types/Format.h>
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Graphics/Common/ResourceRegistry.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Internal/RetainedTexturePool.h>
@@ -220,6 +223,82 @@ TEST(SceneTextureLeasePoolTest, ColorReadersDoNotRetainAttachmentFamily)
   next.Retire(*graphics);
   next.Release();
   graphics->GetDeferredReclaimer().ProcessAllDeferredReleases();
+}
+
+//! Each frame in flight holds the leases of its views, however many there are.
+TEST(SceneTextureLeasePoolTest, LimitFollowsTheViewsOfTheFramesInFlight)
+{
+  constexpr auto kViews = std::size_t { 7U };
+  FakeGraphics graphics;
+  SceneTextureLeasePool pool(graphics, MakeConfig(), 1U);
+  const auto key = SceneTextureLeaseKey::FromConfig(MakeConfig());
+  auto in_flight = std::vector<oxygen::vortex::SceneTextureLease> {};
+
+  for (auto frame = 1U; frame <= oxygen::frame::kFramesInFlight.get();
+    ++frame) {
+    pool.OnFrameStart(oxygen::frame::SequenceNumber { frame });
+    pool.ExpectLeases(kViews);
+    for (auto view = std::size_t { 0U }; view < kViews; ++view) {
+      EXPECT_NO_THROW(in_flight.push_back(pool.Acquire(key)));
+    }
+  }
+
+  EXPECT_EQ(in_flight.size(), kViews * oxygen::frame::kFramesInFlight.get());
+}
+
+//! Leases beyond those that were announced are still a fault.
+TEST(SceneTextureLeasePoolTest, LeasesThatNeverComeBackHitTheLimit)
+{
+  FakeGraphics graphics;
+  SceneTextureLeasePool pool(graphics, MakeConfig(), 1U);
+  const auto key = SceneTextureLeaseKey::FromConfig(MakeConfig());
+  auto lost = std::vector<oxygen::vortex::SceneTextureLease> {};
+  const auto lose_one_per_frame = [&] -> void {
+    for (auto frame = 1U; frame <= 100U; ++frame) {
+      pool.OnFrameStart(oxygen::frame::SequenceNumber { frame });
+      pool.ExpectLeases(1U);
+      lost.push_back(pool.Acquire(key));
+    }
+  };
+
+  EXPECT_THROW(lose_one_per_frame(), std::runtime_error);
+}
+
+//! A size that is gone, such as one a window had, gives its memory back; the
+//! size in use keeps its textures.
+TEST(SceneTextureLeasePoolTest, ReleasesFamiliesThatNobodyUses)
+{
+  FakeGraphics graphics;
+  SceneTextureLeasePool pool(graphics, MakeConfig());
+  const auto old_key = SceneTextureLeaseKey::FromConfig(MakeConfig());
+  const auto new_key
+    = SceneTextureLeaseKey::FromConfig(MakeConfig({ 320U, 180U }));
+  pool.OnFrameStart(oxygen::frame::SequenceNumber { 1U });
+  std::ignore = pool.Acquire(old_key);
+
+  constexpr auto kLastFrame = SceneTextureLeasePool::kMaxIdleFrames + 2U;
+  for (auto frame = std::uint64_t { 2U }; frame <= kLastFrame; ++frame) {
+    pool.OnFrameStart(oxygen::frame::SequenceNumber { frame });
+    std::ignore = pool.Acquire(new_key);
+  }
+
+  EXPECT_EQ(pool.GetLeaseCountForKey(old_key), 0U);
+  EXPECT_EQ(pool.GetLeaseCountForKey(new_key), 1U);
+  EXPECT_EQ(pool.GetAllocationCount(), 2U);
+}
+
+//! Whoever still reads a family keeps it, however long that takes.
+TEST(SceneTextureLeasePoolTest, KeepsAnIdleFamilyThatIsStillHeld)
+{
+  FakeGraphics graphics;
+  SceneTextureLeasePool pool(graphics, MakeConfig());
+  const auto key = SceneTextureLeaseKey::FromConfig(MakeConfig());
+  pool.OnFrameStart(oxygen::frame::SequenceNumber { 1U });
+  const auto held = pool.Acquire(key);
+
+  pool.OnFrameStart(oxygen::frame::SequenceNumber { 100U });
+
+  EXPECT_TRUE(pool.Holds(held.GetSceneTextures()));
 }
 
 } // namespace

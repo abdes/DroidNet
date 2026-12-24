@@ -1394,6 +1394,10 @@ void SceneRenderer::BeginFrame(const frame::SequenceNumber sequence,
     return sequence.get()
       > entry.second.frame_sequence.get() + frame::kFramesInFlight.get();
   });
+  scene_texture_pool_.OnFrameStart(sequence);
+  if (!scene_texture_pool_.Holds(*inspected_scene_textures_)) {
+    inspected_scene_textures_ = &scene_textures_;
+  }
   scene_color_pool_->OnFrameStart(sequence);
   for (auto* artifact : {
          &resolved_scene_color_artifact_,
@@ -1650,6 +1654,9 @@ void SceneRenderer::RenderViewFamily(RenderContext& ctx)
   }
   const auto allocations_before_frame
     = scene_texture_pool_.GetAllocationCount();
+  scene_texture_pool_.ExpectLeases(
+    static_cast<std::size_t>(std::ranges::count_if(ctx.frame_views,
+      [](const auto& view) -> bool { return view.is_scene_view; })));
   auto rendered_scene_view_count = std::size_t { 0U };
   auto auxiliary_products
     = std::unordered_map<CompositionView::AuxOutputId, AuxiliaryProduct> {};

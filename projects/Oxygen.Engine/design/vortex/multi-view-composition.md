@@ -682,9 +682,13 @@ artifacts have been created for later consumers.
 6. Two simultaneously live views with the same descriptor key must receive two
    different leases unless the renderer serializes them and proves the first
    lease has no remaining readers/writers.
-7. Pool exhaustion is an explicit validation failure in M06A. It must not
-   silently fall back to unbounded allocation during steady-state editor-grid
-   rendering.
+7. Pool exhaustion is an explicit failure. A key may have as many live leases as
+   the frames in flight have views, and at least 16. So any number of views of
+   one size can be drawn, and a lease that never comes back still hits a limit
+   instead of eating up the memory.
+8. A family that nobody has used for twice the frames in flight is released. A
+   window that is made larger passes through many sizes, and each one would
+   otherwise keep its memory for good.
 
 ### 9.3 Persistent Per-View Resources
 
