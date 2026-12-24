@@ -237,7 +237,7 @@ Beside their code, and staying there.
 | [Control/README.md](../../projects/Oxygen.Engine/src/Oxygen/Control/README.md)                                                         | Points to its design.                                      |
 | [Console/README.md](../../projects/Oxygen.Engine/src/Oxygen/Console/README.md)                                                         | Goals, model, policy.                                      |
 | [Composition/README.md](../../projects/Oxygen.Engine/src/Oxygen/Composition/README.md)                                                 | Status first, then a good account of hybrid storage.       |
-| [Composition/truly-global-objects.md](../../projects/Oxygen.Engine/src/Oxygen/Composition/Docs/truly-global-objects.md)                | A real problem, then its solution.                         |
+| [Composition/truly-global-objects.md](../../projects/Oxygen.Engine/design/truly-global-objects/README.md)                              | A real problem, then its solution.                         |
 | [Core/README.md](../../projects/Oxygen.Engine/src/Oxygen/Core/README.md)                                                               | Describes one validation pattern; its title should say so. |
 | [Core/Types/README.md](../../projects/Oxygen.Engine/src/Oxygen/Core/Types/README.md)                                                   | Short.                                                     |
 | [Core/Tools/README.md](../../projects/Oxygen.Engine/src/Oxygen/Core/Tools/README.md)                                                   | Short.                                                     |
