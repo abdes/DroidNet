@@ -200,7 +200,7 @@ void Scene::PreserveWorldTransform(SceneNode& node, SceneNodeImpl* node_impl,
    preserve_world_transform is true
 
  @note This method will terminate the program if the \p node does not belong to
- this scene. For cross-scene operations, use the appropriate adoption APIs.
+ this scene.
 
  @note **Atomicity:** Only hierarchy pointers are modified without
  destroying/recreating node data. Either fully succeeds or leaves scene
@@ -217,7 +217,6 @@ void Scene::PreserveWorldTransform(SceneNode& node, SceneNodeImpl* node_impl,
  @return true if operation succeeded, false if invalid node
 
  @see ReparentNode() for moving nodes to specific parents
- @see AdoptNodeAsRoot() for adopting nodes from other scenes as roots
  @see UnlinkNode() for the underlying hierarchy unlinking operation
  @see PreserveWorldTransform() for the transform preservation implementation
 */
@@ -327,7 +326,7 @@ auto Scene::MakeNodesRoot(std::span<SceneNode> nodes,
  - Transform dirty flags are updated for affected nodes
 
  @note This method will terminate the program if either node does not belong to
- this scene. For cross-scene operations, use the appropriate adoption APIs.
+ this scene.
 
  @note **Atomicity:** Only hierarchy pointers are modified without
  destroying/recreating node data. Either fully succeeds or leaves scene
@@ -346,7 +345,6 @@ auto Scene::MakeNodesRoot(std::span<SceneNode> nodes,
  cycle
 
  @see MakeNodeRoot() for moving nodes to become root nodes
- @see AdoptNode() for adopting nodes from other scenes with new parents
  @see LinkChild() for the underlying hierarchy linking operation
  @see PreserveWorldTransform() for the transform preservation implementation
 */

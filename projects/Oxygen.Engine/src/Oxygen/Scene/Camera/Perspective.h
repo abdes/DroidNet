@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <memory>
 #include <optional>
 
 #include <Oxygen/Composition/Component.h>
@@ -73,6 +74,15 @@ public:
 
   OXYGEN_DEFAULT_COPYABLE(PerspectiveCamera)
   OXYGEN_DEFAULT_MOVABLE(PerspectiveCamera)
+
+  [[nodiscard]] auto IsCloneable() const noexcept -> bool override
+  {
+    return true;
+  }
+  [[nodiscard]] auto Clone() const -> std::unique_ptr<Component> override
+  {
+    return std::make_unique<PerspectiveCamera>(*this);
+  }
 
   //! Sets the vertical field of view (FOV) in radians.
   /*!
@@ -247,7 +257,7 @@ protected:
     -> void override;
 
 private:
-  auto ResolveAspectRatio(const ViewPort& target) const -> float;
+  [[nodiscard]] auto ResolveAspectRatio(const ViewPort& target) const -> float;
 
   static constexpr float kDefaultNearPlane = 0.1F;
   static constexpr float kDefaultFarPlane = 1000.0F;

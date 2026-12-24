@@ -19,6 +19,7 @@
 #include <vector>
 
 #include <Oxygen/Base/Logging.h>
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Sha256.h>
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Core/Scripting/ScriptExecutable.h>
@@ -29,6 +30,14 @@
 #include <Oxygen/Scene/Types/ScriptSlotIndex.h>
 
 namespace oxygen::scene {
+
+namespace {
+  auto IsActive(const ScriptingComponent::Slot& slot) noexcept -> bool
+  {
+    return slot.State() == ScriptingComponent::Slot::CompileState::kReady
+      && !slot.IsDisabled() && slot.Executable() != nullptr;
+  }
+} // namespace
 
 auto ScriptingComponent::AddSlot(std::shared_ptr<const data::ScriptAsset> asset,
   const int32_t execution_order) -> void
@@ -51,8 +60,7 @@ auto ScriptingComponent::RemoveSlot(const Slot& slot) -> bool
   }
   const auto slot_index
     = ScriptSlotIndex(static_cast<uint32_t>(std::distance(slots_.begin(), it)));
-  const bool was_active = it->compile_state_ == Slot::CompileState::kReady
-    && !it->IsDisabled() && it->Executable() != nullptr;
+  const bool was_active = IsActive(*it);
   slots_.erase(it);
   if (was_active && mutation_collector_) {
     mutation_collector_->CollectScriptSlotDeactivated(owner_node_, slot_index);
@@ -227,8 +235,7 @@ auto ScriptingComponent::MarkSlotReady(const Slot& slot,
 
   const auto slot_index = ScriptSlotIndex(
     static_cast<uint32_t>(std::distance(slots_.begin(), slot_it)));
-  const bool was_active = slot_it->compile_state_ == Slot::CompileState::kReady
-    && !slot_it->IsDisabled() && slot_it->Executable() != nullptr;
+  const bool was_active = IsActive(*slot_it);
   const auto prev_hash
     = was_active ? slot_it->Executable()->ContentHash() : base::Sha256Digest {};
 
@@ -257,8 +264,7 @@ auto ScriptingComponent::MarkSlotCompilationFailed(
 
   const auto slot_index = ScriptSlotIndex(
     static_cast<uint32_t>(std::distance(slots_.begin(), slot_it)));
-  const bool was_active = slot_it->compile_state_ == Slot::CompileState::kReady
-    && !slot_it->IsDisabled() && slot_it->Executable() != nullptr;
+  const bool was_active = IsActive(*slot_it);
 
   if (slot_it->compile_state_ == Slot::CompileState::kCompilationFailed) {
     return true;
@@ -282,13 +288,26 @@ auto ScriptingComponent::EmitActiveSlotDeactivations() const -> void
     return;
   }
   for (size_t i = 0; i < slots_.size(); ++i) {
-    const auto& slot = slots_.at(i);
-    if (slot.compile_state_ != Slot::CompileState::kReady || slot.IsDisabled()
-      || slot.Executable() == nullptr) {
-      continue;
+    if (IsActive(slots_.at(i))) {
+      mutation_collector_->CollectScriptSlotDeactivated(
+        owner_node_, ScriptSlotIndex(static_cast<uint32_t>(i)));
     }
-    mutation_collector_->CollectScriptSlotDeactivated(
-      owner_node_, ScriptSlotIndex(static_cast<uint32_t>(i)));
+  }
+}
+
+auto ScriptingComponent::BindToOwner(NodeHandle owner_node,
+  const observer_ptr<internal::IMutationCollector> collector) -> void
+{
+  owner_node_ = std::move(owner_node);
+  mutation_collector_ = collector;
+  if (!mutation_collector_) {
+    return;
+  }
+  for (size_t i = 0; i < slots_.size(); ++i) {
+    if (IsActive(slots_.at(i))) {
+      mutation_collector_->CollectScriptSlotActivated(
+        owner_node_, ScriptSlotIndex(static_cast<uint32_t>(i)));
+    }
   }
 }
 

@@ -27,6 +27,8 @@ template <typename T> class ResourceTable;
 
 namespace oxygen::scene {
 
+enum class AtmosphereLightSlot : std::uint8_t;
+
 enum class SceneMutationMask : uint32_t {
   kNone = 0,
   kScriptSlotActivated = 1U << 0U,
@@ -476,188 +478,6 @@ public:
   OXGN_SCN_NDAPI auto MakeNodesRoot(std::span<SceneNode> nodes,
     bool preserve_world_transform = true) noexcept -> std::vector<uint8_t>;
 
-  //=== Node Adoption API (Cross-Scene Operations) ===------------------------//
-
-  //! Adopt a node from any scene and re-parent it to a new parent in this scene
-  /*!
-   Brings a node from any scene into this scene by cloning its data and
-   sets its parent.
-
-   \param node Node to adopt (can be from any scene, will be updated to
-   point to this scene)
-   \param new_parent New parent node (must be in this scene, use
-   SceneNode{} for root)
-   \param preserve_world_transform If true, adjusts local transform to
-   maintain world position
-   \return true if adoption succeeded, false if invalid nodes or would
-   create cycle
-
-   \note **Handle Update:** Only this specific SceneNode handle is updated
-         to point to the new cloned data. Other copies become invalid.
-
-   \note **Atomicity:** Target scene is modified first, then source scene
-         cleanup.
-  */
-  OXGN_SCN_NDAPI auto AdoptNode(SceneNode& node, const SceneNode& new_parent,
-    bool preserve_world_transform = true) noexcept -> bool;
-
-  //! Adopt a node from any scene and make it a root node in this scene
-  /*!
-   Brings a node from any scene into this scene by cloning its data and
-   makes it a root.
-
-   \param node Node to adopt as root (can be from any scene, will be
-   updated to point to this scene)
-   \param preserve_world_transform If true, adjusts local transform to
-   maintain world position
-   \return true if adoption succeeded, false if invalid node
-
-   \note **Handle Update:** Only this specific SceneNode handle is updated
-         to point to the new cloned data. Other copies become invalid.
-
-   \note **Atomicity:** Target scene is modified first, then source scene
-         cleanup.
-  */
-  OXGN_SCN_NDAPI auto AdoptNodeAsRoot(
-    SceneNode& node, bool preserve_world_transform = true) noexcept -> bool;
-
-  //! Adopt multiple nodes from any scenes and re-parent them to a new
-  //! parent in this scene
-  /*!
-   Batch operation for adopting multiple nodes from any scenes into this
-   scene.
-
-   \param nodes Nodes to adopt (can be from any scenes, each will be
-   updated to point to this scene)
-   \param new_parent New parent node (must be in this scene, use
-   SceneNode{} for root)
-   \param preserve_world_transform If true, adjusts local transforms to
-   maintain world positions
-   \return Vector indicating success (true) or failure (false) for each
-   node at the same index
-
-   \note **Partial Success:** Each individual adoption is atomic, but some
-   may fail.
-  */
-  OXGN_SCN_NDAPI auto AdoptNodes(std::span<SceneNode> nodes,
-    const SceneNode& new_parent, bool preserve_world_transform = true) noexcept
-    -> std::vector<uint8_t>;
-
-  //! Adopt multiple nodes from any scenes and make them root nodes in
-  //! this scene
-  /*!
-   Batch operation for adopting multiple nodes from any scenes as roots in
-   this scene.
-
-   \param nodes Nodes to adopt as roots (can be from any scenes, each will
-   be updated to point to this scene)
-   \param preserve_world_transform If true, adjusts local transforms to
-   maintain world positions
-   \return Vector indicating success (true) or failure (false) for each
-   node at the same index
-
-   \note **Partial Success:** Each individual operation is atomic, but some may
-         fail.
-  */
-  OXGN_SCN_NDAPI auto AdoptNodesAsRoot(std::span<SceneNode> nodes,
-    bool preserve_world_transform = true) noexcept -> std::vector<uint8_t>;
-
-  //=== Hierarchy Adoption API (Cross-Scene Operations) ===------====-------//
-
-  //! Adopt an entire node hierarchy from any scene and re-parent it in
-  //! this scene
-  /*!
-   Brings a complete node hierarchy from any scene into this scene by
-   cloning all nodes in the subtree and preserving their relationships.
-   The root of the hierarchy gets a new parent.
-
-   \param hierarchy_root Root of the hierarchy to adopt (can be from any
-   scene, will be updated to point to this scene)
-   \param new_parent New parent node (must be in this scene, use
-   SceneNode{} for root)
-   \param preserve_world_transform If true, adjusts local transforms to
-   maintain world positions
-   \return true if adoption succeeded, false if invalid nodes or would
-   create cycle
-
-   \note **Handle Update:** Only the specified SceneNode handle is
-         updated. Other copies of handles within the hierarchy become
-         invalid.
-
-   \note **Atomicity:** Target scene is modified first with complete
-         hierarchy, then source cleanup.
-  */
-  OXGN_SCN_NDAPI auto AdoptHierarchy(SceneNode& hierarchy_root,
-    const SceneNode& new_parent, bool preserve_world_transform = true) noexcept
-    -> bool;
-
-  //! Adopt an entire node hierarchy from any scene as a new root
-  //! hierarchy in this scene
-  /*!
-   Brings a complete node hierarchy from any scene into this scene by
-   cloning all nodes in the subtree and making the root a top-level root
-   in this scene.
-
-   \param hierarchy_root Root of the hierarchy to adopt (can be from any
-   scene, will be updated to point to this scene)
-   \param preserve_world_transform If true, adjusts local transforms to
-   maintain world positions
-   \return true if adoption succeeded, false if invalid hierarchy root
-
-   \note **Handle Update:** Only the specified SceneNode handle is
-         updated. Other copies of handles within the hierarchy become
-         invalid.
-
-   \note **Atomicity:** Target scene is modified first with complete
-         hierarchy, then source cleanup.
-  */
-  OXGN_SCN_NDAPI auto AdoptHierarchyAsRoot(SceneNode& hierarchy_root,
-    bool preserve_world_transform = true) noexcept -> bool;
-
-  //! Adopt multiple complete hierarchies from any scenes and re-parent
-  //! them in this scene
-  /*!
-   Batch operation for adopting multiple complete hierarchies from any
-   scenes into this scene. Each hierarchy is cloned entirely with all
-   internal relationships preserved.
-
-   \param hierarchy_roots Roots of hierarchies to adopt (can be from any
-   scenes, each will be updated to point to this scene)
-   \param new_parent New parent node (must be in this scene, use
-   SceneNode{} for root)
-   \param preserve_world_transform If true, adjusts local transforms to
-   maintain world positions
-   \return Vector indicating success (true) or failure (false) for each
-   hierarchy at the same index
-
-   \note **Partial Success:** Each individual hierarchy adoption is
-         atomic, but some may fail.
-  */
-  OXGN_SCN_NDAPI auto AdoptHierarchies(std::span<SceneNode> hierarchy_roots,
-    const SceneNode& new_parent, bool preserve_world_transform = true) noexcept
-    -> std::vector<uint8_t>;
-
-  //! Adopt multiple complete hierarchies from any scenes as new root
-  //! hierarchies in this scene
-  /*!
-   Batch operation for adopting multiple complete hierarchies as roots in
-   this scene. Each hierarchy is cloned entirely with all internal
-   relationships preserved.
-
-   \param hierarchy_roots Roots of hierarchies to adopt (can be from any
-   scenes, each will be updated to point to this scene)
-   \param preserve_world_transform If true, adjusts local transforms to
-   maintain world positions
-   \return Vector indicating success (true) or failure (false) for each
-   hierarchy at the same index
-
-   \note **Partial Success:** Each individual hierarchy adoption is
-         atomic, but some may fail.
-  */
-  OXGN_SCN_NDAPI auto AdoptHierarchiesAsRoot(
-    std::span<SceneNode> hierarchy_roots,
-    bool preserve_world_transform = true) noexcept -> std::vector<uint8_t>;
-
   // Logging for SafeCall errors using DLOG_F (debug builds only).
   OXGN_SCN_API static void LogSafeCallError(const char* reason) noexcept;
 
@@ -734,11 +554,21 @@ private:
   auto CloneNode(SceneNode& original, const std::string& new_name)
     -> std::optional<std::pair<NodeHandle, SceneNodeImpl*>>;
 
-  //! Re-points the script node bindings of a freshly cloned node; see
-  //! `ScriptingComponent::RemapNodeBindings()`.
-  static auto RemapClonedScriptBindings(SceneNodeImpl& cloned_impl,
+  //! Makes a freshly cloned node part of this scene, and reports its light,
+  //! camera and active scripts.
+  /*!
+   Its scripts report under the handle of the clone, and their node bindings
+   follow the clones; see `ScriptingComponent::RemapNodeBindings()`. A light
+   gives up its atmosphere slot when another light of this scene owns it.
+  */
+  auto ConnectClone(const NodeHandle& clone,
     const std::unordered_map<NodeHandle, NodeHandle>& clones, bool same_scene)
     -> void;
+
+  //! The node, other than \p except, whose directional light owns the given
+  //! atmosphere slot.
+  [[nodiscard]] auto FindAtmosphereLightOwner(AtmosphereLightSlot slot,
+    const NodeHandle& except) const -> std::optional<NodeHandle>;
 
   //! Clones an entire hierarchy starting from the given original node to create
   //! an orphaned sub-tree, for later being attached to a target scene as a root

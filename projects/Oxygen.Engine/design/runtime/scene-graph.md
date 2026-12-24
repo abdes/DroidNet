@@ -13,7 +13,7 @@ for future enhancement.
 | Component/Feature           | Status              | Notes                                      |
 | --------------------------- | ------------------- | ------------------------------------------ |
 | Node Creation/Destruction   | ✅ Complete         | Full API with batch operations             |
-| Hierarchy Management        | ✅ Complete         | Re-parenting, adoption (cross-scene)       |
+| Hierarchy Management        | ✅ Complete         | Re-parenting within a scene                |
 | Transform System            | ✅ Complete         | TRS decomposition, lazy evaluation         |
 | Flag System                 | ✅ Complete         | 6 flags with 5-bit layout, inheritance     |
 | Metadata (Name, Properties) | ✅ Complete         | ObjectMetadata component                   |

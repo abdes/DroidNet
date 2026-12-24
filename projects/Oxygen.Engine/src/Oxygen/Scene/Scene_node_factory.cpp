@@ -33,13 +33,29 @@
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/Traversal.h>
 
+using oxygen::scene::AtmosphereLightSlot;
 using oxygen::scene::DirectionalLight;
 using oxygen::scene::OrthographicCamera;
 using oxygen::scene::PerspectiveCamera;
 using oxygen::scene::PointLight;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneNode;
+using oxygen::scene::SceneNodeImpl;
 using oxygen::scene::SpotLight;
+
+namespace {
+auto HasCamera(const SceneNodeImpl& node) -> bool
+{
+  return node.HasComponent<PerspectiveCamera>()
+    || node.HasComponent<OrthographicCamera>();
+}
+
+auto HasLight(const SceneNodeImpl& node) -> bool
+{
+  return node.HasComponent<DirectionalLight>()
+    || node.HasComponent<PointLight>() || node.HasComponent<SpotLight>();
+}
+} // namespace
 
 //------------------------------------------------------------------------------
 // Scene Node Creation Implementation
@@ -125,8 +141,7 @@ auto Scene::CreateNode(const std::string& name, SceneNode::Flags flags)
    initialization issues.
 
  @note This method will terminate the program if the \p parent does not belong
- to this scene. For cross-scene operations, use the appropriate re-parenting and
- adoption APIs.
+ to this scene.
 
  @tparam Args Variadic template arguments forwarded to SceneNodeImpl
  constructor. Must match SceneNodeImpl constructor parameters (e.g., name,
@@ -187,8 +202,7 @@ auto Scene::CreateChildNodeImpl(SceneNode& parent, Args&&... args) noexcept
    initialization issues.
 
  @note This method will terminate the program if the \p parent does not belong
- to this scene. For cross-scene operations, use the appropriate re-parenting and
- adoption APIs.
+ to this scene.
 
  @param parent The parent node under which to create the new child node. Must be
  in this scene.
@@ -271,11 +285,8 @@ auto Scene::DestroyNode(SceneNode& node) noexcept -> bool
       UnlinkNode(node.GetHandle(), state.node_impl);
 
       const auto handle = node.GetHandle();
-      const bool had_camera = state.node_impl->HasComponent<PerspectiveCamera>()
-        || state.node_impl->HasComponent<OrthographicCamera>();
-      const bool had_light = state.node_impl->HasComponent<DirectionalLight>()
-        || state.node_impl->HasComponent<PointLight>()
-        || state.node_impl->HasComponent<SpotLight>();
+      const bool had_camera = HasCamera(*state.node_impl);
+      const bool had_light = HasLight(*state.node_impl);
       if (state.node_impl->HasComponent<ScriptingComponent>()) {
         state.node_impl->GetComponent<ScriptingComponent>()
           .EmitActiveSlotDeactivations();
@@ -432,13 +443,8 @@ auto Scene::DestroyNodeHierarchy(SceneNode& root) noexcept -> bool
             node.node_impl->template GetComponent<ScriptingComponent>()
               .EmitActiveSlotDeactivations();
           }
-          const bool had_camera
-            = node.node_impl->template HasComponent<PerspectiveCamera>()
-            || node.node_impl->template HasComponent<OrthographicCamera>();
-          const bool had_light
-            = node.node_impl->template HasComponent<DirectionalLight>()
-            || node.node_impl->template HasComponent<PointLight>()
-            || node.node_impl->template HasComponent<SpotLight>();
+          const bool had_camera = HasCamera(*node.node_impl);
+          const bool had_light = HasLight(*node.node_impl);
           if (const auto collector = AsMutationCollector();
             collector != nullptr) {
             if (had_camera) {
@@ -537,6 +543,65 @@ auto Scene::DestroyNodeHierarchies(
 // Scene Node Cloning Implementation
 //------------------------------------------------------------------------------
 
+auto Scene::FindAtmosphereLightOwner(const AtmosphereLightSlot slot,
+  const NodeHandle& except) const -> std::optional<NodeHandle>
+{
+  std::optional<NodeHandle> owner;
+  static_cast<void>(
+    Traverse().Traverse([&](const auto& visited, bool) -> VisitResult {
+      if (visited.handle != except
+        && visited.node_impl->template HasComponent<DirectionalLight>()
+        && visited.node_impl->template GetComponent<DirectionalLight>()
+             .GetAtmosphereLightSlot()
+          == slot) {
+        owner = visited.handle;
+        return VisitResult::kStop;
+      }
+      return VisitResult::kContinue;
+    }));
+  return owner;
+}
+
+auto Scene::ConnectClone(const NodeHandle& clone,
+  const std::unordered_map<NodeHandle, NodeHandle>& clones,
+  const bool same_scene) -> void
+{
+  auto& cloned_impl = nodes_->ItemAt(clone);
+  if (cloned_impl.HasComponent<ScriptingComponent>()) {
+    auto& scripting = cloned_impl.GetComponent<ScriptingComponent>();
+    const auto dropped = scripting.RemapNodeBindings(clones, same_scene);
+    if (dropped > 0) {
+      LOG_F(WARNING,
+        "cloned node '{}' lost {} script node binding(s) that pointed into "
+        "another scene",
+        cloned_impl.GetName(), dropped);
+    }
+    scripting.BindToOwner(clone, AsMutationCollector());
+  }
+
+  if (cloned_impl.HasComponent<DirectionalLight>()) {
+    auto& light = cloned_impl.GetComponent<DirectionalLight>();
+    const auto slot = light.GetAtmosphereLightSlot();
+    if (slot != AtmosphereLightSlot::kNone
+      && FindAtmosphereLightOwner(slot, clone).has_value()) {
+      LOG_F(WARNING,
+        "light of cloned node '{}' gave up its atmosphere slot, which another "
+        "light of the scene owns",
+        cloned_impl.GetName());
+      light.SetAtmosphereLightSlot(AtmosphereLightSlot::kNone);
+    }
+  }
+
+  if (const auto collector = AsMutationCollector(); collector != nullptr) {
+    if (HasCamera(cloned_impl)) {
+      collector->CollectCameraChanged(clone);
+    }
+    if (HasLight(cloned_impl)) {
+      collector->CollectLightChanged(clone);
+    }
+  }
+}
+
 /*!
  This method clones the \p original node (preserving its component data) and
  creates an __orphan__ node. The cloned node will have no hierarchy
@@ -564,24 +629,6 @@ auto Scene::DestroyNodeHierarchies(
  cloned node, and the second item is the corresponding SceneNodeImpl object;
  std::nullopt otherwise.
 */
-auto Scene::RemapClonedScriptBindings(SceneNodeImpl& cloned_impl,
-  const std::unordered_map<NodeHandle, NodeHandle>& clones,
-  const bool same_scene) -> void
-{
-  if (!cloned_impl.HasComponent<ScriptingComponent>()) {
-    return;
-  }
-  const auto dropped
-    = cloned_impl.GetComponent<ScriptingComponent>().RemapNodeBindings(
-      clones, same_scene);
-  if (dropped > 0) {
-    LOG_F(WARNING,
-      "cloned node '{}' lost {} script node binding(s) that pointed into "
-      "another scene",
-      cloned_impl.GetName(), dropped);
-  }
-}
-
 auto Scene::CloneNode(SceneNode& original, const std::string& new_name)
   -> std::optional<std::pair<NodeHandle, SceneNodeImpl*>>
 {
@@ -606,8 +653,8 @@ auto Scene::CloneNode(SceneNode& original, const std::string& new_name)
       const std::unordered_map<NodeHandle, NodeHandle> clones {
         { original.GetHandle(), cloned_handle },
       };
-      RemapClonedScriptBindings(
-        cloned_node_impl, clones, original.GetHandle().BelongsToScene(GetId()));
+      ConnectClone(
+        cloned_handle, clones, original.GetHandle().BelongsToScene(GetId()));
 
       return { { cloned_handle, &cloned_node_impl } };
     });
@@ -676,7 +723,7 @@ auto Scene::CreateNodeFrom(SceneNode& original, const std::string& new_name)
    constraints.
 
  @note This method will terminate the program if the \p parent does not belong
- to this scene. For cross-scene operations, use the appropriate adoption APIs.
+ to this scene.
 
  @note This method will terminate the program if the resource table is full,
  which can only be remedied by increasing the initial capacity of the table.
@@ -851,7 +898,7 @@ auto Scene::CloneHierarchy(const SceneNode& starting_node)
 
   const auto same_scene = starting_node.GetHandle().BelongsToScene(GetId());
   for (const auto& handle : cloned_nodes) {
-    RemapClonedScriptBindings(nodes_->ItemAt(handle), handle_map, same_scene);
+    ConnectClone(handle, handle_map, same_scene);
   }
 
   const auto root = cloned_nodes.front();
@@ -957,7 +1004,7 @@ auto Scene::CreateHierarchyFrom(
  - Original hierarchy remains unmodified in all cases
 
  @note This method will terminate the program if the \p parent does not belong
- to this scene. For cross-scene operations, use the appropriate adoption APIs.
+ to this scene.
 
  @note **Cross-Scene Safety:** Original hierarchy can be from any scene and
  remains unaffected by the cloning operation.

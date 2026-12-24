@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <memory>
 
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
@@ -44,6 +45,15 @@ public:
   OXYGEN_DEFAULT_COPYABLE(SpotLight)
   OXYGEN_DEFAULT_MOVABLE(SpotLight)
 
+  [[nodiscard]] auto IsCloneable() const noexcept -> bool override
+  {
+    return true;
+  }
+  [[nodiscard]] auto Clone() const -> std::unique_ptr<Component> override
+  {
+    return std::make_unique<SpotLight>(*this);
+  }
+
   //! Gets the common light properties.
   OXGN_SCN_NDAPI auto Common() noexcept -> CommonLightProperties&
   {
@@ -78,6 +88,8 @@ public:
 
   //! Sets both authored angles on a detached candidate; attachment validates
   //! the pair.
+  // Attachment refuses a pair in the wrong order.
+  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
   auto SetConeAnglesRadians(float inner, float outer) noexcept -> void
   {
     inner_cone_angle_radians_ = inner;

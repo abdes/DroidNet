@@ -187,6 +187,86 @@ NOLINT_TEST(
   EXPECT_TRUE(observer.camera_changed.empty());
 }
 
+//! The scripts of a clone report to its scene, under the clone's own handle.
+NOLINT_TEST(SceneMutationObserverSyncTest, ClonedScriptReportsItsOwnChanges)
+{
+  auto [scene, node] = BuildSceneWithScriptSlot();
+  ASSERT_NE(scene, nullptr);
+  TestSceneObserver observer;
+  ASSERT_TRUE(scene->RegisterObserver(oxygen::observer_ptr { &observer }));
+  auto clone = scene->CreateNodeFrom(node, "clone");
+  ASSERT_HAS_VALUE(clone);
+
+  auto scripting = clone->GetScripting();
+  ASSERT_EQ(scripting.Slots().size(), 1U);
+  ASSERT_TRUE(scripting.MarkSlotReady(
+    scripting.Slots().front(), std::make_shared<const HashExecutable>(1001)));
+  scene->SyncObservers();
+  ASSERT_EQ(observer.activated.size(), 1U);
+  EXPECT_EQ(observer.activated.front().node_handle, clone->GetHandle());
+
+  ASSERT_TRUE(scripting.MarkSlotReady(
+    scripting.Slots().front(), std::make_shared<const HashExecutable>(2002)));
+  scene->SyncObservers();
+  ASSERT_EQ(observer.changed.size(), 1U);
+  EXPECT_EQ(observer.changed.front().node_handle, clone->GetHandle());
+
+  const auto handle = clone->GetHandle();
+  ASSERT_TRUE(scene->DestroyNode(*clone));
+  scene->SyncObservers();
+  ASSERT_EQ(observer.deactivated.size(), 1U);
+  EXPECT_EQ(observer.deactivated.front().node_handle, handle);
+}
+
+//! A script that is ready when its node is cloned is active in the clone, also
+//! below the root of a cloned hierarchy and in another scene.
+NOLINT_TEST(SceneMutationObserverSyncTest, CloneOfReadyScriptIsActivated)
+{
+  auto [scene, node] = BuildSceneWithScriptSlot();
+  ASSERT_NE(scene, nullptr);
+  auto scripting = node.GetScripting();
+  ASSERT_TRUE(scripting.MarkSlotReady(
+    scripting.Slots().front(), std::make_shared<const HashExecutable>(1001)));
+  auto root = scene->CreateNode("root");
+  ASSERT_TRUE(scene->ReparentNode(node, root));
+
+  constexpr std::size_t kTestSceneCapacity = 100;
+  const auto target
+    = std::make_shared<Scene>("clone-target", kTestSceneCapacity);
+  TestSceneObserver observer;
+  ASSERT_TRUE(target->RegisterObserver(oxygen::observer_ptr { &observer }));
+
+  auto cloned_root = target->CreateHierarchyFrom(root, "cloned-root");
+  const auto cloned_node = cloned_root.GetFirstChild();
+  ASSERT_HAS_VALUE(cloned_node);
+  target->SyncObservers();
+  ASSERT_EQ(observer.activated.size(), 1U);
+  EXPECT_EQ(observer.activated.front().node_handle, cloned_node->GetHandle());
+}
+
+//! Observers hear of the light and the camera of a clone.
+NOLINT_TEST(SceneMutationObserverSyncTest, ClonedLightAndCameraAreReported)
+{
+  constexpr std::size_t kTestSceneCapacity = 100;
+  const auto scene = std::make_shared<Scene>("clone-sync", kTestSceneCapacity);
+  auto light = scene->CreateNode("light");
+  auto camera = scene->CreateNode("camera");
+  ASSERT_TRUE(light.AttachLight(std::make_unique<DirectionalLight>()));
+  ASSERT_TRUE(camera.AttachCamera(std::make_unique<PerspectiveCamera>()));
+  TestSceneObserver observer;
+  ASSERT_TRUE(scene->RegisterObserver(oxygen::observer_ptr { &observer }));
+
+  const auto light_clone = scene->CreateNodeFrom(light, "light clone");
+  const auto camera_clone = scene->CreateNodeFrom(camera, "camera clone");
+  ASSERT_HAS_VALUE(light_clone);
+  ASSERT_HAS_VALUE(camera_clone);
+  scene->SyncObservers();
+  ASSERT_EQ(observer.light_changed.size(), 1U);
+  EXPECT_EQ(observer.light_changed.front(), light_clone->GetHandle());
+  ASSERT_EQ(observer.camera_changed.size(), 1U);
+  EXPECT_EQ(observer.camera_changed.front(), camera_clone->GetHandle());
+}
+
 NOLINT_TEST(SceneMutationObserverSyncTest, ChangedExecutableEmitsChangedEvent)
 {
   auto [scene, node] = BuildSceneWithScriptSlot();

@@ -25,7 +25,6 @@
 #include <Oxygen/Data/ScriptAsset.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Detail/GraphData.h>
 #include <Oxygen/Scene/Internal/IMutationCollector.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/LightValidation.h>
@@ -34,15 +33,11 @@
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
-#include <Oxygen/Scene/SceneTraversal.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Scripting/ScriptingComponent.h>
 #include <Oxygen/Scene/Types/Flags.h>
-#include <Oxygen/Scene/Types/Traversal.h>
 
 using oxygen::scene::SceneNode;
-using oxygen::scene::SceneNodeFlags;
 using oxygen::scene::SceneNodeImpl;
-using oxygen::scene::detail::GraphData;
 
 using oxygen::scene::OrthographicCamera;
 using oxygen::scene::PerspectiveCamera;
@@ -50,6 +45,15 @@ using oxygen::scene::PerspectiveCamera;
 using oxygen::scene::DirectionalLight;
 using oxygen::scene::PointLight;
 using oxygen::scene::SpotLight;
+
+namespace {
+auto IsCamera(const oxygen::Component& component) -> bool
+{
+  const auto type_id = component.GetTypeId();
+  return type_id == PerspectiveCamera::ClassTypeId()
+    || type_id == OrthographicCamera::ClassTypeId();
+}
+} // namespace
 
 // =============================================================================
 // SceneNode Validator Implementations
@@ -485,21 +489,16 @@ auto SceneNode::AttachCamera(std::unique_ptr<Component> camera) noexcept -> bool
       DCHECK_NOTNULL_F(state.node_impl);
 
       const auto type_id = camera->GetTypeId();
-      bool already_exists = false;
-      if (type_id == PerspectiveCamera::ClassTypeId()) {
-        already_exists = state.node_impl->HasComponent<PerspectiveCamera>();
-      } else if (type_id == OrthographicCamera::ClassTypeId()) {
-        already_exists = state.node_impl->HasComponent<OrthographicCamera>();
-      } else {
-        // Only PerspectiveCamera and OrthographicCamera are supported
+      if (!IsCamera(*camera)) {
         LOG_F(ERROR, "Unsupported camera type: {}/{}. SceneNode: {}", type_id,
           camera->GetTypeNamePretty(), nostd::to_string(*this));
         return false;
       }
-      if (already_exists) {
+      if (state.node_impl->HasComponent<PerspectiveCamera>()
+        || state.node_impl->HasComponent<OrthographicCamera>()) {
         LOG_F(ERROR,
-          "SceneNode {} already has a camera component of type {}. Cannot "
-          "attach another.",
+          "SceneNode {} already has a camera component. Cannot attach another "
+          "of type {}.",
           nostd::to_string(*this), camera->GetTypeNamePretty());
         return false;
       }
@@ -507,7 +506,7 @@ auto SceneNode::AttachCamera(std::unique_ptr<Component> camera) noexcept -> bool
       try {
         if (type_id == PerspectiveCamera::ClassTypeId()) {
           state.node_impl->AddComponent<PerspectiveCamera>(std::move(camera));
-        } else if (type_id == OrthographicCamera::ClassTypeId()) {
+        } else {
           state.node_impl->AddComponent<OrthographicCamera>(std::move(camera));
         }
       } catch (const oxygen::ComponentError& ex) {
@@ -602,19 +601,30 @@ auto SceneNode::ReplaceCamera(std::unique_ptr<Component> camera) noexcept
       DCHECK_NOTNULL_F(state.scene);
       DCHECK_NOTNULL_F(state.node_impl);
 
-      try {
+      const auto type_id = camera->GetTypeId();
+      if (!IsCamera(*camera)) {
+        LOG_F(ERROR, "Unsupported camera type: {}/{}. SceneNode: {}", type_id,
+          camera->GetTypeNamePretty(), nostd::to_string(*this));
+        return false;
+      }
+
+      const auto install = [&]<typename T> -> void {
         if (state.node_impl->HasComponent<PerspectiveCamera>()) {
-          state.node_impl->ReplaceComponent<PerspectiveCamera>(
+          state.node_impl->ReplaceComponent<PerspectiveCamera, T>(
             std::move(camera));
         } else if (state.node_impl->HasComponent<OrthographicCamera>()) {
-          state.node_impl->ReplaceComponent<OrthographicCamera>(
+          state.node_impl->ReplaceComponent<OrthographicCamera, T>(
             std::move(camera));
-        } else if (const auto type_id = camera->GetTypeId();
-          type_id == PerspectiveCamera::ClassTypeId()) {
+        } else {
           // No camera yet: act as AttachCamera.
-          state.node_impl->AddComponent<PerspectiveCamera>(std::move(camera));
-        } else if (type_id == OrthographicCamera::ClassTypeId()) {
-          state.node_impl->AddComponent<OrthographicCamera>(std::move(camera));
+          state.node_impl->AddComponent<T>(std::move(camera));
+        }
+      };
+      try {
+        if (type_id == PerspectiveCamera::ClassTypeId()) {
+          install.template operator()<PerspectiveCamera>();
+        } else {
+          install.template operator()<OrthographicCamera>();
         }
       } catch (const oxygen::ComponentError& ex) {
         LOG_F(ERROR, "Camera replace rejected for SceneNode {}: {}",
@@ -830,25 +840,15 @@ auto SceneNode::CommitLightCandidate(const Component& candidate,
             == slot;
         // Ordinary intensity/color edits retain already validated ownership.
         if (slot != AtmosphereLightSlot::kNone && !retains_slot) {
-          std::optional<LightValidationError> conflict;
-          static_cast<void>(state.scene->Traverse().Traverse(
-            [&](const auto& visited, bool) -> VisitResult {
-              if (visited.handle != GetHandle()
-                && visited.node_impl->template HasComponent<DirectionalLight>()
-                && visited.node_impl->template GetComponent<DirectionalLight>()
-                     .GetAtmosphereLightSlot()
-                  == slot) {
-                conflict = LightValidationError {
-                  .field = "atmosphere_light_slot",
-                  .message = "Atmosphere slot is already owned by '"
-                    + std::string(visited.node_impl->GetName()) + "'",
-                  .conflicting_node = visited.handle,
-                };
-              }
-              return VisitResult::kContinue;
-            }));
-          if (conflict) {
-            return reject(*conflict);
+          if (const auto owner
+            = state.scene->FindAtmosphereLightOwner(slot, GetHandle())) {
+            return reject({
+              .field = "atmosphere_light_slot",
+              .message = "Atmosphere slot is already owned by '"
+                + std::string(state.scene->GetNodeImplRef(*owner).GetName())
+                + "'",
+              .conflicting_node = *owner,
+            });
           }
         }
       }

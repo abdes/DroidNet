@@ -94,14 +94,14 @@ public:
 
         auto operator*() const -> ParameterEntry
         {
-          if (in_overrides_) {
-            return ParameterEntry {
-              .key = override_it_->first,
-              .value = std::cref(override_it_->second),
-            };
+          if (!in_overrides_ && default_it_) {
+            const auto entry = **default_it_;
+            return ParameterEntry { .key = entry.key, .value = entry.value };
           }
-          const auto entry = *default_it_.value();
-          return ParameterEntry { .key = entry.key, .value = entry.value };
+          return ParameterEntry {
+            .key = override_it_->first,
+            .value = std::cref(override_it_->second),
+          };
         }
 
         auto operator++() -> Iterator&
@@ -112,8 +112,8 @@ public:
 
           if (in_overrides_) {
             ++override_it_;
-          } else {
-            ++default_it_.value();
+          } else if (default_it_) {
+            ++(*default_it_);
           }
           AdvanceToVisible();
           return *this;
@@ -375,6 +375,11 @@ public:
   OXGN_SCN_API auto BindNodeParameter(
     const Slot& slot, std::string_view name, NodeHandle node) -> bool;
 
+  //! Tells a freshly cloned component which node owns it, and where to report
+  //! changes of its slots. Slots that are active already are reported at once.
+  OXGN_SCN_API auto BindToOwner(NodeHandle owner_node,
+    observer_ptr<internal::IMutationCollector> collector) -> void;
+
   //! Re-points the node bindings of a freshly cloned component. A binding whose
   //! target is a key of `clones` follows it to the clone. Any other binding is
   //! kept when the clone stays in the scene of its original
@@ -416,7 +421,8 @@ public:
     return true;
   }
 
-  //! Creates a deep clone of this component.
+  //! Creates a deep clone of this component. It has no owner, and reports
+  //! nothing, until `BindToOwner()`.
   OXGN_SCN_NDAPI auto Clone() const -> std::unique_ptr<Component> override;
 
 private:

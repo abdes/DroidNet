@@ -7,6 +7,7 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
@@ -51,6 +52,15 @@ public:
 
   OXYGEN_DEFAULT_COPYABLE(DirectionalLight)
   OXYGEN_DEFAULT_MOVABLE(DirectionalLight)
+
+  [[nodiscard]] auto IsCloneable() const noexcept -> bool override
+  {
+    return true;
+  }
+  [[nodiscard]] auto Clone() const -> std::unique_ptr<Component> override
+  {
+    return std::make_unique<DirectionalLight>(*this);
+  }
 
   //! Gets the common light properties.
   OXGN_SCN_NDAPI auto Common() noexcept -> CommonLightProperties&

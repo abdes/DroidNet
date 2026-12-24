@@ -7,6 +7,7 @@
 #pragma once
 
 #include <array>
+#include <memory>
 #include <optional>
 
 #include <glm/glm.hpp>
@@ -65,6 +66,15 @@ public:
   OXYGEN_DEFAULT_COPYABLE(OrthographicCamera)
   OXYGEN_DEFAULT_MOVABLE(OrthographicCamera)
 
+  [[nodiscard]] auto IsCloneable() const noexcept -> bool override
+  {
+    return true;
+  }
+  [[nodiscard]] auto Clone() const -> std::unique_ptr<Component> override
+  {
+    return std::make_unique<OrthographicCamera>(*this);
+  }
+
   //! Sets the orthographic extents (left, right, bottom, top, near, far).
   /*!
    Sets the orthographic projection extents. These define the cuboid frustum.
@@ -76,6 +86,8 @@ public:
    @param far_plane  Far plane distance.
    @see GetExtents
   */
+  // The usual order of the six planes of a projection.
+  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
   auto SetExtents(const float left, const float right, const float bottom,
     const float top, const float near_plane, const float far_plane) -> void
   {
@@ -185,7 +197,8 @@ protected:
 
 private:
   //! Returns (left, right, bottom, top) after applying the framing policy.
-  auto ResolveExtents(const ViewPort& target) const -> std::array<float, 4>;
+  [[nodiscard]] auto ResolveExtents(const ViewPort& target) const
+    -> std::array<float, 4>;
 
   static constexpr float kDefaultNearPlane = 0.1F;
   static constexpr float kDefaultFarPlane = 1000.0F;

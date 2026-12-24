@@ -7,6 +7,7 @@
 #pragma once
 
 #include <algorithm>
+#include <memory>
 
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Core/Constants.h>
@@ -27,6 +28,15 @@ public:
 
   OXYGEN_DEFAULT_COPYABLE(LocalFogVolume)
   OXYGEN_DEFAULT_MOVABLE(LocalFogVolume)
+
+  [[nodiscard]] auto IsCloneable() const noexcept -> bool override
+  {
+    return true;
+  }
+  [[nodiscard]] auto Clone() const -> std::unique_ptr<Component> override
+  {
+    return std::make_unique<LocalFogVolume>(*this);
+  }
 
   auto SetEnabled(const bool enabled) noexcept -> void { enabled_ = enabled; }
   [[nodiscard]] auto IsEnabled() const noexcept -> bool { return enabled_; }
