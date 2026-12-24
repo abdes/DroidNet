@@ -25,7 +25,6 @@
 namespace oxygen::examples::testing {
 namespace {
 
-  constexpr std::size_t kSceneCapacity = 8;
   constexpr ViewPort kViewport { .width = 1280.0F, .height = 720.0F };
 
   //! Camera settings tests share the process-wide demo settings, held in
@@ -61,7 +60,7 @@ namespace {
     //! A scene with a perspective camera at the origin.
     static auto MakeWorld(const WorldNames& names) -> World
     {
-      auto scene = std::make_shared<scene::Scene>(names.scene, kSceneCapacity);
+      auto scene = std::make_shared<scene::Scene>(names.scene);
       auto node = scene->CreateNode(names.camera);
       EXPECT_TRUE(
         node.AttachCamera(std::make_unique<scene::PerspectiveCamera>()));

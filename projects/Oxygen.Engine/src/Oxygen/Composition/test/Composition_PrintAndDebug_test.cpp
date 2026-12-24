@@ -5,11 +5,11 @@
 //===----------------------------------------------------------------------===//
 
 #include <sstream>
+#include <string>
 
 #include "./BaseCompositionTest.h"
 
 #include <Oxygen/Base/Logging.h>
-#include <Oxygen/Base/TypeList.h>
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Composition/ComponentMacros.h>
 #include <Oxygen/Composition/Composition.h>
@@ -23,10 +23,6 @@ using oxygen::testing::ScopedLogCapture;
 using testing::HasSubstr;
 
 namespace {
-// Forward declare pooled type
-class PooledComponent;
-// TestResourceTypeList after forward declaration
-using TestResourceTypeList = oxygen::TypeList<PooledComponent>;
 
 class SimpleComponent1 final : public oxygen::Component {
   OXYGEN_COMPONENT(SimpleComponent1)
@@ -37,7 +33,7 @@ class SimpleComponent2 final : public oxygen::Component {
 };
 
 class PooledComponent final : public oxygen::Component {
-  OXYGEN_POOLED_COMPONENT(PooledComponent, TestResourceTypeList)
+  OXYGEN_POOLED_COMPONENT(PooledComponent)
   OXYGEN_COMPONENT_REQUIRES(SimpleComponent1)
 public:
   explicit PooledComponent(int v)
@@ -72,60 +68,40 @@ public:
 class PrintAndDebugTest
   : public oxygen::composition::testing::BaseCompositionTest {
 protected:
+  auto SetUp() -> void override
+  {
+    composition_.AddComponent<SimpleComponent1>();
+    composition_.AddComponent<SimpleComponent2>();
+    composition_.AddComponent<PooledComponent>(1);
+    composition_.AddComponent<NonPooledComponent>(2);
+  }
+
   TestComposition composition_;
 };
 
-//! PrintComponents outputs pooled and non-pooled component types and storage
-//! kinds.
-NOLINT_TEST_F(PrintAndDebugTest, PrintHybridComponents)
+//! Each component is there with its name, and with what it needs.
+auto ShowsEverything() -> testing::Matcher<std::string>
 {
-  // Arrange
-  composition_.AddComponent<SimpleComponent1>();
-  composition_.AddComponent<SimpleComponent2>();
-  composition_.AddComponent<PooledComponent>(1);
-  composition_.AddComponent<NonPooledComponent>(2);
-
-  // Act
-  std::ostringstream os;
-  composition_.PrintComponents(os);
-  const std::string output = os.str();
-
-  // Assert
-  EXPECT_THAT(output, HasSubstr("PooledComponent"))
-    << "Should print pooled component type name";
-  EXPECT_THAT(output, HasSubstr("NonPooledComponent"))
-    << "Should print non-pooled component type name";
-  EXPECT_THAT(output, HasSubstr("Pooled")) << "Should indicate pooled storage";
-  EXPECT_THAT(output, HasSubstr("Direct")) << "Should indicate direct storage";
+  return testing::AllOf(HasSubstr("TestComposition"),
+    HasSubstr("has 4 components"), HasSubstr("SimpleComponent2\n"),
+    testing::ContainsRegex("::PooledComponent, needs .*SimpleComponent1"),
+    testing::ContainsRegex(
+      "NonPooledComponent, needs .*SimpleComponent1, .*SimpleComponent2"));
 }
 
-NOLINT_TEST_F(PrintAndDebugTest, LogComponents_LogsEveryComponent)
+NOLINT_TEST_F(PrintAndDebugTest, PrintsEachComponentAndWhatItNeeds)
+{
+  std::ostringstream out;
+  composition_.PrintComponents(out);
+  EXPECT_THAT(out.str(), ShowsEverything());
+}
+
+NOLINT_TEST_F(PrintAndDebugTest, LogsEachComponentAndWhatItNeeds)
 {
   loguru::g_global_verbosity = loguru::Verbosity_INFO;
-  // Arrange
-  composition_.AddComponent<SimpleComponent1>();
-  composition_.AddComponent<SimpleComponent2>();
-  composition_.AddComponent<PooledComponent>(1);
-  composition_.AddComponent<NonPooledComponent>(2);
-
   const ScopedLogCapture capture;
-
-  // Act
   composition_.LogComponents();
-
-  // Assert
-  const auto combined = capture.Text();
-  EXPECT_THAT(combined, HasSubstr("Local Components"))
-    << "Should log local components section";
-  EXPECT_THAT(combined, HasSubstr("Pooled Components"))
-    << "Should log pooled components section";
-  EXPECT_THAT(combined, HasSubstr("SimpleComponent1"))
-    << "Should log SimpleComponent1";
-  EXPECT_THAT(combined, HasSubstr("SimpleComponent2"))
-    << "Should log SimpleComponent2";
-  EXPECT_THAT(combined, HasSubstr("PooledComponent"))
-    << "Should log PooledComponent";
-  EXPECT_THAT(combined, HasSubstr("NonPooledComponent"))
-    << "Should log NonPooledComponent";
+  EXPECT_THAT(capture.Text(), ShowsEverything());
 }
+
 } // namespace

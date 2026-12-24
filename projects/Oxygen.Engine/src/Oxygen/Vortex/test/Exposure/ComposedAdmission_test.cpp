@@ -138,7 +138,7 @@ NOLINT_TEST_F(ExposureGpuTest, SceneDisplayAdmissionChecksGammaAndBackground)
   const auto capture = BeginOptionalCapture();
   for (const auto& test : cases) {
     SCOPED_TRACE(test.name);
-    auto scene = scene::Scene("Display admission", 1U);
+    auto scene = scene::Scene("Display admission");
     scene.SetEnvironment(std::make_unique<scene::SceneEnvironment>());
     auto& background
       = scene.GetEnvironment()->AddSystem<scene::environment::Background>();

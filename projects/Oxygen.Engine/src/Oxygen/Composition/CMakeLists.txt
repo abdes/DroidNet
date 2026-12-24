@@ -53,13 +53,14 @@ set_target_properties(
 set(
   OXYGEN_COMPOSITION_HEADERS
   "api_export.h"
-  "Detail/ComponentPoolUntyped.h"
   "Detail/TypeSignature.h"
   "Component.h"
   "ComponentMacros.h"
   "Composition.h"
-  "ComponentPool.h"
-  "ComponentPoolRegistry.h"
+  "ComponentHome.h"
+  "ComponentsApart.h"
+  "ComponentStore.h"
+  "ComponentTable.h"
   "Named.h"
   "Object.h"
   "ObjectMetadata.h"
@@ -75,7 +76,8 @@ set(
   "Object.cpp"
   "ObjectMetadata.cpp"
   "TypeSystem.cpp"
-  "ComponentPoolRegistry.cpp"
+  "ComponentsApart.cpp"
+  "ComponentStore.cpp"
   "Internal/FastIntMap.h"
 )
 

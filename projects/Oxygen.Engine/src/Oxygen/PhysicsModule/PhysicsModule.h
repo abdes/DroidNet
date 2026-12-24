@@ -15,6 +15,7 @@
 
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Base/ReadingDomain.h>
 #include <Oxygen/Base/ResourceHandle.h>
 #include <Oxygen/Base/ResourceTable.h>
 #include <Oxygen/Core/EngineModule.h>
@@ -316,7 +317,6 @@ private:
   static constexpr ResourceHandle::ResourceTypeT kAggregateBindingResourceType {
     0xB3,
   };
-  static constexpr std::size_t kMinBindingReserve { 64 };
 
   auto SyncSceneObserver(observer_ptr<engine::FrameContext> context) -> void;
   auto UnregisterObservedSceneObserver() -> void;
@@ -339,9 +339,6 @@ private:
   auto RemoveBinding(const ResourceHandle& binding_handle) -> bool;
   auto RemoveCharacterBinding(const ResourceHandle& binding_handle) -> bool;
   auto RemoveAggregateBinding(const ResourceHandle& binding_handle) -> bool;
-  auto EnsureBindingCapacity(std::size_t min_reserve) -> void;
-  [[nodiscard]] static auto EstimateBindingReserve(
-    observer_ptr<scene::Scene> scene) -> std::size_t;
   auto DestroyAllTrackedBodies() -> void;
   auto DestroyAllTrackedCharacters() -> void;
   auto DestroyAggregateByDomain(AggregateId aggregate_id,
@@ -355,9 +352,25 @@ private:
   std::weak_ptr<scene::Scene> observed_scene_owner_ {};
   std::unique_ptr<system::IPhysicsSystem> physics_system_;
   WorldId world_id_ { kInvalidWorldId };
-  std::unique_ptr<PhysicsBindingTable> bindings_;
-  std::unique_ptr<CharacterBindingTable> character_bindings_;
-  std::unique_ptr<AggregateBindingTable> aggregate_bindings_;
+  // Only this module looks at the bindings, on one thread. So all of them have
+  // the same readers, and their number is always the same.
+  static constexpr ResourceHandle::CustomT kTableNumber { 0 };
+  ReadingDomain binding_readers_;
+  PhysicsBindingTable bindings_ {
+    kBindingResourceType,
+    kTableNumber,
+    binding_readers_,
+  };
+  CharacterBindingTable character_bindings_ {
+    kCharacterBindingResourceType,
+    kTableNumber,
+    binding_readers_,
+  };
+  AggregateBindingTable aggregate_bindings_ {
+    kAggregateBindingResourceType,
+    kTableNumber,
+    binding_readers_,
+  };
   std::unordered_map<scene::NodeHandle, ResourceHandle> node_to_binding_;
   std::unordered_map<BodyId, ResourceHandle> body_to_binding_;
   std::unordered_map<scene::NodeHandle, ResourceHandle>

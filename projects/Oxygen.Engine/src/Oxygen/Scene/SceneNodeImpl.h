@@ -7,9 +7,12 @@
 #pragma once
 
 #include <cstdint>
-#include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 
+#include <Oxygen/Base/Macros.h>
+#include <Oxygen/Composition/ComponentStore.h>
 #include <Oxygen/Composition/Composition.h>
 #include <Oxygen/Scene/SceneFlags.h>
 #include <Oxygen/Scene/Types/Flags.h>
@@ -151,6 +154,14 @@ public:
       graph_data_; //!< Cached pointer to the GraphData component
   };
 
+  //! Makes a node of a scene.
+  /*!
+   @param components Has the components of all nodes of the scene.
+   @param number The handle by which the scene finds this node.
+  */
+  OXGN_SCN_API SceneNodeImpl(ComponentStore& components,
+    const ThingNumber& number, const std::string& name, Flags flags);
+  //! Makes a node that is in no scene.
   OXGN_SCN_API explicit SceneNodeImpl(
     const std::string& name, Flags flags = kDefaultFlags);
 
@@ -195,8 +206,7 @@ public:
 
   //=== Cloning Support ===---------------------------------------------------//
 
-  [[nodiscard]] static auto IsCloneable() noexcept -> bool { return true; }
-  OXGN_SCN_NDAPI auto Clone() const -> std::unique_ptr<SceneNodeImpl>;
+  // `Clone` and `CloneInto` come from `CloneableMixin`. A clone is an orphan.
 
   //=== Dynamic Components Support ===----------------------------------------//
 
@@ -207,10 +217,10 @@ public:
   using Composition::ReplaceComponent;
 
 protected:
-  // Used primarily for testing, and for creating an empty object when cloning
-  // from another one.
-  SceneNodeImpl() = default;
-  friend class CloneableMixin;
+  //! A node always has its name, flags, place and links, and one camera at
+  //! most.
+  OXGN_SCN_NDAPI auto Allows(const ComponentChange& change) const
+    -> bool override;
 
   //! Marks the node transform matrices as clean, without updating them.
   /*!
@@ -226,14 +236,17 @@ protected:
   OXGN_SCN_API auto ClearTransformDirty() noexcept -> void;
 
 private:
+  friend class CloneableMixin<SceneNodeImpl>;
+  OXGN_SCN_API explicit SceneNodeImpl(const CloneOf& clone);
+
   [[nodiscard]] auto ShouldIgnoreParentTransform() const
   {
     return GetFlags().GetEffectiveValue(SceneNodeFlags::kIgnoreParentTransform);
   }
 
-  // Cached GraphNode for efficient access - always initialized, using
-  // std::optional for efficiency
-  mutable std::optional<GraphNode> cached_graph_node_ {};
+  // Finds the links of this node without asking for the component. Each
+  // constructor sets it, once the components are there.
+  GraphNode graph_node_ { nullptr, nullptr };
 };
 
 } // namespace oxygen::scene

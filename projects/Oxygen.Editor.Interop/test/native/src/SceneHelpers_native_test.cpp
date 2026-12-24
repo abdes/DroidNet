@@ -91,7 +91,7 @@ auto MakeNodeId(const std::uint8_t seed) -> NodeId {
 //! registered as node 8.
 struct LampScene {
   std::shared_ptr<oxygen::scene::Scene> scene
-    = std::make_shared<oxygen::scene::Scene>("helpers", 64U);
+    = std::make_shared<oxygen::scene::Scene>("helpers");
   NodeReferenceKey bulb { .node = Id(7), .path = { MakeNodeId(3) } };
 
   LampScene() {

@@ -1,5 +1,4 @@
 #include <cassert>
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <random>
@@ -40,8 +39,7 @@ public:
     const uint32_t seed = static_cast<uint32_t>(
       0xC0FFEEU ^ (depth * 73856093U) ^ (width * 19349663U));
     rng_ = std::mt19937(seed);
-    static constexpr size_t kBenchmarkSceneCapacity = 4096;
-    scene_ = std::make_shared<Scene>("BenchmarkScene", kBenchmarkSceneCapacity);
+    scene_ = std::make_shared<Scene>("BenchmarkScene");
     rng_ = std::mt19937 { static_cast<std::mt19937::result_type>(
       (depth * 73856093) ^ (width * 19349663)) };
     CreateTestHierarchy(depth, width);

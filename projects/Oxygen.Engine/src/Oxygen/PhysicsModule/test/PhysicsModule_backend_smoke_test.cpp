@@ -43,7 +43,7 @@ NOLINT_TEST(PhysicsModuleBackendSmokeTest, InjectedBackendRunsBasicLifecycle)
   }
 
   engine::FrameContext frame {};
-  auto scene = std::make_shared<scene::Scene>("PhysicsBackendSmoke", 64);
+  auto scene = std::make_shared<scene::Scene>("PhysicsBackendSmoke");
   frame.SetScene(observer_ptr<scene::Scene> { scene.get() });
 
   engine::ModuleTimingData timing {};

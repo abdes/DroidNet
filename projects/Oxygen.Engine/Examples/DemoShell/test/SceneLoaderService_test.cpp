@@ -103,7 +103,6 @@ namespace {
     .width = 1280U,
     .height = 720U,
   };
-  constexpr auto kRuntimeSceneCapacity = 64U;
 
   //! A scene of `node_count` nodes, the first the root of the others.
   auto MinimalScene(const uint32_t node_count) -> cooker::testing::SceneBuilder
@@ -963,8 +962,7 @@ NOLINT_TEST(SceneLoaderServiceBuildTest, KeepsEachNodeFlagSourceMode)
   const auto asset = SceneWithFlagModes().Build(SceneKey());
   loader.PutScene(SceneKey(), asset);
   auto service = MakeService(loader);
-  auto runtime_scene
-    = std::make_shared<scene::Scene>("FlagsHydration", kRuntimeSceneCapacity);
+  auto runtime_scene = std::make_shared<scene::Scene>("FlagsHydration");
 
   BuildScene(*service, *runtime_scene, asset);
   runtime_scene->Update();
@@ -1015,8 +1013,8 @@ NOLINT_TEST(SceneLoaderServiceBuildTest, BuildsADirectionalLightFromItsRecord)
   auto scene_asset = SceneWithDirectionalLight().Build(SceneKey());
   loader.PutScene(SceneKey(), scene_asset);
   auto service = MakeService(loader);
-  auto runtime_scene = std::make_shared<scene::Scene>(
-    "DemoShell.DirectionalCsmHydration", kRuntimeSceneCapacity);
+  auto runtime_scene
+    = std::make_shared<scene::Scene>("DemoShell.DirectionalCsmHydration");
 
   BuildScene(*service, *runtime_scene, scene_asset);
 
@@ -1052,8 +1050,8 @@ NOLINT_TEST(SceneLoaderServiceBuildTest, BuildsALocalFogVolumeFromItsRecord)
   auto scene_asset = SceneWithLocalFog().Build(SceneKey());
   loader.PutScene(SceneKey(), scene_asset);
   auto service = MakeService(loader);
-  auto runtime_scene = std::make_shared<scene::Scene>(
-    "DemoShell.LocalFogHydration", kRuntimeSceneCapacity);
+  auto runtime_scene
+    = std::make_shared<scene::Scene>("DemoShell.LocalFogHydration");
 
   BuildScene(*service, *runtime_scene, scene_asset);
 
@@ -1099,8 +1097,8 @@ NOLINT_TEST(SceneLoaderServiceBuildTest, AppliesASurfaceMaterialOverride)
   loader.PutGeometry(geometry_key, geometry);
   loader.PutMaterial(material_key, override_material);
   auto service = MakeService(loader);
-  auto runtime_scene = std::make_shared<scene::Scene>(
-    "DemoShell.RenderableOverride", kRuntimeSceneCapacity);
+  auto runtime_scene
+    = std::make_shared<scene::Scene>("DemoShell.RenderableOverride");
 
   BuildScene(*service, *runtime_scene, scene_asset);
 

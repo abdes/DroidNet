@@ -128,8 +128,12 @@ target_compile_definitions(
 )
 
 m_gtest_program(ObjectMetadata SOURCES "ObjectMetadata_test.cpp")
-m_gtest_program(ComponentPool SOURCES "ComponentPool_test.cpp")
-m_gtest_program(ComponentPoolRegistry SOURCES "ComponentPoolRegistry_test.cpp")
+m_gtest_program(
+  ComponentStore
+  SOURCES
+    "ComponentStore_test.cpp"
+    "HarbourComponents.h"
+)
 m_gtest_program(CompositionBasic SOURCES "Composition_Basic_test.cpp")
 m_gtest_program(CompositionCloning SOURCES "Composition_Cloning_test.cpp")
 m_gtest_program(CompositionDeps SOURCES "Composition_Dependency_test.cpp")
@@ -137,16 +141,52 @@ m_gtest_program(CompositionErrors SOURCES "Composition_ErrorHandling_test.cpp")
 m_gtest_program(CompositionHybrid SOURCES "Composition_Hybrid_test.cpp")
 m_gtest_program(CompositionPooled SOURCES "Composition_Pooled_test.cpp")
 m_gtest_program(CompositionPrint SOURCES "Composition_PrintAndDebug_test.cpp")
-m_gtest_program(CompositionMemory SOURCES "memory_invalidation_test.cpp")
-m_gtest_program(CompositionThreads SOURCES "Composition_Threads_test.cpp")
+m_gtest_program(
+  CompositionThings
+  SOURCES
+    "Composition_Things_test.cpp"
+    "HarbourComponents.h"
+)
+m_gtest_program(CompositionStress SOURCES "Composition_Stress_test.cpp")
+m_gtest_program(
+  CompositionModules
+  SOURCES
+    "Composition_Modules_test.cpp"
+    "ComponentModules/Cargo.h"
+    "HarbourComponents.h"
+)
+
+# Two modules, each with a component of its own. The one of the first lies in a
+# table, and the one of the second has memory of its own.
+foreach(_letter IN ITEMS A B)
+  set(_module "Oxygen.Composition.CompositionModules.Cargo${_letter}")
+  add_library(${_module} MODULE "ComponentModules/Cargo.cpp")
+  set_target_properties(
+    ${_module}
+    PROPERTIES
+      FOLDER
+        "Testing"
+  )
+  target_link_libraries(${_module} PRIVATE oxygen::composition)
+  add_dependencies("Oxygen.Composition.CompositionModules.Tests" ${_module})
+  target_compile_definitions(
+    "Oxygen.Composition.CompositionModules.Tests"
+    PRIVATE
+      "OXYGEN_TEST_CARGO_${_letter}=\"$<TARGET_FILE:${_module}>\""
+  )
+endforeach()
+target_compile_definitions(
+  "Oxygen.Composition.CompositionModules.CargoA"
+  PRIVATE
+    TEST_CARGO_IN_TABLE
+)
 
 add_custom_target(
   "Oxygen.Composition.AllTests"
   DEPENDS
     "Oxygen.Composition.TypeSystem.Tests"
     "Oxygen.Composition.ObjectMetadata.Tests"
-    "Oxygen.Composition.ComponentPool.Tests"
-    "Oxygen.Composition.ComponentPoolRegistry.Tests"
+    "Oxygen.Composition.ComponentStore.Tests"
     "Oxygen.Composition.CompositionBasic.Tests"
     "Oxygen.Composition.CompositionCloning.Tests"
     "Oxygen.Composition.CompositionDeps.Tests"
@@ -154,8 +194,11 @@ add_custom_target(
     "Oxygen.Composition.CompositionHybrid.Tests"
     "Oxygen.Composition.CompositionPooled.Tests"
     "Oxygen.Composition.CompositionPrint.Tests"
-    "Oxygen.Composition.CompositionMemory.Tests"
-    "Oxygen.Composition.CompositionThreads.Tests"
+    "Oxygen.Composition.CompositionThings.Tests"
+    "Oxygen.Composition.CompositionStress.Tests"
+    "Oxygen.Composition.CompositionModules.Tests"
+    "Oxygen.Composition.GlobalInit.FromCompLib.Tests"
+    "Oxygen.Composition.LinkTest"
 )
 set_target_properties(
   "Oxygen.Composition.AllTests"

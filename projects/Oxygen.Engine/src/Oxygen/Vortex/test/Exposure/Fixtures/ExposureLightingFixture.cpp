@@ -179,8 +179,7 @@ auto ExposureLightingGpuTest::SetUp() -> void
   });
   ASSERT_EQ(fixture_console.Execute("vtx.occlusion.enable false").status,
     commands::ExecutionStatus::kOk);
-  scene = std::make_shared<scene::Scene>(
-    "Lighting producer domain", initial_scene_capacity);
+  scene = std::make_shared<scene::Scene>("Lighting producer domain");
   scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
   auto& post = scene->GetEnvironment()
                  ->AddSystem<scene::environment::PostProcessVolume>();

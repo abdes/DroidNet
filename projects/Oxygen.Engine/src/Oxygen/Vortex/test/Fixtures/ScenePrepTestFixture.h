@@ -40,11 +40,9 @@ namespace frame = oxygen::frame;
 */
 class ScenePrepTestFixture : public ::testing::Test {
 protected:
-  static constexpr size_t kDefaultSceneCapacity = 1024;
-
   auto SetUp() -> void override
   {
-    scene_ = std::make_shared<scene::Scene>("TestScene", kDefaultSceneCapacity);
+    scene_ = std::make_shared<scene::Scene>("TestScene");
     node_ = scene_->CreateNode("TestNode");
 
     // non-trivial transform to ensure world-sphere is meaningful

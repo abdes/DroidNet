@@ -178,7 +178,7 @@ auto BuildContext(oxygen::scene::Scene& scene) -> CommandContext
 
 auto CreateTestScene(const char* name) -> std::shared_ptr<oxygen::scene::Scene>
 {
-  return std::make_shared<oxygen::scene::Scene>(name, 8U);
+  return std::make_shared<oxygen::scene::Scene>(name);
 }
 
 auto ReadEnvironmentSnapshot(oxygen::scene::Scene& scene) -> EnvironmentSnapshot

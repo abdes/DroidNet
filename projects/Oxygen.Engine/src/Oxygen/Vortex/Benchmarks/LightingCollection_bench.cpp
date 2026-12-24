@@ -95,7 +95,6 @@ namespace {
     }
     auto SetUp() -> void override
     {
-      initial_scene_capacity = kLightCount + 2U;
       ExposureLightingGpuTest::SetUp();
       FailureBackend().SetRecorderNameCollectionEnabled(false);
     }

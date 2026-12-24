@@ -28,6 +28,7 @@ namespace oxygen::scene {
 class SpotLight final : public Component {
   OXYGEN_COMPONENT(SpotLight)
   OXYGEN_COMPONENT_REQUIRES(detail::TransformComponent)
+  OXYGEN_COMPONENT_LISTED
 
 public:
   static constexpr float kDefaultRange = 10.0F;

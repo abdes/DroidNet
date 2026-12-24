@@ -24,7 +24,7 @@ namespace oxygen::examples::testing {
 
 NOLINT_TEST(DefaultSceneLighting, AuthorsSunAndEnvironment)
 {
-  auto scene = std::make_shared<scene::Scene>("DefaultLightingTest", 16);
+  auto scene = std::make_shared<scene::Scene>("DefaultLightingTest");
 
   const auto sun_node = EnsureDefaultSceneLighting(*scene,
     DefaultSceneLightingDesc {
@@ -57,7 +57,7 @@ NOLINT_TEST(DefaultSceneLighting, AuthorsSunAndEnvironment)
 
 NOLINT_TEST(DefaultSceneLighting, IsIdempotent)
 {
-  auto scene = std::make_shared<scene::Scene>("DefaultLightingTest", 16);
+  auto scene = std::make_shared<scene::Scene>("DefaultLightingTest");
 
   const auto sun_node = EnsureDefaultSceneLighting(*scene);
   const auto same_sun_node = EnsureDefaultSceneLighting(*scene);
@@ -72,7 +72,7 @@ NOLINT_TEST(DefaultSceneLighting, IsIdempotent)
 NOLINT_TEST(DefaultSceneLighting, ExplicitSunShadowBiasIsAppliedAndPreserved)
 {
   for (const auto bias : { 0.0F, 0.08F }) {
-    auto scene = std::make_shared<scene::Scene>("ExplicitBias", 16);
+    auto scene = std::make_shared<scene::Scene>("ExplicitBias");
     auto sun = EnsureDefaultSceneLighting(
       *scene, DefaultSceneLightingDesc { .sun_shadow_bias = bias });
     ASSERT_TRUE(sun.IsAlive());
@@ -84,8 +84,7 @@ NOLINT_TEST(DefaultSceneLighting, ExplicitSunShadowBiasIsAppliedAndPreserved)
     EXPECT_FALSE(AddPreviewSunIfMissing(*scene).IsAlive());
     EXPECT_FLOAT_EQ(light->get().Common().shadow.bias, bias);
 
-    auto preview_scene
-      = std::make_shared<scene::Scene>("ExplicitPreviewBias", 16);
+    auto preview_scene = std::make_shared<scene::Scene>("ExplicitPreviewBias");
     auto preview = AddPreviewSunIfMissing(
       *preview_scene, DefaultSceneLightingDesc { .sun_shadow_bias = bias });
     ASSERT_TRUE(preview.IsAlive());
@@ -97,7 +96,7 @@ NOLINT_TEST(DefaultSceneLighting, ExplicitSunShadowBiasIsAppliedAndPreserved)
 
 NOLINT_TEST(DefaultSceneLighting, PreviewAddsOnlyOneSunWithoutEnvironment)
 {
-  auto scene = std::make_shared<scene::Scene>("UnlitImport", 16);
+  auto scene = std::make_shared<scene::Scene>("UnlitImport");
   ASSERT_EQ(scene->GetEnvironment(), nullptr);
 
   const auto sun = AddPreviewSunIfMissing(*scene);
@@ -117,7 +116,7 @@ NOLINT_TEST(DefaultSceneLighting, PreviewAddsOnlyOneSunWithoutEnvironment)
 
 NOLINT_TEST(DefaultSceneLighting, PreviewPreservesLocalLightAndEnvironment)
 {
-  auto scene = std::make_shared<scene::Scene>("LocalLitImport", 16);
+  auto scene = std::make_shared<scene::Scene>("LocalLitImport");
   auto local = scene->CreateNode("LocalLight");
   ASSERT_TRUE(local.AttachLight(std::make_unique<scene::PointLight>()));
   auto environment = std::make_unique<scene::SceneEnvironment>();
@@ -138,7 +137,7 @@ NOLINT_TEST(DefaultSceneLighting, PreviewPreservesLocalLightAndEnvironment)
 
 NOLINT_TEST(DefaultSceneLighting, PreviewPreservesUntaggedDirectionalLight)
 {
-  auto scene = std::make_shared<scene::Scene>("DirectionalImport", 16);
+  auto scene = std::make_shared<scene::Scene>("DirectionalImport");
   auto node = scene->CreateNode("KeyLight");
   auto light = std::make_unique<scene::DirectionalLight>();
   light->SetIntensityLux(42.0F);
@@ -158,7 +157,7 @@ NOLINT_TEST(DefaultSceneLighting, PreviewPreservesUntaggedDirectionalLight)
 
 NOLINT_TEST(DefaultSceneLighting, PreviewPreservesDisabledNestedDirectional)
 {
-  auto scene = std::make_shared<scene::Scene>("DisabledDirectionalImport", 16);
+  auto scene = std::make_shared<scene::Scene>("DisabledDirectionalImport");
   auto parent = scene->CreateNode("Parent");
   const auto child = scene->CreateChildNode(parent, "DisabledLight");
   ASSERT_HAS_VALUE(child);
@@ -176,7 +175,7 @@ NOLINT_TEST(DefaultSceneLighting, PreviewPreservesDisabledNestedDirectional)
 
 NOLINT_TEST(DefaultSceneLighting, PreviewPreservesAuthoredSun)
 {
-  auto scene = std::make_shared<scene::Scene>("AuthoredSun", 16);
+  auto scene = std::make_shared<scene::Scene>("AuthoredSun");
   const auto authored = EnsureDefaultSceneLighting(
     *scene, DefaultSceneLightingDesc { .sun_intensity_lux = 1234.0F });
   EXPECT_FALSE(AddPreviewSunIfMissing(*scene).IsAlive());
@@ -188,7 +187,7 @@ NOLINT_TEST(DefaultSceneLighting, PreviewPreservesAuthoredSun)
 
 NOLINT_TEST(DefaultSceneLighting, PreviewPreservesInvisibleDirectional)
 {
-  auto scene = std::make_shared<scene::Scene>("HiddenDirectionalImport", 16);
+  auto scene = std::make_shared<scene::Scene>("HiddenDirectionalImport");
   const auto flags
     = scene::SceneNode::Flags {}.SetFlag(scene::SceneNodeFlags::kVisible,
       scene::SceneFlag {}.SetEffectiveValueBit(false));
@@ -205,8 +204,8 @@ NOLINT_TEST(DefaultSceneLighting, PreviewPreservesInvisibleDirectional)
 
 NOLINT_TEST(DefaultSceneLighting, PreviewBelongsToEachScene)
 {
-  auto first = std::make_shared<scene::Scene>("FirstImport", 16);
-  auto second = std::make_shared<scene::Scene>("SecondImport", 16);
+  auto first = std::make_shared<scene::Scene>("FirstImport");
+  auto second = std::make_shared<scene::Scene>("SecondImport");
   auto first_sun = AddPreviewSunIfMissing(*first);
   ASSERT_TRUE(first_sun.IsAlive());
   ASSERT_TRUE(first_sun.EditLight<scene::DirectionalLight>(

@@ -61,7 +61,6 @@ namespace {
     std::uint32_t near_light_index = kInvalidLightSelectionIndex.get();
     void SetUp() override
     {
-      initial_scene_capacity = 16U;
       ExposureLightingGpuTest::SetUp();
       probe->inspect = [this](const auto& ctx, const auto&, unsigned) -> void {
         auto* lighting
@@ -410,14 +409,7 @@ namespace {
     CheckSpatialMembership(true);
   }
 
-  class LightingWorkloadGpuTest : public exposure::ExposureLightingGpuTest {
-  protected:
-    auto SetUp() -> void override
-    {
-      initial_scene_capacity = LightingWorkloadOptions {}.light_count + 2U;
-      ExposureLightingGpuTest::SetUp();
-    }
-  };
+  class LightingWorkloadGpuTest : public exposure::ExposureLightingGpuTest { };
 
   NOLINT_TEST_F(
     LightingWorkloadGpuTest, PrimaryRecipePublishesAndRendersBothFamilies)

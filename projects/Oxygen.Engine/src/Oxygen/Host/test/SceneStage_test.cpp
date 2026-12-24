@@ -4,12 +4,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <cstddef>
 #include <memory>
+#include <thread>
 #include <vector>
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Host/SceneStage.h>
+#include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
@@ -20,10 +21,9 @@ namespace {
 using oxygen::observer_ptr;
 using oxygen::host::SceneStage;
 using oxygen::scene::NodeHandle;
+using oxygen::scene::PointLight;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneMutationMask;
-
-constexpr std::size_t kSceneCapacity = 16U;
 
 class TransformObserver final : public oxygen::scene::ISceneObserver {
 public:
@@ -38,7 +38,7 @@ public:
 
 auto MakeScene(const char* name) -> std::shared_ptr<Scene>
 {
-  return std::make_shared<Scene>(name, kSceneCapacity);
+  return std::make_shared<Scene>(name);
 }
 
 class SceneStageTest : public testing::Test {
@@ -74,6 +74,26 @@ NOLINT_TEST_F(SceneStageTest, StagedSceneBecomesActiveOnPublish)
   EXPECT_FALSE(stage_.PublishStaged());
   EXPECT_EQ(stage_.GetGeneration(), 1U);
 }
+
+#ifndef NDEBUG
+//! A scene can be built anywhere, and then belongs to whoever publishes it.
+NOLINT_TEST_F(SceneStageTest, DeathActiveSceneIsChangedOnAnotherThread)
+{
+  const auto scene = MakeScene("owned");
+  const auto add_light_elsewhere = [&] -> void {
+    std::thread([&] -> void {
+      auto node = scene->CreateNode("light");
+      node.AttachLight(std::make_unique<PointLight>());
+    }).join();
+  };
+  stage_.Stage(scene);
+  add_light_elsewhere();
+  EXPECT_EQ(scene->GetNodeCount(), 1U);
+
+  ASSERT_TRUE(stage_.PublishStaged());
+  NOLINT_EXPECT_DEATH(add_light_elsewhere(), "belong to thread");
+}
+#endif
 
 //! Staging again replaces the staged scene.
 NOLINT_TEST_F(SceneStageTest, StageReplacesStagedScene)

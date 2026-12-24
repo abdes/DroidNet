@@ -14,7 +14,7 @@ using oxygen::interop::module::EditorView;
 namespace {
 
 auto MakeScene(const char* name) -> std::shared_ptr<oxygen::scene::Scene> {
-  return std::make_shared<oxygen::scene::Scene>(name, 16U);
+  return std::make_shared<oxygen::scene::Scene>(name);
 }
 
 auto MakeView() -> std::unique_ptr<EditorView> {

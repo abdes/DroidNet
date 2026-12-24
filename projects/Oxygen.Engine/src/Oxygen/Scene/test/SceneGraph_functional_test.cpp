@@ -23,14 +23,12 @@
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Testing/GTest.h>
 
-using oxygen::ObjectMetadata;
 using oxygen::scene::NodeHandle;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneFlag;
 using oxygen::scene::SceneFlags;
 using oxygen::scene::SceneNode;
 using oxygen::scene::SceneNodeFlags;
-using oxygen::scene::SceneNodeImpl;
 using oxygen::scene::detail::TransformComponent;
 
 //------------------------------------------------------------------------------
@@ -43,8 +41,7 @@ protected:
   auto SetUp() -> void override
   {
     // Arrange: Create scene for functional testing scenarios
-    static constexpr size_t kTestSceneCapacity = 2048;
-    scene_ = std::make_shared<Scene>("FunctionalTestScene", kTestSceneCapacity);
+    scene_ = std::make_shared<Scene>("FunctionalTestScene");
   }
 
   auto TearDown() -> void override

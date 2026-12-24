@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <cstddef>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -41,7 +40,6 @@
 namespace oxygen::examples::testing {
 
 namespace {
-  constexpr std::size_t kSceneCapacity = 16;
   constexpr int kWarmupFrames = 90;
 } // namespace
 
@@ -114,8 +112,7 @@ auto UiRunnerModule::OnAttachedImpl(observer_ptr<IAsyncEngine> engine) noexcept
 
 auto UiRunnerModule::StageScene() -> void
 {
-  Stage().Stage(
-    std::make_shared<scene::Scene>("DemoShellUiRunner", kSceneCapacity));
+  Stage().Stage(std::make_shared<scene::Scene>("DemoShellUiRunner"));
   auto camera_node = Stage().GetStagedScene()->CreateNode("MainCamera");
   const bool attached
     = camera_node.AttachCamera(std::make_unique<scene::PerspectiveCamera>());

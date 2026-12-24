@@ -16,6 +16,7 @@
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/NamedType.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Composition/ComponentStore.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/ScriptSlotIndex.h>
@@ -177,8 +178,7 @@ public:
 
   //=== Basic API ===---------------------------------------------------------//
 
-  //! Constructs a Scene with the given name and initial capacity hint.
-  OXGN_SCN_API explicit Scene(const std::string& name, size_t initial_capacity);
+  OXGN_SCN_API explicit Scene(const std::string& name);
 
   OXGN_SCN_API ~Scene() override;
 
@@ -344,7 +344,11 @@ public:
   OXGN_SCN_NDAPI auto GetNodeCount() const noexcept -> size_t;
   OXGN_SCN_NDAPI auto GetNodes() const noexcept -> const NodeTable&;
   OXGN_SCN_NDAPI auto IsEmpty() const noexcept -> bool;
-  OXGN_SCN_API void DefragmentStorage();
+  //! The components of all nodes. It also knows which nodes have a light.
+  [[nodiscard]] auto GetNodeComponents() const noexcept -> ComponentStore&
+  {
+    return node_components_;
+  }
   OXGN_SCN_API void Clear() noexcept;
 
   // Hierarchy management
@@ -518,10 +522,6 @@ public:
   OXGN_SCN_NDAPI auto GetNodeImplRef(const ResourceHandle& handle) noexcept
     -> SceneNodeImpl&;
 
-  OXGN_SCN_NDAPI auto GetNodeImplRefUnsafe(const ResourceHandle& handle) const
-    -> const SceneNodeImpl&;
-  OXGN_SCN_NDAPI auto GetNodeImplRefUnsafe(const ResourceHandle& handle)
-    -> SceneNodeImpl&;
   OXGN_SCN_NDAPI auto TryGetNodeImpl(const ResourceHandle& handle) noexcept
     -> SceneNodeImpl*;
   OXGN_SCN_NDAPI auto TryGetNodeImpl(
@@ -537,6 +537,13 @@ private:
   //! Check result for partial failure of a batch operation.
   void LogPartialFailure(const std::vector<uint8_t>& results,
     const std::string& operation_name) const;
+
+  //! Puts a new node into the node table, and nowhere else.
+  template <typename... Args> auto EmplaceNode(Args&&... args) -> NodeHandle;
+
+  //! Puts a clone into the node table, and nowhere else. It is an orphan.
+  auto EmplaceClone(const SceneNodeImpl& original, std::string_view name)
+    -> NodeHandle;
 
   //! Creates a new node implementation with the given name and (optional)
   //! flags.
@@ -618,6 +625,10 @@ private:
   static auto NodeImplAt(
     NodeTable& nodes, const ResourceHandle& handle) noexcept -> SceneNodeImpl&;
 
+  //! Unique ID for this scene (1-255). It is in the handle of each node.
+  SceneId scene_id_;
+  //! Ends after the nodes, whose components it has.
+  mutable ComponentStore node_components_;
   std::shared_ptr<NodeTable> nodes_;
   //!< Set of root nodes for robust, duplicate-free management.
   std::vector<NodeHandle> root_nodes_;
@@ -627,8 +638,6 @@ private:
   NodeHandle active_camera_;
   std::uint64_t environment_authoring_revision_ { 0U };
 
-  //! Unique ID for this scene (0-255)
-  SceneId scene_id_;
   LifetimeId lifetime_id_ { 0U };
 
   struct ObserverSubscription final {

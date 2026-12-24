@@ -24,7 +24,7 @@ class DirectionalLightResolverTest : public ::testing::Test {
 protected:
   void SetUp() override
   {
-    scene_ = std::make_shared<Scene>("Directional lights", 32U);
+    scene_ = std::make_shared<Scene>("Directional lights");
   }
   void Flush()
   {

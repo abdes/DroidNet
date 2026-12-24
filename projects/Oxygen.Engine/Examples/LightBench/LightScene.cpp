@@ -104,8 +104,7 @@ auto LightScene::ResetReference() -> void
 
 auto LightScene::CreateScene() -> std::unique_ptr<scene::Scene>
 {
-  constexpr size_t kDefaultSceneCapacity = 128;
-  auto result = std::make_unique<scene::Scene>(name_, kDefaultSceneCapacity);
+  auto result = std::make_unique<scene::Scene>(name_);
   auto environment = std::make_unique<scene::SceneEnvironment>();
   auto& post = environment->AddSystem<scene::environment::PostProcessVolume>();
   auto exposure = scene::ExposureSettings {};

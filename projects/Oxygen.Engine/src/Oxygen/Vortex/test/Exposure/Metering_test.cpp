@@ -218,7 +218,7 @@ NOLINT_TEST_F(ExposureGpuTest, BilinearMaskUsesOnlyClampedLinearRed)
 NOLINT_TEST_F(
   ExposureGpuTest, CoverageUnpremultipliesAndScalesMassOnlyWithBackground)
 {
-  auto scene = scene::Scene("CoverageFixture", 1U);
+  auto scene = scene::Scene("CoverageFixture");
   scene.SetEnvironment(std::make_unique<scene::SceneEnvironment>());
   auto& background
     = scene.GetEnvironment()->AddSystem<scene::environment::Background>();

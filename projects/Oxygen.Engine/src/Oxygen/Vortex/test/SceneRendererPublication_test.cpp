@@ -354,8 +354,7 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     oxygen::frame::Slot {
       0U,
     });
-  auto scene
-    = std::make_shared<Scene>("SceneRendererPublicationTest.NoViews", 16U);
+  auto scene = std::make_shared<Scene>("SceneRendererPublicationTest.NoViews");
   frame_context.SetScene(oxygen::observer_ptr<Scene> {
     scene.get(),
   });
@@ -384,8 +383,8 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     oxygen::frame::Slot {
       0U,
     });
-  auto scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.PublishedBindings", 16U);
+  auto scene
+    = std::make_shared<Scene>("SceneRendererPublicationTest.PublishedBindings");
   frame_context.SetScene(oxygen::observer_ptr<Scene> {
     scene.get(),
   });
@@ -488,7 +487,7 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     oxygen::frame::Slot {
       0U,
     });
-  auto scene = std::make_shared<Scene>("PinnedExposure", 8U);
+  auto scene = std::make_shared<Scene>("PinnedExposure");
   frame.SetScene(oxygen::observer_ptr {
     scene.get(),
   });
@@ -516,8 +515,8 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     oxygen::frame::Slot {
       0U,
     });
-  auto scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.LightingBindings", 16U);
+  auto scene
+    = std::make_shared<Scene>("SceneRendererPublicationTest.LightingBindings");
   frame_context.SetScene(oxygen::observer_ptr<Scene> {
     scene.get(),
   });
@@ -549,8 +548,7 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     oxygen::frame::Slot {
       0U,
     });
-  auto scene
-    = std::make_shared<Scene>("SceneRendererPublicationTest.Resize", 16U);
+  auto scene = std::make_shared<Scene>("SceneRendererPublicationTest.Resize");
   frame_context.SetScene(oxygen::observer_ptr<Scene> {
     scene.get(),
   });
@@ -625,7 +623,7 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
   RenderTimeResizeTracksTargetsUpdatedAfterFrameStart)
 {
   auto scene
-    = std::make_shared<Scene>("SceneRendererPublicationTest.LateResize", 16U);
+    = std::make_shared<Scene>("SceneRendererPublicationTest.LateResize");
 
   auto first_frame = FrameContext {};
   PrepareFrameContext(first_frame,
@@ -775,8 +773,8 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     oxygen::frame::Slot {
       0U,
     });
-  auto scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.ResolveAndCleanup", 16U);
+  auto scene
+    = std::make_shared<Scene>("SceneRendererPublicationTest.ResolveAndCleanup");
   frame_context.SetScene(oxygen::observer_ptr<Scene> {
     scene.get(),
   });
@@ -972,7 +970,7 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
         0U,
       });
     auto scene = std::make_shared<Scene>(
-      "SceneRendererPublicationTest.DestructorCleanup", 16U);
+      "SceneRendererPublicationTest.DestructorCleanup");
     frame_context.SetScene(oxygen::observer_ptr<Scene> {
       scene.get(),
     });
@@ -1083,8 +1081,8 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
   };
   auto scene_renderer
     = SceneRenderer(*renderer_, *graphics_, config, ShadingMode::kDeferred);
-  auto stage10_scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.Stage3ToStage10", 16U);
+  auto stage10_scene
+    = std::make_shared<Scene>("SceneRendererPublicationTest.Stage3ToStage10");
   auto stage10_framebuffer
     = MakeFramebuffer("SceneRendererPublicationTest.Stage3ToStage10");
   auto stage10_view = MakeResolvedView(96.0F, 54.0F);
@@ -1163,7 +1161,7 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     },
     ShadingMode::kDeferred);
   auto stage10_scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.Stage10Publication", 16U);
+    "SceneRendererPublicationTest.Stage10Publication");
   auto stage10_framebuffer
     = MakeFramebuffer("SceneRendererPublicationTest.Stage10Publication");
   auto stage10_view = MakeResolvedView(64.0F, 64.0F);
@@ -1215,8 +1213,8 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
       .msaa_sample_count = 1U,
     },
     ShadingMode::kDeferred);
-  auto stage10_scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.RebuildHelper", 16U);
+  auto stage10_scene
+    = std::make_shared<Scene>("SceneRendererPublicationTest.RebuildHelper");
   auto stage10_framebuffer
     = MakeFramebuffer("SceneRendererPublicationTest.RebuildHelper");
   auto stage10_view = MakeResolvedView(64.0F, 64.0F);
@@ -1342,7 +1340,7 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     oxygen::frame::Slot {
       0U,
     });
-  auto scene = std::make_shared<oxygen::scene::Scene>("ScissorPublication", 4U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("ScissorPublication");
   auto camera = scene->CreateNode("Camera");
   ASSERT_TRUE(
     camera.AttachCamera(std::make_unique<oxygen::scene::PerspectiveCamera>()));
@@ -1496,8 +1494,8 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     oxygen::frame::Slot {
       0U,
     });
-  auto scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.Stage5ScreenHzb", 16U);
+  auto scene
+    = std::make_shared<Scene>("SceneRendererPublicationTest.Stage5ScreenHzb");
   frame_context.SetScene(oxygen::observer_ptr<Scene> {
     scene.get(),
   });
@@ -1608,7 +1606,7 @@ NOLINT_TEST_F(
   auto scene_textures = oxygen::vortex::SceneTextures(*graphics_, config);
   auto screen_hzb = oxygen::vortex::ScreenHzbModule(*renderer_, config);
   auto scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.Stage5HzbConstants", 16U);
+    "SceneRendererPublicationTest.Stage5HzbConstants");
   auto framebuffer
     = MakeFramebuffer("SceneRendererPublicationTest.Stage5HzbConstants",
       {
@@ -1714,8 +1712,8 @@ NOLINT_TEST_F(
     oxygen::frame::Slot {
       0U,
     });
-  auto scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.Stage5SubViewport", 16U);
+  auto scene
+    = std::make_shared<Scene>("SceneRendererPublicationTest.Stage5SubViewport");
   frame_context.SetScene(oxygen::observer_ptr<Scene> {
     scene.get(),
   });
@@ -1856,7 +1854,7 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
 
   auto frame_context = FrameContext {};
   auto scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.Stage5PreviousFrame", 16U);
+    "SceneRendererPublicationTest.Stage5PreviousFrame");
   frame_context.SetScene(oxygen::observer_ptr<Scene> {
     scene.get(),
   });
@@ -1962,7 +1960,7 @@ NOLINT_TEST_F(
       0U,
     });
   auto scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.Stage15Environment", 16U);
+    "SceneRendererPublicationTest.Stage15Environment");
   frame_context.SetScene(oxygen::observer_ptr<Scene> {
     scene.get(),
   });
@@ -2095,7 +2093,7 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
       0U,
     });
   auto scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.Stage14Environment", 16U);
+    "SceneRendererPublicationTest.Stage14Environment");
   AddEnvironmentWithLocalFog(*scene);
   frame_context.SetScene(oxygen::observer_ptr<Scene> {
     scene.get(),

@@ -2,8 +2,8 @@
 
 - **Purpose:** Where the components of things that belong together are kept, and
   how one finds out who has what.
-- **Status:** Partly built. [What the code does today](_today.md)
-- **Reviewed:** Not yet
+- **Status:** Built
+- **Reviewed:** 2026-12-24
 
 [Why](#why) · [What happens](#what-happens) · [Terms](#terms) ·
 [Design](#design) · [Decisions](#decisions) · [Limits](#limits) ·
@@ -98,6 +98,8 @@ What it promises:
   component, and takes it away when it removes it. The same goes for an
   exchange, a copy, and the end of a thing. No other code has to do anything,
   and the component does not know that it is listed.
+- **A thing that is removed leaves the lists at once**, also when somebody still
+  looks at it or holds it. It keeps its components until it is destroyed.
 - **To ask takes as long as there are lamps**, however many things there are.
 - **The answer has every lamp that is there from the beginning of the question
   to its end.** One that comes or goes meanwhile may be in it or not.

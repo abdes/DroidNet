@@ -47,7 +47,7 @@ namespace oxygen::vortex::test {
 NOLINT_TEST(DeformationHistoryCacheTest,
   SeedsPreviousFromCurrentThenRollsForwardOnNextFrame)
 {
-  auto scene = std::make_shared<scene::Scene>("DeformationHistoryCache", 16U);
+  auto scene = std::make_shared<scene::Scene>("DeformationHistoryCache");
   auto node = scene->CreateNode("NodeA");
   const auto geometry_key
     = AssetKey::FromVirtualPath("/Tests/Vortex/GeoA.ogeo");
@@ -88,7 +88,7 @@ NOLINT_TEST(DeformationHistoryCacheTest,
 
 NOLINT_TEST(DeformationHistoryCacheTest, ContractChangeInvalidatesHistory)
 {
-  auto scene = std::make_shared<scene::Scene>("ContractChange", 16U);
+  auto scene = std::make_shared<scene::Scene>("ContractChange");
   auto node = scene->CreateNode("NodeA");
   const auto geometry_key
     = AssetKey::FromVirtualPath("/Tests/Vortex/GeoC.ogeo");
@@ -124,8 +124,8 @@ NOLINT_TEST(DeformationHistoryCacheTest, ContractChangeInvalidatesHistory)
 
 NOLINT_TEST(DeformationHistoryCacheTest, SceneSwitchInvalidatesPriorHistory)
 {
-  auto scene_a = std::make_shared<scene::Scene>("SceneA", 16U);
-  auto scene_b = std::make_shared<scene::Scene>("SceneB", 16U);
+  auto scene_a = std::make_shared<scene::Scene>("SceneA");
+  auto scene_b = std::make_shared<scene::Scene>("SceneB");
   auto node_a = scene_a->CreateNode("NodeA");
   auto cache = DeformationHistoryCache {};
   const auto geometry_key

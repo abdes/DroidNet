@@ -4,8 +4,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <exception>
-
 #include <fmt/format.h>
 
 #include <Oxygen/Base/Logging.h>
@@ -144,17 +142,16 @@ auto Scene::BaseNodeValidator::PopulateStateWithNodeImpl(SafeCallState& state)
 
   // Then check if the node is still in the scene node table, and retrieve
   // its implementation object.
-  try {
-    auto& impl = GetScene()->nodes_->ItemAt(GetNode().GetHandle());
-    state.node_impl = &impl;
+  if (auto* const impl
+    = GetScene()->nodes_->FindExclusive(GetNode().GetHandle())) {
+    state.node_impl = impl;
     result_.reset();
     return true;
-  } catch (const std::exception&) {
-    // Invalidate the node (lazy invalidation)
-    state.node->Invalidate();
-    result_
-      = fmt::format("node({}) is no longer in scene `{}` -> lazily invalidated",
-        nostd::to_string(GetNode().GetHandle()), GetScene()->GetName());
-    return false;
   }
+  // Invalidate the node (lazy invalidation)
+  state.node->Invalidate();
+  result_
+    = fmt::format("node({}) is no longer in scene `{}` -> lazily invalidated",
+      nostd::to_string(GetNode().GetHandle()), GetScene()->GetName());
+  return false;
 }

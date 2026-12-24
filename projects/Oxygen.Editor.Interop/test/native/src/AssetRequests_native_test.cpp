@@ -138,7 +138,7 @@ auto FixedLodPolicyEntry(const std::uint8_t lod_index) -> OverrideEntry
 
 struct Fixture {
   std::shared_ptr<oxygen::scene::Scene> scene
-    = std::make_shared<oxygen::scene::Scene>("Requests", 32U);
+    = std::make_shared<oxygen::scene::Scene>("Requests");
   oxygen::scene::SceneNode node = scene->CreateNode("target");
   Requests::Geometry a = MakeGeometry("/a");
   Requests::Geometry b = MakeGeometry("/b");
@@ -449,7 +449,7 @@ void SceneSessionLifetime()
   // Even an externally retained old scene must not receive a late completion.
   auto old_scene = f.scene;
   auto old_node = f.node;
-  f.scene = std::make_shared<oxygen::scene::Scene>("replacement", 32U);
+  f.scene = std::make_shared<oxygen::scene::Scene>("replacement");
   f.node = f.scene->CreateNode("target");
   f.requests = f.NewRequests();
   f.Attach();

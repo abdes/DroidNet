@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -300,9 +299,7 @@ auto MainModule::EnsureExampleScene() -> void
   if (active_scene_.IsValid() || Stage().HasStagedScene()) {
     return;
   }
-  constexpr std::size_t kSceneCapacity = 128U;
-  Stage().Stage(
-    std::make_shared<scene::Scene>("Async Showcase", kSceneCapacity));
+  Stage().Stage(std::make_shared<scene::Scene>("Async Showcase"));
   scene_content_.Populate(*Stage().GetStagedScene());
   main_camera_ = scene_content_.Camera();
   sun_light_ = scene_content_.Sun();

@@ -67,7 +67,13 @@ m_gtest_program(
   SOURCES
     "Resource_test.cpp"
     "ResourceHandle_test.cpp"
+)
+m_gtest_program(
+  ResourceTable
+  SOURCES
+    "ReadingDomain_test.cpp"
     "ResourceTable_test.cpp"
+    "ResourceTable_stress_test.cpp"
 )
 
 m_gtest_program(StaticVector SOURCES "StaticVector_test.cpp")

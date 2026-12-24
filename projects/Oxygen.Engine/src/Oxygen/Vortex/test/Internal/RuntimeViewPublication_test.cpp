@@ -427,8 +427,7 @@ NOLINT_TEST_F(RuntimeViewPublicationTest,
   namespace internal = oxygen::vortex::internal;
   auto frame = FrameContext {};
   PrepareFrameContext(frame, 1U);
-  auto scene
-    = std::make_shared<oxygen::scene::Scene>("ExposurePublication", 8U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("ExposurePublication");
   scene->SetEnvironment(std::make_unique<oxygen::scene::SceneEnvironment>());
   auto& post = scene->GetEnvironment()
                  ->AddSystem<oxygen::scene::environment::PostProcessVolume>();
@@ -727,7 +726,7 @@ NOLINT_TEST_F(RuntimeViewPublicationTest,
   namespace internal = oxygen::vortex::internal;
   auto frame = FrameContext {};
   PrepareFrameContext(frame, 1U);
-  auto scene = std::make_shared<oxygen::scene::Scene>("PinnedExposure", 8U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("PinnedExposure");
   scene->SetEnvironment(std::make_unique<oxygen::scene::SceneEnvironment>());
   auto& post = scene->GetEnvironment()
                  ->AddSystem<oxygen::scene::environment::PostProcessVolume>();

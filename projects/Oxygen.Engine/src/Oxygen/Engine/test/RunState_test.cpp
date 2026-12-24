@@ -426,7 +426,7 @@ NOLINT_TEST_F(RunStateTest, TimeScaleFollowsClock)
 NOLINT_TEST_F(RunStateTest, SessionHooksRunInOrderBeforeFrameStart)
 {
   // Arrange
-  auto scene = std::make_shared<oxygen::scene::Scene>("session-scene", 8U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("session-scene");
   auto& host = AddProbe({
     .name = "host",
     .priority = 100U,

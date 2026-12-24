@@ -197,7 +197,7 @@ namespace {
     // NOLINTBEGIN(*-non-private-member-variables-in-classes)
     DeferredTextureLoader loader_;
     std::shared_ptr<scene::Scene> scene_
-      = std::make_shared<scene::Scene>("Skybox Lifetime", 16);
+      = std::make_shared<scene::Scene>("Skybox Lifetime");
     std::unique_ptr<SkyboxService> service_;
     std::filesystem::path image_path_;
     bool owns_image_ { false };

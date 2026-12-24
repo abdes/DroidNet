@@ -11,7 +11,6 @@
 #include <Oxygen/Base/Compilers.h>
 #include <Oxygen/Composition/Composition.h>
 #include <Oxygen/Composition/ObjectMetadata.h>
-#include <Oxygen/Core/Resources.h>
 #include <Oxygen/Scene/api_export.h>
 
 namespace oxygen::scene::detail {
@@ -43,13 +42,10 @@ OXYGEN_DIAGNOSTIC_DISABLE_CLANG("-Wpadded")
  @note All GLM data types are 16-byte aligned for optimal SIMD performance.
 */
 class TransformComponent final : public Component {
-  OXYGEN_POOLED_COMPONENT(TransformComponent, ResourceTypeList)
+  OXYGEN_POOLED_COMPONENT(TransformComponent)
   OXYGEN_COMPONENT_REQUIRES(ObjectMetadata)
 
 public:
-  constexpr static auto kExpectedPoolSize
-    = 10000; // FIXME: hack, should be consistent with scene graph node count
-
   using Vec3 = glm::vec3;
   using Quat = glm::quat;
   using Mat4 = glm::mat4;

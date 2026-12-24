@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <cstddef>
 #include <iostream>
 #include <memory>
 
@@ -39,8 +38,7 @@ protected:
 NOLINT_TEST_F(SceneTraversalAsyncTest, BasicTraversal)
 {
   ::Run(*el_, []() -> Co<> {
-    constexpr std::size_t kTestSceneCapacity = 10;
-    auto scene = std::make_shared<Scene>("TestScene", kTestSceneCapacity);
+    auto scene = std::make_shared<Scene>("TestScene");
     AsyncSceneTraversal traversal(scene);
 
     // Create a root node

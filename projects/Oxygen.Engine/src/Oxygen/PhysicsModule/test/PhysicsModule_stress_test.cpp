@@ -54,7 +54,7 @@ NOLINT_TEST_F(PhysicsModuleStressTest, BodyAttachDetachChurnOverManyFrames)
 NOLINT_TEST_F(PhysicsModuleStressTest, SceneSwitchBodyCharacterChurnCleansState)
 {
   auto scene_a = scene_;
-  auto scene_b = std::make_shared<scene::Scene>("PhysicsStressSceneB", 128);
+  auto scene_b = std::make_shared<scene::Scene>("PhysicsStressSceneB");
 
   constexpr size_t kIterations = 24;
   for (size_t i = 0; i < kIterations; ++i) {
@@ -84,7 +84,7 @@ NOLINT_TEST_F(PhysicsModuleStressTest, SceneSwitchBodyCharacterChurnCleansState)
     }
   }
 
-  SetActiveScene(std::make_shared<scene::Scene>("PhysicsStressSceneFinal", 64));
+  SetActiveScene(std::make_shared<scene::Scene>("PhysicsStressSceneFinal"));
   RunGameplay();
   EXPECT_TRUE(FakeState().bodies.empty());
   EXPECT_TRUE(FakeState().characters.empty());

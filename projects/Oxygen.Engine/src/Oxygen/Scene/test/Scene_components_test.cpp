@@ -1,0 +1,265 @@
+//===----------------------------------------------------------------------===//
+// Distributed under the 3-Clause BSD License. See accompanying file LICENSE or
+// copy at https://opensource.org/licenses/BSD-3-Clause.
+// SPDX-License-Identifier: BSD-3-Clause
+//===----------------------------------------------------------------------===//
+
+#include <cstddef>
+#include <memory>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
+
+#include <Oxygen/Base/ReadingDomain.h>
+#include <Oxygen/Composition/Component.h>
+#include <Oxygen/Composition/ComponentMacros.h>
+#include <Oxygen/Composition/ComponentStore.h>
+#include <Oxygen/Composition/ObjectMetadata.h>
+#include <Oxygen/Scene/Camera/Orthographic.h>
+#include <Oxygen/Scene/Camera/Perspective.h>
+#include <Oxygen/Scene/Detail/GraphData.h>
+#include <Oxygen/Scene/Detail/NodeData.h>
+#include <Oxygen/Scene/Detail/TransformComponent.h>
+#include <Oxygen/Scene/Light/PointLight.h>
+#include <Oxygen/Scene/Scene.h>
+#include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Scene/SceneNodeImpl.h>
+#include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Testing/GTest.h>
+
+using oxygen::Component;
+using oxygen::ComponentError;
+using oxygen::ObjectMetadata;
+using oxygen::ReadingScope;
+using oxygen::ThingNumber;
+using oxygen::scene::NodeHandle;
+using oxygen::scene::OrthographicCamera;
+using oxygen::scene::PerspectiveCamera;
+using oxygen::scene::PointLight;
+using oxygen::scene::Scene;
+using oxygen::scene::SceneNode;
+using oxygen::scene::SceneNodeImpl;
+using oxygen::scene::detail::GraphData;
+using oxygen::scene::detail::NodeData;
+using oxygen::scene::detail::TransformComponent;
+
+namespace {
+
+using Lights = std::unordered_map<NodeHandle, const PointLight*>;
+
+auto MakeScene(const std::string& name) -> std::shared_ptr<Scene>
+{
+  return std::make_shared<Scene>(name);
+}
+
+//! What the scene answers when it is asked who has a light.
+auto ListedLights(const Scene& scene) -> Lights
+{
+  Lights lights;
+  auto& components = scene.GetNodeComponents();
+  components.ForEach<PointLight>(ReadingScope(components.Readers()),
+    [&](const ThingNumber& node, const PointLight& light) -> void {
+      EXPECT_TRUE(
+        lights.emplace(NodeHandle(node, scene.GetId()), &light).second);
+    });
+  return lights;
+}
+
+//! The same, by asking each of these nodes.
+auto LightsOf(Scene& scene, const std::vector<SceneNode>& nodes) -> Lights
+{
+  Lights lights;
+  for (const auto& node : nodes) {
+    const auto* const impl = scene.TryGetNodeImpl(node.GetHandle());
+    if (impl != nullptr && impl->HasComponent<PointLight>()) {
+      lights.emplace(node.GetHandle(), &impl->GetComponent<PointLight>());
+    }
+  }
+  return lights;
+}
+
+NOLINT_TEST(SceneComponentsTest, SceneFindsItsLightsAndNoOthers)
+{
+  const auto harbour = MakeScene("harbour");
+  const auto town = MakeScene("town");
+  auto crane = harbour->CreateNode("crane");
+  auto quay = harbour->CreateNode("quay");
+  auto crate = harbour->CreateNode("crate");
+  auto house = town->CreateNode("house");
+  EXPECT_TRUE(ListedLights(*harbour).empty());
+
+  ASSERT_TRUE(crane.AttachLight(std::make_unique<PointLight>()));
+  ASSERT_TRUE(quay.AttachLight(std::make_unique<PointLight>()));
+  ASSERT_TRUE(house.AttachLight(std::make_unique<PointLight>()));
+
+  EXPECT_EQ(ListedLights(*harbour).size(), 2U);
+  EXPECT_EQ(ListedLights(*harbour), LightsOf(*harbour, { crane, quay, crate }));
+  EXPECT_EQ(ListedLights(*town), LightsOf(*town, { house }));
+}
+
+NOLINT_TEST(SceneComponentsTest, LightsAreRightAfterEachChange)
+{
+  const auto harbour = MakeScene("harbour");
+  const auto town = MakeScene("town");
+  auto crane = harbour->CreateNode("crane");
+  auto lamp = harbour->CreateChildNode(crane, "lamp");
+  ASSERT_HAS_VALUE(lamp);
+  ASSERT_TRUE(lamp->AttachLight(std::make_unique<PointLight>()));
+
+  auto copy = harbour->CreateHierarchyFrom(crane, "copy");
+  auto lamp_of_copy = copy.GetFirstChild();
+  ASSERT_HAS_VALUE(lamp_of_copy);
+  const std::vector nodes { crane, *lamp, copy, *lamp_of_copy };
+  EXPECT_EQ(ListedLights(*harbour).size(), 2U);
+  EXPECT_EQ(ListedLights(*harbour), LightsOf(*harbour, nodes));
+
+  auto in_town = town->CreateNodeFrom(*lamp, "in town");
+  ASSERT_HAS_VALUE(in_town);
+  EXPECT_EQ(ListedLights(*town), LightsOf(*town, { *in_town }));
+  EXPECT_EQ(ListedLights(*harbour).size(), 2U);
+
+  ASSERT_TRUE(lamp->DetachLight());
+  EXPECT_EQ(ListedLights(*harbour), LightsOf(*harbour, nodes));
+  ASSERT_TRUE(harbour->DestroyNodeHierarchy(copy));
+  EXPECT_TRUE(ListedLights(*harbour).empty());
+}
+
+//! There is only one of him.
+class Operator final : public Component {
+  OXYGEN_COMPONENT(Operator)
+};
+
+NOLINT_TEST(SceneComponentsTest, HierarchyThatCannotBeClonedLeavesNothing)
+{
+  const auto harbour = MakeScene("harbour");
+  auto crane = harbour->CreateNode("crane");
+  auto lamp = harbour->CreateChildNode(crane, "lamp");
+  ASSERT_HAS_VALUE(lamp);
+  ASSERT_TRUE(lamp->AttachLight(std::make_unique<PointLight>()));
+  auto cabin = harbour->CreateChildNode(*lamp, "cabin");
+  ASSERT_HAS_VALUE(cabin);
+  harbour->GetNodeImplRef(cabin->GetHandle()).AddComponent<Operator>();
+
+  auto quay = harbour->CreateNode("quay");
+  EXPECT_FALSE(
+    harbour->CreateChildHierarchyFrom(quay, crane, "copy").has_value());
+
+  EXPECT_EQ(harbour->GetNodeCount(), 4U);
+  EXPECT_EQ(ListedLights(*harbour).size(), 1U);
+  EXPECT_FALSE(quay.HasChildren());
+}
+
+NOLINT_TEST(SceneComponentsTest, SceneThatEndsLeavesTheOthersAsTheyWere)
+{
+  const auto town = MakeScene("town");
+  auto house = town->CreateNode("house");
+  ASSERT_TRUE(house.AttachLight(std::make_unique<PointLight>()));
+  const auto before = ListedLights(*town);
+  const auto places = [](const Scene& scene) -> std::size_t {
+    return scene.GetNodeComponents()
+      .TableOf<TransformComponent>()
+      .Components()
+      .Size();
+  };
+
+  auto harbour = MakeScene("harbour");
+  auto crane = harbour->CreateNode("crane");
+  ASSERT_TRUE(crane.AttachLight(std::make_unique<PointLight>()));
+  EXPECT_EQ(places(*harbour), 1U);
+  EXPECT_EQ(places(*town), 1U);
+  harbour.reset();
+
+  EXPECT_EQ(places(*town), 1U);
+  EXPECT_EQ(ListedLights(*town), before);
+  EXPECT_TRUE(town->Contains(house));
+}
+
+//! A camera works with the place of its own node, whatever happens to others.
+NOLINT_TEST(SceneComponentsTest, CameraKeepsItsOwnPlace)
+{
+  constexpr glm::vec3 kPosition { 3.0F, 4.0F, 5.0F };
+  constexpr glm::vec2 kPoint { 20.0F, 70.0F };
+  constexpr glm::vec4 kViewport { 0.0F, 0.0F, 100.0F, 100.0F };
+  const auto see = [&](const Scene& scene, const SceneNode& node) -> glm::vec2 {
+    return scene.GetNodeImplRef(node.GetHandle())
+      .GetComponent<PerspectiveCamera>()
+      .ScreenToWorld(kPoint, kViewport);
+  };
+  const auto make_camera = [](Scene& scene) -> SceneNode {
+    auto node = scene.CreateNode("camera");
+    EXPECT_TRUE(node.AttachCamera(std::make_unique<PerspectiveCamera>()));
+    return node;
+  };
+
+  const auto alone = MakeScene("alone");
+  auto camera_alone = make_camera(*alone);
+  ASSERT_TRUE(camera_alone.GetTransform().SetLocalPosition(kPosition));
+  alone->Update();
+
+  const auto harbour = MakeScene("harbour");
+  std::vector<SceneNode> crates;
+  crates.reserve(1'000);
+  for (int i = 0; i < 1'000; ++i) {
+    crates.push_back(harbour->CreateNode("crate"));
+  }
+  auto camera = make_camera(*harbour);
+  for (int i = 0; i < 500; ++i) {
+    ASSERT_TRUE(harbour->DestroyNode(crates.at(i)));
+  }
+  for (int i = 0; i < 1'000; ++i) {
+    auto crate = harbour->CreateNode("another");
+    crate.GetTransform().SetLocalPosition({ 99.0F, 99.0F, 99.0F });
+  }
+  ASSERT_TRUE(camera.GetTransform().SetLocalPosition(kPosition));
+  harbour->Update();
+
+  EXPECT_EQ(see(*harbour, camera), see(*alone, camera_alone));
+}
+
+//! Two scenes number their nodes alike, and still never take one for another.
+NOLINT_TEST(SceneComponentsTest, HandleOfAnotherSceneFindsNothing)
+{
+  const auto harbour = MakeScene("harbour");
+  const auto town = MakeScene("town");
+  const auto crane = harbour->CreateNode("crane");
+  const auto house = town->CreateNode("house");
+  ASSERT_EQ(crane.GetHandle().Index(), house.GetHandle().Index());
+
+  EXPECT_NE(harbour->TryGetNodeImpl(crane.GetHandle()), nullptr);
+  EXPECT_EQ(town->TryGetNodeImpl(crane.GetHandle()), nullptr);
+  EXPECT_FALSE(town->GetNode(crane.GetHandle()).has_value());
+}
+
+NOLINT_TEST(SceneComponentsTest, NodeKeepsWhatItAlwaysHas)
+{
+  SceneNodeImpl node("node");
+
+  EXPECT_THROW(node.RemoveComponent<TransformComponent>(), ComponentError);
+  EXPECT_THROW(node.RemoveComponent<NodeData>(), ComponentError);
+  EXPECT_THROW(node.RemoveComponent<GraphData>(), ComponentError);
+  EXPECT_THROW(node.RemoveComponent<ObjectMetadata>(), ComponentError);
+  EXPECT_THROW(node.ReplaceComponent<GraphData>(), ComponentError);
+
+  EXPECT_NO_THROW(node.ReplaceComponent<TransformComponent>());
+  EXPECT_TRUE(node.HasComponent<TransformComponent>());
+}
+
+NOLINT_TEST(SceneComponentsTest, NodeHasOneCameraAtMost)
+{
+  SceneNodeImpl node("node");
+  node.AddComponent<PerspectiveCamera>();
+
+  EXPECT_THROW(node.AddComponent<OrthographicCamera>(), ComponentError);
+  EXPECT_FALSE(node.HasComponent<OrthographicCamera>());
+
+  node.ReplaceComponent<PerspectiveCamera, OrthographicCamera>();
+  EXPECT_FALSE(node.HasComponent<PerspectiveCamera>());
+  EXPECT_TRUE(node.HasComponent<OrthographicCamera>());
+}
+
+} // namespace

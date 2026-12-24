@@ -10,7 +10,6 @@
 
 #include "./BaseCompositionTest.h"
 
-#include <Oxygen/Base/TypeList.h>
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Composition/ComponentMacros.h>
 #include <Oxygen/Composition/Composition.h>
@@ -20,13 +19,8 @@
 using oxygen::TypeId;
 
 namespace {
-// Forward declare pooled type
-class PooledComponent;
-// TestResourceTypeList after forward declaration
-using TestResourceTypeList = oxygen::TypeList<PooledComponent>;
-// Full definition of pooled type
 class PooledComponent final : public oxygen::Component {
-  OXYGEN_POOLED_COMPONENT(PooledComponent, TestResourceTypeList)
+  OXYGEN_POOLED_COMPONENT(PooledComponent)
 public:
   PooledComponent() = default;
   explicit PooledComponent(int v)

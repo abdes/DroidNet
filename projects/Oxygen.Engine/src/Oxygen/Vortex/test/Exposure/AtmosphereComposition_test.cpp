@@ -104,7 +104,7 @@ namespace {
       renderer_ = std::make_unique<Renderer>(GetGraphicsShared(), config,
         kPhase1DefaultRuntimeCapabilityFamilies
           | RendererCapabilityFamily::kEnvironmentLighting);
-      scene_ = std::make_shared<scene::Scene>("Atmosphere composition", 4U);
+      scene_ = std::make_shared<scene::Scene>("Atmosphere composition");
       scene_->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
       scene_->GetEnvironment()
         ->AddSystem<scene::environment::SkyAtmosphere>()

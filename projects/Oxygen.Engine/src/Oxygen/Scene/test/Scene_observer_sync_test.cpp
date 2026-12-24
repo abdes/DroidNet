@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -122,9 +121,7 @@ public:
 auto BuildSceneWithScriptSlot()
   -> std::pair<std::shared_ptr<Scene>, oxygen::scene::SceneNode>
 {
-  constexpr std::size_t kTestSceneCapacity = 100;
-  auto scene
-    = std::make_shared<Scene>("observer-sync-test", kTestSceneCapacity);
+  auto scene = std::make_shared<Scene>("observer-sync-test");
   auto node = scene->CreateNode("script-node");
   if (!node.IsValid()) {
     return { {}, {} };
@@ -230,9 +227,7 @@ NOLINT_TEST(SceneMutationObserverSyncTest, CloneOfReadyScriptIsActivated)
   auto root = scene->CreateNode("root");
   ASSERT_TRUE(scene->ReparentNode(node, root));
 
-  constexpr std::size_t kTestSceneCapacity = 100;
-  const auto target
-    = std::make_shared<Scene>("clone-target", kTestSceneCapacity);
+  const auto target = std::make_shared<Scene>("clone-target");
   TestSceneObserver observer;
   ASSERT_TRUE(target->RegisterObserver(oxygen::observer_ptr { &observer }));
 
@@ -247,8 +242,7 @@ NOLINT_TEST(SceneMutationObserverSyncTest, CloneOfReadyScriptIsActivated)
 //! Observers hear of the light and the camera of a clone.
 NOLINT_TEST(SceneMutationObserverSyncTest, ClonedLightAndCameraAreReported)
 {
-  constexpr std::size_t kTestSceneCapacity = 100;
-  const auto scene = std::make_shared<Scene>("clone-sync", kTestSceneCapacity);
+  const auto scene = std::make_shared<Scene>("clone-sync");
   auto light = scene->CreateNode("light");
   auto camera = scene->CreateNode("camera");
   ASSERT_TRUE(light.AttachLight(std::make_unique<DirectionalLight>()));
@@ -345,9 +339,7 @@ NOLINT_TEST(SceneMutationObserverSyncTest, RemovedSlotEmitsDeactivatedEvent)
 NOLINT_TEST(
   SceneMutationObserverSyncTest, LightObserverReceivesFutureMutationsOnly)
 {
-  constexpr std::size_t kTestSceneCapacity = 100;
-  auto scene
-    = std::make_shared<Scene>("observer-sync-light-test", kTestSceneCapacity);
+  auto scene = std::make_shared<Scene>("observer-sync-light-test");
   auto node = scene->CreateNode("light-node");
   ASSERT_TRUE(node.IsValid());
   ASSERT_TRUE(node.AttachLight(std::make_unique<DirectionalLight>()));
@@ -377,9 +369,7 @@ NOLINT_TEST(
 NOLINT_TEST(
   SceneMutationObserverSyncTest, CameraObserverReceivesFutureMutationsOnly)
 {
-  constexpr std::size_t kTestSceneCapacity = 100;
-  auto scene
-    = std::make_shared<Scene>("observer-sync-camera-test", kTestSceneCapacity);
+  auto scene = std::make_shared<Scene>("observer-sync-camera-test");
   auto node = scene->CreateNode("camera-node");
   ASSERT_TRUE(node.IsValid());
   ASSERT_TRUE(node.AttachCamera(std::make_unique<PerspectiveCamera>()));

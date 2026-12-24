@@ -114,7 +114,6 @@ namespace {
 
     auto SetUp() -> void override
     {
-      initial_scene_capacity = kLightCount + 2U;
       UnculledLightingGpuTest::SetUp();
       view.viewport.width = static_cast<float>(kWidth);
       view.viewport.height = static_cast<float>(kHeight);

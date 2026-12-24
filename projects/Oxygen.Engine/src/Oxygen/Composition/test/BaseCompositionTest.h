@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <Oxygen/Composition/ComponentPoolRegistry.h>
 #include <Oxygen/Testing/GTest.h>
 
 //=== BasicCompositionTest (test fixture) ===-------------------------------//

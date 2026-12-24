@@ -88,8 +88,7 @@ namespace {
       const data::ScriptParameters& declarations = {})
       -> std::shared_ptr<scene::Scene>
     {
-      auto scene = std::make_shared<scene::Scene>(
-        "diagnostics", ScriptingModuleTest::kDefaultSceneCapacity);
+      auto scene = std::make_shared<scene::Scene>("diagnostics");
       auto node = scene->CreateNode(std::string(kNodeName));
       if (!node.IsValid() || !node.AttachScripting()) {
         return {};

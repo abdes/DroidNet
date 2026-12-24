@@ -34,7 +34,7 @@ class PhysicsModuleSyncTest : public ::testing::Test {
 protected:
   void SetUp() override
   {
-    scene_ = std::make_shared<scene::Scene>("PhysicsModuleSyncTest", 128);
+    scene_ = std::make_shared<scene::Scene>("PhysicsModuleSyncTest");
     frame_.SetScene(observer_ptr<scene::Scene> { scene_.get() });
 
     engine::ModuleTimingData timing {};

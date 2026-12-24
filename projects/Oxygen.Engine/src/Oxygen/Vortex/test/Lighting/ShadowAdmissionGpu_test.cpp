@@ -90,11 +90,6 @@ namespace {
     {
       return RendererCapabilityFamily::kShadowing;
     }
-    auto SetUp() -> void override
-    {
-      initial_scene_capacity = 32U;
-      ExposureLightingGpuTest::SetUp();
-    }
     auto AddPoint(unsigned index) -> scene::SceneNode
     {
       auto node = scene->CreateNode("Admission point " + std::to_string(index));

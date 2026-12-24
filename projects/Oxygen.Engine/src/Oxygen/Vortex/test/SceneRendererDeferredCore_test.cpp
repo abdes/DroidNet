@@ -322,7 +322,7 @@ protected:
       .debug_name = "SceneRendererDeferredCoreTest.ViewConstants",
     });
 
-    scene_ = std::make_shared<Scene>("SceneRendererDeferredCoreTest", 16U);
+    scene_ = std::make_shared<Scene>("SceneRendererDeferredCoreTest");
     frame_context_.SetScene(oxygen::observer_ptr<Scene> {
       scene_.get(),
     });
@@ -3940,7 +3940,7 @@ NOLINT_TEST(SceneRendererDeferredCoreCapabilityTest,
     },
     ShadingMode::kDeferred);
   auto scene
-    = std::make_shared<Scene>("SceneRendererDeferredCoreCapabilityTest", 16U);
+    = std::make_shared<Scene>("SceneRendererDeferredCoreCapabilityTest");
   auto frame_context = FrameContext {};
   frame_context.SetScene(oxygen::observer_ptr<Scene> {
     scene.get(),

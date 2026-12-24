@@ -98,8 +98,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "canonical_procedural_routes", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("canonical_procedural_routes");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -157,8 +156,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene
-    = std::make_shared<scene::Scene>("node_rotations", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("node_rotations");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -204,8 +202,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "procedural_named_options", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("procedural_named_options");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -267,8 +264,7 @@ end
     .chunk_name = ScriptChunkName { "unknown_geometry_rejection" },
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
-  auto scene = std::make_shared<scene::Scene>(
-    "unknown_geometry_rejection", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("unknown_geometry_rejection");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -448,8 +444,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "scene_binding_test", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -508,8 +503,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "scene_binding_test", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -560,8 +554,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "scene_binding_test", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -681,8 +674,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "scene_binding_test", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -742,8 +734,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "scene_binding_test", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -802,8 +793,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "scene_binding_test", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -853,8 +843,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene_a
-    = std::make_shared<scene::Scene>("scene_a", kDefaultSceneCapacity);
+  auto scene_a = std::make_shared<scene::Scene>("scene_a");
   engine::FrameContext frame_a;
   frame_a.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   frame_a.SetScene(observer_ptr<scene::Scene> { scene_a.get() });
@@ -867,8 +856,7 @@ end
 
   scene_a.reset();
 
-  auto scene_b
-    = std::make_shared<scene::Scene>("scene_b", kDefaultSceneCapacity);
+  auto scene_b = std::make_shared<scene::Scene>("scene_b");
   engine::FrameContext frame_b;
   frame_b.SetFrameSequenceNumber(frame::SequenceNumber { 2 }, Tag::Get());
   frame_b.SetScene(observer_ptr<scene::Scene> { scene_b.get() });
@@ -951,8 +939,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "scene_binding_test", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -1035,8 +1022,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "scene_binding_test", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -1086,8 +1072,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "scene_binding_test", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -1141,8 +1126,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "scene_binding_test", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -1189,8 +1173,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene_a
-    = std::make_shared<scene::Scene>("scene_a", kDefaultSceneCapacity);
+  auto scene_a = std::make_shared<scene::Scene>("scene_a");
   engine::FrameContext frame_a;
   frame_a.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   frame_a.SetScene(observer_ptr<scene::Scene> { scene_a.get() });
@@ -1204,8 +1187,7 @@ end
 
   scene_a.reset();
 
-  auto scene_b
-    = std::make_shared<scene::Scene>("scene_b", kDefaultSceneCapacity);
+  auto scene_b = std::make_shared<scene::Scene>("scene_b");
   engine::FrameContext frame_b;
   frame_b.SetFrameSequenceNumber(frame::SequenceNumber { 2 }, Tag::Get());
   frame_b.SetScene(observer_ptr<scene::Scene> { scene_b.get() });
@@ -1243,8 +1225,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene
-    = std::make_shared<scene::Scene>("active_camera", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("active_camera");
   auto first = scene->CreateNode("First");
   auto second = scene->CreateNode("Second");
   (void)scene->CreateNode("Plain");

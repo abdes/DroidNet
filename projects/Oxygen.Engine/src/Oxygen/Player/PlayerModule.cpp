@@ -4,9 +4,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <algorithm>
 #include <cmath>
-#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
@@ -76,7 +74,6 @@ namespace oxygen::player {
 namespace {
 
   constexpr std::string_view kSessionBeginCommand = "ngin.session.begin";
-  constexpr std::size_t kMinSceneCapacity = 4096U;
   constexpr std::string_view kStoppedStatus
     = "Stopped. Press Play to run the scene again.";
 
@@ -207,10 +204,7 @@ namespace {
       co_return;
     }
 
-    const auto capacity
-      = (std::max)(kMinSceneCapacity, pending->asset->GetNodes().size() * 2U);
-    auto scene
-      = std::make_shared<scene::Scene>(SceneName(in.scene_path), capacity);
+    auto scene = std::make_shared<scene::Scene>(SceneName(in.scene_path));
     // The scene is staged only once built; collect its mutations from the
     // start so observers that register on publication receive them.
     scene->CollectMutationsStart();

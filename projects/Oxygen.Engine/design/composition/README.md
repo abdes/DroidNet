@@ -1,8 +1,8 @@
 # Composition
 
 - **Purpose:** How things are made of components in Oxygen.
-- **Status:** Partly built. [What the code does today](_today.md)
-- **Reviewed:** Not yet
+- **Status:** Built
+- **Reviewed:** 2026-12-24
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
 [Terms](#terms) · [The documents](#the-documents) · [Decisions](#decisions)
@@ -265,8 +265,6 @@ All of them have been met above. This is to look them up.
 | [The ComponentStore](component-store.md)    | Composition | **ComponentStore**: who has what. **ComponentTable**: where the components of one type lie together                                                 |
 | [The ResourceTable](resource-table.md)      | Base        | **ResourceTable**: how anything gets an address that never changes. A ComponentTable is one. **Readers**: how threads look while others remove      |
 | [The type system](../type-system/README.md) | Composition | **Types**: how a component is asked for by what it is, in every DLL                                                                                 |
-| [What the code does today](_today.md)       |             | What is in the way, what the work changes, and what it gains. It is deleted when the design is built                                                |
-| [Prototypes](_prototypes.md)                |             | Code that was tried, to begin the implementation with. It is deleted at the same time                                                               |
 
 ## Decisions
 

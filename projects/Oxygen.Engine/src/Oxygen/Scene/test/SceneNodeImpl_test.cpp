@@ -25,7 +25,6 @@ using oxygen::scene::SceneFlag;
 using oxygen::scene::SceneFlags;
 using oxygen::scene::SceneNodeFlags;
 using oxygen::scene::SceneNodeImpl;
-using oxygen::scene::detail::GraphData;
 using oxygen::scene::detail::NodeData;
 using oxygen::scene::detail::TransformComponent;
 
@@ -614,7 +613,7 @@ NOLINT_TEST_F(SceneNodeImplCloningTest, Clone_PreservesGraphDataOrphansClone)
 class MockScene final : public oxygen::scene::Scene {
 public:
   MockScene()
-    : Scene("MockScene", 1024)
+    : Scene("MockScene")
   {
   }
 

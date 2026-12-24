@@ -25,7 +25,7 @@ using oxygen::interop::module::ResolveSceneFrameSphere;
 namespace {
 
 auto MakeScene(const char* name) -> std::shared_ptr<oxygen::scene::Scene> {
-  return std::make_shared<oxygen::scene::Scene>(name, 16U);
+  return std::make_shared<oxygen::scene::Scene>(name);
 }
 
 auto IsNear(const glm::vec3& a, const glm::vec3& b, const float tolerance)

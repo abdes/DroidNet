@@ -445,12 +445,11 @@ auto MainModule::BuildViews(
 // Scene setup
 // ---------------------------------------------------------------------------
 
-auto MainModule::CreateScene(const char* name, const std::size_t capacity)
-  -> void
+auto MainModule::CreateScene(const char* name) -> void
 {
   // Staging collects the build's mutations; the host publishes the scene at
   // the next frame start.
-  scene_ = std::make_shared<scene::Scene>(name, capacity);
+  scene_ = std::make_shared<scene::Scene>(name);
   Stage().Stage(scene_);
 }
 
@@ -471,8 +470,7 @@ auto MainModule::EnsureScene() -> void
     return;
   }
 
-  constexpr size_t kCapacity = 32;
-  CreateScene("VortexBasicScene", kCapacity);
+  CreateScene("VortexBasicScene");
   scene_->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
 
   if (const auto environment = scene_->GetEnvironment();
@@ -730,7 +728,7 @@ auto MainModule::BuildSidednessScene() -> void
   namespace d = oxygen::data;
   namespace pak = d::pak;
 
-  CreateScene("SidednessValidation", 128);
+  CreateScene("SidednessValidation");
   scene_->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
   auto& post = scene_->GetEnvironment()
                  ->AddSystem<scene::environment::PostProcessVolume>();
@@ -918,7 +916,7 @@ auto MainModule::BuildSidednessScene() -> void
 
 auto MainModule::BuildExposureScene() -> void
 {
-  CreateScene("FixedExposureFixture", 8U);
+  CreateScene("FixedExposureFixture");
   scene_->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
   auto& post = scene_->GetEnvironment()
                  ->AddSystem<scene::environment::PostProcessVolume>();

@@ -42,6 +42,7 @@ enum class AtmosphereLightSlot : std::uint8_t {
 class DirectionalLight final : public Component {
   OXYGEN_COMPONENT(DirectionalLight)
   OXYGEN_COMPONENT_REQUIRES(detail::TransformComponent)
+  OXYGEN_COMPONENT_LISTED
 
 public:
   //! Creates a default directional light.

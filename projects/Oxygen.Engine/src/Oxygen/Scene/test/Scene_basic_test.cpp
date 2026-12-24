@@ -10,22 +10,12 @@
 #include "./SceneTest.h"
 #include "Helpers/TestSceneFactory.h"
 
-#include <Oxygen/Composition/ObjectMetadata.h>
 #include <Oxygen/Scene/Scene.h>
-#include <Oxygen/Scene/SceneFlags.h>
 #include <Oxygen/Scene/SceneNode.h>
-#include <Oxygen/Scene/Types/Flags.h>
-#include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Testing/GTest.h>
 
-using oxygen::ObjectMetadata;
-using oxygen::scene::NodeHandle;
 using oxygen::scene::Scene;
-using oxygen::scene::SceneFlag;
-using oxygen::scene::SceneFlags;
 using oxygen::scene::SceneNode;
-using oxygen::scene::SceneNodeFlags;
-using oxygen::scene::SceneNodeImpl;
 using oxygen::scene::testing::TestSceneFactory;
 
 namespace {
@@ -62,12 +52,12 @@ NOLINT_TEST_F(SceneBasicTest, SceneConstruction)
 NOLINT_TEST(
   SceneLifetimeIdentityTest, RecycledNodeSceneIdDoesNotReuseLifetimeIdentity)
 {
-  auto first = std::make_unique<Scene>("First lifetime", 1U);
+  auto first = std::make_unique<Scene>("First lifetime");
   const auto node_scene_id = first->GetId();
   const auto first_lifetime = first->GetLifetimeId();
   EXPECT_NE(first_lifetime.get(), 0U);
   first.reset();
-  const auto second = std::make_unique<Scene>("Second lifetime", 1U);
+  const auto second = std::make_unique<Scene>("Second lifetime");
   EXPECT_EQ(second->GetId(), node_scene_id);
   EXPECT_NE(second->GetLifetimeId(), first_lifetime);
 }
@@ -107,6 +97,7 @@ NOLINT_TEST_F(
   // it inconsistent.
   auto parent = CreateNode("Parent");
   auto child = scene_->CreateChildNode(parent, "Child");
+  ASSERT_HAS_VALUE(child);
   // Save the child handle
   const auto child_handle = child->GetHandle();
 
@@ -118,6 +109,7 @@ NOLINT_TEST_F(
   // Act: Hack the parent to set its first child to a no longer existing node,
   // bypassing the Scene.
   auto parent_impl = parent.GetImpl();
+  ASSERT_HAS_VALUE(parent_impl);
   parent_impl->get().AsGraphNode().SetFirstChild(child_handle);
   const auto first_child = scene_->GetFirstChild(parent);
 
@@ -137,16 +129,16 @@ NOLINT_TEST_F(
   // starting node.
   auto parent = CreateNode("Parent");
   auto destroy_root = scene_->CreateChildNode(parent, "DestroyRoot");
+  ASSERT_HAS_VALUE(destroy_root);
   auto child = scene_->CreateChildNode(*destroy_root, "DanglingChild");
+  ASSERT_HAS_VALUE(child);
   auto grandchild = scene_->CreateChildNode(*child, "DanglingGrandChild");
-  EXPECT_TRUE(child.has_value());
   EXPECT_TRUE(child->IsValid());
   EXPECT_TRUE(child->HasChildren());
 
   // Destroy the hierarchy.
   scene_->DestroyNodeHierarchy(*destroy_root);
-  EXPECT_TRUE(child.value().IsValid()); // still valid
-  EXPECT_TRUE(child->IsValid());
+  EXPECT_TRUE(child->IsValid()); // still valid
 
   // Act: Use the dangling child
   const auto first_child = scene_->GetFirstChild(*child);
@@ -317,31 +309,6 @@ NOLINT_TEST_F(SceneBasicTest, SceneClear)
   EXPECT_TRUE(scene_->IsEmpty());
   EXPECT_FALSE(scene_->Contains(standalone));
   TRACE_GCHECK_F(ExpectNodeLazyInvalidated(standalone), "standalone-invalid");
-}
-
-// -----------------------------------------------------------------------------
-// Scene Defragmentation Tests
-// -----------------------------------------------------------------------------
-
-NOLINT_TEST_F(SceneBasicTest, DefragmentStorage)
-{
-  // Arrange: Create three nodes, destroy the middle one to induce
-  // fragmentation, and verify node count.
-  const auto node1 = CreateNode("Node1");
-  auto node2 = CreateNode("Node2");
-  const auto node3 = CreateNode("Node3");
-  DestroyNode(node2);
-  EXPECT_EQ(scene_->GetNodeCount(), 2);
-
-  // Act: Defragment the scene's storage.
-  scene_->DefragmentStorage();
-
-  // Assert: Verify node count is maintained, remaining nodes are still valid,
-  // and the destroyed node remains invalid.
-  EXPECT_EQ(scene_->GetNodeCount(), 2);
-  EXPECT_TRUE(node1.IsValid());
-  EXPECT_FALSE(node2.IsValid());
-  EXPECT_TRUE(node3.IsValid());
 }
 
 // -----------------------------------------------------------------------------

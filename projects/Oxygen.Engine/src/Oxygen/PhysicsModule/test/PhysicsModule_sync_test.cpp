@@ -552,7 +552,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, AttachRigidBodyFailsForUnobservedSceneNode)
   RunGameplay();
   scene_->Update();
 
-  auto other_scene = std::make_shared<scene::Scene>("OtherScene", 32);
+  auto other_scene = std::make_shared<scene::Scene>("OtherScene");
   auto other_node = other_scene->CreateNode("other");
   ASSERT_TRUE(other_node.IsValid());
   other_scene->Update();
@@ -575,7 +575,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, AttachRigidBodyUnobservedSceneNode_Death)
   RunGameplay();
   scene_->Update();
 
-  auto other_scene = std::make_shared<scene::Scene>("OtherSceneDeath", 32);
+  auto other_scene = std::make_shared<scene::Scene>("OtherSceneDeath");
   auto other_node = other_scene->CreateNode("other");
   ASSERT_TRUE(other_node.IsValid());
   other_scene->Update();
@@ -597,7 +597,7 @@ NOLINT_TEST_F(
   RunGameplay();
   scene_->Update();
 
-  auto other_scene = std::make_shared<scene::Scene>("OtherSceneAggregate", 32);
+  auto other_scene = std::make_shared<scene::Scene>("OtherSceneAggregate");
   auto other_node = other_scene->CreateNode("other-aggregate");
   ASSERT_TRUE(other_node.IsValid());
   other_scene->Update();
@@ -619,8 +619,7 @@ NOLINT_TEST_F(
   RunGameplay();
   scene_->Update();
 
-  auto other_scene
-    = std::make_shared<scene::Scene>("OtherSceneAggregateDeath", 32);
+  auto other_scene = std::make_shared<scene::Scene>("OtherSceneAggregateDeath");
   auto other_node = other_scene->CreateNode("other-aggregate");
   ASSERT_TRUE(other_node.IsValid());
   other_scene->Update();
@@ -770,7 +769,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SceneSwitchDestroysPreviousSceneBodies)
   ASSERT_TRUE(AttachBody(node_a, body::BodyType::kDynamic).has_value());
   EXPECT_EQ(FakeState().bodies.size(), 1U);
 
-  auto scene_b = std::make_shared<scene::Scene>("SceneB", 64);
+  auto scene_b = std::make_shared<scene::Scene>("SceneB");
   auto node_b = scene_b->CreateNode("scene-b-node");
   ASSERT_TRUE(node_b.IsValid());
   SetActiveScene(scene_b);
@@ -800,7 +799,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SceneSwitchDestroysPreviousSceneCharacters)
       .has_value());
   EXPECT_EQ(FakeState().characters.size(), 1U);
 
-  auto scene_b = std::make_shared<scene::Scene>("SceneBCharacter", 64);
+  auto scene_b = std::make_shared<scene::Scene>("SceneBCharacter");
   auto node_b = scene_b->CreateNode("scene-b-character");
   ASSERT_TRUE(node_b.IsValid());
   SetActiveScene(scene_b);
@@ -1146,7 +1145,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SceneSwitchDestroysPreviousSceneAggregates)
     aggregate::AggregateAuthority::kSimulation);
   ASSERT_EQ(FakeState().aggregates.size(), 1U);
 
-  auto scene_b = std::make_shared<scene::Scene>("SceneBAggregate", 64);
+  auto scene_b = std::make_shared<scene::Scene>("SceneBAggregate");
   auto node_b = scene_b->CreateNode("scene-b-aggregate");
   ASSERT_TRUE(node_b.IsValid());
   SetActiveScene(scene_b);
@@ -1202,7 +1201,7 @@ NOLINT_TEST_F(
     aggregate::AggregateAuthority::kCommand);
   ASSERT_EQ(FakeState().vehicles.size(), 1U);
 
-  auto scene_b = std::make_shared<scene::Scene>("SceneBVehicle", 64);
+  auto scene_b = std::make_shared<scene::Scene>("SceneBVehicle");
   auto node_b = scene_b->CreateNode("scene-b-vehicle");
   ASSERT_TRUE(node_b.IsValid());
   SetActiveScene(scene_b);
@@ -1234,7 +1233,7 @@ NOLINT_TEST_F(
     aggregate::AggregateAuthority::kSimulation);
   ASSERT_EQ(FakeState().soft_bodies.size(), 1U);
 
-  auto scene_b = std::make_shared<scene::Scene>("SceneBSoftBody", 64);
+  auto scene_b = std::make_shared<scene::Scene>("SceneBSoftBody");
   auto node_b = scene_b->CreateNode("scene-b-soft-body");
   ASSERT_TRUE(node_b.IsValid());
   SetActiveScene(scene_b);

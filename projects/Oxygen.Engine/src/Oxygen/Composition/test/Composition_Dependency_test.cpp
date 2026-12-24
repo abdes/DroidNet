@@ -11,7 +11,6 @@
 #include "./BaseCompositionTest.h"
 
 #include <Oxygen/Base/Macros.h>
-#include <Oxygen/Base/TypeList.h>
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Composition/ComponentMacros.h>
 #include <Oxygen/Composition/Composition.h>
@@ -22,34 +21,19 @@ using oxygen::TypeId;
 
 namespace {
 
-//=== ResourceTypeList for the test suite ===---------------------------------//
-
-// Forward declare all resource types used in the test suite
-class SimplePooledComponent;
-class DependentPooledComponent;
-class ComplexPooledComponent;
-class PooledDep;
-class PooledDependent;
-class PooledA;
-struct PooledTracker;
-
-using PooledTestResourceTypeList
-  = oxygen::TypeList<SimplePooledComponent, DependentPooledComponent,
-    ComplexPooledComponent, PooledDep, PooledDependent, PooledA>;
-
 //=== Implementation of all pooled test types ===-----------------------------//
 
 struct PooledTracker {
   static inline std::vector<std::string> destroyed;
 };
 class SimplePooledComponent final : public oxygen::Component {
-  OXYGEN_POOLED_COMPONENT(SimplePooledComponent, PooledTestResourceTypeList);
+  OXYGEN_POOLED_COMPONENT(SimplePooledComponent);
 
 public:
   SimplePooledComponent() = default;
 };
 class DependentPooledComponent final : public oxygen::Component {
-  OXYGEN_POOLED_COMPONENT(DependentPooledComponent, PooledTestResourceTypeList);
+  OXYGEN_POOLED_COMPONENT(DependentPooledComponent);
   OXYGEN_COMPONENT_REQUIRES(SimplePooledComponent);
 
 public:
@@ -64,7 +48,7 @@ public:
   SimplePooledComponent* simple_ { nullptr };
 };
 class ComplexPooledComponent final : public oxygen::Component {
-  OXYGEN_POOLED_COMPONENT(ComplexPooledComponent, PooledTestResourceTypeList);
+  OXYGEN_POOLED_COMPONENT(ComplexPooledComponent);
   OXYGEN_COMPONENT_REQUIRES(SimplePooledComponent, DependentPooledComponent);
 
 public:
@@ -82,7 +66,7 @@ public:
   DependentPooledComponent* dependent_ { nullptr };
 };
 class PooledDep final : public oxygen::Component {
-  OXYGEN_POOLED_COMPONENT(PooledDep, PooledTestResourceTypeList);
+  OXYGEN_POOLED_COMPONENT(PooledDep);
 
 public:
   PooledDep() = default;
@@ -91,7 +75,7 @@ public:
   ~PooledDep() override { PooledTracker::destroyed.emplace_back("Dep"); }
 };
 class PooledDependent final : public oxygen::Component {
-  OXYGEN_POOLED_COMPONENT(PooledDependent, PooledTestResourceTypeList);
+  OXYGEN_POOLED_COMPONENT(PooledDependent);
   OXYGEN_COMPONENT_REQUIRES(PooledDep);
 
 public:
@@ -104,7 +88,7 @@ public:
   }
 };
 class PooledA final : public oxygen::Component {
-  OXYGEN_POOLED_COMPONENT(PooledA, PooledTestResourceTypeList);
+  OXYGEN_POOLED_COMPONENT(PooledA);
   OXYGEN_COMPONENT_REQUIRES(PooledA);
 
 public:

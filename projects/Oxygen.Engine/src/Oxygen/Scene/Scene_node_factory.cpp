@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -12,12 +11,16 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include <Oxygen/Base/Logging.h>
+#include <Oxygen/Base/ReadingDomain.h>
+#include <Oxygen/Base/ResourceHandle.h>
 #include <Oxygen/Base/ResourceTable.h>
+#include <Oxygen/Composition/ComponentStore.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Detail/Scene_safecall_impl.h>
@@ -33,8 +36,12 @@
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/Traversal.h>
 
+using oxygen::ReadingScope;
+using oxygen::ResourceHandle;
+using oxygen::ThingNumber;
 using oxygen::scene::AtmosphereLightSlot;
 using oxygen::scene::DirectionalLight;
+using oxygen::scene::NodeHandle;
 using oxygen::scene::OrthographicCamera;
 using oxygen::scene::PerspectiveCamera;
 using oxygen::scene::PointLight;
@@ -61,13 +68,35 @@ auto HasLight(const SceneNodeImpl& node) -> bool
 // Scene Node Creation Implementation
 //------------------------------------------------------------------------------
 
+template <typename... Args>
+auto Scene::EmplaceNode(Args&&... args) -> NodeHandle
+{
+  const auto handle
+    = nodes_->EmplaceWith([&](const ResourceHandle& number) -> SceneNodeImpl {
+        return SceneNodeImpl(
+          node_components_, number, std::forward<Args>(args)...);
+      });
+  return { handle, GetId() };
+}
+
+auto Scene::EmplaceClone(
+  const SceneNodeImpl& original, const std::string_view name) -> NodeHandle
+{
+  const auto handle
+    = nodes_->EmplaceWith([&](const ResourceHandle& number) -> SceneNodeImpl {
+        const auto clone = original.CloneInto(node_components_, number);
+        clone->SetName(name);
+        return std::move(*clone);
+      });
+  return { handle, GetId() };
+}
+
 /*!
  This method creates a new scene node and adds it to this scene as a root node.
  The created node will have no parent and will be automatically added to the
  scene's root nodes' collection.
 
- This call will never fail unless the resource table is full. In such a case,
- the application will terminate.
+ This call never fails.
 
  @tparam Args Variadic template arguments forwarded to SceneNodeImpl
  constructor. Must match SceneNodeImpl constructor parameters (e.g., name,
@@ -83,26 +112,18 @@ auto HasLight(const SceneNodeImpl& node) -> bool
  @see SceneNodeImpl constructor for valid argument combinations
 */
 template <typename... Args>
-// A scene is always owned by a shared_ptr, and a full node table is fatal, so
-// nothing here is recoverable: terminating is the intended failure mode.
+// A scene is always owned by a shared_ptr, and running out of memory is fatal,
+// so nothing here is recoverable: terminating is the intended failure mode.
 // NOLINTNEXTLINE(bugprone-exception-escape)
 auto Scene::CreateNodeImpl(Args&&... args) noexcept -> SceneNode
 {
-  const NodeHandle handle {
-    nodes_->Emplace(std::forward<Args>(args)...),
-    GetId(),
-  };
-  DCHECK_F(handle.IsValid(), "expecting a valid handle for a new node");
-
+  const auto handle = EmplaceNode(std::forward<Args>(args)...);
   AddRootNode(handle);
   return { shared_from_this(), handle };
 }
 
 /*!
- This method will only fail if the resource table holding scene data is full,
- which can only be remedied by increasing the initial capacity of the table.
- Therefore, a failure is a fatal error that will result in the application
- terminating.
+ This method never fails.
 
  @param name name to give to the new node
 
@@ -137,8 +158,7 @@ auto Scene::CreateNode(const std::string& name, SceneNode::Flags flags)
  - If the \p parent handle is not valid (expired or invalidated).
  - If the \p parent is valid but its corresponding node was removed from the
    scene.
- - If node creation fails due to resource table being full or component
-   initialization issues.
+ - If a component of the node cannot be made.
 
  @note This method will terminate the program if the \p parent does not belong
  to this scene.
@@ -168,21 +188,13 @@ auto Scene::CreateChildNodeImpl(SceneNode& parent, Args&&... args) noexcept
 {
   DLOG_SCOPE_F(3, "Create Child Node");
   return SafeCall(NodeIsValidAndMine(parent),
-    [&](const SafeCallState& /*state*/) -> std::optional<SceneNode> {
-      const NodeHandle child_handle {
-        nodes_->Emplace(std::forward<Args>(args)...),
-        GetId(),
-      };
-      DCHECK_F(
-        child_handle.IsValid(), "expecting a valid handle for a new node");
-      auto* node_impl = &nodes_->ItemAt(child_handle);
-      // Inserting can move every node, so `state.node_impl` no longer holds.
-      auto* parent_impl = &nodes_->ItemAt(parent.GetHandle());
-
-      LinkChild(parent.GetHandle(), parent_impl, child_handle, node_impl);
+    [&](const SafeCallState& state) -> std::optional<SceneNode> {
+      const auto child_handle = EmplaceNode(std::forward<Args>(args)...);
+      LinkChild(parent.GetHandle(), state.node_impl, child_handle,
+        &GetNodeImplRef(child_handle));
 
       // Mark parent transform dirty since it now has a new child
-      parent_impl->MarkTransformDirty();
+      state.node_impl->MarkTransformDirty();
 
       return SceneNode(shared_from_this(), child_handle);
     });
@@ -198,8 +210,7 @@ auto Scene::CreateChildNodeImpl(SceneNode& parent, Args&&... args) noexcept
  - If the \p parent handle is not valid (expired or invalidated).
  - If the \p parent is valid but its corresponding node was removed from the
    scene.
- - If node creation fails due to resource table being full or component
-   initialization issues.
+ - If a component of the node cannot be made.
 
  @note This method will terminate the program if the \p parent does not belong
  to this scene.
@@ -311,7 +322,7 @@ auto Scene::DestroyNode(SceneNode& node) noexcept -> bool
       }
 
       [[maybe_unused]] const auto removed = nodes_->Erase(handle);
-      DCHECK_EQ_F(removed, size_t { 1 });
+      DCHECK_F(removed, "the node was found just before");
       node.Invalidate();
       return true;
     });
@@ -461,7 +472,7 @@ auto Scene::DestroyNodeHierarchy(SceneNode& root) noexcept -> bool
           }
 
           const auto removed = nodes_->Erase(node.handle);
-          if (removed > 0) {
+          if (removed) {
             ++destroyed_count;
             return VisitResult::kContinue;
           }
@@ -547,18 +558,14 @@ auto Scene::FindAtmosphereLightOwner(const AtmosphereLightSlot slot,
   const NodeHandle& except) const -> std::optional<NodeHandle>
 {
   std::optional<NodeHandle> owner;
-  static_cast<void>(
-    Traverse().Traverse([&](const auto& visited, bool) -> VisitResult {
-      if (visited.handle != except
-        && visited.node_impl->template HasComponent<DirectionalLight>()
-        && visited.node_impl->template GetComponent<DirectionalLight>()
-             .GetAtmosphereLightSlot()
-          == slot) {
-        owner = visited.handle;
-        return VisitResult::kStop;
+  node_components_.ForEach<DirectionalLight>(
+    ReadingScope(node_components_.Readers()),
+    [&](const ThingNumber& node, const DirectionalLight& light) -> void {
+      const NodeHandle handle { node, GetId() };
+      if (handle != except && light.GetAtmosphereLightSlot() == slot) {
+        owner = handle;
       }
-      return VisitResult::kContinue;
-    }));
+    });
   return owner;
 }
 
@@ -566,7 +573,7 @@ auto Scene::ConnectClone(const NodeHandle& clone,
   const std::unordered_map<NodeHandle, NodeHandle>& clones,
   const bool same_scene) -> void
 {
-  auto& cloned_impl = nodes_->ItemAt(clone);
+  auto& cloned_impl = GetNodeImplRef(clone);
   if (cloned_impl.HasComponent<ScriptingComponent>()) {
     auto& scripting = cloned_impl.GetComponent<ScriptingComponent>();
     const auto dropped = scripting.RemapNodeBindings(clones, same_scene);
@@ -619,9 +626,6 @@ auto Scene::ConnectClone(const NodeHandle& clone,
  a parent node to become part of the scene hierarchy. Failure to do so will
  result in a leaked node that will dangle until the scene is cleared.
 
- @note This method will terminate the program if the resource table is full,
- which can only be remedied by increasing the initial capacity of the table.
-
  @param original The node to clone (can be from any scene).
  @param new_name The name to assign to the cloned node.
 
@@ -639,24 +643,14 @@ auto Scene::CloneNode(SceneNode& original, const std::string& new_name)
       DCHECK_EQ_F(state.node, &original);
       DCHECK_NOTNULL_F(state.node_impl);
 
-      // Clone the original node implementation
-      const auto cloned_impl = state.node_impl->Clone();
-      cloned_impl->SetName(new_name);
-
-      // Add the cloned implementation to this scene's node table
-      const NodeHandle cloned_handle { nodes_->Insert(std::move(*cloned_impl)),
-        GetId() };
-      DCHECK_F(
-        cloned_handle.IsValid(), "expecting a valid handle for cloned node");
-
-      auto& cloned_node_impl = nodes_->ItemAt(cloned_handle);
+      const auto cloned_handle = EmplaceClone(*state.node_impl, new_name);
       const std::unordered_map<NodeHandle, NodeHandle> clones {
         { original.GetHandle(), cloned_handle },
       };
       ConnectClone(
         cloned_handle, clones, original.GetHandle().BelongsToScene(GetId()));
 
-      return { { cloned_handle, &cloned_node_impl } };
+      return { { cloned_handle, &GetNodeImplRef(cloned_handle) } };
     });
 }
 
@@ -672,9 +666,6 @@ auto Scene::CloneNode(SceneNode& original, const std::string& new_name)
    its scene.
  - If cloning the original node fails due to component issues or memory
    constraints.
-
- @note This method will terminate the program if the resource table is full,
- which can only be remedied by increasing the initial capacity of the table.
 
  @param original The node to clone (can be from any scene).
  @param new_name The name to assign to the cloned node.
@@ -725,9 +716,6 @@ auto Scene::CreateNodeFrom(SceneNode& original, const std::string& new_name)
  @note This method will terminate the program if the \p parent does not belong
  to this scene.
 
- @note This method will terminate the program if the resource table is full,
- which can only be remedied by increasing the initial capacity of the table.
-
  @param parent The parent node under which to create the cloned child (must be
  in this scene).
  @param original The original node to clone (can be from this or another scene).
@@ -742,20 +730,18 @@ auto Scene::CreateChildNodeFrom(SceneNode& parent, SceneNode& original,
 {
   DLOG_SCOPE_F(3, "Clone Into Parent");
   return SafeCall(NodeIsValidAndMine(parent),
-    [&](const SafeCallState& /*state*/) -> std::optional<SceneNode> {
+    [&](const SafeCallState& state) -> std::optional<SceneNode> {
       // Create the cloned node as a root first
       auto clone = CloneNode(original, new_name);
       if (!clone) {
         return std::nullopt; // Cloning failed
       }
       auto [cloned_handle, cloned_node_impl] = *clone;
-      // Inserting can move every node, so `state.node_impl` no longer holds.
-      auto* parent_impl = &nodes_->ItemAt(parent.GetHandle());
       LinkChild(
-        parent.GetHandle(), parent_impl, cloned_handle, cloned_node_impl);
+        parent.GetHandle(), state.node_impl, cloned_handle, cloned_node_impl);
 
       // Mark parent transform dirty since it now has a new child
-      parent_impl->MarkTransformDirty();
+      state.node_impl->MarkTransformDirty();
 
       return SceneNode(shared_from_this(), cloned_handle);
     });
@@ -783,7 +769,6 @@ auto Scene::CreateChildNodeFrom(SceneNode& parent, SceneNode& original,
    its scene
  - If any individual node cloning fails due to component issues or memory
    constraints
- - If the resource table is full and cannot accommodate new nodes
  - If hierarchy corruption is detected during traversal
 
  ### Post-Conditions
@@ -797,9 +782,6 @@ auto Scene::CreateChildNodeFrom(SceneNode& parent, SceneNode& original,
  will have no parent and will not be added to the root nodes collection. The
  caller must either add it to the root nodes collection or link it to a parent
  node to make it part of the scene hierarchy.
-
- @note This method will terminate the program if the resource table is full,
- which can only be remedied by increasing the initial capacity of the table.
 
  @note **Performance:** Uses pre-order traversal for optimal memory locality
  during hierarchy construction. Maintains handle mapping for efficient
@@ -826,15 +808,8 @@ auto Scene::CloneHierarchy(const SceneNode& starting_node)
     return std::nullopt;
   }
 
-  // Cloning a hierarchy of this scene inserts into the table the traversal
-  // reads, and an insert can move every node: nothing is inserted until the
-  // traversal is over.
-  struct SourceNode {
-    NodeHandle handle;
-    NodeHandle parent;
-    std::unique_ptr<SceneNodeImpl> clone;
-  };
-  std::vector<SourceNode> sources;
+  std::unordered_map<NodeHandle, NodeHandle> clones;
+  std::vector<NodeHandle> cloned_nodes;
   const NonMutatingTraversal traversal(starting_node.scene_weak_.lock());
   const auto traversal_result = traversal.TraverseHierarchy(
     starting_node,
@@ -843,13 +818,22 @@ auto Scene::CloneHierarchy(const SceneNode& starting_node)
         "CloneHierarchy uses kPreOrder and should never receive dry_run=true");
 
       try {
-        auto clone = node.node_impl->Clone();
-        clone->SetName(node.node_impl->GetName());
-        sources.push_back({
-          .handle = node.handle,
-          .parent = node.node_impl->AsGraphNode().GetParent(),
-          .clone = std::move(clone),
-        });
+        const auto clone
+          = EmplaceClone(*node.node_impl, node.node_impl->GetName());
+        cloned_nodes.push_back(clone);
+        clones.emplace(node.handle, clone);
+
+        // The starting node keeps no parent: the clone is an orphan hierarchy.
+        if (const auto parent
+          = clones.find(node.node_impl->AsGraphNode().GetParent());
+          node.handle != starting_node.GetHandle() && parent != clones.end()) {
+          auto& parent_impl = GetNodeImplRef(parent->second);
+          LinkChild(
+            parent->second, &parent_impl, clone, &GetNodeImplRef(clone));
+
+          // Mark parent transform dirty since it now has a new child
+          parent_impl.MarkTransformDirty();
+        }
         return VisitResult::kContinue;
       } catch ([[maybe_unused]] const std::exception& ex) {
         DLOG_F(ERROR, "Failed to clone node {}: {}", node.node_impl->GetName(),
@@ -865,44 +849,21 @@ auto Scene::CloneHierarchy(const SceneNode& starting_node)
   LOG_F(INFO, "visited nodes: {}", traversal_result.nodes_visited);
   LOG_F(INFO, "filtered nodes: {}", traversal_result.nodes_filtered);
 
-  if (!traversal_result.completed || sources.empty()) {
+  if (!traversal_result.completed || cloned_nodes.empty()) {
     DLOG_F(WARNING, "Hierarchy cloning failed or incomplete");
-    return std::nullopt;
-  }
-
-  std::unordered_map<NodeHandle, NodeHandle> handle_map;
-  std::vector<NodeHandle> cloned_nodes;
-  cloned_nodes.reserve(sources.size());
-  for (const auto& source : sources) {
-    const NodeHandle cloned_handle {
-      nodes_->Insert(std::move(*source.clone)),
-      GetId(),
-    };
-    DCHECK_F(
-      cloned_handle.IsValid(), "expecting a valid handle for cloned node");
-    cloned_nodes.push_back(cloned_handle);
-    handle_map[source.handle] = cloned_handle;
-
-    // The starting node keeps no parent: the clone is an orphan hierarchy.
-    if (const auto parent = handle_map.find(source.parent);
-      source.handle != starting_node.GetHandle()
-      && parent != handle_map.end()) {
-      auto* parent_impl = &nodes_->ItemAt(parent->second);
-      LinkChild(parent->second, parent_impl, cloned_handle,
-        &nodes_->ItemAt(cloned_handle));
-
-      // Mark parent transform dirty since it now has a new child
-      parent_impl->MarkTransformDirty();
+    for (const auto& clone : cloned_nodes) {
+      nodes_->Erase(clone);
     }
+    return std::nullopt;
   }
 
   const auto same_scene = starting_node.GetHandle().BelongsToScene(GetId());
   for (const auto& handle : cloned_nodes) {
-    ConnectClone(handle, handle_map, same_scene);
+    ConnectClone(handle, clones, same_scene);
   }
 
   const auto root = cloned_nodes.front();
-  return std::make_pair(root, &nodes_->ItemAt(root));
+  return std::make_pair(root, &GetNodeImplRef(root));
 }
 
 /*!
@@ -918,7 +879,6 @@ auto Scene::CloneHierarchy(const SceneNode& starting_node)
 
  ### Failure Scenarios
 
- - If the resource table is full and cannot accommodate the cloned nodes
  - If the \p starting_node handle is invalid (expired or invalidated)
  - If the \p starting_node is valid but its corresponding node was removed from
    its scene
@@ -931,9 +891,6 @@ auto Scene::CloneHierarchy(const SceneNode& starting_node)
  - On success: Complete hierarchy exists as new root in this scene
  - On failure: Program terminates (resource exhaustion) or no changes made
  - Original hierarchy remains unmodified in all cases
-
- @note This method will terminate the program if the resource table is full,
- which can only be remedied by increasing the initial capacity of the table.
 
  @note **Cross-Scene Safety:** Source hierarchy can be from any scene and
  remains unaffected by the cloning operation.
@@ -960,10 +917,10 @@ auto Scene::CreateHierarchyFrom(
   // Use the private CloneHierarchy method to do the heavy lifting
   auto clone_result = CloneHierarchy(original_root);
   if (!clone_result.has_value()) {
-    // CloneHierarchy failed - this should not happen with a valid hierarchy
-    // and sufficient capacity, so terminate the program as documented
-    ABORT_F("Failed to clone hierarchy from node '{}' - this indicates either "
-            "an invalid source hierarchy or insufficient scene capacity",
+    // A valid hierarchy can always be cloned, so terminate the program as
+    // documented.
+    ABORT_F("Failed to clone hierarchy from node '{}' - this indicates an "
+            "invalid source hierarchy",
       original_root.IsValid() ? "unknown" : "invalid");
   }
   auto [cloned_root_handle, cloned_root_impl] = clone_result.value();
@@ -1031,7 +988,7 @@ auto Scene::CreateChildHierarchyFrom(SceneNode& parent,
 {
   DLOG_SCOPE_F(3, "Create Child Hierarchy From");
   return SafeCall(NodeIsValidAndMine(parent),
-    [&](const SafeCallState& /*state*/) -> std::optional<SceneNode> {
+    [&](const SafeCallState& state) -> std::optional<SceneNode> {
       // Clone the entire hierarchy first
       auto clone_result = CloneHierarchy(original_root);
       if (!clone_result) {
@@ -1042,13 +999,11 @@ auto Scene::CreateChildHierarchyFrom(SceneNode& parent,
       cloned_root_impl->SetName(
         new_root_name); // CloneHierarchy creates an orphan hierarchy - link it
                         // as a child
-      // Inserting can move every node, so `state.node_impl` no longer holds.
-      auto* parent_impl = &nodes_->ItemAt(parent.GetHandle());
-      LinkChild(
-        parent.GetHandle(), parent_impl, cloned_root_handle, cloned_root_impl);
+      LinkChild(parent.GetHandle(), state.node_impl, cloned_root_handle,
+        cloned_root_impl);
 
       // Mark parent transform dirty since it now has a new child hierarchy
-      parent_impl->MarkTransformDirty();
+      state.node_impl->MarkTransformDirty();
 
       return SceneNode(shared_from_this(), cloned_root_handle);
     });

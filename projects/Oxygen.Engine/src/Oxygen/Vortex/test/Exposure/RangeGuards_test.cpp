@@ -716,7 +716,7 @@ NOLINT_TEST_F(
     commands::ExecutionStatus::kOk);
   ASSERT_EQ(console.Execute("vtx.volumetric_fog.jitter false").status,
     commands::ExecutionStatus::kOk);
-  auto scene = std::make_shared<scene::Scene>("Producer range", 4U);
+  auto scene = std::make_shared<scene::Scene>("Producer range");
   scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
   auto& fog = scene->GetEnvironment()->AddSystem<scene::environment::Fog>();
   fog.SetEnabled(true);

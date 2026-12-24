@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <cstddef>
 #include <memory>
 
 #include <glm/geometric.hpp>
@@ -26,11 +25,7 @@ namespace {
 
 class SceneNodeTransformTest : public testing::Test {
 protected:
-  void SetUp() override
-  {
-    static constexpr size_t kTestSceneCapacity = 1024;
-    scene_ = std::make_shared<Scene>("TestScene", kTestSceneCapacity);
-  }
+  void SetUp() override { scene_ = std::make_shared<Scene>("TestScene"); }
   void TearDown() override { scene_.reset(); }
 
   //! A node's local position and scale.

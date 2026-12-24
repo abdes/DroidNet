@@ -65,7 +65,6 @@ constexpr std::string_view kInputOwner = "Examples/InputSystem";
 
 constexpr std::uint32_t kWindowWidth = 2400;
 constexpr std::uint32_t kWindowHeight = 1400;
-constexpr size_t kDefaultSceneCapacity = 128;
 constexpr oxygen::Vec3 kSceneLightingFocusPoint { 0.0F, -4.0F, 1.5F };
 constexpr oxygen::Vec3 kSunPosition { -8.0F, -12.0F, 14.0F };
 
@@ -118,8 +117,7 @@ auto MainModule::BuildWindowProperties() const -> platform::window::Properties
 
 auto MainModule::StageInitialScene() -> void
 {
-  Stage().Stage(
-    std::make_shared<scene::Scene>("InputSystem-Scene", kDefaultSceneCapacity));
+  Stage().Stage(std::make_shared<scene::Scene>("InputSystem-Scene"));
   const auto staged_scene = Stage().GetStagedScene();
 
   main_camera_ = staged_scene->CreateNode("MainCamera");

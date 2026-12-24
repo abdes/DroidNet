@@ -227,7 +227,7 @@ void MakeInstanceRoot(
 void ReferencesNameNestedInstancedNodes()
 {
   NodeRegistry::ClearAll();
-  auto scene = std::make_shared<oxygen::scene::Scene>("instances", 64U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("instances");
   auto root = scene->CreateNode("Car");
   auto body = *scene->CreateChildNode(root, "Body");
   auto wheel_root = *scene->CreateChildNode(body, "Wheel");

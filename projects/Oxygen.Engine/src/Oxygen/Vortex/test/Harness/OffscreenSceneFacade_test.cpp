@@ -102,7 +102,7 @@ protected:
       DestroyRenderer,
     };
     framebuffer_ = MakeFramebuffer();
-    scene_ = std::make_shared<Scene>("OffscreenSceneFacadeTest", 16U);
+    scene_ = std::make_shared<Scene>("OffscreenSceneFacadeTest");
     camera_ = MakeCameraNode(*scene_);
   }
 

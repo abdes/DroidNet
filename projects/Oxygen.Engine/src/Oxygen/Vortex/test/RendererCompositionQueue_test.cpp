@@ -450,7 +450,7 @@ NOLINT_TEST_F(RendererCompositionQueueTest,
     FAIL() << "Expected active_frame to have a value";
   }
 
-  auto scene = std::make_shared<Scene>("Queue.FramedScene", 4U);
+  auto scene = std::make_shared<Scene>("Queue.FramedScene");
   auto camera_node = scene->CreateNode("camera");
   ASSERT_TRUE(camera_node.AttachCamera(std::make_unique<PerspectiveCamera>()));
   auto camera = camera_node.GetCameraAs<PerspectiveCamera>();

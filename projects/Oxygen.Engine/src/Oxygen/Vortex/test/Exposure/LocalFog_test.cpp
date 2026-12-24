@@ -84,7 +84,7 @@ using graphics::TextureViewDescription;
 NOLINT_TEST_F(ExposureGpuTest, LocalFogInjectionMatchesMixedMediumIntegral)
 {
   namespace root = oxygen::bindless::generated::d3d12;
-  auto fog_scene = std::make_shared<scene::Scene>("Injected medium range", 8U);
+  auto fog_scene = std::make_shared<scene::Scene>("Injected medium range");
   auto node = fog_scene->CreateNode("Local medium");
   auto impl = node.GetImpl();
   if (!impl.has_value()) {
@@ -527,7 +527,7 @@ NOLINT_TEST_F(ExposureGpuTest, AuthoredLocalFogPreservesRadiometryThroughUpload)
   ASSERT_EQ(console.Execute("vtx.local_fog.global_start_distance_m 0").status,
     commands::ExecutionStatus::kOk);
   auto fog_scene
-    = std::make_shared<scene::Scene>("Local fog radiometric domain", 8U);
+    = std::make_shared<scene::Scene>("Local fog radiometric domain");
   auto node = fog_scene->CreateNode("Authored local fog");
   auto impl = node.GetImpl();
   if (!impl.has_value()) {

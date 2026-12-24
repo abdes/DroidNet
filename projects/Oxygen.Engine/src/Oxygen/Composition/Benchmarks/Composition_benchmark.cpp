@@ -3,6 +3,8 @@
 //===----------------------------------------------------------------------===//
 
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cstddef>
 #include <memory>
 #include <numeric>
@@ -13,24 +15,16 @@
 
 #include <benchmark/benchmark.h>
 
-#include <Oxygen/Base/TypeList.h>
+#include <Oxygen/Base/ReadingDomain.h>
+#include <Oxygen/Base/ResourceTable.h>
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Composition/ComponentMacros.h>
-#include <Oxygen/Composition/ComponentPool.h>
-#include <Oxygen/Composition/ComponentPoolRegistry.h>
+#include <Oxygen/Composition/ComponentStore.h>
 #include <Oxygen/Composition/Composition.h>
 
 using namespace oxygen;
 
 // --- Component Definitions --- //
-
-// Define a ResourceTypeList for pooled components
-class PooledComponentA;
-class PooledComponentB;
-class PooledComponentC;
-class PooledComponentD;
-using BenchmarkResourceTypeList = oxygen::TypeList<PooledComponentA,
-  PooledComponentB, PooledComponentC, PooledComponentD>;
 
 // Local components
 class LocalComponentA : public oxygen::Component {
@@ -91,10 +85,8 @@ public:
 
 // Pooled components
 class PooledComponentA : public oxygen::Component {
-  OXYGEN_POOLED_COMPONENT(PooledComponentA, BenchmarkResourceTypeList)
+  OXYGEN_POOLED_COMPONENT(PooledComponentA)
 public:
-  static constexpr size_t kExpectedPoolSize = 2048;
-
   int value;
   std::string name;
   std::vector<double> data;
@@ -107,10 +99,8 @@ public:
 };
 
 class PooledComponentB : public oxygen::Component {
-  OXYGEN_POOLED_COMPONENT(PooledComponentB, BenchmarkResourceTypeList)
+  OXYGEN_POOLED_COMPONENT(PooledComponentB)
 public:
-  static constexpr size_t kExpectedPoolSize = 2048;
-
   double x, y, z;
   std::string desc;
   std::vector<int> numbers;
@@ -125,7 +115,7 @@ public:
 };
 
 class PooledComponentC : public oxygen::Component {
-  OXYGEN_POOLED_COMPONENT(PooledComponentC, BenchmarkResourceTypeList)
+  OXYGEN_POOLED_COMPONENT(PooledComponentC)
 public:
   std::string text;
   std::vector<float> floats;
@@ -137,7 +127,7 @@ public:
 };
 
 class PooledComponentD : public oxygen::Component {
-  OXYGEN_POOLED_COMPONENT(PooledComponentD, BenchmarkResourceTypeList)
+  OXYGEN_POOLED_COMPONENT(PooledComponentD)
 public:
   int id;
   std::string label;
@@ -163,18 +153,7 @@ public:
 
 class CompositionBenchmark : public benchmark::Fixture {
 public:
-  void SetUp(const ::benchmark::State&) override
-  {
-    // Ensure pools for pooled components are created
-    static bool pools_created = false;
-    if (!pools_created) {
-      (void)oxygen::ComponentPoolRegistry::GetComponentPool<PooledComponentA>();
-      (void)oxygen::ComponentPoolRegistry::GetComponentPool<PooledComponentB>();
-      (void)oxygen::ComponentPoolRegistry::GetComponentPool<PooledComponentC>();
-      (void)oxygen::ComponentPoolRegistry::GetComponentPool<PooledComponentD>();
-      pools_created = true;
-    }
-  }
+  void SetUp(const ::benchmark::State&) override { }
   void TearDown(const ::benchmark::State&) override { }
 };
 
@@ -430,14 +409,18 @@ BENCHMARK_F(CompositionBenchmark, PoolDirectIteration)(benchmark::State& state)
     comps.push_back(std::move(comp));
   }
   // Access the pools directly
-  auto& poolA
-    = oxygen::ComponentPoolRegistry::GetComponentPool<PooledComponentA>();
-  auto& poolB
-    = oxygen::ComponentPoolRegistry::GetComponentPool<PooledComponentB>();
+  auto& poolA = oxygen::ComponentStore::OfProcess()
+                  .TableOf<PooledComponentA>()
+                  .Components();
+  auto& poolB = oxygen::ComponentStore::OfProcess()
+                  .TableOf<PooledComponentB>()
+                  .Components();
+  const oxygen::ReadingScope scope(
+    oxygen::ComponentStore::OfProcess().Readers());
   for (auto _ : state) {
     // Iterate over all pooled components of type A
     size_t idxA = 0;
-    poolA.ForEach([&](const PooledComponentA& a) -> void {
+    poolA.ForEach(scope, [&](const PooledComponentA& a) -> void {
       benchmark::DoNotOptimize(a.value);
       benchmark::DoNotOptimize(a.name);
       if (a.value != static_cast<int>(idxA) + 100)
@@ -445,7 +428,7 @@ BENCHMARK_F(CompositionBenchmark, PoolDirectIteration)(benchmark::State& state)
       ++idxA;
     });
     size_t idxB = 0;
-    poolB.ForEach([&](const PooledComponentB& b) -> void {
+    poolB.ForEach(scope, [&](const PooledComponentB& b) -> void {
       benchmark::DoNotOptimize(b.x);
       benchmark::DoNotOptimize(b.desc);
       if (b.x != idxB * 2.0)
@@ -491,13 +474,17 @@ BENCHMARK_F(CompositionBenchmark, FragmentedPoolDirectIteration)(
     comps.push_back(std::move(comp));
   }
   // Step 4: Only measure the access loop
-  auto& poolA
-    = oxygen::ComponentPoolRegistry::GetComponentPool<PooledComponentA>();
-  auto& poolB
-    = oxygen::ComponentPoolRegistry::GetComponentPool<PooledComponentB>();
+  auto& poolA = oxygen::ComponentStore::OfProcess()
+                  .TableOf<PooledComponentA>()
+                  .Components();
+  auto& poolB = oxygen::ComponentStore::OfProcess()
+                  .TableOf<PooledComponentB>()
+                  .Components();
+  const oxygen::ReadingScope scope(
+    oxygen::ComponentStore::OfProcess().Readers());
   for (auto _ : state) {
     size_t idxA = 0;
-    poolA.ForEach([&](const PooledComponentA& a) -> void {
+    poolA.ForEach(scope, [&](const PooledComponentA& a) -> void {
       benchmark::DoNotOptimize(a.value);
       benchmark::DoNotOptimize(a.name);
       if (a.value != static_cast<int>(idxA) + 100)
@@ -505,7 +492,7 @@ BENCHMARK_F(CompositionBenchmark, FragmentedPoolDirectIteration)(
       ++idxA;
     });
     size_t idxB = 0;
-    poolB.ForEach([&](const PooledComponentB& b) -> void {
+    poolB.ForEach(scope, [&](const PooledComponentB& b) -> void {
       benchmark::DoNotOptimize(b.x);
       benchmark::DoNotOptimize(b.desc);
       if (b.x != idxB * 2.0)
@@ -514,5 +501,54 @@ BENCHMARK_F(CompositionBenchmark, FragmentedPoolDirectIteration)(
     });
   }
 }
+
+// As an input event: three small components with memory of their own.
+template <int kNumber> class EventPart final : public oxygen::Component {
+  OXYGEN_COMPONENT(EventPart)
+public:
+  int value { kNumber };
+};
+class Event final : public oxygen::Composition {
+  OXYGEN_TYPED(Event)
+public:
+  Event()
+  {
+    AddComponent<EventPart<1>>();
+    AddComponent<EventPart<2>>();
+    AddComponent<EventPart<3>>();
+  }
+};
+
+static void EventIsMadeCopiedReadAndDestroyed(benchmark::State& state)
+{
+  for (auto _ : state) {
+    const Event event;
+    const Event first(event);
+    const Event second(event);
+    benchmark::DoNotOptimize(second.GetComponent<EventPart<3>>().value);
+  }
+  state.counters["bytes_of_thing"] = sizeof(Event);
+}
+BENCHMARK(EventIsMadeCopiedReadAndDestroyed);
+
+// The slowest addition is of interest, since a frame waits for it.
+static void TableGetsManyItems(benchmark::State& state)
+{
+  using Clock = std::chrono::steady_clock;
+  constexpr int kItems = 100'000;
+  Clock::duration slowest {};
+  for (auto _ : state) {
+    oxygen::ReadingDomain readers;
+    oxygen::ResourceTable<std::array<float, 16>> table(1, 0, readers);
+    for (int i = 0; i < kItems; ++i) {
+      const auto before = Clock::now();
+      table.Emplace();
+      slowest = std::max(slowest, Clock::now() - before);
+    }
+  }
+  state.counters["slowest_us"]
+    = std::chrono::duration<double, std::micro>(slowest).count();
+}
+BENCHMARK(TableGetsManyItems);
 
 BENCHMARK_MAIN();

@@ -6,7 +6,6 @@
 
 #pragma once
 
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -51,12 +50,11 @@ inline auto MakeScriptAsset(const data::ScriptParameters& declarations = {})
 }
 
 //! A scene whose node "script-node" has one slot running `executable`.
-inline auto MakeSceneWithExecutableSlot(const char* scene_name,
-  std::shared_ptr<const ScriptExecutable> executable,
-  const size_t capacity = ScriptingModuleTest::kDefaultSceneCapacity)
+inline auto MakeSceneWithExecutableSlot(
+  const char* scene_name, std::shared_ptr<const ScriptExecutable> executable)
   -> std::shared_ptr<scene::Scene>
 {
-  auto scene = std::make_shared<scene::Scene>(scene_name, capacity);
+  auto scene = std::make_shared<scene::Scene>(scene_name);
   auto node = scene->CreateNode("script-node");
   if (!node.IsValid()) {
     return {};

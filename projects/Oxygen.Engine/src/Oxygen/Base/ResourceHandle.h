@@ -68,13 +68,13 @@ public:
   using HandleT = uint64_t;
 
 private:
-  static constexpr uint8_t kHandleBits = sizeof(HandleT) * 8;
-  static constexpr uint8_t kReservedBits { 3 };
-  static constexpr uint8_t kFreeBits { 1 };
-  static constexpr uint8_t kCustomBits { 8 };
-  static constexpr uint8_t kResourceTypeBits { 8 };
-  static constexpr uint8_t kGenerationBits { 12 };
-  static constexpr uint8_t kIndexBits { 32 };
+  static constexpr uint32_t kHandleBits = sizeof(HandleT) * 8;
+  static constexpr uint32_t kReservedBits { 3 };
+  static constexpr uint32_t kFreeBits { 1 };
+  static constexpr uint32_t kCustomBits { 8 };
+  static constexpr uint32_t kResourceTypeBits { 8 };
+  static constexpr uint32_t kGenerationBits { 12 };
+  static constexpr uint32_t kIndexBits { 32 };
 
   static constexpr HandleT kHandleMask = static_cast<HandleT>(-1);
   static constexpr HandleT kIndexMask = (HandleT { 1 } << kIndexBits) - 1;
@@ -111,13 +111,16 @@ public:
   explicit constexpr ResourceHandle(
     IndexT index, ResourceTypeT type = kTypeNotInitialized);
 
+  //! The handle that has this value, as `Handle()` gave it.
+  static constexpr auto FromHandle(HandleT value) -> ResourceHandle;
+
   ~ResourceHandle() = default;
 
-  constexpr ResourceHandle(const ResourceHandle&) = default;
-  constexpr auto operator=(const ResourceHandle&) -> ResourceHandle&;
+  constexpr ResourceHandle(const ResourceHandle& other) = default;
+  constexpr auto operator=(const ResourceHandle& other) -> ResourceHandle&;
 
-  constexpr ResourceHandle(ResourceHandle&&) noexcept;
-  constexpr auto operator=(ResourceHandle&&) noexcept -> ResourceHandle&;
+  constexpr ResourceHandle(ResourceHandle&& other) noexcept;
+  constexpr auto operator=(ResourceHandle&& other) noexcept -> ResourceHandle&;
 
   constexpr auto operator==(const ResourceHandle& rhs) const -> bool;
   constexpr auto operator!=(const ResourceHandle& rhs) const -> bool;
@@ -201,6 +204,7 @@ private:
 //------------------------------------------------------------------------------
 
 constexpr ResourceHandle::ResourceHandle(
+  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters): both are numbers.
   const IndexT index, const ResourceTypeT type)
 {
   SetIndex(index);
@@ -275,6 +279,13 @@ constexpr auto ResourceHandle::IsValid() const noexcept -> bool
 constexpr auto ResourceHandle::Invalidate() -> void
 {
   this->handle_ = kHandleMask;
+}
+
+constexpr auto ResourceHandle::FromHandle(const HandleT value) -> ResourceHandle
+{
+  ResourceHandle result;
+  result.handle_ = value;
+  return result;
 }
 
 constexpr auto ResourceHandle::Handle() const -> HandleT { return handle_; }

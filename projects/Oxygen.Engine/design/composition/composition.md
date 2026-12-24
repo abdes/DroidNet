@@ -2,8 +2,8 @@
 
 - **Purpose:** How a thing takes, finds, exchanges, shares and clones its
   components, from any thread.
-- **Status:** Partly built. [What the code does today](_today.md)
-- **Reviewed:** Not yet
+- **Status:** Built
+- **Reviewed:** 2026-12-24
 
 [Why](#why) · [What happens](#what-happens) · [Design](#design) ·
 [Decisions](#decisions) · [Limits](#limits) · [Proof](#proof) ·
@@ -131,9 +131,11 @@ flowchart LR
   with everything that is checked then. Others see the old one, none or the new
   one. There is one exception: a component that is needed can be replaced by one
   of the same type ([S13](README.md#what-happens)). Those that need it are told,
-  and this is a write into them, like any other. If one of them is shared with
-  another composition, the exchange is refused, since it would look into the
-  wrong thing there.
+  and this is a write into them, like any other. So the exchange waits until
+  nobody has locked access to them. Meanwhile it has no lock, so whoever it
+  waits for may still ask the thing, and even change it. If one of them is
+  shared with another composition, the exchange is refused, since it would look
+  into the wrong thing there.
 - **The end** destroys those that need others first.
 
 Two threads that add or remove in the same composition do so one after the
@@ -188,12 +190,12 @@ know. For a type that is listed, the ComponentStore can say it.
 `GetComponent` gives a plain reference. **It is good until this component is
 removed or replaced.** So the only question is who can do that meanwhile:
 
-| Who asks                           | Can the component go away meanwhile?                                                                                 | What they use                                                                        |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| The thread that changes the thing  | Only if it does so itself                                                                                            | `GetComponent`                                                                       |
-| A worker, for this frame           | No: [the frame waits](../engine/execution-model.md#work-for-this-frame) for the worker, and nobody changes the world | `GetComponent`                                                                       |
-| Work that goes on over many frames | Yes                                                                                                                  | [Hold it](resource-table.md#three-ways-to-an-item), or keep the handle and ask again |
-| Any other thread                   | Yes                                                                                                                  | A reading scope, or locked access                                                    |
+| Who asks                           | Can the component go away meanwhile?                                                                                 | What they use                                                                                                           |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| The thread that changes the thing  | Only if it does so itself                                                                                            | `GetComponent`                                                                                                          |
+| A worker, for this frame           | No: [the frame waits](../engine/execution-model.md#work-for-this-frame) for the worker, and nobody changes the world | `GetComponent`                                                                                                          |
+| Work that goes on over many frames | Yes                                                                                                                  | [Hold the thing](resource-table.md#three-ways-to-an-item), or keep its handle. Ask it for the component again each time |
+| Any other thread                   | Yes                                                                                                                  | A reading scope, or locked access                                                                                       |
 
 The first two are nearly all uses, and they rest on one rule: only one thread
 changes the world. A debug build checks it
@@ -276,31 +278,33 @@ the error names both types.
 
 These add to [those of the whole](README.md#decisions):
 
-| #   | Decision                                                                         | Why                                                                                                                                                                                                                                          | Rejected                                                                                                                                                                                                                                     |
-| --- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | Entries in a short list, and no map                                              | A thing has few components. The list is inside the thing, and to go through it is all there is to finding                                                                                                                                    | A map for each thing. It takes several pieces of memory for each node                                                                                                                                                                        |
-| D2  | An entry keeps its type                                                          | A thread can never take one type for another, and no lock is needed for it. Few things change their types often                                                                                                                              | Use entries again for other types, with a count of changes that each reader has to compare                                                                                                                                                   |
-| D3  | `GetComponent` gives a reference, and a debug build checks who changes the store | One thread changes the world, by the design of the engine. So the reference is good on this thread, and on all workers of the frame                                                                                                          | Only functions with a lock: 19 ns instead of 2 for each use, against something that the engine does not do. Or a check in `GetComponent`: it would stop workers that do nothing wrong                                                        |
-| D4  | Whoever needs a component is told when it is exchanged                           | To exchange a transform and keep the camera is what replacing is for. Without it, one removes and adds everything that hangs on it                                                                                                           | Refuse it. Safe, but then only what nobody needs can be replaced. Or say nothing: they keep a pointer to what is gone                                                                                                                        |
-| D5  | To share a component does not share what it needs along with it                  | Whoever wants the lamp may not know that they would get the place too, and that both things would then be in one place. The error tells them                                                                                                 | To share all that is needed without a word. Things change that nobody has touched. Or to give the component what the second thing has instead: it is the same component, and can point only to one place                                     |
-| D6  | The composition asks its thing with one virtual function before each change      | It is C++ as everybody knows it. It costs one or two calls when something changes, which is rare, and nothing when a component is found. One function can say all that a thing may want: what is always there, and what does not go together | `protected` alone. Whoever opens one function opens it for all types. Or virtual functions to add and to remove: they are templates, and C++ has no virtual ones. Or a list of what is always there: it cannot say what does not go together |
+| #   | Decision                                                                               | Why                                                                                                                                                                                                                                          | Rejected                                                                                                                                                                                                                                     |
+| --- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Entries in a short list, and no map                                                    | A thing has few components. The list is inside the thing, and to go through it is all there is to finding                                                                                                                                    | A map for each thing. It takes several pieces of memory for each node                                                                                                                                                                        |
+| D2  | An entry keeps its type                                                                | A thread can never take one type for another, and no lock is needed for it. Few things change their types often                                                                                                                              | Use entries again for other types, with a count of changes that each reader has to compare                                                                                                                                                   |
+| D3  | `GetComponent` gives a reference, and a debug build checks who changes the store       | One thread changes the world, by the design of the engine. So the reference is good on this thread, and on all workers of the frame                                                                                                          | Only functions with a lock: 19 ns instead of 2 for each use, against something that the engine does not do. Or a check in `GetComponent`: it would stop workers that do nothing wrong                                                        |
+| D4  | Whoever needs a component is told when it is exchanged                                 | To exchange a transform and keep the camera is what replacing is for. Without it, one removes and adds everything that hangs on it                                                                                                           | Refuse it. Safe, but then only what nobody needs can be replaced. Or say nothing: they keep a pointer to what is gone                                                                                                                        |
+| D5  | To share a component does not share what it needs along with it                        | Whoever wants the lamp may not know that they would get the place too, and that both things would then be in one place. The error tells them                                                                                                 | To share all that is needed without a word. Things change that nobody has touched. Or to give the component what the second thing has instead: it is the same component, and can point only to one place                                     |
+| D6  | The composition asks its thing with one virtual function before each change            | It is C++ as everybody knows it. It costs one or two calls when something changes, which is rare, and nothing when a component is found. One function can say all that a thing may want: what is always there, and what does not go together | `protected` alone. Whoever opens one function opens it for all types. Or virtual functions to add and to remove: they are templates, and C++ has no virtual ones. Or a list of what is always there: it cannot say what does not go together |
+| D7  | A thing can be held, and a component alone cannot                                      | A thing keeps its components and all that they need together. Memory that others may still look at is given back later, as everywhere in Oxygen, and that needs no hold                                                                      | To hold one component. The lamp would stay, and the place that it points to would go. Or to hold with it all that it needs: more to keep in order, for something that nobody has asked for                                                   |
+| D8  | An exchange takes the locks of all whom it will tell first, and then that of the thing | Whoever has locked access to a lamp may go on to the crane. If the exchange goes the same way, nobody can wait for each other in a circle. It never waits for one lock while it has another                                                  | To take the lock of the thing first. Then both can wait for ever. Or to write without a lock: whoever reads the lamp sees its place change. Or to make only the pointer safe: a shape also works out its bounds when it is told              |
 
 ## Limits
 
-| What                                   | How much                                                      | What it forces                                        |
-| -------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------- |
-| Components of a thing                  | Any number. Built for up to 20                                | Entries in blocks of six that are linked, never moved |
-| To find a component, one thread        | 430 million a second in one scope                             | The pointer is in the entry                           |
-| The same, with 16 threads              | 3,800 million a second                                        | No lock on this way                                   |
-| Memory of a node with 4 components     | About 600 bytes                                               | Entries are inside the thing                          |
-| An input event with 3 components       | 260 ns to make, read and destroy. A copy 85 ns                | Components with their own memory use the same entries |
-| An object that has only a name         | 280 bytes in 2 pieces of memory. To find the name takes 2 ns  | The same                                              |
-| An object with 2 components of its own | 400 bytes in 3 pieces of memory. To find one takes 5 to 10 ns | The same                                              |
-| The object itself                      | 208 bytes                                                     | Accepted: the pieces of memory around it go away      |
+| What                                   | How much                                                      | What it forces                                                                                                                                           |
+| -------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Components of a thing                  | Any number. Built for up to 20                                | Entries in blocks of six that are linked, never moved                                                                                                    |
+| To find a component, one thread        | 270 million a second on a node                                | The pointer is in the entry                                                                                                                              |
+| The same, with 16 threads              | 2,400 million a second                                        | No lock on this way                                                                                                                                      |
+| Memory of a node with 4 components     | 616 bytes                                                     | Entries are inside the thing                                                                                                                             |
+| An input event with 3 components       | 355 ns to make, read and destroy. A copy 104 ns               | Components with their own memory use the same entries                                                                                                    |
+| An object that has only a name         | 280 bytes in 2 pieces of memory. To find the name takes 2 ns  | The same                                                                                                                                                 |
+| An object with 2 components of its own | 400 bytes in 3 pieces of memory. To find one takes 5 to 10 ns | The same                                                                                                                                                 |
+| The object itself                      | 304 bytes                                                     | Accepted: the pieces of memory around it go away. An entry has 40 bytes: the type, the pointer, the type description, the place, and the row in the list |
 
-Measured with a prototype on 16 cores of x64: nodes with a name, flags, links
-and a transform, the key events of the platform, and 100,000 objects like
-textures.
+Measured on 16 cores of x64, in a release build, with other programs running:
+100,000 nodes in any order, and events with three small components. The two rows
+about an object like a texture are from a prototype.
 
 ## Proof
 
@@ -342,7 +346,6 @@ public:                                      // for everybody
   template <typename T> auto GetComponent() const -> T&;
   template <typename T>
   auto FindComponent(const ReadingScope& scope) const -> T*;
-  template <typename T> auto HoldComponent() const -> Held<T>;
   template <typename T> auto ReadComponent(auto&& use) const -> bool;
   template <typename T> auto WriteComponent(auto&& use) -> bool;
 

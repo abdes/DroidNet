@@ -33,7 +33,6 @@ protected:
     // Clean slate for each test
     TestSceneFactory::Instance()
       .Reset()
-      .SetDefaultCapacity(128)
       .GetNameGenerator()
       .SetPrefix("TestNode");
   }
@@ -230,7 +229,6 @@ TEST_F(MyTest, TestNodeCreation) {
 // Chain configuration for readable test setup
 auto scene = TestSceneFactory::Instance()
   .Reset()
-  .SetDefaultCapacity(64)
   .SetNameGenerator<PositionalNameGenerator>()
   .CreateLinearChainScene("FluentTest", 4);
 ```
@@ -335,17 +333,7 @@ TEST_F(ValidationTest, ValidateBeforeCreating) {
 
 ## Performance Tips
 
-### 1. Set Appropriate Capacity
-
-```cpp
-// For small test scenes
-factory.SetDefaultCapacity(32);
-
-// For large integration tests
-factory.SetDefaultCapacity(1024);
-```
-
-### 2. Reuse Templates
+### 1. Reuse Templates
 
 ```cpp
 // Register once per test suite
@@ -360,7 +348,7 @@ TEST_F(MyTest, Scenario1) {
 }
 ```
 
-### 3. Choose Patterns Over JSON for Simple Cases
+### 2. Choose Patterns Over JSON for Simple Cases
 
 ```cpp
 // Faster - direct C++ creation

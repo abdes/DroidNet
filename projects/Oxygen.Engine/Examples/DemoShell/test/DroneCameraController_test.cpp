@@ -38,7 +38,7 @@ namespace {
 
 NOLINT_TEST(DroneCameraController, StopFreezesPoseAndProgress)
 {
-  auto scene = std::make_shared<scene::Scene>("Drone", 8U);
+  auto scene = std::make_shared<scene::Scene>("Drone");
   auto camera = scene->CreateNode("Camera");
   ui::DroneCameraController drone;
   drone.SetPathGenerator(Route);
@@ -56,7 +56,7 @@ NOLINT_TEST(DroneCameraController, StopFreezesPoseAndProgress)
 
 NOLINT_TEST(DroneCameraController, RejoinStartsNearCurrentCamera)
 {
-  auto scene = std::make_shared<scene::Scene>("Drone", 8U);
+  auto scene = std::make_shared<scene::Scene>("Drone");
   auto camera = scene->CreateNode("Camera");
   const glm::vec3 start { -kRouteRadius, 0.0F, kAltitude };
   camera.GetTransform().SetLocalPosition(start);
@@ -77,7 +77,7 @@ NOLINT_TEST(DroneCameraController, RejoinStartsNearCurrentCamera)
 
 NOLINT_TEST(DroneCameraController, VerticalRouteAndZeroDeltaStayFinite)
 {
-  auto scene = std::make_shared<scene::Scene>("Drone", 8U);
+  auto scene = std::make_shared<scene::Scene>("Drone");
   auto camera = scene->CreateNode("Camera");
   ui::DroneCameraController drone;
   drone.SetPathGenerator([] -> std::vector<glm::vec3> {

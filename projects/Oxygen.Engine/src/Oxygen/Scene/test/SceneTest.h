@@ -26,7 +26,7 @@ public:
 protected:
   //=== Fixture management ===------------------------------------------------//
 
-  void SetUp() override { scene_ = std::make_shared<Scene>("TestScene", 1024); }
+  void SetUp() override { scene_ = std::make_shared<Scene>("TestScene"); }
   void TearDown() override { scene_.reset(); }
 
   //=== Node Creation Helpers ===---------------------------------------------//

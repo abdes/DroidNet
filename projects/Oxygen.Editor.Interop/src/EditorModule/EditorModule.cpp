@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <thread>
 #include <tuple>
 
 #include <EditorModule/SceneAssetRequests.h>
@@ -1523,7 +1524,9 @@ namespace oxygen::interop::module {
     instances_.reset();
     asset_requests_.reset();
     scene_generation_->fetch_add(1U);
-    scene_ = std::make_shared<oxygen::scene::Scene>(std::string(name), 1024U);
+    scene_ = std::make_shared<oxygen::scene::Scene>(std::string(name));
+    // This runs on the engine thread, and only that one changes the nodes.
+    scene_->GetNodeComponents().BelongsTo(std::this_thread::get_id());
 
     asset_requests_ = std::make_unique<SceneAssetRequests>(
       *asset_loader_, *path_resolver_);

@@ -101,8 +101,7 @@ protected:
 
   auto SetupTestContext() -> void
   {
-    scene_ = std::make_shared<scene::Scene>(
-      "vehicle_bindings_test", kDefaultSceneCapacity);
+    scene_ = std::make_shared<scene::Scene>("vehicle_bindings_test");
     context_.SetFrameSequenceNumber(frame::SequenceNumber { 1U }, Tag::Get());
     context_.SetScene(observer_ptr<scene::Scene> { scene_.get() });
   }

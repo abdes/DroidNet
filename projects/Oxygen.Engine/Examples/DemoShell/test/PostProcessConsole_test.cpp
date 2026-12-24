@@ -50,7 +50,7 @@ namespace {
       config.upload_queue_key
         = graphics->QueueKeyFor(graphics::QueueRole::kGraphics).get();
       renderer = std::make_unique<vortex::Renderer>(graphics, config);
-      world = std::make_shared<scene::Scene>("Console owner", 16);
+      world = std::make_shared<scene::Scene>("Console owner");
       auto environment = std::make_unique<scene::SceneEnvironment>();
       auto& post
         = environment->AddSystem<scene::environment::PostProcessVolume>();

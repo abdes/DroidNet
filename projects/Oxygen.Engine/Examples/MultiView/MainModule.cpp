@@ -111,7 +111,6 @@ namespace {
     return proof == ExposureProofScenario::kLayouts || IsMixedProof(proof);
   }
 
-  constexpr size_t kDefaultSceneCapacity = 128;
   constexpr uint32_t kOffscreenPreviewWidth = 512U;
   constexpr uint32_t kOffscreenPreviewHeight = 288U;
   constexpr uint32_t kOffscreenCaptureWidth = 256U;
@@ -348,8 +347,7 @@ auto MainModule::OnAttachedImpl(
 
 auto MainModule::StageScene() -> void
 {
-  Stage().Stage(
-    std::make_shared<scene::Scene>("MultiViewScene", kDefaultSceneCapacity));
+  Stage().Stage(std::make_shared<scene::Scene>("MultiViewScene"));
   const auto staged_scene = Stage().GetStagedScene();
 
   main_camera_node_ = CreatePerspectiveCameraNode(*staged_scene, "MainCamera");

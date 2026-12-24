@@ -74,7 +74,7 @@ auto ExposureGpuTest::CheckOffscreenSharing(const bool inside_frame) -> void
       | RendererCapabilityFamily::kDeferredShading
       | RendererCapabilityFamily::kLightingData
       | RendererCapabilityFamily::kFinalOutputComposition);
-  auto scene = std::make_shared<scene::Scene>("OffscreenExposure", 4U);
+  auto scene = std::make_shared<scene::Scene>("OffscreenExposure");
   auto camera = scene->CreateNode("Camera");
   auto lens = std::make_unique<scene::PerspectiveCamera>();
   auto view = View {};
@@ -255,7 +255,7 @@ auto ExposureGpuTest::CheckSceneExposureRetry(
       | RendererCapabilityFamily::kDeferredShading
       | RendererCapabilityFamily::kLightingData
       | RendererCapabilityFamily::kFinalOutputComposition);
-  auto scene = std::make_shared<scene::Scene>("ExposureRetryScene", 4U);
+  auto scene = std::make_shared<scene::Scene>("ExposureRetryScene");
   scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
   auto& post = scene->GetEnvironment()
                  ->AddSystem<scene::environment::PostProcessVolume>();
@@ -502,7 +502,7 @@ auto ExposureGpuTest::CheckFogViewRetirement(
                         : "vtx.volumetric_fog.temporal_reprojection false")
       .status,
     commands::ExecutionStatus::kOk);
-  auto scene = std::make_shared<scene::Scene>("Fog retirement", 4U);
+  auto scene = std::make_shared<scene::Scene>("Fog retirement");
   scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
   auto& fog = scene->GetEnvironment()->AddSystem<scene::environment::Fog>();
   fog.SetEnabled(true);

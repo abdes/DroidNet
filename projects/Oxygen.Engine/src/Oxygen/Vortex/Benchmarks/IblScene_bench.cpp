@@ -63,11 +63,6 @@ namespace {
   protected:
     enum class Mode { kStatic, kRuntime, kAuthoring };
     auto RunScene(Mode mode) -> void;
-    auto SetUp() -> void override
-    {
-      initial_scene_capacity = 64U;
-      ExposureLightingGpuTest::SetUp();
-    }
     auto AdditionalCapabilities() const -> CapabilitySet override
     {
       return RendererCapabilityFamily::kDiagnosticsAndProfiling

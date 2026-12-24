@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
-#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
@@ -57,7 +56,6 @@
 namespace oxygen::examples::render_scene {
 
 namespace {
-  constexpr size_t kSceneInitialCapacity = 10000; // FIXME hack
 
   auto ToLowerAscii(std::string value) -> std::string
   {
@@ -423,8 +421,8 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
           "scene build path expects no pre-existing staged scene");
         // Named by its asset, so per-scene settings such as the saved camera
         // pose follow the content rather than the application.
-        Stage().Stage(std::make_shared<scene::Scene>(
-          data::to_string(swap.scene_key), kSceneInitialCapacity));
+        Stage().Stage(
+          std::make_shared<scene::Scene>(data::to_string(swap.scene_key)));
         auto staged_scene = Stage().GetStagedScene();
         scene::SceneNode staged_main_camera;
         try {
@@ -659,8 +657,7 @@ auto MainModule::StageFallbackScene() -> void
   }
 
   LOG_F(INFO, "RenderScene: Staging fallback default scene");
-  Stage().Stage(
-    std::make_shared<scene::Scene>("RenderScene", kSceneInitialCapacity));
+  Stage().Stage(std::make_shared<scene::Scene>("RenderScene"));
   auto staged_scene = Stage().GetStagedScene();
   auto camera_node = staged_scene->CreateNode("MainCamera");
   auto camera = std::make_unique<scene::PerspectiveCamera>();

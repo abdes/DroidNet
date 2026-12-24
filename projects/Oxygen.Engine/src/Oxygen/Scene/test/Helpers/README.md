@@ -269,16 +269,6 @@ auto tree = factory.CreateBinaryTreeScene("TreeTest", 3);
 auto forest = factory.CreateForestScene("ForestTest", 3, 2);
 ```
 
-### Configuration
-
-```cpp
-// Set default capacity for pattern-based scenes
-factory.SetDefaultCapacity(2048);
-
-// Get current capacity setting
-auto capacity = factory.GetDefaultCapacity(); // returns std::optional<std::size_t>
-```
-
 ### JSON Validation
 
 ```cpp
@@ -410,7 +400,7 @@ The schema is designed for extensibility:
 ### Method Chaining
 
 - Most configuration methods return `TestSceneFactory&` for chaining
-- Example: `factory.Reset().SetDefaultCapacity(1024).ResetNameGenerator()`
+- Example: `factory.Reset().ResetNameGenerator()`
 
 ### Template System
 

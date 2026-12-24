@@ -141,7 +141,7 @@ NOLINT_TEST(PostProcessAuthoringTest, InvalidEditsDoNotMutateSceneOrPreferences)
   saved->SetPersistenceEnabled(false);
   static_cast<void>(saved->Remove("post_process"));
   saved->SetFloat("post_process.exposure.key", 12.5F);
-  auto world = std::make_unique<scene::Scene>("Exposure authoring", 16);
+  auto world = std::make_unique<scene::Scene>("Exposure authoring");
   ui::PostProcessSettingsService service;
   service.BindScene(observer_ptr { world.get() });
   const auto original = service.GetExposureSettings();
@@ -182,7 +182,7 @@ NOLINT_TEST(PostProcessAuthoringTest,
   static_cast<void>(saved->Remove("post_process"));
   saved->SetFloat("post_process.exposure.mode", 0.0F);
   saved->SetFloat("post_process.exposure.manual_ev", 4.0F);
-  auto world = std::make_unique<scene::Scene>("Owned recipe", 16);
+  auto world = std::make_unique<scene::Scene>("Owned recipe");
   auto environment = std::make_unique<scene::SceneEnvironment>();
   auto& volume
     = environment->AddSystem<scene::environment::PostProcessVolume>();
@@ -222,7 +222,7 @@ NOLINT_TEST(PostProcessAuthoringTest,
   saved->SetPersistenceEnabled(false);
   static_cast<void>(saved->Remove("post_process"));
   const auto make_scene = [](const std::uint64_t mask) {
-    auto world = std::make_unique<scene::Scene>("Mask owner", 16);
+    auto world = std::make_unique<scene::Scene>("Mask owner");
     auto environment = std::make_unique<scene::SceneEnvironment>();
     auto& volume
       = environment->AddSystem<scene::environment::PostProcessVolume>();
@@ -273,7 +273,7 @@ NOLINT_TEST(PostProcessAuthoringTest,
   saved->SetBool(key + ".camera.has_perspective", true);
   saved->SetBool(key + ".camera.exposure.enabled", true);
   saved->SetFloat(key + ".camera.exposure.aperture_f", 2.0F);
-  auto world = std::make_shared<scene::Scene>("Camera recipe", 16);
+  auto world = std::make_shared<scene::Scene>("Camera recipe");
   auto node = world->CreateNode("RecipeCamera");
   auto camera = std::make_unique<scene::PerspectiveCamera>();
   camera->SetExposure(

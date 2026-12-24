@@ -10,7 +10,6 @@
 
 #include "./BaseCompositionTest.h"
 
-#include <Oxygen/Base/TypeList.h>
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Composition/ComponentMacros.h>
 #include <Oxygen/Composition/Composition.h>
@@ -21,10 +20,6 @@ using oxygen::TypeId;
 using oxygen::composition::testing::BaseCompositionTest;
 
 namespace {
-
-// TypeList for the test suite
-class PooledLocalValueComponent;
-using TestResourceTypeList = oxygen::TypeList<PooledLocalValueComponent>;
 
 class SimpleComponent final : public oxygen::Component {
   OXYGEN_COMPONENT(SimpleComponent)
@@ -45,7 +40,7 @@ private:
 using LocalComponent = LocalValueComponent;
 
 class PooledLocalValueComponent final : public oxygen::Component {
-  OXYGEN_POOLED_COMPONENT(PooledLocalValueComponent, TestResourceTypeList)
+  OXYGEN_POOLED_COMPONENT(PooledLocalValueComponent)
 public:
   explicit PooledLocalValueComponent(int v)
     : value_(v)

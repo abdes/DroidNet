@@ -7,7 +7,6 @@
 #pragma once
 
 #include <atomic>
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <random>
@@ -142,7 +141,7 @@ protected:
     -> void override;
 
 private:
-  auto CreateScene(const char* name, std::size_t capacity) -> void;
+  auto CreateScene(const char* name) -> void;
   auto EnsureScene() -> void;
   auto BuildSidednessScene() -> void;
   auto AddContactShadowPebbles() -> void;

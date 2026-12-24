@@ -2,8 +2,8 @@
 
 - **Purpose:** How items get a place that never changes, and how threads find,
   read and remove them at the same time.
-- **Status:** Partly built. [What the code does today](_today.md)
-- **Reviewed:** Not yet
+- **Status:** Built
+- **Reviewed:** 2026-12-24
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
 [Terms](#terms) · [Design](#design) · [Decisions](#decisions) ·
@@ -168,13 +168,16 @@ What it promises:
 - **An item keeps its address** until it is destroyed (S1, S2).
 - **Removing** takes away one owner. With the last one, the handle finds nothing
   from this moment. If two threads remove the last share, one of them is told
-  that there was nothing to remove.
+  that there was nothing to remove. An item that wants to know of it is told at
+  this moment, and not only when it is destroyed.
 - **A loop** passes over every item that was live from its beginning to its end,
   once. An item that was added or removed meanwhile may be passed over or not
   (S3). The order is that of the places, which says nothing about age.
 - **A chunk** without items gives back the memory of its items.
 - **The end of a table** destroys all items. By then nobody may use it, hold an
-  item of it or have a loop over it. A debug build checks this.
+  item of it or have a loop over it. A debug build checks this. If another
+  thread is just destroying one of its items, the end waits until it has
+  finished.
 
 ### Three ways to an item
 
@@ -284,22 +287,23 @@ threads as a choice.
 
 ## Limits
 
-| What                    | How much                                                     | What it forces                                                                                              |
-| ----------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| Items in a table        | Up to 4 billion. Built for some 500,000                      | Chunks. The slowest single addition takes 27 µs                                                             |
-| Finds, with one thread  | 500 million a second in one scope, 120 with a scope for each | A scope is opened around the work, and not around each find                                                 |
-| Finds, with 16 threads  | 4,600 million a second                                       | No lock and no shared counter on this way                                                                   |
-| Locked access           | 53 million a second, and 530 with 16 threads                 | Whoever only finds uses a scope                                                                             |
-| A loop                  | 0.6 ns for each item, 1.0 with many holes                    | Holes are filled first (D9)                                                                                 |
-| One leaves, one arrives | 105 ns                                                       | Accepted: this happens thousands of times in a frame at most, not millions                                  |
-| Memory beside the items | 12 bytes for each place, and one bit                         | It is in the chunk                                                                                          |
-| The smallest table      | One chunk: 87 KB for transforms                              | Accepted, for tables that are made for thousands (D13)                                                      |
-| Use count               | 4,096 for each place                                         | The place is then retired (D6). 40 shots in each frame use up one place in 1.7 s, which is 25 KB in an hour |
+| What                    | How much                                                            | What it forces                                                                                              |
+| ----------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Items in a table        | Up to 4 billion. Built for some 500,000                             | Chunks. The slowest single addition takes 25 µs                                                             |
+| Finds, with one thread  | 220 to 500 million a second in one scope, 120 with a scope for each | A scope is opened around the work, and not around each find                                                 |
+| Finds, with 16 threads  | 4,600 million a second                                              | No lock and no shared counter on this way                                                                   |
+| Locked access           | 53 million a second, and 530 with 16 threads                        | Whoever only finds uses a scope                                                                             |
+| A loop                  | 0.7 ns for each item, 1.4 when half are holes                       | Holes are filled first (D9)                                                                                 |
+| One leaves, one arrives | 120 ns. 180 to 270 when the places are all over a large table       | Accepted: this happens thousands of times in a frame at most, not millions                                  |
+| Memory beside the items | 12 bytes for each place, and one bit                                | It is in the chunk                                                                                          |
+| The smallest table      | One chunk: 87 KB for transforms                                     | Accepted, for tables that are made for thousands (D13)                                                      |
+| Use count               | 4,096 for each place                                                | The place is then retired (D6). 40 shots in each frame use up one place in 1.7 s, which is 25 KB in an hour |
 
-Measured with a prototype, with transforms of 160 bytes, on 16 cores of x64. It
-has not run on ARM. It does not lean on what x64 promises beyond C++: finding
-uses the strictest order between threads that C++ has, which could be slower
-there.
+Measured with items of 160 bytes, on 16 cores of x64, in a release build with
+other programs running. The finds with 16 threads and the locked access are from
+a prototype. It has not run on ARM. It does not lean on what x64 promises beyond
+C++: finding uses the strictest order between threads that C++ has, which could
+be slower there.
 
 ## Proof
 

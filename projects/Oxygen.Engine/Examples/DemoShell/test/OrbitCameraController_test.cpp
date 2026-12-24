@@ -6,7 +6,6 @@
 
 #include <chrono>
 #include <cmath>
-#include <cstddef>
 #include <memory>
 #include <optional>
 #include <string>
@@ -31,7 +30,6 @@ namespace oxygen::examples::testing {
 namespace {
 
   constexpr float kTolerance = 0.0001F;
-  constexpr size_t kSceneCapacity = 8;
   constexpr float kOrbitRadius = 8.0F;
   constexpr float kZoomInput = 2.0F;
   constexpr glm::vec2 kOrbitInput { 25.0F, -12.0F };
@@ -80,7 +78,7 @@ NOLINT_TEST(OrbitCameraController, SyncThenIdlePreservesAuthoredPose)
   for (const auto mode :
     { ui::OrbitMode::kTurntable, ui::OrbitMode::kTrackball }) {
     SCOPED_TRACE(static_cast<int>(mode));
-    auto scene = std::make_shared<scene::Scene>("OrbitSync", kSceneCapacity);
+    auto scene = std::make_shared<scene::Scene>("OrbitSync");
     auto camera = scene->CreateNode("Camera");
     const glm::vec3 position(10.0F, -16.0F, 9.5F);
     const auto rotation = AuthoredRotation();
@@ -109,7 +107,7 @@ NOLINT_TEST(OrbitCameraController, ExplicitPivotAndZoomRemainAuthoritative)
   for (const auto mode :
     { ui::OrbitMode::kTurntable, ui::OrbitMode::kTrackball }) {
     SCOPED_TRACE(static_cast<int>(mode));
-    auto scene = std::make_shared<scene::Scene>("OrbitPivot", kSceneCapacity);
+    auto scene = std::make_shared<scene::Scene>("OrbitPivot");
     auto camera = scene->CreateNode("Camera");
     const auto rotation = AuthoredRotation();
     ASSERT_TRUE(camera.GetTransform().SetLocalPosition({ 10, -16, 9.5F }));
@@ -145,7 +143,7 @@ NOLINT_TEST(OrbitCameraController, OrbitInputRotatesAroundSynchronizedPivot)
   for (const auto mode :
     { ui::OrbitMode::kTurntable, ui::OrbitMode::kTrackball }) {
     SCOPED_TRACE(static_cast<int>(mode));
-    auto scene = std::make_shared<scene::Scene>("OrbitInput", kSceneCapacity);
+    auto scene = std::make_shared<scene::Scene>("OrbitInput");
     auto camera = scene->CreateNode("Camera");
     ASSERT_TRUE(camera.GetTransform().SetLocalPosition({ 10, -16, 9.5F }));
     const auto before_rotation = AuthoredRotation();
@@ -175,8 +173,7 @@ NOLINT_TEST(OrbitCameraController, ParentLocalAndWorldPoseSurviveIdleSync)
   for (const auto mode :
     { ui::OrbitMode::kTurntable, ui::OrbitMode::kTrackball }) {
     SCOPED_TRACE(static_cast<int>(mode));
-    auto scene
-      = std::make_shared<scene::Scene>("ParentedOrbit", kSceneCapacity);
+    auto scene = std::make_shared<scene::Scene>("ParentedOrbit");
     auto parent = scene->CreateNode("Parent");
     ASSERT_TRUE(parent.GetTransform().SetLocalPosition({ -7, 11, 4 }));
     ASSERT_TRUE(parent.GetTransform().SetLocalRotation(
@@ -225,8 +222,7 @@ NOLINT_TEST(OrbitCameraController, ParentedCameraUsesWorldPivotForZoomAndOrbit)
       for (const auto camera_scale :
         { glm::vec3(1.0F), glm::vec3(-1.0F, 1.5F, 0.5F) }) {
         SCOPED_TRACE(static_cast<int>(mode));
-        auto scene
-          = std::make_shared<scene::Scene>("WorldOrbit", kSceneCapacity);
+        auto scene = std::make_shared<scene::Scene>("WorldOrbit");
         auto parent = scene->CreateNode("Parent");
         ASSERT_TRUE(parent.GetTransform().SetLocalPosition({ -7, 11, 4 }));
         ASSERT_TRUE(parent.GetTransform().SetLocalRotation(
@@ -282,8 +278,7 @@ NOLINT_TEST(OrbitCameraController, ParentedCameraUsesWorldPivotForZoomAndOrbit)
 
 NOLINT_TEST(OrbitCameraController, IgnoreParentTransformKeepsWorldPivotContract)
 {
-  auto scene
-    = std::make_shared<scene::Scene>("IgnoreParentOrbit", kSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("IgnoreParentOrbit");
   auto parent = scene->CreateNode("Parent");
   ASSERT_TRUE(parent.GetTransform().SetLocalTransform(
     { -7, 11, 4 }, glm::angleAxis(0.6F, space::move::Up), { 2, 3, 4 }));
@@ -326,8 +321,7 @@ NOLINT_TEST(OrbitCameraController, SettingsRestoreUsesPersistedWorldPivot)
   settings->SetFloat(std::string(prefix) + ".orbit.target.z", kWorldPivot.z);
   settings->SetFloat(std::string(prefix) + ".orbit.distance", kOrbitRadius);
 
-  auto scene
-    = std::make_shared<scene::Scene>("RestoreWorldOrbit", kSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("RestoreWorldOrbit");
   auto parent = scene->CreateNode("Parent");
   ASSERT_TRUE(parent.GetTransform().SetLocalTransform(
     { -7, 11, 4 }, glm::angleAxis(0.6F, space::move::Up), { 2, 3, 0.75F }));
@@ -361,8 +355,7 @@ NOLINT_TEST(OrbitCameraController, MinimumRadiusDoesNotDisplaceCamera)
 {
   for (const auto mode :
     { ui::OrbitMode::kTurntable, ui::OrbitMode::kTrackball }) {
-    auto scene
-      = std::make_shared<scene::Scene>("ZeroRadiusOrbit", kSceneCapacity);
+    auto scene = std::make_shared<scene::Scene>("ZeroRadiusOrbit");
     auto camera = scene->CreateNode("Camera");
     ui::OrbitCameraController controller;
     controller.SetMode(mode);
@@ -378,8 +371,7 @@ NOLINT_TEST(OrbitCameraController, RootScaleDoesNotChangeCameraOrientation)
 {
   for (const auto mode :
     { ui::OrbitMode::kTurntable, ui::OrbitMode::kTrackball }) {
-    auto scene
-      = std::make_shared<scene::Scene>("RootScaledOrbit", kSceneCapacity);
+    auto scene = std::make_shared<scene::Scene>("RootScaledOrbit");
     auto camera = scene->CreateNode("Camera");
     const glm::vec3 scale(-1.0F, 1.5F, 0.5F);
     const auto rotation = AuthoredRotation();

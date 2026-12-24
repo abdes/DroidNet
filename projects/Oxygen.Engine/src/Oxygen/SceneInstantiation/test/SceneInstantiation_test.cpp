@@ -87,7 +87,6 @@ namespace {
   using cooker::testing::ScriptParam;
   using data::AssetKey;
 
-  constexpr auto kSceneCapacity = 64U;
   constexpr int32_t kGameplayPriority = 10;
   constexpr int32_t kMenuPriority = 20;
   constexpr float kFieldOfView = 1.1F;
@@ -355,7 +354,7 @@ namespace {
 
   private:
     std::shared_ptr<scene::Scene> scene_
-      = std::make_shared<scene::Scene>("instantiate", kSceneCapacity);
+      = std::make_shared<scene::Scene>("instantiate");
     TestLoader loader_;
     BytecodeResolver resolver_;
     scripting::SceneScriptAttachment scripts_ { loader_, resolver_, nullptr };

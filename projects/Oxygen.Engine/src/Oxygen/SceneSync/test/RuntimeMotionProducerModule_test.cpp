@@ -146,7 +146,7 @@ NOLINT_TEST(RuntimeMotionProducerModuleTest, UsesReservedPriorityAndPhases)
 NOLINT_TEST(RuntimeMotionProducerModuleTest,
   PublishViewsFreezesMaterialMotionStateForRenderableScene)
 {
-  auto scene = std::make_shared<scene::Scene>("RuntimeMotionScene", 16U);
+  auto scene = std::make_shared<scene::Scene>("RuntimeMotionScene");
   auto material = MakeSolidColorMaterial("material_a", 0.2F);
   auto geometry = BuildSingleSubmeshGeometry("cube_a", material);
   ASSERT_NE(geometry, nullptr);
@@ -193,8 +193,7 @@ NOLINT_TEST(RuntimeMotionProducerModuleTest,
 NOLINT_TEST(RuntimeMotionProducerModuleTest,
   MaterialMotionKeyStaysStableAcrossMaterialOverrideChanges)
 {
-  auto scene
-    = std::make_shared<scene::Scene>("RuntimeMotionOverrideScene", 16U);
+  auto scene = std::make_shared<scene::Scene>("RuntimeMotionOverrideScene");
   auto initial_material = MakeSolidColorMaterial("material_initial", 0.15F);
   auto override_material = MakeSolidColorMaterial("material_override", 0.85F);
   auto geometry = BuildSingleSubmeshGeometry("cube_override", initial_material);
@@ -237,7 +236,7 @@ NOLINT_TEST(RuntimeMotionProducerModuleTest,
 NOLINT_TEST(RuntimeMotionProducerModuleTest,
   PublishViewsOverlaysRuntimeMaterialMotionInputsOntoFrozenSnapshot)
 {
-  auto scene = std::make_shared<scene::Scene>("RuntimeMotionInputScene", 16U);
+  auto scene = std::make_shared<scene::Scene>("RuntimeMotionInputScene");
   auto material = MakeSolidColorMaterial("material_runtime_input", 0.3F);
   auto geometry = BuildSingleSubmeshGeometry("cube_runtime_input", material);
   ASSERT_NE(geometry, nullptr);

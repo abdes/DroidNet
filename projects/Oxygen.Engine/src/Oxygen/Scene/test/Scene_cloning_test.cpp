@@ -55,8 +55,8 @@ class SceneCloningTestBase : public oxygen::scene::testing::SceneTest {
 protected:
   auto SetUp() -> void override
   {
-    source_scene_ = std::make_shared<Scene>("SourceScene", 1024);
-    target_scene_ = std::make_shared<Scene>("TargetScene", 1024);
+    source_scene_ = std::make_shared<Scene>("SourceScene");
+    target_scene_ = std::make_shared<Scene>("TargetScene");
   }
 
   auto TearDown() -> void override

@@ -183,7 +183,7 @@ NOLINT_TEST_F(ExposureGpuTest, DISABLED_ComposedAdmissionFullResolutionTiming)
   ASSERT_GE(width, 64U);
   ASSERT_LE(width, 3840U);
   const std::uint32_t height = width * 9U / 16U;
-  auto scene = scene::Scene("Admission timing", 1U);
+  auto scene = scene::Scene("Admission timing");
   scene.SetEnvironment(std::make_unique<scene::SceneEnvironment>());
   auto& background
     = scene.GetEnvironment()->AddSystem<scene::environment::Background>();

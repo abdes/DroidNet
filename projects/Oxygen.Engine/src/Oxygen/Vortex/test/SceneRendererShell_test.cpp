@@ -446,8 +446,7 @@ NOLINT_TEST(SceneRendererShellProofSurfaceTest,
         })
         .EndSubMesh()
         .Build();
-  auto scene = std::make_shared<oxygen::scene::Scene>(
-    "No-view maintenance", kAssetCount + 1U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("No-view maintenance");
   std::vector<oxygen::data::AssetKey> keys;
   keys.reserve(kAssetCount);
   for (std::size_t index = 0U; index < kAssetCount; ++index) {

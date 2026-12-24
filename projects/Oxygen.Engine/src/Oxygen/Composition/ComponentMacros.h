@@ -31,6 +31,9 @@
  @see OXYGEN_POOLED, OXYGEN_COMPONENT_REQUIRES, oxygen::Component
 */
 
+// These add members to a class, which nothing else in C++ can do.
+// NOLINTBEGIN(cppcoreguidelines-macro-usage)
+
 #define OXYGEN_COMPONENT(type)                                                 \
 public:                                                                        \
   friend class oxygen::Composition;                                            \
@@ -38,48 +41,52 @@ public:                                                                        \
 private:
 
 /*!
- @def OXYGEN_POOLED_COMPONENT
- Marks a component class as a pooled component, enabling it to be managed by a
- component pool for efficient storage and handle-based access. This macro must
- be placed inside the declaration of a class derived from `oxygen::Component`.
+ @def OXYGEN_POOLED_COMPONENT(type)
+ The same as `OXYGEN_COMPONENT`, for a type of which there will be thousands.
+ Its components lie next to each other in a `ComponentTable`. All others have
+ memory of their own.
 
  @param type The class name (required).
- @param type_list The resource type list (required),e.g.,
- `oxygen::MyResourceTypeList`, that defines the global set of pooled component
- types.
 
  ### Example Usage
  ```cpp
- class MyPooledComponent : public oxygen::Component {
-   OXYGEN_COMPONENT(MyPooledComponent)
-   OXYGEN_POOLED(MyPooledComponent, MyResourceTypeList)
+ class Transform : public oxygen::Component {
+   OXYGEN_POOLED_COMPONENT(Transform)
    // ...
  };
  ```
 
- ### Generated Code
- - Declares `static constexpr bool is_pooled = true;` for compile-time pooled
-   detection
- - Declares `using ResourceTypeList = type_list;` for resource type list
-   association
-
- @note The type list must be defined and registered elsewhere in the codebase.
- @see OXYGEN_COMPONENT, oxygen::ComponentPoolRegistry
+ @see OXYGEN_COMPONENT, oxygen::ComponentTable
 */
-
-#define OXYGEN_POOLED_COMPONENT(type, type_list)                               \
+#define OXYGEN_POOLED_COMPONENT(type)                                          \
   OXYGEN_COMPONENT(type)                                                       \
 public:                                                                        \
-  [[maybe_unused]] static constexpr bool is_pooled = true;                     \
-  using ResourceTypeList = type_list;                                          \
-  static constexpr auto GetResourceType() noexcept                             \
-    -> oxygen::ResourceHandle::ResourceTypeT                                   \
-  {                                                                            \
-    constexpr auto rt = oxygen::IndexOf<type, ResourceTypeList>::value;        \
-    static_assert(rt <= oxygen::ResourceHandle::kResourceTypeMax,              \
-      "Too many resource types for ResourceHandle::ResourceTypeT!");           \
-    return static_cast<oxygen::ResourceHandle::ResourceTypeT>(rt);             \
-  }                                                                            \
+  static constexpr bool is_pooled = true;                                      \
+                                                                               \
+private:
+
+/*!
+ @def OXYGEN_COMPONENT_LISTED
+ One can ask a `ComponentStore` for all things that have a component of this
+ type. It is for types that somebody goes over, since each costs a row in a
+ list.
+
+ ### Example Usage
+ ```cpp
+ class Lamp : public oxygen::Component {
+   OXYGEN_COMPONENT(Lamp)
+   OXYGEN_COMPONENT_LISTED
+   // ...
+ };
+
+ store.ForEach<Lamp>(scope, [](const ThingNumber& thing, Lamp& lamp) { });
+ ```
+
+ @see OXYGEN_COMPONENT, oxygen::ComponentStore
+*/
+#define OXYGEN_COMPONENT_LISTED                                                \
+public:                                                                        \
+  static constexpr bool is_listed = true;                                      \
                                                                                \
 private:
 
@@ -151,3 +158,5 @@ public:                                                                        \
   }                                                                            \
                                                                                \
 private:
+
+// NOLINTEND(cppcoreguidelines-macro-usage)

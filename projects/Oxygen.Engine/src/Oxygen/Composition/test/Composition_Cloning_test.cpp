@@ -12,7 +12,6 @@
 #include "./BaseCompositionTest.h"
 #include <gtest/gtest.h>
 
-#include <Oxygen/Base/TypeList.h>
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Composition/ComponentMacros.h>
 #include <Oxygen/Composition/Composition.h>
@@ -22,9 +21,6 @@
 using oxygen::TypeId;
 
 namespace {
-
-class CloneablePooledComponent;
-using TestResourceTypeList = oxygen::TypeList<CloneablePooledComponent>;
 
 //=== CloningTest Components ===----------------------------------------------//
 
@@ -56,7 +52,7 @@ public:
 };
 
 class CloneablePooledComponent final : public oxygen::Component {
-  OXYGEN_POOLED_COMPONENT(CloneablePooledComponent, TestResourceTypeList)
+  OXYGEN_POOLED_COMPONENT(CloneablePooledComponent)
 public:
   double data_ = 0.0;
   std::string tag_;
@@ -105,6 +101,7 @@ public:
 class TestComposition : public oxygen::Composition {
 public:
   using Base = Composition;
+  using Base::Base;
   template <typename T, typename... Args>
   auto AddComponent(Args&&... args) -> T&
   {
@@ -128,7 +125,17 @@ class CloningTest : public oxygen::composition::testing::BaseCompositionTest {
 protected:
   class CloneableComposition final
     : public TestComposition,
-      public oxygen::CloneableMixin<CloneableComposition> { };
+      public oxygen::CloneableMixin<CloneableComposition> {
+  public:
+    CloneableComposition() = default;
+
+  private:
+    friend class oxygen::CloneableMixin<CloneableComposition>;
+    explicit CloneableComposition(const CloneOf& clone)
+      : TestComposition(clone)
+    {
+    }
+  };
   CloneableComposition composition_;
 };
 
@@ -226,18 +233,18 @@ NOLINT_TEST_F(CloningTest, CloneIndependenceForAllComponentData)
   p1.tag_ = "changedTag";
 
   // Assert clone is unchanged
-  const auto& c1_clone = clone->GetComponent<CloneableComponent>();
-  const auto& p1_clone = clone->GetComponent<CloneablePooledComponent>();
+  auto& c1_clone = clone->GetComponent<CloneableComponent>();
+  auto& p1_clone = clone->GetComponent<CloneablePooledComponent>();
   EXPECT_EQ(c1_clone.value_, 100);
   EXPECT_EQ(c1_clone.name_, "orig");
   EXPECT_EQ(p1_clone.data_, 2.71);
   EXPECT_EQ(p1_clone.tag_, "origTag");
 
   // Mutate clone
-  const_cast<CloneableComponent&>(c1_clone).value_ = 300;
-  const_cast<CloneableComponent&>(c1_clone).name_ = "cloneEdit";
-  const_cast<CloneablePooledComponent&>(p1_clone).data_ = 9.99;
-  const_cast<CloneablePooledComponent&>(p1_clone).tag_ = "cloneTag";
+  c1_clone.value_ = 300;
+  c1_clone.name_ = "cloneEdit";
+  p1_clone.data_ = 9.99;
+  p1_clone.tag_ = "cloneTag";
 
   // Assert original is unchanged
   EXPECT_EQ(c1.value_, 200);

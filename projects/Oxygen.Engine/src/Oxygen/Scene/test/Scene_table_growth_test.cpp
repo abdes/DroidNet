@@ -19,17 +19,12 @@ using oxygen::scene::SceneNode;
 
 namespace {
 
-//! A table this small moves every node as soon as nodes are added, which is
-//! what a scene does at any size once it grows past its capacity.
-constexpr std::size_t kTinyCapacity = 2U;
-constexpr std::size_t kGrownCount = 64U;
+//! More nodes than fit into the first chunk of the table, so that it grows.
+constexpr std::size_t kGrownCount = 600U;
 
 class SceneTableGrowthTest : public testing::Test {
 protected:
-  auto SetUp() -> void override
-  {
-    scene_ = std::make_shared<Scene>("Growth", kTinyCapacity);
-  }
+  auto SetUp() -> void override { scene_ = std::make_shared<Scene>("Growth"); }
 
   //! The names of a node's direct children, walked from the node itself.
   [[nodiscard]] static auto ChildNames(SceneNode node)
@@ -83,7 +78,7 @@ NOLINT_TEST_F(SceneTableGrowthTest, ClonedChildrenStayLinkedWhileTheTableGrows)
 }
 
 //! Cloning a hierarchy of the same scene inserts into the table it reads: the
-//! clone must have all of the original's nodes, however far the table moved.
+//! clone must have all of the original's nodes, and nothing else.
 NOLINT_TEST_F(SceneTableGrowthTest, HierarchyClonedIntoItsOwnSceneIsComplete)
 {
   auto root = scene_->CreateNode("root");

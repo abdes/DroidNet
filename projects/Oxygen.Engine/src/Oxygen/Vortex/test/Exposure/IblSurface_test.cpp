@@ -1732,7 +1732,7 @@ namespace {
     const auto current = SkyState();
     EXPECT_EQ(current.source_age_frames, 0U);
     EXPECT_EQ(current.building_revision, 0U);
-    const auto other = std::make_shared<scene::Scene>("Unrendered scene", 8U);
+    const auto other = std::make_shared<scene::Scene>("Unrendered scene");
     EXPECT_FALSE(renderer_->InspectSkyLight(*other).observed);
     RecordProperty("runtime_frames", kEdits + kSettleFrames);
     RecordProperty("runtime_publications", publications);

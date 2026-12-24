@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -67,12 +66,10 @@ namespace {
   };
 
   auto MakeSceneWithReadySlot(const char* scene_name,
-    const uint64_t script_hash,
-    const size_t capacity = ScriptingModuleTest::kDefaultSceneCapacity)
-    -> std::shared_ptr<Scene>
+    const uint64_t script_hash) -> std::shared_ptr<Scene>
   {
-    return MakeSceneWithExecutableSlot(scene_name,
-      std::make_shared<const HashExecutable>(script_hash), capacity);
+    return MakeSceneWithExecutableSlot(
+      scene_name, std::make_shared<const HashExecutable>(script_hash));
   }
 
   struct ReattachFixture {
@@ -470,8 +467,7 @@ assert(oxygen.events.listener_count("frame.start") == 2, "replacement leaked old
     data::pak::scripting::ScriptLanguage::kLuau));
 
   // Scene change must release listeners before the next frame-start dispatch.
-  auto next_scene
-    = std::make_shared<Scene>("later-scene", kDefaultSceneCapacity);
+  auto next_scene = std::make_shared<Scene>("later-scene");
   engine::FrameContext next_frame;
   next_frame.SetScene(observer_ptr<Scene> { next_scene.get() });
   module.OnFrameStart(observer_ptr { &next_frame });

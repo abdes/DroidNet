@@ -246,7 +246,7 @@ NOLINT_TEST_F(
   });
   ASSERT_EQ(console.Execute("vtx.volumetric_fog.jitter false").status,
     commands::ExecutionStatus::kOk);
-  auto scene = std::make_shared<scene::Scene>("OffscreenRetirement", 8U);
+  auto scene = std::make_shared<scene::Scene>("OffscreenRetirement");
   scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
   scene->GetEnvironment()
     ->AddSystem<scene::environment::SkyAtmosphere>()

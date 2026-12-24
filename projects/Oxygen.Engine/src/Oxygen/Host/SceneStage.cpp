@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <thread>
 #include <utility>
 
 #include <Oxygen/Base/Logging.h>
@@ -87,9 +88,8 @@ auto SceneStage::PublishStaged() -> bool
   if (!staged_scene_) {
     return false;
   }
-  scene_ = std::move(staged_scene_);
-  scene_->CollectMutationsEnd();
-  scene_ptr_.store(scene_.get(), std::memory_order_release);
+  staged_scene_->CollectMutationsEnd();
+  ActivateLocked(std::move(staged_scene_));
   staged_scene_ptr_.store(nullptr, std::memory_order_release);
   published_main_camera_ = std::exchange(staged_main_camera_, {});
   generation_.fetch_add(1U, std::memory_order_acq_rel);
@@ -106,8 +106,7 @@ auto SceneStage::SetScene(std::shared_ptr<scene::Scene> scene) -> void
 {
   std::scoped_lock lock(mutex_);
   DropStagedLocked();
-  scene_ = std::move(scene);
-  scene_ptr_.store(scene_.get(), std::memory_order_release);
+  ActivateLocked(std::move(scene));
   published_main_camera_ = {};
   generation_.fetch_add(1U, std::memory_order_acq_rel);
 }
@@ -127,6 +126,16 @@ auto SceneStage::GetActiveScene() const -> ActiveScene
 auto SceneStage::GetGeneration() const noexcept -> std::uint64_t
 {
   return generation_.load(std::memory_order_acquire);
+}
+
+auto SceneStage::ActivateLocked(std::shared_ptr<scene::Scene> scene) -> void
+{
+  // Whoever built the scene, from now on only the frame changes its nodes.
+  if (scene != nullptr) {
+    scene->GetNodeComponents().BelongsTo(std::this_thread::get_id());
+  }
+  scene_ = std::move(scene);
+  scene_ptr_.store(scene_.get(), std::memory_order_release);
 }
 
 auto SceneStage::DropStagedLocked() -> void

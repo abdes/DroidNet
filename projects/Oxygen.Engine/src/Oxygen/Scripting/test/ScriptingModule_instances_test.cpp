@@ -214,7 +214,7 @@ return script
 )lua",
     SlotTestHash(1));
   ASSERT_NE(executable, nullptr);
-  auto scene = std::make_shared<scene::Scene>("order", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("order");
   auto first = scene->CreateNode("first");
   auto second = scene->CreateNode("second");
   ASSERT_TRUE(AddTaggedSlot(first, 5, "late", executable));
@@ -280,7 +280,7 @@ return script
   ASSERT_NE(executable, nullptr);
   const auto declarations
     = data::ScriptParameters { FloatDeclaration("speed", 1.5F) };
-  auto scene = std::make_shared<scene::Scene>("self", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("self");
   auto node = scene->CreateNode("script-node");
   ASSERT_TRUE(node.AttachScripting());
   auto scripting = node.GetScripting();
@@ -325,7 +325,7 @@ return script
 )lua",
     SlotTestHash(3));
   ASSERT_NE(executable, nullptr);
-  auto scene = std::make_shared<scene::Scene>("nodes", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("nodes");
   auto node = scene->CreateNode("script-node");
   const auto target = scene->CreateNode("target-node");
   ASSERT_TRUE(node.AttachScripting());
@@ -378,8 +378,7 @@ NOLINT_TEST_F(ScriptInstanceTest, StartedInstanceEndsWithOnDestroy)
 
         auto node = scene->GetRootNodes().front();
         auto scripting = node.GetScripting();
-        auto other_scene
-          = std::make_shared<scene::Scene>("other", kDefaultSceneCapacity);
+        auto other_scene = std::make_shared<scene::Scene>("other");
         switch (end) {
         case End::kSlotRemoved:
           ASSERT_TRUE(scripting.RemoveSlot(scripting.Slots().front()));

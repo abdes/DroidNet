@@ -105,8 +105,7 @@ auto CreateLightingWorkloadScene(const LightingWorkload& workload)
   -> LightingWorkloadScene
 {
   auto result = LightingWorkloadScene {};
-  result.scene = std::make_shared<scene::Scene>(
-    "Many-light baseline", (workload.lights.size() * 2U) + 4U);
+  result.scene = std::make_shared<scene::Scene>("Many-light baseline");
   result.scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
   auto& post = result.scene->GetEnvironment()
                  ->AddSystem<scene::environment::PostProcessVolume>();

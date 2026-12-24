@@ -35,7 +35,7 @@ using oxygen::vortex::SceneCameraViewResolver;
 
 TEST(SceneCameraViewResolverTest, TargetAspectDoesNotRewriteAuthoredCamera)
 {
-  auto scene = std::make_shared<Scene>("resolver-aspect", 4U);
+  auto scene = std::make_shared<Scene>("resolver-aspect");
   auto camera_node = scene->CreateNode("camera");
   ASSERT_TRUE(camera_node.AttachCamera(std::make_unique<PerspectiveCamera>()));
   auto camera = camera_node.GetCameraAs<PerspectiveCamera>();
@@ -74,7 +74,7 @@ TEST(SceneCameraViewResolverTest, TargetAspectDoesNotRewriteAuthoredCamera)
 
 TEST(SceneCameraViewResolverTest, OrthographicAutoFollowsTargetAspect)
 {
-  auto scene = std::make_shared<Scene>("resolver-ortho-aspect", 4U);
+  auto scene = std::make_shared<Scene>("resolver-ortho-aspect");
   auto camera_node = scene->CreateNode("camera");
   ASSERT_TRUE(camera_node.AttachCamera(std::make_unique<OrthographicCamera>()));
   auto camera = camera_node.GetCameraAs<OrthographicCamera>();
@@ -121,7 +121,7 @@ auto ExpectRect(const ViewPort& actual, const float x, const float y,
 //! Fixed fits the authored ratio in a centred integer rectangle; Auto fills.
 TEST(SceneCameraViewResolverTest, ContentRectFitsFixedRatioWithBars)
 {
-  auto scene = std::make_shared<Scene>("resolver-content-rect", 4U);
+  auto scene = std::make_shared<Scene>("resolver-content-rect");
   auto camera_node = scene->CreateNode("camera");
   ASSERT_TRUE(camera_node.AttachCamera(std::make_unique<PerspectiveCamera>()));
   auto camera = camera_node.GetCameraAs<PerspectiveCamera>();
@@ -159,7 +159,7 @@ TEST(SceneCameraViewResolverTest, ContentRectFitsFixedRatioWithBars)
 //! Orthographic Fixed framing uses the ratio of its authored extents.
 TEST(SceneCameraViewResolverTest, OrthographicContentRectUsesExtentsRatio)
 {
-  auto scene = std::make_shared<Scene>("resolver-ortho-content-rect", 4U);
+  auto scene = std::make_shared<Scene>("resolver-ortho-content-rect");
   auto camera_node = scene->CreateNode("camera");
   ASSERT_TRUE(camera_node.AttachCamera(std::make_unique<OrthographicCamera>()));
   auto camera = camera_node.GetCameraAs<OrthographicCamera>();
@@ -177,7 +177,7 @@ TEST(SceneCameraViewResolverTest, OrthographicContentRectUsesExtentsRatio)
 //! Nodes without a camera, and invalid targets, are returned unchanged.
 TEST(SceneCameraViewResolverTest, ContentRectWithoutCameraFillsTarget)
 {
-  auto scene = std::make_shared<Scene>("resolver-no-camera", 4U);
+  auto scene = std::make_shared<Scene>("resolver-no-camera");
   const auto node = scene->CreateNode("empty");
   const auto target = ViewPort { .width = 640.0F, .height = 480.0F };
 
@@ -187,7 +187,7 @@ TEST(SceneCameraViewResolverTest, ContentRectWithoutCameraFillsTarget)
 
 TEST(SceneCameraViewResolverTest, UsesViewportOverrideWhenProvided)
 {
-  auto scene = std::make_shared<Scene>("resolver-scene", 4U);
+  auto scene = std::make_shared<Scene>("resolver-scene");
   auto camera_node = scene->CreateNode("camera");
   ASSERT_TRUE(camera_node.AttachCamera(std::make_unique<PerspectiveCamera>()));
 
@@ -238,7 +238,7 @@ TEST(SceneCameraViewResolverTest, UsesViewportOverrideWhenProvided)
 
 TEST(SceneCameraViewResolverTest, PreservesScissorWithNonzeroViewportOrigin)
 {
-  auto scene = std::make_shared<Scene>("resolver-inset", 4U);
+  auto scene = std::make_shared<Scene>("resolver-inset");
   auto camera = scene->CreateNode("camera");
   ASSERT_TRUE(camera.AttachCamera(std::make_unique<PerspectiveCamera>()));
   const auto viewport = ViewPort {
@@ -273,7 +273,7 @@ TEST(SceneCameraViewResolverTest, PreservesScissorWithNonzeroViewportOrigin)
 
 TEST(SceneCameraViewResolverTest, RootCameraCanResolveWithoutSceneUpdate)
 {
-  auto scene = std::make_shared<Scene>("resolver-root-camera", 4U);
+  auto scene = std::make_shared<Scene>("resolver-root-camera");
   auto camera_node = scene->CreateNode("camera");
   ASSERT_TRUE(camera_node.AttachCamera(std::make_unique<PerspectiveCamera>()));
 
@@ -324,7 +324,7 @@ TEST(SceneCameraViewResolverTest, RootCameraCanResolveWithoutSceneUpdate)
 //! An unrotated camera looks along world -Y with world +Z up and -X right.
 TEST(SceneCameraViewResolverTest, UnrotatedCameraLooksAlongWorldMinusY)
 {
-  auto scene = std::make_shared<Scene>("resolver-node-frame", 4U);
+  auto scene = std::make_shared<Scene>("resolver-node-frame");
   auto camera_node = scene->CreateNode("camera");
   ASSERT_TRUE(camera_node.AttachCamera(std::make_unique<PerspectiveCamera>()));
   camera_node.GetTransform().SetLocalPosition(
@@ -357,7 +357,7 @@ TEST(SceneCameraViewResolverTest, UnrotatedCameraLooksAlongWorldMinusY)
 //! A LookRotation camera faces the requested world direction.
 TEST(SceneCameraViewResolverTest, LookRotationCameraFacesRequestedDirection)
 {
-  auto scene = std::make_shared<Scene>("resolver-look-rotation", 4U);
+  auto scene = std::make_shared<Scene>("resolver-look-rotation");
   auto camera_node = scene->CreateNode("camera");
   ASSERT_TRUE(camera_node.AttachCamera(std::make_unique<PerspectiveCamera>()));
   camera_node.GetTransform().SetLocalRotation(oxygen::transforms::LookRotation(

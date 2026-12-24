@@ -455,7 +455,7 @@ protected:
 
 auto MakeSceneWithLocalFog() -> std::shared_ptr<oxygen::scene::Scene>
 {
-  auto scene = std::make_shared<oxygen::scene::Scene>("LocalFogScene", 16U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("LocalFogScene");
   auto environment = std::make_unique<oxygen::scene::SceneEnvironment>();
 
   auto& atmosphere
@@ -524,7 +524,7 @@ auto MakeSceneWithLocalFog() -> std::shared_ptr<oxygen::scene::Scene>
 auto MakeSceneWithLocalFogVolumeCount(const std::uint32_t volume_count)
   -> std::shared_ptr<oxygen::scene::Scene>
 {
-  auto scene = std::make_shared<oxygen::scene::Scene>("LocalFogCapScene", 32U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("LocalFogCapScene");
   auto environment = std::make_unique<oxygen::scene::SceneEnvironment>();
   scene->SetEnvironment(std::move(environment));
 
@@ -560,7 +560,7 @@ auto MakeSceneWithLocalFogVolumeCount(const std::uint32_t volume_count)
 auto MakeSceneWithAtmosphereEnvironment()
   -> std::shared_ptr<oxygen::scene::Scene>
 {
-  auto scene = std::make_shared<oxygen::scene::Scene>("AtmosphereScene", 32U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("AtmosphereScene");
   auto environment = std::make_unique<oxygen::scene::SceneEnvironment>();
 
   auto& atmosphere
@@ -592,7 +592,7 @@ auto MakeSceneWithAtmosphereEnvironment()
 
 auto MakeSceneWithSolidSkySphere() -> std::shared_ptr<oxygen::scene::Scene>
 {
-  auto scene = std::make_shared<oxygen::scene::Scene>("SkySphereScene", 8U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("SkySphereScene");
   auto environment = std::make_unique<oxygen::scene::SceneEnvironment>();
 
   auto& sky_sphere
@@ -4474,7 +4474,7 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
   RecycledAtmosphereLightNodeRefreshesCaptureIdentity)
 {
   namespace internal = oxygen::vortex::environment::internal;
-  auto scene = std::make_shared<oxygen::scene::Scene>("Recycled IBL light", 8U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("Recycled IBL light");
   scene->SetEnvironment(std::make_unique<oxygen::scene::SceneEnvironment>());
   scene->GetEnvironment()
     ->AddSystem<oxygen::scene::environment::SkyAtmosphere>()

@@ -33,8 +33,7 @@ class SceneTraversalTestBase : public ::testing::Test {
 protected:
   auto SetUp() -> void override
   {
-    static constexpr size_t kTestSceneCapacity = 1024;
-    scene_ = std::make_shared<Scene>("TraversalTestScene", kTestSceneCapacity);
+    scene_ = std::make_shared<Scene>("TraversalTestScene");
   }
 
   auto TearDown() -> void override

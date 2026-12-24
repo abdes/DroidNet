@@ -108,7 +108,7 @@ NOLINT_TEST_F(
   });
   ASSERT_EQ(console.Execute("vtx.volumetric_fog.jitter false").status,
     commands::ExecutionStatus::kOk);
-  auto scene = std::make_shared<scene::Scene>("FogDomainFixture", 4U);
+  auto scene = std::make_shared<scene::Scene>("FogDomainFixture");
   scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
   auto& fog = scene->GetEnvironment()->AddSystem<scene::environment::Fog>();
   fog.SetEnabled(true);
@@ -301,7 +301,7 @@ NOLINT_TEST_F(
     kPhase1DefaultRuntimeCapabilityFamilies
       | RendererCapabilityFamily::kEnvironmentLighting);
   pass_ = std::make_unique<postprocess::ExposurePass>(*renderer_);
-  auto scene = scene::Scene("Height fog source range", 1U);
+  auto scene = scene::Scene("Height fog source range");
   scene.SetEnvironment(std::make_unique<scene::SceneEnvironment>());
   auto& fog = scene.GetEnvironment()->AddSystem<scene::environment::Fog>();
   fog.SetEnabled(true);
@@ -465,7 +465,7 @@ NOLINT_TEST_F(ExposureGpuTest, FogCompositionClampsViewportAndDepthEdges)
   renderer_ = std::make_unique<Renderer>(GetGraphicsShared(), config,
     kPhase1DefaultRuntimeCapabilityFamilies
       | RendererCapabilityFamily::kEnvironmentLighting);
-  auto scene = scene::Scene("Fog composition edges", 1U);
+  auto scene = scene::Scene("Fog composition edges");
   scene.SetEnvironment(std::make_unique<scene::SceneEnvironment>());
   auto& fog = scene.GetEnvironment()->AddSystem<scene::environment::Fog>();
   fog.SetEnabled(true);
@@ -652,7 +652,7 @@ NOLINT_TEST_F(ExposureGpuTest, DeferredApPreservesInscatterAtLowAndZeroOpacity)
   renderer_ = std::make_unique<Renderer>(GetGraphicsShared(), config,
     kPhase1DefaultRuntimeCapabilityFamilies
       | RendererCapabilityFamily::kEnvironmentLighting);
-  auto scene = scene::Scene("ApBlend", 1U);
+  auto scene = scene::Scene("ApBlend");
   scene.SetEnvironment(std::make_unique<scene::SceneEnvironment>());
   scene.GetEnvironment()
     ->AddSystem<scene::environment::SkyAtmosphere>()

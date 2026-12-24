@@ -60,10 +60,9 @@ public:
   }
 };
 
-inline auto MakeScene(const char* name, const size_t capacity = 100)
-  -> std::shared_ptr<Scene>
+inline auto MakeScene(const char* name) -> std::shared_ptr<Scene>
 {
-  return std::make_shared<Scene>(name, capacity);
+  return std::make_shared<Scene>(name);
 }
 
 } // namespace oxygen::scene::testing_support

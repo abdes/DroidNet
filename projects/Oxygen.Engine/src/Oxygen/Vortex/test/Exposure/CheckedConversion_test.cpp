@@ -230,7 +230,7 @@ NOLINT_TEST_F(ExposureGpuTest,
   };
   for (const auto& test_case : cases) {
     SCOPED_TRACE(test_case.name);
-    auto scene = scene::Scene("CheckedResolveCoverage", 1U);
+    auto scene = scene::Scene("CheckedResolveCoverage");
     scene.SetEnvironment(std::make_unique<scene::SceneEnvironment>());
     scene.GetEnvironment()
       ->AddSystem<scene::environment::Background>()

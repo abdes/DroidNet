@@ -81,9 +81,7 @@ auto ScenePrepPipeline::BeginFrameCollection(const scene::Scene& scene,
     fseq, ::oxygen::observer_ptr<const ResolvedView>(nullptr), scene);
   prep_state_->ResetFrameData();
 
-  const auto& node_table = scene.GetNodes();
-  const auto items = node_table.Items();
-  state.ReserveCapacityForItems(items.size());
+  state.ReserveCapacityForItems(scene.GetNodeCount());
 
   auto traversal = scene::SceneTraversal(scene.shared_from_this());
   std::ignore = traversal.Traverse(
@@ -179,9 +177,7 @@ auto ScenePrepPipeline::CollectSingleView(const scene::Scene& scene,
   ctx_.emplace(fseq, view, scene);
   prep_state_->ResetFrameData();
 
-  const auto& node_table = scene.GetNodes();
-  const auto items = node_table.Items();
-  state.ReserveCapacityForItems(items.size());
+  state.ReserveCapacityForItems(scene.GetNodeCount());
 
   auto traversal = scene::SceneTraversal(scene.shared_from_this());
   std::ignore = traversal.Traverse(

@@ -110,7 +110,7 @@ NOLINT_TEST_F(
   ASSERT_TRUE(renderer_->OnAttached(observer_ptr<IAsyncEngine> {
     owned_test_engine_.get(),
   }));
-  auto scene = std::make_shared<scene::Scene>("Material producer domain", 8U);
+  auto scene = std::make_shared<scene::Scene>("Material producer domain");
   scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
   auto& post = scene->GetEnvironment()
                  ->AddSystem<scene::environment::PostProcessVolume>();

@@ -33,7 +33,7 @@ class SceneReparentTest : public testing::Test {
 protected:
   auto SetUp() -> void override
   {
-    scene_ = std::make_shared<Scene>("ReparentTestScene", 1024);
+    scene_ = std::make_shared<Scene>("ReparentTestScene");
   }
 
   auto TearDown() -> void override { scene_.reset(); }
@@ -572,7 +572,7 @@ class SceneReparentDeathTest : public SceneReparentTest { };
 NOLINT_TEST_F(SceneReparentDeathTest, MakeNodeRoot_NodeFromDifferentScene_Dies)
 {
   // Arrange: Create node from different scene
-  auto other_scene = std::make_shared<Scene>("OtherScene", 64);
+  auto other_scene = std::make_shared<Scene>("OtherScene");
   auto foreign_node = other_scene->CreateNode("ForeignNode");
   EXPECT_TRUE(foreign_node.IsValid());
 
@@ -585,7 +585,7 @@ NOLINT_TEST_F(SceneReparentDeathTest, MakeNodeRoot_NodeFromDifferentScene_Dies)
 NOLINT_TEST_F(SceneReparentDeathTest, ReparentNode_NodeFromDifferentScene_Dies)
 {
   // Arrange: Create node from different scene
-  auto other_scene = std::make_shared<Scene>("OtherScene", 64);
+  auto other_scene = std::make_shared<Scene>("OtherScene");
   auto foreign_node = other_scene->CreateNode("ForeignNode");
   auto local_parent = CreateNode("LocalParent");
 
@@ -605,7 +605,7 @@ NOLINT_TEST_F(
   SceneReparentDeathTest, ReparentNode_ParentFromDifferentScene_Dies)
 {
   // Arrange: Create parent from different scene
-  auto other_scene = std::make_shared<Scene>("OtherScene", 64);
+  auto other_scene = std::make_shared<Scene>("OtherScene");
   auto foreign_parent = other_scene->CreateNode("ForeignParent");
   auto local_node = CreateNode("LocalNode");
 

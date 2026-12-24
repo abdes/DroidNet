@@ -9,7 +9,6 @@
 #include <bitset>
 #include <cstddef>
 #include <cstdint>
-#include <exception>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -26,7 +25,7 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/ResourceHandle.h>
 #include <Oxygen/Base/ResourceTable.h>
-#include <Oxygen/Composition/ObjectMetaData.h>
+#include <Oxygen/Composition/ObjectMetadata.h>
 #include <Oxygen/Scene/Detail/Scene_safecall_impl.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/Internal/IMutationCollector.h>
@@ -88,6 +87,17 @@ struct SceneIdManager {
   static auto Instance() -> SceneIdManager&;
 };
 
+//! The ID for a new scene. Throws when all are in use.
+auto TakeSceneId() -> Scene::SceneId
+{
+  const auto id = SceneIdManager::Instance().AllocateId();
+  if (!id.has_value()) {
+    throw std::runtime_error(
+      "Cannot create Scene: All 256 scene IDs are in use");
+  }
+  return *id;
+}
+
 auto SceneIdManager::AllocateId() -> std::optional<Scene::SceneId>
 {
   std::scoped_lock lock(mutex);
@@ -125,9 +135,10 @@ auto SceneIdManager::Instance() -> SceneIdManager&
 // Basic Scene Operations
 //------------------------------------------------------------------------------
 
-Scene::Scene(const std::string& name, size_t initial_capacity)
-  : nodes_(std::make_shared<NodeTable>(
-      SceneNode::GetResourceType(), initial_capacity))
+Scene::Scene(const std::string& name)
+  : scene_id_(TakeSceneId())
+  , nodes_(std::make_shared<NodeTable>(
+      SceneNode::GetResourceType(), scene_id_, node_components_.Readers()))
   , mutation_collector_(internal::CreateMutationCollector())
   , script_slot_processor_(internal::CreateScriptSlotMutationProcessor())
   , mutation_dispatcher_(internal::CreateMutationDispatcher(
@@ -137,20 +148,10 @@ Scene::Scene(const std::string& name, size_t initial_capacity)
 {
   LOG_SCOPE_F(INFO, "Scene creation");
   LOG_F(2, "name: '{}'", name);
-  LOG_F(2, "initial capacity: '{}'", initial_capacity);
 
   AddComponent<ObjectMetadata>(name);
 
-  // Allocate unique scene ID
   lifetime_id_ = AllocateSceneLifetimeId();
-  auto id = SceneIdManager::Instance().AllocateId();
-  if (!id.has_value()) {
-    // Handle the case where all 256 IDs are exhausted
-    // This could throw an exception or use a fallback strategy
-    throw std::runtime_error(
-      "Cannot create Scene: All 256 scene IDs are in use");
-  }
-  scene_id_ = *id;
 
   SetName(name);
   directional_light_resolver_->Bind(observer_ptr<Scene> { this });
@@ -248,17 +249,6 @@ auto Scene::RelativeIsAliveOrInvalidateTarget(const NodeHandle& relative,
 auto Scene::IsOwnerOf(const SceneNode& node) const -> bool
 {
   return !node.scene_weak_.expired() && node.scene_weak_.lock().get() == this;
-}
-
-void Scene::DefragmentStorage()
-{
-  // Defragment the underlying storage using a simple comparator
-  // This will reorganize nodes for better cache locality
-  nodes_->Defragment(
-    [](const SceneNodeImpl& a, const SceneNodeImpl& b) -> bool {
-      // Sort by name for predictable ordering
-      return a.GetName() < b.GetName();
-    });
 }
 
 void Scene::Clear() noexcept
@@ -433,25 +423,22 @@ auto Scene::LookupNodeImpl(NodeTable& nodes, const SceneNode& node) noexcept
   -> SceneNodeImpl*
 {
   CHECK_F(node.IsValid(), "expecting a valid node handle");
-  try {
-    return &nodes.ItemAt(node.GetHandle());
-  } catch ([[maybe_unused]] const std::exception& ex) {
-    DLOG_F(4, "Node {} is no longer there -> invalidate : {}",
-      oxygen::to_string_compact(node.GetHandle()), ex.what());
+  auto* const impl = nodes.FindExclusive(node.GetHandle());
+  if (impl == nullptr) {
+    DLOG_F(4, "Node {} is no longer there -> invalidate",
+      oxygen::to_string_compact(node.GetHandle()));
     node.Invalidate();
-    return nullptr;
   }
+  return impl;
 }
 
 auto Scene::NodeImplAt(NodeTable& nodes, const ResourceHandle& handle) noexcept
   -> SceneNodeImpl&
 {
   CHECK_F(handle.IsValid(), "expecting a valid node handle");
-  try {
-    return nodes.ItemAt(handle);
-  } catch (const std::exception&) {
-    ABORT_F("expecting the node to exist");
-  }
+  auto* const impl = nodes.FindExclusive(handle);
+  CHECK_NOTNULL_F(impl, "expecting the node to exist");
+  return *impl;
 }
 
 auto Scene::GetNodeImpl(const SceneNode& node) noexcept -> OptionalRefToImpl
@@ -483,27 +470,16 @@ auto Scene::GetNodeImplRef(const ResourceHandle& handle) const noexcept
   return NodeImplAt(*nodes_, handle);
 }
 
-auto Scene::GetNodeImplRefUnsafe(const ResourceHandle& handle) const
-  -> const SceneNodeImpl&
-{
-  return nodes_->ItemAt(handle);
-}
-
-auto Scene::GetNodeImplRefUnsafe(const ResourceHandle& handle) -> SceneNodeImpl&
-{
-  return nodes_->ItemAt(handle);
-}
-
 auto Scene::TryGetNodeImpl(const ResourceHandle& handle) noexcept
   -> SceneNodeImpl*
 {
-  return nodes_->TryGet(handle);
+  return nodes_->FindExclusive(handle);
 }
 
 auto Scene::TryGetNodeImpl(const ResourceHandle& handle) const noexcept
   -> const SceneNodeImpl*
 {
-  return nodes_->TryGet(handle);
+  return nodes_->FindExclusive(handle);
 }
 
 // Scenes are always owned by a shared_ptr, so shared_from_this() cannot throw.
@@ -1069,4 +1045,7 @@ void Scene::Update(const bool skip_dirty_flags) noexcept
   LOG_SCOPE_F(2, "PASS 2 - Update transforms");
   [[maybe_unused]] const auto updated_count = Traverse().UpdateTransforms();
   DLOG_F(2, "Updated transforms for {} nodes", updated_count);
+
+  // What was removed while somebody looked at it can go now.
+  node_components_.Readers().Collect();
 }

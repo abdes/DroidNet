@@ -82,8 +82,7 @@ protected:
 
   auto SetupTestContext() -> void
   {
-    scene_
-      = std::make_shared<scene::Scene>("physics_test", kDefaultSceneCapacity);
+    scene_ = std::make_shared<scene::Scene>("physics_test");
     context_.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
     context_.SetScene(observer_ptr<scene::Scene> { scene_.get() });
   }

@@ -848,7 +848,7 @@ NOLINT_TEST_F(
 NOLINT_TEST_F(
   ExposureGpuTest, SuitabilityIgnoresCoverageMassChangesAfterDarkDiscard)
 {
-  auto scene = scene::Scene("DiscardedCoverage", 1U);
+  auto scene = scene::Scene("DiscardedCoverage");
   scene.SetEnvironment(std::make_unique<scene::SceneEnvironment>());
   scene.GetEnvironment()
     ->AddSystem<scene::environment::Background>()

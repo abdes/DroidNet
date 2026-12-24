@@ -57,6 +57,10 @@ private:
  mutation collection and publishing ends it, so mutations made while the scene
  was built reach the observers that register once it is published.
 
+ A scene can be built on any thread. Once it is active, it belongs to the thread
+ that made it active: a debug build stops when another one adds, removes or
+ replaces a component of a node.
+
  The active scene is read from other threads (UI code), so the active and
  staged pointers are atomics and every change is made under a mutex.
 */
@@ -106,6 +110,7 @@ public:
   OXGN_HOST_NDAPI auto GetGeneration() const noexcept -> std::uint64_t;
 
 private:
+  auto ActivateLocked(std::shared_ptr<scene::Scene> scene) -> void;
   auto DropStagedLocked() -> void;
 
   std::atomic<std::uint64_t> generation_ { 0U };

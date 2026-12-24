@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <cstddef>
 #include <memory>
 #include <string>
 #include <utility>
@@ -21,14 +20,12 @@
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Testing/GTest.h>
 
-using oxygen::ObjectMetadata;
 using oxygen::scene::NodeHandle;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneFlag;
 using oxygen::scene::SceneFlags;
 using oxygen::scene::SceneNode;
 using oxygen::scene::SceneNodeFlags;
-using oxygen::scene::SceneNodeImpl;
 using oxygen::scene::testing::TestSceneFactory;
 
 namespace {
@@ -228,11 +225,7 @@ NOLINT_TEST_F(
 // Error/Assertion fixture
 class SceneAsNodeFactoryErrorTest : public testing::Test {
 protected:
-  void SetUp() override
-  {
-    constexpr std::size_t kTestSceneCapacity = 100;
-    scene_ = std::make_shared<Scene>("TestScene", kTestSceneCapacity);
-  }
+  void SetUp() override { scene_ = std::make_shared<Scene>("TestScene"); }
   void TearDown() override { scene_.reset(); }
 
   [[nodiscard]] auto CreateNode(const std::string& name) const -> SceneNode
@@ -423,11 +416,7 @@ class SceneAsNodeFactoryDeathTest : public testing::Test {
 protected:
   std::shared_ptr<Scene> scene_; // NOLINT(*-non-private-member-*)
 
-  void SetUp() override
-  {
-    constexpr std::size_t kTestSceneCapacity = 10;
-    scene_ = std::make_shared<Scene>("TestDeathScene", kTestSceneCapacity);
-  }
+  void SetUp() override { scene_ = std::make_shared<Scene>("TestDeathScene"); }
 
   void TearDown() override { scene_.reset(); }
 };
@@ -440,7 +429,7 @@ NOLINT_TEST_F(
   SceneAsNodeFactoryDeathTest, CreateChildNode_WithForeignParent_Death)
 {
   // Arrange: Create a parent node in another scene.
-  const auto other_scene = std::make_shared<Scene>("OtherScene", 1);
+  const auto other_scene = std::make_shared<Scene>("OtherScene");
   auto foreign_parent = other_scene->CreateNode("ForeignParent");
 
   // Act and Assert: Attempt to create a child node with a foreign parent
@@ -453,7 +442,7 @@ NOLINT_TEST_F(SceneAsNodeFactoryDeathTest,
   CreateChildNodeWithCustomFlags_WithForeignParent_Death)
 {
   // Arrange: Create a parent node in another scene
-  const auto other_scene = std::make_shared<Scene>("OtherScene", 1);
+  const auto other_scene = std::make_shared<Scene>("OtherScene");
   auto foreign_parent = other_scene->CreateNode("ForeignParent");
 
   const auto custom_flags = SceneNode::Flags {}.SetFlag(
@@ -491,7 +480,7 @@ NOLINT_TEST_F(SceneAsNodeFactoryDeathTest, DestroyNodes_WithForeignNode_Death)
 {
   // Arrange: Create nodes in different scenes
   auto local_node = scene_->CreateNode("LocalNode");
-  const auto other_scene = std::make_shared<Scene>("OtherScene", 1);
+  const auto other_scene = std::make_shared<Scene>("OtherScene");
   auto foreign_node = other_scene->CreateNode("ForeignNode");
 
   std::vector<SceneNode> mixed_nodes = { local_node, foreign_node };
@@ -507,7 +496,7 @@ NOLINT_TEST_F(SceneAsNodeFactoryDeathTest,
 {
   // Arrange: Create hierarchies in different scenes
   auto local_root = scene_->CreateNode("LocalRoot");
-  const auto other_scene = std::make_shared<Scene>("OtherScene", 1);
+  const auto other_scene = std::make_shared<Scene>("OtherScene");
   auto foreign_root = other_scene->CreateNode("ForeignRoot");
 
   std::vector<SceneNode> mixed_roots = { local_root, foreign_root };

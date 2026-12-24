@@ -116,7 +116,7 @@ NOLINT_TEST_F(ExposureGpuTest,
       | RendererCapabilityFamily::kLightingData
       | RendererCapabilityFamily::kEnvironmentLighting
       | RendererCapabilityFamily::kFinalOutputComposition);
-  auto scene = std::make_shared<scene::Scene>("SceneDomainFixture", 4U);
+  auto scene = std::make_shared<scene::Scene>("SceneDomainFixture");
   scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
   auto& sky
     = scene->GetEnvironment()->AddSystem<scene::environment::SkySphere>();
@@ -968,7 +968,7 @@ NOLINT_TEST_F(
       | RendererCapabilityFamily::kLightingData
       | RendererCapabilityFamily::kEnvironmentLighting
       | RendererCapabilityFamily::kFinalOutputComposition);
-  auto scene = std::make_shared<scene::Scene>("Fog-only sky", 4U);
+  auto scene = std::make_shared<scene::Scene>("Fog-only sky");
   scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
   auto& fog = scene->GetEnvironment()->AddSystem<scene::environment::Fog>();
   fog.SetEnabled(true);
@@ -1264,8 +1264,8 @@ NOLINT_TEST_F(
 NOLINT_TEST_F(ExposureGpuTest, SkyIblCacheSeparatesSceneLifetimesAndReusesBrdf)
 {
   namespace env = environment::internal;
-  auto first_scene = std::make_shared<scene::Scene>("IBL scene A", 8U);
-  auto second_scene = std::make_shared<scene::Scene>("IBL scene B", 8U);
+  auto first_scene = std::make_shared<scene::Scene>("IBL scene A");
+  auto second_scene = std::make_shared<scene::Scene>("IBL scene B");
   auto processor = env::IblProcessor(*renderer_);
   auto state = env::StableAtmosphereState {};
   state.view_products.sky_light.enabled = true;
@@ -1371,7 +1371,7 @@ NOLINT_TEST_F(
   namespace env = environment::internal;
   using graphics::internal::SubmissionFailurePoint;
   using graphics::internal::SubmissionFaultTestAccess;
-  auto scene = std::make_shared<scene::Scene>("IBL scheduler faults", 8U);
+  auto scene = std::make_shared<scene::Scene>("IBL scheduler faults");
   ctx_.scene = observer_ptr { scene.get() };
   for (const auto point : {
          SubmissionFailurePoint::kBeforeIssue,
@@ -1476,7 +1476,7 @@ NOLINT_TEST_F(
   ExposureGpuTest, RejectedIblBatchInvalidatesActiveTimestampCapture)
 {
   namespace env = environment::internal;
-  auto scene = std::make_shared<scene::Scene>("IBL timed failure", 8U);
+  auto scene = std::make_shared<scene::Scene>("IBL timed failure");
   ctx_.scene = observer_ptr { scene.get() };
   auto processor = env::IblProcessor(*renderer_);
   auto state = env::StableAtmosphereState {};
@@ -1541,7 +1541,7 @@ NOLINT_TEST_F(
   renderer_ = std::make_unique<Renderer>(GetGraphicsShared(), config,
     kPhase1DefaultRuntimeCapabilityFamilies
       | RendererCapabilityFamily::kEnvironmentLighting);
-  auto scene = std::make_shared<scene::Scene>("IBL queued preemption", 8U);
+  auto scene = std::make_shared<scene::Scene>("IBL queued preemption");
   ctx_.scene = observer_ptr { scene.get() };
   auto processor = env::IblProcessor(*renderer_);
   auto state = env::StableAtmosphereState {};

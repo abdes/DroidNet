@@ -79,7 +79,7 @@ class Scene;
  Scene methods for creating, destroying, or re-parenting nodes.
 */
 class SceneNode : public Object, public Resource<SceneNode, ResourceTypeList> {
-  OXYGEN_POOLED_COMPONENT(SceneNode, ResourceTypeList)
+  OXYGEN_TYPED(SceneNode)
 
 public:
   using Flags = SceneNodeImpl::Flags;

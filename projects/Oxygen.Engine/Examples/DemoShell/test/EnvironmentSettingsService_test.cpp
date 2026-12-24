@@ -5,7 +5,6 @@
 //===----------------------------------------------------------------------===//
 
 #include <cmath>
-#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -72,11 +71,9 @@ namespace {
 
   class EnvironmentSettingsServiceTest : public ::testing::Test {
   protected:
-    static constexpr size_t kSceneCapacity = 64;
-
     auto MakeScene(std::string_view name) -> std::shared_ptr<scene::Scene>
     {
-      return std::make_shared<scene::Scene>(std::string(name), kSceneCapacity);
+      return std::make_shared<scene::Scene>(std::string(name));
     }
 
     auto CreateDirectionalLightNode(scene::Scene& scene, std::string_view name,

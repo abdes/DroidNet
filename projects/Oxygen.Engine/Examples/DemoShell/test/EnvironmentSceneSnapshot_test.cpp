@@ -33,7 +33,7 @@ namespace {
   class EnvironmentSceneSnapshotTest : public ::testing::Test {
   protected:
     std::shared_ptr<scene::Scene> scene_
-      = std::make_shared<scene::Scene>("Snapshot", 32);
+      = std::make_shared<scene::Scene>("Snapshot");
     EnvironmentSceneSnapshot snapshot_;
   };
 
@@ -284,7 +284,7 @@ NOLINT_TEST_F(
   EnvironmentSceneSnapshotTest, SceneIdentityAndResetPreventStaleRestore)
 {
   snapshot_.Capture(*scene_);
-  auto other = std::make_shared<scene::Scene>("Other", 32);
+  auto other = std::make_shared<scene::Scene>("Other");
   auto environment = std::make_unique<scene::SceneEnvironment>();
   environment->AddSystem<env::SkyAtmosphere>();
   other->SetEnvironment(std::move(environment));
@@ -308,7 +308,7 @@ NOLINT_TEST_F(EnvironmentSceneSnapshotTest, SnapshotDoesNotKeepSourceSceneAlive)
   snapshot_.Capture(*scene_);
   scene_.reset();
   EXPECT_TRUE(lifetime.expired());
-  auto other = std::make_shared<scene::Scene>("After Expiry", 32);
+  auto other = std::make_shared<scene::Scene>("After Expiry");
   auto environment = std::make_unique<scene::SceneEnvironment>();
   environment->AddSystem<env::Fog>();
   other->SetEnvironment(std::move(environment));

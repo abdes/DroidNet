@@ -149,12 +149,6 @@ namespace {
 
 PhysicsModule::PhysicsModule(engine::ModulePriority priority)
   : priority_(priority)
-  , bindings_(std::make_unique<PhysicsBindingTable>(
-      kBindingResourceType, kMinBindingReserve))
-  , character_bindings_(std::make_unique<CharacterBindingTable>(
-      kCharacterBindingResourceType, kMinBindingReserve))
-  , aggregate_bindings_(std::make_unique<AggregateBindingTable>(
-      kAggregateBindingResourceType, kMinBindingReserve))
 {
 }
 
@@ -184,12 +178,6 @@ PhysicsModule::PhysicsModule(engine::ModulePriority priority,
   std::unique_ptr<system::IPhysicsSystem> physics_system)
   : priority_(priority)
   , physics_system_(std::move(physics_system))
-  , bindings_(std::make_unique<PhysicsBindingTable>(
-      kBindingResourceType, kMinBindingReserve))
-  , character_bindings_(std::make_unique<CharacterBindingTable>(
-      kCharacterBindingResourceType, kMinBindingReserve))
-  , aggregate_bindings_(std::make_unique<AggregateBindingTable>(
-      kAggregateBindingResourceType, kMinBindingReserve))
 {
   CHECK_NOTNULL_F(physics_system_.get());
   const auto world_result
@@ -283,8 +271,7 @@ auto PhysicsModule::GetBodyTypeForBodyId(BodyId body_id) const
   if (it == body_to_binding_.end()) {
     return std::nullopt;
   }
-  CHECK_NOTNULL_F(bindings_.get());
-  const auto* binding = bindings_->TryGet(it->second);
+  const auto* binding = bindings_.FindExclusive(it->second);
   if (binding == nullptr) {
     return std::nullopt;
   }
@@ -313,8 +300,7 @@ auto PhysicsModule::RegisterNodeBodyMapping(
     return;
   }
 
-  CHECK_NOTNULL_F(bindings_.get());
-  const auto binding_handle = bindings_->Insert(PhysicsBinding {
+  const auto binding_handle = bindings_.Emplace(PhysicsBinding {
     .world_id = world_id_,
     .body_id = body_id,
     .body_type = body_type,
@@ -331,8 +317,7 @@ auto PhysicsModule::GetBodyIdForNode(const scene::NodeHandle& node_handle) const
   if (it == node_to_binding_.end()) {
     return kInvalidBodyId;
   }
-  CHECK_NOTNULL_F(bindings_.get());
-  const auto* binding = bindings_->TryGet(it->second);
+  const auto* binding = bindings_.FindExclusive(it->second);
   if (binding == nullptr) {
     return kInvalidBodyId;
   }
@@ -352,8 +337,7 @@ auto PhysicsModule::GetNodeForBodyId(const BodyId body_id) const
   if (it == body_to_binding_.end()) {
     return std::nullopt;
   }
-  CHECK_NOTNULL_F(bindings_.get());
-  const auto* binding = bindings_->TryGet(it->second);
+  const auto* binding = bindings_.FindExclusive(it->second);
   if (binding == nullptr || !binding->node_handle.IsValid()) {
     return std::nullopt;
   }
@@ -388,8 +372,7 @@ auto PhysicsModule::RegisterNodeCharacterMapping(
     return;
   }
 
-  CHECK_NOTNULL_F(character_bindings_.get());
-  const auto binding_handle = character_bindings_->Insert(CharacterBinding {
+  const auto binding_handle = character_bindings_.Emplace(CharacterBinding {
     .world_id = world_id_,
     .character_id = character_id,
     .node_handle = node_handle,
@@ -405,8 +388,7 @@ auto PhysicsModule::GetCharacterIdForNode(
   if (it == node_to_character_binding_.end()) {
     return kInvalidCharacterId;
   }
-  CHECK_NOTNULL_F(character_bindings_.get());
-  const auto* binding = character_bindings_->TryGet(it->second);
+  const auto* binding = character_bindings_.FindExclusive(it->second);
   if (binding == nullptr) {
     return kInvalidCharacterId;
   }
@@ -426,8 +408,7 @@ auto PhysicsModule::GetNodeForCharacterId(const CharacterId character_id) const
   if (it == character_to_binding_.end()) {
     return std::nullopt;
   }
-  CHECK_NOTNULL_F(character_bindings_.get());
-  const auto* binding = character_bindings_->TryGet(it->second);
+  const auto* binding = character_bindings_.FindExclusive(it->second);
   if (binding == nullptr || !binding->node_handle.IsValid()) {
     return std::nullopt;
   }
@@ -464,8 +445,7 @@ auto PhysicsModule::RegisterNodeAggregateMapping(
     return;
   }
 
-  CHECK_NOTNULL_F(aggregate_bindings_.get());
-  const auto binding_handle = aggregate_bindings_->Insert(AggregateBinding {
+  const auto binding_handle = aggregate_bindings_.Emplace(AggregateBinding {
     .world_id = world_id_,
     .aggregate_id = aggregate_id,
     .authority = authority,
@@ -482,8 +462,7 @@ auto PhysicsModule::GetAggregateIdForNode(
   if (it == node_to_aggregate_binding_.end()) {
     return kInvalidAggregateId;
   }
-  CHECK_NOTNULL_F(aggregate_bindings_.get());
-  const auto* binding = aggregate_bindings_->TryGet(it->second);
+  const auto* binding = aggregate_bindings_.FindExclusive(it->second);
   if (binding == nullptr) {
     return kInvalidAggregateId;
   }
@@ -503,8 +482,7 @@ auto PhysicsModule::GetNodeForAggregateId(const AggregateId aggregate_id) const
   if (it == aggregate_to_binding_.end()) {
     return std::nullopt;
   }
-  CHECK_NOTNULL_F(aggregate_bindings_.get());
-  const auto* binding = aggregate_bindings_->TryGet(it->second);
+  const auto* binding = aggregate_bindings_.FindExclusive(it->second);
   if (binding == nullptr || !binding->node_handle.IsValid()) {
     return std::nullopt;
   }
@@ -519,8 +497,7 @@ auto PhysicsModule::GetAggregateAuthorityForAggregateId(
   if (it == aggregate_to_binding_.end()) {
     return std::nullopt;
   }
-  CHECK_NOTNULL_F(aggregate_bindings_.get());
-  const auto* binding = aggregate_bindings_->TryGet(it->second);
+  const auto* binding = aggregate_bindings_.FindExclusive(it->second);
   if (binding == nullptr) {
     return std::nullopt;
   }
@@ -575,14 +552,14 @@ auto PhysicsModule::OnAttached(observer_ptr<IAsyncEngine> engine) noexcept
   auto physics_system_result = CreatePhysicsSystem(requested_backend);
   CHECK_F(physics_system_result.has_value(),
     "PhysicsModule requires available backend '{}'.", requested_backend);
-  physics_system_ = std::move(physics_system_result.value());
+  physics_system_ = *std::move(physics_system_result);
   CHECK_NOTNULL_F(physics_system_.get());
 
   const auto world_result
     = physics_system_->Worlds().CreateWorld(world::WorldDesc {});
   CHECK_F(world_result.has_value(),
     "PhysicsModule failed to create simulation world.");
-  world_id_ = world_result.value();
+  world_id_ = *world_result;
   CHECK_F(world_id_ != kInvalidWorldId,
     "PhysicsModule created an invalid world handle.");
 
@@ -592,9 +569,6 @@ auto PhysicsModule::OnAttached(observer_ptr<IAsyncEngine> engine) noexcept
 auto PhysicsModule::OnShutdown() noexcept -> void
 {
   CHECK_NOTNULL_F(physics_system_.get());
-  CHECK_NOTNULL_F(bindings_.get());
-  CHECK_NOTNULL_F(character_bindings_.get());
-  CHECK_NOTNULL_F(aggregate_bindings_.get());
   CHECK_F(
     world_id_ != kInvalidWorldId, "PhysicsModule world id must be valid.");
 
@@ -618,9 +592,9 @@ auto PhysicsModule::OnShutdown() noexcept -> void
   soft_body_initial_center_of_mass_.clear();
   soft_body_motion_confirmed_logged_.clear();
   scene_events_.clear();
-  bindings_->Clear();
-  character_bindings_->Clear();
-  aggregate_bindings_->Clear();
+  bindings_.Clear();
+  character_bindings_.Clear();
+  aggregate_bindings_.Clear();
 }
 
 auto PhysicsModule::OnGameplay(observer_ptr<engine::FrameContext> context)
@@ -680,8 +654,7 @@ auto PhysicsModule::OnGameplay(observer_ptr<engine::FrameContext> context)
       continue;
     }
 
-    CHECK_NOTNULL_F(bindings_.get());
-    const auto* binding = bindings_->TryGet(node_it->second);
+    const auto* binding = bindings_.FindExclusive(node_it->second);
     if (binding == nullptr) {
       diagnostics_.gameplay_push_skipped_untracked += 1;
       continue;
@@ -840,8 +813,7 @@ auto PhysicsModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
     return error == PhysicsError::kInvalidArgument;
   };
   for (const auto& [aggregate_id, binding_handle] : aggregate_to_binding_) {
-    CHECK_NOTNULL_F(aggregate_bindings_.get());
-    const auto* binding = aggregate_bindings_->TryGet(binding_handle);
+    const auto* binding = aggregate_bindings_.FindExclusive(binding_handle);
     if (binding == nullptr) {
       continue;
     }
@@ -952,9 +924,8 @@ auto PhysicsModule::OnNodeDestroyed(
 
   const auto aggregate_it = node_to_aggregate_binding_.find(node_handle);
   if (aggregate_it != node_to_aggregate_binding_.end()) {
-    CHECK_NOTNULL_F(aggregate_bindings_.get());
     const auto* aggregate_binding
-      = aggregate_bindings_->TryGet(aggregate_it->second);
+      = aggregate_bindings_.FindExclusive(aggregate_it->second);
     if (aggregate_binding != nullptr) {
       const auto aggregate_result = DestroyAggregateByDomain(
         aggregate_binding->aggregate_id, aggregate_binding->authority);
@@ -967,9 +938,8 @@ auto PhysicsModule::OnNodeDestroyed(
 
   const auto character_it = node_to_character_binding_.find(node_handle);
   if (character_it != node_to_character_binding_.end()) {
-    CHECK_NOTNULL_F(character_bindings_.get());
     const auto* character_binding
-      = character_bindings_->TryGet(character_it->second);
+      = character_bindings_.FindExclusive(character_it->second);
     if (character_binding != nullptr) {
       const auto character_id = character_binding->character_id;
       const auto character_result
@@ -984,8 +954,7 @@ auto PhysicsModule::OnNodeDestroyed(
 
   const auto it = node_to_binding_.find(node_handle);
   if (it != node_to_binding_.end()) {
-    CHECK_NOTNULL_F(bindings_.get());
-    const auto* binding = bindings_->TryGet(it->second);
+    const auto* binding = bindings_.FindExclusive(it->second);
     if (binding != nullptr) {
       const auto body_id = binding->body_id;
       const auto result
@@ -1000,8 +969,6 @@ auto PhysicsModule::OnNodeDestroyed(
 auto PhysicsModule::SyncSceneObserver(
   observer_ptr<engine::FrameContext> context) -> void
 {
-  CHECK_NOTNULL_F(bindings_.get());
-  CHECK_NOTNULL_F(character_bindings_.get());
   if (context == nullptr) {
     return;
   }
@@ -1026,7 +993,6 @@ auto PhysicsModule::SyncSceneObserver(
     DestroyAllTrackedBodies();
   }
 
-  EnsureBindingCapacity(EstimateBindingReserve(scene));
   // DestroyAllTrackedBodies() already clears bindings and indices.
   pending_transform_updates_.clear();
   expected_character_transform_updates_.clear();
@@ -1060,36 +1026,33 @@ auto PhysicsModule::UnregisterObservedSceneObserver() -> void
 
 auto PhysicsModule::RemoveBinding(const ResourceHandle& binding_handle) -> bool
 {
-  CHECK_NOTNULL_F(bindings_.get());
-  const auto* binding = bindings_->TryGet(binding_handle);
+  const auto* binding = bindings_.FindExclusive(binding_handle);
   if (binding == nullptr) {
     return false;
   }
 
   body_to_binding_.erase(binding->body_id);
   node_to_binding_.erase(binding->node_handle);
-  return bindings_->Erase(binding_handle) > 0;
+  return bindings_.Erase(binding_handle);
 }
 
 auto PhysicsModule::RemoveCharacterBinding(const ResourceHandle& binding_handle)
   -> bool
 {
-  CHECK_NOTNULL_F(character_bindings_.get());
-  const auto* binding = character_bindings_->TryGet(binding_handle);
+  const auto* binding = character_bindings_.FindExclusive(binding_handle);
   if (binding == nullptr) {
     return false;
   }
 
   character_to_binding_.erase(binding->character_id);
   node_to_character_binding_.erase(binding->node_handle);
-  return character_bindings_->Erase(binding_handle) > 0;
+  return character_bindings_.Erase(binding_handle);
 }
 
 auto PhysicsModule::RemoveAggregateBinding(const ResourceHandle& binding_handle)
   -> bool
 {
-  CHECK_NOTNULL_F(aggregate_bindings_.get());
-  const auto* binding = aggregate_bindings_->TryGet(binding_handle);
+  const auto* binding = aggregate_bindings_.FindExclusive(binding_handle);
   if (binding == nullptr) {
     return false;
   }
@@ -1099,32 +1062,12 @@ auto PhysicsModule::RemoveAggregateBinding(const ResourceHandle& binding_handle)
   soft_body_initial_center_of_mass_.erase(binding->aggregate_id);
   soft_body_motion_confirmed_logged_.erase(binding->aggregate_id);
   node_to_aggregate_binding_.erase(binding->node_handle);
-  return aggregate_bindings_->Erase(binding_handle) > 0;
-}
-
-auto PhysicsModule::EstimateBindingReserve(observer_ptr<scene::Scene> scene)
-  -> std::size_t
-{
-  if (scene == nullptr) {
-    return kMinBindingReserve;
-  }
-  return std::max<std::size_t>(kMinBindingReserve, scene->GetNodes().Size());
-}
-
-auto PhysicsModule::EnsureBindingCapacity(const std::size_t min_reserve) -> void
-{
-  CHECK_NOTNULL_F(bindings_.get());
-  CHECK_NOTNULL_F(character_bindings_.get());
-  CHECK_NOTNULL_F(aggregate_bindings_.get());
-  bindings_->Reserve(std::max(min_reserve, kMinBindingReserve));
-  character_bindings_->Reserve(std::max(min_reserve, kMinBindingReserve));
-  aggregate_bindings_->Reserve(std::max(min_reserve, kMinBindingReserve));
+  return aggregate_bindings_.Erase(binding_handle);
 }
 
 auto PhysicsModule::DestroyAllTrackedBodies() -> void
 {
   CHECK_NOTNULL_F(physics_system_.get());
-  CHECK_NOTNULL_F(bindings_.get());
   CHECK_F(world_id_ != kInvalidWorldId,
     "PhysicsModule world id must be valid while destroying tracked bodies.");
 
@@ -1138,13 +1081,12 @@ auto PhysicsModule::DestroyAllTrackedBodies() -> void
 
   body_to_binding_.clear();
   node_to_binding_.clear();
-  bindings_->Clear();
+  bindings_.Clear();
 }
 
 auto PhysicsModule::DestroyAllTrackedCharacters() -> void
 {
   CHECK_NOTNULL_F(physics_system_.get());
-  CHECK_NOTNULL_F(character_bindings_.get());
   CHECK_F(world_id_ != kInvalidWorldId,
     "PhysicsModule world id must be valid while destroying tracked "
     "characters.");
@@ -1159,7 +1101,7 @@ auto PhysicsModule::DestroyAllTrackedCharacters() -> void
 
   character_to_binding_.clear();
   node_to_character_binding_.clear();
-  character_bindings_->Clear();
+  character_bindings_.Clear();
 }
 
 auto PhysicsModule::DestroyAggregateByDomain(const AggregateId aggregate_id,
@@ -1210,10 +1152,9 @@ auto PhysicsModule::DestroyAggregateByDomain(const AggregateId aggregate_id,
 
 auto PhysicsModule::DestroyAllTrackedAggregates() -> void
 {
-  CHECK_NOTNULL_F(aggregate_bindings_.get());
   for (const auto& [aggregate_id, binding_handle] : aggregate_to_binding_) {
     (void)aggregate_id;
-    const auto* binding = aggregate_bindings_->TryGet(binding_handle);
+    const auto* binding = aggregate_bindings_.FindExclusive(binding_handle);
     if (binding == nullptr) {
       continue;
     }
@@ -1225,7 +1166,7 @@ auto PhysicsModule::DestroyAllTrackedAggregates() -> void
 
   aggregate_to_binding_.clear();
   node_to_aggregate_binding_.clear();
-  aggregate_bindings_->Clear();
+  aggregate_bindings_.Clear();
 }
 
 auto PhysicsModule::DrainPhysicsEvents() -> void

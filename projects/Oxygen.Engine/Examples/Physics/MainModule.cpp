@@ -847,10 +847,8 @@ auto MainModule::InitializePhysicsScenario() -> bool
 
 auto MainModule::StageScenarioScene() -> bool
 {
-  constexpr size_t kDefaultSceneCapacity = 512;
 
-  Stage().Stage(
-    std::make_shared<scene::Scene>("Physics-Scene", kDefaultSceneCapacity));
+  Stage().Stage(std::make_shared<scene::Scene>("Physics-Scene"));
   const auto staged_scene = Stage().GetStagedScene();
 
   auto camera_node = staged_scene->CreateNode("MainCamera");

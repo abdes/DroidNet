@@ -700,7 +700,7 @@ NOLINT_TEST_F(
   ExposureStateData state;
   const auto geometry = mesh_node.GetRenderable().GetGeometry();
   const auto replace_world = [&](float emission) -> void {
-    scene = std::make_shared<scene::Scene>("Replacement world", 8U);
+    scene = std::make_shared<scene::Scene>("Replacement world");
     scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
     auto& post = scene->GetEnvironment()
                    ->AddSystem<scene::environment::PostProcessVolume>();

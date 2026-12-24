@@ -47,7 +47,6 @@ namespace {
   using CompileState = scene::ScriptingComponent::Slot::CompileState;
   using State = SceneScriptSlotOutcome::State;
 
-  constexpr auto kSceneCapacity = 16U;
   constexpr int32_t kExecutionOrder = 4;
 
   auto Key(const std::string_view path) -> AssetKey
@@ -205,7 +204,7 @@ namespace {
 
   private:
     std::shared_ptr<scene::Scene> scene_
-      = std::make_shared<scene::Scene>("attach", kSceneCapacity);
+      = std::make_shared<scene::Scene>("attach");
     std::vector<scene::SceneNode> nodes_;
     std::vector<data::ComposedSlot> slots_;
     TestLoader loader_;

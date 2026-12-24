@@ -94,7 +94,7 @@ auto Surfaces() -> std::array<SurfaceId, 2>
 
 NOLINT_TEST(SurfaceTest, IndependentInstancesAndNonzeroSurfaceAcrossLods)
 {
-  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces", 8U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces");
   auto first = scene->CreateNode("first");
   auto second = scene->CreateNode("second");
   const auto ids = Surfaces();
@@ -124,7 +124,7 @@ NOLINT_TEST(SurfaceTest, IndependentInstancesAndNonzeroSurfaceAcrossLods)
 
 NOLINT_TEST(SurfaceTest, ClearRestoresEachLodDefault)
 {
-  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces", 8U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces");
   auto node = scene->CreateNode("node");
   const auto ids = Surfaces();
   node.GetRenderable().SetGeometry(
@@ -145,7 +145,7 @@ NOLINT_TEST(SurfaceTest, ClearRestoresEachLodDefault)
 
 NOLINT_TEST(SurfaceTest, ReorderPreservesIdentityInsteadOfOrdinal)
 {
-  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces", 8U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces");
   auto node = scene->CreateNode("node");
   const auto ids = Surfaces();
   const auto key = AssetKey::FromVirtualPath("/mesh.ogeo");
@@ -164,7 +164,7 @@ NOLINT_TEST(SurfaceTest, ReorderPreservesIdentityInsteadOfOrdinal)
 
 NOLINT_TEST(SurfaceTest, RemovedSurfaceAndDifferentGeometryDoNotReuseOverrides)
 {
-  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces", 8U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces");
   auto node = scene->CreateNode("node");
   const auto ids = Surfaces();
   const auto key = AssetKey::FromVirtualPath("/mesh.ogeo");
@@ -189,7 +189,7 @@ NOLINT_TEST(SurfaceTest, VisibilityAndShadowsTakeTheAssetDefaults)
   using oxygen::data::pak::geometry::kSurfaceFlag_CastsShadows;
   using oxygen::data::pak::geometry::kSurfaceFlag_Visible;
 
-  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces", 8U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces");
   auto node = scene->CreateNode("node");
   const auto ids = Surfaces();
   const auto table = std::array {
@@ -219,7 +219,7 @@ NOLINT_TEST(SurfaceTest, VisibilityAndShadowsTakeTheAssetDefaults)
 //! no shadow whatever its CastsShadows says.
 NOLINT_TEST(SurfaceTest, VisibilityAndShadowOverridesResolvePerSurface)
 {
-  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces", 8U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces");
   auto node = scene->CreateNode("node");
   const auto ids = Surfaces();
   auto renderable = node.GetRenderable();
@@ -256,7 +256,7 @@ NOLINT_TEST(SurfaceTest, VisibilityAndShadowOverridesResolvePerSurface)
 //! still declares.
 NOLINT_TEST(SurfaceTest, ReplacementKeepsVisibilityOverridesBySurface)
 {
-  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces", 8U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces");
   auto node = scene->CreateNode("node");
   const auto ids = Surfaces();
   const auto key = AssetKey::FromVirtualPath("/mesh.ogeo");
@@ -278,7 +278,7 @@ NOLINT_TEST(SurfaceTest, LodPolicyOverrideReplacesTheGeometryDefault)
   using oxygen::scene::DistancePolicy;
   using oxygen::scene::FixedPolicy;
 
-  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces", 8U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces");
   auto node = scene->CreateNode("node");
   const auto ids = Surfaces();
   const auto table = std::array {
