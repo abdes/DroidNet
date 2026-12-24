@@ -18,9 +18,11 @@
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Core/Types/ViewPort.h>
+#include <Oxygen/Host/HostViews.h>
 #include <Oxygen/Host/MainViewOptions.h>
 #include <Oxygen/Host/SceneStage.h>
 #include <Oxygen/Host/ViewPublisher.h>
+#include <Oxygen/Host/ViewSnapshots.h>
 #include <Oxygen/Host/ViewportToolbar.h>
 #include <Oxygen/Host/api_export.h>
 #include <Oxygen/ImGui/Console/ConsoleHost.h>
@@ -62,12 +64,9 @@ inline constexpr std::string_view kWindowModeCommand = "host.window.mode";
 inline constexpr std::string_view kWindowedMode = "windowed";
 inline constexpr std::string_view kBorderlessMode = "borderless";
 
-//! The views a host module renders this frame.
-struct HostViews {
-  std::vector<vortex::CompositionView> views;
-  //! The main game view, when there is one.
-  std::optional<ViewId> main;
-};
+//! Saves an image of a view as a PNG file, as the renderer drew it or in
+//! another view mode: `{view, mode, path}`.
+inline constexpr std::string_view kSnapshotCommand = "host.snapshot";
 
 //! Base for the application module that owns the window, the views and the
 //! scene hand-off.
@@ -221,10 +220,12 @@ protected:
 
 private:
   auto RegisterWindowCommands(commands::CommandRegistry& registry) -> void;
+  auto RegisterSnapshotCommand(commands::CommandRegistry& registry) -> void;
 
   const HostContext& host_;
   std::shared_ptr<HostWindow> window_;
   ViewPublisher publisher_;
+  ViewSnapshots snapshots_;
   SceneStage stage_;
   HostViews views_;
   MainViewOptions main_view_options_;

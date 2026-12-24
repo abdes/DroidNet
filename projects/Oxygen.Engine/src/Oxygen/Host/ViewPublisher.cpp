@@ -32,6 +32,7 @@
 #include <Oxygen/Graphics/Common/Texture.h>
 #include <Oxygen/Graphics/Common/Types/Color.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
+#include <Oxygen/Host/HostViews.h>
 #include <Oxygen/Host/HostWindow.h>
 #include <Oxygen/Host/ViewPublisher.h>
 #include <Oxygen/Platform/Window.h>
@@ -39,6 +40,7 @@
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/SceneCameraViewResolver.h>
 #include <Oxygen/Vortex/SceneRenderer/ShadingMode.h>
+#include <Oxygen/Vortex/Types/ViewRenderStatus.h>
 
 namespace oxygen::host {
 
@@ -51,9 +53,14 @@ namespace {
     return std::max(1U, static_cast<std::uint32_t>(value));
   }
 
-  auto IsSceneView(const vortex::CompositionView& view) -> bool
+  //! The camera of a scene view; null for any other view.
+  auto SceneCameraOf(const vortex::CompositionView& view)
+    -> observer_ptr<const scene::SceneNode>
   {
-    return view.camera.has_value() && view.id != kInvalidViewId;
+    if (view.id == kInvalidViewId || !view.camera.has_value()) {
+      return nullptr;
+    }
+    return observer_ptr { &*view.camera };
   }
 
   auto MakeColorFramebuffer(Graphics& gfx, const Extent<std::uint32_t> size,
@@ -183,12 +190,11 @@ auto ViewPublisher::ResolveViewport(const vortex::CompositionView& view) const
   return viewport;
 }
 
-auto ViewPublisher::Normalize(const vortex::CompositionView& source) const
-  -> vortex::CompositionView
+auto ViewPublisher::Normalize(const vortex::CompositionView& source,
+  const ViewPort& viewport) -> vortex::CompositionView
 {
   // A scene view renders into its own target, so its viewport starts at the
   // origin and the scissor moves with it.
-  const auto viewport = ResolveViewport(source);
   auto target = source;
   target.view.viewport = viewport;
   target.view.viewport.top_left_x = 0.0F;
@@ -207,13 +213,11 @@ auto ViewPublisher::Normalize(const vortex::CompositionView& source) const
   return target;
 }
 
-auto ViewPublisher::Publish(engine::FrameContext& context,
-  const std::span<const vortex::CompositionView> views,
-  const std::optional<ViewId> main_view) -> void
+auto ViewPublisher::Publish(
+  engine::FrameContext& context, const HostViews& views) -> void
 {
   layers_.clear();
-  const auto renderer = ResolveRenderer();
-  if (!renderer) {
+  if (!ResolveRenderer()) {
     return;
   }
   const auto frame = observer_ptr { &context };
@@ -223,19 +227,22 @@ auto ViewPublisher::Publish(engine::FrameContext& context,
   }
 
   std::vector<ViewId> published;
-  published.reserve(views.size());
-  for (const auto& view : views) {
-    if (IsSceneView(view)) {
-      published.push_back(view.id);
+  published.reserve(views.views.size() + views.offscreen.size());
+  for (const auto& group :
+    { std::span(views.views), std::span(views.offscreen) }) {
+    for (const auto& view : group) {
+      if (SceneCameraOf(view) != nullptr) {
+        published.push_back(view.id);
+      }
     }
   }
   ReleaseInactiveViews(frame, published);
 
-  for (const auto& view : views) {
-    if (!view.camera.has_value() || view.id == kInvalidViewId) {
+  for (const auto& view : views.views) {
+    const auto camera = SceneCameraOf(view);
+    if (camera == nullptr) {
       continue;
     }
-    const auto& camera = *view.camera;
     const auto viewport = ResolveViewport(view);
     layers_.push_back(Layer {
       .view_id = view.id,
@@ -243,33 +250,44 @@ auto ViewPublisher::Publish(engine::FrameContext& context,
       .viewport = viewport,
       .opacity = view.opacity,
     });
-
-    auto normalized = Normalize(view);
-    // A Fixed camera renders only its content rectangle; the renderer
-    // composes the bars around it.
-    const auto content
-      = vortex::ResolveCameraContentRect(camera, normalized.view.viewport);
-    const auto target = EnsureSceneTarget(
-      view.id, ClampDimension(content.width), ClampDimension(content.height));
-    if (target == nullptr) {
-      LOG_F(WARNING, "Skip publishing view {}: no framebuffer", view.id.get());
-      continue;
+    PublishView(context, view, *camera, viewport);
+    if (views.main == view.id && main_view_ready_) {
+      main_view_ready_(view.id, *camera, viewport);
     }
-    renderer->PublishRuntimeCompositionView(context,
-      vortex::Renderer::RuntimeViewPublishInput {
-        .composition_view = std::move(normalized),
-        .render_target = observer_ptr { target->scene_framebuffer.get() },
-        .composite_source
-        = observer_ptr { target->composite_framebuffer.get() },
-      });
-    if (main_view == view.id && main_view_ready_) {
-      main_view_ready_(view.id, camera, viewport);
+  }
+  // An offscreen view may be exposed as a shown one, so it comes after them.
+  for (const auto& view : views.offscreen) {
+    if (const auto camera = SceneCameraOf(view)) {
+      PublishView(context, view, *camera, ResolveViewport(view));
     }
   }
 
   std::ranges::stable_sort(
     layers_, [](const Layer& left, const Layer& right) -> bool {
       return left.z_order < right.z_order;
+    });
+}
+
+auto ViewPublisher::PublishView(engine::FrameContext& context,
+  const vortex::CompositionView& view, const scene::SceneNode& camera,
+  const ViewPort& viewport) -> void
+{
+  auto normalized = Normalize(view, viewport);
+  // A Fixed camera renders only its content rectangle; the renderer composes
+  // the bars around it.
+  const auto content
+    = vortex::ResolveCameraContentRect(camera, normalized.view.viewport);
+  const auto target = EnsureSceneTarget(
+    view.id, ClampDimension(content.width), ClampDimension(content.height));
+  if (target == nullptr) {
+    LOG_F(WARNING, "Skip publishing view {}: no framebuffer", view.id.get());
+    return;
+  }
+  ResolveRenderer()->PublishRuntimeCompositionView(context,
+    vortex::Renderer::RuntimeViewPublishInput {
+      .composition_view = std::move(normalized),
+      .render_target = observer_ptr { target->scene_framebuffer.get() },
+      .composite_source = observer_ptr { target->composite_framebuffer.get() },
     });
 }
 
@@ -317,6 +335,27 @@ auto ViewPublisher::Shutdown() -> void
   view_ids_.clear();
   layers_.clear();
   last_surface_ = nullptr;
+}
+
+auto ViewPublisher::GetViewImage(const ViewId view_id) const
+  -> std::shared_ptr<graphics::Texture>
+{
+  const auto it = scene_targets_.find(view_id);
+  if (it == scene_targets_.end() || !it->second.composite_framebuffer) {
+    return nullptr;
+  }
+  return it->second.composite_framebuffer->GetDescriptor()
+    .color_attachments.front()
+    .texture;
+}
+
+auto ViewPublisher::GetViewStatus(const ViewId view_id) const
+  -> std::optional<vortex::ViewRenderStatus>
+{
+  const auto renderer = ResolveRenderer();
+  return renderer ? renderer->InspectViewRenderStatus(
+                      renderer->ResolvePublishedRuntimeViewId(view_id))
+                  : std::nullopt;
 }
 
 auto ViewPublisher::GetOrCreateViewId(const std::string_view name) -> ViewId

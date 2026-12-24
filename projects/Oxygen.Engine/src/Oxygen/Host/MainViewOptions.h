@@ -13,6 +13,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Host/api_export.h>
@@ -28,6 +29,9 @@ namespace oxygen::host {
 //! `vortex::EnumerateViewModes()`.
 inline constexpr std::string_view kViewModeCVar = "host.view_mode";
 inline constexpr std::string_view kDefaultViewMode = "lit";
+
+//! The names of the view modes the renderer supports, in menu order.
+OXGN_HOST_NDAPI auto SelectableViewModes() -> std::vector<std::string>;
 
 //! A main-view feature that a `host.show.*` variable can remove.
 /*!
@@ -54,9 +58,11 @@ struct ShowFlagInfo {
 
 //! The show flags in menu order.
 inline constexpr auto kShowFlags = std::array {
-  ShowFlagInfo { .flag = ShowFlag::kShadows,
+  ShowFlagInfo {
+    .flag = ShowFlag::kShadows,
     .cvar = "host.show.shadows",
-    .label = "Shadows" },
+    .label = "Shadows",
+  },
   ShowFlagInfo {
     .flag = ShowFlag::kEnvironment,
     .cvar = "host.show.environment",
@@ -73,16 +79,25 @@ inline constexpr auto kShowFlags = std::array {
     .label = "Volumetrics",
   },
   ShowFlagInfo {
-    .flag = ShowFlag::kGrid, .cvar = "host.show.grid", .label = "Grid" },
-  ShowFlagInfo { .flag = ShowFlag::kAtmosphere,
+    .flag = ShowFlag::kGrid,
+    .cvar = "host.show.grid",
+    .label = "Grid",
+  },
+  ShowFlagInfo {
+    .flag = ShowFlag::kAtmosphere,
     .cvar = "host.show.atmosphere",
-    .label = "Atmosphere" },
-  ShowFlagInfo { .flag = ShowFlag::kHeightFog,
+    .label = "Atmosphere",
+  },
+  ShowFlagInfo {
+    .flag = ShowFlag::kHeightFog,
     .cvar = "host.show.height_fog",
-    .label = "Height Fog" },
-  ShowFlagInfo { .flag = ShowFlag::kLocalFog,
+    .label = "Height Fog",
+  },
+  ShowFlagInfo {
+    .flag = ShowFlag::kLocalFog,
     .cvar = "host.show.local_fog",
-    .label = "Local Fog" },
+    .label = "Local Fog",
+  },
 };
 
 //! How the main game view renders, read from the `host.*` console variables.

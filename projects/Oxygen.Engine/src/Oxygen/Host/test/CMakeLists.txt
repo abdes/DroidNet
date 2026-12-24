@@ -33,8 +33,17 @@ include(GTestHelpers)
 m_gtest_program(
   Host
   SOURCES
+    "InputCommands_test.cpp"
     "MainViewOptions_test.cpp"
     "PersistenceLock_test.cpp"
+    "PngEncoder_test.cpp"
     "RuntimeCli_test.cpp"
     "SceneStage_test.cpp"
+    "ViewSnapshots_test.cpp"
+)
+target_link_libraries(
+  Oxygen.Host.Host.Tests
+  PRIVATE
+    oxygen::platform-input
+    spng::spng_static
 )

@@ -35,17 +35,6 @@ namespace {
   }
   static_assert(ShowFlagsFollowTheirEnum());
 
-  auto SelectableViewModes() -> std::vector<std::string>
-  {
-    std::vector<std::string> names;
-    for (const auto& mode : vortex::EnumerateViewModes()) {
-      if (mode.supported) {
-        names.emplace_back(mode.canonical_name);
-      }
-    }
-    return names;
-  }
-
   auto ClearFeature(vortex::CompositionView& view, const Mask::Bit bit) -> void
   {
     view.feature_mask.bits = vortex::CompositionView::ViewFeatureBits {
@@ -54,6 +43,17 @@ namespace {
   }
 
 } // namespace
+
+auto SelectableViewModes() -> std::vector<std::string>
+{
+  std::vector<std::string> names;
+  for (const auto& mode : vortex::EnumerateViewModes()) {
+    if (mode.supported) {
+      names.emplace_back(mode.canonical_name);
+    }
+  }
+  return names;
+}
 
 auto MainViewOptions::RegisterConsoleBindings(console::Console& console) -> void
 {

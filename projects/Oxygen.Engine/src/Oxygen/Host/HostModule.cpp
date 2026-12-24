@@ -4,12 +4,19 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <algorithm>
+#include <cctype>
+#include <chrono>
 #include <cstdint>
 #include <exception>
+#include <filesystem>
 #include <memory>
 #include <string>
+#include <string_view>
+#include <system_error>
 #include <utility>
 
+#include <fmt/format.h>
 #include <imgui.h>
 #include <nlohmann/json.hpp>
 
@@ -26,12 +33,17 @@
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/HostModule.h>
 #include <Oxygen/Host/HostWindow.h>
+#include <Oxygen/Host/InputCommands.h>
 #include <Oxygen/Host/MainViewOptions.h>
+#include <Oxygen/Host/PngEncoder.h>
+#include <Oxygen/Host/ViewSnapshots.h>
 #include <Oxygen/Host/ViewportToolbar.h>
 #include <Oxygen/ImGui/ImGuiModule.h>
 #include <Oxygen/OxCo/Co.h>
+#include <Oxygen/Platform/Platform.h>
 #include <Oxygen/Platform/Window.h>
 #include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Serio/AtomicFile.h>
 #include <Oxygen/Vortex/Renderer.h>
 
 namespace oxygen::host {
@@ -48,6 +60,42 @@ namespace {
       host.window.resolution);
   }
 
+  //! Where a snapshot is saved: the path that was asked for, or a file of its
+  //! own in the temporary folder.
+  auto SnapshotPath(const std::string& requested, const Snapshot& snapshot,
+    const std::string_view mode) -> std::filesystem::path
+  {
+    if (!requested.empty()) {
+      return std::filesystem::absolute(requested);
+    }
+    auto view = snapshot.view;
+    std::ranges::replace_if(
+      view, [](const unsigned char c) -> bool { return std::isalnum(c) == 0; },
+      '_');
+    // The time tells runs apart, and two snapshots of one paused frame.
+    const auto now
+      = std::chrono::system_clock::now().time_since_epoch().count();
+    return std::filesystem::temp_directory_path() / "Oxygen" / "snapshots"
+      / fmt::format(
+        "{}-{}-frame{}-{}.png", now, view, snapshot.frame.get(), mode);
+  }
+
+  //! Encodes and writes the image; returns what went wrong, or nothing.
+  auto SavePng(const RgbaImage& image, const std::filesystem::path& path)
+    -> std::string
+  {
+    const auto png = EncodePng(image);
+    if (!png) {
+      return png.error();
+    }
+    auto error = std::error_code {};
+    std::filesystem::create_directories(path.parent_path(), error);
+    const auto written = serio::WriteFileAtomically(path, png.value());
+    return written ? std::string {}
+                   : fmt::format("cannot write '{}': {}", path.string(),
+                       written.error().message());
+  }
+
 } // namespace
 
 HostModule::HostModule(const HostContext& host)
@@ -55,6 +103,7 @@ HostModule::HostModule(const HostContext& host)
   , window_(MakeWindow(host))
   , publisher_(observer_ptr { host.engine.get() }, host.gfx_weak,
       observer_ptr { window_.get() })
+  , snapshots_(observer_ptr { &publisher_ }, host.gfx_weak)
 {
   publisher_.SetMainViewReadyHandler(
     [this](const ViewId view_id, const scene::SceneNode& camera,
@@ -112,6 +161,7 @@ auto HostModule::OnShutdown() noexcept -> void
   try {
     toolbar_.ReleaseGpuTimeline();
     console_host_.UnregisterCommands();
+    snapshots_.Shutdown();
     publisher_.Shutdown();
     stage_.Clear();
     views_ = {};
@@ -130,6 +180,9 @@ auto HostModule::RegisterCommands(
     if (window_) {
       RegisterWindowCommands(*registry);
     }
+    RegisterSnapshotCommand(*registry);
+    RegisterInputCommands(
+      *registry, host_.platform, observer_ptr { host_.commands.get() });
   } catch (const std::exception& ex) {
     LOG_F(ERROR, "{}: command registration failed: {}", GetName(), ex.what());
   }
@@ -242,6 +295,90 @@ auto HostModule::RegisterWindowCommands(commands::CommandRegistry& registry)
   }));
 }
 
+auto HostModule::RegisterSnapshotCommand(commands::CommandRegistry& registry)
+  -> void
+{
+  using commands::CommandArgs;
+  using commands::CommandContext;
+  using commands::CommandParam;
+  using commands::CommandResult;
+  using commands::ExecutionStatus;
+  using commands::ParamType;
+  using commands::ParamValue;
+
+  auto modes = SelectableViewModes();
+  modes.insert(modes.begin(), std::string(kShownMode));
+  static_cast<void>(registry.Register(commands::CommandDefinition {
+    .name = std::string(kSnapshotCommand),
+    .label = "Snapshot",
+    .help = "Save an image of a view as a PNG file: its own image as it is "
+            "shown, or the same frame rendered in another view mode",
+    .params = {
+      CommandParam {
+        .name = "mode",
+        .type = ParamType::kEnum,
+        .help = "shown, or a view mode",
+        .default_value = ParamValue { std::string(kShownMode) },
+        .allowed_values = std::move(modes),
+      },
+      CommandParam {
+        .name = "path",
+        .type = ParamType::kPath,
+        .help = "The file to write; one in the temporary folder when empty",
+        .default_value = ParamValue { std::string {} },
+      },
+      CommandParam {
+        .name = "view",
+        .type = ParamType::kString,
+        .help = "The name of the view; the main view when empty",
+        .default_value = ParamValue { std::string {} },
+      },
+    },
+    // Waits for the image and saves it. The coroutine may outlive the module:
+    // after the request it uses only the snapshot and the platform.
+    .async_handler = [this, platform = host_.platform](CommandArgs args,
+                       CommandContext) -> co::Co<CommandResult> {
+      const auto& mode = args.GetString("mode");
+      const auto snapshot
+        = snapshots_.Take({ .view = args.GetString("view"), .mode = mode });
+      co_await snapshot->done;
+      if (!snapshot->failure.empty()) {
+        co_return CommandResult::Failure(
+          ExecutionStatus::kError, snapshot->failure);
+      }
+      const auto path = SnapshotPath(args.GetString("path"), *snapshot, mode);
+      const auto problem = co_await platform->Threads().Run(
+        [snapshot, path] -> std::string {
+          return SavePng(snapshot->image, path);
+        });
+      if (!problem.empty()) {
+        co_return CommandResult::Failure(ExecutionStatus::kError, problem);
+      }
+      co_return CommandResult::Success(path.string(),
+        nlohmann::json {
+          { "path", path.string() },
+          { "view", snapshot->view },
+          { "mode", mode },
+          { "frame", snapshot->frame.get() },
+          { "width", snapshot->image.width },
+          { "height", snapshot->image.height },
+        });
+    },
+    .result_schema = nlohmann::json {
+      { "type", "object" },
+      { "properties",
+        {
+          { "path", { { "type", "string" } } },
+          { "view", { { "type", "string" } } },
+          { "mode", { { "type", "string" } } },
+          { "frame", { { "type", "integer" } } },
+          { "width", { { "type", "integer" } } },
+          { "height", { { "type", "integer" } } },
+        }, },
+    },
+  }));
+}
+
 auto HostModule::PostLine(
   std::string line, const commands::CommandSource source) const -> void
 {
@@ -284,6 +421,7 @@ auto HostModule::OnFrameStart(const observer_ptr<engine::FrameContext> context)
   -> void
 {
   DCHECK_NOTNULL_F(context);
+  snapshots_.Collect();
   publisher_.BeginFrame(*context);
   if (stage_.PublishStaged()) {
     OnScenePublished(*context);
@@ -294,13 +432,12 @@ auto HostModule::OnFrameStart(const observer_ptr<engine::FrameContext> context)
 auto HostModule::OnSceneMutation(
   const observer_ptr<engine::FrameContext> context) -> co::Co<>
 {
-  views_.views.clear();
-  views_.main.reset();
-  if (window_ && !window_->GetWindow()) {
-    co_return;
+  views_ = {};
+  if (!window_ || window_->GetWindow()) {
+    BuildViews(*context, views_);
+    main_view_options_.ApplyToMain(views_.views, views_.main);
   }
-  BuildViews(*context, views_);
-  main_view_options_.ApplyToMain(views_.views, views_.main);
+  snapshots_.AddViews(views_, context->GetFrameSequenceNumber());
   co_return;
 }
 
@@ -329,7 +466,7 @@ auto HostModule::OnGuiUpdate(const observer_ptr<engine::FrameContext> context)
 auto HostModule::OnPublishViews(
   const observer_ptr<engine::FrameContext> context) -> co::Co<>
 {
-  publisher_.Publish(*context, views_.views, views_.main);
+  publisher_.Publish(*context, views_);
   co_return;
 }
 

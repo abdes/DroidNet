@@ -15,6 +15,12 @@ asap_module_declare(
 )
 asap_push_module("${META_MODULE_NAME}")
 
+# ------------------------------------------------------------------------------
+# Dependencies
+# ------------------------------------------------------------------------------
+
+find_package(SPNG REQUIRED)
+
 # ==============================================================================
 # Build instructions
 # ==============================================================================
@@ -54,6 +60,10 @@ set(
   "SceneStage.h"
   "ViewPublisher.h"
   "GpuWorkOverlay.h"
+  "HostViews.h"
+  "InputCommands.h"
+  "PngEncoder.h"
+  "ViewSnapshots.h"
   "ViewportToolbar.h"
 )
 set(
@@ -67,6 +77,9 @@ set(
   "SceneStage.cpp"
   "ViewPublisher.cpp"
   "GpuWorkOverlay.cpp"
+  "InputCommands.cpp"
+  "PngEncoder.cpp"
+  "ViewSnapshots.cpp"
   "ViewportToolbar.cpp"
 )
 
@@ -115,7 +128,9 @@ target_link_libraries(
     oxygen::vortex
   PRIVATE
     oxygen::input
+    oxygen::platform-input
     oxygen::serio
+    spng::spng_static
 )
 
 # ------------------------------------------------------------------------------
