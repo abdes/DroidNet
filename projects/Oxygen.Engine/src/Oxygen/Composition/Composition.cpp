@@ -233,6 +233,11 @@ Composition::Composition(
 // --- Dependency Validation ---
 
 namespace {
+auto DependsOn(const Component& comp, const TypeId type_id) -> bool
+{
+  return std::ranges::contains(comp.Dependencies(), type_id);
+}
+
 auto ValidateDependencies(
   const TypeId comp_id, const std::span<const TypeId> dependencies) -> void
 {
@@ -300,6 +305,22 @@ auto Composition::UpdateComponentDependencies(Component& component) noexcept
   if (component.HasDependencies()) {
     component.UpdateDependencies(
       [this](const TypeId id) -> Component& { return GetComponentImpl(id); });
+  }
+}
+
+auto Composition::UpdateDependentsOf(const TypeId type_id) noexcept -> void
+{
+  for (const auto& comp : local_components_) {
+    if (DependsOn(*comp, type_id)) {
+      UpdateComponentDependencies(*comp);
+    }
+  }
+  for (const auto& entry : pooled_components_ | std::views::values) {
+    auto* comp = entry->GetComponent();
+    DCHECK_NOTNULL_F(comp, "pooled entry with no component");
+    if (DependsOn(*comp, type_id)) {
+      UpdateComponentDependencies(*comp);
+    }
   }
 }
 
@@ -456,8 +477,7 @@ namespace {
 auto EnsureTypeIsNoInDependenciesOf(const Component& comp, TypeId type_id)
   -> void
 {
-  if (std::ranges::find(comp.Dependencies(), type_id)
-    != comp.Dependencies().end()) {
+  if (DependsOn(comp, type_id)) {
     const auto& tr = oxygen::TypeRegistry::Get();
     throw oxygen::ComponentError(
       fmt::format("component({}/{}) is required by other "
@@ -480,6 +500,29 @@ auto Composition::EnsureNotRequired(const TypeId type_id) const -> void
     const auto* comp = pool_ptr->GetUntyped(handle);
     DCHECK_NOTNULL_F(comp, "pooled entry with no component");
     EnsureTypeIsNoInDependenciesOf(*comp, type_id);
+  }
+}
+
+auto Composition::EnsureDependentsNotShared(const TypeId type_id) const -> void
+{
+  const auto ensure
+    = [type_id](const auto& owner, const Component& comp) -> void {
+    if (owner.use_count() > 1 && DependsOn(comp, type_id)) {
+      const auto& tr = oxygen::TypeRegistry::Get();
+      throw oxygen::ComponentError(
+        fmt::format("component({}/{}) cannot be replaced: ({}/{}) requires it, "
+                    "and is shared with another composition",
+          type_id, tr.GetTypeNamePretty(type_id), comp.GetTypeId(),
+          comp.GetTypeNamePretty()));
+    }
+  };
+  for (const auto& comp : local_components_) {
+    ensure(comp, *comp);
+  }
+  for (const auto& entry : pooled_components_ | std::views::values) {
+    const auto* comp = entry->GetComponent();
+    DCHECK_NOTNULL_F(comp, "pooled entry with no component");
+    ensure(entry, *comp);
   }
 }
 

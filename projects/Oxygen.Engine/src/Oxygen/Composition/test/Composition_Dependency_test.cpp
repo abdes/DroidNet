@@ -10,6 +10,7 @@
 
 #include "./BaseCompositionTest.h"
 
+#include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/TypeList.h>
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Composition/ComponentMacros.h>
@@ -84,16 +85,22 @@ class PooledDep final : public oxygen::Component {
   OXYGEN_POOLED_COMPONENT(PooledDep, PooledTestResourceTypeList);
 
 public:
-  ~PooledDep() override { PooledTracker::destroyed.push_back("Dep"); }
+  PooledDep() = default;
+  OXYGEN_DEFAULT_COPYABLE(PooledDep)
+  OXYGEN_DEFAULT_MOVABLE(PooledDep)
+  ~PooledDep() override { PooledTracker::destroyed.emplace_back("Dep"); }
 };
 class PooledDependent final : public oxygen::Component {
   OXYGEN_POOLED_COMPONENT(PooledDependent, PooledTestResourceTypeList);
   OXYGEN_COMPONENT_REQUIRES(PooledDep);
 
 public:
+  PooledDependent() = default;
+  OXYGEN_DEFAULT_COPYABLE(PooledDependent)
+  OXYGEN_DEFAULT_MOVABLE(PooledDependent)
   ~PooledDependent() override
   {
-    PooledTracker::destroyed.push_back("Dependent");
+    PooledTracker::destroyed.emplace_back("Dependent");
   }
 };
 class PooledA final : public oxygen::Component {
@@ -160,13 +167,19 @@ struct Tracker {
 class Dep final : public oxygen::Component {
   OXYGEN_COMPONENT(Dep)
 public:
-  ~Dep() override { Tracker::destroyed.push_back("Dep"); }
+  Dep() = default;
+  OXYGEN_DEFAULT_COPYABLE(Dep)
+  OXYGEN_DEFAULT_MOVABLE(Dep)
+  ~Dep() override { Tracker::destroyed.emplace_back("Dep"); }
 };
 class Dependent final : public oxygen::Component {
   OXYGEN_COMPONENT(Dependent)
   OXYGEN_COMPONENT_REQUIRES(Dep)
 public:
-  ~Dependent() override { Tracker::destroyed.push_back("Dependent"); }
+  Dependent() = default;
+  OXYGEN_DEFAULT_COPYABLE(Dependent)
+  OXYGEN_DEFAULT_MOVABLE(Dependent)
+  ~Dependent() override { Tracker::destroyed.emplace_back("Dependent"); }
 };
 class LocalComp : public oxygen::Composition {
 public:
@@ -254,6 +267,42 @@ NOLINT_TEST_F(DependencyIntegrityTest, RemoveDependentThenDependency)
     << "Should allow removing dependency after dependents are gone";
 }
 
+//! Replacing a required component hands the new one to those that need it.
+NOLINT_TEST_F(
+  DependencyIntegrityTest, ReplaceRequiredComponentUpdatesDependents)
+{
+  // Arrange
+  composition_.AddComponent<SimpleComponent>();
+  const auto& dependent = composition_.AddComponent<DependentComponent>();
+  const auto& complex = composition_.AddComponent<ComplexComponent>();
+  // Act
+  const auto& replaced = composition_.ReplaceComponent<SimpleComponent>();
+  // Assert
+  EXPECT_EQ(dependent.simple_, &replaced);
+  EXPECT_EQ(complex.simple_, &replaced);
+  EXPECT_EQ(complex.dependent_, &dependent);
+}
+
+//! A dependent shared with a copy would look into the wrong composition, so the
+//! replacement is refused and changes nothing.
+NOLINT_TEST_F(DependencyIntegrityTest, ReplaceWithSharedDependentThrows)
+{
+  // Arrange
+  const auto& simple = composition_.AddComponent<SimpleComponent>();
+  const auto& dependent = composition_.AddComponent<DependentComponent>();
+  {
+    const TestComposition copy(composition_);
+    // Act & Assert
+    EXPECT_THROW(
+      composition_.ReplaceComponent<SimpleComponent>(), oxygen::ComponentError);
+    EXPECT_EQ(&composition_.GetComponent<SimpleComponent>(), &simple);
+    EXPECT_EQ(dependent.simple_, &simple);
+  }
+  // The copy is gone, and nothing is shared any more.
+  const auto& replaced = composition_.ReplaceComponent<SimpleComponent>();
+  EXPECT_EQ(dependent.simple_, &replaced);
+}
+
 //! Test destruction order: dependents destroyed before dependencies.
 NOLINT_TEST_F(
   DependencyIntegrityTest, DestructionOrderDependentsBeforeDependencies)
@@ -295,6 +344,7 @@ public:
   using Base = Composition;
   using Base::AddComponent;
   using Base::RemoveComponent;
+  using Base::ReplaceComponent;
 };
 
 //=== PooledDependencyIntegrityTest Fixture ===-------------------------------//
@@ -356,6 +406,21 @@ NOLINT_TEST_F(PooledDependencyIntegrityTest, PooledComplexDependencyChains)
   EXPECT_NE(complex.dependent_, nullptr)
     << "ComplexPooledComponent should have valid DependentPooledComponent "
        "pointer";
+}
+
+//! Replacing a required pooled component hands the new one to those that need
+//! it.
+NOLINT_TEST_F(PooledDependencyIntegrityTest,
+  PooledReplaceRequiredComponentUpdatesDependents)
+{
+  // Arrange
+  composition_.AddComponent<SimplePooledComponent>();
+  composition_.AddComponent<DependentPooledComponent>();
+  // Act
+  const auto& replaced = composition_.ReplaceComponent<SimplePooledComponent>();
+  // Assert
+  EXPECT_EQ(
+    composition_.GetComponent<DependentPooledComponent>().simple_, &replaced);
 }
 
 //! Test that dependents are destroyed before dependencies for pooled

@@ -203,8 +203,9 @@ protected:
    @param args  Arguments forwarded to the component's constructor.
    @return      Reference to the newly added component of type `T`.
 
-   @throw ComponentError if the component already exists or if dependencies are
-   missing.
+   @throw ComponentError if the component already exists, if dependencies are
+   missing, or if a component handed over by `std::unique_ptr` is null or not of
+   type `T`.
 
    ### Performance Characteristics
 
@@ -233,7 +234,7 @@ protected:
       EnsureDependencies(T::ClassTypeId(), T::ClassDependencies());
     }
 
-    Component* component;
+    Component* component { nullptr };
     if constexpr (IsPooledComponent<T>) {
       auto& pool = ComponentPoolRegistry::GetComponentPool<T>();
       auto handle
@@ -281,30 +282,22 @@ protected:
   template <typename T> auto RemoveComponent() -> void
   {
     std::unique_lock lock(mutex_);
-    auto type_id = T::ClassTypeId();
-    auto remove_pooled = [&]() -> auto {
-      auto it = pooled_components_.find(type_id);
-      if (it == pooled_components_.end()) {
-        return;
+    const auto type_id = T::ClassTypeId();
+    if constexpr (IsPooledComponent<T>) {
+      if (const auto it = pooled_components_.find(type_id);
+        it != pooled_components_.end()) {
+        EnsureNotRequired(type_id);
+        pooled_components_.erase(it);
       }
-      EnsureNotRequired(type_id);
-      pooled_components_.erase(it);
-    };
-    auto remove_local = [&]() -> auto {
-      auto it = std::ranges::find_if(
-        local_components_, [&](const auto& local_comp) -> auto {
+    } else {
+      const auto it = std::ranges::find_if(
+        local_components_, [type_id](const auto& local_comp) -> auto {
           return local_comp->GetTypeId() == type_id;
         });
-      if (it == local_components_.end()) {
-        return;
+      if (it != local_components_.end()) {
+        EnsureNotRequired(type_id);
+        local_components_.erase(it);
       }
-      EnsureNotRequired(type_id);
-      local_components_.erase(it);
-    };
-    if constexpr (IsPooledComponent<T>) {
-      remove_pooled();
-    } else {
-      remove_local();
     }
   }
 
@@ -317,6 +310,11 @@ protected:
    dependencies are not violated. Throws if the replacement would break
    dependency requirements or if allocation fails.
 
+   A component that others require can only be replaced by one of the same type.
+   Their `UpdateDependencies` is then called, so that they use the new one. This
+   is refused when one of them is shared with a copy of this composition, which
+   still has the old component.
+
    @tparam OldT   The type of the component to be replaced.
    @tparam NewT   The type of the new component (defaults to OldT).
    @tparam Args   Argument types for the new component's constructor.
@@ -325,7 +323,9 @@ protected:
    @return        Reference to the newly added component of type `NewT`.
 
    @throw ComponentError if replacement is invalid, dependencies are violated,
-   the component to replace does not exist, or allocation fails.
+   the component to replace does not exist, allocation fails, or a component
+   handed over by `std::unique_ptr` is null or not of type `NewT`. The
+   composition is then unchanged.
 
    ### Performance Characteristics
 
@@ -351,7 +351,7 @@ protected:
       "Cannot replace pooled with non-pooled or vice versa");
     std::unique_lock lock(mutex_);
     EnsureExists<OldT>();
-    auto old_id = OldT::ClassTypeId();
+    const auto old_id = OldT::ClassTypeId();
     if constexpr (!std::is_same_v<OldT, NewT>) {
       EnsureDoesNotExist<NewT>();
       EnsureNotRequired(old_id);
@@ -361,10 +361,13 @@ protected:
           throw ComponentError(
             "Cannot replace component; new component has dependencies on it");
         }
+        EnsureDependencies(NewT::ClassTypeId(), NewT::ClassDependencies());
       }
+    } else {
+      EnsureDependentsNotShared(old_id);
     }
 
-    Component* component;
+    Component* component { nullptr };
     if constexpr (IsPooledComponent<OldT>) {
       auto& pool = ComponentPoolRegistry::GetComponentPool<NewT>();
       auto new_handle = AllocatePooled<decltype(pool), NewT>(
@@ -388,6 +391,9 @@ protected:
     DCHECK_NOTNULL_F(component);
     if constexpr (IsComponentWithDependencies<NewT>) {
       UpdateComponentDependencies(*component);
+    }
+    if constexpr (std::is_same_v<OldT, NewT>) {
+      UpdateDependentsOf(old_id);
     }
     return static_cast<NewT&>(*component);
   }
@@ -417,10 +423,32 @@ private:
     EnsureExistence<T>(false);
   }
 
+  // A component handed over by pointer must exist, and really be a `T`.
+  template <IsComponent T, typename... Args>
+  static auto EnsureHandedOverAs(const Args&... args) -> void
+  {
+    const auto ensure = []<typename Arg>(const Arg& arg) -> void {
+      if constexpr (std::is_same_v<Arg, std::unique_ptr<T>>
+        || std::is_same_v<Arg, std::unique_ptr<Component>>) {
+        if (!arg) {
+          throw ComponentError("expecting a component, got a null pointer");
+        }
+        if (arg->GetTypeId() != T::ClassTypeId()) {
+          throw ComponentError(fmt::format("expecting a component {}, got {}",
+            T::ClassTypeNamePretty(), arg->GetTypeNamePretty()));
+        }
+      }
+    };
+    if constexpr (sizeof...(Args) == 1) {
+      (ensure(args), ...);
+    }
+  }
+
   // --- DRY Helper: Forward unique_ptr<T> or construct in-place ---
   template <IsComponent T, typename... Args>
   static auto MakeComponentPtr(Args&&... args) -> std::shared_ptr<Component>
   {
+    EnsureHandedOverAs<T>(args...);
     // Accept std::unique_ptr<T> or std::unique_ptr<Component>
     constexpr bool is_unique_ptr_derived
       = (std::is_same_v<std::decay_t<Args>, std::unique_ptr<T>> || ...);
@@ -442,6 +470,7 @@ private:
   template <typename Pool, typename T, typename... Args>
   static auto AllocatePooled(Pool& pool, Args&&... args) -> ResourceHandle
   {
+    EnsureHandedOverAs<T>(args...);
     if constexpr (sizeof...(Args) == 1
       && (std::is_same_v<std::decay_t<Args>, std::unique_ptr<T>> && ...)) {
       std::unique_ptr<Component> base_ptr
@@ -455,10 +484,12 @@ private:
   OXGN_COM_API auto EnsureDependencies(
     TypeId comp_id, std::span<const TypeId> dependencies) const -> void;
   OXGN_COM_API auto EnsureNotRequired(TypeId type_id) const -> void;
+  OXGN_COM_API auto EnsureDependentsNotShared(TypeId type_id) const -> void;
   OXGN_COM_NDAPI auto HasLocalComponentImpl(TypeId id) const -> bool;
   OXGN_COM_NDAPI auto HasPooledComponentImpl(TypeId id) const -> bool;
   OXGN_COM_API auto UpdateComponentDependencies(Component& component) noexcept
     -> void;
+  OXGN_COM_API auto UpdateDependentsOf(TypeId type_id) noexcept -> void;
   OXGN_COM_NDAPI auto GetComponentImpl(TypeId type_id) const
     -> const Component&;
   OXGN_COM_NDAPI auto GetComponentImpl(TypeId type_id) -> Component&;
