@@ -12,6 +12,7 @@
 #include <vector>
 
 #include <Oxygen/Base/Logging.h>
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Input/Action.h>
@@ -29,9 +30,8 @@ namespace {
 
 auto IsDigitalEvent(const InputEvent& event) -> bool
 {
-  const auto type = event.GetTypeId();
-  return type == oxygen::platform::KeyEvent::ClassTypeId()
-    || type == oxygen::platform::MouseButtonEvent::ClassTypeId();
+  return oxygen::Is<oxygen::platform::KeyEvent>(event)
+    || oxygen::Is<oxygen::platform::MouseButtonEvent>(event);
 }
 
 //! Whether a mapping on `mapping_slot` reads an event routed on `event_slot`.

@@ -17,6 +17,8 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Resource.h>
 #include <Oxygen/Composition/Object.h>
+#include <Oxygen/Composition/TypeQueries.h>
+#include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/Resources.h>
 #include <Oxygen/Core/SafeCall.h>
@@ -250,16 +252,15 @@ public:
 
    @see GetCamera, AttachCamera, DetachCamera
   */
-  template <typename T>
+  template <IsTyped T>
   auto GetCameraAs() noexcept -> std::optional<std::reference_wrapper<T>>
   {
     const auto camera_opt = GetCamera();
     if (!camera_opt) {
       return std::nullopt;
     }
-    return camera_opt->get().GetTypeId() == T::ClassTypeId()
-      ? std::optional { std::ref(static_cast<T&>(camera_opt->get())) }
-      : std::nullopt;
+    const auto camera = As<T>(camera_opt->get());
+    return camera ? std::optional { std::ref(*camera) } : std::nullopt;
   }
 
   //=== Light Attachment ===--------------------------------------------------//
@@ -301,16 +302,16 @@ public:
 
    @see AttachLight, DetachLight, ReplaceLight
   */
-  template <typename T>
+  template <IsTyped T>
   auto GetLightAs() noexcept -> std::optional<std::reference_wrapper<const T>>
   {
     const auto light_opt = GetLight();
     if (!light_opt) {
       return std::nullopt;
     }
-    return light_opt->get().GetTypeId() == T::ClassTypeId()
-      ? std::optional { std::cref(static_cast<const T&>(light_opt->get())) }
-      : std::nullopt;
+    const auto light = As<T>(light_opt->get());
+    return light ? std::optional { std::cref(std::as_const(*light)) }
+                 : std::nullopt;
   }
 
   //! Edit a detached copy and atomically replace the accepted light after

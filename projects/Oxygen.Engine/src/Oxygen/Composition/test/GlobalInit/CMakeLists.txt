@@ -6,8 +6,4 @@
 
 include(GTestHelpers)
 
-add_subdirectory("from_main")
 add_subdirectory("from_comp_lib")
-if(NOT BUILD_SHARED_LIBS)
-  add_subdirectory("from_cs_init")
-endif()

@@ -13,6 +13,7 @@
 #include <string_view>
 #include <utility>
 
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Core/Lighting/LightPhotometry.h>
 #include <Oxygen/Data/Schema/Generated.SceneComponents.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
@@ -211,42 +212,40 @@ namespace {
 auto ValidateLight(const Component& light)
   -> std::optional<LightValidationError>
 {
-  if (light.GetTypeId() == DirectionalLight::ClassTypeId()) {
-    return ValidateDirectional(static_cast<const DirectionalLight&>(light));
+  if (const auto directional = As<DirectionalLight>(light)) {
+    return ValidateDirectional(*directional);
   }
-  if (light.GetTypeId() == PointLight::ClassTypeId()) {
-    const auto& point = static_cast<const PointLight&>(light);
-    if (const auto error = ValidateCommon(point.Common())) {
+  if (const auto point = As<PointLight>(light)) {
+    if (const auto error = ValidateCommon(point->Common())) {
       return error;
     }
     if (const auto error
-      = ValidateLocal(point.GetRange(), point.GetSourceRadius())) {
+      = ValidateLocal(point->GetRange(), point->GetSourceRadius())) {
       return error;
     }
     if (!lighting::ResolvePointIntensityRgb(
-          point.GetLuminousFluxLm(), Modifiers(point.Common()))) {
+          point->GetLuminousFluxLm(), Modifiers(point->Common()))) {
       return Reject("luminous_flux_lm",
         "Resolved RGB candela must be finite, nonnegative and representable");
     }
     return {};
   }
-  if (light.GetTypeId() == SpotLight::ClassTypeId()) {
-    const auto& spot = static_cast<const SpotLight&>(light);
-    if (const auto error = ValidateCommon(spot.Common())) {
+  if (const auto spot = As<SpotLight>(light)) {
+    if (const auto error = ValidateCommon(spot->Common())) {
       return error;
     }
     if (const auto error
-      = ValidateLocal(spot.GetRange(), spot.GetSourceRadius())) {
+      = ValidateLocal(spot->GetRange(), spot->GetSourceRadius())) {
       return error;
     }
     const auto cone = lighting::ResolveSpotConeProfile(
-      spot.GetInnerConeAngleRadians(), spot.GetOuterConeAngleRadians());
+      spot->GetInnerConeAngleRadians(), spot->GetOuterConeAngleRadians());
     if (!cone) {
       return Reject("cone_angles",
         "Cone pair must be ordered, within a hemisphere and representable");
     }
     if (!lighting::ResolveSpotIntensityRgb(
-          spot.GetLuminousFluxLm(), *cone, Modifiers(spot.Common()))) {
+          spot->GetLuminousFluxLm(), *cone, Modifiers(spot->Common()))) {
       return Reject("luminous_flux_lm",
         "Resolved RGB candela must be finite, nonnegative and representable");
     }

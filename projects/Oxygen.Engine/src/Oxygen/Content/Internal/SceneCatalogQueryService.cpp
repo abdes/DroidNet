@@ -22,6 +22,7 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Content/IAssetLoader.h>
 #include <Oxygen/Content/Internal/ContentSourceView.h>
 #include <Oxygen/Content/Internal/IContentSource.h>
@@ -420,8 +421,7 @@ auto SceneCatalogQueryService::EnumerateMountedScenes(
     const auto source_id = layer.id;
     const auto source_key = source->GetSourceKey();
     const auto source_path = source->SourcePath();
-    const auto source_kind
-      = source->GetTypeId() == LooseCookedSource::ClassTypeId()
+    const auto source_kind = Is<LooseCookedSource>(*source)
       ? IAssetLoader::ContentSourceKind::kLooseCooked
       : IAssetLoader::ContentSourceKind::kPak;
 

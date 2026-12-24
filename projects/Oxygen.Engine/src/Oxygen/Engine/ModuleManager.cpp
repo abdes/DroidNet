@@ -215,7 +215,6 @@ auto ModuleManager::SubscribeModuleAttached(
         continue;
       }
       ModuleEvent ev {
-        .type_id = up->GetTypeId(),
         .name = std::string { up->GetName() },
         .module = observer_ptr<EngineModule> { up.get() },
       };
@@ -362,7 +361,6 @@ auto ModuleManager::RegisterModule(
   // subscribers_mutex_ to avoid deadlocks or reentrancy issues.
   {
     ModuleEvent ev {
-      .type_id = modules_.back()->GetTypeId(),
       .name = std::string { modules_.back()->GetName() },
       .module = observer_ptr<EngineModule> { modules_.back().get() },
     };

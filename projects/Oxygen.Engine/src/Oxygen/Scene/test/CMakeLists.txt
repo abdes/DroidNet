@@ -177,12 +177,7 @@ set_target_properties(
     FOLDER
       "Testing"
 )
-target_link_libraries(
-  "Oxygen.Scene.Example"
-  PRIVATE
-    oxygen::scene
-    $<$<NOT:$<BOOL:${BUILD_SHARED_LIBS}>>:oxygen::cs-init>
-)
+target_link_libraries("Oxygen.Scene.Example" PRIVATE oxygen::scene)
 
 # -- Scene Graph Pretty Printer ------------------------------------------------
 
@@ -193,12 +188,7 @@ set_target_properties(
     FOLDER
       "Testing"
 )
-target_link_libraries(
-  "Oxygen.Scene.PrettyPrinter"
-  PRIVATE
-    oxygen::scene
-    $<$<NOT:$<BOOL:${BUILD_SHARED_LIBS}>>:oxygen::cs-init>
-)
+target_link_libraries("Oxygen.Scene.PrettyPrinter" PRIVATE oxygen::scene)
 add_test_scene_factory_dependencies(Oxygen.Scene.PrettyPrinter)
 
 # -- Scene Environment Tests ---------------------------------------------------

@@ -4,15 +4,16 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <Oxygen/Base/TrulyGlobal.h>
 #include <Oxygen/Composition/ComponentPoolRegistry.h>
-#include <Oxygen/Composition/Internal/GetTrulySingleInstance.h>
 
-namespace oxygen {
+using oxygen::ComponentPoolRegistry;
+using oxygen::OtherCopies;
+
+OXYGEN_TRULY_GLOBAL(ComponentPoolRegistry, 1)
 
 auto ComponentPoolRegistry::Get() -> ComponentPoolRegistry&
 {
-  return composition::detail::GetTrulySingleInstance<ComponentPoolRegistry>(
-    "ComponentPoolRegistry");
+  return oxygen::GetTrulySingleInstance<ComponentPoolRegistry>(
+    kComponentPoolRegistryEntry, OtherCopies::kRefuse);
 }
-
-} // namespace oxygen

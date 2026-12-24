@@ -46,7 +46,6 @@ target_link_libraries(
     oxygen::host
     oxygen::base
     oxygen::clap
-    $<$<NOT:$<BOOL:${BUILD_SHARED_LIBS}>>:oxygen::cs-init>
     oxygen::oxco
     oxygen::platform
     oxygen::graphics-direct3d12

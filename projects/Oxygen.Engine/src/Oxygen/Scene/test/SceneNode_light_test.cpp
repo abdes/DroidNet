@@ -12,6 +12,7 @@
 #include <gtest/gtest.h>
 
 #include <Oxygen/Composition/Component.h>
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/LightValidation.h>
@@ -49,7 +50,7 @@ NOLINT_TEST_F(SceneNodeLightTest, AttachLight_AttachesDirectionalLight)
   EXPECT_TRUE(node.HasLight());
   const auto light_ref = node.GetLightAs<DirectionalLight>();
   ASSERT_TRUE(light_ref.has_value());
-  EXPECT_EQ(light_ref->get().GetTypeId(), DirectionalLight::ClassTypeId());
+  EXPECT_TRUE(oxygen::Is<DirectionalLight>(light_ref->get()));
 }
 
 //! Test that attaching a PointLight works as expected.
@@ -68,7 +69,7 @@ NOLINT_TEST_F(SceneNodeLightTest, AttachLight_AttachesPointLight)
   EXPECT_TRUE(node.HasLight());
   const auto light_ref = node.GetLightAs<PointLight>();
   ASSERT_TRUE(light_ref.has_value());
-  EXPECT_EQ(light_ref->get().GetTypeId(), PointLight::ClassTypeId());
+  EXPECT_TRUE(oxygen::Is<PointLight>(light_ref->get()));
 }
 
 //! Test that attaching a SpotLight works as expected.
@@ -87,7 +88,7 @@ NOLINT_TEST_F(SceneNodeLightTest, AttachLight_AttachesSpotLight)
   EXPECT_TRUE(node.HasLight());
   const auto light_ref = node.GetLightAs<SpotLight>();
   ASSERT_TRUE(light_ref.has_value());
-  EXPECT_EQ(light_ref->get().GetTypeId(), SpotLight::ClassTypeId());
+  EXPECT_TRUE(oxygen::Is<SpotLight>(light_ref->get()));
 }
 
 /*! Test that attaching a light fails if one already exists.

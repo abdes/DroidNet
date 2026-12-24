@@ -32,7 +32,7 @@
 #include <Oxygen/Commands/Command.h>
 #include <Oxygen/Commands/CommandRegistry.h>
 #include <Oxygen/Commands/Params.h>
-#include <Oxygen/Composition/Typed.h>
+#include <Oxygen/Composition/TypeErased.h>
 #include <Oxygen/Console/CVar.h>
 #include <Oxygen/Console/Console.h>
 #include <Oxygen/Core/AnyCache.h>
@@ -296,18 +296,10 @@ ScriptCompilationService::ScriptCompilationService(
   , l1_cache_(kL1ByteBudget)
   , persistent_cache_path_(std::move(persistent_cache_path))
 {
-  l1_cache_.GetPolicy().SetCostFunction(
-    [](const std::shared_ptr<void>& value, const TypeId type_id) -> size_t {
-      if (!value) {
-        return 1;
-      }
-      if (type_id == ScriptBytecodeBlob::ClassTypeId()) {
-        const auto blob
-          = std::static_pointer_cast<const ScriptBytecodeBlob>(value);
-        return std::max<size_t>(1, blob->Size());
-      }
-      return 1;
-    });
+  l1_cache_.GetPolicy().SetCostFunction([](const TypeErased& value) -> size_t {
+    const auto blob = As<ScriptBytecodeBlob>(value);
+    return blob ? std::max<size_t>(1, blob->Size()) : 1;
+  });
 
   if (!persistent_cache_path_.empty()) {
     auto load_failed = false;
@@ -835,7 +827,7 @@ auto ScriptCompilationService::TryGetCachedBytecode(
   const CompileKey compile_key) -> std::shared_ptr<const ScriptBytecodeBlob>
 {
   std::scoped_lock lock(l1_cache_mutex_);
-  auto cached = l1_cache_.Acquire<const ScriptBytecodeBlob>(
+  auto cached = l1_cache_.Acquire<ScriptBytecodeBlob>(
     compile_key.get(), oxygen::CheckoutOwner::kInternal);
   if (!cached) {
     return nullptr;

@@ -14,6 +14,7 @@
 #include <Oxygen/Composition/Composition.h>
 #include <Oxygen/Composition/Named.h>
 #include <Oxygen/Composition/ObjectMetadata.h>
+#include <Oxygen/Composition/TypedObject.h>
 #include <Oxygen/Core/Types/ByteUnits.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Core/Types/TextureType.h>
@@ -387,6 +388,7 @@ namespace oxygen::graphics {
 class Texture : public Composition,
                 public Named,
                 public std::enable_shared_from_this<Texture> {
+  OXYGEN_TYPED(Texture)
 public:
   using ViewDescriptionT = TextureViewDescription;
 

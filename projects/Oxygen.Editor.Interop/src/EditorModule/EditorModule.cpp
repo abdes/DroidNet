@@ -40,6 +40,7 @@
 #include <EditorModule/SurfaceRegistry.h>
 #include <EditorModule/ViewportInset.h>
 
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Content/AssetLoader.h>
 #include <Oxygen/Content/ContentMounts.h>
 #include <Oxygen/Content/OperationCancelledException.h>
@@ -368,7 +369,7 @@ namespace oxygen::interop::module {
         if (input_bindings_initialized_) {
           return;
         }
-        if (ev.type_id != oxygen::engine::InputSystem::ClassTypeId()) {
+        if (!oxygen::Is<oxygen::engine::InputSystem>(*ev.module)) {
           return;
         }
 

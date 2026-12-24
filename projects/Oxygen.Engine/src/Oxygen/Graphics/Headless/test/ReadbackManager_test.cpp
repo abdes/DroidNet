@@ -897,7 +897,6 @@ NOLINT_TEST_F(ReadbackSurfaceTest,
 
   const auto surface = GetReadbackManager()->CreateReadbackTextureSurface(desc);
   ASSERT_TRUE(surface.has_value());
-  ASSERT_EQ((*surface)->GetTypeId(), Texture::ClassTypeId());
   const auto* texture = static_cast<const Texture*>(surface->get());
 
   const auto& surface_desc

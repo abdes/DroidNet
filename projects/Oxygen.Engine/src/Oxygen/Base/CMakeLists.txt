@@ -84,6 +84,7 @@ set(
   "StringTypes.h"
   "StringUtils.h"
   "SystemError.h"
+  "TrulyGlobal.h"
   "TypeList.h"
   "Types/Geometry.h"
   "Types/Overload.h"
@@ -101,6 +102,7 @@ set(
   "Hex.cpp"
   "Sha256.cpp"
   "SystemError.cpp"
+  "TrulyGlobal.cpp"
   "Uuid.cpp"
 )
 set(
@@ -170,7 +172,13 @@ target_compile_definitions(
     $<$<PLATFORM_ID:Windows>:WIN32_LEAN_AND_MEAN>
 )
 
-target_link_libraries(${META_MODULE_TARGET} PUBLIC fmt::fmt-header-only)
+target_link_libraries(
+  ${META_MODULE_TARGET}
+  PUBLIC
+    fmt::fmt-header-only
+  PRIVATE
+    ${CMAKE_DL_LIBS}
+)
 
 # ------------------------------------------------------------------------------
 # Tests

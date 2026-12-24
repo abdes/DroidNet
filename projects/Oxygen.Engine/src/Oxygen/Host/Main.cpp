@@ -25,29 +25,6 @@
 
 #include <Oxygen/Base/Logging.h>
 
-// When not building with shared libraries / DLLs, make sure to link the main
-// executable (statically) with the component system initialization library:
-//
-// target_link_libraries(
-//   ${META_MODULE_TARGET}
-//   PRIVATE
-//     $<$<NOT:$<BOOL:${BUILD_SHARED_LIBS}>>:oxygen::cs-init>
-// )
-//
-// The linker will optimize the library out if it is not being used, so we force
-// link it by calling its initialization function and storing the result in an
-// unused variable.
-namespace oxygen {
-class TypeRegistry;
-} // namespace oxygen
-extern "C" auto InitializeTypeRegistry() -> oxygen::TypeRegistry*;
-namespace {
-// A C function: it cannot throw.
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization)
-[[maybe_unused]] const auto* const ts_registry_unused
-  = InitializeTypeRegistry();
-} // namespace
-
 // The real main entry point for the application.
 extern "C" auto MainImpl(std::span<const char*> args) -> int;
 

@@ -25,7 +25,7 @@
 |  ✅  | Create comprehensive test suite for Resource template metaprogramming system                                                                                                                        |
 |  ✅  | Implement thread-safe ComponentPool template with compile-time type resolution and contiguous storage                                                                                               |
 |  ✅  | Implement ComponentPoolRegistry class that manages ComponentPool instances using GetTrulySingleInstance                                                                                             |
-|  ✅  | Add ComponentPoolRegistry initialization function to cs_init.cpp for global singleton system                                                                                                        |
+|  ✅  | Make ComponentPoolRegistry a truly global object of the program                                                                                                                                     |
 |  ✅  | Refactor `Composition` for hybrid storage: add dual containers (unique and pooled)                                                                                                                  |
 |  ✅  | Implement compile-time storage selection: Update `AddComponent`, `GetComponent`, `RemoveComponent`, and related APIs to use `if constexpr` and type traits to select the correct storage.           |
 |  ✅  | Update component declaration macros: Ensure `OXYGEN_COMPONENT` and (if needed) `OXYGEN_RESOURCE_COMPONENT` macros correctly detect and register pooled vs. non-pooled components.                   |
@@ -126,7 +126,8 @@ created through the composition system.
 
 ## Resource Types List
 
-The implemented solution uses template metaprogramming instead of runtime mechanisms to ensure:
+The implemented solution uses template metaprogramming instead of runtime
+mechanisms to ensure:
 
 1. **Zero Runtime Overhead**: All type resolution happens at compile time
 2. **No RTTI Dependency**: Works in environments where RTTI is disabled
@@ -234,7 +235,7 @@ The **ComponentPoolRegistry** serves as the central coordination point for
 managing component pools across the entire engine. Its design follows several
 key architectural principles:
 
-**Cross-Module Singleton Pattern**: Utilizes `GetTrulySingleInstance` to ensure
+**Cross-Module Singleton Pattern**: Utilizes `OXYGEN_TRULY_GLOBAL` to ensure
 exactly one registry exists across all DLLs and modules. This prevents the
 common pitfall where different modules create separate singleton instances,
 leading to fragmented pool management and resource inconsistencies.
@@ -318,14 +319,14 @@ overhead and a unified API.
 
 - **Dual containers** in `ComponentManager`:
   - `std::unordered_map<TypeId, ResourceHandle> pooled_components_` for pooled.
-  - `ComponentsCollection components_` and `std::unordered_map<TypeId, size_t>
-component_index_` for unique.
+  - `ComponentsCollection components_` and
+    `std::unordered_map<TypeId, size_t> component_index_` for unique.
 - All access is protected by a `mutable std::shared_mutex mutex_` in the
   `Composition` class.
-- All major APIs (`AddComponent`, `GetComponent`, `RemoveComponent`) use `if
-constexpr (PooledComponent<T>)` to select the correct storage path. Locking is
-  performed in the `Composition` class before any routing or dispatch to
-  `ComponentManager`.
+- All major APIs (`AddComponent`, `GetComponent`, `RemoveComponent`) use
+  `if constexpr (PooledComponent<T>)` to select the correct storage path.
+  Locking is performed in the `Composition` class before any routing or dispatch
+  to `ComponentManager`.
 
 **Example for `GetComponent`:**
 
@@ -409,8 +410,10 @@ private:
 
 - Use pooled components for high-frequency, bulk-accessed data.
 - Use unique components for per-entity or rarely accessed data.
-- Always use the provided macros and registration lists to ensure correct storage and type safety.
-- Avoid storing raw pointers to pooled components; always use handles for pooled types.
+- Always use the provided macros and registration lists to ensure correct
+  storage and type safety.
+- Avoid storing raw pointers to pooled components; always use handles for pooled
+  types.
 
 ## Copy, Move, and Clone Semantics
 
@@ -496,7 +499,8 @@ local and pooled components to optimize memory usage and performance:
 Composition my_comp(/*local_capacity=*/8, /*pooled_capacity=*/16);
 ```
 
-This avoids unnecessary reallocations if you know the expected number of components in advance.
+This avoids unnecessary reallocations if you know the expected number of
+components in advance.
 
 ## Performance Benchmarks
 
@@ -511,17 +515,25 @@ This avoids unnecessary reallocations if you know the expected number of compone
 
 ### Key Takeaways
 
-- **Direct pool iteration** is the fastest access pattern by a wide margin, even with fragmentation.
-- **Fragmentation** increases iteration time by about 20%, but the absolute cost is still very low.
-- **Random access to pooled components** is the slowest pattern, due to indirection and poor cache locality.
-- **Hybrid and local random access** are faster, but still much slower than direct pool iteration.
-- **Sequential access** is always better than random for pooled/hybrid, but for local, the difference is small due to good cache locality.
+- **Direct pool iteration** is the fastest access pattern by a wide margin, even
+  with fragmentation.
+- **Fragmentation** increases iteration time by about 20%, but the absolute cost
+  is still very low.
+- **Random access to pooled components** is the slowest pattern, due to
+  indirection and poor cache locality.
+- **Hybrid and local random access** are faster, but still much slower than
+  direct pool iteration.
+- **Sequential access** is always better than random for pooled/hybrid, but for
+  local, the difference is small due to good cache locality.
 
 ### Summary
 
 - For maximum performance, prefer direct pool iteration for pooled components.
 - Fragmentation has a moderate but manageable impact on iteration speed.
-- Use local (non-pooled) components for data that is not accessed in bulk or does not benefit from pooling.
-- Use pooled components for high-frequency, bulk-accessed data to maximize cache locality and minimize access overhead.
+- Use local (non-pooled) components for data that is not accessed in bulk or
+  does not benefit from pooling.
+- Use pooled components for high-frequency, bulk-accessed data to maximize cache
+  locality and minimize access overhead.
 
-For more details or to see the benchmark code, see `src/Oxygen/Composition/Benchmarks/composition_benchmark.cpp`.
+For more details or to see the benchmark code, see
+`src/Oxygen/Composition/Benchmarks/composition_benchmark.cpp`.

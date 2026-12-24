@@ -35,6 +35,7 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/ScopeGuard.h>
 #include <Oxygen/Base/Types/Geometry.h>
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Config/EngineConfig.h>
 #include <Oxygen/Config/PathFinder.h>
 #include <Oxygen/Content/CollisionShapeData.h>
@@ -493,13 +494,9 @@ void SceneLoaderService::OnPhysicsSceneLoaded(
 
 void SceneLoaderService::OnModuleAttached(const engine::ModuleEvent& event)
 {
-  if (event.type_id != physics::PhysicsModule::ClassTypeId()) {
-    return;
+  if (const auto physics = As<physics::PhysicsModule>(event.module)) {
+    physics_module_ = physics;
   }
-  physics_module_ = observer_ptr<physics::PhysicsModule> {
-    // NOLINTNEXTLINE(*-static-cast-downcast)
-    static_cast<physics::PhysicsModule*>(event.module.get()),
-  };
 }
 
 auto SceneLoaderService::ResolvePhysicsModule()

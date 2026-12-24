@@ -21,6 +21,7 @@
 #include <Oxygen/Base/Resource.h>
 #include <Oxygen/Base/ResourceHandle.h>
 #include <Oxygen/Composition/Component.h>
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Core/Scripting/ScriptExecutable.h>
 #include <Oxygen/Data/ScriptAsset.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
@@ -49,9 +50,8 @@ using oxygen::scene::SpotLight;
 namespace {
 auto IsCamera(const oxygen::Component& component) -> bool
 {
-  const auto type_id = component.GetTypeId();
-  return type_id == PerspectiveCamera::ClassTypeId()
-    || type_id == OrthographicCamera::ClassTypeId();
+  return oxygen::Is<PerspectiveCamera>(component)
+    || oxygen::Is<OrthographicCamera>(component);
 }
 } // namespace
 
@@ -488,10 +488,10 @@ auto SceneNode::AttachCamera(std::unique_ptr<Component> camera) noexcept -> bool
       DCHECK_NOTNULL_F(state.scene);
       DCHECK_NOTNULL_F(state.node_impl);
 
-      const auto type_id = camera->GetTypeId();
       if (!IsCamera(*camera)) {
-        LOG_F(ERROR, "Unsupported camera type: {}/{}. SceneNode: {}", type_id,
-          camera->GetTypeNamePretty(), nostd::to_string(*this));
+        LOG_F(ERROR, "Unsupported camera type: {}/{}. SceneNode: {}",
+          camera->GetTypeId(), camera->GetTypeNamePretty(),
+          nostd::to_string(*this));
         return false;
       }
       if (state.node_impl->HasComponent<PerspectiveCamera>()
@@ -504,7 +504,7 @@ auto SceneNode::AttachCamera(std::unique_ptr<Component> camera) noexcept -> bool
       }
 
       try {
-        if (type_id == PerspectiveCamera::ClassTypeId()) {
+        if (oxygen::Is<PerspectiveCamera>(*camera)) {
           state.node_impl->AddComponent<PerspectiveCamera>(std::move(camera));
         } else {
           state.node_impl->AddComponent<OrthographicCamera>(std::move(camera));
@@ -601,10 +601,10 @@ auto SceneNode::ReplaceCamera(std::unique_ptr<Component> camera) noexcept
       DCHECK_NOTNULL_F(state.scene);
       DCHECK_NOTNULL_F(state.node_impl);
 
-      const auto type_id = camera->GetTypeId();
       if (!IsCamera(*camera)) {
-        LOG_F(ERROR, "Unsupported camera type: {}/{}. SceneNode: {}", type_id,
-          camera->GetTypeNamePretty(), nostd::to_string(*this));
+        LOG_F(ERROR, "Unsupported camera type: {}/{}. SceneNode: {}",
+          camera->GetTypeId(), camera->GetTypeNamePretty(),
+          nostd::to_string(*this));
         return false;
       }
 
@@ -621,7 +621,7 @@ auto SceneNode::ReplaceCamera(std::unique_ptr<Component> camera) noexcept
         }
       };
       try {
-        if (type_id == PerspectiveCamera::ClassTypeId()) {
+        if (oxygen::Is<PerspectiveCamera>(*camera)) {
           install.template operator()<PerspectiveCamera>();
         } else {
           install.template operator()<OrthographicCamera>();
@@ -829,10 +829,8 @@ auto SceneNode::CommitLightCandidate(const Component& candidate,
         return reject(
           { .field = "type", .message = "The node already owns a light" });
       }
-      if (candidate.GetTypeId() == DirectionalLight::ClassTypeId()) {
-        // Components carry no RTTI across modules; GetTypeId() checked it.
-        const auto slot = static_cast<const DirectionalLight&>(candidate)
-                            .GetAtmosphereLightSlot();
+      if (const auto sun = oxygen::As<DirectionalLight>(candidate)) {
+        const auto slot = sun->GetAtmosphereLightSlot();
         const bool retains_slot
           = state.node_impl->HasComponent<DirectionalLight>()
           && state.node_impl->GetComponent<DirectionalLight>()
@@ -861,7 +859,7 @@ auto SceneNode::CommitLightCandidate(const Component& candidate,
             });
           }
           state.node_impl->GetComponent<T>().CopyPropertiesFrom(
-            static_cast<const T&>(candidate));
+            *oxygen::As<T>(candidate));
           return true;
         }
         // A composition rule (such as another component requiring the old
@@ -884,11 +882,10 @@ auto SceneNode::CommitLightCandidate(const Component& candidate,
         }
         return true;
       };
-      const auto type_id = candidate.GetTypeId();
       bool installed = false;
-      if (type_id == DirectionalLight::ClassTypeId()) {
+      if (oxygen::Is<DirectionalLight>(candidate)) {
         installed = install.template operator()<DirectionalLight>();
-      } else if (type_id == PointLight::ClassTypeId()) {
+      } else if (oxygen::Is<PointLight>(candidate)) {
         installed = install.template operator()<PointLight>();
       } else {
         installed = install.template operator()<SpotLight>();

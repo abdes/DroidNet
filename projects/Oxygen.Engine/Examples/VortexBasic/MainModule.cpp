@@ -35,6 +35,7 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Content/ResourceKey.h>
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/FrameContext.h>
@@ -350,14 +351,14 @@ auto MainModule::OnHostAttached(observer_ptr<IAsyncEngine> engine) -> bool
 
   renderer_subscription_ = engine->SubscribeModuleAttached(
     [this](const engine::ModuleEvent& event) -> void {
-      if (event.type_id != vortex::Renderer::ClassTypeId()) {
+      const auto renderer = As<vortex::Renderer>(event.module);
+      if (!renderer) {
         return;
       }
-      auto& renderer = static_cast<vortex::Renderer&>(*event.module);
-      renderer.SetGroundGridConfig(vortex::GroundGridConfig {
+      renderer->SetGroundGridConfig(vortex::GroundGridConfig {
         .enabled = scene_options_.with_grid,
       });
-      renderer.SetShaderDebugMode(shader_debug_mode_);
+      renderer->SetShaderDebugMode(shader_debug_mode_);
     },
     true);
   return true;

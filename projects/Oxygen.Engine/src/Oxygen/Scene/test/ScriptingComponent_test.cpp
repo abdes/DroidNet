@@ -11,6 +11,7 @@
 #include <string>
 #include <utility>
 
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Core/Scripting/ScriptExecutable.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
@@ -201,7 +202,7 @@ NOLINT_TEST_F(
 
   const auto clone = component_.Clone();
   ASSERT_NE(clone, nullptr);
-  ASSERT_EQ(clone->GetTypeId(), ScriptingComponent::ClassTypeId());
+  ASSERT_TRUE(oxygen::Is<ScriptingComponent>(*clone));
   // C++ RTTI is disabled; the engine's type ID was checked immediately above.
   const auto& cloned = static_cast<const ScriptingComponent&>(*clone);
   EXPECT_NE(cloned.IncarnationId(), original);

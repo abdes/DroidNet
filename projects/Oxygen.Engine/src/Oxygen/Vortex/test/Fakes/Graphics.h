@@ -1038,7 +1038,6 @@ public:
   {
     //! In-memory texture used by the fake graphics for uploads.
     class FakeTexture final : public Texture {
-      OXYGEN_TYPED(FakeTexture)
     public:
       FakeTexture(const std::string_view name, TextureDesc desc,
         SrvViewCreationLog* srv_view_log, observer_ptr<const bool> view_failure)
@@ -1165,7 +1164,6 @@ public:
     }
     //! In-memory staging buffer used by the fake graphics for uploads.
     class FakeBuffer final : public Buffer {
-      OXYGEN_TYPED(FakeBuffer)
     public:
       FakeBuffer(const std::string_view name, const uint64_t size,
         const BufferUsage usage, const BufferMemory memory,

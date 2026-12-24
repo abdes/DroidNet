@@ -20,6 +20,7 @@
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Composition/ObjectMetadata.h>
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Console/CVar.h>
 #include <Oxygen/Console/Console.h>
 #include <Oxygen/Core/FrameContext.h>
@@ -298,12 +299,11 @@ auto InputSystem::RouteInputEvent(const InputEvent& event)
   }
 
   std::optional<InputSlot> slot;
-  if (const auto event_type = event.GetTypeId();
-    event_type == KeyEvent::ClassTypeId()) {
+  if (Is<KeyEvent>(event)) {
     DCHECK_F(event.HasComponent<KeyComponent>());
     slot = InputSlots::GetInputSlotForKey(
       event.GetComponent<KeyComponent>().GetKeyInfo().GetKeyCode());
-  } else if (event_type == MouseButtonEvent::ClassTypeId()) {
+  } else if (Is<MouseButtonEvent>(event)) {
     DCHECK_F(event.HasComponent<MouseButtonComponent>());
     using enum platform::MouseButton;
     switch (event.GetComponent<MouseButtonComponent>().GetButton()) {
@@ -325,14 +325,14 @@ auto InputSystem::RouteInputEvent(const InputEvent& event)
     case kNone:
       break;
     }
-  } else if (event_type == MouseMotionEvent::ClassTypeId()) {
+  } else if (Is<MouseMotionEvent>(event)) {
     DCHECK_F(event.HasComponent<MouseMotionComponent>());
     const auto [dx, dy]
       = event.GetComponent<MouseMotionComponent>().GetMotion();
     if (dx != 0.0F || dy != 0.0F) {
       slot = InputSlots::MouseXY;
     }
-  } else if (event_type == MouseWheelEvent::ClassTypeId()) {
+  } else if (Is<MouseWheelEvent>(event)) {
     DCHECK_F(event.HasComponent<MouseWheelComponent>());
     // Every wheel event is routed on MouseWheelXY; contexts fan it out to
     // the axis and direction slots that read it.

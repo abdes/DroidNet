@@ -18,6 +18,7 @@
 #include <Oxygen/Base/ResourceTable.h>
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Composition/Detail/ComponentPoolUntyped.h>
+#include <Oxygen/Composition/TypeQueries.h>
 
 namespace oxygen {
 
@@ -382,7 +383,7 @@ private:
   void EnsureCorrectType(Component* comp_ptr) const
   {
     DCHECK_NOTNULL_F(comp_ptr);
-    if (comp_ptr->GetTypeId() != PooledComponentType::ClassTypeId()) {
+    if (!Is<PooledComponentType>(*comp_ptr)) {
       auto msg = fmt::format(
         "ComponentPool::Allocate: type mismatch; expected {}/{} but got {}/{}",
         PooledComponentType::ClassTypeId(),

@@ -146,6 +146,7 @@ NOLINT_TEST(FrameContext_basic_test, ModuleDataQueries)
   ctx.SetCurrentPhase(PhaseId::kSceneMutation, Tag::Get());
 
   struct AnotherPayload {
+    using TypedClass = AnotherPayload;
     static constexpr auto ClassTypeId() -> oxygen::TypeId
     {
       return 0xABCDEF02ULL;
@@ -716,6 +717,7 @@ NOLINT_TEST(FrameContext_basic_test, ModuleDataKeysAndMembership)
   ctx.SetCurrentPhase(PhaseId::kSceneMutation, Tag::Get());
   ctx.StageModuleData<TestPayload>(TestPayload { 1 });
   struct P2 {
+    using TypedClass = P2;
     static constexpr auto ClassTypeId() -> oxygen::TypeId
     {
       return 0xABCDEF10ULL;
@@ -771,6 +773,7 @@ NOLINT_TEST(FrameContext_basic_test, MoveOnlyPayloadStagingAndAccess)
   ctx.SetCurrentPhase(PhaseId::kSceneMutation, Tag::Get());
 
   struct MoveOnlyPayload {
+    using TypedClass = MoveOnlyPayload;
     static constexpr auto ClassTypeId() -> oxygen::TypeId
     {
       return 0xABCDEF20ULL;
@@ -816,6 +819,7 @@ NOLINT_TEST(FrameContext_basic_test, ModuleDataExactKeysSet)
   ctx.SetCurrentPhase(PhaseId::kSceneMutation, Tag::Get());
 
   struct P3 {
+    using TypedClass = P3;
     static constexpr auto ClassTypeId() -> oxygen::TypeId
     {
       return 0xABCDEF30ULL;

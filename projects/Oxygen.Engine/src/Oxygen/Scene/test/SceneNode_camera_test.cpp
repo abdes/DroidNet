@@ -10,6 +10,7 @@
 #include "./SceneNode_test.h"
 
 #include <Oxygen/Composition/Component.h>
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Light/PointLight.h>
@@ -46,8 +47,7 @@ NOLINT_TEST_F(SceneNodeCameraTest, AttachCamera_AttachesPerspectiveCamera)
   EXPECT_TRUE(node.HasCamera());
   const auto camera_ref = node.GetCameraAs<PerspectiveCamera>();
   ASSERT_HAS_VALUE(camera_ref);
-  EXPECT_EQ(camera_ref->get().GetTypeId(),
-    oxygen::scene::PerspectiveCamera::ClassTypeId());
+  EXPECT_TRUE(oxygen::Is<oxygen::scene::PerspectiveCamera>(camera_ref->get()));
 }
 
 //! Test that attaching an OrthographicCamera works as expected.
@@ -66,8 +66,7 @@ NOLINT_TEST_F(SceneNodeCameraTest, AttachCamera_AttachesOrthographicCamera)
   EXPECT_TRUE(node.HasCamera());
   const auto camera_ref = node.GetCameraAs<OrthographicCamera>();
   ASSERT_HAS_VALUE(camera_ref);
-  EXPECT_EQ(camera_ref->get().GetTypeId(),
-    oxygen::scene::OrthographicCamera::ClassTypeId());
+  EXPECT_TRUE(oxygen::Is<oxygen::scene::OrthographicCamera>(camera_ref->get()));
 }
 
 /*! Test that attaching a camera fails if one already exists.
@@ -158,8 +157,7 @@ NOLINT_TEST_F(SceneNodeCameraTest, ReplaceCamera_ReplacesExistingCamera)
   EXPECT_TRUE(node.HasCamera());
   const auto camera_ref = node.GetCameraAs<PerspectiveCamera>();
   ASSERT_HAS_VALUE(camera_ref);
-  EXPECT_EQ(camera_ref->get().GetTypeId(),
-    oxygen::scene::PerspectiveCamera::ClassTypeId());
+  EXPECT_TRUE(oxygen::Is<oxygen::scene::PerspectiveCamera>(camera_ref->get()));
 }
 
 //! Test that ReplaceCamera acts like Attach if no camera is present.
@@ -277,7 +275,7 @@ NOLINT_TEST_F(SceneNodeCameraTest, GetCameraAs_ReturnsCorrectType_Perspective)
 
   // Assert
   ASSERT_HAS_VALUE(cam_ref);
-  EXPECT_EQ(cam_ref->get().GetTypeId(), PerspectiveCamera::ClassTypeId());
+  EXPECT_TRUE(oxygen::Is<PerspectiveCamera>(cam_ref->get()));
 }
 
 //! Test that GetCameraAs returns correct type for OrthographicCamera.
@@ -293,7 +291,7 @@ NOLINT_TEST_F(SceneNodeCameraTest, GetCameraAs_ReturnsCorrectType_Orthographic)
 
   // Assert
   ASSERT_HAS_VALUE(cam_ref);
-  EXPECT_EQ(cam_ref->get().GetTypeId(), OrthographicCamera::ClassTypeId());
+  EXPECT_TRUE(oxygen::Is<OrthographicCamera>(cam_ref->get()));
 }
 
 //! Test that GetCameraAs returns nullopt if no camera is attached.

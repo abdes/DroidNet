@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <concepts>
 #include <memory>
 #include <span>
 #include <unordered_map>
@@ -15,6 +16,9 @@
 
 #include <Oxygen/Base/Hash.h>
 #include <Oxygen/Base/Macros.h>
+#include <Oxygen/Composition/TypeErased.h>
+#include <Oxygen/Composition/TypeQueries.h>
+#include <Oxygen/Composition/TypeSystem.h>
 #include <Oxygen/Composition/TypedObject.h>
 #include <Oxygen/Content/Internal/ContentIdentity.h>
 #include <Oxygen/Content/Internal/ContentPublication.h>
@@ -136,24 +140,20 @@ public:
     return found != textures_.end() ? &found->second : nullptr;
   }
 
-  template <std::derived_from<data::Asset> T>
+  template <IsTyped T>
+    requires std::derived_from<T, data::Asset>
   [[nodiscard]] auto FindAsset(const data::AssetKey& key) const
     -> std::shared_ptr<T>
   {
     const auto found = assets_.find(key);
-    return found != assets_.end()
-        && found->second.publication.type == T::ClassTypeId()
-      ? std::static_pointer_cast<T>(found->second.owner)
-      : nullptr;
+    return found != assets_.end() ? As<T>(found->second.owner) : nullptr;
   }
-  template <std::derived_from<Object> T>
+  template <IsTyped T>
+    requires std::derived_from<T, Object>
   [[nodiscard]] auto FindResource(ResourceKey key) const -> std::shared_ptr<T>
   {
     const auto found = resources_.find(key);
-    return found != resources_.end()
-        && found->second.publication.type == T::ClassTypeId()
-      ? std::static_pointer_cast<T>(found->second.owner)
-      : nullptr;
+    return found != resources_.end() ? As<T>(found->second.owner) : nullptr;
   }
   [[nodiscard]] auto TryBeginAsset(const data::AssetKey& key, TypeId type)
     -> bool
@@ -169,40 +169,39 @@ public:
       .second;
   }
 
-  template <std::derived_from<data::Asset> T>
+  template <IsTyped T>
+    requires std::derived_from<T, data::Asset>
   auto AddAsset(ContentAcquisition acquired) -> std::shared_ptr<T>
   {
-    if (!acquired || acquired.publication.type != T::ClassTypeId()) {
+    auto owned = As<T>(acquired.owner);
+    if (!owned) {
       return {};
     }
-    auto owned = std::static_pointer_cast<T>(std::move(acquired.owner));
-    const auto [found, inserted]
-      = assets_.insert_or_assign(owned->GetAssetKey(),
-        BoundAsset {
-          .key = owned->GetAssetKey(),
-          .publication = std::move(acquired.publication),
-          .owner = owned,
-        });
-    static_cast<void>(inserted);
-    return std::static_pointer_cast<T>(found->second.owner);
+    assets_.insert_or_assign(owned->GetAssetKey(),
+      BoundAsset {
+        .key = owned->GetAssetKey(),
+        .publication = std::move(acquired.publication),
+        .owner = owned,
+      });
+    return owned;
   }
 
-  template <std::derived_from<Object> T>
+  template <IsTyped T>
+    requires std::derived_from<T, Object>
   auto AddResource(ResourceKey key, ContentAcquisition acquired)
     -> std::shared_ptr<T>
   {
-    if (!acquired || acquired.publication.type != T::ClassTypeId()) {
+    auto owned = As<T>(acquired.owner);
+    if (!owned) {
       return {};
     }
-    auto owned = std::static_pointer_cast<T>(std::move(acquired.owner));
-    const auto [found, inserted] = resources_.insert_or_assign(key,
+    resources_.insert_or_assign(key,
       BoundResource {
         .key = key,
         .publication = std::move(acquired.publication),
         .owner = owned,
       });
-    static_cast<void>(inserted);
-    return std::static_pointer_cast<T>(found->second.owner);
+    return owned;
   }
 
   [[nodiscard]] auto Freeze(ContentId identity,

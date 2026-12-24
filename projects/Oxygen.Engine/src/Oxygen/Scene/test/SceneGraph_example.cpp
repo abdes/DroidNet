@@ -27,7 +27,6 @@
 #include <glm/trigonometric.hpp>
 
 #include <Oxygen/Base/Logging.h>
-#include <Oxygen/Composition/TypeSystem.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/Flags.h>
@@ -35,16 +34,6 @@
 using oxygen::scene::Scene;
 using oxygen::scene::SceneNode;
 using oxygen::scene::SceneNodeFlags;
-
-// When not building with shared libraries / DLLs, make sure to link the main
-// executable (statically) with the type registry initialization library.
-namespace oxygen {
-class TypeRegistry;
-} // namespace oxygen
-extern "C" auto InitializeTypeRegistry() -> oxygen::TypeRegistry*;
-namespace {
-[[maybe_unused]] const auto* const kTsRegistryUnused = InitializeTypeRegistry();
-} // namespace
 
 namespace {
 

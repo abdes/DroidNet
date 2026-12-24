@@ -11,6 +11,7 @@
 #include <Oxygen/Composition/Composition.h>
 #include <Oxygen/Composition/Named.h>
 #include <Oxygen/Composition/ObjectMetadata.h>
+#include <Oxygen/Composition/TypedObject.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Graphics/Common/Concepts.h>
 #include <Oxygen/Graphics/Common/NativeObject.h>
@@ -53,6 +54,7 @@ struct SamplerDesc {
 class Sampler : public Composition,
                 public Named,
                 public std::enable_shared_from_this<Sampler> {
+  OXYGEN_TYPED(Sampler)
 public:
   explicit Sampler(std::string_view name)
   {

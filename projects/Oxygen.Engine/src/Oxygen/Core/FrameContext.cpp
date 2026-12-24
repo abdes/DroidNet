@@ -21,6 +21,7 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Composition/TypeErased.h>
 #include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Core/EngineTag.h>
 #include <Oxygen/Core/FrameContext.h>
@@ -496,8 +497,7 @@ auto FrameContext::GetStagingModuleData() noexcept -> ModuleDataMutable&
   return staged_module_data_;
 }
 
-auto FrameContext::StageModuleDataErased(
-  TypeId type_id, std::shared_ptr<void> data) -> void
+auto FrameContext::StageModuleDataErased(TypeErased data) -> void
 {
   // Allow staging during mutation phases, or during the Snapshot phase where
   // modules may contribute to the snapshot.
@@ -507,10 +507,10 @@ auto FrameContext::StageModuleDataErased(
   std::unique_lock lock(staged_module_mutex_);
 
   // Check for duplicates
+  const auto type_id = data.GetTypeId();
   if (staged_module_data_.data_.contains(type_id)) {
     throw std::invalid_argument("TypeId already staged");
   }
 
-  // Store an owning pointer without RTTI; value already allocated by caller.
   staged_module_data_.data_[type_id] = std::move(data);
 }

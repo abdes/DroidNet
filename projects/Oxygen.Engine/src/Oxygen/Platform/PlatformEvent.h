@@ -4,6 +4,7 @@
 #include <type_traits>
 
 #include <Oxygen/Composition/Object.h>
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Composition/TypedObject.h>
 
 namespace oxygen::platform {
@@ -70,9 +71,7 @@ public:
   template <NativeEventType T>
   [[nodiscard]] auto NativeEventAs() const noexcept(false)
   {
-    auto my_impl_type = impl_->GetTypeId();
-    auto requested_type = PlatformEventImpl<T>::ClassTypeId();
-    return my_impl_type == requested_type
+    return Is<PlatformEventImpl<T>>(*impl_)
       ? static_cast<T*>(impl_->NativeEvent())
       : nullptr;
   }

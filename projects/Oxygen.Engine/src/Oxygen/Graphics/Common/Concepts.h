@@ -9,8 +9,7 @@
 #include <concepts>
 #include <type_traits>
 
-// TODO: Replace this include when the header is moved to Base
-#include <Oxygen/Composition/TypeSystem.h>
+#include <Oxygen/Composition/Typed.h>
 
 namespace oxygen::graphics {
 
@@ -20,20 +19,31 @@ class Texture;
 class Buffer;
 class Sampler;
 
+//! For resources that are not textures, buffers or samplers.
 struct RegisteredResource { };
 
-template <typename T>
-concept TextureResource = std::is_base_of_v<Texture, std::remove_cvref_t<T>>;
+//! `T` is in the family of `Base`: it is one, and answers with its type.
+/*!
+ A class below `Base` that is `OXYGEN_TYPED` too has left the family. Whoever
+ looks for a `Base` would not find it.
+*/
+template <typename T, typename Base>
+concept InFamilyOf = std::is_base_of_v<Base, std::remove_cvref_t<T>>
+  && std::same_as<typename std::remove_cvref_t<T>::TypedClass, Base>;
 
 template <typename T>
-concept BufferResource = std::is_base_of_v<Buffer, std::remove_cvref_t<T>>;
+concept TextureResource = InFamilyOf<T, Texture>;
 
 template <typename T>
-concept SamplerResource = std::is_base_of_v<Sampler, std::remove_cvref_t<T>>;
+concept BufferResource = InFamilyOf<T, Buffer>;
+
+template <typename T>
+concept SamplerResource = InFamilyOf<T, Sampler>;
 
 template <typename T>
 concept AnyResource
-  = std::is_base_of_v<RegisteredResource, std::remove_cvref_t<T>>;
+  = std::is_base_of_v<RegisteredResource, std::remove_cvref_t<T>>
+  && IsTyped<typename std::remove_cvref_t<T>::TypedClass>;
 
 template <typename T>
 concept ViewDescription = std::equality_comparable<T> && requires(T vk) {
@@ -43,11 +53,8 @@ concept ViewDescription = std::equality_comparable<T> && requires(T vk) {
 };
 
 template <typename T>
-concept SupportedResource = (TextureResource<T> || BufferResource<T>
-                              || SamplerResource<T> || AnyResource<T>)
-  && requires {
-       { T::ClassTypeId() } -> std::convertible_to<TypeId>;
-     };
+concept SupportedResource = TextureResource<T> || BufferResource<T>
+  || SamplerResource<T> || AnyResource<T>;
 
 template <typename T>
 concept ResourceWithViews = SupportedResource<T> && requires {

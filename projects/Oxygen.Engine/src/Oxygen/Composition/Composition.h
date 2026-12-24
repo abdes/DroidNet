@@ -22,6 +22,8 @@
 #include <Oxygen/Composition/ComponentPool.h>
 #include <Oxygen/Composition/ComponentPoolRegistry.h>
 #include <Oxygen/Composition/Object.h>
+#include <Oxygen/Composition/TypeQueries.h>
+#include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Composition/api_export.h>
 
 namespace oxygen {
@@ -122,7 +124,7 @@ public:
   OXGN_COM_API auto operator=(Composition&& other) noexcept -> Composition&;
 
   //! Checks if a component of type T exists in the composition.
-  template <typename T> [[nodiscard]] auto HasComponent() const -> bool
+  template <IsTyped T> [[nodiscard]] auto HasComponent() const -> bool
   {
     std::shared_lock lock(mutex_);
     return IsPooledComponent<T> ? HasPooledComponentImpl(T::ClassTypeId())
@@ -141,7 +143,7 @@ public:
 
    @see AddComponent, RemoveComponent, HasComponent
   */
-  template <typename T> [[nodiscard]] auto GetComponent() const -> const T&
+  template <IsTyped T> [[nodiscard]] auto GetComponent() const -> const T&
   {
     std::shared_lock lock(mutex_);
     if constexpr (IsPooledComponent<T>) {
@@ -154,7 +156,7 @@ public:
   }
 
   //! @copydoc GetComponent
-  template <typename T> [[nodiscard]] auto GetComponent() -> T&
+  template <IsTyped T> [[nodiscard]] auto GetComponent() -> T&
   {
     return const_cast<T&>(std::as_const(*this).GetComponent<T>());
   }
@@ -224,6 +226,7 @@ protected:
    @see RemoveComponent, ReplaceComponent, HasComponent, GetComponent
   */
   template <IsComponent T, typename... Args>
+    requires IsTyped<T>
   auto AddComponent(Args&&... args) -> T&
   {
     std::unique_lock lock(mutex_);
@@ -279,7 +282,7 @@ protected:
    composition.RemoveComponent<PooledType>();
    @see AddComponent, ReplaceComponent, HasComponent, GetComponent
   */
-  template <typename T> auto RemoveComponent() -> void
+  template <IsTyped T> auto RemoveComponent() -> void
   {
     std::unique_lock lock(mutex_);
     const auto type_id = T::ClassTypeId();
@@ -344,7 +347,7 @@ protected:
 
    @see AddComponent, RemoveComponent, HasComponent, GetComponent
   */
-  template <typename OldT, typename NewT = OldT, typename... Args>
+  template <IsTyped OldT, IsTyped NewT = OldT, typename... Args>
   auto ReplaceComponent(Args&&... args) -> NewT&
   {
     static_assert(IsPooledComponent<OldT> == IsPooledComponent<NewT>,
@@ -433,7 +436,7 @@ private:
         if (!arg) {
           throw ComponentError("expecting a component, got a null pointer");
         }
-        if (arg->GetTypeId() != T::ClassTypeId()) {
+        if (!Is<T>(*arg)) {
           throw ComponentError(fmt::format("expecting a component {}, got {}",
             T::ClassTypeNamePretty(), arg->GetTypeNamePretty()));
         }

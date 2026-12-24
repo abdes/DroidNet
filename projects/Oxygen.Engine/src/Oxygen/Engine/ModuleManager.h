@@ -20,6 +20,7 @@
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Commands/CommandRegistry.h>
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Composition/TypedObject.h>
 #include <Oxygen/Core/EngineModule.h>
@@ -70,16 +71,14 @@ public:
   OXGN_NGIN_NDAPI auto GetModule(std::string_view name) const noexcept
     -> std::optional<std::reference_wrapper<EngineModule>>;
 
-  // Typed lookup by module class T (must provide ClassTypeId())
+  // Typed lookup by module class T
   template <IsTyped ModuleT>
   [[nodiscard]] auto GetModule() const noexcept
     -> std::optional<std::reference_wrapper<ModuleT>>
   {
     for (const auto& m : modules_) {
-      if (m && m->GetTypeId() == ModuleT::ClassTypeId()) {
-        // Cast the stored EngineModule reference to the requested ModuleT
-        // and return a reference_wrapper to the derived type.
-        return std::make_optional(std::ref(static_cast<ModuleT&>(*m)));
+      if (const auto typed = As<ModuleT>(observer_ptr { m.get() })) {
+        return std::ref(*typed);
       }
     }
     return std::nullopt;

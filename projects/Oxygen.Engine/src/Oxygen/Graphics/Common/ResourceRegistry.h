@@ -25,6 +25,7 @@
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ScopeGuard.h>
+#include <Oxygen/Composition/TypeErased.h>
 #include <Oxygen/Core/Bindless/Generated.BindlessAbi.h>
 #include <Oxygen/Graphics/Common/Concepts.h>
 #include <Oxygen/Graphics/Common/DescriptorAllocationHandle.h>
@@ -188,17 +189,13 @@ public:
     if (!resource) {
       return std::unexpected(RegistrationError::kStaleRegistration);
     }
-    return RegisterManaged(std::static_pointer_cast<void>(resource),
-      Resource::ClassTypeId(), GetBackendResource(*resource));
+    return RegisterManaged(resource, IdentityOf(*resource));
   }
   template <SupportedResource Resource>
   [[nodiscard]] auto InspectManagedIdentity(const Resource& resource) const
     -> std::optional<RegistrationIdentity>
   {
-    return InspectManagedIdentity(NativeResource {
-      const_cast<Resource*>(&resource),
-      Resource::ClassTypeId(),
-    });
+    return InspectManagedIdentity(KeyOf(resource));
   }
   OXGN_GFX_NDAPI auto InspectManagedIdentity(
     const NativeResource& resource) const
@@ -226,14 +223,15 @@ public:
     query.domain = domain;
     return AcquireManagedView(lease.AllocationOwner(),
       {
-        .resource_type = Resource::ClassTypeId(),
+        .resource_type = Resource::TypedClass::ClassTypeId(),
         .description_hash = std::hash<Description> {}(desc),
         .view_type = desc.view_type,
         .visibility = desc.visibility,
         .query = query,
-        .create = [](void* resource, const DescriptorAllocationHandle& handle,
+        .create = [](const TypeErased& resource,
+                    const DescriptorAllocationHandle& handle,
                     const void* description) -> NativeView {
-          return static_cast<Resource*>(resource)->GetNativeView(
+          return As<typename Resource::TypedClass>(resource)->GetNativeView(
             handle, *static_cast<const Description*>(description));
         },
         .copy = [](const void* description) -> std::any {
@@ -269,8 +267,8 @@ public:
      destruction while registered.
    - **Type Safety**: Template parameter constrains to SupportedResource types
      at compile time.
-   - **Identity**: Resources are identified by their memory address and TypeId
-     for efficient lookup and collision detection.
+   - **Identity**: Resources are identified by their memory address and by their
+     type: that of `Texture`, `Buffer` or `Sampler`, whichever backend made it.
    - **Uniqueness**: Each resource instance can only be registered once.
 
    ### Performance Characteristics
@@ -304,8 +302,7 @@ public:
   auto Register(const std::shared_ptr<Resource>& resource) -> void
   {
     CHECK_NOTNULL_F(resource, "Resource must not be null");
-    Register(std::static_pointer_cast<void>(resource), Resource::ClassTypeId(),
-      GetBackendResource(*resource));
+    Register(resource, IdentityOf(*resource));
   }
 
   //! Atomically register a resource if absent and report whether this call
@@ -323,8 +320,7 @@ public:
   auto AcquireRegistration(const std::shared_ptr<Resource>& resource) -> bool
   {
     CHECK_NOTNULL_F(resource, "Resource must not be null");
-    return AcquireRegistration(std::static_pointer_cast<void>(resource),
-      Resource::ClassTypeId(), GetBackendResource(*resource));
+    return AcquireRegistration(resource, IdentityOf(*resource));
   }
 
   //! Register a view for bindless rendering with automatic view creation.
@@ -420,14 +416,10 @@ public:
     const Resource::ViewDescriptionT& desc) -> NativeView
   {
     std::scoped_lock lock(registry_mutex_);
-    RequireManualNoLock({
-      .object = NativeResource { &resource, Resource::ClassTypeId() },
-      .backing = GetBackendResource(resource),
-    });
+    RequireManualNoLock(IdentityOf(resource));
     auto view = resource.GetNativeView(view_handle, desc);
     auto key = std::hash<std::remove_cvref_t<decltype(desc)>> {}(desc);
-    return RegisterViewNoLock(
-      NativeResource { &resource, Resource::ClassTypeId() }, std::move(view),
+    return RegisterViewNoLock(KeyOf(resource), std::move(view),
       std::move(view_handle), std::any(desc), key, desc.view_type,
       desc.visibility, QueryView(desc));
   }
@@ -446,9 +438,9 @@ public:
   {
     CHECK_F(view_handle.IsValid(), "View handle must be valid");
     std::scoped_lock lock(registry_mutex_);
-    const auto key = NativeResource { &resource, Resource::ClassTypeId() };
-    RequireManualNoLock(
-      { .object = key, .backing = GetBackendResource(resource) });
+    const auto identity = IdentityOf(resource);
+    const auto& key = identity.object;
+    RequireManualNoLock(identity);
     if (!resources_.contains(key)) {
       return { {}, false };
     }
@@ -558,13 +550,9 @@ public:
     const Resource::ViewDescriptionT& desc) -> bool
   {
     std::scoped_lock lock(registry_mutex_);
-    RequireManualNoLock({
-      .object = NativeResource { &resource, Resource::ClassTypeId() },
-      .backing = GetBackendResource(resource),
-    });
+    RequireManualNoLock(IdentityOf(resource));
     auto key = std::hash<std::remove_cvref_t<decltype(desc)>> {}(desc);
-    return RegisterViewNoLock(
-      NativeResource { &resource, Resource::ClassTypeId() }, std::move(view),
+    return RegisterViewNoLock(KeyOf(resource), std::move(view),
       std::move(view_handle), std::any(desc), key, desc.view_type,
       desc.visibility, QueryView(desc))
       ->IsValid();
@@ -661,7 +649,7 @@ public:
       = std::hash<std::remove_cvref_t<decltype(desc)>> {}(desc);
 
     // Ensure destination resource is registered
-    const NativeResource new_res_obj { &resource, Resource::ClassTypeId() };
+    const NativeResource new_res_obj = KeyOf(resource);
     RequireManualNoLock({ .object = new_res_obj, .backing = {} });
     if (const auto source = descriptor_to_resource_.find(index);
       source != descriptor_to_resource_.end()) {
@@ -853,15 +841,9 @@ public:
 
     std::scoped_lock lock(registry_mutex_);
 
-    const NativeResource old_obj {
-      const_cast<Resource*>(&old_resource),
-      Resource::ClassTypeId(),
-    };
+    const NativeResource old_obj = KeyOf(old_resource);
     RequireManualNoLock({ .object = old_obj, .backing = {} });
-    RequireManualNoLock({
-      .object = NativeResource { new_resource.get(), Resource::ClassTypeId() },
-      .backing = {},
-    });
+    RequireManualNoLock({ .object = KeyOf(*new_resource), .backing = {} });
     const auto old_it = resources_.find(old_obj);
     if (old_it == resources_.end()) {
       throw std::runtime_error(
@@ -872,15 +854,11 @@ public:
     auto& old_entry = old_it->second;
     DLOG_SCOPE_FUNCTION(2);
 
-    const NativeResource new_obj {
-      new_resource.get(),
-      Resource::ClassTypeId(),
-    };
+    const NativeResource new_obj = KeyOf(*new_resource);
     auto new_it = resources_.find(new_obj);
     if (new_it == resources_.end()) {
       // Inline registration to avoid re-entrant lock in Register().
-      InsertManualNoLock(std::static_pointer_cast<void>(new_resource),
-        Resource::ClassTypeId(), GetBackendResource(*new_resource));
+      InsertManualNoLock(new_resource, IdentityOf(*new_resource));
       new_it = resources_.find(new_obj);
     }
     DLOG_F(2, "replaced resource {} with {}", old_obj, new_obj);
@@ -974,7 +952,7 @@ public:
   template <ResourceWithViews Resource>
   [[nodiscard]] auto Contains(const Resource& resource) const -> bool
   {
-    return Contains(NativeResource(&resource, Resource::ClassTypeId()));
+    return Contains(KeyOf(resource));
   }
 
   template <ResourceWithViews Resource>
@@ -982,12 +960,7 @@ public:
     const Resource::ViewDescriptionT& desc) const -> bool
   {
     auto key = std::hash<std::remove_cvref_t<decltype(desc)>> {}(desc);
-    return Contains(
-      NativeResource {
-        const_cast<Resource*>(&resource),
-        Resource::ClassTypeId(),
-      },
-      key, QueryView(desc));
+    return Contains(KeyOf(resource), key, QueryView(desc));
   }
 
   template <ResourceWithViews Resource>
@@ -995,12 +968,7 @@ public:
     const Resource::ViewDescriptionT& desc) const -> NativeView
   {
     auto key = std::hash<std::remove_cvref_t<decltype(desc)>> {}(desc);
-    return Find(
-      NativeResource {
-        const_cast<Resource*>(&resource),
-        Resource::ClassTypeId(),
-      },
-      key, QueryView(desc));
+    return Find(KeyOf(resource), key, QueryView(desc));
   }
 
   // Returns the shader-visible index for an existing view description if one
@@ -1012,12 +980,7 @@ public:
     -> std::optional<bindless::ShaderVisibleIndex>
   {
     auto key = std::hash<std::remove_cvref_t<decltype(desc)>> {}(desc);
-    return FindShaderVisibleIndex(
-      NativeResource {
-        const_cast<Resource*>(&resource),
-        Resource::ClassTypeId(),
-      },
-      key, QueryView(desc));
+    return FindShaderVisibleIndex(KeyOf(resource), key, QueryView(desc));
   }
 
   //! Unregister a specific view while preserving the resource and other views.
@@ -1094,12 +1057,7 @@ public:
   template <SupportedResource Resource>
   auto UnRegisterView(const Resource& resource, const NativeView& view) -> void
   {
-    UnRegisterView(
-      NativeResource {
-        const_cast<Resource*>(&resource),
-        Resource::ClassTypeId(),
-      },
-      view);
+    UnRegisterView(KeyOf(resource), view);
   }
 
   //! Remove a retired subset of views while retaining the resource and its
@@ -1115,8 +1073,7 @@ public:
   auto UnRegisterViews(
     const Resource& resource, const std::span<const NativeView> views) -> void
   {
-    UnRegisterViewBatch(
-      NativeResource { &resource, Resource::ClassTypeId() }, views);
+    UnRegisterViewBatch(KeyOf(resource), views);
   }
 
   //! Completely remove a resource and all its associated views from the
@@ -1206,10 +1163,7 @@ public:
   template <SupportedResource Resource>
   auto UnRegisterResource(const Resource& resource) -> void
   {
-    UnRegisterResource(NativeResource {
-      const_cast<Resource*>(&resource),
-      Resource::ClassTypeId(),
-    });
+    UnRegisterResource(KeyOf(resource));
   }
 
   //! Release all views for a resource while keeping the resource registered.
@@ -1291,10 +1245,7 @@ public:
   template <SupportedResource Resource>
   auto UnRegisterViews(const Resource& resource) -> void
   {
-    UnRegisterResourceViews(NativeResource {
-      const_cast<Resource*>(&resource),
-      Resource::ClassTypeId(),
-    });
+    UnRegisterResourceViews(KeyOf(resource));
   }
 
   OXGN_GFX_NDAPI auto GetRegisteredResourceCount() const noexcept -> size_t;
@@ -1319,6 +1270,12 @@ private:
   OXGN_GFX_API auto InstallManagedContext(std::weak_ptr<Graphics> owner,
     std::shared_ptr<BackendLifetime> lifetime,
     std::shared_ptr<void> native_lifetime) -> void;
+  struct ResourceIdentity {
+    //! The resource, as its class that is `OXYGEN_TYPED`.
+    NativeResource object;
+    //! What the backend has under it.
+    NativeResource backing;
+  };
   enum class ManagedRegistrationMode : std::uint8_t {
     kReuseExisting,
     kNewOnly,
@@ -1328,12 +1285,12 @@ private:
     std::shared_ptr<Resource> resource, std::span<const Request> requests)
     -> std::expected<Bundle, RegistrationError>;
 
-  OXGN_GFX_API auto RegisterManaged(std::shared_ptr<void> resource, TypeId type,
-    NativeResource native_resource,
+  OXGN_GFX_API auto RegisterManaged(TypeErased resource,
+    const ResourceIdentity& identity,
     ManagedRegistrationMode mode = ManagedRegistrationMode::kReuseExisting)
     -> std::expected<RegistrationLease, RegistrationError>;
-  using CreateManagedView
-    = NativeView (*)(void*, const DescriptorAllocationHandle&, const void*);
+  using CreateManagedView = NativeView (*)(
+    const TypeErased&, const DescriptorAllocationHandle&, const void*);
   using CopyViewDescription = std::any (*)(const void*);
   struct ManagedViewRequest {
     TypeId resource_type {};
@@ -1353,14 +1310,10 @@ private:
   auto GetManagedCoreNoLock(const RegistrationOwner& owner) const
     -> std::expected<std::shared_ptr<detail::RegistrationCore>,
       RegistrationError>;
-  struct ManualResourceIdentity {
-    NativeResource object;
-    NativeResource backing;
-  };
-  OXGN_GFX_API auto RequireManualNoLock(
-    const ManualResourceIdentity& identity) const -> void;
-  OXGN_GFX_API auto InsertManualNoLock(std::shared_ptr<void> resource,
-    TypeId type, NativeResource native_resource) -> void;
+  OXGN_GFX_API auto RequireManualNoLock(const ResourceIdentity& identity) const
+    -> void;
+  OXGN_GFX_API auto InsertManualNoLock(
+    TypeErased resource, const ResourceIdentity& identity) -> void;
   template <SupportedResource Resource>
   static auto GetBackendResource(const Resource& resource) -> NativeResource
   {
@@ -1375,10 +1328,30 @@ private:
     }
   }
 
-  OXGN_GFX_API auto Register(std::shared_ptr<void> resource, TypeId type_id,
-    NativeResource native_resource) -> void;
-  OXGN_GFX_API auto AcquireRegistration(std::shared_ptr<void> resource,
-    TypeId type_id, NativeResource native_resource) -> bool;
+  //! The key of a resource. It is the same for whoever knows it as a texture,
+  //! and for the backend, which knows it as one of its own.
+  template <SupportedResource Resource>
+  static auto KeyOf(const Resource& resource) -> NativeResource
+  {
+    using Typed = Resource::TypedClass;
+    return {
+      const_cast<Typed*>(static_cast<const Typed*>(&resource)),
+      Typed::ClassTypeId(),
+    };
+  }
+  template <SupportedResource Resource>
+  static auto IdentityOf(const Resource& resource) -> ResourceIdentity
+  {
+    return {
+      .object = KeyOf(resource),
+      .backing = GetBackendResource(resource),
+    };
+  }
+
+  OXGN_GFX_API auto Register(
+    TypeErased resource, const ResourceIdentity& identity) -> void;
+  OXGN_GFX_API auto AcquireRegistration(
+    TypeErased resource, const ResourceIdentity& identity) -> bool;
 
   OXGN_GFX_API auto RegisterViewNoLock(NativeResource resource, NativeView view,
     DescriptorAllocationHandle view_handle, std::any view_description_for_cache,
@@ -1433,9 +1406,8 @@ private:
   // The implicit move constructor inherits unordered_map's throwing move on
   // MSVC. NOLINTNEXTLINE(bugprone-exception-escape)
   struct ResourceEntry {
-    // Erase the type information, but hold a strong reference to the resource
-    // while it is registered.
-    std::shared_ptr<void> resource;
+    // Keeps the resource alive while it is registered.
+    TypeErased resource;
     // Backend identity used by command queues, retained independently of the
     // wrapper key so state is forgotten before the wrapper releases its handle.
     NativeResource native_resource;
@@ -1551,7 +1523,7 @@ namespace detail {
   struct RegistrationCore {
     std::weak_ptr<ResourceRegistryState> state;
     std::shared_ptr<void> native_lifetime;
-    std::shared_ptr<void> resource;
+    TypeErased resource;
     RegistrationIdentity identity;
     NativeResource key;
     NativeResource native_resource;

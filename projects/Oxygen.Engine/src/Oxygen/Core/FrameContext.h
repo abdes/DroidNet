@@ -62,6 +62,7 @@
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Composition/Named.h>
+#include <Oxygen/Composition/TypeErased.h>
 #include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Config/EngineConfig.h>
 #include <Oxygen/Core/EngineTag.h>
@@ -225,6 +226,11 @@ struct ViewContext {
 
 //=== ModuleData Facade Architecture ===--------------------------------------//
 
+//! What a module can leave in the data of a frame. One can stage it and look at
+//! it as constant too.
+template <typename T>
+concept ModulePayload = IsTyped<std::remove_const_t<T>>;
+
 /*!
  Type-safe module data storage with mutation policy facade pattern.
 
@@ -237,8 +243,6 @@ struct ViewContext {
  - Keys are `TypeId` values obtained from `T::ClassTypeId()`.
  - If `Has<T>()` is true, the stored pointer is non-null and points to a
    value of exactly `std::decay_t<T>`.
- - No RTTI is used; access is performed via `static_cast` under the strong
-   type contract.
  - `Keys()` returns the exact set of staged type ids; order is unspecified.
 
  ### Usage Examples
@@ -278,7 +282,7 @@ public:
   }
 
   //! Check if data of type T exists
-  template <IsTyped T> [[nodiscard]] auto Has() const noexcept -> bool
+  template <ModulePayload T> [[nodiscard]] auto Has() const noexcept -> bool
   {
     return data_.contains(T::ClassTypeId());
   }
@@ -295,7 +299,7 @@ public:
   }
 
   //! Get typed data with mutation policy enforcement
-  template <IsTyped T>
+  template <ModulePayload T>
   [[nodiscard]] auto Get() const noexcept
     -> MutationPolicy::template ViewType<T>
   {
@@ -304,35 +308,21 @@ public:
       return MutationPolicy::template GetDefault<T>();
     }
 
-    // Invariant: If a type id is present, the stored pointer is non-null and
-    // points to a value of exactly std::decay_t<T>. No RTTI or dynamic_cast is
-    // used; we rely on the type system contract (T::ClassTypeId()) and static
-    // casts for performance.
-    using StoredT = std::decay_t<T>;
-    auto* typed_ptr = static_cast<StoredT*>(iter->second.get());
+    // The store keeps the value alive, and the view only refers to it.
+    const auto value = As<std::remove_const_t<T>>(iter->second);
 
     // Single call: policy decides mutability (const or non-const view) based on
     // MutationPolicy. Passing a non-const reference allows ImmutablePolicy to
     // bind to const&, and MutablePolicy to return a mutable reference wrapper.
-    return MutationPolicy::template CreateView<StoredT>(*typed_ptr);
+    return MutationPolicy::template CreateView<T>(*value);
   }
 
 private:
   template <typename OtherPolicy> friend class ModuleData;
   friend class FrameContext;
 
-  // Store moved-in values directly using type-erased container to avoid an
-  // extra allocation and pointer indirection. The contract is: callers
-  // must stage values of the exact stored type (decay_t<T>) under the
-  // key T::ClassTypeId(). Storage is shared_ptr<void> to avoid RTTI. Access
-  // uses static_cast under the strong type contract.
-  std::unordered_map<TypeId, std::shared_ptr<void>> data_;
-
-  template <IsTyped T> [[nodiscard]] static auto GetTypeId() noexcept -> TypeId
-  {
-    // Use the project's strong-type id accessor instead of C++ RTTI.
-    return T::ClassTypeId();
-  }
+  // Each value is under the number of its own type.
+  std::unordered_map<TypeId, TypeErased> data_;
 };
 
 //! Mutation policies for data access control
@@ -655,7 +645,7 @@ public:
    `TypeId` system. The value is stored under `T::ClassTypeId()` with exact
    type `std::decay_t<T>`; no RTTI is used.
 
-   @tparam T Typed payload; must satisfy `IsTyped` and be movable.
+   @tparam T Typed payload; must satisfy `ModulePayload` and be movable.
    @param data The value to move into the staging store.
    @return void
 
@@ -670,7 +660,7 @@ public:
 
    @see GetStagingModuleData, StageModuleDataErased
   */
-  template <IsTyped T>
+  template <ModulePayload T>
     requires std::movable<std::decay_t<T>>
   // The value is moved into the store, so it is taken by value. Only a `const
   // T` is copied, and the check judges all types by it.
@@ -680,9 +670,7 @@ public:
     using StoredT = std::decay_t<T>;
     // Allocate concrete object and delegate to type-erased helper implemented
     // in the .cpp to hide synchronization, phase checks, and duplicate logic.
-    auto ptr = std::make_shared<StoredT>(std::move(data));
-    StageModuleDataErased(
-      T::ClassTypeId(), std::static_pointer_cast<void>(std::move(ptr)));
+    StageModuleDataErased(std::make_shared<StoredT>(std::move(data)));
   }
 
   //! Get mutable facade for staging module data during mutation phases. The
@@ -915,8 +903,7 @@ private:
   // Private helper methods
   //------------------------------------------------------------------------
   //! Type-erased staging entry point used by the template wrapper.
-  OXGN_CORE_API auto StageModuleDataErased(
-    TypeId type_id, std::shared_ptr<void> data) -> void;
+  OXGN_CORE_API auto StageModuleDataErased(TypeErased data) -> void;
 
   // Create and populate both GameStateSnapshot and FrameSnapshot into target
   OXGN_CORE_API auto CreateUnifiedSnapshot(

@@ -17,6 +17,7 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Commands/CommandRegistry.h>
 #include <Oxygen/Composition/Composition.h>
+#include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Config/EngineConfig.h>
 #include <Oxygen/Config/PathFinder.h>
 #include <Oxygen/Console/Console.h>
@@ -150,8 +151,8 @@ public:
     return module_manager_->GetModule(name);
   }
 
-  // Typed lookup by module class T (must provide ClassTypeId())
-  template <typename T>
+  // Typed lookup by module class T
+  template <IsTyped T>
   [[nodiscard]] auto GetModule() const noexcept
     -> std::optional<std::reference_wrapper<T>>
   {

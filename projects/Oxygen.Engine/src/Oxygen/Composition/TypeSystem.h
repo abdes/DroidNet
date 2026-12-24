@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <cstddef>
+#include <string>
 #include <string_view>
 
 #include <Oxygen/Base/Macros.h>
@@ -14,93 +16,102 @@
 
 namespace oxygen {
 
-//! Global type registry for mapping type names to unique TypeId values.
+//! Gives each type its number, the same one in every module of the program.
 /*!
-  ### Key Features
-  - **Thread-safe**: All operations are safe for concurrent use.
-  - **Idempotent registration**: Registering the same name returns the same
-    TypeId.
-  - **Fast lookup**: Efficient mapping from name to TypeId and vice versa.
-  - **DLL-safe**: Designed for use across DLL boundaries.
+  Nobody uses it directly: `OXYGEN_TYPED` does. A class comes once for each
+  module that uses it, and remembers its number.
 
-  ### Usage Patterns
-  Register a type and retrieve its TypeId:
-  ```cpp
-  auto id = oxygen::TypeRegistry::Get().RegisterType("MyType");
-  ```
-  Look up a type name from a TypeId:
-  ```cpp
-  auto name = oxygen::TypeRegistry::Get().GetTypeName(id);
-  ```
+  ### Key Features
+  - **One name, one number**: whichever module, compiler and thread asks.
+  - **Small numbers**: they begin with one and have no gaps.
+  - **Permanent**: a number is good until the program ends, and never longer. Do
+    not write it into a file.
+  - **Thread-safe**: all functions can be called at any time.
 
   ### Architecture Notes
-  - Type names are stored as string views; the registry owns the storage.
-  - Not intended for direct use in hot loops; prefer caching TypeId values.
+  A class that everybody can name is known by its name, which the registry takes
+  out of what the compiler writes. A private class, one in an unnamed namespace,
+  is known by its name and the address where its number is remembered. So two
+  private classes with the same name are two types.
 
   @warning Do not use smart pointers for Impl; raw pointer is required for
            DLL boundary safety.
 
-  @see RegisterType, GetTypeId, GetTypeName, GetTypeNamePretty
+  @see OXYGEN_TYPED
 */
 class TypeRegistry {
 public:
-  //! Get the global TypeRegistry singleton instance.
+  //! Makes the hash under which a name is found.
+  using NameHash = auto (*)(std::string_view name) -> std::size_t;
+
+  //! Get the one registry of the program.
+  /*!
+   The program stops when another module has a copy of the code of the registry.
+   The message has both modules.
+  */
   OXGN_COM_API static auto Get() -> TypeRegistry&;
 
   //! Construct a TypeRegistry (use Get() in practice).
   OXGN_COM_API TypeRegistry();
 
+  //! Construct a TypeRegistry that finds names by a hash of your own.
+  OXGN_COM_API explicit TypeRegistry(NameHash hash);
+
   //! Destroy the TypeRegistry.
   OXGN_COM_API ~TypeRegistry();
 
   OXYGEN_MAKE_NON_COPYABLE(TypeRegistry)
-  OXYGEN_DEFAULT_MOVABLE(TypeRegistry)
+  OXYGEN_MAKE_NON_MOVABLE(TypeRegistry)
 
-  //! Register a type name and return its unique TypeId.
+  //! Get the number of a type. A new type gets the next number.
   /*!
-   @param name Null-terminated type name string
-   @return Unique TypeId for the given name
+   @param name What `detail::TypeSignature` gives for the class, from any
+   compiler. A plain name is taken as it is.
+   @param place Where the class remembers its number. It tells private classes
+   with the same name apart, and is never read. It is ignored for all others.
+   @return The number of the type
 
-   @note Thread-safe and idempotent.
+   The program stops when the class cannot be found in a signature, and when two
+   different names have the same hash. The message has the names.
+
+   @throw std::invalid_argument when the name is null or empty
   */
-  OXGN_COM_API auto RegisterType(const char* name) const -> TypeId;
+  OXGN_COM_API auto RegisterType(
+    const char* name, const void* place = nullptr) const -> TypeId;
 
-  //! Look up the TypeId for a registered type name.
+  //! Look up the number of a registered type.
   /*!
-   @param name Null-terminated type name string
-   @return TypeId for the name, or kInvalidTypeId if not found
+   @param name A signature or a plain name, as for `RegisterType`
+   @return The number of the type
 
-   @note Thread-safe.
+   A private class is not found, since its name does not say which one it is.
+
+   @throw std::invalid_argument when no such type is registered
   */
-  OXGN_COM_API auto GetTypeId(const char* name) const -> TypeId;
+  OXGN_COM_NDAPI auto GetTypeId(const char* name) const -> TypeId;
 
-  //! Look up the registered type name for a TypeId.
+  //! Look up the name with which a type was registered first.
   /*!
-   @param id TypeId to look up
-   @return Registered type name, or empty string_view if not found
-
-   @note Thread-safe.
+   @throw std::invalid_argument when no type has this number
   */
-  OXGN_COM_API auto GetTypeName(TypeId id) const -> std::string_view;
+  OXGN_COM_NDAPI auto GetTypeName(TypeId id) const -> std::string_view;
 
-  //! Get a pretty-printed (demangled) type name for a TypeId.
+  //! Look up the name of a class as one writes it, with its namespaces.
   /*!
-   @param id TypeId to look up
-   @return Demangled type name, or empty string_view if not found
+   The text stays for as long as the registry.
 
-   @note Thread-safe.
+   @throw std::invalid_argument when no type has this number
   */
-  OXGN_COM_API auto GetTypeNamePretty(TypeId id) const -> std::string_view;
+  OXGN_COM_NDAPI auto GetTypeNamePretty(TypeId id) const -> std::string_view;
 
-  //! Extract the qualified class name from a compiler signature string.
+  //! Take the name of the class out of what MSVC, Clang or GCC writes.
   /*!
-   @param signature Compiler-generated function or type signature
-   @return Qualified class name substring
-
-   @note Used internally for demangling.
+   @param signature What `detail::TypeSignature` gives for a class
+   @return The same name for the same class, whichever compiler wrote it. Empty
+   when the signature is written in no way that is known.
   */
-  OXGN_COM_API static auto ExtractQualifiedClassName(
-    std::string_view signature) noexcept -> std::string_view;
+  OXGN_COM_API static auto ExtractQualifiedClassName(std::string_view signature)
+    -> std::string;
 
 private:
   class Impl;

@@ -28,6 +28,8 @@
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Uuid.h>
+#include <Oxygen/Composition/TypeErased.h>
+#include <Oxygen/Composition/TypeSystem.h>
 #include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Core/CachePolicyContract.h>
 
@@ -158,8 +160,7 @@ public:
   //! Owns the exact retired publication until notification finishes.
   struct RetiredEntry final {
     EntryReference entry;
-    std::shared_ptr<void> value;
-    TypeId type { kInvalidTypeId };
+    TypeErased value;
   };
 
   //! Acquire one exact, typed usage of the current cache entry.
@@ -239,7 +240,6 @@ public:
       RetiredEntry retired {
         .entry = std::move(released.entry_),
         .value = eviction_.EntryValue(*evicted),
-        .type = eviction_.EntryTypeId(*evicted),
       };
       map_.erase(found);
       lock.unlock();
@@ -255,7 +255,7 @@ public:
     std::shared_lock lock(mutex_);
     const auto found = map_.find(key);
     return found != map_.end()
-      && eviction_.TypeOf(found->second.policy) == V::ClassTypeId();
+      && Is<V>(eviction_.ValueOf(found->second.policy));
   }
 
   [[nodiscard]] auto Contains(const EntryReference& entry) const -> bool
@@ -321,9 +321,7 @@ public:
   */
   template <CacheValueType V> auto Store(const KeyType& key, V value) -> bool
   {
-    using Value = V::element_type;
-    const auto type = value ? Value::ClassTypeId() : kInvalidTypeId;
-    return StoreValue(key, std::move(value), type, std::nullopt).stored;
+    return StoreValue(key, std::move(value), std::nullopt).stored;
   }
 
   //! Publish with a usage already installed before eviction callbacks run.
@@ -336,8 +334,7 @@ public:
     if (!value) {
       return std::nullopt;
     }
-    auto result
-      = StoreValue(key, value, V::ClassTypeId(), UsageRequest { owner, kind });
+    auto result = StoreValue(key, value, UsageRequest { owner, kind });
     if (!result.usage) {
       return std::nullopt;
     }
@@ -360,9 +357,7 @@ public:
     const auto retired = SnapshotRetired(found->first, found->second);
     const auto callback = on_eviction_;
     const auto incarnation = AllocateIncarnation();
-    using Value = V::element_type;
-    const auto type = value ? Value::ClassTypeId() : kInvalidTypeId;
-    if (!eviction_.TryReplace(found->second.policy, value, type)) {
+    if (!eviction_.TryReplace(found->second.policy, value)) {
       return false;
     }
     found->second.incarnation = incarnation;
@@ -385,16 +380,8 @@ public:
   {
     std::shared_lock lock(mutex_);
     auto it = map_.find(key);
-    if (it != map_.end()) {
-      TypeId stored_type = eviction_.TypeOf(it->second.policy);
-      if constexpr (requires { V::ClassTypeId(); }) {
-        if (stored_type == V::ClassTypeId()) {
-          return std::static_pointer_cast<V>(
-            eviction_.ValueOf(it->second.policy));
-        }
-      }
-    }
-    return {};
+    return it != map_.end() ? As<V>(eviction_.ValueOf(it->second.policy))
+                            : nullptr;
   }
 
   //! Remove a value by key if permitted by the eviction policy.
@@ -463,7 +450,7 @@ public:
     std::shared_lock lock(mutex_);
     auto it = map_.find(key);
     if (it != map_.end()) {
-      return eviction_.TypeOf(it->second.policy);
+      return eviction_.ValueOf(it->second.policy).GetTypeId();
     }
     return kInvalidTypeId;
   }
@@ -511,7 +498,7 @@ public:
     if (it == map_.end()) {
       return 0U;
     }
-    return eviction_.ValueOf(it->second.policy).use_count();
+    return eviction_.ValueOf(it->second.policy).UseCount();
   }
 
   //! Returns a thread-safe snapshot of cache keys.
@@ -768,11 +755,9 @@ public:
 
    ```cpp
    using MyTypePtr = std::shared_ptr<MyType>;
-   auto type_id = MyType::ClassTypeId();
-
    auto cached_items = cache.Keys()
      | std::views::filter([&](const std::string& key) {
-         return cache.GetTypeId(key) == type_id;
+         return cache.Contains<MyType>(key);
        })
      | std::views::transform([&](const std::string& key) {
          return cache.Peek<MyType>(key);
@@ -850,7 +835,6 @@ private:
     return {
       .entry = EntryReference { key, *identity_, record.incarnation },
       .value = eviction_.ValueOf(record.policy),
-      .type = eviction_.TypeOf(record.policy),
     };
   }
 
@@ -898,11 +882,12 @@ private:
     const CheckoutOwner owner, const UsageKind kind)
     -> std::optional<Acquisition<V>>
   {
-    if (eviction_.TypeOf(record.policy) != V::ClassTypeId()) {
+    auto value = As<V>(eviction_.ValueOf(record.policy));
+    if (!value) {
       return std::nullopt;
     }
     Acquisition<V> result {
-      .value = std::static_pointer_cast<V>(eviction_.ValueOf(record.policy)),
+      .value = std::move(value),
       .ticket
       = UsageTicket { EntryReference { key, *identity_, record.incarnation },
         owner, kind, },
@@ -920,8 +905,8 @@ private:
     std::optional<UsageTicket> usage {};
   };
 
-  auto StoreValue(const KeyType& key, const std::shared_ptr<void>& value,
-    const TypeId type, const std::optional<UsageRequest> usage) -> StoreResult
+  auto StoreValue(const KeyType& key, const TypeErased& value,
+    const std::optional<UsageRequest> usage) -> StoreResult
   {
     std::vector<RetiredEntry> retired;
     StoreResult result;
@@ -929,7 +914,7 @@ private:
     std::unique_lock lock(mutex_);
     const auto callback = on_eviction_;
     try {
-      Admit(key, value, type, usage, retired, result);
+      Admit(key, value, usage, retired, result);
     } catch (...) {
       failure = std::current_exception();
     }
@@ -945,9 +930,9 @@ private:
     return result;
   }
 
-  auto Admit(const KeyType& key, const std::shared_ptr<void>& value,
-    const TypeId type, const std::optional<UsageRequest> usage,
-    std::vector<RetiredEntry>& retired, StoreResult& result) -> void
+  auto Admit(const KeyType& key, const TypeErased& value,
+    const std::optional<UsageRequest> usage, std::vector<RetiredEntry>& retired,
+    StoreResult& result) -> void
   {
     const auto incarnation = AllocateIncarnation();
     std::optional<UsageTicket> ticket;
@@ -975,15 +960,14 @@ private:
           retired.pop_back();
         }
       });
-      replaced = eviction_.TryReplace(position->second.policy, value, type);
+      replaced = eviction_.TryReplace(position->second.policy, value);
       if (!replaced) {
         return;
       }
     } else {
-      auto policy_entry
-        = eviction_.Store(eviction_.MakeEntry(key, type, value));
+      auto policy_entry = eviction_.Store(eviction_.MakeEntry(key, value));
       if (eviction_.IsEnd(policy_entry)) {
-        const auto cost = eviction_.Cost(value, type);
+        const auto cost = eviction_.Cost(value);
         const auto budget = eviction_.Budget();
         if (cost > std::numeric_limits<CostType>::max()
           || static_cast<CostType>(cost) > budget) {
@@ -995,7 +979,7 @@ private:
           eviction_.SetBudget(budget - static_cast<CostType>(cost));
           static_cast<void>(EnforceBudget(retired));
         }
-        policy_entry = eviction_.Store(eviction_.MakeEntry(key, type, value));
+        policy_entry = eviction_.Store(eviction_.MakeEntry(key, value));
         if (eviction_.IsEnd(policy_entry)) {
           return;
         }

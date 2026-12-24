@@ -11,7 +11,8 @@
 #include <optional>
 #include <utility>
 
-#include <Oxygen/Composition/TypeSystem.h>
+#include <Oxygen/Composition/TypeErased.h>
+#include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Content/Internal/ContentReleaseQueue.h>
 
 namespace oxygen::content::internal {
@@ -19,9 +20,8 @@ namespace oxygen::content::internal {
 //! Bare decoded data and its exact optional cache incarnation; owns no
 //! checkout.
 struct ContentPublication final {
-  std::shared_ptr<void> value {};
+  TypeErased value {};
   std::optional<ContentReleaseQueue::Cache::EntryReference> entry {};
-  TypeId type { kInvalidTypeId };
 
   template <IsTyped T>
   [[nodiscard]] auto Acquire(ContentReleaseQueue::Cache& cache,
@@ -29,7 +29,8 @@ struct ContentPublication final {
     -> std::shared_ptr<T>
   {
     releases.RequireOpen();
-    if (!value || type != T::ClassTypeId()) {
+    auto typed = As<T>(value);
+    if (!typed) {
       return {};
     }
     if (entry) {
@@ -37,14 +38,14 @@ struct ContentPublication final {
         return releases.Own(cache, std::move(*acquired));
       }
     }
-    return releases.Own(cache, std::static_pointer_cast<T>(value));
+    return releases.Own(cache, std::move(typed));
   }
 };
 
 //! One accepted request: immutable publication metadata and its owning control.
 struct ContentAcquisition final {
   ContentPublication publication {};
-  std::shared_ptr<void> owner {};
+  TypeErased owner {};
 
   [[nodiscard]] explicit operator bool() const noexcept
   {
@@ -64,7 +65,6 @@ struct ContentAcquisition final {
     ContentPublication publication {
       .value = acquired->value,
       .entry = acquired->ticket.Entry(),
-      .type = T::ClassTypeId(),
     };
     return {
       .publication = std::move(publication),
@@ -95,7 +95,6 @@ struct SharedContentResult final {
       ContentPublication publication {
         .value = std::move(value),
         .entry = acquired->ticket.Entry(),
-        .type = T::ClassTypeId(),
       };
       return {
         .publication = std::move(publication),
@@ -103,8 +102,7 @@ struct SharedContentResult final {
       };
     }
     return {
-      .publication
-      = { .value = std::move(value), .entry = {}, .type = T::ClassTypeId() },
+      .publication = { .value = std::move(value), .entry = {} },
       .residency_hold = {},
     };
   }
@@ -122,7 +120,6 @@ struct SharedContentResult final {
     ContentPublication publication {
       .value = acquired->value,
       .entry = acquired->ticket.Entry(),
-      .type = T::ClassTypeId(),
     };
     return {
       .publication = std::move(publication),

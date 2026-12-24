@@ -19,7 +19,6 @@ namespace oxygen::engine {
 
 // Minimal event payload for module lifecycle notifications.
 struct ModuleEvent {
-  TypeId type_id;
   std::string name;
   observer_ptr<EngineModule> module;
 };

@@ -107,6 +107,55 @@ m_gtest_program(ReturnAddress SOURCES "ReturnAddress_test.cpp")
 m_gtest_program(Unreachable SOURCES "Unreachable_test.cpp")
 m_gtest_program(Uuid SOURCES "Uuid_test.cpp")
 
+# The program has a copy of the bell. Its plugins have copies of the bell and of
+# the clock, and two of them were built from another version of the clock.
+m_gtest_program(
+  TrulyGlobal
+  SOURCES
+    "TrulyGlobal_test.cpp"
+    "TrulyGlobal/Bell.cpp"
+    "TrulyGlobal/Harbour.h"
+)
+set_target_properties(
+  "Oxygen.Base.TrulyGlobal.Tests"
+  PROPERTIES
+    ENABLE_EXPORTS
+      TRUE
+)
+function(add_truly_global_plugin _name)
+  set(_plugin "Oxygen.Base.TrulyGlobal.Plugin${_name}")
+  add_library(
+    ${_plugin}
+    MODULE
+    "TrulyGlobal/Bell.cpp"
+    "TrulyGlobal/Clock.cpp"
+    "TrulyGlobal/Harbour.h"
+    "TrulyGlobal/Plugin.cpp"
+  )
+  set_target_properties(
+    ${_plugin}
+    PROPERTIES
+      FOLDER
+        "Testing"
+      CXX_VISIBILITY_PRESET
+        hidden
+  )
+  target_link_libraries(${_plugin} PRIVATE oxygen::base)
+  target_compile_definitions(${_plugin} PRIVATE ${ARGN})
+  add_dependencies("Oxygen.Base.TrulyGlobal.Tests" ${_plugin})
+  string(TOUPPER "${_name}" _upper_name)
+  target_compile_definitions(
+    "Oxygen.Base.TrulyGlobal.Tests"
+    PRIVATE
+      "OXYGEN_TEST_PLUGIN_${_upper_name}=\"$<TARGET_FILE:${_plugin}>\""
+  )
+endfunction()
+add_truly_global_plugin(A)
+add_truly_global_plugin(B)
+add_truly_global_plugin(Early TEST_ASKS_WHILE_LOADING)
+add_truly_global_plugin(Version TEST_NEXT_CLOCK_VERSION TEST_ONLY_ONE_BELL)
+add_truly_global_plugin(Zone TEST_CLOCK_WITH_ZONE)
+
 # -- Aggregate -----------------------------------------------------------------
 
 # Builds every Base test program this platform defines; the list is collected

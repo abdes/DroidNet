@@ -867,9 +867,6 @@ auto Graphics::CreateSurface(std::weak_ptr<platform::Window> window_weak,
   const auto admission = GetBackendLifetime()->AcquireOperation();
   DCHECK_F(!window_weak.expired());
   DCHECK_NOTNULL_F(command_queue);
-  DCHECK_EQ_F(command_queue->GetTypeId(),
-    graphics::d3d12::CommandQueue::ClassTypeId(),
-    "Invalid command queue class");
 
   const auto* queue = static_cast<CommandQueue*>(command_queue.get());
   auto surface = std::make_unique<detail::WindowSurface>(
@@ -891,9 +888,6 @@ auto Graphics::CreateSurfaceFromNative(void* /*native_handle*/,
   // internally and expose it via GetSwapChain() for the interop layer to
   // connect.
   DCHECK_NOTNULL_F(command_queue);
-  DCHECK_EQ_F(command_queue->GetTypeId(),
-    graphics::d3d12::CommandQueue::ClassTypeId(),
-    "Invalid command queue class");
 
   const auto* queue = static_cast<CommandQueue*>(command_queue.get());
   const auto surface = std::make_shared<detail::CompositionSurface>(

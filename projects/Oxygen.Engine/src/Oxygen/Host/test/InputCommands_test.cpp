@@ -18,6 +18,7 @@
 #include <Oxygen/Base/Types/Geometry.h>
 #include <Oxygen/Commands/Command.h>
 #include <Oxygen/Commands/CommandRegistry.h>
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Config/PlatformConfig.h>
 #include <Oxygen/Control/CommandDispatcher.h>
 #include <Oxygen/Control/test/TestEngine.h>
@@ -135,16 +136,14 @@ protected:
   auto ReadInput(const std::uint64_t frame) -> void
   {
     while (const auto event = reader_.TryReceive()) {
-      if (event->GetTypeId() == KeyEvent::ClassTypeId()) {
-        const auto& key = static_cast<const KeyEvent&>(*event);
+      if (const auto key = oxygen::As<KeyEvent>(event)) {
         keys_.push_back({
           .frame = frame,
-          .key = key.GetKeyCode(),
-          .state = key.GetKeyState(),
+          .key = key->GetKeyCode(),
+          .state = key->GetKeyState(),
         });
-      } else if (event->GetTypeId() == MouseMotionEvent::ClassTypeId()) {
-        motions_.push_back(
-          static_cast<const MouseMotionEvent&>(*event).GetMotion());
+      } else if (const auto motion = oxygen::As<MouseMotionEvent>(event)) {
+        motions_.push_back(motion->GetMotion());
       }
     }
   }

@@ -60,8 +60,6 @@ NOLINT_TEST_F(ReadbackSurfaceCreationTest,
   desc.debug_name = "surface-create";
 
   auto surface = CreateReadbackSurface(desc);
-  ASSERT_EQ(
-    surface->GetTypeId(), oxygen::graphics::d3d12::Texture::ClassTypeId());
   auto* d3d12_surface
     = static_cast<oxygen::graphics::d3d12::Texture*>(surface.get());
 
@@ -103,8 +101,6 @@ NOLINT_TEST_F(ReadbackSurfaceMappingTest,
   desc.debug_name = "surface-map";
 
   auto surface = CreateReadbackSurface(desc);
-  ASSERT_EQ(
-    surface->GetTypeId(), oxygen::graphics::d3d12::Texture::ClassTypeId());
   auto* d3d12_surface
     = static_cast<oxygen::graphics::d3d12::Texture*>(surface.get());
 

@@ -11,6 +11,7 @@
 #include "../../OxCo/test/Utils/OxCoTestFixture.h"
 
 #include <Oxygen/Base/Types/Geometry.h>
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Config/PlatformConfig.h>
 #include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/OxCo/Co.h>
@@ -58,9 +59,9 @@ NOLINT_TEST_F(InputEventsTest, HeadlessModeExposesWriterAndAllowsInjectedEvents)
 
     auto received = co_await reader.Receive();
     EXPECT_NE(received, nullptr);
-    EXPECT_EQ(received->GetTypeId(), MouseMotionEvent::ClassTypeId());
+    EXPECT_TRUE(oxygen::Is<MouseMotionEvent>(*received));
 
-    auto mouse_event = std::static_pointer_cast<MouseMotionEvent>(received);
+    auto mouse_event = oxygen::As<MouseMotionEvent>(received);
     EXPECT_EQ(mouse_event->GetMotion().dx, motion_x);
     EXPECT_EQ(mouse_event->GetMotion().dy, motion_y);
   });
