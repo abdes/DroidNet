@@ -16,6 +16,8 @@
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/NamedType.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Base/ReadingDomain.h>
+#include <Oxygen/Composition/Component.h>
 #include <Oxygen/Composition/ComponentStore.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
@@ -344,6 +346,25 @@ public:
   OXGN_SCN_NDAPI auto GetNodeCount() const noexcept -> size_t;
   OXGN_SCN_NDAPI auto GetNodes() const noexcept -> const NodeTable&;
   OXGN_SCN_NDAPI auto IsEmpty() const noexcept -> bool;
+  //! Visit each node that has a component of this type.
+  /*!
+   Only these nodes are looked at, however many others there are. They come in
+   no order that means anything, but in the same one while nothing changes.
+
+   @param visit Gets the `NodeHandle`, the `SceneNodeImpl` and the component.
+  */
+  template <IsListedComponent T, typename Visit>
+  auto ForEachNodeWith(const Visit& visit) const -> void
+  {
+    node_components_.ForEach<T>(ReadingScope(node_components_.Readers()),
+      [&](const ThingNumber& number, const T& component) -> void {
+        const NodeHandle handle { number, GetId() };
+        if (const auto* const node = TryGetNodeImpl(handle)) {
+          visit(handle, *node, component);
+        }
+      });
+  }
+
   //! The components of all nodes. It also knows which nodes have a light.
   [[nodiscard]] auto GetNodeComponents() const noexcept -> ComponentStore&
   {

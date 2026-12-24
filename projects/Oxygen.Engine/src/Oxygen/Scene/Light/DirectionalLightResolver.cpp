@@ -5,12 +5,10 @@
 //===----------------------------------------------------------------------===//
 
 #include <array>
-#include <cstdint>
 #include <functional>
 #include <optional>
 #include <span>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include <glm/ext/quaternion_float.hpp>
@@ -25,9 +23,7 @@
 #include <Oxygen/Scene/Light/DirectionalLightResolver.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
-#include <Oxygen/Scene/SceneTraversal.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Types/Flags.h>
-#include <Oxygen/Scene/Types/Traversal.h>
 
 namespace oxygen::scene {
 
@@ -65,37 +61,18 @@ namespace {
     -> std::vector<ResolvedDirectionalLightView>
   {
     auto resolved = std::vector<ResolvedDirectionalLightView> {};
-    auto traversal_index = std::uint32_t { 0U };
-
-    const auto visitor
-      = [&scene, &resolved, &traversal_index](
-          const ConstVisitedNode& visited, const bool dry_run) -> VisitResult {
-      static_cast<void>(dry_run);
-
-      const auto& node = *visited.node_impl;
-      if (!node.HasComponent<detail::TransformComponent>()
-        || !node.HasComponent<DirectionalLight>()) {
-        return VisitResult::kContinue;
-      }
-
-      const auto& light = node.GetComponent<DirectionalLight>();
-      // TODO(post-v0.1, EV01-LIGHT-SKY-ONLY): Authored sky-only contribution
-      // needs explicit destination semantics; affects_world remains the master
-      // gate. Scope:
-      // ROADMAP.md#ev01-light-sky-only
-      if (!light.Common().affects_world) {
-        return VisitResult::kContinue;
-      }
-
-      const auto emitted_ray_direction_ws
-        = ComputeEmittedRayDirectionWs(scene, node);
-      resolved.emplace_back(visited.handle, node, light,
-        emitted_ray_direction_ws, traversal_index++);
-      return VisitResult::kContinue;
-    };
-
-    static_cast<void>(scene.Traverse().Traverse(
-      visitor, TraversalOrder::kPreOrder, VisibleFilter {}));
+    scene.ForEachNodeWith<DirectionalLight>(
+      [&](const NodeHandle& handle, const SceneNodeImpl& node,
+        const DirectionalLight& light) -> void {
+        // TODO(post-v0.1, EV01-LIGHT-SKY-ONLY): Authored sky-only contribution
+        // needs explicit destination semantics; affects_world remains the
+        // master gate. Scope:
+        // ROADMAP.md#ev01-light-sky-only
+        if (node.IsVisible() && light.Common().affects_world) {
+          resolved.emplace_back(
+            handle, node, light, ComputeEmittedRayDirectionWs(scene, node));
+        }
+      });
     return resolved;
   }
 
@@ -103,13 +80,12 @@ namespace {
 
 ResolvedDirectionalLightView::ResolvedDirectionalLightView(
   const scene::NodeHandle node_handle, const SceneNodeImpl& node,
-  const DirectionalLight& light, const glm::vec3& emitted_ray_direction_ws,
-  const std::uint32_t traversal_index) noexcept
+  const DirectionalLight& light,
+  const glm::vec3& emitted_ray_direction_ws) noexcept
   : node_handle_(node_handle)
   , node_(std::cref(node))
   , light_(std::cref(light))
   , emitted_ray_direction_ws_(emitted_ray_direction_ws)
-  , traversal_index_(traversal_index)
 {
 }
 
@@ -269,36 +245,27 @@ auto DirectionalLightResolver::ValidationErrorMessage() const
   // rendering.
   std::array<std::string, 2> owners;
   std::optional<std::string> error;
-  const auto& scene = std::as_const(*scene_);
-  static_cast<void>(scene.Traverse().Traverse(
-    [&](const ConstVisitedNode& visited, bool) -> VisitResult {
-      if (!visited.node_impl->HasComponent<DirectionalLight>()) {
-        return VisitResult::kContinue;
-      }
-      const auto slot = visited.node_impl->GetComponent<DirectionalLight>()
-                          .GetAtmosphereLightSlot();
-      if (slot == AtmosphereLightSlot::kNone) {
-        return VisitResult::kContinue;
+  scene_->ForEachNodeWith<DirectionalLight>(
+    [&](const NodeHandle& /*handle*/, const SceneNodeImpl& node,
+      const DirectionalLight& light) -> void {
+      const auto slot = light.GetAtmosphereLightSlot();
+      if (error || slot == AtmosphereLightSlot::kNone) {
+        return;
       }
       if (slot > AtmosphereLightSlot::kSecondary) {
         error = "Unknown atmosphere light slot";
-        return VisitResult::kStop;
+        return;
       }
       const auto index = slot == AtmosphereLightSlot::kPrimary ? 0U : 1U;
-      const auto name = std::string(visited.node_impl->GetName());
+      const auto name = std::string(node.GetName());
       if (!owners[index].empty()) {
         error = "Atmosphere slot conflict between '" + owners[index] + "' and '"
           + name + "'";
-        return VisitResult::kStop;
+        return;
       }
       owners[index] = name.empty() ? "<unnamed>" : name;
-      return VisitResult::kContinue;
-    }));
-  if (error) {
-    return error;
-  }
-
-  return std::nullopt;
+    });
+  return error;
 }
 
 } // namespace oxygen::scene

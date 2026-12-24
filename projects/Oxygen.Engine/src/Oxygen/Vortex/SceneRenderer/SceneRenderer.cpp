@@ -76,21 +76,7 @@
 #include <Oxygen/Scene/Light/SpotLight.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
-#include <Oxygen/Vortex/Environment/Types/IblCaptureLease.h>
-#include <Oxygen/Vortex/Internal/BindlessRootBindings.h>
-#include <Oxygen/Vortex/Lighting/Types/LightGridBuildStatus.h>
-#include <Oxygen/Vortex/Lighting/Types/LightingPreparationFailure.h>
-#include <Oxygen/Vortex/SceneRenderer/Generated.SceneTextureBindings.h>
-#include <Oxygen/Vortex/Shadows/Types/ShadowReceiverView.h>
-#include <Oxygen/Vortex/Types/ExposureSettingsStatus.h>
-#include <Oxygen/Vortex/Types/LightingIndices.h>
-#include <Oxygen/Vortex/Types/ResidentContentRevision.h>
-#include <Oxygen/Vortex/Types/SkyLightRuntimeState.h>
-#include <Oxygen/Vortex/Types/ViewRenderStatus.h>
-// Completes the traversal returned by Scene::Traverse().
-#include <Oxygen/Scene/SceneTraversal.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Types/Flags.h>
-#include <Oxygen/Scene/Types/Traversal.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsService.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsTypes.h>
 #include <Oxygen/Vortex/Diagnostics/Internal/GpuWorkStageTable.h>
@@ -101,13 +87,17 @@
 #include <Oxygen/Vortex/Environment/Internal/AtmosphereState.h>
 #include <Oxygen/Vortex/Environment/SceneBackground.h>
 #include <Oxygen/Vortex/Environment/Types/AtmosphereLightModel.h>
+#include <Oxygen/Vortex/Environment/Types/IblCaptureLease.h>
 #include <Oxygen/Vortex/IndirectLighting/IndirectLightingService.h>
+#include <Oxygen/Vortex/Internal/BindlessRootBindings.h>
 #include <Oxygen/Vortex/Internal/PerViewScope.h>
 #include <Oxygen/Vortex/Internal/RetainedTexturePool.h>
 #include <Oxygen/Vortex/Internal/ViewportClamp.h>
 #include <Oxygen/Vortex/Lighting/LightingService.h>
 #include <Oxygen/Vortex/Lighting/Types/DeferredShadowInputs.h>
 #include <Oxygen/Vortex/Lighting/Types/FrameLightingInputs.h>
+#include <Oxygen/Vortex/Lighting/Types/LightGridBuildStatus.h>
+#include <Oxygen/Vortex/Lighting/Types/LightingPreparationFailure.h>
 #include <Oxygen/Vortex/Passes/GroundGridPass.h>
 #include <Oxygen/Vortex/Passes/SelectionOutlinePass.h>
 #include <Oxygen/Vortex/Passes/ViewOverlayPass.h>
@@ -120,6 +110,7 @@
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererCapability.h>
 #include <Oxygen/Vortex/SceneRenderer/DepthPrePassPolicy.h>
+#include <Oxygen/Vortex/SceneRenderer/Generated.SceneTextureBindings.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneRenderer.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextureLeasePool.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
@@ -136,7 +127,13 @@
 #include <Oxygen/Vortex/ShaderDebugMode.h>
 #include <Oxygen/Vortex/Shadows/ShadowService.h>
 #include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
+#include <Oxygen/Vortex/Shadows/Types/ShadowReceiverView.h>
+#include <Oxygen/Vortex/Types/ExposureSettingsStatus.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
+#include <Oxygen/Vortex/Types/LightingIndices.h>
+#include <Oxygen/Vortex/Types/ResidentContentRevision.h>
+#include <Oxygen/Vortex/Types/SkyLightRuntimeState.h>
+#include <Oxygen/Vortex/Types/ViewRenderStatus.h>
 #include <Oxygen/Vortex/ViewFeatureProfile.h>
 
 namespace oxygen::vortex {
@@ -633,28 +630,14 @@ namespace {
       });
     }
 
-    const auto visitor
-      = [&selection, &scene_ref](const scene::ConstVisitedNode& visited,
-          const bool dry_run) -> scene::VisitResult {
-      std::ignore = dry_run;
-
-      const auto& node = *visited.node_impl;
-      if (!node.HasComponent<scene::detail::TransformComponent>()) {
-        return scene::VisitResult::kContinue;
-      }
-
-      if (node.HasComponent<scene::DirectionalLight>()) {
-        return scene::VisitResult::kContinue;
-      }
-
-      if (node.HasComponent<scene::PointLight>()) {
-        const auto& light = node.GetComponent<scene::PointLight>();
-        if (!light.Common().affects_world) {
-          return scene::VisitResult::kContinue;
+    scene_ref.ForEachNodeWith<scene::PointLight>(
+      [&](const scene::NodeHandle& handle, const scene::SceneNodeImpl& node,
+        const scene::PointLight& light) -> void {
+        if (!node.IsVisible() || !light.Common().affects_world) {
+          return;
         }
-
         selection.local_lights.push_back(FrameLocalLightSelection {
-          .source_node = visited.handle,
+          .source_node = handle,
           .kind = LocalLightKind::kPoint,
           .position = ResolveWorldPosition(node),
           .range = light.GetRange(),
@@ -673,17 +656,15 @@ namespace {
           .shadow_normal_bias = light.Common().shadow.normal_bias,
           .shadow_resolution_hint = light.Common().shadow.resolution_hint,
         });
-        return scene::VisitResult::kContinue;
-      }
-
-      if (node.HasComponent<scene::SpotLight>()) {
-        const auto& light = node.GetComponent<scene::SpotLight>();
-        if (!light.Common().affects_world) {
-          return scene::VisitResult::kContinue;
+      });
+    scene_ref.ForEachNodeWith<scene::SpotLight>(
+      [&](const scene::NodeHandle& handle, const scene::SceneNodeImpl& node,
+        const scene::SpotLight& light) -> void {
+        if (!node.IsVisible() || !light.Common().affects_world) {
+          return;
         }
-
         selection.local_lights.push_back(FrameLocalLightSelection {
-          .source_node = visited.handle,
+          .source_node = handle,
           .kind = LocalLightKind::kSpot,
           .position = ResolveWorldPosition(node),
           .range = light.GetRange(),
@@ -702,14 +683,7 @@ namespace {
           .shadow_normal_bias = light.Common().shadow.normal_bias,
           .shadow_resolution_hint = light.Common().shadow.resolution_hint,
         });
-      }
-
-      return scene::VisitResult::kContinue;
-    };
-
-    [[maybe_unused]] const auto traversal_result
-      = scene_ref.Traverse().Traverse(
-        visitor, scene::TraversalOrder::kPreOrder, scene::VisibleFilter {});
+      });
   }
 
   auto CollectLightingViewInputs(const RenderContext& ctx,

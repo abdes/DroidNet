@@ -19,6 +19,7 @@ namespace oxygen::scene::environment {
 class LocalFogVolume final : public Component {
   OXYGEN_COMPONENT(LocalFogVolume)
   OXYGEN_COMPONENT_REQUIRES(detail::TransformComponent)
+  OXYGEN_COMPONENT_LISTED
 
 public:
   static constexpr float kBaseVolumeRadiusMeters = 5.0F;

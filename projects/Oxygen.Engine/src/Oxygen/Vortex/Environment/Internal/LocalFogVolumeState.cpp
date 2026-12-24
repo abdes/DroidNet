@@ -8,7 +8,6 @@
 #include <bit>
 #include <cstdint>
 #include <span>
-#include <tuple>
 #include <vector>
 
 #include <glm/common.hpp>
@@ -27,9 +26,8 @@
 #include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/Environment/LocalFogVolume.h>
 #include <Oxygen/Scene/Scene.h>
-// Completes the traversal returned by Scene::Traverse().
-#include <Oxygen/Scene/SceneTraversal.h> // IWYU pragma: keep
-#include <Oxygen/Scene/Types/Traversal.h>
+#include <Oxygen/Scene/SceneNodeImpl.h>
+#include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Vortex/Environment/Internal/LocalFogVolumeState.h>
 #include <Oxygen/Vortex/RenderContext.h>
 #include <Oxygen/Vortex/Renderer.h>
@@ -118,7 +116,7 @@ namespace {
     const auto world_rotation = transform.GetWorldRotation();
     const auto world_scale = glm::abs(transform.GetWorldScale());
     const float maximum_axis_scale
-      = std::max(std::max(world_scale.x, world_scale.y), world_scale.z);
+      = std::max({ world_scale.x, world_scale.y, world_scale.z });
     const float uniform_scale = std::max(maximum_axis_scale
         * scene::environment::LocalFogVolume::kBaseVolumeRadiusMeters,
       1.0e-3F);
@@ -182,7 +180,7 @@ namespace {
     const auto world_position = transform.GetWorldPosition();
     const auto world_scale = glm::abs(transform.GetWorldScale());
     const float maximum_axis_scale
-      = std::max(std::max(world_scale.x, world_scale.y), world_scale.z);
+      = std::max({ world_scale.x, world_scale.y, world_scale.z });
     const float uniform_scale = std::max(maximum_axis_scale
         * scene::environment::LocalFogVolume::kBaseVolumeRadiusMeters,
       1.0e-3F);
@@ -256,28 +254,18 @@ auto LocalFogVolumeState::Prepare(RenderContext& ctx) -> ViewProducts&
   current_products_.max_instances_per_tile = max_instances_per_tile;
 
   auto gathered_instances = std::vector<SortedLocalFogVolume> {};
-  std::ignore = scene_ptr->Traverse().Traverse(
-    [&gathered_instances, resolved_view](const scene::ConstVisitedNode& visited,
-      const bool dry_run) -> scene::VisitResult {
-      if (dry_run || visited.node_impl == nullptr) {
-        return scene::VisitResult::kContinue;
-      }
-
-      if (!visited.node_impl
-            ->HasComponent<scene::environment::LocalFogVolume>()) {
-        return scene::VisitResult::kContinue;
-      }
-
-      const auto& local_fog
-        = visited.node_impl->GetComponent<scene::environment::LocalFogVolume>();
+  scene_ptr->ForEachNodeWith<scene::environment::LocalFogVolume>(
+    [&gathered_instances, resolved_view](const scene::NodeHandle& /*handle*/,
+      const scene::SceneNodeImpl& node,
+      const scene::environment::LocalFogVolume& local_fog) -> void {
       if (!local_fog.IsEnabled()
         || (local_fog.GetRadialFogExtinction() <= 0.0F
           && local_fog.GetHeightFogExtinction() <= 0.0F)) {
-        return scene::VisitResult::kContinue;
+        return;
       }
 
       const auto& transform
-        = visited.node_impl->GetComponent<scene::detail::TransformComponent>();
+        = node.GetComponent<scene::detail::TransformComponent>();
       auto gathered = SortedLocalFogVolume {
         .instance = MakeGpuInstance(local_fog, transform, *resolved_view),
         .culling_instance = MakeCullingInstance(transform),
@@ -288,7 +276,6 @@ auto LocalFogVolumeState::Prepare(RenderContext& ctx) -> ViewProducts&
           EncodeSortPriority(local_fog.GetSortPriority())),
       };
       gathered_instances.push_back(gathered);
-      return scene::VisitResult::kContinue;
     });
 
   std::ranges::sort(gathered_instances,

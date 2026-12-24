@@ -169,10 +169,8 @@ struct VisibleFilter {
   [[nodiscard]] FilterResult operator()(const auto& visited_node,
     FilterResult /*parent_filter_result*/) const noexcept
   {
-    const auto& flags = visited_node.node_impl->GetFlags();
-    return flags.GetEffectiveValue(SceneNodeFlags::kVisible)
-      ? FilterResult::kAccept
-      : FilterResult::kReject;
+    return visited_node.node_impl->IsVisible() ? FilterResult::kAccept
+                                               : FilterResult::kReject;
   }
 };
 static_assert(NonMutatingSceneFilter<VisibleFilter>);

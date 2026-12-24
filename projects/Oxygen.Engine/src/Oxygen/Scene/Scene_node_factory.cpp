@@ -17,10 +17,8 @@
 #include <vector>
 
 #include <Oxygen/Base/Logging.h>
-#include <Oxygen/Base/ReadingDomain.h>
 #include <Oxygen/Base/ResourceHandle.h>
 #include <Oxygen/Base/ResourceTable.h>
-#include <Oxygen/Composition/ComponentStore.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Detail/Scene_safecall_impl.h>
@@ -36,9 +34,7 @@
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/Traversal.h>
 
-using oxygen::ReadingScope;
 using oxygen::ResourceHandle;
-using oxygen::ThingNumber;
 using oxygen::scene::AtmosphereLightSlot;
 using oxygen::scene::DirectionalLight;
 using oxygen::scene::NodeHandle;
@@ -558,12 +554,11 @@ auto Scene::FindAtmosphereLightOwner(const AtmosphereLightSlot slot,
   const NodeHandle& except) const -> std::optional<NodeHandle>
 {
   std::optional<NodeHandle> owner;
-  node_components_.ForEach<DirectionalLight>(
-    ReadingScope(node_components_.Readers()),
-    [&](const ThingNumber& node, const DirectionalLight& light) -> void {
-      const NodeHandle handle { node, GetId() };
-      if (handle != except && light.GetAtmosphereLightSlot() == slot) {
-        owner = handle;
+  ForEachNodeWith<DirectionalLight>(
+    [&](const NodeHandle& node, const SceneNodeImpl& /*impl*/,
+      const DirectionalLight& light) -> void {
+      if (node != except && light.GetAtmosphereLightSlot() == slot) {
+        owner = node;
       }
     });
   return owner;

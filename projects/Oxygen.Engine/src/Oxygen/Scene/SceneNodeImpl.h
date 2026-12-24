@@ -180,6 +180,12 @@ public:
   OXGN_SCN_NDAPI auto GetFlags() const noexcept -> const Flags&;
   OXGN_SCN_NDAPI auto GetFlags() noexcept -> Flags&;
 
+  //! Whether the node is shown, also with regard to what it inherits.
+  [[nodiscard]] auto IsVisible() const noexcept -> bool
+  {
+    return GetFlags().GetEffectiveValue(SceneNodeFlags::kVisible);
+  }
+
   //=== Graph Aware View ===--------------------------------------------------//
 
   OXGN_SCN_API auto AsGraphNode() noexcept -> GraphNode&;

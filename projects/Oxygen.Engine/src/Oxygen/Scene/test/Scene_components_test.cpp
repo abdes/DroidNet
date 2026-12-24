@@ -29,6 +29,7 @@
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
+#include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Testing/GTest.h>
 
@@ -43,6 +44,7 @@ using oxygen::scene::PerspectiveCamera;
 using oxygen::scene::PointLight;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneNode;
+using oxygen::scene::SceneNodeFlags;
 using oxygen::scene::SceneNodeImpl;
 using oxygen::scene::detail::GraphData;
 using oxygen::scene::detail::NodeData;
@@ -127,6 +129,41 @@ NOLINT_TEST(SceneComponentsTest, LightsAreRightAfterEachChange)
   EXPECT_EQ(ListedLights(*harbour), LightsOf(*harbour, nodes));
   ASSERT_TRUE(harbour->DestroyNodeHierarchy(copy));
   EXPECT_TRUE(ListedLights(*harbour).empty());
+}
+
+//! Whoever draws them asks each whether it is shown, as its parent may hide it.
+NOLINT_TEST(SceneComponentsTest, EachNodeWithALightIsVisitedOnce)
+{
+  const auto harbour = MakeScene("harbour");
+  auto crane = harbour->CreateNode("crane");
+  auto lamp = harbour->CreateChildNode(crane, "lamp");
+  ASSERT_HAS_VALUE(lamp);
+  auto quay = harbour->CreateNode("quay");
+  ASSERT_TRUE(lamp->AttachLight(std::make_unique<PointLight>()));
+  ASSERT_TRUE(quay.AttachLight(std::make_unique<PointLight>()));
+  const auto shown = [&] -> std::unordered_map<NodeHandle, bool> {
+    harbour->Update();
+    std::unordered_map<NodeHandle, bool> visited;
+    harbour->ForEachNodeWith<PointLight>(
+      [&](const NodeHandle& handle, const SceneNodeImpl& node,
+        const PointLight& light) -> void {
+        EXPECT_EQ(&light, &node.GetComponent<PointLight>());
+        EXPECT_TRUE(visited.emplace(handle, node.IsVisible()).second);
+      });
+    return visited;
+  };
+  const auto lamp_and_quay = [&](const bool lamp_is_shown) -> auto {
+    return testing::UnorderedElementsAre(
+      testing::Pair(lamp->GetHandle(), lamp_is_shown),
+      testing::Pair(quay.GetHandle(), true));
+  };
+
+  EXPECT_THAT(shown(), lamp_and_quay(true));
+
+  auto flags = crane.GetFlags();
+  ASSERT_HAS_VALUE(flags);
+  flags->get().SetLocalValue(SceneNodeFlags::kVisible, false);
+  EXPECT_THAT(shown(), lamp_and_quay(false));
 }
 
 //! There is only one of him.
