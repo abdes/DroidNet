@@ -220,6 +220,9 @@ NOLINT_TEST_F(
     // Run waits for completion, so the closure and captured locals outlive the
     // coroutine.
     co::Run(loop, [&] -> co::Co<void> {
+      co_await renderer_->OnTransformPropagation(observer_ptr {
+        &frame,
+      });
       co_await renderer_->OnPreRender(observer_ptr {
         &frame,
       });

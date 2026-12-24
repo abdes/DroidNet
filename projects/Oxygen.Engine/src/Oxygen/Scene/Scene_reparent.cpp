@@ -236,7 +236,7 @@ auto Scene::MakeNodeRoot(
       if (parent_opt.has_value()) {
         auto parent_impl_opt = GetNodeImpl(*parent_opt);
         if (parent_impl_opt.has_value()) {
-          parent_impl_opt->get().MarkTransformDirty();
+          NoteMoved(parent_opt->GetHandle(), parent_impl_opt->get());
         }
       }
 
@@ -376,7 +376,8 @@ auto Scene::ReparentNode(SceneNode& node, SceneNode& new_parent,
             if (old_parent_opt.has_value()) {
               auto old_parent_impl_opt = GetNodeImpl(*old_parent_opt);
               if (old_parent_impl_opt.has_value()) {
-                old_parent_impl_opt->get().MarkTransformDirty();
+                NoteMoved(
+                  old_parent_opt->GetHandle(), old_parent_impl_opt->get());
               }
             }
             UnlinkNode(node.GetHandle(), node_state.node_impl);
@@ -387,7 +388,7 @@ auto Scene::ReparentNode(SceneNode& node, SceneNode& new_parent,
             node.GetHandle(), node_state.node_impl);
 
           // Mark new parent transform dirty since it's gaining a child
-          parent_state.node_impl->MarkTransformDirty();
+          NoteMoved(new_parent.GetHandle(), *parent_state.node_impl);
 
           // Mark transforms dirty if not preserving world transform
           if (!preserve_world_transform) {

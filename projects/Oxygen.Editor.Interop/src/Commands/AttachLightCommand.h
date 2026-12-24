@@ -258,7 +258,7 @@ namespace oxygen::interop::module {
       if (!node->ReplaceLight(std::move(light_), &error)) {
         throw std::invalid_argument(error.field + ": " + error.message);
       }
-      context.Scene->Update(false);
+      context.Scene->Update();
       context.Scene->SyncObservers();
       context.Scene->NotifyEnvironmentAuthoringChange();
     }
@@ -282,7 +282,7 @@ namespace oxygen::interop::module {
       auto node = context.Scene->GetNode(node_);
       if (!node || !node->IsAlive()) return;
       const bool detached = node->DetachLight();
-      context.Scene->Update(false);
+      context.Scene->Update();
       context.Scene->SyncObservers();
       if (detached) context.Scene->NotifyEnvironmentAuthoringChange();
     }

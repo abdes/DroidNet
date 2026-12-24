@@ -195,6 +195,9 @@ NOLINT_TEST_F(ExposureProfilingOverheadTest, DISABLED_ReleaseCollectionOnOff)
     // Run completes synchronously before the closure or captures are
     // destroyed.
     co::Run(loop, [&] -> co::Co<void> {
+      co_await renderer_->OnTransformPropagation(observer_ptr {
+        &frame,
+      });
       co_await renderer_->OnPreRender(observer_ptr {
         &frame,
       });

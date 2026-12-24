@@ -14,30 +14,22 @@
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneFlags.h>
 #include <Oxygen/Scene/SceneNode.h>
-#include <Oxygen/Scene/SceneTraversal.h>
 #include <Oxygen/Scene/Types/Flags.h>
-#include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/Traversal.h>
 #include <Oxygen/Testing/GTest.h>
 
 using oxygen::scene::AcceptAllFilter;
 using oxygen::scene::ConstVisitedNode;
-using oxygen::scene::DirtyTransformFilter;
 using oxygen::scene::FilterResult;
 using oxygen::scene::MutableVisitedNode;
-using oxygen::scene::NodeHandle;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneFlag;
 using oxygen::scene::SceneNode;
 using oxygen::scene::SceneNodeFlags;
-using oxygen::scene::SceneNodeImpl;
-using oxygen::scene::SceneTraversal;
 using oxygen::scene::TraversalOrder;
-using oxygen::scene::TraversalResult;
 using oxygen::scene::VisibleFilter;
 using oxygen::scene::VisitResult;
 
-using oxygen::scene::testing::SceneTraversalBasicTest;
 using oxygen::scene::testing::SceneTraversalTestBase;
 
 namespace {
@@ -147,7 +139,30 @@ NOLINT_TEST_F(SceneTraversalFromRootsTest, TraverseFromInvalidHandle)
 // Transform Update Tests
 //=============================================================================
 
-class SceneTraversalTransformTest : public SceneTraversalTestBase {
+//! Moves nodes, and tells which have moved.
+class SceneTraversalMovedNodesTest : public SceneTraversalTestBase {
+protected:
+  // Helper: Mark a node's transform as dirty
+  static auto MarkNodeTransformDirty(SceneNode& node) -> void
+  {
+    if (const auto pos = node.GetTransform().GetLocalPosition()) {
+      node.GetTransform().SetLocalPosition(
+        *pos + glm::vec3(0.001F, 0.0F, 0.0F));
+    }
+  }
+
+  // Helper: Check if a node's transform is dirty
+  static auto IsNodeTransformDirty(SceneNode& node) -> bool
+  {
+    const auto impl = node.GetImpl();
+    if (!impl.has_value()) {
+      return false;
+    }
+    return impl->get().IsTransformDirty();
+  }
+};
+
+class SceneTraversalTransformTest : public SceneTraversalMovedNodesTest {
 protected:
   auto SetUp() -> void override
   {
@@ -165,79 +180,12 @@ protected:
     UpdateSingleNodeTransforms(nodeC_);
   }
 
-  // Helper: Mark a node's transform as dirty
-  static auto MarkNodeTransformDirty(SceneNode& node) -> void
-  {
-    const auto impl = node.GetImpl();
-    ASSERT_TRUE(impl.has_value());
-    if (const auto pos = node.GetTransform().GetLocalPosition()) {
-      node.GetTransform().SetLocalPosition(
-        *pos + glm::vec3(0.001F, 0.0F, 0.0F));
-    }
-    // Also mark the node itself as transform dirty
-    impl->get().MarkTransformDirty();
-  }
-
-  // Helper: Check if a node's transform is dirty
-  static auto IsNodeTransformDirty(SceneNode& node) -> bool
-  {
-    const auto impl = node.GetImpl();
-    if (!impl.has_value()) {
-      return false;
-    }
-    return impl->get().IsTransformDirty();
-  }
-
   // Member variables using default constructor for SceneNode
   SceneNode root_;
   SceneNode nodeA_;
   SceneNode nodeB_;
   SceneNode nodeC_;
 };
-
-//! Tests that only dirty nodes are visited when using DirtyTransformFilter.
-NOLINT_TEST_F(SceneTraversalTransformTest, DirtyTransformFilter)
-{
-  // Arrange: Mark specific nodes as dirty
-  MarkNodeTransformDirty(nodeA_);
-  MarkNodeTransformDirty(nodeC_);
-  // New contract: DirtyTransformFilter relies on precomputed subtree counts.
-  [[maybe_unused]] const auto _
-    = GetTraversal().PrepareDirtyFlagsAndSubtreeCounts(false);
-
-  // Act: Traverse with dirty transform filter
-  const auto result = GetTraversal().Traverse(CreateTrackingVisitor(),
-    TraversalOrder::kPreOrder, DirtyTransformFilter {});
-
-  // Assert: A, and C are visited; only B is filtered out
-  ExpectTraversalResult(result, 2, 2, true);
-  ExpectContainsExactlyNodes({ "A", "C" });
-}
-
-//! Tests that the UpdateTransforms method updates all dirty sub-trees, unless a
-//! node explicitly ignores its parent transform.
-NOLINT_TEST_F(SceneTraversalTransformTest, UpdateTransformsMethod)
-{
-  // Arrange: Mark specific nodes as dirty
-  MarkNodeTransformDirty(nodeA_);
-  MarkNodeTransformDirty(nodeB_);
-  [[maybe_unused]] const auto prepared
-    = GetTraversal().PrepareDirtyFlagsAndSubtreeCounts(false);
-  // C will ignore its parent transform
-  nodeC_.GetImpl()->get().GetFlags().SetFlag(
-    SceneNodeFlags::kIgnoreParentTransform,
-    SceneFlag {}.SetEffectiveValueBit(true));
-
-  // Act: Update transforms using convenience method
-  const auto updated_count = GetTraversal().UpdateTransforms();
-
-  // Assert: A, and B are dirty and should be updated
-  EXPECT_EQ(updated_count, 2);
-  EXPECT_FALSE(IsNodeTransformDirty(root_));
-  EXPECT_FALSE(IsNodeTransformDirty(nodeA_));
-  EXPECT_FALSE(IsNodeTransformDirty(nodeB_));
-  EXPECT_FALSE(IsNodeTransformDirty(nodeC_)); // Still clean
-}
 
 NOLINT_TEST_F(SceneTraversalTransformTest,
   IgnoreParentTransformInitializesAndUpdatesIndependentSubtree)
@@ -248,41 +196,33 @@ NOLINT_TEST_F(SceneTraversalTransformTest,
   auto descendant = CreateChildNode(independent, "Descendant");
   ASSERT_TRUE(independent.GetTransform().SetLocalPosition({ 1, 2, 3 }));
   ASSERT_TRUE(descendant.GetTransform().SetLocalPosition({ 4, 5, 6 }));
-  const auto independent_flags = independent.GetFlags();
-  if (!independent_flags.has_value()) {
-    ADD_FAILURE() << "Independent node must have scene flags";
-    return;
-  }
-  independent_flags->get().SetLocalValue(
-    SceneNodeFlags::kIgnoreParentTransform, true);
+  auto independent_flags = independent.GetFlags();
+  independent_flags.SetLocalValue(SceneNodeFlags::kIgnoreParentTransform, true);
 
   scene_->Update();
   ASSERT_FALSE(IsNodeTransformDirty(independent));
   ASSERT_FALSE(IsNodeTransformDirty(descendant));
-  EXPECT_EQ(*independent.GetTransform().GetWorldPosition(), glm::vec3(1, 2, 3));
-  EXPECT_EQ(*descendant.GetTransform().GetWorldPosition(), glm::vec3(5, 7, 9));
+  EXPECT_EQ(independent.GetTransform().GetWorldPosition(), glm::vec3(1, 2, 3));
+  EXPECT_EQ(descendant.GetTransform().GetWorldPosition(), glm::vec3(5, 7, 9));
 
   ASSERT_TRUE(independent.GetTransform().SetLocalPosition({ 2, 3, 4 }));
   scene_->Update();
   ASSERT_FALSE(IsNodeTransformDirty(independent));
   ASSERT_FALSE(IsNodeTransformDirty(descendant));
-  EXPECT_EQ(*independent.GetTransform().GetWorldPosition(), glm::vec3(2, 3, 4));
-  EXPECT_EQ(*descendant.GetTransform().GetWorldPosition(), glm::vec3(6, 8, 10));
+  EXPECT_EQ(independent.GetTransform().GetWorldPosition(), glm::vec3(2, 3, 4));
+  EXPECT_EQ(descendant.GetTransform().GetWorldPosition(), glm::vec3(6, 8, 10));
 
   // A dirty ancestor must not propagate across this independent boundary.
   ASSERT_TRUE(parent.GetTransform().SetLocalPosition({ 100, 200, 300 }));
-  [[maybe_unused]] const auto prepared
-    = GetTraversal().PrepareDirtyFlagsAndSubtreeCounts();
-  EXPECT_EQ(GetTraversal().UpdateTransforms(), 1U);
-  EXPECT_EQ(*independent.GetTransform().GetWorldPosition(), glm::vec3(2, 3, 4));
-  EXPECT_EQ(*descendant.GetTransform().GetWorldPosition(), glm::vec3(6, 8, 10));
+  scene_->Update();
+  EXPECT_EQ(independent.GetTransform().GetWorldPosition(), glm::vec3(2, 3, 4));
+  EXPECT_EQ(descendant.GetTransform().GetWorldPosition(), glm::vec3(6, 8, 10));
 
   // Dirty descendants remain reachable through a clean independent root.
   ASSERT_TRUE(descendant.GetTransform().SetLocalPosition({ 7, 8, 9 }));
   scene_->Update();
   ASSERT_FALSE(IsNodeTransformDirty(descendant));
-  EXPECT_EQ(
-    *descendant.GetTransform().GetWorldPosition(), glm::vec3(9, 11, 13));
+  EXPECT_EQ(descendant.GetTransform().GetWorldPosition(), glm::vec3(9, 11, 13));
 }
 
 NOLINT_TEST_F(SceneTraversalTransformTest,
@@ -296,54 +236,23 @@ NOLINT_TEST_F(SceneTraversalTransformTest,
   ASSERT_TRUE(descendant.GetTransform().SetLocalPosition({ 4, 5, 6 }));
   scene_->Update();
   EXPECT_EQ(
-    *independent.GetTransform().GetWorldPosition(), glm::vec3(11, 22, 33));
+    independent.GetTransform().GetWorldPosition(), glm::vec3(11, 22, 33));
   EXPECT_EQ(
-    *descendant.GetTransform().GetWorldPosition(), glm::vec3(15, 27, 39));
+    descendant.GetTransform().GetWorldPosition(), glm::vec3(15, 27, 39));
 
-  const auto independent_flags = independent.GetFlags();
-  if (!independent_flags.has_value()) {
-    ADD_FAILURE() << "Independent node must have scene flags";
-    return;
-  }
-  independent_flags->get().SetLocalValue(
-    SceneNodeFlags::kIgnoreParentTransform, true);
+  auto independent_flags = independent.GetFlags();
+  independent_flags.SetLocalValue(SceneNodeFlags::kIgnoreParentTransform, true);
   scene_->Update();
-  EXPECT_EQ(*independent.GetTransform().GetWorldPosition(), glm::vec3(1, 2, 3));
-  EXPECT_EQ(*descendant.GetTransform().GetWorldPosition(), glm::vec3(5, 7, 9));
+  EXPECT_EQ(independent.GetTransform().GetWorldPosition(), glm::vec3(1, 2, 3));
+  EXPECT_EQ(descendant.GetTransform().GetWorldPosition(), glm::vec3(5, 7, 9));
 
-  independent_flags->get().SetLocalValue(
+  independent_flags.SetLocalValue(
     SceneNodeFlags::kIgnoreParentTransform, false);
   scene_->Update();
   EXPECT_EQ(
-    *independent.GetTransform().GetWorldPosition(), glm::vec3(11, 22, 33));
+    independent.GetTransform().GetWorldPosition(), glm::vec3(11, 22, 33));
   EXPECT_EQ(
-    *descendant.GetTransform().GetWorldPosition(), glm::vec3(15, 27, 39));
-}
-
-//! Tests that UpdateTransformsFrom only updates nodes in the specified subtree.
-NOLINT_TEST_F(SceneTraversalTransformTest, UpdateTransformsFromSpecificRoot)
-{
-  // The parent of A,B, and C is root, so it must have updated world
-  // transforms, or the world update of A,B,C is meaningless and will make
-  // assertions fail. This is done in Setup().
-  EXPECT_FALSE(IsNodeTransformDirty(root_));
-
-  // Arrange: Mark nodes as dirty in different subtrees
-  MarkNodeTransformDirty(nodeA_);
-  MarkNodeTransformDirty(nodeB_);
-  MarkNodeTransformDirty(nodeC_);
-  [[maybe_unused]] const auto prepared
-    = GetTraversal().PrepareDirtyFlagsAndSubtreeCounts(false);
-
-  // Act: Update transforms only from nodeA's subtree
-  std::vector<SceneNode> roots = { nodeA_ };
-  const auto updated_count = GetTraversal().UpdateTransforms(roots);
-
-  // Assert: Only A and C should be updated, B should remain dirty
-  EXPECT_EQ(updated_count, 2);
-  EXPECT_FALSE(IsNodeTransformDirty(nodeA_));
-  EXPECT_FALSE(IsNodeTransformDirty(nodeC_));
-  EXPECT_TRUE(IsNodeTransformDirty(nodeB_));
+    descendant.GetTransform().GetWorldPosition(), glm::vec3(15, 27, 39));
 }
 
 NOLINT_TEST_F(SceneTraversalTransformTest,
@@ -361,7 +270,7 @@ NOLINT_TEST_F(SceneTraversalTransformTest,
   scene_->Update();
   {
     const auto world_pos_opt = child.GetTransform().GetWorldPosition();
-    ASSERT_TRUE(world_pos_opt.has_value());
+    ASSERT_HAS_VALUE(world_pos_opt);
     const auto world_pos = *world_pos_opt;
     EXPECT_FLOAT_EQ(world_pos.x, 1.0F);
     EXPECT_FLOAT_EQ(world_pos.y, 0.0F);
@@ -377,7 +286,7 @@ NOLINT_TEST_F(SceneTraversalTransformTest,
 
   // Assert: child's world position reflects parent movement
   const auto updated_world_pos_opt = child.GetTransform().GetWorldPosition();
-  ASSERT_TRUE(updated_world_pos_opt.has_value());
+  ASSERT_HAS_VALUE(updated_world_pos_opt);
   const auto updated_world_pos = *updated_world_pos_opt;
   EXPECT_FLOAT_EQ(updated_world_pos.x, 11.0F);
   EXPECT_FLOAT_EQ(updated_world_pos.y, 0.0F);
@@ -400,7 +309,7 @@ NOLINT_TEST_F(SceneTraversalTransformTest,
   scene_->Update();
   {
     const auto gp = grandchild.GetTransform().GetWorldPosition();
-    ASSERT_TRUE(gp.has_value());
+    ASSERT_HAS_VALUE(gp);
     EXPECT_FLOAT_EQ(gp->x, 3.0F); // 0 + 1 + 2
   }
 
@@ -410,52 +319,15 @@ NOLINT_TEST_F(SceneTraversalTransformTest,
 
   // Grandchild world pos should reflect parent's change through chain
   const auto gp2 = grandchild.GetTransform().GetWorldPosition();
-  ASSERT_TRUE(gp2.has_value());
+  ASSERT_HAS_VALUE(gp2);
   EXPECT_FLOAT_EQ(gp2->x, 13.0F); // 10 + 1 + 2
-}
-
-/*!
- Contract test: DirtyTransformFilter requires prepared dirty-subtree counts.
-
- Intent:
- - This test enforces the explicit model that DirtyTransformFilter is valid
-   only after `PrepareDirtyFlagsAndSubtreeCounts(...)` is executed.
- - If someone reintroduces fallback/legacy behavior that allows traversal to
-   infer dirty state without preparation, this test must fail.
-*/
-NOLINT_TEST_F(SceneTraversalTransformTest,
-  DirtyTransformFilter_RequiresPreparedSubtreeCounts)
-{
-  // Arrange: mark a non-root node dirty so pruning at the root is observable.
-  MarkNodeTransformDirty(nodeA_);
-
-  // Act 1: Use DirtyTransformFilter without preparation (contract violation).
-  const auto without_prepare = GetTraversal().Traverse(CreateTrackingVisitor(),
-    TraversalOrder::kPreOrder, DirtyTransformFilter {});
-
-  // Assert 1: No nodes are visited because dirty-subtree counts were not
-  // prepared.
-  ExpectTraversalResult(without_prepare, 0, 1, true);
-  EXPECT_TRUE(visit_order_.empty());
-
-  // Act 2: Prepare counts, then traverse again using the same filter.
-  visit_order_.clear();
-  visited_nodes_.clear();
-  [[maybe_unused]] const auto prepared
-    = GetTraversal().PrepareDirtyFlagsAndSubtreeCounts(false);
-  const auto with_prepare = GetTraversal().Traverse(CreateTrackingVisitor(),
-    TraversalOrder::kPreOrder, DirtyTransformFilter {});
-
-  // Assert 2: Proper contract usage visits the expected dirty path.
-  ExpectTraversalResult(with_prepare, 2, 2, true);
-  ExpectContainsExactlyNodes({ "A", "C" });
 }
 
 //=============================================================================
 // High-Performance Filter Tests
 //=============================================================================
 
-class SceneTraversalBuiltinFilterTest : public SceneTraversalTransformTest {
+class SceneTraversalBuiltinFilterTest : public SceneTraversalMovedNodesTest {
 protected:
   auto SetUp() -> void override
   {
@@ -501,7 +373,7 @@ NOLINT_TEST_F(SceneTraversalBuiltinFilterTest,
     SceneNodeFlags::kVisible, SceneFlag {}.SetEffectiveValueBit(true));
   auto shown_child
     = scene_->CreateChildNode(invisible_node_, "shown_child", flags);
-  ASSERT_TRUE(shown_child.has_value());
+  ASSERT_HAS_VALUE(shown_child);
 
   // Act
   const auto result = GetTraversal().Traverse(
@@ -510,25 +382,6 @@ NOLINT_TEST_F(SceneTraversalBuiltinFilterTest,
   // Assert
   ExpectTraversalResult(result, 2, 2, true);
   ExpectContainsExactlyNodes({ "visible_root", "shown_child" });
-}
-
-//! Tests that only nodes with dirty transforms are visited when using
-//! DirtyTransformFilter (builtin filter).
-NOLINT_TEST_F(SceneTraversalBuiltinFilterTest, DirtyTransformFilter)
-{
-  // Setup: Mark some nodes as dirty
-  MarkNodeTransformDirty(visible_root_);
-  MarkNodeTransformDirty(visible_child_);
-  [[maybe_unused]] const auto prepared
-    = GetTraversal().PrepareDirtyFlagsAndSubtreeCounts(false);
-
-  // Act: Traverse with DirtyTransformFilter
-  const auto result = GetTraversal().Traverse(CreateTrackingVisitor(),
-    TraversalOrder::kPreOrder, DirtyTransformFilter {});
-
-  // Assert: Only nodes with dirty transforms should be visited
-  ExpectTraversalResult(result, 2, 1, true);
-  ExpectContainsExactlyNodes({ "visible_root", "visible_child" });
 }
 
 //=============================================================================
@@ -633,7 +486,7 @@ NOLINT_TEST_F(SceneTraversalEdgeCaseTest, VisitorStoppingImmediately)
 // Complex Scenario Tests
 //=============================================================================
 
-class SceneTraversalComplexTest : public SceneTraversalTransformTest {
+class SceneTraversalComplexTest : public SceneTraversalMovedNodesTest {
 protected:
   auto SetUp() -> void override
   {
@@ -702,24 +555,6 @@ NOLINT_TEST_F(SceneTraversalComplexTest, CombinedFilterAndVisitorControl)
   // descendants inherit invisibility, so VisibleFilter rejects all five.
   ExpectTraversalResult(result, 4, 5, true);
   ExpectContainsExactlyNodes({ "root", "A", "B", "F" });
-}
-
-//! Tests that only dirty nodes are updated in a complex hierarchy using
-//! UpdateTransforms().
-NOLINT_TEST_F(SceneTraversalComplexTest, DirtyTransformUpdateInComplexHierarchy)
-{
-  // Arrange: Mark nodes as dirty for this test
-  MarkNodeTransformDirty(nodeA_);
-  MarkNodeTransformDirty(nodeF_);
-  MarkNodeTransformDirty(nodeK_);
-  [[maybe_unused]] const auto prepared
-    = GetTraversal().PrepareDirtyFlagsAndSubtreeCounts(false);
-
-  // Act: Update only dirty transforms
-  const auto updated_count = GetTraversal().UpdateTransforms();
-
-  // Assert: Should update all dirty subtrees (A, D, E, J, F, K)
-  EXPECT_EQ(updated_count, 6);
 }
 
 //! Tests that transform update with a custom filter (dirty and visible) only

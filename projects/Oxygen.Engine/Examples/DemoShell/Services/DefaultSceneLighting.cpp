@@ -111,7 +111,7 @@ namespace {
     sun_node.GetTransform().SetLocalPosition(desc.sun_position);
     sun_node.GetTransform().SetLocalRotation(
       LookRotation(desc.sun_position, desc.focus_point));
-    scene.Update(false);
+    scene.Update();
     scene.SyncObservers();
     return sun_node;
   }
@@ -122,7 +122,7 @@ auto EnsureDefaultSceneLighting(
   scene::Scene& scene, const DefaultSceneLightingDesc& desc) -> scene::SceneNode
 {
   EnsureSceneEnvironment(scene);
-  scene.Update(false);
+  scene.Update();
   scene.SyncObservers();
   if (const auto primary
     = scene.GetDirectionalLightResolver().ResolvePrimarySun();

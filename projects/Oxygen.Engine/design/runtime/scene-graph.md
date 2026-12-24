@@ -22,7 +22,7 @@ for future enhancement.
 | Scene Traversal             | ✅ Complete         | Non-recursive, visitor/filter patterns     |
 | Scene Query System          | ✅ Complete         | Path-based and predicate queries           |
 | ScenePrettyPrinter          | ✅ Complete         | Multi-format visualization                 |
-| Scene Update System         | ✅ Complete         | Two-pass: flags + transforms               |
+| Scene Update System         | ✅ Complete         | Only what changed: flags, then places      |
 | Component Attachment System | ✅ Complete         | Full Composition system                    |
 | Tagging/Layer System        | ❌ Not Started      | Only basic flag system exists              |
 | Camera Component            | ✅ Complete         | Perspective & Orthographic, runtime attach |
@@ -86,8 +86,8 @@ The Scene system consists of several key components working together:
   predicate-based and path-based queries with batch execution
 - **ScenePrettyPrinter**: Template-based utility for scene graph visualization
   with multiple output formats and configurable rendering options
-- **Update System**: Two-pass update cycle (ProcessDirtyFlags +
-  UpdateTransforms) with dirty tracking for optimal performance
+- **Update System**: Looks only at the nodes that changed since the last update,
+  flags first and places after them
 
 ### Core Component Details
 
@@ -196,8 +196,7 @@ Bit 4: Previous Value   - For transition detection
 **State Management Features:**
 
 - **Ternary Logic**: Explicit True/False, Inherited, Default states
-- **Deferred Updates**: Changes staged and applied in batch operations via
-  `ProcessDirtyFlags()`
+- **Deferred Updates**: A change is pending until the next `Scene::Update()`
 - **Hierarchical Propagation**: Parent values cascade to children automatically
 - **Constraint**: Maximum 12 flags supported (5 bits × 12 = 60 bits in 64-bit
   storage)
@@ -448,27 +447,36 @@ class TransformComponent {
 - **Hierarchical Pruning**: Clean subtrees completely skipped
 - **Batch Processing**: Related operations grouped for cache efficiency
 
-#### 9. Two-Pass Update Cycle Pattern
+#### 9. Update of What Changed
 
-**Implemented Update System:**
+The scene keeps a list of the nodes that changed since the last update. Four
+things put a node on it:
 
-```cpp
-void Scene::Update(bool skip_dirty_flags) noexcept {
-    if (!skip_dirty_flags) {
-        ProcessDirtyFlags(*this);      // Pass 1: Linear flag processing
-    }
-    UpdateTransforms();                // Pass 2: Hierarchical transform updates
-}
-```
+- its flags were set, through `SceneNode::GetFlags()`;
+- it was moved, through `SceneNode::GetTransform()`;
+- it got another parent, or none;
+- it is new.
 
-**Performance Benefits:**
+`Scene::Update()` goes through this list, those nearest to a root first:
 
-- **Cache Locality**: Flag processing in linear pass over all nodes
-- **Dependency Resolution**: Flags processed before transforms to ensure
-  consistency
-- **Batch Operations**: Related updates grouped together for efficiency
-- **Hierarchical Pruning**: Clean subtrees completely skipped during transform
-  updates
+1. **Flags.** What is pending becomes effective, and what is inherited is taken
+   from the parent. When a value changed, the children follow, and so on until
+   nothing changes any more. This comes first, because one of the flags says
+   whether a node follows its parent at all.
+2. **Places.** A node that moved gets its place in the world, and so does
+   everything below it that follows its parent.
+
+A node is on the list once, however often it changes. One that is destroyed
+before the update is skipped.
+
+**Why the flags are not handed out for writing:** a change that the scene does
+not hear of would never be applied. `GetFlags()` therefore gives a small
+interface, as `GetTransform()` does, and `GetFlags().Get()` gives a copy to
+read.
+
+**Who watches the scene** hears of a light whose flags changed with the next
+`SyncObservers()`. The renderer
+[calls it right after the update](../engine/frame.md#places-are-computed-once).
 
 ### Pattern Integration
 
@@ -516,33 +524,17 @@ engine workloads.
 - **Hierarchical Pruning**: Clean subtrees completely skipped in updates
 - **Batch Processing**: Related operations grouped for cache efficiency
 
-**Two-Pass Update Cycle:**
-
-The system uses a sophisticated two-pass update algorithm optimizing for both
-cache locality and dependency resolution:
-
-```cpp
-void Scene::Update() {
-    ProcessDirtyFlags(*this);      // Pass 1: Linear scan for flags
-    UpdateTransformsIterative(*this); // Pass 2: Hierarchical DFS for transforms
-}
-```
-
-**Benefits:**
-
-- **Cache Locality**: Linear pass processes all flags contiguously
-- **Dependency Resolution**: Flags processed before transforms
-- **Batch Operations**: Related updates grouped together
-- **Hierarchical Pruning**: Clean subtrees skipped entirely
+**Update:** the cost follows from [what changed](#9-update-of-what-changed), and
+not from the size of the scene.
 
 ### Algorithmic Complexity
 
 **Performance Guarantees:**
 
 - **Node Access**: O(1) via handle lookup in resource table
-- **Scene Updates**: O(dirty_nodes) for processing, not O(total_nodes)
+- **Scene Updates**: O(nodes that changed, and those that follow them), not
+  O(total_nodes)
 - **Tree Traversal**: O(nodes) with early termination optimizations
-- **Flag Processing**: O(total_dirty_flags) linear scan
 - **Query Operations**: O(nodes) with user-controlled early termination
 
 ### Scalability Characteristics

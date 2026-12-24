@@ -8,7 +8,6 @@
 #include <string>
 
 #include <Oxygen/Composition/ObjectMetadata.h>
-#include <Oxygen/Scene/Detail/GraphData.h>
 #include <Oxygen/Scene/Detail/NodeData.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/Scene.h>
@@ -40,7 +39,10 @@ public:
     : SceneNodeImpl(name, flags)
   {
   }
+  // For the scene only; a node of a scene is changed through these as well.
   using SceneNodeImpl::ClearTransformDirty;
+  using SceneNodeImpl::MarkTransformDirty;
+  using SceneNodeImpl::MutableFlags;
 };
 
 //------------------------------------------------------------------------------
@@ -214,7 +216,7 @@ NOLINT_TEST_F(SceneNodeImplFlagManipulationTest, SetInherited_MakesFlagDirty)
 {
   // Arrange: Create node with default flags
   auto node = CreateDefaultNode();
-  auto& flags = node.GetFlags();
+  auto& flags = node.MutableFlags();
 
   // Act: Set visible flag to inherit from parent
   flags.SetInherited(SceneNodeFlags::kVisible, true);
@@ -229,7 +231,7 @@ NOLINT_TEST_F(SceneNodeImplFlagManipulationTest,
 {
   // Arrange: Create node and set flag to inherit
   auto node = CreateDefaultNode();
-  auto& flags = node.GetFlags();
+  auto& flags = node.MutableFlags();
   flags.SetInherited(SceneNodeFlags::kStatic, true);
 
   // Act: Set local value for the flag
@@ -245,7 +247,7 @@ NOLINT_TEST_F(
 {
   // Arrange: Create node and make a flag dirty
   auto node = CreateDefaultNode();
-  auto& flags = node.GetFlags();
+  auto& flags = node.MutableFlags();
   flags.SetLocalValue(SceneNodeFlags::kVisible, false);
   EXPECT_TRUE(flags.IsDirty(SceneNodeFlags::kVisible));
 
@@ -650,7 +652,7 @@ NOLINT_TEST_F(SceneNodeImplTransformTest, UpdateTransforms_RootNodeSucceeds)
 
   // Arrange: Set as root (invalid parent handle) and ensure dirty
   node.AsGraphNode().SetParent(NodeHandle {});
-  node.MarkTransformDirty();
+  (node.*&TestSceneNodeImpl::MarkTransformDirty)();
   EXPECT_TRUE(node.IsTransformDirty());
 
   // Act: Update transforms
@@ -671,7 +673,7 @@ NOLINT_TEST_F(SceneNodeImplTransformTest, UpdateTransforms_WithParentSucceeds)
 
   // Arrange: Set up parent-child relationship
   child_impl.AsGraphNode().SetParent(parent_handle);
-  child_impl.MarkTransformDirty();
+  (child_impl.*&TestSceneNodeImpl::MarkTransformDirty)();
 
   // Act: Update parent first (required for child update)
   parent_impl.UpdateTransforms(*mock_scene_);
@@ -690,14 +692,14 @@ NOLINT_TEST_F(
   const auto node_handle = mock_scene_->AddNodeForTesting("TestNode");
   auto& node = mock_scene_->GetNodeImplRef(node_handle);
 
-  auto& flags = node.GetFlags();
+  auto& flags = (node.*&TestSceneNodeImpl::MutableFlags)();
   flags.SetLocalValue(SceneNodeFlags::kIgnoreParentTransform, true);
   flags.ProcessDirtyFlag(SceneNodeFlags::kIgnoreParentTransform);
 
   // Arrange: Create parent and set relationship
   const auto parent_handle = mock_scene_->AddNodeForTesting("Parent");
   node.AsGraphNode().SetParent(parent_handle);
-  node.MarkTransformDirty();
+  (node.*&TestSceneNodeImpl::MarkTransformDirty)();
 
   // Act: Update transforms (should succeed and ignore parent)
   node.UpdateTransforms(*mock_scene_);

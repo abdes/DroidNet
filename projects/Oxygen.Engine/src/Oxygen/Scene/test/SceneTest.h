@@ -7,7 +7,10 @@
 #pragma once
 
 #include <memory>
+#include <optional>
+#include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <glm/vec3.hpp>
@@ -18,6 +21,21 @@
 #include <Oxygen/Testing/GTest.h>
 
 namespace oxygen::scene::testing {
+
+//! What has to be there. Ends the test when it is not.
+template <typename T> [[nodiscard]] auto Present(std::optional<T> value) -> T
+{
+  if (!value.has_value()) {
+    throw std::logic_error("the test expects a value here");
+  }
+  return *std::move(value);
+}
+
+//! A copy of the flags of a node that has to be there.
+[[nodiscard]] inline auto FlagsOf(const SceneNode& node) -> SceneNode::Flags
+{
+  return Present(node.GetFlags().Get());
+}
 
 class SceneTest : public ::testing::Test {
 public:
@@ -262,10 +280,7 @@ protected:
   }
 
   //! Updates scene transforms to ensure cached world values are valid.
-  void UpdateSceneTransforms() const
-  {
-    scene_->Update(false); // Update transforms without skipping dirty flags
-  }
+  void UpdateSceneTransforms() const { scene_->Update(); }
 
   //! Creates a node with a specific position.
   [[nodiscard]] auto CreateNodeWithPosition(

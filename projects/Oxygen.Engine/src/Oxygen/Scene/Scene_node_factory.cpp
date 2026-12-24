@@ -190,7 +190,7 @@ auto Scene::CreateChildNodeImpl(SceneNode& parent, Args&&... args) noexcept
         &GetNodeImplRef(child_handle));
 
       // Mark parent transform dirty since it now has a new child
-      state.node_impl->MarkTransformDirty();
+      NoteMoved(parent.GetHandle(), *state.node_impl);
 
       return SceneNode(shared_from_this(), child_handle);
     });
@@ -283,7 +283,7 @@ auto Scene::DestroyNode(SceneNode& node) noexcept -> bool
         if (const auto parent_opt = node.GetParent(); parent_opt.has_value()) {
           const auto parent_impl_opt = GetNodeImpl(*parent_opt);
           if (parent_impl_opt.has_value()) {
-            parent_impl_opt->get().MarkTransformDirty();
+            NoteMoved(parent_opt->GetHandle(), parent_impl_opt->get());
           }
         }
       }
@@ -423,7 +423,7 @@ auto Scene::DestroyNodeHierarchy(SceneNode& root) noexcept -> bool
         if (parent_opt.has_value()) {
           const auto parent_impl_opt = GetNodeImpl(*parent_opt);
           if (parent_impl_opt.has_value()) {
-            parent_impl_opt->get().MarkTransformDirty();
+            NoteMoved(parent_opt->GetHandle(), parent_impl_opt->get());
           }
         }
 
@@ -736,7 +736,7 @@ auto Scene::CreateChildNodeFrom(SceneNode& parent, SceneNode& original,
         parent.GetHandle(), state.node_impl, cloned_handle, cloned_node_impl);
 
       // Mark parent transform dirty since it now has a new child
-      state.node_impl->MarkTransformDirty();
+      NoteMoved(parent.GetHandle(), *state.node_impl);
 
       return SceneNode(shared_from_this(), cloned_handle);
     });
@@ -827,7 +827,7 @@ auto Scene::CloneHierarchy(const SceneNode& starting_node)
             parent->second, &parent_impl, clone, &GetNodeImplRef(clone));
 
           // Mark parent transform dirty since it now has a new child
-          parent_impl.MarkTransformDirty();
+          NoteMoved(parent->second, parent_impl);
         }
         return VisitResult::kContinue;
       } catch ([[maybe_unused]] const std::exception& ex) {
@@ -998,7 +998,7 @@ auto Scene::CreateChildHierarchyFrom(SceneNode& parent,
         cloned_root_impl);
 
       // Mark parent transform dirty since it now has a new child hierarchy
-      state.node_impl->MarkTransformDirty();
+      NoteMoved(parent.GetHandle(), *state.node_impl);
 
       return SceneNode(shared_from_this(), cloned_root_handle);
     });

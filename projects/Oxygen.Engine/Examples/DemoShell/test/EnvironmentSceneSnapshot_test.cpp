@@ -155,7 +155,7 @@ NOLINT_TEST_F(EnvironmentSceneSnapshotTest,
   light->Common().shadow.bias = 0.03F;
   light->Common().color_rgb = { 0.3F, 0.6F, 0.9F };
   ASSERT_TRUE(sun->AttachLight(std::move(light)));
-  scene_->Update(false);
+  scene_->Update();
   scene_->SyncObservers();
   const auto before = scene_->GetDirectionalLightResolver().ResolvePrimarySun();
   ASSERT_HAS_VALUE(before);
@@ -168,7 +168,7 @@ NOLINT_TEST_F(EnvironmentSceneSnapshotTest,
   ASSERT_TRUE(sun->GetTransform().SetLocalRotation(
     glm::angleAxis(1.2F, glm::vec3(0.0F, 1.0F, 0.0F))));
   ASSERT_TRUE(sun->GetTransform().SetLocalPosition({ 3.0F, 4.0F, 5.0F }));
-  scene_->Update(false);
+  scene_->Update();
   scene_->SyncObservers();
   EXPECT_FALSE(scene_->GetDirectionalLightResolver().ResolvePrimarySun());
 

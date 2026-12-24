@@ -7,7 +7,9 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <string_view>
@@ -49,7 +51,12 @@
 #include <Oxygen/Scene/Environment/LocalFogVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/Environment/SkyAtmosphere.h>
+#include <Oxygen/Scene/Light/DirectionalLight.h>
+#include <Oxygen/Scene/Light/DirectionalLightResolver.h>
+#include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Scene.h>
+#include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/CompositionView.h>
 #include <Oxygen/Vortex/RenderContext.h>
@@ -95,7 +102,6 @@ using oxygen::vortex::RenderContext;
 using oxygen::vortex::Renderer;
 using oxygen::vortex::RendererCapabilityFamily;
 using oxygen::vortex::SceneRenderer;
-using oxygen::vortex::SceneTextureBindings;
 using oxygen::vortex::SceneTexturesConfig;
 using oxygen::vortex::ShadingMode;
 using oxygen::vortex::ViewFrameBindings;
@@ -111,11 +117,15 @@ auto DestroyRenderer(Renderer* renderer) -> void
 }
 
 auto RunRenderAsync(std::shared_ptr<Renderer> renderer,
-  FrameContext* frame_context) -> oxygen::co::Co<>
+  FrameContext* frame_context, const std::function<void()> before_render = {})
+  -> oxygen::co::Co<>
 {
-  co_await renderer->OnRender(oxygen::observer_ptr<FrameContext> {
-    frame_context,
-  });
+  const auto frame = oxygen::observer_ptr<FrameContext> { frame_context };
+  co_await renderer->OnTransformPropagation(frame);
+  if (before_render) {
+    before_render();
+  }
+  co_await renderer->OnRender(frame);
 }
 
 auto MakeResolvedView(const float width, const float height,
@@ -301,7 +311,9 @@ protected:
     scene.Update();
   }
 
-  auto RunRendererFrame(FrameContext& frame_context) const -> void
+  //! Runs a frame. What \p before_render does comes too late for it.
+  auto RunRendererFrame(FrameContext& frame_context,
+    const std::function<void()>& before_render = {}) const -> void
   {
     renderer_->OnFrameStart(oxygen::observer_ptr<FrameContext> {
       &frame_context,
@@ -319,7 +331,8 @@ protected:
       }
     }
     auto loop = TestEventLoop {};
-    oxygen::co::Run(loop, RunRenderAsync(renderer_, &frame_context));
+    oxygen::co::Run(
+      loop, RunRenderAsync(renderer_, &frame_context, before_render));
     renderer_->OnFrameEnd(oxygen::observer_ptr<FrameContext> {
       &frame_context,
     });
@@ -535,6 +548,75 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
   ASSERT_NE(scene_renderer, nullptr);
   EXPECT_NE(scene_renderer->GetPublishedViewFrameBindings().lighting_frame_slot,
     oxygen::kInvalidShaderVisibleIndex);
+}
+
+//! A group with the sun and a lamp is hidden and shown. Each frame draws what
+//! was changed before the scene was updated for it, and nothing that came
+//! later.
+NOLINT_TEST_F(
+  SceneRendererPublicationTest, LightsFollowTheirGroupInTheSameFrame)
+{
+  using oxygen::scene::SceneNodeFlags;
+
+  auto scene
+    = std::make_shared<Scene>("SceneRendererPublicationTest.HiddenGroup");
+  auto group = scene->CreateNode("Group");
+  auto sun = scene->CreateChildNode(group, "Sun");
+  auto lamp = scene->CreateChildNode(group, "Lamp");
+  ASSERT_HAS_VALUE(sun);
+  ASSERT_HAS_VALUE(lamp);
+  auto sun_light = std::make_unique<oxygen::scene::DirectionalLight>();
+  sun_light->SetAtmosphereLightSlot(
+    oxygen::scene::AtmosphereLightSlot::kPrimary);
+  ASSERT_TRUE(sun->AttachLight(std::move(sun_light)));
+  ASSERT_TRUE(lamp->AttachLight(std::make_unique<oxygen::scene::PointLight>()));
+  auto framebuffer
+    = MakeFramebuffer("SceneRendererPublicationTest.HiddenGroup");
+
+  const auto show = [&](const bool shown) -> void {
+    EXPECT_TRUE(
+      group.GetFlags().SetLocalValue(SceneNodeFlags::kVisible, shown));
+  };
+  std::uint64_t number = 0U;
+  const auto run_frame
+    = [&](const std::function<void()>& before_render = {}) -> void {
+    ++number;
+    auto frame = FrameContext {};
+    PrepareFrameContext(frame, oxygen::frame::SequenceNumber { number },
+      oxygen::frame::Slot { static_cast<std::uint32_t>(number % 3U) });
+    frame.SetScene(oxygen::observer_ptr<Scene> { scene.get() });
+    std::ignore = frame.RegisterView(
+      MakeView(oxygen::observer_ptr { framebuffer.get() }, 64.0F, 64.0F, true));
+    RunRendererFrame(frame, before_render);
+  };
+  const auto expect_drawn = [&](const std::size_t lights_of_each_kind) -> void {
+    const auto* scene_renderer
+      = RendererPublicationProbe::GetSceneRenderer(*renderer_);
+    ASSERT_NE(scene_renderer, nullptr);
+    const auto& selection
+      = RendererPublicationProbe::GetFrameLightSelection(*scene_renderer);
+    EXPECT_EQ(selection.directional_lights.size(), lights_of_each_kind);
+    EXPECT_EQ(selection.local_lights.size(), lights_of_each_kind);
+    EXPECT_EQ(
+      scene->GetDirectionalLightResolver().ResolvePrimarySun().has_value(),
+      lights_of_each_kind != 0U);
+  };
+
+  run_frame();
+  ASSERT_NO_FATAL_FAILURE(expect_drawn(1U));
+
+  show(false);
+  run_frame();
+  ASSERT_NO_FATAL_FAILURE(expect_drawn(0U));
+
+  show(true);
+  run_frame();
+  ASSERT_NO_FATAL_FAILURE(expect_drawn(1U));
+
+  run_frame([&] -> void { show(false); });
+  ASSERT_NO_FATAL_FAILURE(expect_drawn(1U));
+  run_frame();
+  ASSERT_NO_FATAL_FAILURE(expect_drawn(0U));
 }
 
 NOLINT_TEST_F(SceneRendererPublicationTest,

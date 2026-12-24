@@ -1,7 +1,8 @@
 #include <cassert>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <random>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -34,18 +35,10 @@ public:
 
     // Create test scene with different hierarchies based on benchmark
     // parameters
-    const int depth = static_cast<int>(state.range(0));
-    const int width = static_cast<int>(state.range(1));
-    const uint32_t seed = static_cast<uint32_t>(
-      0xC0FFEEU ^ (depth * 73856093U) ^ (width * 19349663U));
-    rng_ = std::mt19937(seed);
+    const auto depth = static_cast<int>(state.range(0));
+    const auto width = static_cast<int>(state.range(1));
     scene_ = std::make_shared<Scene>("BenchmarkScene");
-    rng_ = std::mt19937 { static_cast<std::mt19937::result_type>(
-      (depth * 73856093) ^ (width * 19349663)) };
     CreateTestHierarchy(depth, width);
-
-    // Note: Nodes are created clean (dirty flags cleared during creation)
-    // Individual benchmarks will set their own dirty ratios using Args[2]
   }
 
   void TearDown(const benchmark::State& /*state*/) override
@@ -74,11 +67,6 @@ protected:
       transform.SetLocalPosition(position);
     }
 
-    // Update the root node world matrix to get some meaningful values.
-    const auto impl = node.GetImpl();
-    assert(impl.has_value());
-    impl->get().UpdateTransforms(*scene_);
-
     return node;
   }
   void CreateChildNodes(
@@ -89,21 +77,15 @@ protected:
     }
 
     for (int i = 0; i < children_per_node; ++i) {
-      auto child_node
+      auto child
         = scene_->CreateChildNode(parent, "child_" + std::to_string(i));
-      assert(child_node.has_value());
-
-      auto transform = child_node->GetTransform();
-      transform.SetLocalPosition(
+      if (!child.has_value()) {
+        throw std::logic_error("the benchmark scene has no such parent");
+      }
+      child->GetTransform().SetLocalPosition(
         { static_cast<float>(i), static_cast<float>(remaining_depth), 0.0F });
-
-      // Clear the dirty flag that was set when we modified the transform
-      auto impl = child_node->GetImpl();
-      assert(impl.has_value());
-
-      all_nodes_.push_back(*child_node);
-
-      CreateChildNodes(*child_node, remaining_depth - 1, children_per_node);
+      all_nodes_.push_back(*child);
+      CreateChildNodes(*child, remaining_depth - 1, children_per_node);
     }
   }
 
@@ -124,116 +106,70 @@ protected:
     }
   }
 
-  void MarkRandomNodesDirty(const float percentage)
+  //! Moves one node in every `one_in`, or none when it is zero.
+  void MoveNodes(const std::size_t one_in)
   {
-    std::uniform_real_distribution dis(0.0F, 1.0F);
-
-    for (auto& node : all_nodes_) {
-      if (dis(rng_) < percentage) {
-        auto impl = node.GetImpl();
-        assert(impl.has_value());
-        // Modify transform to mark it dirty
-        if (auto pos = node.GetTransform().GetLocalPosition()) {
-          glm::vec3 new_pos = *pos;
-          new_pos.x += 0.001F; // Small change to trigger dirty flag - NOLINT
-          node.GetTransform().SetLocalPosition(new_pos);
-        }
-      }
+    if (one_in == 0U) {
+      return;
+    }
+    constexpr auto kStep = glm::vec3 { 0.001F, 0.0F, 0.0F };
+    for (std::size_t i = 0; i < all_nodes_.size(); i += one_in) {
+      all_nodes_.at(i).GetTransform().Translate(kStep);
     }
   }
 
   std::shared_ptr<Scene> scene_; // NOLINT(*-non-private-*)
   std::vector<SceneNode> all_nodes_; // NOLINT(*-non-private-*)
-  std::mt19937 rng_ { 0 };
 };
 
-// Benchmark SceneTraversal visitor pattern processing ONLY DIRTY transform
-// nodes
-BENCHMARK_DEFINE_F(SceneTraversalBenchmark, TraversalVisitorUpdateTransforms)(
+// A walk over all nodes, as those do who look at each of them.
+BENCHMARK_DEFINE_F(SceneTraversalBenchmark, TraverseAllNodes)(
   benchmark::State& state)
 {
-  // Extract dirty ratio from benchmark args: args[2] = dirty ratio (0.0
-  // to 1.0)
-  const float dirty_ratio = static_cast<float>(state.range(2)) / 100.0F;
   int64_t total_visited_nodes = 0;
-
   for (auto _ : state) {
-    state.PauseTiming();
-    MarkRandomNodesDirty(dirty_ratio); // Set specified percentage dirty
-    state.ResumeTiming();
-
-    // Contract: DirtyTransformFilter requires prepared dirty subtree counts.
-    SceneTraversal traversal(scene_);
-    [[maybe_unused]] const auto prepared
-      = traversal.PrepareDirtyFlagsAndSubtreeCounts(false);
-    auto result = traversal.Traverse(
-      [this](const auto& node, [[maybe_unused]] bool dry_run) -> VisitResult {
-        DCHECK_F(!dry_run,
-          "Benchmark uses kPreOrder and should never receive dry_run=true");
-        node.node_impl->UpdateTransforms(*scene_);
-        return VisitResult::kContinue; // Continue traversal
-      },
-      TraversalOrder::kPreOrder, DirtyTransformFilter {});
-
+    auto result = SceneTraversal(scene_).Traverse(
+      [](const auto& /*node*/, bool /*dry_run*/) -> VisitResult {
+        return VisitResult::kContinue;
+      });
     total_visited_nodes += static_cast<int64_t>(result.nodes_visited);
     benchmark::DoNotOptimize(result);
   }
-
   state.SetItemsProcessed(total_visited_nodes);
-  state.counters["visited_nodes"]
-    = benchmark::Counter(static_cast<double>(total_visited_nodes),
-      benchmark::Counter::kAvgIterations);
 }
 
-// Benchmark SceneTraversal built-in UpdateTransforms() method
-BENCHMARK_DEFINE_F(SceneTraversalBenchmark, TraversalBuiltInUpdateTransforms)(
+// The update of a frame in which some of the nodes moved.
+BENCHMARK_DEFINE_F(SceneTraversalBenchmark, UpdateAfterMoves)(
   benchmark::State& state)
 {
-  const float dirty_ratio = static_cast<float>(state.range(2)) / 100.0F;
-  int64_t total_updated_nodes = 0;
-
+  const auto one_in = static_cast<std::size_t>(state.range(2));
+  scene_->Update();
   for (auto _ : state) {
     state.PauseTiming();
-    MarkRandomNodesDirty(dirty_ratio);
+    MoveNodes(one_in);
     state.ResumeTiming();
-
-    SceneTraversal traversal(scene_);
-    [[maybe_unused]] const auto prepared
-      = traversal.PrepareDirtyFlagsAndSubtreeCounts(false);
-    const auto result = traversal.UpdateTransforms();
-
-    total_updated_nodes += static_cast<int64_t>(result);
-    benchmark::DoNotOptimize(result);
+    scene_->Update();
   }
-
-  state.SetItemsProcessed(total_updated_nodes);
-  state.counters["updated_nodes"]
-    = benchmark::Counter(static_cast<double>(total_updated_nodes),
-      benchmark::Counter::kAvgIterations);
+  state.counters["nodes"] = static_cast<double>(all_nodes_.size());
 }
 
-// Register identical argument matrix for fair A/B comparison.
-// Args format: { depth, width, dirty_percentage }
-BENCHMARK_REGISTER_F(SceneTraversalBenchmark, TraversalVisitorUpdateTransforms)
-  ->Args({ 3, 4, 10 })
-  ->Args({ 3, 4, 30 })
-  ->Args({ 3, 4, 100 })
-  ->Args({ 5, 3, 30 })
-  ->Args({ 5, 3, 100 })
-  ->Args({ 4, 6, 30 })
-  ->Args({ 4, 6, 100 })
-  ->Args({ 8, 2, 30 })
+// Args format: { depth, width, one node in how many moved, 0 for none }
+BENCHMARK_REGISTER_F(SceneTraversalBenchmark, TraverseAllNodes)
+  ->Args({ 3, 4, 0 })
+  ->Args({ 4, 6, 0 })
+  ->Args({ 8, 2, 0 })
   ->Unit(benchmark::kMicrosecond);
 
-BENCHMARK_REGISTER_F(SceneTraversalBenchmark, TraversalBuiltInUpdateTransforms)
+BENCHMARK_REGISTER_F(SceneTraversalBenchmark, UpdateAfterMoves)
+  ->Args({ 3, 4, 0 })
   ->Args({ 3, 4, 10 })
-  ->Args({ 3, 4, 30 })
-  ->Args({ 3, 4, 100 })
-  ->Args({ 5, 3, 30 })
-  ->Args({ 5, 3, 100 })
-  ->Args({ 4, 6, 30 })
-  ->Args({ 4, 6, 100 })
-  ->Args({ 8, 2, 30 })
+  ->Args({ 3, 4, 1 })
+  ->Args({ 4, 6, 0 })
+  ->Args({ 4, 6, 10 })
+  ->Args({ 4, 6, 1 })
+  ->Args({ 8, 2, 0 })
+  ->Args({ 8, 2, 10 })
+  ->Args({ 8, 2, 1 })
   ->Unit(benchmark::kMicrosecond);
 
 } // namespace oxygen::scene

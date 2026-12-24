@@ -77,7 +77,6 @@ TEST(RenderContextTest, SceneAccessorsReflectAssignedScenePointer)
   auto scene = oxygen::observer_ptr<oxygen::scene::Scene> {};
   context.scene = scene;
 
-  EXPECT_EQ(context.GetSceneMutable().get(), scene.get());
   EXPECT_EQ(context.GetScene().get(), scene.get());
 }
 

@@ -29,10 +29,9 @@ NOLINT_TEST(
   auto scene = std::make_shared<scene::Scene>("InspectCandidate");
   auto hidden = scene->CreateNode("Hidden Directional");
   ASSERT_TRUE(hidden.AttachLight(std::make_unique<scene::DirectionalLight>()));
-  const auto hidden_flags = hidden.GetFlags();
-  ASSERT_HAS_VALUE(hidden_flags);
-  hidden_flags.value().get().SetFlag(scene::SceneNodeFlags::kVisible,
-    scene::SceneFlag {}.SetEffectiveValueBit(false));
+  ASSERT_TRUE(
+    hidden.GetFlags().SetLocalValue(scene::SceneNodeFlags::kVisible, false));
+  scene->Update();
   auto visible = scene->CreateNode("PreviewCandidate");
   auto light = std::make_unique<scene::DirectionalLight>();
   light->SetIntensityLux(1000.0F);
@@ -70,10 +69,9 @@ NOLINT_TEST(
   light->Common().affects_world = false;
   light->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
   ASSERT_TRUE(node.AttachLight(std::move(light)));
-  const auto node_flags = node.GetFlags();
-  ASSERT_HAS_VALUE(node_flags);
-  node_flags.value().get().SetFlag(scene::SceneNodeFlags::kVisible,
-    scene::SceneFlag {}.SetEffectiveValueBit(false));
+  ASSERT_TRUE(
+    node.GetFlags().SetLocalValue(scene::SceneNodeFlags::kVisible, false));
+  scene->Update();
 
   const auto controller = PreviewSunController {};
   const auto sources = controller.InspectSources(*scene);
@@ -86,10 +84,9 @@ NOLINT_TEST(
   EXPECT_FALSE(unchanged.Common().affects_world);
   EXPECT_EQ(
     unchanged.GetAtmosphereLightSlot(), scene::AtmosphereLightSlot::kPrimary);
-  const auto node_flags2 = node.GetFlags();
-  ASSERT_HAS_VALUE(node_flags2);
-  EXPECT_FALSE(node_flags2.value().get().GetEffectiveValue(
-    scene::SceneNodeFlags::kVisible));
+  const auto node_flags = node.GetFlags().Get();
+  ASSERT_HAS_VALUE(node_flags);
+  EXPECT_FALSE(node_flags->GetEffectiveValue(scene::SceneNodeFlags::kVisible));
 }
 
 NOLINT_TEST(
@@ -183,10 +180,9 @@ NOLINT_TEST(PreviewSunController, AuthoredSunBlocksEvenWhenInactiveOrHidden)
     light->Common().affects_world = state != 1;
     ASSERT_TRUE(node.AttachLight(std::move(light)));
     if (state == 2) {
-      const auto node_flags = node.GetFlags();
-      ASSERT_HAS_VALUE(node_flags);
-      node_flags.value().get().SetFlag(scene::SceneNodeFlags::kVisible,
-        scene::SceneFlag {}.SetEffectiveValueBit(false));
+      ASSERT_TRUE(
+        node.GetFlags().SetLocalValue(scene::SceneNodeFlags::kVisible, false));
+      scene->Update();
     }
     auto controller = PreviewSunController {};
     EXPECT_FALSE(controller.CanEnable(*scene));
@@ -223,7 +219,7 @@ NOLINT_TEST(PreviewSunController, ReusesAndRestoresAnUntaggedDirectionalExactly)
   const auto position = node.GetTransform().GetLocalPosition();
   const auto rotation = node.GetTransform().GetLocalRotation();
   const auto scale = node.GetTransform().GetLocalScale();
-  scene->Update(false);
+  scene->Update();
   scene->SyncObservers();
   EXPECT_FALSE(scene->GetDirectionalLightResolver().ResolvePrimarySun());
 
@@ -280,10 +276,9 @@ NOLINT_TEST(PreviewSunController, ExplicitAtmosphereRolesBlockEvenWhenInactive)
     light->Common().affects_world = false;
     light->SetAtmosphereLightSlot(slot);
     ASSERT_TRUE(node.AttachLight(std::move(light)));
-    const auto node_flags = node.GetFlags();
-    ASSERT_HAS_VALUE(node_flags);
-    node_flags.value().get().SetFlag(scene::SceneNodeFlags::kVisible,
-      scene::SceneFlag {}.SetEffectiveValueBit(false));
+    ASSERT_TRUE(
+      node.GetFlags().SetLocalValue(scene::SceneNodeFlags::kVisible, false));
+    scene->Update();
     auto controller = PreviewSunController {};
     EXPECT_FALSE(controller.CanEnable(*scene));
     controller.Update(*scene, true);
@@ -301,10 +296,9 @@ NOLINT_TEST(
   auto scene = std::make_shared<scene::Scene>("VisibleSource");
   auto hidden = scene->CreateNode("Hidden");
   ASSERT_TRUE(hidden.AttachLight(std::make_unique<scene::DirectionalLight>()));
-  const auto hidden_flags = hidden.GetFlags();
-  ASSERT_HAS_VALUE(hidden_flags);
-  hidden_flags.value().get().SetFlag(scene::SceneNodeFlags::kVisible,
-    scene::SceneFlag {}.SetEffectiveValueBit(false));
+  ASSERT_TRUE(
+    hidden.GetFlags().SetLocalValue(scene::SceneNodeFlags::kVisible, false));
+  scene->Update();
   auto visible = scene->CreateNode("Visible");
   auto light = std::make_unique<scene::DirectionalLight>();
   light->SetIntensityLux(0.0F);
@@ -321,10 +315,10 @@ NOLINT_TEST(
     == scene::AtmosphereLightSlot::kPrimary);
   controller.Update(*scene, true, "Hidden");
   EXPECT_EQ(controller.GetSun().GetHandle(), hidden.GetHandle());
-  const auto hidden_flags2 = hidden.GetFlags();
-  ASSERT_HAS_VALUE(hidden_flags2);
-  EXPECT_FALSE(hidden_flags2.value().get().GetEffectiveValue(
-    scene::SceneNodeFlags::kVisible));
+  const auto hidden_flags = hidden.GetFlags().Get();
+  ASSERT_HAS_VALUE(hidden_flags);
+  EXPECT_FALSE(
+    hidden_flags->GetEffectiveValue(scene::SceneNodeFlags::kVisible));
   controller.Update(*scene, false);
   const auto visible_light2 = visible.GetLightAs<scene::DirectionalLight>();
   ASSERT_HAS_VALUE(visible_light2);

@@ -42,7 +42,6 @@
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
 #include <Oxygen/Scene/Scene.h>
-#include <Oxygen/Scene/SceneFlags.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/Flags.h>
 
@@ -51,13 +50,10 @@ namespace {
   void SetShadowParticipation(scene::SceneNode& node, const bool casts_shadows,
     const bool receives_shadows)
   {
-    if (auto flags_ref = node.GetFlags(); flags_ref.has_value()) {
-      auto& flags = flags_ref->get();
-      flags = flags.SetFlag(scene::SceneNodeFlags::kCastsShadows,
-        scene::SceneFlag {}.SetEffectiveValueBit(casts_shadows));
-      flags = flags.SetFlag(scene::SceneNodeFlags::kReceivesShadows,
-        scene::SceneFlag {}.SetEffectiveValueBit(receives_shadows));
-    }
+    auto flags = node.GetFlags();
+    flags.SetLocalValue(scene::SceneNodeFlags::kCastsShadows, casts_shadows);
+    flags.SetLocalValue(
+      scene::SceneNodeFlags::kReceivesShadows, receives_shadows);
   }
 
   auto MakeSolidColorMaterial(const char* name, const glm::vec4& rgba,

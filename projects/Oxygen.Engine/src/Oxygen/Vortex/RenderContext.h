@@ -258,13 +258,9 @@ struct RenderContext {
   std::unordered_map<oxygen::ViewId, observer_ptr<graphics::Framebuffer>>
     view_outputs;
   float delta_time { time::SimulationClock::kMinDeltaTimeSeconds };
-  observer_ptr<oxygen::scene::Scene> scene { nullptr };
-
-  [[nodiscard]] auto GetSceneMutable() const noexcept
-    -> observer_ptr<oxygen::scene::Scene>
-  {
-    return scene;
-  }
+  //! What is drawn. Nobody who draws may change it: all of them have to see the
+  //! same scene, whatever the order in which they come.
+  observer_ptr<const oxygen::scene::Scene> scene { nullptr };
 
   [[nodiscard]] auto GetScene() const noexcept
     -> observer_ptr<const oxygen::scene::Scene>

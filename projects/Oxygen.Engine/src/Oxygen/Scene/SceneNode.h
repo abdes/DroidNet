@@ -89,10 +89,9 @@ public:
   using OptionalConstRefToImpl
     = std::optional<std::reference_wrapper<const SceneNodeImpl>>;
 
-  using OptionalRefToFlags = std::optional<std::reference_wrapper<Flags>>;
-  using OptionalConstRefToFlags
-    = std::optional<std::reference_wrapper<const Flags>>;
-
+  //! Forward declaration for NodeFlags interface.
+  //! @see SceneNode::NodeFlags for full documentation.
+  class NodeFlags;
   //! Forward declaration for Transform interface.
   //! @see SceneNode::Transform for full documentation.
   class Transform;
@@ -158,8 +157,12 @@ public:
 
   //=== Scene Node Flags Access ===-------------------------------------------//
 
-  //! Gets a reference to the flags for this SceneNode if the node is alive.
-  OXGN_SCN_NDAPI auto GetFlags() noexcept -> OptionalRefToFlags;
+  //! Gets a NodeFlags interface for safe operations on the flags.
+  OXGN_SCN_NDAPI auto GetFlags() & noexcept -> NodeFlags;
+  OXGN_SCN_NDAPI auto GetFlags() const& noexcept -> NodeFlags;
+  //! A NodeFlags refers to its node, so it cannot come from a temporary.
+  auto GetFlags() && -> NodeFlags = delete;
+  auto GetFlags() const&& -> NodeFlags = delete;
 
   //=== Transform Access ===--------------------------------------------------//
 
@@ -376,7 +379,12 @@ private:
     std::unique_ptr<Component>* replacement, bool replace,
     LightValidationError* error) noexcept -> bool;
 
-  OXGN_SCN_API auto CollectTransformChangedMutation() const noexcept -> void;
+  //! Notes for the next update of the scene that the flags changed.
+  auto NoteChange(SceneNodeImpl& impl) const noexcept -> void;
+
+  //! Notes for the next update of the scene that the node moved, and for those
+  //! who watch the scene.
+  auto NoteMoved(SceneNodeImpl& impl) const noexcept -> void;
 
   // Logging for SafeCall errors
   auto LogSafeCallError(const char* reason) const noexcept -> void;
@@ -534,6 +542,45 @@ protected:
       static_cast<Derived*>(this), validator, std::forward<Func>(func));
   }
   friend Derived;
+};
+
+//==============================================================================
+// SceneNode::NodeFlags Declaration
+//==============================================================================
+
+//! The flags of a node: what is shown, casts shadows, follows its parent.
+/*!
+ A change is noted by the scene, and becomes effective with its next update,
+ for the node and for those below it that inherit the flag.
+
+ ```cpp
+ node.GetFlags().SetLocalValue(SceneNodeFlags::kVisible, false);
+ ```
+*/
+class SceneNode::NodeFlags : public SubInterfaceBase<SceneNode::NodeFlags> {
+public:
+  explicit NodeFlags(SceneNode& node) noexcept
+    : SubInterfaceBase(node)
+  {
+  }
+
+  //! Gets a copy of all the flags.
+  OXGN_SCN_NDAPI auto Get() const noexcept -> std::optional<Flags>;
+
+  //! Gives the node its own value, whatever the parent has.
+  OXGN_SCN_API auto SetLocalValue(SceneNodeFlags flag, bool value) noexcept
+    -> bool;
+
+  //! Makes the flag follow the parent, or no longer.
+  OXGN_SCN_API auto SetInherited(SceneNodeFlags flag, bool inherited) noexcept
+    -> bool;
+
+  //! Replaces all the flags, as when a node is loaded.
+  OXGN_SCN_API auto Replace(const Flags& flags) noexcept -> bool;
+
+private:
+  //! Lets \p edit change the flags, and tells the scene.
+  template <typename Edit> auto Change(const Edit& edit) noexcept -> bool;
 };
 
 //==============================================================================

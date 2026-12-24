@@ -196,10 +196,10 @@ NOLINT_TEST(DefaultSceneLighting, PreviewPreservesInvisibleDirectional)
 
   EXPECT_FALSE(AddPreviewSunIfMissing(*scene).IsAlive());
   EXPECT_EQ(scene->GetRootNodes().size(), 1U);
-  const auto hidden_flags = hidden.GetFlags();
+  const auto hidden_flags = hidden.GetFlags().Get();
   ASSERT_HAS_VALUE(hidden_flags);
-  EXPECT_FALSE(hidden_flags.value().get().GetEffectiveValue(
-    scene::SceneNodeFlags::kVisible));
+  EXPECT_FALSE(
+    hidden_flags->GetEffectiveValue(scene::SceneNodeFlags::kVisible));
 }
 
 NOLINT_TEST(DefaultSceneLighting, PreviewBelongsToEachScene)

@@ -6,7 +6,6 @@
 
 #include <cmath>
 #include <cstdint>
-#include <cstring>
 #include <filesystem>
 #include <memory>
 #include <numbers>
@@ -310,15 +309,17 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
         candidate.SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
         candidate.SetUsePerPixelAtmosphereTransmittance(true);
       }));
-    auto flags = authored_sun.GetFlags();
-    if (!flags.has_value()) {
-      FAIL() << "Expected flags to contain a value";
-    }
-    flags->get().SetLocalValue(scene::SceneNodeFlags::kCastsShadows, false);
+    const auto casts_shadows = [&] -> std::optional<bool> {
+      const auto flags = authored_sun.GetFlags().Get();
+      return flags.transform([](const auto& present) -> bool {
+        return present.GetEffectiveValue(scene::SceneNodeFlags::kCastsShadows);
+      });
+    };
+    ASSERT_TRUE(authored_sun.GetFlags().SetLocalValue(
+      scene::SceneNodeFlags::kCastsShadows, false));
     // Flag writes become effective during the native scene update.
-    scene->Update(false);
-    ASSERT_FALSE(
-      flags->get().GetEffectiveValue(scene::SceneNodeFlags::kCastsShadows));
+    scene->Update();
+    ASSERT_EQ(casts_shadows(), false);
 
     service_.OnSceneActivated(*scene);
 
@@ -331,8 +332,7 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
     EXPECT_FLOAT_EQ(service_.GetSunIlluminanceLx(), 4321.0F);
     EXPECT_EQ(light->get().Common().affects_world, enabled);
     EXPECT_FALSE(light->get().Common().casts_shadows);
-    EXPECT_FALSE(
-      flags->get().GetEffectiveValue(scene::SceneNodeFlags::kCastsShadows));
+    EXPECT_EQ(casts_shadows(), false);
     EXPECT_TRUE(light->get().GetAtmosphereLightSlot()
       == scene::AtmosphereLightSlot::kPrimary);
 
@@ -2061,13 +2061,9 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
   auto scene = MakeScene("SinglePreviewSource");
   auto candidate = CreateDirectionalLightNode(*scene, "OnlyDirectional", false);
   const auto original_handle = candidate.GetHandle();
-  const auto candidate_flags = candidate.GetFlags();
-  if (!candidate_flags) {
-    FAIL() << "Expected candidate flags";
-  }
-  candidate_flags->get().SetLocalValue(
-    scene::SceneNodeFlags::kCastsShadows, false);
-  scene->Update(false);
+  ASSERT_TRUE(candidate.GetFlags().SetLocalValue(
+    scene::SceneNodeFlags::kCastsShadows, false));
+  scene->Update();
   service_.OnSceneActivated(*scene);
   ui::EnvironmentVm vm { observer_ptr { &service_ }, nullptr, nullptr };
   vm.SetRuntimeConfig(EnvironmentRuntimeConfig {
@@ -2102,8 +2098,10 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
       FAIL() << "Expected primary to contain a value";
     }
     EXPECT_EQ(primary->NodeHandle(), original_handle);
-    EXPECT_FALSE(candidate_flags->get().GetEffectiveValue(
-      scene::SceneNodeFlags::kCastsShadows));
+    const auto candidate_flags = candidate.GetFlags().Get();
+    ASSERT_HAS_VALUE(candidate_flags);
+    EXPECT_FALSE(
+      candidate_flags->GetEffectiveValue(scene::SceneNodeFlags::kCastsShadows));
   }
   service_.ActivateUseSceneMode();
   service_.SetPreviewSunEnabled(false);

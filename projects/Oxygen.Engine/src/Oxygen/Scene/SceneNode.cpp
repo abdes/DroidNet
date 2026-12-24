@@ -275,20 +275,72 @@ auto SceneNode::GetImpl() noexcept -> OptionalRefToImpl
     });
 }
 
-/*!
- @return A reference (through unwrapping the std::reference_wrapper) to the
- node's Flags, or std::nullopt if the node is invalid or expired.
-*/
-auto SceneNode::GetFlags() noexcept -> OptionalRefToFlags
-{
-  return SafeCall(NodeIsValidAndInScene(),
-    [&](const SafeCallState& state) noexcept -> OptionalRefToFlags {
-      DCHECK_EQ_F(state.node, this);
-      DCHECK_NOTNULL_F(state.scene);
-      DCHECK_NOTNULL_F(state.node_impl);
+auto SceneNode::GetFlags() & noexcept -> NodeFlags { return NodeFlags(*this); }
 
-      return state.node_impl->GetFlags();
+auto SceneNode::GetFlags() const& noexcept -> NodeFlags
+{
+  // NOLINTNEXTLINE(*-pro-type-const-cast)
+  return NodeFlags(const_cast<SceneNode&>(*this));
+}
+
+template <typename Edit>
+auto SceneNode::NodeFlags::Change(const Edit& edit) noexcept -> bool
+{
+  return node_->SafeCall(node_->NodeIsValidAndInScene(),
+    [&](const SceneNode::SafeCallState& state) noexcept -> bool {
+      edit(state.node_impl->MutableFlags());
+      state.node->NoteChange(*state.node_impl);
+      return true;
     });
+}
+
+/*!
+ @return The flags as they are now, or std::nullopt if the node is no longer
+ valid.
+*/
+auto SceneNode::NodeFlags::Get() const noexcept -> std::optional<Flags>
+{
+  return node_->SafeCall(node_->NodeIsValidAndInScene(),
+    [](const SceneNode::SafeCallState& state) noexcept -> std::optional<Flags> {
+      return std::as_const(*state.node_impl).GetFlags();
+    });
+}
+
+/*!
+ @return True if the flag was set, false if the node is no longer valid.
+*/
+auto SceneNode::NodeFlags::SetLocalValue(
+  const SceneNodeFlags flag, const bool value) noexcept -> bool
+{
+  return Change(
+    [&](Flags& flags) -> void { flags.SetLocalValue(flag, value); });
+}
+
+/*!
+ @return True if the flag was set, false if the node is no longer valid.
+*/
+auto SceneNode::NodeFlags::SetInherited(
+  const SceneNodeFlags flag, const bool inherited) noexcept -> bool
+{
+  return Change(
+    [&](Flags& flags) -> void { flags.SetInherited(flag, inherited); });
+}
+
+/*!
+ The effective values among them count at once, without an update. The children
+ take what they inherit from them with the next update.
+
+ @return True if the flags were set, false if the node is no longer valid.
+*/
+auto SceneNode::NodeFlags::Replace(const Flags& flags) noexcept -> bool
+{
+  const auto replaced
+    = Change([&](Flags& current) -> void { current = flags; });
+  for (auto child = node_->GetFirstChild(); child.has_value();
+    child = child->GetNextSibling()) {
+    child->GetFlags().Change([](Flags& /*unchanged*/) -> void { });
+  }
+  return replaced;
 }
 
 auto SceneNode::IsAlive() const noexcept -> bool
@@ -439,12 +491,20 @@ auto SceneNode::SetName(const std::string& name) noexcept -> bool
     });
 }
 
-auto SceneNode::CollectTransformChangedMutation() const noexcept -> void
+auto SceneNode::NoteChange(SceneNodeImpl& impl) const noexcept -> void
 {
-  const auto scene = scene_weak_.lock();
+  if (const auto scene = std::const_pointer_cast<Scene>(scene_weak_.lock())) {
+    scene->NoteChange(GetHandle(), impl);
+  }
+}
+
+auto SceneNode::NoteMoved(SceneNodeImpl& impl) const noexcept -> void
+{
+  const auto scene = std::const_pointer_cast<Scene>(scene_weak_.lock());
   if (!scene) {
     return;
   }
+  scene->NoteMoved(GetHandle(), impl);
   if (const auto collector = scene->AsMutationCollector();
     collector != nullptr) {
     collector->CollectTransformChanged(GetHandle());

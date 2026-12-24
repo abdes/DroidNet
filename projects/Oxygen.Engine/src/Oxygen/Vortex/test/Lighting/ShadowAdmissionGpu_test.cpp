@@ -37,10 +37,8 @@
 #include <Oxygen/Core/Types/TextureType.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Data/GeometryAsset.h>
-#include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Data/MaterialDomain.h>
 #include <Oxygen/Data/PakFormat_geometry.h>
-#include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Data/Vertex.h>
 #include <Oxygen/Graphics/Common/Buffer.h>
 #include <Oxygen/Graphics/Common/CommandRecording.h>
@@ -726,11 +724,8 @@ namespace {
     ASSERT_TRUE(
       blocker.GetTransform().SetLocalPosition({ 0.09F, 0.0F, -0.8606F }));
     auto mesh_flags = mesh_node.GetFlags();
-    ASSERT_HAS_VALUE(mesh_flags);
     auto blocker_flags = blocker.GetFlags();
-    ASSERT_HAS_VALUE(blocker_flags);
-    mesh_flags->get().SetLocalValue(
-      scene::SceneNodeFlags::kCastsShadows, false);
+    mesh_flags.SetLocalValue(scene::SceneNodeFlags::kCastsShadows, false);
     expected_draws = 2U;
     std::shared_ptr<const graphics::Texture> contact_depth;
     probe->inspect = [&](const auto& ctx, const auto&, unsigned) -> void {
@@ -741,18 +736,15 @@ namespace {
     };
     for (const bool forward : { false, true }) {
       SetSurface(data::MaterialDomain::kOpaque);
-      mesh_flags->get().SetLocalValue(
-        scene::SceneNodeFlags::kReceivesShadows, true);
-      blocker_flags->get().SetLocalValue(
-        scene::SceneNodeFlags::kCastsShadows, false);
+      mesh_flags.SetLocalValue(scene::SceneNodeFlags::kReceivesShadows, true);
+      blocker_flags.SetLocalValue(scene::SceneNodeFlags::kCastsShadows, false);
       ASSERT_TRUE(
         light.EditLight<scene::PointLight>([](auto& candidate) -> void {
           candidate.Common().shadow.contact_shadows = false;
         }));
       ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0.0F, 2U));
       const auto unshadowed = ReadFloatTexture(*probe->color).at(center).at(0);
-      blocker_flags->get().SetLocalValue(
-        scene::SceneNodeFlags::kCastsShadows, true);
+      blocker_flags.SetLocalValue(scene::SceneNodeFlags::kCastsShadows, true);
       ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0.0F, 1U));
       const auto baseline = ReadFloatTexture(*probe->color).at(center).at(0);
       ASSERT_GT(baseline, 1.0e-6F);
@@ -768,15 +760,12 @@ namespace {
       EXPECT_EQ(contact_depth->GetDescriptor().height, extent);
       EXPECT_LT(
         ReadFloatTexture(*probe->color).at(center).at(0), baseline * 0.8F);
-      blocker_flags->get().SetLocalValue(
-        scene::SceneNodeFlags::kCastsShadows, false);
+      blocker_flags.SetLocalValue(scene::SceneNodeFlags::kCastsShadows, false);
       ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0.0F, 1U));
       EXPECT_NEAR(ReadFloatTexture(*probe->color).at(center).at(0), unshadowed,
         unshadowed * 0.005F);
-      blocker_flags->get().SetLocalValue(
-        scene::SceneNodeFlags::kCastsShadows, true);
-      mesh_flags->get().SetLocalValue(
-        scene::SceneNodeFlags::kReceivesShadows, false);
+      blocker_flags.SetLocalValue(scene::SceneNodeFlags::kCastsShadows, true);
+      mesh_flags.SetLocalValue(scene::SceneNodeFlags::kReceivesShadows, false);
       ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0.0F, 1U));
       EXPECT_NEAR(ReadFloatTexture(*probe->color).at(center).at(0), unshadowed,
         unshadowed * 0.005F);
@@ -811,11 +800,8 @@ namespace {
     ASSERT_TRUE(blocker.GetTransform().SetLocalScale({ 0.2F, 0.2F, 0.2F }));
     ASSERT_TRUE(blocker.GetTransform().SetLocalPosition({ 1.0F, 0.0F, -0.3F }));
     auto mesh_flags = mesh_node.GetFlags();
-    ASSERT_HAS_VALUE(mesh_flags);
     auto blocker_flags = blocker.GetFlags();
-    ASSERT_HAS_VALUE(blocker_flags);
-    mesh_flags->get().SetLocalValue(
-      scene::SceneNodeFlags::kCastsShadows, false);
+    mesh_flags.SetLocalValue(scene::SceneNodeFlags::kCastsShadows, false);
     expected_draws = 2U;
     bool is_forward = false;
     bool is_spot = false;
@@ -869,7 +855,7 @@ namespace {
           auto lit = 0.0F;
           for (const bool casts : { false, true, false }) {
             expected_draws = casts ? 2U : 1U;
-            blocker_flags->get().SetLocalValue(
+            blocker_flags.SetLocalValue(
               scene::SceneNodeFlags::kCastsShadows, casts);
             ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0.0F, 3U));
             const auto measured
@@ -1047,6 +1033,7 @@ namespace {
         // Run completes synchronously before the coroutine closure leaves
         // scope.
         co::Run(loop, [&] -> co::Co<void> {
+          co_await renderer_->OnTransformPropagation(observer_ptr { &frame });
           co_await renderer_->OnPreRender(observer_ptr { &frame });
           co_await renderer_->OnRender(observer_ptr { &frame });
         });

@@ -43,6 +43,7 @@
 #include <Oxygen/Engine/AsyncEngine.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/HostModule.h>
+#include <Oxygen/Host/HostViews.h>
 #include <Oxygen/Host/HostWindow.h>
 #include <Oxygen/Input/InputSystem.h>
 #include <Oxygen/OxCo/Co.h>
@@ -694,7 +695,7 @@ auto MainModule::ApplySkyLightLifecycleProofToggle(
     }
 
     sky_light->SetEnabled(enabled);
-    scene.Update(false);
+    scene.Update();
     LOG_F(INFO,
       "RenderScene: Static SkyLight lifecycle proof {} SkyLight at frame {}",
       action, frame_index);

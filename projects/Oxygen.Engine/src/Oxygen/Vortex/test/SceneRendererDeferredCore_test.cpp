@@ -335,9 +335,11 @@ protected:
     second_resolved_view_ = MakeResolvedView(96.0F, 54.0F);
   }
 
-  void UpdateSceneTransforms()
+  //! What the renderer does in each frame before anything is drawn.
+  auto PrepareSceneForDrawing() -> void
   {
-    std::ignore = scene_->Traverse().UpdateTransforms();
+    scene_->Update();
+    scene_->SyncObservers();
   }
 
   void RecreateRendererWithCapabilities(const CapabilitySet capabilities)
@@ -402,7 +404,7 @@ protected:
     const bool with_local_fog = false) -> RenderContext
   {
     StartFrame(1U);
-    UpdateSceneTransforms();
+    PrepareSceneForDrawing();
 
     auto published_bindings = ViewFrameBindings {};
     published_bindings.scene_texture_frame_slot = oxygen::ShaderVisibleIndex {
@@ -480,7 +482,7 @@ protected:
     light->SetIntensityLux(1500.0F);
     light->SetAtmosphereLightSlot(slot);
     EXPECT_TRUE(node.AttachLight(std::move(light)));
-    UpdateSceneTransforms();
+    PrepareSceneForDrawing();
     return node;
   }
 
@@ -496,7 +498,7 @@ protected:
     light->SetRange(6.0F);
     light->SetLuminousFluxLm(1200.0F);
     EXPECT_TRUE(node.AttachLight(std::move(light)));
-    UpdateSceneTransforms();
+    PrepareSceneForDrawing();
     return node;
   }
 
@@ -514,7 +516,7 @@ protected:
     light->SetInnerConeAngleRadians(0.35F);
     light->SetOuterConeAngleRadians(0.65F);
     EXPECT_TRUE(node.AttachLight(std::move(light)));
-    UpdateSceneTransforms();
+    PrepareSceneForDrawing();
     return node;
   }
 
@@ -757,7 +759,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   RenderViewFamilySerializesSceneViewsAndRestoresCursor)
 {
   StartFrame(1U);
-  UpdateSceneTransforms();
+  PrepareSceneForDrawing();
 
   auto context = RenderContext {};
   context.scene = oxygen::observer_ptr<Scene> {
@@ -820,7 +822,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   fault->failed_view = first_view_id_;
   renderer_->RegisterViewExtension(fault);
   StartFrame(1U);
-  UpdateSceneTransforms();
+  PrepareSceneForDrawing();
   auto context = RenderContext {};
   context.scene = oxygen::observer_ptr<Scene> { scene_.get() };
   context.frame_slot = oxygen::frame::Slot { 1U };
@@ -874,7 +876,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
 {
   std::ignore = AddDirectionalLight("Sun");
   StartFrame(1U);
-  UpdateSceneTransforms();
+  PrepareSceneForDrawing();
 
   auto context = RenderContext {};
   context.scene = oxygen::observer_ptr<Scene> {
@@ -928,7 +930,7 @@ NOLINT_TEST_F(
   using Profile = oxygen::vortex::CompositionView::ViewFeatureProfile;
   std::ignore = AddDirectionalLight("Sun");
   StartFrame(1U);
-  UpdateSceneTransforms();
+  PrepareSceneForDrawing();
   auto context = RenderContext {};
   context.scene = oxygen::observer_ptr<Scene> { scene_.get() };
   context.frame_slot = oxygen::frame::Slot { 1U };
@@ -990,6 +992,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   context.current_view.depth_prepass_mode
     = oxygen::vortex::DepthPrePassMode::kDisabled;
 
+  PrepareSceneForDrawing();
   scene_renderer_->OnRender(context);
 
   EXPECT_EQ(context.current_view.depth_prepass_completeness,
@@ -1264,6 +1267,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
       9002U,
     });
 
+  PrepareSceneForDrawing();
   scene_renderer_->OnRender(context);
 
   const auto& bindings = scene_renderer_->GetSceneTextureBindings();
@@ -1908,7 +1912,7 @@ NOLINT_TEST_F(
   std::ignore = AddDirectionalLight("Sun");
   auto lamp = AddPointLight("Lamp");
   lamp.GetTransform().SetLocalPosition({ 0.0F, 0.0F, -20.0F });
-  UpdateSceneTransforms();
+  PrepareSceneForDrawing();
   const auto view = MakePerspectiveResolvedView(64.0F, 64.0F);
   for (const auto mode : {
          ShaderDebugMode::kDirectLighting,
@@ -2058,7 +2062,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   ASSERT_TRUE(node.EditLight<DirectionalLight>([](auto& light) -> void {
     light.SetAtmosphereLightSlot(oxygen::scene::AtmosphereLightSlot::kNone);
   }));
-  UpdateSceneTransforms();
+  PrepareSceneForDrawing();
   std::ignore = RenderForView(first_view_id_, first_resolved_view_);
   const auto& selection
     = RendererPublicationProbe::GetFrameLightSelection(*scene_renderer_);
@@ -2081,7 +2085,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
     light.SetAtmosphereLightSlot(
       oxygen::scene::AtmosphereLightSlot::kSecondary);
   }));
-  UpdateSceneTransforms();
+  PrepareSceneForDrawing();
   std::ignore = RenderForView(first_view_id_, first_resolved_view_);
   const auto& selection
     = RendererPublicationProbe::GetFrameLightSelection(*scene_renderer_);
@@ -2114,7 +2118,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   }));
   sun.GetTransform().SetLocalRotation(
     glm::angleAxis(-oxygen::math::HalfPi, oxygen::space::move::Right));
-  UpdateSceneTransforms();
+  PrepareSceneForDrawing();
 
   std::ignore = RenderForView(first_view_id_, first_resolved_view_);
 
@@ -2173,7 +2177,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   sun.GetTransform().SetLocalRotation(
     glm::angleAxis(-oxygen::math::HalfPi, oxygen::space::move::Right));
 
-  UpdateSceneTransforms();
+  PrepareSceneForDrawing();
   std::ignore = RenderForView(first_view_id_, first_resolved_view_);
 
   const auto& selection
@@ -2564,7 +2568,7 @@ NOLINT_TEST_F(
     0.0F,
     -20.0F,
   });
-  UpdateSceneTransforms();
+  PrepareSceneForDrawing();
 
   graphics_->draw_log_.draws.clear();
   graphics_->graphics_pipeline_log_.binds.clear();
@@ -2642,7 +2646,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   const auto view = MakePerspectiveResolvedView(64.0F, 64.0F);
   auto spot = AddSpotLight("OutsideCone");
   spot.GetTransform().SetLocalPosition({ 2.0F, 2.0F, 0.0F });
-  UpdateSceneTransforms();
+  PrepareSceneForDrawing();
   for (const auto inner : { 0.35F, 0.65F }) {
     ASSERT_TRUE(spot.EditLight<SpotLight>(
       [inner](auto& light) -> void { light.SetInnerConeAngleRadians(inner); }));
@@ -2661,7 +2665,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   auto distant = AddSpotLight("OffscreenDistant");
   overlapping.GetTransform().SetLocalPosition({ 2.0F, 0.0F, -1.0F });
   distant.GetTransform().SetLocalPosition({ 100.0F, 0.0F, -1.0F });
-  UpdateSceneTransforms();
+  PrepareSceneForDrawing();
   for (const auto& view : {
          MakePerspectiveResolvedView(64.0F, 64.0F),
          MakePerspectiveResolvedView(64.0F, 64.0F, false),

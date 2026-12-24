@@ -227,11 +227,8 @@ NOLINT_TEST_F(SceneSingleNodeCloningTest,
   SetTransformValues(original,
     { .position = { 5.0F, 10.0F, 15.0F }, .scale = { 2.0F, 3.0F, 4.0F } });
 
-  const auto original_impl_opt = original.GetImpl();
-  ASSERT_HAS_VALUE(original_impl_opt);
-  auto& original_flags = original_impl_opt->get().GetFlags();
-  original_flags.SetLocalValue(SceneNodeFlags::kVisible, false);
-  original_flags.ProcessDirtyFlags();
+  original.GetFlags().SetLocalValue(SceneNodeFlags::kVisible, false);
+  source_scene_->Update();
 
   // Act
   const auto child_clone_opt

@@ -500,7 +500,7 @@ auto RunSetPropertiesNodeFlagsApplyLocalValues(NodeFlagsSnapshot& result)
 
     (void)parent.GetTransform().SetLocalPosition({ 10.0F, 0.0F, 0.0F });
     (void)child.GetTransform().SetLocalPosition({ 1.0F, 0.0F, 0.0F });
-    scene->Update(false);
+    scene->Update();
     result.composed_world_x
       = child.GetTransform().GetWorldPosition().value_or(oxygen::Vec3 {}).x;
 
@@ -514,9 +514,9 @@ auto RunSetPropertiesNodeFlagsApplyLocalValues(NodeFlagsSnapshot& result)
         { ComponentId::kNode, field(NodeField::kIgnoreParentTransform), true },
       })
       .Execute(context);
-    scene->Update(false);
+    scene->Update();
 
-    const auto& flags = child.GetFlags()->get();
+    const auto flags = child.GetFlags().Get().value();
     result.is_static
       = flags.GetEffectiveValue(oxygen::scene::SceneNodeFlags::kStatic);
     result.ray_casting_selectable = flags.GetEffectiveValue(
@@ -545,7 +545,7 @@ auto RunSetPropertiesNodeFlagSourceModes(NodeFlagSourcesSnapshot& result)
     };
     const auto effective = [](oxygen::scene::SceneNode& node,
                              const oxygen::scene::SceneNodeFlags flag) {
-      return node.GetFlags()->get().GetEffectiveValue(flag);
+      return node.GetFlags().Get()->GetEffectiveValue(flag);
     };
     using oxygen::scene::SceneNodeFlags;
 
@@ -558,20 +558,20 @@ auto RunSetPropertiesNodeFlagSourceModes(NodeFlagSourcesSnapshot& result)
       { entry(NodeField::kVisible, VisibilitySource::kInherit),
         entry(NodeField::kCastsShadows, ShadowSource::kInherit) })
       .Execute(context);
-    scene->Update(false);
+    scene->Update();
     result.inherit_root_visible
       = effective(parent, SceneNodeFlags::kVisible);
     result.inherit_root_casts
       = effective(parent, SceneNodeFlags::kCastsShadows);
     result.inherit_child_inherits
-      = child.GetFlags()->get().IsInherited(SceneNodeFlags::kVisible);
+      = child.GetFlags().Get()->IsInherited(SceneNodeFlags::kVisible);
 
     // Inherit copies the parent's resolved value.
     SetPropertiesCommand(parent.GetHandle(),
       { entry(NodeField::kVisible, VisibilitySource::kHidden),
         entry(NodeField::kCastsShadows, ShadowSource::kOff) })
       .Execute(context);
-    scene->Update(false);
+    scene->Update();
     result.inherit_child_of_hidden_visible
       = effective(child, SceneNodeFlags::kVisible);
     result.inherit_child_of_off_casts
@@ -581,7 +581,7 @@ auto RunSetPropertiesNodeFlagSourceModes(NodeFlagSourcesSnapshot& result)
     SetPropertiesCommand(child.GetHandle(),
       { entry(NodeField::kVisible, VisibilitySource::kShown) })
       .Execute(context);
-    scene->Update(false);
+    scene->Update();
     result.local_child_of_hidden_visible
       = effective(child, SceneNodeFlags::kVisible);
 
@@ -593,9 +593,9 @@ auto RunSetPropertiesNodeFlagSourceModes(NodeFlagSourcesSnapshot& result)
     } catch (const std::invalid_argument&) {
       result.invalid_mode_rejected = true;
     }
-    scene->Update(false);
+    scene->Update();
     result.invalid_mode_preserved = effective(child, SceneNodeFlags::kVisible)
-      && !child.GetFlags()->get().IsInherited(SceneNodeFlags::kVisible);
+      && !child.GetFlags().Get()->IsInherited(SceneNodeFlags::kVisible);
   });
 }
 
@@ -628,7 +628,7 @@ auto RunSetPropertiesDirectionalLightEditInvalidatesResolvedSun(
       throw std::runtime_error("Visibility edits did not publish authoring intent");
     }
 
-    scene->Update(false);
+    scene->Update();
     scene->SyncObservers();
     result.primary_sun_resolved_before
       = scene->GetDirectionalLightResolver().ResolvePrimarySun().has_value();

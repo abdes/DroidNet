@@ -514,7 +514,15 @@ public:
   // High-performance traversal access.
   OXGN_SCN_NDAPI auto Traverse() -> MutatingTraversal;
 
-  OXGN_SCN_API void Update(bool skip_dirty_flags = false) noexcept;
+  //! Makes the changed flags effective, and gives all that moved its place in
+  //! the world.
+  OXGN_SCN_API auto Update() noexcept -> void;
+
+  //! Whether something changed that the next `Update()` has to look at.
+  [[nodiscard]] auto NeedsUpdate() const noexcept -> bool
+  {
+    return !changed_nodes_.empty();
+  }
 
   //=== Low-level Access ===--------------------------------------------------//
 
@@ -631,7 +639,31 @@ private:
     const SceneNode& node, const SceneNode& new_parent) const noexcept -> bool;
 
   //! Marks the transform as dirty for a node and all its descendants.
-  void MarkSubtreeTransformDirty(const NodeHandle& root_handle) noexcept;
+  void MarkSubtreeTransformDirty(const NodeHandle& root_handle);
+
+  //! A node of this scene, found.
+  struct LiveNode {
+    NodeHandle handle;
+    SceneNodeImpl* impl { nullptr };
+    std::size_t ancestors { 0 };
+  };
+
+  //! Remembers for the next update that the flags or the parent of a node
+  //! changed. Whoever changes a node calls this, or `NoteMoved()`.
+  auto NoteChange(const NodeHandle& handle, SceneNodeImpl& impl) -> void;
+  //! Remembers for the next update that a node moved.
+  auto NoteMoved(const NodeHandle& handle, SceneNodeImpl& impl) -> void;
+
+  [[nodiscard]] auto ChangedNodesParentsFirst() -> std::vector<LiveNode>;
+  [[nodiscard]] auto CountAncestors(const SceneNodeImpl& node) const
+    -> std::size_t;
+  template <typename Visit>
+  auto ForEachChild(const SceneNodeImpl& parent, const Visit& visit) -> void;
+
+  auto UpdateFlags(const LiveNode& changed) -> void;
+  [[nodiscard]] auto ApplyFlags(const LiveNode& node) -> bool;
+  auto InheritFlags(SceneNodeImpl& node) const -> void;
+  auto UpdatePlaces(const LiveNode& changed) -> void;
 
   //! Preserves the world transform of a node when re-parenting it.
   static void PreserveWorldTransform(SceneNode& node, SceneNodeImpl* node_impl,
@@ -653,6 +685,8 @@ private:
   std::shared_ptr<NodeTable> nodes_;
   //!< Set of root nodes for robust, duplicate-free management.
   std::vector<NodeHandle> root_nodes_;
+  //! Those that changed since the last update, each of them once.
+  std::vector<NodeHandle> changed_nodes_;
 
   std::unique_ptr<SceneEnvironment> environment_;
   //! Camera node the scene is viewed through; see ActiveCamera().
@@ -669,7 +703,7 @@ private:
 
   [[nodiscard]] auto AsMutationCollector() const noexcept
     -> observer_ptr<internal::IMutationCollector>;
-  OXGN_SCN_API void NotifyLightFlagsChanged(const NodeHandle& node_handle);
+  auto NotifyLightFlagsChanged(const LiveNode& node) const -> void;
   auto NotifyObservers(SceneMutationMask mutation_type,
     const NodeHandle& node_handle, ScriptSlotIndex slot_index,
     const ScriptingComponent::Slot* slot, uint64_t sequence) const -> void;
@@ -688,7 +722,6 @@ private:
   std::unique_ptr<DirectionalLightResolver> directional_light_resolver_;
 
   friend class SceneNode;
-  template <typename> friend class SceneTraversal;
 
   //=== Validation Helpers ===------------------------------------------------//
 

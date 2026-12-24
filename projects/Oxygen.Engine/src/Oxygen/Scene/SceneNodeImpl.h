@@ -178,7 +178,6 @@ public:
   //=== Node Flags Accessors ===----------------------------------------------//
 
   OXGN_SCN_NDAPI auto GetFlags() const noexcept -> const Flags&;
-  OXGN_SCN_NDAPI auto GetFlags() noexcept -> Flags&;
 
   //! Whether the node is shown, also with regard to what it inherits.
   [[nodiscard]] auto IsVisible() const noexcept -> bool
@@ -193,19 +192,8 @@ public:
 
   //=== Transform management ===----------------------------------------------//
 
-  //! Marks the node's transform as requiring recalculation.
-  OXGN_SCN_API auto MarkTransformDirty() noexcept -> void;
-
   //! Checks whether the node's transform requires recalculation.
   OXGN_SCN_NDAPI auto IsTransformDirty() const noexcept -> bool;
-  //! Returns number of dirty-transform nodes in this node subtree (including
-  //! this node).
-  OXGN_SCN_NDAPI auto GetDirtyTransformSubtreeCount() const noexcept
-    -> std::uint32_t;
-  //! Sets number of dirty-transform nodes in this node subtree (including this
-  //! node).
-  OXGN_SCN_API auto SetDirtyTransformSubtreeCount(std::uint32_t count) noexcept
-    -> void;
 
   //! Updates the node's world transformation matrices.
   OXGN_SCN_API auto UpdateTransforms(const Scene& scene) -> void;
@@ -228,6 +216,14 @@ protected:
   OXGN_SCN_NDAPI auto Allows(const ComponentChange& change) const
     -> bool override;
 
+  // The scene has to know of each change, so these three are for it, and for
+  // the node that tells it. Everybody else goes through `SceneNode`.
+
+  OXGN_SCN_NDAPI auto MutableFlags() noexcept -> Flags&;
+
+  //! Marks the node's transform as requiring recalculation.
+  OXGN_SCN_API auto MarkTransformDirty() noexcept -> void;
+
   //! Marks the node transform matrices as clean, without updating them.
   /*!
    This method is used to reset the dirty state of the node's transform
@@ -243,6 +239,8 @@ protected:
 
 private:
   friend class CloneableMixin<SceneNodeImpl>;
+  friend class Scene;
+  friend class SceneNode;
   OXGN_SCN_API explicit SceneNodeImpl(const CloneOf& clone);
 
   [[nodiscard]] auto ShouldIgnoreParentTransform() const

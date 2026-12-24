@@ -585,6 +585,9 @@ auto ExposureLightingGpuTest::RenderPublishedSurface(bool forward) -> void
   // co::Run completes synchronously before this closure and its captured
   // fixture state leave scope.
   co::Run(loop, [&] -> co::Co<void> {
+    co_await renderer_->OnTransformPropagation(observer_ptr {
+      &frame,
+    });
     co_await renderer_->OnPreRender(observer_ptr {
       &frame,
     });

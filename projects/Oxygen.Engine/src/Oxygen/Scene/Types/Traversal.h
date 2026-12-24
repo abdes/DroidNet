@@ -109,57 +109,6 @@ struct AcceptAllFilter {
 };
 static_assert(NonMutatingSceneFilter<AcceptAllFilter>);
 
-//! Non-mutating filter that accepts nodes based on the state of their
-//! transforms.
-/*!
- This filter enables efficient traversal for transform updates in a scene graph.
-
- - Traversal proceeds as deep as possible, visiting all nodes that require
-   transform updates.
- - If a parent node is accepted for visitation, its children must also accept,
-   unless they have the kIgnoreParentTransform flag set.
- - This ensures that world transforms remain consistent throughout the
-   hierarchy.
- - A node that ignores its parent transform blocks inherited dirtiness, but its
-   own dirty transform and dirty descendants are still visited.
- - When a node is visited, it is expected that its parent transform is
-   up-to-date, allowing it to compute its own world transform.
-*/
-struct DirtyTransformFilter {
-  [[nodiscard]] FilterResult operator()(
-    const auto& visited_node, FilterResult parent_filter_result) const noexcept
-  {
-    using enum FilterResult;
-
-    const auto& node = *visited_node.node_impl;
-
-    // Independent transform roots block incoming parent dirtiness, not their
-    // own updates or dirty descendants. They still use subtree counts below.
-    const auto ignore_parent = node.GetFlags().GetEffectiveValue(
-      SceneNodeFlags::kIgnoreParentTransform);
-    const auto parent_accepted = !node.AsGraphNode().IsRoot() && !ignore_parent
-      && parent_filter_result == kAccept;
-    if (parent_accepted) {
-      DLOG_F(2, "Node {} accepted due to accepted parent", node.GetName());
-      return kAccept;
-    }
-    // Otherwise, use subtree dirtiness to prune clean branches early.
-    if (node.GetDirtyTransformSubtreeCount() == 0) {
-      DLOG_F(2, "Rejecting subtree for node {} due to clean subtree",
-        node.GetName());
-      return kRejectSubTree;
-    }
-    // Node/subtree is dirty, but parent was not accepted. Accept only if this
-    // node itself is dirty; otherwise reject node but keep traversing.
-    const auto should_accept = node.IsTransformDirty();
-    const auto verdict = should_accept ? kAccept : kReject;
-    DLOG_F(2, "Node {} is {}", node.GetName(),
-      verdict == kAccept ? "accepted" : "rejected");
-    return verdict;
-  }
-};
-static_assert(NonMutatingSceneFilter<DirtyTransformFilter>);
-
 //! Non-mutating filter that accepts only visible SceneNodeImpl objects.
 /*!
  This filter accepts only nodes that are marked as visible, and will block the

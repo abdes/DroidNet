@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -124,7 +123,7 @@ auto SceneNodeImpl::GetFlags() const noexcept -> const Flags&
   return GetComponent<NodeData>().flags_;
 }
 
-auto SceneNodeImpl::GetFlags() noexcept -> Flags&
+auto SceneNodeImpl::MutableFlags() noexcept -> Flags&
 {
   return GetComponent<NodeData>().flags_;
 }
@@ -181,23 +180,10 @@ void SceneNodeImpl::ClearTransformDirty() noexcept
 
  @see MarkTransformDirty(), UpdateTransforms(), ClearTransformDirty()
  @see Scene::Update() for automatic dirty state processing
- @see DirtyTransformFilter for efficient traversal of dirty nodes
 */
 auto SceneNodeImpl::IsTransformDirty() const noexcept -> bool
 {
   return GetComponent<TransformComponent>().IsDirty();
-}
-
-auto SceneNodeImpl::GetDirtyTransformSubtreeCount() const noexcept
-  -> std::uint32_t
-{
-  return GetComponent<GraphData>().GetDirtyTransformSubtreeCount();
-}
-
-auto SceneNodeImpl::SetDirtyTransformSubtreeCount(
-  const std::uint32_t count) noexcept -> void
-{
-  GetComponent<GraphData>().SetDirtyTransformSubtreeCount(count);
 }
 
 /*!
@@ -242,7 +228,6 @@ auto SceneNodeImpl::SetDirtyTransformSubtreeCount(
  @see Scene::Update() for automatic hierarchical transform updates
  @see TransformComponent::UpdateWorldTransform() for low-level matrix
  computation
- @see SceneTraversal::UpdateTransforms() for batch transform processing
 */
 void SceneNodeImpl::UpdateTransforms(const Scene& scene)
 {

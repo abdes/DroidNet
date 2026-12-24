@@ -521,7 +521,7 @@ namespace {
 
   auto ResolveWorldPosition(const scene::SceneNodeImpl& node) -> glm::vec3
   {
-    // The caller updates the scene before gathering. Reuse that authoritative
+    // The scene is up to date when it is drawn. Reuse that authoritative
     // hierarchy result instead of multiplying the ancestor chain per light.
     return node.GetComponent<scene::detail::TransformComponent>()
       .GetWorldPosition();
@@ -1559,6 +1559,8 @@ void SceneRenderer::PrimePreparedView(RenderContext& ctx)
 
 void SceneRenderer::RenderViewFamily(RenderContext& ctx)
 {
+  const profiling::CpuProfileScope cpu_scope(
+    "Vortex.RenderViewFamily", profiling::ProfileCategory::kPass);
   struct AuxiliaryProduct {
     std::shared_ptr<graphics::Texture> texture;
   };
@@ -1874,6 +1876,11 @@ auto SceneRenderer::ResolveViewLightingFrameSlot(ViewId view_id) const
 
 auto SceneRenderer::OnRender(RenderContext& ctx) -> bool
 {
+  if ([[maybe_unused]] const auto scene = ctx.GetScene(); scene != nullptr) {
+    DLOG_IF_F(WARNING, scene->NeedsUpdate(),
+      "the scene changed after it was updated for this frame, so the change is "
+      "drawn in the next one");
+  }
   if (!ctx.frame_views.empty() && ctx.current_view.view_id == kInvalidViewId
     && !ctx.per_view_scope_active_) {
     RenderViewFamily(ctx);
@@ -1960,6 +1967,8 @@ auto SceneRenderer::RenderDepthPrepass(RenderContext& ctx,
   graphics::CommandRecorder& recorder, SceneTextures& scene_textures,
   const bool wants_depth_prepass) -> void
 {
+  const profiling::CpuProfileScope cpu_scope(
+    "Vortex.RenderDepthPrepass", profiling::ProfileCategory::kPass);
   const auto prepass = depth_prepass_ != nullptr && wants_depth_prepass
     && ctx.current_view.depth_prepass_mode != DepthPrePassMode::kDisabled;
   graphics::GpuEventScope stage_scope(recorder, gpu_work::kDepthPrepassLabel,
@@ -2041,6 +2050,8 @@ auto SceneRenderer::ResolveShadowReceivers(
 auto SceneRenderer::RenderCurrentView(
   RenderContext& ctx, graphics::CommandRecorder& recorder) -> bool
 {
+  const profiling::CpuProfileScope cpu_scope(
+    "Vortex.RenderCurrentView", profiling::ProfileCategory::kPass);
   deferred_lighting_state_ = {};
   auto& scene_textures = ActiveSceneTextures();
   if (!ctx.current_view.frame_exposure) {
@@ -2154,14 +2165,11 @@ auto SceneRenderer::RenderCurrentView(
   // leaves that to the next one.
   if ((lighting_ != nullptr || shadows_ != nullptr) && wants_lighting_selection
     && lights_selected_sequence_ != ctx.frame_sequence) {
-    if (auto* scene_mutable = ctx.GetSceneMutable().get();
-      scene_mutable != nullptr) {
-      scene_mutable->Update(false);
-      scene_mutable->SyncObservers();
-      auto& resolver = scene_mutable->GetDirectionalLightResolver();
+    if (const auto* const scene = ctx.GetScene().get(); scene != nullptr) {
+      const auto& resolver = scene->GetDirectionalLightResolver();
       resolver.Validate();
-      BuildFrameLightSelection(*scene_mutable, resolver,
-        ctx.frame_sequence.get(), frame_light_selection_);
+      BuildFrameLightSelection(
+        *scene, resolver, ctx.frame_sequence.get(), frame_light_selection_);
     } else {
       frame_light_selection_ = FrameLightSelection {
         .directional_lights = {},
@@ -3825,6 +3833,8 @@ auto SceneRenderer::RenderDeferredLighting(RenderContext& ctx,
   graphics::CommandRecorder& recorder, const SceneTextures& scene_textures)
   -> bool
 {
+  const profiling::CpuProfileScope cpu_scope(
+    "Vortex.RenderDeferredLighting", profiling::ProfileCategory::kPass);
   deferred_lighting_state_ = {};
   deferred_lighting_state_.published_view_id = published_view_id_;
   deferred_lighting_state_.published_view_frame_bindings_slot

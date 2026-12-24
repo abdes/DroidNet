@@ -152,6 +152,10 @@ together. The renderer does this, as its turn in this phase.
   was just made has none.
 - **After it**, all places are those of this picture. Who moves something now is
   too late for it (F5).
+- **Who watches the scene is told right after it**, as part of the same step. So
+  a light that was hidden, or whose parent was, is gone from the sun, the lamps,
+  the sky and the shadows of this picture, all at once. From then on, whoever
+  draws can only read the scene.
 - **Nobody computes them in between.** A script that wants to know at once where
   its crane ends up asks for something that the next script may change again.
   And with forty scripts asking, the places would be computed forty times.

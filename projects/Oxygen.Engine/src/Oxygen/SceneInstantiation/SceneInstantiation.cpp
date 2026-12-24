@@ -243,9 +243,7 @@ namespace {
   auto ApplyNode(scene::SceneNode& node, const world::NodeRecord& record)
     -> void
   {
-    if (auto flags = node.GetFlags(); flags.has_value()) {
-      flags->get() = DecodeNodeFlags(record);
-    }
+    node.GetFlags().Replace(DecodeNodeFlags(record));
     auto transform = node.GetTransform();
     transform.SetLocalPosition(
       { record.translation[0], record.translation[1], record.translation[2] });

@@ -973,36 +973,35 @@ NOLINT_TEST(SceneLoaderServiceBuildTest, KeepsEachNodeFlagSourceMode)
   if (!root.has_value() || !inherited.has_value() || !local.has_value()) {
     FAIL() << "the built scene lacks a cooked node";
   }
-  const auto root_flags = root->GetFlags();
-  const auto inherited_flags = inherited->GetFlags();
-  const auto local_flags = local->GetFlags();
-  if (!root_flags.has_value() || !inherited_flags.has_value()
-    || !local_flags.has_value()) {
+  auto inherited_flags = inherited->GetFlags().Get();
+  auto local_flags = local->GetFlags().Get();
+  if (!inherited_flags.has_value() || !local_flags.has_value()) {
     FAIL() << "a built node has no flags";
   }
   for (const auto flag : kInheritable) {
-    EXPECT_TRUE(inherited_flags->get().IsInherited(flag));
-    EXPECT_FALSE(inherited_flags->get().GetEffectiveValue(flag));
+    EXPECT_TRUE(inherited_flags->IsInherited(flag));
+    EXPECT_FALSE(inherited_flags->GetEffectiveValue(flag));
   }
-  EXPECT_FALSE(local_flags->get().IsInherited(SceneNodeFlags::kVisible));
-  EXPECT_TRUE(local_flags->get().GetEffectiveValue(SceneNodeFlags::kVisible));
-  EXPECT_FALSE(local_flags->get().IsInherited(SceneNodeFlags::kCastsShadows));
-  EXPECT_FALSE(
-    local_flags->get().GetEffectiveValue(SceneNodeFlags::kCastsShadows));
-  EXPECT_TRUE(local_flags->get().IsInherited(SceneNodeFlags::kReceivesShadows));
+  EXPECT_FALSE(local_flags->IsInherited(SceneNodeFlags::kVisible));
+  EXPECT_TRUE(local_flags->GetEffectiveValue(SceneNodeFlags::kVisible));
+  EXPECT_FALSE(local_flags->IsInherited(SceneNodeFlags::kCastsShadows));
+  EXPECT_FALSE(local_flags->GetEffectiveValue(SceneNodeFlags::kCastsShadows));
+  EXPECT_TRUE(local_flags->IsInherited(SceneNodeFlags::kReceivesShadows));
 
   for (const auto flag : kInheritable) {
-    root_flags->get().SetLocalValue(flag, true);
+    ASSERT_TRUE(root->GetFlags().SetLocalValue(flag, true));
   }
   runtime_scene->Update();
+  inherited_flags = inherited->GetFlags().Get();
+  local_flags = local->GetFlags().Get();
+  ASSERT_HAS_VALUE(inherited_flags);
+  ASSERT_HAS_VALUE(local_flags);
 
   for (const auto flag : kInheritable) {
-    EXPECT_TRUE(inherited_flags->get().GetEffectiveValue(flag));
+    EXPECT_TRUE(inherited_flags->GetEffectiveValue(flag));
   }
-  EXPECT_FALSE(
-    local_flags->get().GetEffectiveValue(SceneNodeFlags::kCastsShadows));
-  EXPECT_TRUE(
-    local_flags->get().GetEffectiveValue(SceneNodeFlags::kReceivesShadows));
+  EXPECT_FALSE(local_flags->GetEffectiveValue(SceneNodeFlags::kCastsShadows));
+  EXPECT_TRUE(local_flags->GetEffectiveValue(SceneNodeFlags::kReceivesShadows));
 }
 
 //! A directional light gets its cooked shadow, atmosphere and cascade

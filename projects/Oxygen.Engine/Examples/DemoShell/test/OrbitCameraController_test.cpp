@@ -285,9 +285,8 @@ NOLINT_TEST(OrbitCameraController, IgnoreParentTransformKeepsWorldPivotContract)
   auto camera_result = scene->CreateChildNode(parent, "Camera");
   ASSERT_TRUE(camera_result.has_value());
   auto camera = CheckedValue(camera_result);
-  CheckedValue(camera.GetFlags())
-    .get()
-    .SetLocalValue(scene::SceneNodeFlags::kIgnoreParentTransform, true);
+  ASSERT_TRUE(camera.GetFlags().SetLocalValue(
+    scene::SceneNodeFlags::kIgnoreParentTransform, true));
   ASSERT_TRUE(camera.GetTransform().SetLocalRotation(AuthoredRotation()));
   scene->Update();
   ui::OrbitCameraController controller;

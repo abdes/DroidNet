@@ -4,30 +4,16 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <Oxygen/Core/Types/View.h>
-#include <Oxygen/Data/GeometryAsset.h>
-#include <Oxygen/Data/MaterialAsset.h>
-#include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/ScenePrep/Extractors.h>
 #include <Oxygen/Vortex/ScenePrep/RenderItemProto.h>
-#include <Oxygen/Vortex/ScenePrep/ScenePrepState.h>
 #include <Oxygen/Vortex/ScenePrep/Types.h>
 #include <Oxygen/Vortex/test/Fixtures/ScenePrepTestFixture.h>
 
-using oxygen::View;
-
 using oxygen::vortex::sceneprep::ExtractionPreFilter;
-using oxygen::vortex::sceneprep::RenderItemProto;
-using oxygen::vortex::sceneprep::ScenePrepContext;
-using oxygen::vortex::sceneprep::ScenePrepState;
 
-using oxygen::data::MaterialAsset;
-using oxygen::data::MeshBuilder;
-using oxygen::scene::Scene;
-using oxygen::scene::SceneNode;
 using oxygen::scene::SceneNodeFlags;
 
 using oxygen::vortex::sceneprep::testing::ScenePrepTestFixture;
@@ -60,8 +46,8 @@ protected:
 NOLINT_TEST_F(ExtractionFilterTest, InvisibleNode_Fails)
 {
   // Mark node as invisible via flags
-  Flags().SetFlag(SceneNodeFlags::kVisible,
-    oxygen::scene::SceneFlag {}.SetEffectiveValueBit(false));
+  ASSERT_TRUE(Node().GetFlags().SetLocalValue(SceneNodeFlags::kVisible, false));
+  UpdateScene();
 
   // Act & Assert: should not throw and proto must be dropped
   NOLINT_EXPECT_NO_THROW(InvokeFilter());

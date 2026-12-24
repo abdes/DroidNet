@@ -57,6 +57,7 @@
 #include <Oxygen/Engine/ModuleEvent.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/HostModule.h>
+#include <Oxygen/Host/HostViews.h>
 #include <Oxygen/Host/HostWindow.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/Platform/Window.h>
@@ -72,7 +73,6 @@
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
 #include <Oxygen/Scene/Scene.h>
-#include <Oxygen/Scene/SceneFlags.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Vortex/CompositionView.h>
 #include <Oxygen/Vortex/Renderer.h>
@@ -158,13 +158,11 @@ auto LookRotation(const glm::vec3& position, const glm::vec3& target)
 auto SetShadowParticipation(oxygen::scene::SceneNode& node,
   const bool casts_shadows, const bool receives_shadows) -> void
 {
-  if (auto flags_ref = node.GetFlags(); flags_ref.has_value()) {
-    auto& flags = flags_ref->get();
-    flags = flags.SetFlag(oxygen::scene::SceneNodeFlags::kCastsShadows,
-      oxygen::scene::SceneFlag {}.SetEffectiveValueBit(casts_shadows));
-    flags = flags.SetFlag(oxygen::scene::SceneNodeFlags::kReceivesShadows,
-      oxygen::scene::SceneFlag {}.SetEffectiveValueBit(receives_shadows));
-  }
+  auto flags = node.GetFlags();
+  flags.SetLocalValue(
+    oxygen::scene::SceneNodeFlags::kCastsShadows, casts_shadows);
+  flags.SetLocalValue(
+    oxygen::scene::SceneNodeFlags::kReceivesShadows, receives_shadows);
 }
 
 //! A solid-colour material without textures, unless it has a normal map.
@@ -402,7 +400,7 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
       EnsureCamera(extent.x, extent.y);
       UpdateValidationScene(context);
       if (scene_) {
-        scene_->Update(false);
+        scene_->Update();
       }
     }
   }

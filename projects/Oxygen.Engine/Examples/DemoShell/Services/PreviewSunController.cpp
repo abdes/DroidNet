@@ -95,9 +95,9 @@ auto PreviewSunController::InspectSources(scene::Scene& scene) const
       first_directional = node;
     }
     if (!first_visible.IsAlive()) {
-      const auto flags = node.GetFlags();
+      const auto flags = node.GetFlags().Get();
       if (flags.has_value()
-        && flags->get().GetEffectiveValue(scene::SceneNodeFlags::kVisible)) {
+        && flags->GetEffectiveValue(scene::SceneNodeFlags::kVisible)) {
         first_visible = node;
       }
     }

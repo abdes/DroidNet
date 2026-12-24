@@ -160,9 +160,7 @@ NOLINT_TEST(SceneComponentsTest, EachNodeWithALightIsVisitedOnce)
 
   EXPECT_THAT(shown(), lamp_and_quay(true));
 
-  auto flags = crane.GetFlags();
-  ASSERT_HAS_VALUE(flags);
-  flags->get().SetLocalValue(SceneNodeFlags::kVisible, false);
+  crane.GetFlags().SetLocalValue(SceneNodeFlags::kVisible, false);
   EXPECT_THAT(shown(), lamp_and_quay(false));
 }
 

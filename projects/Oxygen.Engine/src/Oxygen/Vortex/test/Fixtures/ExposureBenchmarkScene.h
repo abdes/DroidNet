@@ -42,7 +42,6 @@
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
 #include <Oxygen/Scene/Scene.h>
-#include <Oxygen/Scene/SceneFlags.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Vortex/test/Support/FirstSurface.h>
@@ -172,13 +171,10 @@ struct MixedExposureBenchmarkScene {
       data::AssetKey::FromVirtualPath("/Engine/Examples/MultiView/Geometry/"
         + std::string { name, } + ".ogeo"),
       desc, std::vector<std::shared_ptr<data::Mesh>> { std::move(mesh) }));
-    const auto flags_ref = node.GetFlags();
-    CHECK_F(flags_ref.has_value());
-    auto& flags = flags_ref->get();
-    flags = flags.SetFlag(scene::SceneNodeFlags::kCastsShadows,
-      scene::SceneFlag {}.SetEffectiveValueBit(casts_shadows));
-    flags = flags.SetFlag(scene::SceneNodeFlags::kReceivesShadows,
-      scene::SceneFlag {}.SetEffectiveValueBit(true));
+    auto flags = node.GetFlags();
+    CHECK_F(
+      flags.SetLocalValue(scene::SceneNodeFlags::kCastsShadows, casts_shadows));
+    CHECK_F(flags.SetLocalValue(scene::SceneNodeFlags::kReceivesShadows, true));
     node.GetTransform().SetLocalPosition(position);
     return node;
   };

@@ -50,12 +50,6 @@ protected:
       glm::vec3(0.2F), glm::quat(0.6F, 0.0F, 0.0F, 0.0F), glm::vec3(3.0F));
     scene_->Update();
 
-    // default rendering flags used by tests
-    Flags().SetFlag(scene::SceneNodeFlags::kCastsShadows,
-      scene::SceneFlag {}.SetEffectiveValueBit(true));
-    Flags().SetFlag(scene::SceneNodeFlags::kReceivesShadows,
-      scene::SceneFlag {}.SetEffectiveValueBit(true));
-
     // Ensure node has a default geometry before constructing the proto
     AddDefaultGeometry();
     const auto node_impl = node_.GetImpl();
@@ -188,14 +182,6 @@ protected:
     return *proto_;
   }
   [[nodiscard]] auto Node() -> scene::SceneNode& { return node_; }
-  [[nodiscard]] auto Flags() -> scene::SceneNode::Flags&
-  {
-    const auto flags = node_.GetFlags();
-    if (!flags.has_value()) {
-      throw std::logic_error("ScenePrep node has no flags");
-    }
-    return flags->get();
-  }
   [[nodiscard]] auto WorldMatrix() const -> glm::mat4
   {
     const auto matrix = node_.GetTransform().GetWorldMatrix();

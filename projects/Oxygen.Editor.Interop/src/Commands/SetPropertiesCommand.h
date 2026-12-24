@@ -125,7 +125,7 @@ namespace oxygen::interop::module {
       return;
     }
 
-    context.Scene->Update(false);
+    context.Scene->Update();
     context.Scene->SyncObservers();
   }
 

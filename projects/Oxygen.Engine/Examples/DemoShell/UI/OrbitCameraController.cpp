@@ -70,11 +70,11 @@ namespace {
 
   auto ParentWorldMatrix(scene::SceneNode& node) -> std::optional<glm::mat4>
   {
-    const auto flags = node.GetFlags();
+    const auto flags = node.GetFlags().Get();
     if (!flags) {
       return std::nullopt;
     }
-    if (flags->get().GetEffectiveValue(
+    if (flags->GetEffectiveValue(
           scene::SceneNodeFlags::kIgnoreParentTransform)) {
       return glm::mat4(1.0F);
     }

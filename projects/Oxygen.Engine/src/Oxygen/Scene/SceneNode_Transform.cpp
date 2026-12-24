@@ -187,12 +187,8 @@ auto SceneNode::Transform::SetLocalTransform(const Vec3& position,
     DCHECK_NOTNULL_F(state.node_impl);
     DCHECK_NOTNULL_F(state.transform_component);
 
-    const auto was_dirty = state.transform_component->IsDirty();
     state.transform_component->SetLocalTransform(position, rotation, scale);
-    if (!was_dirty && state.transform_component->IsDirty()) {
-      state.node_impl->MarkTransformDirty();
-    }
-    state.node->CollectTransformChangedMutation();
+    state.node->NoteMoved(*state.node_impl);
     return true;
   });
 }
@@ -209,12 +205,8 @@ auto SceneNode::Transform::SetLocalPosition(const Vec3& position) noexcept
     DCHECK_NOTNULL_F(state.node_impl);
     DCHECK_NOTNULL_F(state.transform_component);
 
-    const auto was_dirty = state.transform_component->IsDirty();
     state.transform_component->SetLocalPosition(position);
-    if (!was_dirty && state.transform_component->IsDirty()) {
-      state.node_impl->MarkTransformDirty();
-    }
-    state.node->CollectTransformChangedMutation();
+    state.node->NoteMoved(*state.node_impl);
     return true;
   });
 }
@@ -231,12 +223,8 @@ auto SceneNode::Transform::SetLocalRotation(const Quat& rotation) noexcept
     DCHECK_NOTNULL_F(state.node_impl);
     DCHECK_NOTNULL_F(state.transform_component);
 
-    const auto was_dirty = state.transform_component->IsDirty();
     state.transform_component->SetLocalRotation(rotation);
-    if (!was_dirty && state.transform_component->IsDirty()) {
-      state.node_impl->MarkTransformDirty();
-    }
-    state.node->CollectTransformChangedMutation();
+    state.node->NoteMoved(*state.node_impl);
     return true;
   });
 }
@@ -252,12 +240,8 @@ auto SceneNode::Transform::SetLocalScale(const Vec3& scale) noexcept -> bool
     DCHECK_NOTNULL_F(state.node_impl);
     DCHECK_NOTNULL_F(state.transform_component);
 
-    const auto was_dirty = state.transform_component->IsDirty();
     state.transform_component->SetLocalScale(scale);
-    if (!was_dirty && state.transform_component->IsDirty()) {
-      state.node_impl->MarkTransformDirty();
-    }
-    state.node->CollectTransformChangedMutation();
+    state.node->NoteMoved(*state.node_impl);
     return true;
   });
 }
@@ -327,12 +311,8 @@ auto SceneNode::Transform::Translate(
       DCHECK_NOTNULL_F(state.node_impl);
       DCHECK_NOTNULL_F(state.transform_component);
 
-      const auto was_dirty = state.transform_component->IsDirty();
       state.transform_component->Translate(offset, local);
-      if (!was_dirty && state.transform_component->IsDirty()) {
-        state.node_impl->MarkTransformDirty();
-      }
-      state.node->CollectTransformChangedMutation();
+      state.node->NoteMoved(*state.node_impl);
       return true;
     });
 }
@@ -352,12 +332,8 @@ auto SceneNode::Transform::Rotate(
       DCHECK_NOTNULL_F(state.node_impl);
       DCHECK_NOTNULL_F(state.transform_component);
 
-      const auto was_dirty = state.transform_component->IsDirty();
       state.transform_component->Rotate(rotation, local);
-      if (!was_dirty && state.transform_component->IsDirty()) {
-        state.node_impl->MarkTransformDirty();
-      }
-      state.node->CollectTransformChangedMutation();
+      state.node->NoteMoved(*state.node_impl);
       return true;
     });
 }
@@ -374,12 +350,8 @@ auto SceneNode::Transform::Scale(const Vec3& scale_factor) noexcept -> bool
       DCHECK_NOTNULL_F(state.node_impl);
       DCHECK_NOTNULL_F(state.transform_component);
 
-      const auto was_dirty = state.transform_component->IsDirty();
       state.transform_component->Scale(scale_factor);
-      if (!was_dirty && state.transform_component->IsDirty()) {
-        state.node_impl->MarkTransformDirty();
-      }
-      state.node->CollectTransformChangedMutation();
+      state.node->NoteMoved(*state.node_impl);
       return true;
     });
 }
@@ -481,12 +453,8 @@ auto SceneNode::Transform::LookAt(
     const auto look_rotation = transforms::LookRotation(
       { .forward = target_position - *world_pos, .up = up_direction });
 
-    const auto was_dirty = state.transform_component->IsDirty();
     state.transform_component->SetLocalRotation(look_rotation);
-    if (!was_dirty && state.transform_component->IsDirty()) {
-      state.node_impl->MarkTransformDirty();
-    }
-    state.node->CollectTransformChangedMutation();
+    state.node->NoteMoved(*state.node_impl);
     return true;
   });
 }

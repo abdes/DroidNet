@@ -33,10 +33,7 @@
 #include <Oxygen/Scene/Internal/MutationDispatcher.h>
 #include <Oxygen/Scene/Internal/MutationTypes.h>
 #include <Oxygen/Scene/Internal/ScriptSlotMutationProcessor.h>
-#include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/DirectionalLightResolver.h>
-#include <Oxygen/Scene/Light/PointLight.h>
-#include <Oxygen/Scene/Light/SpotLight.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/SceneQuery.h>
@@ -258,6 +255,7 @@ void Scene::Clear() noexcept
   }
   nodes_->Clear();
   root_nodes_.clear();
+  changed_nodes_.clear();
   environment_.reset();
 }
 
@@ -571,6 +569,8 @@ void Scene::AddRootNode(const NodeHandle& node)
   DCHECK_F(std::ranges::find(root_nodes_, node) == root_nodes_.end(),
     "duplicate root node detected");
   root_nodes_.push_back(node);
+  // Without a parent, what it inherits is something else.
+  NoteChange(node, GetNodeImplRef(node));
 }
 
 void Scene::RemoveRootNode(const NodeHandle& node)
@@ -663,6 +663,8 @@ void Scene::LinkChild(const NodeHandle& parent_handle,
   child_impl->AsGraphNode().SetParent(parent_handle);
   // Set the parent's first child to the new child
   parent_impl->AsGraphNode().SetFirstChild(child_handle);
+  // What it inherits comes from another node now.
+  NoteChange(child_handle, *child_impl);
 }
 
 /*!
@@ -728,41 +730,23 @@ void Scene::UnlinkNode(
   LOG_F(3, "node unlinked from hierarchy");
 }
 
-//------------------------------------------------------------------------------
-// Scene Update and Dirty Flags Processing
-//------------------------------------------------------------------------------
-
-namespace {
-
-//! Marks the transform as dirty for a node and all its descendants
-//! (non-recursive).
-void MarkSubtreeTransformDirty(
-  Scene& scene, const NodeHandle& root_handle) noexcept
+/*!
+ Each node below is marked, also one that ignores its parent: until the next
+ update, none of their places in the world can be used.
+*/
+void Scene::MarkSubtreeTransformDirty(const NodeHandle& root_handle)
 {
-  std::vector<SceneNodeImpl*> stack;
-  size_t count = 0;
-  stack.push_back(&scene.GetNodeImplRef(root_handle));
-  while (!stack.empty()) {
-    SceneNodeImpl* node = stack.back();
-    stack.pop_back();
-    node->MarkTransformDirty();
-    ++count;
-    auto child_handle = node->AsGraphNode().GetFirstChild();
-    while (child_handle.IsValid()) {
-      stack.push_back(&scene.GetNodeImplRef(child_handle));
-      child_handle
-        = scene.GetNodeImplRef(child_handle).AsGraphNode().GetNextSibling();
+  std::vector<NodeHandle> waiting { root_handle };
+  while (!waiting.empty()) {
+    const auto handle = waiting.back();
+    waiting.pop_back();
+    auto& node = GetNodeImplRef(handle);
+    NoteMoved(handle, node);
+    for (auto child = node.AsGraphNode().GetFirstChild(); child.IsValid();
+      child = GetNodeImplRef(child).AsGraphNode().GetNextSibling()) {
+      waiting.push_back(child);
     }
   }
-  DLOG_F(2, "Marked {} nodes as transform dirty (subtree rooted at: {})", count,
-    scene.GetNodeImplRef(root_handle).GetName());
-}
-
-} // namespace
-
-void Scene::MarkSubtreeTransformDirty(const NodeHandle& root_handle) noexcept
-{
-  ::MarkSubtreeTransformDirty(*this, root_handle);
 }
 
 auto Scene::Traverse() const -> NonMutatingTraversal
@@ -839,18 +823,6 @@ auto Scene::UnregisterObserver(
   }
   UpdateMutationCollectionState();
   return changed;
-}
-
-void Scene::NotifyLightFlagsChanged(const NodeHandle& node_handle)
-{
-  const auto* node = TryGetNodeImpl(node_handle);
-  if (node
-    && (node->HasComponent<DirectionalLight>()
-      || node->HasComponent<PointLight>() || node->HasComponent<SpotLight>())) {
-    if (const auto collector = AsMutationCollector()) {
-      collector->CollectLightChanged(node_handle);
-    }
-  }
 }
 
 auto Scene::AsMutationCollector() const noexcept
@@ -1025,27 +997,4 @@ auto Scene::UpdateMutationCollectionState(const bool log_transition) -> void
   if (log_transition && was_enabled != enabled) {
     LOG_F(INFO, "mutation collection {}", enabled ? "enabled" : "disabled");
   }
-}
-
-// Traversal failures here mean a corrupt node table; abort is the only
-// outcome.
-// NOLINTNEXTLINE(bugprone-exception-escape)
-void Scene::Update(const bool skip_dirty_flags) noexcept
-{
-  LOG_SCOPE_F(2, "Scene update");
-  LOG_SCOPE_F(2, "PASS 1 - Flags + dirty subtree counts");
-  [[maybe_unused]] const auto processed_nodes_with_dirty_flags
-    = Traverse().PrepareDirtyFlagsAndSubtreeCounts(!skip_dirty_flags);
-  if (!skip_dirty_flags) {
-    DLOG_F(2, "{}/{} nodes had dirty flags", processed_nodes_with_dirty_flags,
-      GetNodes().Size());
-  }
-
-  // Pass 2: Update transforms with subtree rejection.
-  LOG_SCOPE_F(2, "PASS 2 - Update transforms");
-  [[maybe_unused]] const auto updated_count = Traverse().UpdateTransforms();
-  DLOG_F(2, "Updated transforms for {} nodes", updated_count);
-
-  // What was removed while somebody looked at it can go now.
-  node_components_.Readers().Collect();
 }

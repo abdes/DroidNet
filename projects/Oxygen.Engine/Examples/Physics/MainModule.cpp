@@ -7,7 +7,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <cstring>
 #include <memory>
 #include <numbers>
 #include <optional>
@@ -47,6 +46,7 @@
 #include <Oxygen/Engine/AsyncEngine.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/HostModule.h>
+#include <Oxygen/Host/HostViews.h>
 #include <Oxygen/Input/Action.h>
 #include <Oxygen/Input/ActionTriggers.h>
 #include <Oxygen/Input/ActionValue.h>
@@ -64,7 +64,6 @@
 #include <Oxygen/Platform/Window.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Scene.h>
-#include <Oxygen/Scene/SceneFlags.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Vortex/CompositionView.h>
@@ -184,13 +183,11 @@ auto MakeZRotationQuat(const float radians) -> glm::quat
 void SetShadowParticipation(oxygen::scene::SceneNode& node,
   const bool casts_shadows, const bool receives_shadows)
 {
-  if (auto flags_ref = node.GetFlags(); flags_ref.has_value()) {
-    auto& flags = flags_ref->get();
-    flags = flags.SetFlag(oxygen::scene::SceneNodeFlags::kCastsShadows,
-      oxygen::scene::SceneFlag {}.SetEffectiveValueBit(casts_shadows));
-    flags = flags.SetFlag(oxygen::scene::SceneNodeFlags::kReceivesShadows,
-      oxygen::scene::SceneFlag {}.SetEffectiveValueBit(receives_shadows));
-  }
+  auto flags = node.GetFlags();
+  flags.SetLocalValue(
+    oxygen::scene::SceneNodeFlags::kCastsShadows, casts_shadows);
+  flags.SetLocalValue(
+    oxygen::scene::SceneNodeFlags::kReceivesShadows, receives_shadows);
 }
 
 } // namespace

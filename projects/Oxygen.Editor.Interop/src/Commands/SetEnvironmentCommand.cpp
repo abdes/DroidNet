@@ -430,7 +430,7 @@ namespace oxygen::interop::module {
           static_cast<std::size_t>(EnvironmentTextureSlot::kSkyLightCubemap)));
       ApplyPostProcess(*environment, post_process, exposure);
       ApplyFog(*environment, fog_params);
-      scene.Update(false);
+      scene.Update();
       scene.NotifyEnvironmentAuthoringChange();
     };
     auto sources = EnvironmentTextureSources {};

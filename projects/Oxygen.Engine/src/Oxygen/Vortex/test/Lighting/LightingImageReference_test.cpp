@@ -95,11 +95,7 @@ namespace {
   auto SetNodeFlag(scene::SceneNode& node, const scene::SceneNodeFlags flag,
     const bool value) -> void
   {
-    auto flags = node.GetFlags();
-    if (!flags.has_value()) {
-      FAIL() << "Expected the node's flags";
-    }
-    flags->get().SetLocalValue(flag, value);
+    ASSERT_TRUE(node.GetFlags().SetLocalValue(flag, value));
   }
   using FixtureLightIndex
     = NamedType<std::size_t, struct FixtureLightIndexTag, Comparable>;

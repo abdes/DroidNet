@@ -111,6 +111,7 @@ set(
   "Scene.cpp"
   "Scene_node_factory.cpp"
   "Scene_reparent.cpp"
+  "Scene_update.cpp"
   "SceneFlags.cpp"
   "SceneNode_Instance.cpp"
   "SceneNode_Renderable.cpp"
@@ -178,6 +179,8 @@ target_link_libraries(
     oxygen::core
     oxygen::data
     oxygen::oxco
+  PRIVATE
+    oxygen::profiling-cpu
 )
 
 # ------------------------------------------------------------------------------

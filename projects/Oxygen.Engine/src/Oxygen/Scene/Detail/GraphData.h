@@ -6,8 +6,6 @@
 
 #pragma once
 
-#include <cstdint>
-
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Scene/SceneFlags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
@@ -63,18 +61,14 @@ public:
     prev_sibling_ = sibling;
   }
 
-  [[nodiscard]] auto GetDirtyTransformSubtreeCount() const noexcept
-    -> std::uint32_t
+  //! Whether the scene has noted that this node changed, for its next update.
+  [[nodiscard]] auto WaitsForUpdate() const noexcept -> bool
   {
-    return dirty_transform_subtree_count_;
+    return waits_for_update_;
   }
-  auto SetDirtyTransformSubtreeCount(const std::uint32_t count) noexcept -> void
+  auto SetWaitsForUpdate(const bool waits) noexcept -> void
   {
-    dirty_transform_subtree_count_ = count;
-  }
-  auto IncrementDirtyTransformSubtreeCount() noexcept -> void
-  {
-    ++dirty_transform_subtree_count_;
+    waits_for_update_ = waits;
   }
 
   [[nodiscard]] auto IsCloneable() const noexcept -> bool override
@@ -94,7 +88,7 @@ private:
   NodeHandle first_child_;
   NodeHandle next_sibling_;
   NodeHandle prev_sibling_;
-  std::uint32_t dirty_transform_subtree_count_ { 0 };
+  bool waits_for_update_ { false };
 };
 
 } // namespace oxygen::scene::detail

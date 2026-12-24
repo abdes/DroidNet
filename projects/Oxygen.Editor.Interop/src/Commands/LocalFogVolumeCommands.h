@@ -123,7 +123,7 @@ namespace oxygen::interop::module {
       } else {
         impl->get().AddComponent<LocalFogVolume>(volume_);
       }
-      context.Scene->Update(false);
+      context.Scene->Update();
     }
 
   private:
@@ -153,7 +153,7 @@ namespace oxygen::interop::module {
       using scene::environment::LocalFogVolume;
       if (impl && impl->get().HasComponent<LocalFogVolume>()) {
         impl->get().RemoveComponent<LocalFogVolume>();
-        context.Scene->Update(false);
+        context.Scene->Update();
       }
     }
 

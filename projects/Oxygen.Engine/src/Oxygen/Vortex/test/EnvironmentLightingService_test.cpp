@@ -1931,7 +1931,7 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
       });
   };
   const auto apply_edit = [&] -> void {
-    scene->Update(false);
+    scene->Update();
     scene->SyncObservers();
     publish();
   };
@@ -1949,29 +1949,27 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
   const auto lit_key = capture_key();
 
   auto group_flags = group.GetFlags();
-  ASSERT_HAS_VALUE(group_flags);
   auto primary_flags = primary.GetFlags();
-  ASSERT_HAS_VALUE(primary_flags);
 
   // Hiding an ancestor while the light still inherits its visibility.
-  group_flags->get().SetLocalValue(SceneNodeFlags::kVisible, false);
+  group_flags.SetLocalValue(SceneNodeFlags::kVisible, false);
   apply_edit();
   EXPECT_FALSE(slot_enabled(0U));
   const auto unlit_key = capture_key();
   EXPECT_NE(unlit_key, lit_key);
 
-  group_flags->get().SetLocalValue(SceneNodeFlags::kVisible, true);
+  group_flags.SetLocalValue(SceneNodeFlags::kVisible, true);
   apply_edit();
   EXPECT_TRUE(slot_enabled(0U));
   EXPECT_EQ(capture_key(), lit_key);
 
   // Hiding the light node itself.
-  primary_flags->get().SetLocalValue(SceneNodeFlags::kVisible, false);
+  primary_flags.SetLocalValue(SceneNodeFlags::kVisible, false);
   apply_edit();
   EXPECT_FALSE(slot_enabled(0U));
   EXPECT_EQ(capture_key(), unlit_key);
 
-  primary_flags->get().SetLocalValue(SceneNodeFlags::kVisible, true);
+  primary_flags.SetLocalValue(SceneNodeFlags::kVisible, true);
   apply_edit();
   EXPECT_TRUE(slot_enabled(0U));
   EXPECT_EQ(capture_key(), lit_key);

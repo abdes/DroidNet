@@ -141,8 +141,8 @@ namespace {
     if (!local_rotation.has_value()) {
       return std::nullopt;
     }
-    if (const auto flags = node.GetFlags(); flags.has_value()
-      && flags->get().GetEffectiveValue(
+    if (const auto flags = node.GetFlags().Get(); flags.has_value()
+      && flags->GetEffectiveValue(
         scene::SceneNodeFlags::kIgnoreParentTransform)) {
       return local_rotation;
     }
@@ -162,8 +162,8 @@ namespace {
   {
     const glm::quat desired_world_rotation
       = RotationFromDirection(direction_ws);
-    if (const auto flags = node.GetFlags(); flags.has_value()
-      && flags->get().GetEffectiveValue(
+    if (const auto flags = node.GetFlags().Get(); flags.has_value()
+      && flags->GetEffectiveValue(
         scene::SceneNodeFlags::kIgnoreParentTransform)) {
       return desired_world_rotation;
     }
@@ -3258,7 +3258,7 @@ auto EnvironmentSettingsService::ApplyPendingChanges() -> void
     MaybeAutoLoadSkybox();
   }
 
-  config_.scene->Update(false);
+  config_.scene->Update();
 
   if (apply_atmosphere || apply_sun || apply_sky_light
     || HasDirty(dirty_domains_, DirtyDomain::kHeightFog)) {

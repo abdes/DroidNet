@@ -97,8 +97,9 @@ namespace {
       std::ostringstream oss;
       oss << " [";
       for (size_t i = 0; i < parts.size(); ++i) {
-        if (i > 0)
+        if (i > 0) {
           oss << ",";
+        }
         oss << parts[i];
       }
       oss << "]";
@@ -141,16 +142,15 @@ namespace {
       return "";
     }
 
-    auto flags_opt = node.GetFlags();
-    if (!flags_opt) {
+    const auto flags = node.GetFlags().Get();
+    if (!flags) {
       return "";
     }
 
-    const auto& flags = flags_opt->get();
     std::ostringstream oss;
 
     // Use the ranges API to get flags with effective value = true
-    auto true_flags = flags.effective_true_flags();
+    auto true_flags = flags->effective_true_flags();
     bool first = true;
 
     for (auto flag : true_flags) {
@@ -262,7 +262,8 @@ namespace {
           if (nodes_with_depth_[j].second == depth_val) {
             has_more_siblings = true;
             break;
-          } else if (std::cmp_less(nodes_with_depth_[j].second, depth_val)) {
+          }
+          if (std::cmp_less(nodes_with_depth_[j].second, depth_val)) {
             // We've gone back up the tree, no more siblings at this level
             break;
           }
@@ -272,7 +273,7 @@ namespace {
 
         // Build prefix based on ancestry
         std::ostringstream prefix;
-        for (std::size_t d = 0; d < static_cast<std::size_t>(depth_val); ++d) {
+        for (std::size_t d = 0; std::cmp_less(d, depth_val); ++d) {
           if (std::cmp_less(d, has_more_at_depth.size())
             && has_more_at_depth[d]) {
             prefix << chars.continuation;
@@ -301,7 +302,7 @@ namespace {
     }
 
   private:
-    const detail::PrintOptions& options_;
+    detail::PrintOptions options_;
     std::weak_ptr<const Scene> scene_weak_;
     std::vector<std::pair<SceneNode, std::ptrdiff_t>> nodes_with_depth_;
   };

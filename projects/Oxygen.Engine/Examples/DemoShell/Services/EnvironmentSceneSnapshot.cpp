@@ -193,7 +193,7 @@ auto EnvironmentSceneSnapshot::Restore(scene::Scene& scene) const -> void
     }
   });
 
-  scene.Update(false);
+  scene.Update();
   scene.SyncObservers();
 }
 

@@ -152,6 +152,18 @@ struct RendererPublicationState {
 };
 
 namespace {
+  //! Makes a scene ready to be drawn. From here on it is only read.
+  /*!
+   The two belong together: an update that changes the flags of a light only
+   notes it for those who watch the scene, and the resolver that knows the sun
+   is one of them.
+  */
+  auto PrepareSceneForDrawing(scene::Scene& scene) -> void
+  {
+    scene.Update();
+    scene.SyncObservers();
+  }
+
   constexpr auto kLightingStagingPartitionBytes = SizeBytes { 64ULL * 1024ULL };
 
   constexpr auto kCVarVortexLocalFogEnabled = "vtx.local_fog.enable";
@@ -1991,7 +2003,7 @@ auto Renderer::OnTransformPropagation(
 {
   if (context != nullptr) {
     if (auto scene = context->GetScene()) {
-      scene->Update();
+      PrepareSceneForDrawing(*scene);
     }
   }
   co_return;
@@ -4567,7 +4579,7 @@ auto Renderer::ValidatedOffscreenSceneSession::ExecuteNow() -> bool
       });
 
   auto& scene = *scene_source_.scene;
-  scene.Update();
+  PrepareSceneForDrawing(scene);
 
   auto camera_node = view_intent.camera.value();
   auto resolver = SceneCameraViewResolver {
@@ -4660,7 +4672,7 @@ auto Renderer::ValidatedOffscreenSceneSession::ExecuteInsideFrame(
   }
 
   auto& scene = *scene_source_.scene;
-  scene.Update();
+  PrepareSceneForDrawing(scene);
 
   auto camera_node = view_intent.camera.value();
   auto resolver = SceneCameraViewResolver {

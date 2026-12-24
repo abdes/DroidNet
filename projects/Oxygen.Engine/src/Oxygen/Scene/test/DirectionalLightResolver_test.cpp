@@ -14,11 +14,17 @@
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/Flags.h>
+#include <Oxygen/Scene/test/SceneTest.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace {
-using namespace oxygen;
-using namespace oxygen::scene;
+using oxygen::scene::AtmosphereLightSlot;
+using oxygen::scene::DirectionalLight;
+using oxygen::scene::LightValidationError;
+using oxygen::scene::Scene;
+using oxygen::scene::SceneNode;
+using oxygen::scene::SceneNodeFlags;
+using oxygen::scene::testing::Present;
 
 class DirectionalLightResolverTest : public ::testing::Test {
 protected:
@@ -28,10 +34,10 @@ protected:
   }
   void Flush()
   {
-    scene_->Update(false);
+    scene_->Update();
     scene_->SyncObservers();
   }
-  auto Add(std::string name,
+  auto Add(const std::string& name,
     AtmosphereLightSlot slot = AtmosphereLightSlot::kNone) -> SceneNode
   {
     auto node = scene_->CreateNode(name);
@@ -71,9 +77,8 @@ NOLINT_TEST_F(
   Add("Unassigned");
   const auto& resolver = scene_->GetDirectionalLightResolver();
   EXPECT_FALSE(resolver.ResolvePrimarySun());
-  ASSERT_TRUE(resolver.ResolveSecondarySun());
-  EXPECT_EQ(
-    resolver.ResolveSecondarySun()->NodeHandle(), secondary.GetHandle());
+  EXPECT_EQ(Present(resolver.ResolveSecondarySun()).NodeHandle(),
+    secondary.GetHandle());
 }
 
 NOLINT_TEST_F(DirectionalLightResolverTest,
@@ -84,10 +89,8 @@ NOLINT_TEST_F(DirectionalLightResolverTest,
   const auto primary = Add("Primary", AtmosphereLightSlot::kPrimary);
   const auto& slots
     = scene_->GetDirectionalLightResolver().ResolveAtmosphereLights();
-  ASSERT_TRUE(slots.slots[0]);
-  ASSERT_TRUE(slots.slots[1]);
-  EXPECT_EQ(slots.slots[0]->NodeHandle(), primary.GetHandle());
-  EXPECT_EQ(slots.slots[1]->NodeHandle(), secondary.GetHandle());
+  EXPECT_EQ(Present(slots.slots[0]).NodeHandle(), primary.GetHandle());
+  EXPECT_EQ(Present(slots.slots[1]).NodeHandle(), secondary.GetHandle());
   EXPECT_EQ(slots.conflict_count, 0U);
 }
 
@@ -95,7 +98,7 @@ NOLINT_TEST_F(
   DirectionalLightResolverTest, HiddenInactiveOwnerStillReservesItsSlot)
 {
   auto owner = Add("Stored primary", AtmosphereLightSlot::kPrimary);
-  owner.GetFlags()->get().SetLocalValue(SceneNodeFlags::kVisible, false);
+  owner.GetFlags().SetLocalValue(SceneNodeFlags::kVisible, false);
   ASSERT_TRUE(owner.EditLight<DirectionalLight>(
     [](auto& light) { light.Common().affects_world = false; }));
   Flush();
@@ -110,11 +113,9 @@ NOLINT_TEST_F(
     &error));
   EXPECT_EQ(error.conflicting_node, owner.GetHandle());
   EXPECT_NE(error.message.find("Stored primary"), std::string::npos);
-  EXPECT_EQ(
-    other.GetLightAs<DirectionalLight>()->get().GetIntensityLux(), 100000.0F);
-  EXPECT_EQ(
-    other.GetLightAs<DirectionalLight>()->get().GetAtmosphereLightSlot(),
-    AtmosphereLightSlot::kNone);
+  const auto light = Present(other.GetLightAs<DirectionalLight>());
+  EXPECT_EQ(light.get().GetIntensityLux(), 100000.0F);
+  EXPECT_EQ(light.get().GetAtmosphereLightSlot(), AtmosphereLightSlot::kNone);
 }
 
 NOLINT_TEST_F(
@@ -123,10 +124,10 @@ NOLINT_TEST_F(
   auto primary = Add("Primary", AtmosphereLightSlot::kPrimary);
   auto& resolver = scene_->GetDirectionalLightResolver();
   ASSERT_TRUE(resolver.ResolvePrimarySun());
-  primary.GetFlags()->get().SetLocalValue(SceneNodeFlags::kVisible, false);
+  primary.GetFlags().SetLocalValue(SceneNodeFlags::kVisible, false);
   Flush();
   EXPECT_FALSE(resolver.ResolvePrimarySun());
-  primary.GetFlags()->get().SetLocalValue(SceneNodeFlags::kVisible, true);
+  primary.GetFlags().SetLocalValue(SceneNodeFlags::kVisible, true);
   Flush();
   EXPECT_TRUE(resolver.ResolvePrimarySun());
 }
@@ -135,18 +136,15 @@ NOLINT_TEST_F(
   DirectionalLightResolverTest, LocallyShownChildSurvivesHiddenParent)
 {
   auto parent = scene_->CreateNode("Hidden parent");
-  parent.GetFlags()->get().SetLocalValue(SceneNodeFlags::kVisible, false);
-  auto child_result = scene_->CreateChildNode(parent, "Shown light");
-  ASSERT_TRUE(child_result);
-  auto child = *child_result;
-  child.GetFlags()->get().SetLocalValue(SceneNodeFlags::kVisible, true);
+  parent.GetFlags().SetLocalValue(SceneNodeFlags::kVisible, false);
+  auto child = Present(scene_->CreateChildNode(parent, "Shown light"));
+  child.GetFlags().SetLocalValue(SceneNodeFlags::kVisible, true);
   auto light = std::make_unique<DirectionalLight>();
   light->SetAtmosphereLightSlot(AtmosphereLightSlot::kPrimary);
   ASSERT_TRUE(child.AttachLight(std::move(light)));
   Flush();
   const auto source = scene_->GetDirectionalLightResolver().ResolvePrimarySun();
-  ASSERT_TRUE(source);
-  EXPECT_EQ(source->NodeHandle(), child.GetHandle());
+  EXPECT_EQ(Present(source).NodeHandle(), child.GetHandle());
 }
 
 NOLINT_TEST_F(
@@ -160,9 +158,10 @@ NOLINT_TEST_F(
   Flush();
   auto& resolver = scene_->GetDirectionalLightResolver();
   EXPECT_FALSE(resolver.ResolvePrimarySun());
-  ASSERT_TRUE(resolver.ResolveSecondarySun());
-  EXPECT_EQ(
-    resolver.ResolveSecondarySun()->Light().Common().exposure_compensation_ev,
+  EXPECT_EQ(Present(resolver.ResolveSecondarySun())
+              .Light()
+              .Common()
+              .exposure_compensation_ev,
     1.0F);
   ASSERT_TRUE(primary.DetachLight());
   Add("Replacement", AtmosphereLightSlot::kSecondary);
