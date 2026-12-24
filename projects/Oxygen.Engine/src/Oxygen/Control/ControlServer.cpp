@@ -32,6 +32,7 @@
 #include <asio/steady_timer.hpp>
 #include <asio/write.hpp>
 #include <fmt/format.h>
+#include <fmt/ranges.h>
 #include <nlohmann/json.hpp>
 #include <nlohmann/json_fwd.hpp>
 
@@ -257,18 +258,184 @@ namespace {
     };
   }
 
-  auto TopicsOf(const json& params) -> std::vector<std::string>
+  //! How deep a message may nest. JSON values are copied, written and
+  //! destroyed recursively, so an endless nesting would exhaust the stack.
+  constexpr std::size_t kMaxNesting = 64U;
+
+  //! Whether no array or object in `text` lies deeper than `kMaxNesting`.
+  auto IsNestingAllowed(const std::string_view text) -> bool
   {
-    auto topics = std::vector<std::string> {};
-    if (params.is_object() && params.contains("topics")
-      && params["topics"].is_array()) {
-      for (const auto& topic : params["topics"]) {
-        if (topic.is_string()) {
-          topics.push_back(topic.get<std::string>());
+    auto depth = std::size_t { 0U };
+    bool in_string = false;
+    bool escaped = false;
+    for (const char c : text) {
+      if (in_string) {
+        if (escaped) {
+          escaped = false;
+        } else if (c == '\\') {
+          escaped = true;
+        } else if (c == '"') {
+          in_string = false;
         }
+      } else if (c == '"') {
+        in_string = true;
+      } else if (c == '[' || c == '{') {
+        if (++depth > kMaxNesting) {
+          return false;
+        }
+      } else if ((c == ']' || c == '}') && depth > 0U) {
+        --depth;
       }
     }
-    return topics;
+    return true;
+  }
+
+  //! The message on a line, discarded when it is not valid JSON or nests too
+  //! deep.
+  auto ParseMessage(const std::string_view line) -> json
+  {
+    if (!IsNestingAllowed(line)) {
+      return { json::value_t::discarded };
+    }
+    return json::parse(line, nullptr, false);
+  }
+
+  //! JSON-RPC allows a string, a number or null as the id of a request.
+  auto IsRequestId(const json& id) -> bool
+  {
+    return id.is_string() || id.is_number() || id.is_null();
+  }
+
+  //! The id to reply to; null when the message has none that is valid.
+  auto IdOf(const json& message) -> json
+  {
+    if (message.is_object()) {
+      if (const auto it = message.find("id");
+        it != message.end() && IsRequestId(*it)) {
+        return *it;
+      }
+    }
+    return nullptr;
+  }
+
+  //! Whether the message is a JSON-RPC 2.0 request.
+  auto IsRequest(const json& message) -> bool
+  {
+    if (!message.is_object()) {
+      return false;
+    }
+    const auto version = message.find("jsonrpc");
+    const auto method = message.find("method");
+    const auto id = message.find("id");
+    return version != message.end() && *version == "2.0"
+      && method != message.end() && method->is_string()
+      && (id == message.end() || IsRequestId(*id));
+  }
+
+  //! Reads the members of a request's parameters, and collects what is wrong
+  //! with them.
+  class ParamsReader {
+  public:
+    explicit ParamsReader(const json& params)
+      : params_(params.is_object() ? params : json::object())
+    {
+      if (!params.is_object() && !params.is_null()) {
+        errors_.emplace_back("the parameters must be an object");
+      }
+    }
+
+    auto Text(const std::string_view name, std::string fallback) -> std::string
+    {
+      const auto it = params_.find(name);
+      if (it == params_.end()) {
+        return fallback;
+      }
+      if (!it->is_string()) {
+        errors_.push_back(fmt::format("{}: expected a string", name));
+        return fallback;
+      }
+      return it->get<std::string>();
+    }
+
+    auto Flag(const std::string_view name) -> bool
+    {
+      const auto it = params_.find(name);
+      if (it == params_.end()) {
+        return false;
+      }
+      if (!it->is_boolean()) {
+        errors_.push_back(fmt::format("{}: expected a boolean", name));
+        return false;
+      }
+      return it->get<bool>();
+    }
+
+    auto Count(const std::string_view name, const uint64_t fallback) -> uint64_t
+    {
+      const auto it = params_.find(name);
+      if (it == params_.end()) {
+        return fallback;
+      }
+      if (!it->is_number_unsigned()) {
+        errors_.push_back(
+          fmt::format("{}: expected a whole number, not negative", name));
+        return fallback;
+      }
+      return it->get<uint64_t>();
+    }
+
+    auto Topics() -> std::vector<std::string>
+    {
+      auto topics = std::vector<std::string> {};
+      const auto it = params_.find("topics");
+      if (it == params_.end()) {
+        return topics;
+      }
+      const bool valid = it->is_array()
+        && std::ranges::all_of(
+          *it, [](const json& topic) -> bool { return topic.is_string(); });
+      if (!valid) {
+        errors_.emplace_back("topics: expected an array of strings");
+        return topics;
+      }
+      for (const auto& topic : *it) {
+        topics.push_back(topic.get<std::string>());
+      }
+      return topics;
+    }
+
+    //! The id of another request, written as it is stored.
+    auto RequestId() -> std::string
+    {
+      const auto it = params_.find("id");
+      if (it == params_.end()) {
+        return {};
+      }
+      if (!IsRequestId(*it)) {
+        errors_.emplace_back("id: expected a string or a number");
+        return {};
+      }
+      return Dump(*it);
+    }
+
+    //! What was wrong with the values read so far.
+    [[nodiscard]] auto Errors() const noexcept
+      -> const std::vector<std::string>&
+    {
+      return errors_;
+    }
+
+  private:
+    json params_;
+    std::vector<std::string> errors_;
+  };
+
+  auto InvalidParamsReply(const json& id, const std::string_view method,
+    const std::vector<std::string>& errors) -> json
+  {
+    return ErrorReply(id, kInvalidParams,
+      fmt::format("{}: {}", method, fmt::join(errors, "; ")),
+      { { "errors", errors } });
   }
 
   auto ResultReply(const json& id, const commands::CommandResult& result)
@@ -278,7 +445,12 @@ namespace {
       return Reply(
         id, { { "output", result.output }, { "data", result.data } });
     }
-    auto data = result.data.is_null() ? json::object() : result.data;
+    auto data = json::object();
+    if (result.data.is_object()) {
+      data = result.data;
+    } else if (!result.data.is_null()) {
+      data["details"] = result.data;
+    }
     data["status"] = commands::to_string(result.status);
     data["output"] = result.output;
     return ErrorReply(
@@ -557,28 +729,26 @@ auto ControlServer::Serve(std::shared_ptr<Connection> connection) -> co::Co<>
       }
       if (!connection->authenticated) {
         // The handshake runs inline: nothing else may run before it.
-        auto message = json::parse(line, nullptr, false);
-        const auto id = message.is_object() && message.contains("id")
-          ? message["id"]
-          : json {};
-        const bool is_hello = message.is_object()
-          && message.value("method", std::string {}) == "rpc.hello";
-        const auto params
-          = is_hello ? message.value("params", json::object()) : json::object();
-        if (!is_hello
-          || params.value("token", std::string {}) != impl_->token) {
-          const auto refusal = ErrorReply(id, kInvalidRequest,
+        const auto message = ParseMessage(line);
+        const auto id = IdOf(message);
+        auto hello = ParamsReader(
+          message.is_object() ? message.value("params", json {}) : json {});
+        const auto token = hello.Text("token", {});
+        const auto client = hello.Text("client", "client");
+        const bool claims_ownership = hello.Flag("owner");
+        if (!IsRequest(message) || message["method"] != "rpc.hello"
+          || !hello.Errors().empty() || token != impl_->token) {
+          const auto refusal = Dump(ErrorReply(id, kInvalidRequest,
                                  "the first message must be rpc.hello with "
-                                 "the token from the discovery file")
-                                 .dump()
+                                 "the token from the discovery file"))
             + '\n';
           static_cast<void>(co_await asio::async_write(connection->socket,
             asio::buffer(refusal), co::asio_nothrow_awaitable));
           break;
         }
         connection->authenticated = true;
-        connection->client = params.value("client", std::string { "client" });
-        if (params.value("owner", false) && !impl_->owner_connected) {
+        connection->client = client;
+        if (claims_ownership && !impl_->owner_connected) {
           connection->owner = true;
           impl_->owner_connected = true;
         }
@@ -627,15 +797,15 @@ auto ControlServer::Serve(std::shared_ptr<Connection> connection) -> co::Co<>
 auto ControlServer::Handle(
   std::shared_ptr<Connection> connection, std::string line) -> co::Co<>
 {
-  auto message = json::parse(line, nullptr, false);
+  const auto message = ParseMessage(line);
   if (message.is_discarded()) {
-    connection->Send(ErrorReply(nullptr, kParseError, "not valid JSON"));
+    connection->Send(ErrorReply(nullptr, kParseError,
+      fmt::format(
+        "not valid JSON, or nested deeper than {} levels", kMaxNesting)));
     co_return;
   }
-  const auto id
-    = message.is_object() && message.contains("id") ? message["id"] : json {};
-  if (!message.is_object() || message.value("jsonrpc", std::string {}) != "2.0"
-    || !message.contains("method") || !message["method"].is_string()) {
+  const auto id = IdOf(message);
+  if (!IsRequest(message)) {
     connection->Send(
       ErrorReply(id, kInvalidRequest, "not a JSON-RPC 2.0 request"));
     co_return;
@@ -645,7 +815,13 @@ auto ControlServer::Handle(
 
   // Connection plumbing; everything else is a command.
   if (method == "rpc.subscribe") {
-    for (auto& topic : TopicsOf(params)) {
+    auto reader = ParamsReader(params);
+    auto topics = reader.Topics();
+    if (!reader.Errors().empty()) {
+      connection->Send(InvalidParamsReply(id, method, reader.Errors()));
+      co_return;
+    }
+    for (auto& topic : topics) {
       if (!std::ranges::contains(connection->topics, topic)) {
         if (connection->topics.empty()) {
           connection->cursor = impl_->events->LatestSeq();
@@ -658,7 +834,13 @@ auto ControlServer::Handle(
     co_return;
   }
   if (method == "rpc.unsubscribe") {
-    for (const auto& topic : TopicsOf(params)) {
+    auto reader = ParamsReader(params);
+    const auto topics = reader.Topics();
+    if (!reader.Errors().empty()) {
+      connection->Send(InvalidParamsReply(id, method, reader.Errors()));
+      co_return;
+    }
+    for (const auto& topic : topics) {
       if (const auto it = std::ranges::find(connection->topics, topic);
         it != connection->topics.end()) {
         impl_->events->RemoveInterest(topic);
@@ -669,14 +851,15 @@ auto ControlServer::Handle(
     co_return;
   }
   if (method == "rpc.events") {
-    const auto since = params.is_object()
-      ? params.value("since", uint64_t { 0U })
-      : uint64_t { 0U };
-    const auto limit = (std::min)(params.is_object()
-        ? params.value("limit", kMaxEventsPerRequest)
-        : kMaxEventsPerRequest,
-      kMaxEventsPerRequest);
-    const auto topics = TopicsOf(params);
+    auto reader = ParamsReader(params);
+    const auto since = reader.Count("since", 0U);
+    const auto limit = std::clamp<uint64_t>(
+      reader.Count("limit", kMaxEventsPerRequest), 1U, kMaxEventsPerRequest);
+    const auto topics = reader.Topics();
+    if (!reader.Errors().empty()) {
+      connection->Send(InvalidParamsReply(id, method, reader.Errors()));
+      co_return;
+    }
     const auto batch = impl_->events->Since(since, topics, limit);
     auto events = json::array();
     for (const auto& event : batch.events) {
@@ -692,9 +875,12 @@ auto ControlServer::Handle(
   }
 
   if (method == "rpc.cancel") {
-    const auto target = params.is_object() && params.contains("id")
-      ? params["id"].dump()
-      : std::string {};
+    auto reader = ParamsReader(params);
+    const auto target = reader.RequestId();
+    if (!reader.Errors().empty()) {
+      connection->Send(InvalidParamsReply(id, method, reader.Errors()));
+      co_return;
+    }
     const auto it = connection->in_flight.find(target);
     const bool cancelled = it != connection->in_flight.end();
     if (cancelled) {
@@ -719,7 +905,7 @@ auto ControlServer::Handle(
     static_cast<void>(co_await std::move(run));
     co_return;
   }
-  const auto key = id.dump();
+  const auto key = Dump(id);
   if (connection->in_flight.contains(key)) {
     connection->Send(ErrorReply(id, kInvalidRequest,
       "a request with this id is still in flight on this connection"));
