@@ -7,6 +7,7 @@
 #pragma once
 
 #include <chrono>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -67,6 +68,14 @@ protected:
         observer_ptr<engine::FrameContext> { &frame_ });
       co_return;
     });
+  }
+
+  auto SetStepsOfFrame(const std::uint32_t steps) -> void
+  {
+    auto timing = frame_.GetModuleTimingData();
+    timing.fixed_steps_this_frame = steps;
+    frame_.SetModuleTimingData(
+      timing, engine::internal::EngineTagFactory::Get());
   }
 
   auto RunFrameStart() -> void

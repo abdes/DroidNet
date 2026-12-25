@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string_view>
@@ -324,10 +325,27 @@ private:
     0xB3,
   };
 
+  struct KinematicTarget final {
+    BodyId body_id { kInvalidBodyId };
+    Vec3 position { 0.0F, 0.0F, 0.0F };
+    Quat rotation { 1.0F, 0.0F, 0.0F, 0.0F };
+  };
+
   auto SyncSceneObserver(observer_ptr<engine::FrameContext> context) -> void;
   auto FlushStructuralChanges() -> void;
-  auto PushKinematicPoses(scene::Scene& scene, float fixed_delta_seconds)
-    -> void;
+  //! Where the node of a kinematic body is now, or nothing when `node_handle`
+  //! has no such body.
+  [[nodiscard]] auto ResolveKinematicTarget(scene::Scene& scene,
+    const scene::NodeHandle& node_handle) -> std::optional<KinematicTarget>;
+  //! Sends kinematic bodies on the way to their nodes, and stops those that
+  //! have arrived.
+  /*!
+   A body gets one speed for all steps that the frame still has, so it moves
+   evenly and arrives with the last one. It would keep that speed afterwards, so
+   it is told to stay as soon as it is not written any more.
+  */
+  auto PushKinematicPoses(scene::Scene& scene, float fixed_delta_seconds,
+    std::uint32_t steps_left) -> void;
   auto UnregisterObservedSceneObserver() -> void;
   [[nodiscard]] auto IsNodeInObservedScene(
     const scene::NodeHandle& node_handle) const noexcept -> bool;
@@ -390,6 +408,11 @@ private:
   std::unordered_map<AggregateId, ResourceHandle> aggregate_to_binding_;
   std::unordered_set<scene::NodeHandle> expected_character_transform_updates_;
   std::unordered_set<scene::NodeHandle> pending_transform_updates_;
+  //! Nodes whose kinematic bodies have a speed.
+  std::unordered_set<scene::NodeHandle> moving_kinematic_nodes_;
+  //! Steps until the bodies of `moving_kinematic_nodes_` are at their nodes.
+  std::uint32_t steps_until_arrival_ { 0U };
+  std::uint32_t steps_taken_this_frame_ { 0U };
   std::unordered_set<AggregateId> soft_body_sync_logged_;
   std::unordered_map<AggregateId, Vec3> soft_body_initial_center_of_mass_;
   std::unordered_set<AggregateId> soft_body_motion_confirmed_logged_;

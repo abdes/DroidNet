@@ -330,9 +330,6 @@ The code departs from this design in these places:
   ([#185](https://github.com/abdes/DroidNet/issues/185)), a second body is
   accepted ([#173](https://github.com/abdes/DroidNet/issues/173)), and there is
   no teleport ([#180](https://github.com/abdes/DroidNet/issues/180)).
-- **`move_kinematic` moves the body and leaves the node behind**
-  ([#167](https://github.com/abdes/DroidNet/issues/167)). It goes when writing
-  the node works.
 - **Contacts are fetched, and one frame late**
   ([#182](https://github.com/abdes/DroidNet/issues/182)). What else is missing
   in contacts and answers is listed in
@@ -381,7 +378,6 @@ handle or as its identifier, except in `ignore_bodies`, which takes identifiers.
 | `:get_linear_velocity()`, `:get_angular_velocity()`            | Value or `nil`      |
 | `:set_linear_velocity(v)`, `:set_angular_velocity(v)`          | `true`, `false`     |
 | `:add_force(v)`, `:add_impulse(v)`, `:add_torque(v)`           | `true`, `false`     |
-| `:move_kinematic(position, rotation, dt)`                      | `true`, `false`     |
 | `:add_shape(shape_id, position?, rotation?)`                   | Identifier or `nil` |
 | `:remove_shape(identifier)`                                    | `true`, `false`     |
 

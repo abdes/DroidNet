@@ -1178,7 +1178,7 @@ auto AsyncEngine::PhaseFixedSim(observer_ptr<FrameContext> context) -> co::Co<>
     for (uint32_t s = 0; s < steps; ++s) {
       ModuleTimingData module_timing = context->GetModuleTimingData();
       module_timing.fixed_delta_time = sim.GetFixedTimestep();
-      module_timing.fixed_steps_this_frame = s + 1;
+      module_timing.fixed_steps_this_frame = steps;
       context->SetModuleTimingData(module_timing, EngineTagFactory::Get());
 
       context->SetCurrentPhase(

@@ -591,52 +591,6 @@ namespace {
         handle->world_id, handle->body_id, torque));
   }
 
-  auto LuaBodyHandleMoveKinematic(lua_State* state) -> int
-  {
-    if (RejectFixedSimulationWithBool(state, "move_kinematic")) {
-      return 1;
-    }
-    if (RejectCommandOutsideGameplay(state, "move_kinematic")) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-
-    const auto* handle = CheckBodyHandle(state, 1);
-    if (handle->body_type != physics::body::BodyType::kKinematic) {
-      LOG_F(WARNING,
-        "physics.body.move_kinematic rejected for non-kinematic {}",
-        handle->body_id);
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-
-    Vec3 target_pos {};
-    if (!TryCheckVec3(state, 2, target_pos)) {
-      luaL_error(
-        state, "physics.body_handle.move_kinematic expects vec3 target_pos");
-    }
-    const auto* target_rot = TryCheckQuat(state, 3);
-    if (target_rot == nullptr) {
-      luaL_error(
-        state, "physics.body_handle.move_kinematic expects quat target_rot");
-    }
-    const auto dt = static_cast<float>(luaL_checknumber(state, 4));
-    if (!std::isfinite(dt) || dt <= 0.0F) {
-      luaL_error(state, "move_kinematic dt must be a positive finite number");
-    }
-    auto* physics_module = GetPhysicsModule(state);
-    if (physics_module == nullptr) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-
-    return PushBoolResult(state,
-      physics_module->Bodies().MoveKinematic(handle->world_id, handle->body_id,
-        target_pos,
-        Quat { target_rot->w, target_rot->x, target_rot->y, target_rot->z },
-        dt));
-  }
-
   auto LuaBodyHandleAddShape(lua_State* state) -> int
   {
     if (RejectFixedSimulationWithNil(state, "add_shape")) {
@@ -755,9 +709,6 @@ auto RegisterBodyBindings(lua_State* state, const int oxygen_table_index)
   lua_pushcfunction(
     state, LuaBodyHandleAddTorque, "physics.body_handle.add_torque");
   lua_setfield(state, -2, "add_torque");
-  lua_pushcfunction(
-    state, LuaBodyHandleMoveKinematic, "physics.body_handle.move_kinematic");
-  lua_setfield(state, -2, "move_kinematic");
   lua_pushcfunction(
     state, LuaBodyHandleAddShape, "physics.body_handle.add_shape");
   lua_setfield(state, -2, "add_shape");

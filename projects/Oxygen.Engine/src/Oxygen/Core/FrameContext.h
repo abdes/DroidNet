@@ -159,11 +159,12 @@ struct ModuleTimingData {
   */
   float current_fps { 0.0F };
 
-  //! Number of fixed timestep updates executed this frame
+  //! Number of fixed timestep updates of this frame
   /*!
-   Count of fixed timestep iterations performed during the current frame.
-   Values > 1 indicate the engine is catching up after frame drops.
-   Useful for performance monitoring and adaptive quality decisions.
+   How many fixed timestep iterations the current frame has. It is known, and
+   stays the same, from the first iteration on. Values > 1 mean that the frame
+   took longer than a step. A module can spread work over the iterations with
+   it.
   */
   uint32_t fixed_steps_this_frame { 0 };
 };

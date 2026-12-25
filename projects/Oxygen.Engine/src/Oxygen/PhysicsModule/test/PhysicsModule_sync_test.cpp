@@ -703,11 +703,33 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, PlaceWaitsForTheNextStepAndIsTakenOnce)
   RunFrameStart();
   RunSceneMutation();
   RunFrameStart();
+  SetStepsOfFrame(2U);
   RunFixedSimulation();
   EXPECT_EQ(FakeState().move_kinematic_calls, 1U);
   ExpectVec3Eq(FakeState().last_moved_position, Vec3(0.0F, 0.0F, 3.0F));
   RunFixedSimulation();
   EXPECT_EQ(FakeState().move_kinematic_calls, 1U);
+}
+
+//! A body that has arrived is told once to stay, and then left alone.
+NOLINT_TEST_F(PhysicsModuleSyncTest, KinematicBodyIsStoppedOnceAfterItArrived)
+{
+  auto lift = scene_->CreateNode("lift");
+  ASSERT_TRUE(AttachBody(lift, body::BodyType::kKinematic).has_value());
+  RunFrameStart();
+  ASSERT_TRUE(lift.GetTransform().SetLocalPosition({ 0.0F, 0.0F, 3.0F }));
+  scene_->SyncObservers();
+
+  RunFrameStart();
+  RunFixedSimulation();
+  EXPECT_EQ(FakeState().move_kinematic_calls, 1U);
+
+  for (auto frame = 0; frame < 3; ++frame) {
+    RunFrameStart();
+    RunFixedSimulation();
+    EXPECT_EQ(FakeState().move_kinematic_calls, 2U);
+  }
+  ExpectVec3Eq(FakeState().last_moved_position, Vec3(0.0F, 0.0F, 3.0F));
 }
 
 //! A body that the game moves goes along when its node gets another parent.

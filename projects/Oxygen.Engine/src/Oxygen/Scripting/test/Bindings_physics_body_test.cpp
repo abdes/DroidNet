@@ -214,22 +214,6 @@ function on_gameplay()
   })
   if handle == nil then error("body.attach failed") end
 
-  -- move_kinematic argument boundaries
-  local ok, err = pcall(function()
-    handle:move_kinematic(nil, oxygen.math.quat(1,0,0,0), 0.016)
-  end)
-  if ok then error("move_kinematic should reject nil position") end
-
-  local ok2, err2 = pcall(function()
-    handle:move_kinematic(oxygen.math.vec3(1,2,3), nil, 0.016)
-  end)
-  if ok2 then error("move_kinematic should reject nil rotation") end
-
-  local ok3, err3 = pcall(function()
-    handle:move_kinematic(oxygen.math.vec3(1,2,3), oxygen.math.quat(1,0,0,0))
-  end)
-  if ok3 then error("move_kinematic should reject missing delta_time") end
-
   -- set_linear_velocity argument boundaries
   local ok4, err4 = pcall(function()
     handle:set_linear_velocity()

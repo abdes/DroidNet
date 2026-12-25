@@ -213,16 +213,13 @@ the frame before. Whoever needs the newest one asks the body.
 
 ### The game moves the lift
 
-The game writes the place of the lift's node, as for any other node. The next
-step brings the body there. The body takes the way in between and has a speed,
-so it pushes the crate up instead of appearing inside it (S3). Then it stays
-there until the game writes another place. A call that moves only the body would
-leave the picture behind, so the node is the only way.
-
-_Not built_ ([#167](https://github.com/abdes/DroidNet/issues/167)): the body
-[keeps its speed](../../src/Oxygen/Physics/Jolt/JoltBodies.cpp) after that step.
-If the game stops writing, the body goes on without its node. Today the game
-must write the place in every frame, also when it does not change.
+The game writes the place of the lift's node, as for any other node. The steps
+of the next frame that has any bring the body there. When there are several, it
+moves equally far in each, and arrives with the last one. So the lift moves as
+evenly at 30 pictures a second as at 60. The body takes the way in between and
+has a speed, so it pushes the crate up instead of appearing inside it (S3). Then
+it stays there until the game writes another place. A call that moves only the
+body would leave the picture behind, so the node is the only way.
 
 ### The game writes the place of a crate
 

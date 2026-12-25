@@ -404,7 +404,6 @@ Physics while it runs, and how a scene describes it.
 | [#163]                                         | 🐞  | Bug               | A failure leaves half of the physics                               |
 | [#165]                                         | 🐞  | Bug               | An instanced scene has no physics                                  |
 | [#166]                                         | 🐞  | Bug               | Too many contacts stop the game                                    |
-| [#167]                                         | 🐞  | Bug               | A moved body does not stop                                         |
 | [#168]                                         | 🐞  | Bug               | A deleted body does not wake its neighbours                        |
 | [#169]                                         | 🐞  | Bug               | A ray reports the wrong surface direction                          |
 | [#170]                                         | 🐞  | Bug               | Contacts and queries do not name characters                        |
@@ -1457,7 +1456,6 @@ original text is in Git:
 [#164]: https://github.com/abdes/DroidNet/issues/164
 [#165]: https://github.com/abdes/DroidNet/issues/165
 [#166]: https://github.com/abdes/DroidNet/issues/166
-[#167]: https://github.com/abdes/DroidNet/issues/167
 [#168]: https://github.com/abdes/DroidNet/issues/168
 [#169]: https://github.com/abdes/DroidNet/issues/169
 [#170]: https://github.com/abdes/DroidNet/issues/170

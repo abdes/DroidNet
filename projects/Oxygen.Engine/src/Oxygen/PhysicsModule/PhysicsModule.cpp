@@ -587,6 +587,8 @@ auto PhysicsModule::OnShutdown() noexcept -> void
   physics_system_.reset();
   engine_ = nullptr;
   pending_transform_updates_.clear();
+  moving_kinematic_nodes_.clear();
+  steps_until_arrival_ = 0U;
   expected_character_transform_updates_.clear();
   soft_body_sync_logged_.clear();
   soft_body_initial_center_of_mass_.clear();
@@ -603,6 +605,7 @@ auto PhysicsModule::OnFrameStart(
   DCHECK_NOTNULL_F(context.get());
   DCHECK_EQ_F(context->GetCurrentPhase(), core::PhaseId::kFrameStart,
     "PhysicsModule::OnFrameStart must run only during kFrameStart.");
+  steps_taken_this_frame_ = 0U;
   SyncSceneObserver(context);
 }
 
@@ -631,63 +634,90 @@ auto PhysicsModule::FlushStructuralChanges() -> void
     "PhysicsModule failed to flush deferred soft-body structural changes.");
 }
 
-auto PhysicsModule::PushKinematicPoses(
-  scene::Scene& scene, const float fixed_delta_seconds) -> void
+auto PhysicsModule::ResolveKinematicTarget(scene::Scene& scene,
+  const scene::NodeHandle& node_handle) -> std::optional<KinematicTarget>
 {
+  const auto node_it = node_to_binding_.find(node_handle);
+  const auto* binding = node_it != node_to_binding_.end()
+    ? bindings_.FindExclusive(node_it->second)
+    : nullptr;
+  if (binding == nullptr) {
+    diagnostics_.kinematic_push_skipped_untracked += 1;
+    return std::nullopt;
+  }
+  if (binding->body_type != body::BodyType::kKinematic) {
+    diagnostics_.kinematic_push_skipped_non_kinematic += 1;
+    return std::nullopt;
+  }
+
+  const auto node = scene.GetNode(node_handle);
+  if (!node.has_value() || !node->IsValid()) {
+    diagnostics_.kinematic_push_skipped_missing_node += 1;
+    return std::nullopt;
+  }
+
+  // The world transforms are those of the last update, and the node may have
+  // been written since. The local transforms are always up to date, which is
+  // also what the pull of dynamic bodies works with.
+  const auto world_trs = BuildWorldTrsFromLocalChain(*node);
+  DCHECK_F(world_trs.has_value(),
+    "PhysicsModule kinematic push expects a resolvable local transform "
+    "chain for a live observed scene node.");
+  auto target = KinematicTarget { .body_id = binding->body_id };
+  if (world_trs.has_value()) {
+    target.position = world_trs->position;
+    target.rotation = world_trs->rotation;
+  }
+  return target;
+}
+
+auto PhysicsModule::PushKinematicPoses(scene::Scene& scene,
+  const float fixed_delta_seconds, const std::uint32_t steps_left) -> void
+{
+  const auto have_arrived = steps_until_arrival_ == 0U;
+  if (pending_transform_updates_.empty() && !have_arrived) {
+    steps_until_arrival_ -= 1U;
+    return;
+  }
+
   std::vector<BodyId> batched_body_ids {};
   std::vector<Vec3> batched_positions {};
   std::vector<Quat> batched_rotations {};
-  batched_body_ids.reserve(pending_transform_updates_.size());
-  batched_positions.reserve(pending_transform_updates_.size());
-  batched_rotations.reserve(pending_transform_updates_.size());
-  for (const auto& node_handle : pending_transform_updates_) {
+  const auto send_to_node = [&](const scene::NodeHandle& node_handle) -> bool {
     diagnostics_.kinematic_push_attempts += 1;
-
-    const auto node_it = node_to_binding_.find(node_handle);
-    if (node_it == node_to_binding_.end()) {
-      diagnostics_.kinematic_push_skipped_untracked += 1;
-      continue;
+    const auto target = ResolveKinematicTarget(scene, node_handle);
+    if (!target.has_value()) {
+      return false;
     }
+    batched_body_ids.push_back(target->body_id);
+    batched_positions.push_back(target->position);
+    batched_rotations.push_back(target->rotation);
+    return true;
+  };
 
-    const auto* binding = bindings_.FindExclusive(node_it->second);
-    if (binding == nullptr) {
-      diagnostics_.kinematic_push_skipped_untracked += 1;
-      continue;
+  const auto written = std::exchange(pending_transform_updates_, {});
+  const auto moving = std::exchange(moving_kinematic_nodes_, {});
+  for (const auto& node_handle : written) {
+    if (send_to_node(node_handle)) {
+      moving_kinematic_nodes_.insert(node_handle);
     }
-    if (binding->body_type != body::BodyType::kKinematic) {
-      diagnostics_.kinematic_push_skipped_non_kinematic += 1;
-      continue;
-    }
-
-    const auto node = scene.GetNode(node_handle);
-    if (!node.has_value() || !node->IsValid()) {
-      diagnostics_.kinematic_push_skipped_missing_node += 1;
-      continue;
-    }
-
-    // The world transforms are those of the last update, and the node may have
-    // been written since. The local transforms are always up to date, which is
-    // also what the pull of dynamic bodies works with.
-    const auto world_trs = BuildWorldTrsFromLocalChain(*node);
-    DCHECK_F(world_trs.has_value(),
-      "PhysicsModule kinematic push expects a resolvable local transform "
-      "chain for a live observed scene node.");
-    batched_body_ids.push_back(binding->body_id);
-    batched_positions.push_back(
-      world_trs.has_value() ? world_trs->position : Vec3(0.0F));
-    batched_rotations.push_back(world_trs.has_value()
-        ? world_trs->rotation
-        : Quat(1.0F, 0.0F, 0.0F, 0.0F));
   }
+  for (const auto& node_handle : moving) {
+    // A body that is at its node already gets no speed from this, and stops.
+    if (!written.contains(node_handle) && send_to_node(node_handle)
+      && !have_arrived) {
+      moving_kinematic_nodes_.insert(node_handle);
+    }
+  }
+  steps_until_arrival_ = steps_left - 1U;
 
-  pending_transform_updates_.clear();
   if (batched_body_ids.empty()) {
     return;
   }
 
-  const auto batch_result
-    = physics_system_->Bodies().MoveKinematicBatch(world_id_, batched_body_ids,
-      batched_positions, batched_rotations, fixed_delta_seconds);
+  const auto batch_result = physics_system_->Bodies().MoveKinematicBatch(
+    world_id_, batched_body_ids, batched_positions, batched_rotations,
+    fixed_delta_seconds * static_cast<float>(steps_left));
   CHECK_F(batch_result.has_value(),
     "PhysicsModule failed to batch-push kinematic body poses to physics.");
   CHECK_EQ_F(batch_result.value(), batched_body_ids.size(),
@@ -710,9 +740,14 @@ auto PhysicsModule::OnFixedSimulation(
     co_return;
   }
 
+  const auto steps = context->GetModuleTimingData().fixed_steps_this_frame;
+  const auto steps_left
+    = steps > steps_taken_this_frame_ ? steps - steps_taken_this_frame_ : 1U;
+  steps_taken_this_frame_ += 1U;
+
   FlushStructuralChanges();
   if (const auto scene = context->GetScene(); scene != nullptr) {
-    PushKinematicPoses(*scene, fixed_delta_seconds);
+    PushKinematicPoses(*scene, fixed_delta_seconds, steps_left);
   }
 
   const auto step_result = physics_system_->Worlds().Step(
@@ -914,6 +949,7 @@ auto PhysicsModule::OnNodeDestroyed(
     world_id_ != kInvalidWorldId, "PhysicsModule world id must be valid.");
 
   pending_transform_updates_.erase(node_handle);
+  moving_kinematic_nodes_.erase(node_handle);
   expected_character_transform_updates_.erase(node_handle);
 
   const auto aggregate_it = node_to_aggregate_binding_.find(node_handle);
@@ -989,6 +1025,8 @@ auto PhysicsModule::SyncSceneObserver(
 
   // DestroyAllTrackedBodies() already clears bindings and indices.
   pending_transform_updates_.clear();
+  moving_kinematic_nodes_.clear();
+  steps_until_arrival_ = 0U;
   expected_character_transform_updates_.clear();
   soft_body_sync_logged_.clear();
   soft_body_initial_center_of_mass_.clear();
