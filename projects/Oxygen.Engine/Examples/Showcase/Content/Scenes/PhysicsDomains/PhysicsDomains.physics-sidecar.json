@@ -282,6 +282,160 @@
         "angular_damping": 0.1,
         "gravity_factor": 1.0,
         "initial_activation": true
+      },
+      {
+        "node_index": 32,
+        "shape_ref": "../PhysicsDomains/lift.ocshape",
+        "material_ref": "../PhysicsDomains/ground.opmat",
+        "body_type": "kinematic",
+        "motion_quality": "discrete",
+        "collision_layer": 2,
+        "collision_mask": 65535,
+        "mass": 50.0,
+        "linear_damping": 0.05,
+        "angular_damping": 0.05,
+        "gravity_factor": 0.0,
+        "initial_activation": true
+      },
+      {
+        "node_index": 33,
+        "shape_ref": "../PhysicsDomains/stack_cube.ocshape",
+        "material_ref": "../PhysicsDomains/dynamic.opmat",
+        "body_type": "dynamic",
+        "motion_quality": "discrete",
+        "collision_layer": 2,
+        "collision_mask": 65535,
+        "mass": 2.0,
+        "linear_damping": 0.05,
+        "angular_damping": 0.05,
+        "gravity_factor": 1.0,
+        "initial_activation": true
+      },
+      {
+        "node_index": 34,
+        "shape_ref": "../PhysicsDomains/shelf_post.ocshape",
+        "material_ref": "../PhysicsDomains/ground.opmat",
+        "body_type": "static",
+        "motion_quality": "discrete",
+        "collision_layer": 1,
+        "collision_mask": 65535,
+        "mass": 0.0,
+        "linear_damping": 0.05,
+        "angular_damping": 0.05,
+        "gravity_factor": 0.0,
+        "initial_activation": false
+      },
+      {
+        "node_index": 38,
+        "shape_ref": "../PhysicsDomains/wheel.ocshape",
+        "material_ref": "../PhysicsDomains/ground.opmat",
+        "body_type": "static",
+        "motion_quality": "discrete",
+        "collision_layer": 1,
+        "collision_mask": 65535,
+        "mass": 0.0,
+        "linear_damping": 0.05,
+        "angular_damping": 0.05,
+        "gravity_factor": 0.0,
+        "initial_activation": false
+      },
+      {
+        "node_index": 39,
+        "shape_ref": "../PhysicsDomains/parcel_post.ocshape",
+        "material_ref": "../PhysicsDomains/ground.opmat",
+        "body_type": "static",
+        "motion_quality": "discrete",
+        "collision_layer": 1,
+        "collision_mask": 65535,
+        "mass": 0.0,
+        "linear_damping": 0.05,
+        "angular_damping": 0.05,
+        "gravity_factor": 0.0,
+        "initial_activation": false
+      },
+      {
+        "node_index": 41,
+        "shape_ref": "../PhysicsDomains/twins.ocshape",
+        "material_ref": "../PhysicsDomains/ground.opmat",
+        "body_type": "kinematic",
+        "motion_quality": "discrete",
+        "collision_layer": 2,
+        "collision_mask": 65535,
+        "mass": 50.0,
+        "linear_damping": 0.05,
+        "angular_damping": 0.05,
+        "gravity_factor": 0.0,
+        "initial_activation": true
+      },
+      {
+        "node_index": 42,
+        "shape_ref": "../PhysicsDomains/lamp.ocshape",
+        "material_ref": "../PhysicsDomains/ground.opmat",
+        "body_type": "static",
+        "motion_quality": "discrete",
+        "collision_layer": 1,
+        "collision_mask": 65535,
+        "mass": 0.0,
+        "linear_damping": 0.05,
+        "angular_damping": 0.05,
+        "gravity_factor": 0.0,
+        "initial_activation": false
+      },
+      {
+        "node_index": 43,
+        "shape_ref": "../PhysicsDomains/lamp.ocshape",
+        "material_ref": "../PhysicsDomains/ground.opmat",
+        "body_type": "static",
+        "motion_quality": "discrete",
+        "collision_layer": 1,
+        "collision_mask": 65535,
+        "mass": 0.0,
+        "linear_damping": 0.05,
+        "angular_damping": 0.05,
+        "gravity_factor": 0.0,
+        "initial_activation": false
+      },
+      {
+        "node_index": 44,
+        "shape_ref": "../PhysicsDomains/lamp.ocshape",
+        "material_ref": "../PhysicsDomains/ground.opmat",
+        "body_type": "static",
+        "motion_quality": "discrete",
+        "collision_layer": 1,
+        "collision_mask": 65535,
+        "mass": 0.0,
+        "linear_damping": 0.05,
+        "angular_damping": 0.05,
+        "gravity_factor": 0.0,
+        "initial_activation": false
+      },
+      {
+        "node_index": 45,
+        "shape_ref": "../PhysicsDomains/lamp.ocshape",
+        "material_ref": "../PhysicsDomains/ground.opmat",
+        "body_type": "static",
+        "motion_quality": "discrete",
+        "collision_layer": 1,
+        "collision_mask": 65535,
+        "mass": 0.0,
+        "linear_damping": 0.05,
+        "angular_damping": 0.05,
+        "gravity_factor": 0.0,
+        "initial_activation": false
+      },
+      {
+        "node_index": 46,
+        "shape_ref": "../PhysicsDomains/lamp.ocshape",
+        "material_ref": "../PhysicsDomains/ground.opmat",
+        "body_type": "static",
+        "motion_quality": "discrete",
+        "collision_layer": 1,
+        "collision_mask": 65535,
+        "mass": 0.0,
+        "linear_damping": 0.05,
+        "angular_damping": 0.05,
+        "gravity_factor": 0.0,
+        "initial_activation": false
       }
     ],
     "colliders": [
@@ -300,6 +454,7 @@
         "mass": 90.0,
         "max_slope_angle": 0.785398,
         "step_height": 0.35,
+        "step_down_distance": 0.35,
         "max_strength": 120.0,
         "collision_layer": 5,
         "collision_mask": 65535
@@ -372,6 +527,18 @@
       {
         "node_index": 12,
         "controller_type": "wheeled",
+        "differentials": [
+          {
+            "left_wheel_index": 0,
+            "right_wheel_index": 1,
+            "engine_torque_ratio": 0.5
+          },
+          {
+            "left_wheel_index": 2,
+            "right_wheel_index": 3,
+            "engine_torque_ratio": 0.5
+          }
+        ],
         "wheels": [
           {
             "node_index": 14,
@@ -380,7 +547,8 @@
             "backend": {
               "target": "jolt",
               "wheel_castor": 0.0
-            }
+            },
+            "max_steering_angle": 0.6
           },
           {
             "node_index": 15,
@@ -389,7 +557,8 @@
             "backend": {
               "target": "jolt",
               "wheel_castor": 0.0
-            }
+            },
+            "max_steering_angle": 0.6
           },
           {
             "node_index": 16,

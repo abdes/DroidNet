@@ -149,9 +149,9 @@ without a scene.
 | No body        | The game       | The simulation never sees it                |
 
 **A character** has a call of its own because the answer matters: the game asks
-to walk, and gets back how far it went. The node is moved in the same call. That
-a character is stopped by walls is
-[not built yet](https://github.com/abdes/DroidNet/issues/161).
+to walk, and gets back how far it went, what stopped it, and whether it stands.
+The node is moved in the same call. The game gives the whole speed. It adds
+gravity and the speed of a jump itself, since a character does not fall alone.
 
 **A group or a vehicle** moves nothing by itself. Each of its bodies has its own
 mover, by the same table. The gas and the brake of a cart are a push, not a

@@ -47,13 +47,13 @@ namespace {
         lua_pop(state, 1);
         luaL_error(state, "invalid shape_id in character descriptor");
       }
-      desc.shape = shape_result.value().geometry;
+      desc.shape.geometry = shape_result.value().geometry;
     }
     lua_pop(state, 1);
 
     lua_getfield(state, desc_index, "shape");
     if (lua_isnil(state, -1) == 0) {
-      desc.shape = ParseCollisionShape(state, -1);
+      desc.shape.geometry = ParseCollisionShape(state, -1);
     }
     lua_pop(state, 1);
 
@@ -67,6 +67,18 @@ namespace {
     if (lua_isnil(state, -1) == 0) {
       desc.max_slope_angle_radians
         = static_cast<float>(luaL_checknumber(state, -1));
+    }
+    lua_pop(state, 1);
+
+    lua_getfield(state, desc_index, "step_height");
+    if (lua_isnil(state, -1) == 0) {
+      desc.step_height = static_cast<float>(luaL_checknumber(state, -1));
+    }
+    lua_pop(state, 1);
+
+    lua_getfield(state, desc_index, "step_down_distance");
+    if (lua_isnil(state, -1) == 0) {
+      desc.step_down_distance = static_cast<float>(luaL_checknumber(state, -1));
     }
     lua_pop(state, 1);
 
@@ -122,6 +134,8 @@ namespace {
 
     if (!std::isfinite(desc.mass_kg)
       || !std::isfinite(desc.max_slope_angle_radians)
+      || !std::isfinite(desc.step_height)
+      || !std::isfinite(desc.step_down_distance)
       || !std::isfinite(desc.max_strength)
       || !std::isfinite(desc.character_padding)
       || !std::isfinite(desc.penetration_recovery_speed)
@@ -232,6 +246,8 @@ namespace {
     return PushCharacterId(state, handle->character_id);
   }
 
+  // `move` is replaced by `walk` once the engine moves characters in the fixed
+  // steps: design/proposals/player-character. Build nothing new on it.
   auto LuaCharacterHandleMove(lua_State* state) -> int
   {
     if (RejectFixedSimulationWithNil(state, "move")) {
@@ -274,7 +290,7 @@ namespace {
 
     const physics::character::CharacterMoveInput input {
       .desired_velocity = velocity,
-      .jump_pressed = jump_pressed,
+      .keeps_to_ground = !jump_pressed,
     };
     const auto result = physics::ScenePhysics::MoveCharacter(
       observer_ptr<physics::PhysicsModule> { physics_module },

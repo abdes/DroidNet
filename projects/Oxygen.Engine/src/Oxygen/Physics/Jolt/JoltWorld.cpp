@@ -72,7 +72,7 @@ constexpr uint32_t kMaxBodyPairs = 65536U;
 constexpr uint32_t kMaxContactConstraints = 10240U;
 constexpr uint32_t kMaxPhysicsJobs = 1024U;
 constexpr uint32_t kMaxPhysicsBarriers = 64U;
-constexpr size_t kTempAllocatorBytes = 10U * 1024U * 1024U;
+constexpr size_t kTempAllocatorBytes = size_t { 10U } * 1024U * 1024U;
 
 [[nodiscard]] auto RemoveInvalidVehicleConstraintsBeforeStep(
   JPH::PhysicsSystem& physics_system,
@@ -226,34 +226,46 @@ struct SoftBodyContactKeyHash final {
   return body_type == oxygen::physics::body::BodyType::kStatic;
 }
 
-std::mutex g_jolt_runtime_mutex;
-uint32_t g_jolt_runtime_ref_count = 0U;
+//! What all worlds of Jolt share. It is there from the first user to the last.
+class JoltRuntime final {
+public:
+  static auto Instance() -> JoltRuntime&
+  {
+    static JoltRuntime instance;
+    return instance;
+  }
 
-auto AcquireJoltRuntime() -> bool
-{
-  std::scoped_lock lock(g_jolt_runtime_mutex);
-  if (g_jolt_runtime_ref_count == 0U) {
-    JPH::RegisterDefaultAllocator();
-    JPH::Factory::sInstance = new JPH::Factory();
-    JPH::RegisterTypes();
+  auto Acquire() -> void
+  {
+    std::scoped_lock lock(mutex_);
+    if (user_count_ == 0U) {
+      JPH::RegisterDefaultAllocator();
+      factory_ = std::make_unique<JPH::Factory>();
+      JPH::Factory::sInstance = factory_.get();
+      JPH::RegisterTypes();
+    }
+    ++user_count_;
   }
-  g_jolt_runtime_ref_count += 1U;
-  return true;
-}
 
-auto ReleaseJoltRuntime() -> void
-{
-  std::scoped_lock lock(g_jolt_runtime_mutex);
-  if (g_jolt_runtime_ref_count == 0U) {
-    return;
+  auto Release() -> void
+  {
+    std::scoped_lock lock(mutex_);
+    DCHECK_NE_F(user_count_, 0U, "released more often than acquired");
+    --user_count_;
+    if (user_count_ == 0U) {
+      JPH::UnregisterTypes();
+      JPH::Factory::sInstance = nullptr;
+      factory_.reset();
+    }
   }
-  g_jolt_runtime_ref_count -= 1U;
-  if (g_jolt_runtime_ref_count == 0U) {
-    JPH::UnregisterTypes();
-    delete JPH::Factory::sInstance;
-    JPH::Factory::sInstance = nullptr;
-  }
-}
+
+private:
+  JoltRuntime() = default;
+
+  std::mutex mutex_;
+  uint32_t user_count_ { 0U };
+  std::unique_ptr<JPH::Factory> factory_;
+};
 
 } // namespace
 
@@ -262,7 +274,7 @@ struct oxygen::physics::jolt::JoltWorld::WorldState final {
     : public JPH::BroadPhaseLayerInterface {
   public:
     explicit BroadPhaseLayerInterfaceImpl(WorldState& world_state)
-      : world_state_(world_state)
+      : world_state_(observer_ptr { &world_state })
     {
     }
 
@@ -275,7 +287,7 @@ struct oxygen::physics::jolt::JoltWorld::WorldState final {
       -> JPH::BroadPhaseLayer override
     {
       return JPH::BroadPhaseLayer {
-        world_state_.GetBroadPhaseLayerForObjectLayer(layer),
+        world_state_->GetBroadPhaseLayerForObjectLayer(layer),
       };
     }
 
@@ -294,48 +306,48 @@ struct oxygen::physics::jolt::JoltWorld::WorldState final {
 #endif
 
   private:
-    WorldState& world_state_;
+    observer_ptr<WorldState> world_state_;
   };
 
   class ObjectLayerPairFilterImpl final : public JPH::ObjectLayerPairFilter {
   public:
     explicit ObjectLayerPairFilterImpl(WorldState& world_state)
-      : world_state_(world_state)
+      : world_state_(observer_ptr { &world_state })
     {
     }
 
     [[nodiscard]] auto ShouldCollide(const JPH::ObjectLayer layer1,
       const JPH::ObjectLayer layer2) const -> bool override
     {
-      return world_state_.ShouldObjectLayersCollide(layer1, layer2);
+      return world_state_->ShouldObjectLayersCollide(layer1, layer2);
     }
 
   private:
-    WorldState& world_state_;
+    observer_ptr<WorldState> world_state_;
   };
 
   class ObjectVsBroadPhaseLayerFilterImpl final
     : public JPH::ObjectVsBroadPhaseLayerFilter {
   public:
     explicit ObjectVsBroadPhaseLayerFilterImpl(WorldState& world_state)
-      : world_state_(world_state)
+      : world_state_(observer_ptr { &world_state })
     {
     }
 
     [[nodiscard]] auto ShouldCollide(const JPH::ObjectLayer layer1,
       const JPH::BroadPhaseLayer layer2) const -> bool override
     {
-      return world_state_.ShouldObjectVsBroadPhaseLayerCollide(layer1, layer2);
+      return world_state_->ShouldObjectVsBroadPhaseLayerCollide(layer1, layer2);
     }
 
   private:
-    WorldState& world_state_;
+    observer_ptr<WorldState> world_state_;
   };
 
   class ContactListenerImpl final : public JPH::ContactListener {
   public:
     explicit ContactListenerImpl(WorldState& world_state)
-      : world_state_(world_state)
+      : world_state_(observer_ptr { &world_state })
     {
     }
 
@@ -352,10 +364,10 @@ struct oxygen::physics::jolt::JoltWorld::WorldState final {
     auto OnContactRemoved(const JPH::SubShapeIDPair& in_sub_shape_pair)
       -> void override
     {
-      std::scoped_lock lock(world_state_.event_mutex);
+      std::scoped_lock lock(world_state_->event_mutex);
       const auto it
-        = world_state_.active_contact_events.find(in_sub_shape_pair);
-      if (it == world_state_.active_contact_events.end()) {
+        = world_state_->active_contact_events.find(in_sub_shape_pair);
+      if (it == world_state_->active_contact_events.end()) {
         return;
       }
       events::PhysicsEvent removed = it->second;
@@ -366,8 +378,8 @@ struct oxygen::physics::jolt::JoltWorld::WorldState final {
       removed.contact_position = Vec3 { 0.0F, 0.0F, 0.0F };
       removed.penetration_depth = 0.0F;
       removed.applied_impulse = Vec3 { 0.0F, 0.0F, 0.0F };
-      world_state_.pending_events.push_back(removed);
-      world_state_.active_contact_events.erase(it);
+      world_state_->pending_events.push_back(removed);
+      world_state_->active_contact_events.erase(it);
     }
 
   private:
@@ -393,19 +405,19 @@ struct oxygen::physics::jolt::JoltWorld::WorldState final {
       const auto key = JPH::SubShapeIDPair { body1.GetID(),
         manifold.mSubShapeID1, body2.GetID(), manifold.mSubShapeID2 };
 
-      std::scoped_lock lock(world_state_.event_mutex);
-      world_state_.pending_events.push_back(event);
-      world_state_.active_contact_events.insert_or_assign(key, event);
+      std::scoped_lock lock(world_state_->event_mutex);
+      world_state_->pending_events.push_back(event);
+      world_state_->active_contact_events.insert_or_assign(key, event);
     }
 
-    WorldState& world_state_;
+    observer_ptr<WorldState> world_state_;
   };
 
   class SoftBodyContactListenerImpl final
     : public JPH::SoftBodyContactListener {
   public:
     explicit SoftBodyContactListenerImpl(WorldState& world_state)
-      : world_state_(world_state)
+      : world_state_(observer_ptr { &world_state })
     {
     }
 
@@ -414,7 +426,7 @@ struct oxygen::physics::jolt::JoltWorld::WorldState final {
       -> JPH::SoftBodyValidateResult override
     {
       const auto metadata
-        = world_state_.GetObjectLayerMetadata(inOtherBody.GetObjectLayer());
+        = world_state_->GetObjectLayerMetadata(inOtherBody.GetObjectLayer());
       // Jolt may reuse ioSettings across contact pairs in a step. Always write
       // every field so previous-pair state cannot leak into this pair.
       ioSettings.mInvMassScale1 = 1.0F;
@@ -458,7 +470,7 @@ struct oxygen::physics::jolt::JoltWorld::WorldState final {
         event.penetration_depth = 0.0F;
         event.applied_impulse = Vec3 { 0.0F, 0.0F, 0.0F };
 
-        world_state_.RecordSoftBodyContact(
+        world_state_->RecordSoftBodyContact(
           SoftBodyContactKey {
             .soft_body_id = soft_body_id,
             .other_body_id = other_body_id,
@@ -490,7 +502,7 @@ struct oxygen::physics::jolt::JoltWorld::WorldState final {
         event.penetration_depth = 0.0F;
         event.applied_impulse = Vec3 { 0.0F, 0.0F, 0.0F };
 
-        world_state_.RecordSoftBodyContact(
+        world_state_->RecordSoftBodyContact(
           SoftBodyContactKey {
             .soft_body_id = soft_body_id,
             .other_body_id = sensor_body_id,
@@ -501,7 +513,7 @@ struct oxygen::physics::jolt::JoltWorld::WorldState final {
     }
 
   private:
-    WorldState& world_state_;
+    observer_ptr<WorldState> world_state_;
   };
 
   auto BeginSoftBodyContactStep() -> void
@@ -546,7 +558,7 @@ struct oxygen::physics::jolt::JoltWorld::WorldState final {
     soft_body_contacts_seen_this_step.clear();
   }
 
-  WorldState(const world::WorldDesc& desc)
+  explicit WorldState(const world::WorldDesc& desc)
     : temp_allocator(kTempAllocatorBytes)
     , job_system(kMaxPhysicsJobs, kMaxPhysicsBarriers)
     , collision_filter(desc.collision_filter)
@@ -618,26 +630,26 @@ struct oxygen::physics::jolt::JoltWorld::WorldState final {
   JPH::PhysicsSystem physics_system {};
   JPH::TempAllocatorImpl temp_allocator;
   JPH::JobSystemThreadPool job_system;
-  std::shared_ptr<ICollisionFilter> collision_filter {};
-  mutable std::mutex collision_layer_mutex {};
-  std::vector<ObjectLayerMetadata> object_layer_metadata {};
+  std::shared_ptr<ICollisionFilter> collision_filter;
+  mutable std::mutex collision_layer_mutex;
+  std::vector<ObjectLayerMetadata> object_layer_metadata;
   std::unordered_map<ObjectLayerKey, JPH::ObjectLayer, ObjectLayerKeyHash>
-    object_layers {};
+    object_layers;
   BroadPhaseLayerInterfaceImpl broad_phase_layer_interface;
   ObjectLayerPairFilterImpl object_layer_pair_filter;
   ObjectVsBroadPhaseLayerFilterImpl object_vs_broad_phase_layer_filter;
-  std::unordered_set<BodyId> body_ids {};
-  mutable std::mutex event_mutex {};
-  std::deque<events::PhysicsEvent> pending_events {};
-  mutable std::mutex active_body_ids_mutex {};
-  mutable JPH::BodyIDVector temp_active_body_ids {};
+  std::unordered_set<BodyId> body_ids;
+  mutable std::mutex event_mutex;
+  std::deque<events::PhysicsEvent> pending_events;
+  mutable std::mutex active_body_ids_mutex;
+  mutable JPH::BodyIDVector temp_active_body_ids;
   std::unordered_map<JPH::SubShapeIDPair, events::PhysicsEvent>
-    active_contact_events {};
+    active_contact_events;
   std::unordered_map<SoftBodyContactKey, events::PhysicsEvent,
     SoftBodyContactKeyHash>
-    active_soft_body_contact_events {};
+    active_soft_body_contact_events;
   std::unordered_set<SoftBodyContactKey, SoftBodyContactKeyHash>
-    soft_body_contacts_seen_this_step {};
+    soft_body_contacts_seen_this_step;
   ContactListenerImpl contact_listener;
   SoftBodyContactListenerImpl soft_body_contact_listener;
 
@@ -776,24 +788,19 @@ private:
 
 oxygen::physics::jolt::JoltWorld::JoltWorld()
 {
-  runtime_ready_ = AcquireJoltRuntime();
+  JoltRuntime::Instance().Acquire();
 }
 
 oxygen::physics::jolt::JoltWorld::~JoltWorld()
 {
   worlds_.clear();
-  if (runtime_ready_) {
-    ReleaseJoltRuntime();
-  }
+  JoltRuntime::Instance().Release();
 }
 
 auto oxygen::physics::jolt::JoltWorld::CreateWorld(const world::WorldDesc& desc)
   -> PhysicsResult<WorldId>
 {
   const auto simulation_lock = LockSimulationApi();
-  if (!runtime_ready_) {
-    return Err(PhysicsError::kBackendInitFailed);
-  }
   if (next_world_id_ == std::numeric_limits<uint32_t>::max()) {
     return Err(PhysicsError::kBackendInitFailed);
   }
@@ -1008,6 +1015,16 @@ auto oxygen::physics::jolt::JoltWorld::TryGetPhysicsSystem(
   return observer_ptr<const JPH::PhysicsSystem> { &world->physics_system };
 }
 
+auto oxygen::physics::jolt::JoltWorld::TryGetTempAllocator(
+  const WorldId world_id) noexcept -> observer_ptr<JPH::TempAllocator>
+{
+  auto world = TryGetWorld(world_id);
+  if (world == nullptr) {
+    return observer_ptr<JPH::TempAllocator> {};
+  }
+  return observer_ptr<JPH::TempAllocator> { &world->temp_allocator };
+}
+
 auto oxygen::physics::jolt::JoltWorld::ResolveBodyObjectLayer(
   const WorldId world_id, const body::BodyType body_type,
   const CollisionLayer collision_layer, const CollisionMask collision_mask,
@@ -1078,7 +1095,7 @@ auto oxygen::physics::jolt::JoltWorld::LockSimulationApi() const
   -> std::unique_lock<std::mutex>
 {
   if (simulation_api_mutex_.try_lock()) {
-    return std::unique_lock<std::mutex>(simulation_api_mutex_, std::adopt_lock);
+    return { simulation_api_mutex_, std::adopt_lock };
   }
 
   if (simulation_step_in_progress_.load(std::memory_order_acquire)
@@ -1090,7 +1107,7 @@ auto oxygen::physics::jolt::JoltWorld::LockSimulationApi() const
   }
 
   simulation_api_mutex_.lock();
-  return std::unique_lock<std::mutex>(simulation_api_mutex_, std::adopt_lock);
+  return { simulation_api_mutex_, std::adopt_lock };
 }
 
 auto oxygen::physics::jolt::JoltWorld::TryGetWorld(

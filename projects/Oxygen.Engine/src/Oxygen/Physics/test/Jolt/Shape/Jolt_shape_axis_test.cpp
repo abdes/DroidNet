@@ -410,7 +410,8 @@ NOLINT_TEST_F(JoltShapeAxisTest, CharacterCapsuleUsesOxygenZAxis)
   constexpr auto kHalfCylinder = 1.0F;
   constexpr auto kRayStart = 3.0F;
   constexpr auto kRayLength = 4.0F;
-  desc.shape = CapsuleShape { .radius = kRadius, .half_height = kHalfCylinder };
+  desc.shape.geometry
+    = CapsuleShape { .radius = kRadius, .half_height = kHalfCylinder };
   const auto character
     = System().Characters().CreateCharacter(world.value(), desc);
   ASSERT_TRUE(character.has_value());

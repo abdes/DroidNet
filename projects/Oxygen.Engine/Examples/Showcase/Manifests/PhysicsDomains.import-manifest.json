@@ -243,6 +243,51 @@
       "script_storage": "external"
     },
     {
+      "id": "/Showcase/Scenes/PhysicsDomains/character_walk.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/PhysicsDomains/character_walk.lua",
+      "virtual_path": "/Showcase/Scenes/PhysicsDomains/character_walk.oscript",
+      "name": "character_walk",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/PhysicsDomains/twin.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/PhysicsDomains/twin.lua",
+      "virtual_path": "/Showcase/Scenes/PhysicsDomains/twin.oscript",
+      "name": "twin",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/PhysicsDomains/physics_checks.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/PhysicsDomains/physics_checks.lua",
+      "virtual_path": "/Showcase/Scenes/PhysicsDomains/physics_checks.oscript",
+      "name": "physics_checks",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/PhysicsDomains/player_control.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/PhysicsDomains/player_control.lua",
+      "virtual_path": "/Showcase/Scenes/PhysicsDomains/player_control.oscript",
+      "name": "player_control",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/PhysicsDomains/follow_view.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/PhysicsDomains/follow_view.lua",
+      "virtual_path": "/Showcase/Scenes/PhysicsDomains/follow_view.oscript",
+      "name": "follow_view",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
       "id": "/Showcase/Scenes/PhysicsDomains/physics_domains.input",
       "type": "input",
       "source": "/Showcase/Scenes/PhysicsDomains/physics_domains.input.json",
@@ -251,12 +296,19 @@
     {
       "id": "/Showcase/Scenes/PhysicsDomains/PhysicsDomains.oscene#script-sidecar",
       "type": "script-sidecar",
-      "name": "physics_domains_controller_sidecar",
+      "name": "physics_domains_script_sidecar",
       "target_scene_virtual_path": "/Showcase/Scenes/PhysicsDomains/PhysicsDomains.oscene",
       "depends_on": [
         "/Showcase/Scenes/PhysicsDomains/PhysicsDomains.oscene",
         "/Showcase/Scenes/PhysicsDomains/physics_domains_controller.oscript",
-        "/Showcase/Scenes/PhysicsDomains/physics_domains.input"
+        "/Showcase/Scenes/PhysicsDomains/physics_domains.input",
+        "/Showcase/Scenes/PhysicsDomains/character_walk.oscript",
+        "/Showcase/Scenes/PhysicsDomains/twin.oscript",
+        "/Showcase/Scenes/PhysicsDomains/physics_checks.oscript",
+        "/Showcase/Scenes/PhysicsDomains/chassis_green.omat",
+        "/Showcase/Materials/cube_red.omat",
+        "/Showcase/Scenes/PhysicsDomains/player_control.oscript",
+        "/Showcase/Scenes/PhysicsDomains/follow_view.oscript"
       ],
       "bindings": [
         {
@@ -266,34 +318,344 @@
           "execution_order": 0,
           "params": [
             {
-              "key": "forward",
+              "key": "drive",
               "type": "asset",
-              "value": "physics_domains.input/VehicleForwardAction.oiact"
-            },
-            {
-              "key": "reverse",
-              "type": "asset",
-              "value": "physics_domains.input/VehicleReverseAction.oiact"
-            },
-            {
-              "key": "steer_left",
-              "type": "asset",
-              "value": "physics_domains.input/VehicleSteerLeftAction.oiact"
-            },
-            {
-              "key": "steer_right",
-              "type": "asset",
-              "value": "physics_domains.input/VehicleSteerRightAction.oiact"
+              "value": "physics_domains.input/Drive.oiact"
             },
             {
               "key": "brake",
               "type": "asset",
-              "value": "physics_domains.input/VehicleBrakeAction.oiact"
+              "value": "physics_domains.input/Brake.oiact"
             },
             {
               "key": "hand_brake",
               "type": "asset",
-              "value": "physics_domains.input/VehicleHandbrakeAction.oiact"
+              "value": "physics_domains.input/HandBrake.oiact"
+            }
+          ]
+        },
+        {
+          "node_index": 11,
+          "slot_id": "c5ef98ac-530f-5df7-a928-09eb6f64134c",
+          "script_virtual_path": "character_walk.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "walk",
+              "type": "asset",
+              "value": "physics_domains.input/Walk.oiact"
+            },
+            {
+              "key": "turn",
+              "type": "asset",
+              "value": "physics_domains.input/Turn.oiact"
+            },
+            {
+              "key": "look",
+              "type": "asset",
+              "value": "physics_domains.input/LookOnFoot.oiact"
+            },
+            {
+              "key": "heading",
+              "type": "node",
+              "value": {
+                "node": 49
+              }
+            },
+            {
+              "key": "jump",
+              "type": "asset",
+              "value": "physics_domains.input/Jump.oiact"
+            }
+          ]
+        },
+        {
+          "node_index": 41,
+          "slot_id": "3b62223a-fb6c-51a9-b69a-3956756a1587",
+          "script_virtual_path": "twin.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "turns",
+              "type": "bool",
+              "value": false
+            }
+          ]
+        },
+        {
+          "node_index": 41,
+          "slot_id": "d412c32d-a83f-5fb0-81f6-c87b96793a31",
+          "script_virtual_path": "twin.oscript",
+          "execution_order": 1,
+          "params": [
+            {
+              "key": "turns",
+              "type": "bool",
+              "value": true
+            }
+          ]
+        },
+        {
+          "node_index": 47,
+          "slot_id": "c8b978e3-272d-5d70-8649-ca6253f4909a",
+          "script_virtual_path": "physics_checks.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "lift",
+              "type": "node",
+              "value": {
+                "node": 32
+              }
+            },
+            {
+              "key": "lift_lamp",
+              "type": "node",
+              "value": {
+                "node": 42
+              }
+            },
+            {
+              "key": "shelf_post",
+              "type": "node",
+              "value": {
+                "node": 34
+              }
+            },
+            {
+              "key": "shelf_plank",
+              "type": "node",
+              "value": {
+                "node": 35
+              }
+            },
+            {
+              "key": "shelf_lamp",
+              "type": "node",
+              "value": {
+                "node": 43
+              }
+            },
+            {
+              "key": "first_body",
+              "type": "node",
+              "value": {
+                "node": 36
+              }
+            },
+            {
+              "key": "first_lamp",
+              "type": "node",
+              "value": {
+                "node": 44
+              }
+            },
+            {
+              "key": "sun",
+              "type": "node",
+              "value": {
+                "node": 20
+              }
+            },
+            {
+              "key": "sun_arm",
+              "type": "node",
+              "value": {
+                "node": 37
+              }
+            },
+            {
+              "key": "root",
+              "type": "node",
+              "value": {
+                "node": 0
+              }
+            },
+            {
+              "key": "post_a",
+              "type": "node",
+              "value": {
+                "node": 38
+              }
+            },
+            {
+              "key": "post_b",
+              "type": "node",
+              "value": {
+                "node": 39
+              }
+            },
+            {
+              "key": "parcel",
+              "type": "node",
+              "value": {
+                "node": 40
+              }
+            },
+            {
+              "key": "parcel_lamp",
+              "type": "node",
+              "value": {
+                "node": 45
+              }
+            },
+            {
+              "key": "twins",
+              "type": "node",
+              "value": {
+                "node": 41
+              }
+            },
+            {
+              "key": "twins_lamp",
+              "type": "node",
+              "value": {
+                "node": 46
+              }
+            },
+            {
+              "key": "passed",
+              "type": "asset",
+              "value": "chassis_green.omat"
+            },
+            {
+              "key": "failed",
+              "type": "asset",
+              "value": "../../Materials/cube_red.omat"
+            },
+            {
+              "key": "turn_sun",
+              "type": "asset",
+              "value": "physics_domains.input/TurnSun.oiact"
+            },
+            {
+              "key": "hand_over",
+              "type": "asset",
+              "value": "physics_domains.input/HandOver.oiact"
+            }
+          ]
+        },
+        {
+          "node_index": 48,
+          "slot_id": "18af35da-79a6-511d-a64b-4cd8fc4e09e0",
+          "script_virtual_path": "player_control.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "walking",
+              "type": "asset",
+              "value": "physics_domains.input/Walking.oimap"
+            },
+            {
+              "key": "driving",
+              "type": "asset",
+              "value": "physics_domains.input/Driving.oimap"
+            },
+            {
+              "key": "following_on_foot",
+              "type": "asset",
+              "value": "physics_domains.input/FollowingOnFoot.oimap"
+            },
+            {
+              "key": "following_in_vehicle",
+              "type": "asset",
+              "value": "physics_domains.input/FollowingInVehicle.oimap"
+            },
+            {
+              "key": "change_control",
+              "type": "asset",
+              "value": "physics_domains.input/ChangeControl.oiact"
+            },
+            {
+              "key": "change_camera",
+              "type": "asset",
+              "value": "physics_domains.input/ChangeCamera.oiact"
+            },
+            {
+              "key": "viewing_camera",
+              "type": "node",
+              "value": {
+                "node": 21
+              }
+            },
+            {
+              "key": "character_camera",
+              "type": "node",
+              "value": {
+                "node": 52
+              }
+            },
+            {
+              "key": "vehicle_camera",
+              "type": "node",
+              "value": {
+                "node": 54
+              }
+            }
+          ]
+        },
+        {
+          "node_index": 51,
+          "slot_id": "331640f6-332b-593b-b0a2-2d18af69c65f",
+          "script_virtual_path": "follow_view.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "camera",
+              "type": "node",
+              "value": {
+                "node": 52
+              }
+            },
+            {
+              "key": "look",
+              "type": "asset",
+              "value": "physics_domains.input/LookOnFoot.oiact"
+            },
+            {
+              "key": "zoom",
+              "type": "asset",
+              "value": "physics_domains.input/Zoom.oiact"
+            },
+            {
+              "key": "distance",
+              "type": "float",
+              "value": 7.0
+            },
+            {
+              "key": "turns",
+              "type": "bool",
+              "value": false
+            }
+          ]
+        },
+        {
+          "node_index": 53,
+          "slot_id": "4a6ba963-470c-5ef1-89eb-58712775e6ed",
+          "script_virtual_path": "follow_view.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "camera",
+              "type": "node",
+              "value": {
+                "node": 54
+              }
+            },
+            {
+              "key": "look",
+              "type": "asset",
+              "value": "physics_domains.input/LookInVehicle.oiact"
+            },
+            {
+              "key": "zoom",
+              "type": "asset",
+              "value": "physics_domains.input/Zoom.oiact"
+            },
+            {
+              "key": "distance",
+              "type": "float",
+              "value": 9.0
             }
           ]
         }
@@ -450,6 +812,46 @@
       "depends_on": ["/Showcase/Scenes/PhysicsDomains/dynamic.opmat"]
     },
     {
+      "id": "/Showcase/Scenes/PhysicsDomains/lift.ocshape",
+      "type": "collision-shape-descriptor",
+      "source": "/Showcase/Scenes/PhysicsDomains/lift.shape.json",
+      "virtual_path": "/Showcase/Scenes/PhysicsDomains/lift.ocshape",
+      "name": "lift_shape",
+      "depends_on": ["/Showcase/Scenes/PhysicsDomains/ground.opmat"]
+    },
+    {
+      "id": "/Showcase/Scenes/PhysicsDomains/shelf_post.ocshape",
+      "type": "collision-shape-descriptor",
+      "source": "/Showcase/Scenes/PhysicsDomains/shelf_post.shape.json",
+      "virtual_path": "/Showcase/Scenes/PhysicsDomains/shelf_post.ocshape",
+      "name": "shelf_post_shape",
+      "depends_on": ["/Showcase/Scenes/PhysicsDomains/ground.opmat"]
+    },
+    {
+      "id": "/Showcase/Scenes/PhysicsDomains/parcel_post.ocshape",
+      "type": "collision-shape-descriptor",
+      "source": "/Showcase/Scenes/PhysicsDomains/parcel_post.shape.json",
+      "virtual_path": "/Showcase/Scenes/PhysicsDomains/parcel_post.ocshape",
+      "name": "parcel_post_shape",
+      "depends_on": ["/Showcase/Scenes/PhysicsDomains/ground.opmat"]
+    },
+    {
+      "id": "/Showcase/Scenes/PhysicsDomains/twins.ocshape",
+      "type": "collision-shape-descriptor",
+      "source": "/Showcase/Scenes/PhysicsDomains/twins.shape.json",
+      "virtual_path": "/Showcase/Scenes/PhysicsDomains/twins.ocshape",
+      "name": "twins_shape",
+      "depends_on": ["/Showcase/Scenes/PhysicsDomains/ground.opmat"]
+    },
+    {
+      "id": "/Showcase/Scenes/PhysicsDomains/lamp.ocshape",
+      "type": "collision-shape-descriptor",
+      "source": "/Showcase/Scenes/PhysicsDomains/lamp.shape.json",
+      "virtual_path": "/Showcase/Scenes/PhysicsDomains/lamp.ocshape",
+      "name": "lamp_shape",
+      "depends_on": ["/Showcase/Scenes/PhysicsDomains/ground.opmat"]
+    },
+    {
       "id": "/Showcase/Scenes/PhysicsDomains/PhysicsDomains.oscene#physics-sidecar",
       "type": "physics-sidecar",
       "source": "/Showcase/Scenes/PhysicsDomains/PhysicsDomains.physics-sidecar.json",
@@ -474,7 +876,12 @@
         "/Showcase/Scenes/PhysicsDomains/terrain_ball.ocshape",
         "/Showcase/Scenes/PhysicsDomains/ground.opmat",
         "/Showcase/Scenes/PhysicsDomains/dynamic.opmat",
-        "/Showcase/Scenes/PhysicsDomains/bouncy.opmat"
+        "/Showcase/Scenes/PhysicsDomains/bouncy.opmat",
+        "/Showcase/Scenes/PhysicsDomains/lift.ocshape",
+        "/Showcase/Scenes/PhysicsDomains/shelf_post.ocshape",
+        "/Showcase/Scenes/PhysicsDomains/parcel_post.ocshape",
+        "/Showcase/Scenes/PhysicsDomains/twins.ocshape",
+        "/Showcase/Scenes/PhysicsDomains/lamp.ocshape"
       ]
     }
   ]

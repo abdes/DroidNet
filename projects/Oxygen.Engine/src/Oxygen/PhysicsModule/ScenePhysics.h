@@ -82,13 +82,6 @@ public:
      violations (debug-asserted by PhysicsModule observer path).
    - Character attachment does not participate in rigid-body transform
      push/pull sync.
-
-   Near Future:
-
-   - Aggregate attachment/query facades are intentionally not exposed here yet.
-     Aggregate ownership is currently integrated via `PhysicsModule` mapping
-     APIs while higher-level scene-facing APIs are being designed.
-
   */
   OXGN_PHSYNC_API static auto AttachCharacter(
     observer_ptr<PhysicsModule> physics_module, scene::SceneNode& node,
@@ -101,6 +94,13 @@ public:
     observer_ptr<PhysicsModule> physics_module, const scene::NodeHandle& node)
     -> std::optional<CharacterId>;
 
+  //! Moves the character of a node at once, and writes the node.
+  /*!
+   @warning Build nothing new on this. The caller gives the whole velocity, with
+   gravity, in every frame. It is replaced by wishes such as `Walk`, once the
+   engine moves characters in the fixed steps:
+   `design/proposals/player-character`.
+  */
   OXGN_PHSYNC_API static auto MoveCharacter(
     observer_ptr<PhysicsModule> physics_module, CharacterId character_id,
     const character::CharacterMoveInput& input, float delta_time)

@@ -15,14 +15,9 @@ namespace oxygen::physics::system {
 
 //! Character controller domain API.
 /*!
- Responsibilities now:
- - Host character-controller lifecycle and movement and collision behavior.
- - Expose character-specific state and control.
-
- ### Near Future
-
- - Support crouch and stand transitions, slope and step tuning, moving
-   platforms, and bridges to articulation and ragdoll features.
+ A character is given a velocity, and finds out how far it gets: it stops at
+ walls, climbs steps and stays on slopes. It knows no gravity, no jumps and no
+ keys. Those belong to whoever gives the velocity.
 */
 class ICharacterApi {
 public:
@@ -37,6 +32,16 @@ public:
   virtual auto DestroyCharacter(WorldId world_id, CharacterId character_id)
     -> PhysicsResult<void> = 0;
 
+  //! Moves a character at once, for `delta_time` seconds.
+  /*!
+   It goes as far as it gets with the velocity, and pushes what it is strong
+   enough for. The bodies in its way are where the last step of the simulation
+   has left them. Must not be called during a step.
+
+   @return Where the character is now and what stopped it.
+   `PhysicsError::kInvalidArgument` when the time is not above zero or the
+   velocity is not finite.
+  */
   virtual auto MoveCharacter(WorldId world_id, CharacterId character_id,
     const character::CharacterMoveInput& input, float delta_time)
     -> PhysicsResult<character::CharacterMoveResult> = 0;

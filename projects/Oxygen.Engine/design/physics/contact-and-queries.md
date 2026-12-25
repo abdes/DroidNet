@@ -318,9 +318,6 @@ The promises above hold, except these:
 | No question during a step                          | Only scripts are refused                                                                                           | [#184](https://github.com/abdes/DroidNet/issues/184) |
 | Which objects touch this one now                   | Cannot be asked                                                                                                    | [#182](https://github.com/abdes/DroidNet/issues/182) |
 
-A character also takes no notice of its layer yet
-([#161](https://github.com/abdes/DroidNet/issues/161)).
-
 ## Decisions
 
 **D1. A contact is between two objects.** _Rejected:_ report each piece, as the

@@ -1,0 +1,6 @@
+{
+  "name": "lift",
+  "shape_type": "box",
+  "material_ref": "ground.opmat",
+  "half_extents": [1.5, 1.5, 0.15]
+}

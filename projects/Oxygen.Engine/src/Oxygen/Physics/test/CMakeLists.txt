@@ -62,6 +62,7 @@ if(OXYGEN_PHYSICS_BACKEND STREQUAL "jolt")
       "Jolt/Character/Jolt_character_basic_test.cpp"
       "Jolt/Character/Jolt_character_contract_test.cpp"
       "Jolt/Character/Jolt_character_domain_test.cpp"
+      "Jolt/Character/Jolt_character_movement_test.cpp"
       "Jolt/Event/Jolt_event_basic_test.cpp"
       "Jolt/Event/Jolt_event_contract_test.cpp"
       "Jolt/Event/Jolt_event_domain_test.cpp"

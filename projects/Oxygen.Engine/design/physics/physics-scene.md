@@ -278,8 +278,6 @@ had physics is no fault, and runs as it is (S11).
   [#162](https://github.com/abdes/DroidNet/issues/162)).
 - The material that a binding names. The one of its shape counts instead
   ([#162](https://github.com/abdes/DroidNet/issues/162)).
-- A character's mass, slope, strength, step height, layer and mask
-  ([#161](https://github.com/abdes/DroidNet/issues/161)).
 - Whether the bodies of an aggregate collide with each other
   ([#162](https://github.com/abdes/DroidNet/issues/162)).
 - A material's combine modes and its density

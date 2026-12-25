@@ -6,20 +6,33 @@
 
 #pragma once
 
+#include <Jolt/Jolt.h> // IWYU pragma: keep (must always be first)
+
 #include <cstdint>
 #include <mutex>
 #include <unordered_map>
 
+#include <Jolt/Core/Reference.h>
+#include <Jolt/Physics/Body/BodyID.h>
+#include <Jolt/Physics/Character/CharacterVirtual.h>
+#include <Jolt/Physics/Collision/ObjectLayer.h>
+
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
-#include <Oxygen/Physics/Jolt/Converters.h>
+#include <Oxygen/Physics/Handles.h>
+#include <Oxygen/Physics/PhysicsError.h>
 #include <Oxygen/Physics/System/ICharacterApi.h>
 
 namespace oxygen::physics::jolt {
 
 class JoltWorld;
 
-//! Jolt implementation of the character domain.
+//! Characters, moved by the character controller of Jolt.
+/*!
+ The controller is no body: it moves by asking what is in the way. So that rays,
+ zones and moving bodies meet the character too, it comes with a kinematic body
+ that is put where the controller is after each move.
+*/
 class JoltCharacters final : public system::ICharacterApi {
 public:
   explicit JoltCharacters(JoltWorld& world);
@@ -38,16 +51,22 @@ public:
     -> PhysicsResult<character::CharacterMoveResult> override;
 
 private:
-  struct CharacterState final {
+  struct Character final {
     WorldId world_id { kInvalidWorldId };
-    JPH::BodyID jolt_body_id {};
-    Vec3 linear_velocity { 0.0F, 0.0F, 0.0F };
+    JPH::Ref<JPH::CharacterVirtual> controller;
+    JPH::BodyID body_id;
+    JPH::ObjectLayer object_layer { JPH::cObjectLayerInvalid };
+    float step_height { 0.0F };
+    float step_down_distance { 0.0F };
   };
 
-  observer_ptr<JoltWorld> world_ {};
-  mutable std::mutex mutex_ {};
+  [[nodiscard]] auto FindCharacter(WorldId world_id, CharacterId character_id)
+    -> PhysicsResult<Character>;
+
+  observer_ptr<JoltWorld> world_;
+  mutable std::mutex mutex_;
   uint32_t next_character_id_ { 1U };
-  std::unordered_map<CharacterId, CharacterState> characters_ {};
+  std::unordered_map<CharacterId, Character> characters_;
 };
 
 } // namespace oxygen::physics::jolt

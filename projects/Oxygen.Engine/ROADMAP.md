@@ -398,7 +398,6 @@ Physics while it runs, and how a scene describes it.
 | [#158]                                         | 🐞  | Bug               | Inserting a node moves physics to the wrong one                    |
 | [#159]                                         | 🐞  | Bug               | Physics cooks that the game refuses                                |
 | [#160]                                         | 🐞  | Bug               | The mass of a body is ignored                                      |
-| [#161]                                         | 🐞  | Bug               | Character settings do nothing                                      |
 | [#162]                                         | 🐞  | Bug               | Some body and group settings do nothing                            |
 | [#163]                                         | 🐞  | Bug               | A failure leaves half of the physics                               |
 | [#165]                                         | 🐞  | Bug               | An instanced scene has no physics                                  |
@@ -1448,7 +1447,6 @@ original text is in Git:
 [#158]: https://github.com/abdes/DroidNet/issues/158
 [#159]: https://github.com/abdes/DroidNet/issues/159
 [#160]: https://github.com/abdes/DroidNet/issues/160
-[#161]: https://github.com/abdes/DroidNet/issues/161
 [#162]: https://github.com/abdes/DroidNet/issues/162
 [#163]: https://github.com/abdes/DroidNet/issues/163
 [#164]: https://github.com/abdes/DroidNet/issues/164

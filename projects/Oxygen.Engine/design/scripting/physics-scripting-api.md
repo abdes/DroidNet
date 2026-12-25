@@ -157,10 +157,17 @@ its speed, as for
 ### Characters
 
 `character.attach` makes a node a character. `move` asks to walk with a speed,
-for the time of the frame, and moves the node in the same call (P4). The answer
-says where the character is, whether it stands on the ground, its speed, and the
-node that it ran into. Writing the place of its node is not the way, except by
-teleport.
+for the time of the frame, and moves the node in the same call (P4). The speed
+is the whole speed: the script adds gravity, and the speed upwards of a jump.
+With `jump`, the character is neither held down nor put on a step. The answer
+says where the character is, whether it stands on the ground, what is left of
+its speed, and the node that it ran into. Writing the place of its node is not
+the way, except by teleport.
+
+**This may change.** With `move`, each game writes gravity, jumps and landing
+again. A [proposal](../proposals/player-character/README.md) replaces it with
+wishes such as `walk` and `jump`, and moves characters in the fixed steps. So
+build nothing new on `move`.
 
 ### Asking
 
@@ -333,9 +340,7 @@ The code departs from this design in these places:
 - **Contacts are fetched, and one frame late**
   ([#182](https://github.com/abdes/DroidNet/issues/182)). What else is missing
   in contacts and answers is listed in
-  [contact and queries](../physics/contact-and-queries.md#what-is-missing), and
-  what characters do not do yet is
-  [#161](https://github.com/abdes/DroidNet/issues/161).
+  [contact and queries](../physics/contact-and-queries.md#what-is-missing).
 - **The functions have no definitions**, so nothing checks a script that uses
   them before it runs. The tables [below](#reference) stand in for them
   ([#270](https://github.com/abdes/DroidNet/issues/270)).
@@ -405,6 +410,8 @@ handle or as its identifier, except in `ignore_bodies`, which takes identifiers.
 | `shape`, or `shape_id`              | A capsule of 0.5 and 1     |
 | `mass_kg`                           | 80                         |
 | `max_slope_angle`                   | 0.785, which is 45 degrees |
+| `step_height`                       | 0.3                        |
+| `step_down_distance`                | 0                          |
 | `max_strength`                      | 100                        |
 | `character_padding`                 | 0.02                       |
 | `penetration_recovery_speed`        | 1                          |

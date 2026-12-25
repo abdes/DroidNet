@@ -102,6 +102,7 @@ set(
   "PhysicsError.h"
   "Physics.h"
   "Shape.h"
+  "Shape/PlacedShape.h"
   "Shape/ShapeDesc.h"
   "SoftBody/SoftBodyDesc.h"
   "Vehicle/VehicleDesc.h"

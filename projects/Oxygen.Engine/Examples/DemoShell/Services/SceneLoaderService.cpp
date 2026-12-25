@@ -63,6 +63,7 @@
 #include <Oxygen/Physics/Joint/JointDesc.h>
 #include <Oxygen/Physics/PhysicsError.h>
 #include <Oxygen/Physics/Shape.h>
+#include <Oxygen/Physics/Shape/PlacedShape.h>
 #include <Oxygen/Physics/SoftBody/SoftBodyDesc.h>
 #include <Oxygen/Physics/Vehicle/VehicleDesc.h>
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
@@ -1293,6 +1294,27 @@ void SceneLoaderService::HydrateCharacterBindings(
   physics::PhysicsModule& physics_module,
   const std::span<const data::pak::physics::CharacterBindingRecord> bindings)
 {
+  if (bindings.empty()) {
+    return;
+  }
+  const auto backend = ResolveActiveBackend(engine_, "character hydration");
+  const auto place_shape
+    = [this](const data::AssetKey& key, const std::string_view binding_kind,
+        const std::uint32_t node_index) -> physics::PlacedShape {
+    const auto shape
+      = ResolveCollisionShapeAsset(key, binding_kind, node_index);
+    const auto& placed = shape.descriptor;
+    return physics::PlacedShape {
+      .geometry
+      = BuildCollisionShapeFromDescriptor(shape, binding_kind, node_index),
+      .position = Vec3(placed.local_position[0], placed.local_position[1],
+        placed.local_position[2]),
+      .rotation = Quat(placed.local_rotation[3], placed.local_rotation[0],
+        placed.local_rotation[1], placed.local_rotation[2]),
+      .scale = Vec3(
+        placed.local_scale[0], placed.local_scale[1], placed.local_scale[2]),
+    };
+  };
   for (const auto& record : bindings) {
     const auto node_index = static_cast<size_t>(record.node_index);
     if (node_index >= runtime_nodes_.size()) {
@@ -1304,25 +1326,36 @@ void SceneLoaderService::HydrateCharacterBindings(
     physics::character::CharacterDesc desc {};
     desc.mass_kg = record.mass;
     desc.max_slope_angle_radians = record.max_slope_angle;
+    desc.step_height = record.step_height;
+    desc.step_down_distance = record.step_down_distance;
     desc.max_strength = record.max_strength;
-    desc.predictive_contact_distance = record.step_height;
+    // Zero leaves the value to the backend.
+    if (record.skin_width != 0.0F) {
+      desc.character_padding = record.skin_width;
+    }
+    if (record.predictive_contact_distance != 0.0F) {
+      desc.predictive_contact_distance = record.predictive_contact_distance;
+    }
+    if (backend == EnginePhysicsBackend::kJolt) {
+      const auto& scalars = record.backend_scalars.jolt;
+      if (scalars.penetration_recovery_speed != 0.0F) {
+        desc.penetration_recovery_speed = scalars.penetration_recovery_speed;
+      }
+      desc.jolt.max_num_hits = scalars.max_num_hits;
+      desc.jolt.hit_reduction_cos_max_angle
+        = scalars.hit_reduction_cos_max_angle;
+    }
     desc.collision_layer = physics::CollisionLayer { static_cast<uint32_t>(
       record.collision_layer) };
     desc.collision_mask
       = physics::CollisionMask { static_cast<uint32_t>(record.collision_mask) };
     if (!record.shape_asset_key.IsNil()) {
-      const auto shape = ResolveCollisionShapeAsset(
-        record.shape_asset_key, "character", record.node_index);
-      const auto& shape_desc = shape.descriptor;
-      desc.shape = BuildCollisionShapeFromDescriptor(
-        shape, "character", record.node_index);
-      desc.shape_local_position = Vec3(shape_desc.local_position[0],
-        shape_desc.local_position[1], shape_desc.local_position[2]);
-      desc.shape_local_rotation
-        = Quat(shape_desc.local_rotation[3], shape_desc.local_rotation[0],
-          shape_desc.local_rotation[1], shape_desc.local_rotation[2]);
-      desc.shape_local_scale = Vec3(shape_desc.local_scale[0],
-        shape_desc.local_scale[1], shape_desc.local_scale[2]);
+      desc.shape
+        = place_shape(record.shape_asset_key, "character", record.node_index);
+    }
+    if (!record.inner_shape_asset_key.IsNil()) {
+      desc.inner_shape = place_shape(record.inner_shape_asset_key,
+        "character inner shape", record.node_index);
     }
 
     const auto [initial_position, initial_rotation]

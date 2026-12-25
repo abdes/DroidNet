@@ -89,8 +89,8 @@ body does not exist for physics.
 the engine.
 
 Much is described that is not built yet, such as smooth motion between two
-steps, or characters that climb stairs. Each design says what is missing, and
-the [roadmap](../../../ROADMAP.md#open-items-of-physics) lists it.
+steps, or a teleport. Each design says what is missing, and the
+[roadmap](../../../ROADMAP.md#open-items-of-physics) lists it.
 
 ## Where to go next
 
