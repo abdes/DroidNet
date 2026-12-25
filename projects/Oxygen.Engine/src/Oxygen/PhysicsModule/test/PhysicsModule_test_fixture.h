@@ -69,9 +69,11 @@ protected:
     });
   }
 
-  auto RunGameplay() -> void
+  auto RunFrameStart() -> void
   {
-    RunPhase(core::PhaseId::kGameplay, &PhysicsModule::OnGameplay);
+    frame_.SetCurrentPhase(
+      core::PhaseId::kFrameStart, engine::internal::EngineTagFactory::Get());
+    module_->OnFrameStart(observer_ptr<engine::FrameContext> { &frame_ });
   }
 
   auto RunSceneMutation() -> void
@@ -88,7 +90,7 @@ protected:
   [[nodiscard]] auto AttachBody(
     scene::SceneNode& node, const body::BodyType type) -> std::optional<BodyId>
   {
-    RunGameplay();
+    RunFrameStart();
     scene_->Update();
 
     body::BodyDesc desc {};

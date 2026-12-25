@@ -21,7 +21,7 @@
 #include <Oxygen/Composition/ComponentStore.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
-#include <Oxygen/Scene/Types/ScriptSlotIndex.h>
+#include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
 #include <Oxygen/Scene/api_export.h>
 
 namespace oxygen {
@@ -43,9 +43,11 @@ enum class SceneMutationMask : uint32_t {
   kTransformChanged = 1U << 5U,
   // Not coalesced; each destroy record is delivered.
   kNodeDestroyed = 1U << 6U,
+  // Coalesced by node during dispatch.
+  kParentChanged = 1U << 7U,
   kAllScriptSlotMutations = (1U << 0U) | (1U << 1U) | (1U << 2U),
   kAllMutations = kAllScriptSlotMutations | (1U << 3U) | (1U << 4U) | (1U << 5U)
-    | (1U << 6U),
+    | (1U << 6U) | (1U << 7U),
 };
 
 constexpr auto operator|(const SceneMutationMask lhs,
@@ -81,19 +83,19 @@ public:
   OXYGEN_DEFAULT_MOVABLE(ISceneObserver)
 
   virtual auto OnScriptSlotActivated(const NodeHandle& /*node_handle*/,
-    ScriptSlotIndex /*slot_index*/,
+    RuntimeScriptSlotId /*slot_id*/,
     const ScriptingComponent::Slot& /*slot*/) noexcept -> void
   {
   }
 
   virtual auto OnScriptSlotChanged(const NodeHandle& /*node_handle*/,
-    ScriptSlotIndex /*slot_index*/,
+    RuntimeScriptSlotId /*slot_id*/,
     const ScriptingComponent::Slot& /*slot*/) noexcept -> void
   {
   }
 
   virtual auto OnScriptSlotDeactivated(const NodeHandle& /*node_handle*/,
-    ScriptSlotIndex /*slot_index*/) noexcept -> void
+    RuntimeScriptSlotId /*slot_id*/) noexcept -> void
   {
   }
 
@@ -108,6 +110,13 @@ public:
   }
 
   virtual auto OnTransformChanged(const NodeHandle& /*node_handle*/) noexcept
+    -> void
+  {
+  }
+
+  //! The node follows another parent, or none, or it began or ceased to ignore
+  //! its parent. Nobody moved it, but it may stand somewhere else.
+  virtual auto OnParentChanged(const NodeHandle& /*node_handle*/) noexcept
     -> void
   {
   }
@@ -422,6 +431,8 @@ public:
     uint64_t camera_records_dispatched { 0 };
     uint64_t transform_records_coalesced_in { 0 };
     uint64_t transform_records_dispatched { 0 };
+    uint64_t parent_records_coalesced_in { 0 };
+    uint64_t parent_records_dispatched { 0 };
     uint64_t node_destroyed_records_dispatched { 0 };
   };
 
@@ -453,8 +464,9 @@ public:
    - Script slot mutations are dispatched in collected order.
    - Non-coalesced domain mutations (for example node destroyed) are dispatched
      during drain in collected order.
-   - Coalesced domain mutations (light/camera/transform) are dispatched during
-     flush after drain and are ordered by first-seen node key within domain.
+   - Coalesced domain mutations (parent/transform/light/camera) are dispatched
+     during flush after drain and are ordered by first-seen node key within
+     domain.
    - Therefore, in a mixed frame, non-coalesced domains may be observed before
      coalesced domains.
   */
@@ -665,9 +677,13 @@ private:
   auto InheritFlags(SceneNodeImpl& node) const -> void;
   auto UpdatePlaces(const LiveNode& changed) -> void;
 
-  //! Preserves the world transform of a node when re-parenting it.
-  static void PreserveWorldTransform(SceneNode& node, SceneNodeImpl* node_impl,
-    SceneNodeImpl* new_parent_impl = nullptr) noexcept;
+  //! Where a node stands in the world, with all edits made so far.
+  struct WorldPlace;
+  [[nodiscard]] auto ComputeWorldPlace(const SceneNodeImpl& node) const
+    -> WorldPlace;
+  //! Gives a node the local transform with which it stands at a place in the
+  //! world, below the parent that it has now.
+  auto StandAt(SceneNodeImpl& node, const WorldPlace& place) const -> void;
 
   //! Looks up a node's implementation; a node no longer in the table is
   //! invalidated (lazy invalidation). An invalid node is a caller bug.
@@ -704,11 +720,12 @@ private:
   [[nodiscard]] auto AsMutationCollector() const noexcept
     -> observer_ptr<internal::IMutationCollector>;
   auto NotifyLightFlagsChanged(const LiveNode& node) const -> void;
+  auto NotifyParentChanged(const NodeHandle& handle) const -> void;
   auto NotifyObservers(SceneMutationMask mutation_type,
-    const NodeHandle& node_handle, ScriptSlotIndex slot_index,
+    const NodeHandle& node_handle, RuntimeScriptSlotId slot_id,
     const ScriptingComponent::Slot* slot, uint64_t sequence) const -> void;
   [[nodiscard]] auto ResolveScriptSlot(
-    const NodeHandle& node_handle, ScriptSlotIndex slot_index) const noexcept
+    const NodeHandle& node_handle, RuntimeScriptSlotId slot_id) const noexcept
     -> const ScriptingComponent::Slot*;
   auto UpdateMutationCollectionState(bool log_transition = true) -> void;
 

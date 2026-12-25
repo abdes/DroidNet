@@ -72,8 +72,9 @@ namespace internal {
    backend domains remain handle-only and backend-agnostic.
 
  Phase contract:
- - `kFixedSimulation`: step the physics world only.
- - `kGameplay`: push scene-authored transforms to tracked bodies.
+ - `kFrameStart`: notice another scene, before anybody works with it.
+ - `kFixedSimulation`: make structural changes that wait, push scene-authored
+   transforms to tracked bodies, then step the physics world.
  - `kSceneMutation`: pull active physics transforms to tracked scene nodes and
    reconcile deferred lifecycle events.
 
@@ -98,7 +99,7 @@ namespace internal {
  active-body stream.
  - `body::BodyType::kKinematic`: scene owns motion.
  Deferred transform
-   mutations are pushed to physics in `kGameplay`.
+   mutations are pushed to physics in `kFixedSimulation`, right before a step.
  -
  `body::BodyType::kDynamic`: physics owns motion. Active body transforms are
 
@@ -138,11 +139,11 @@ class PhysicsModule final : public engine::EngineModule,
 
 public:
   struct SyncDiagnostics final {
-    uint64_t gameplay_push_attempts { 0 };
-    uint64_t gameplay_push_success { 0 };
-    uint64_t gameplay_push_skipped_untracked { 0 };
-    uint64_t gameplay_push_skipped_non_kinematic { 0 };
-    uint64_t gameplay_push_skipped_missing_node { 0 };
+    uint64_t kinematic_push_attempts { 0 };
+    uint64_t kinematic_push_success { 0 };
+    uint64_t kinematic_push_skipped_untracked { 0 };
+    uint64_t kinematic_push_skipped_non_kinematic { 0 };
+    uint64_t kinematic_push_skipped_missing_node { 0 };
     uint64_t scene_pull_attempts { 0 };
     uint64_t scene_pull_success { 0 };
     uint64_t scene_pull_skipped_non_dynamic { 0 };
@@ -184,17 +185,20 @@ public:
     -> bool override;
   OXGN_PHSYNC_API auto OnShutdown() noexcept -> void override;
 
+  /*! Beginning of a frame:
+      - When the frame has another scene, destroy what belongs to the previous
+        one, and observe the new one. */
+  OXGN_PHSYNC_API auto OnFrameStart(observer_ptr<engine::FrameContext> context)
+    -> void override;
+
   /*! Fixed simulation authority:
+      - Right before a step, make the structural changes that wait, and push the
+        places of kinematic bodies that the scene has reported since the last
+        step.
       - Step the physics world once per fixed-simulation substep.
       - No scene graph transform writes in this phase. */
   OXGN_PHSYNC_API auto OnFixedSimulation(
     observer_ptr<engine::FrameContext> context) -> co::Co<> override;
-
-  /*! Gameplay staging:
-      - Consume deferred scene transform mutations and push scene-authored
-        body poses into physics (kinematic authority path). */
-  OXGN_PHSYNC_API auto OnGameplay(observer_ptr<engine::FrameContext> context)
-    -> co::Co<> override;
 
   /*! Scene mutation reconciliation:
       - Pull active body transforms from physics and write back scene local
@@ -205,6 +209,8 @@ public:
 
   // ISceneObserver implementation
   auto OnTransformChanged(const scene::NodeHandle& node_handle) noexcept
+    -> void override;
+  auto OnParentChanged(const scene::NodeHandle& node_handle) noexcept
     -> void override;
   auto OnNodeDestroyed(const scene::NodeHandle& node_handle) noexcept
     -> void override;
@@ -319,6 +325,9 @@ private:
   };
 
   auto SyncSceneObserver(observer_ptr<engine::FrameContext> context) -> void;
+  auto FlushStructuralChanges() -> void;
+  auto PushKinematicPoses(scene::Scene& scene, float fixed_delta_seconds)
+    -> void;
   auto UnregisterObservedSceneObserver() -> void;
   [[nodiscard]] auto IsNodeInObservedScene(
     const scene::NodeHandle& node_handle) const noexcept -> bool;

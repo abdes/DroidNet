@@ -11,7 +11,7 @@
 #include <variant>
 
 #include <Oxygen/Scene/Types/NodeHandle.h>
-#include <Oxygen/Scene/Types/ScriptSlotIndex.h>
+#include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
 
 namespace oxygen::scene::internal {
 
@@ -24,7 +24,7 @@ enum class ScriptSlotMutationType : uint8_t {
 struct ScriptSlotMutation {
   ScriptSlotMutationType type { ScriptSlotMutationType::kChanged };
   NodeHandle node_handle {};
-  ScriptSlotIndex slot_index {};
+  RuntimeScriptSlotId slot_id {};
 };
 
 enum class LightMutationType : uint8_t {
@@ -54,6 +54,15 @@ struct TransformMutation {
   NodeHandle node_handle {};
 };
 
+enum class ParentMutationType : uint8_t {
+  kChanged,
+};
+
+struct ParentMutation {
+  ParentMutationType type { ParentMutationType::kChanged };
+  NodeHandle node_handle {};
+};
+
 enum class NodeDestroyedMutationType : uint8_t {
   kDestroyed,
 };
@@ -64,7 +73,7 @@ struct NodeDestroyedMutation {
 };
 
 using MutationPayload = std::variant<ScriptSlotMutation, LightMutation,
-  CameraMutation, TransformMutation, NodeDestroyedMutation>;
+  CameraMutation, TransformMutation, ParentMutation, NodeDestroyedMutation>;
 
 struct MutationRecord {
   uint64_t sequence { 0 };
@@ -75,6 +84,6 @@ template <typename T>
 concept SceneMutation
   = std::same_as<T, ScriptSlotMutation> || std::same_as<T, LightMutation>
   || std::same_as<T, CameraMutation> || std::same_as<T, TransformMutation>
-  || std::same_as<T, NodeDestroyedMutation>;
+  || std::same_as<T, ParentMutation> || std::same_as<T, NodeDestroyedMutation>;
 
 } // namespace oxygen::scene::internal

@@ -93,20 +93,21 @@ time by the backend, because C++ code can also be wrong.
 
 ### When what is allowed
 
-| What                                                            | Phases                   |
-| --------------------------------------------------------------- | ------------------------ |
-| Questions, and reading a body                                   | All                      |
-| Put a body or a character on a node, take it off, make a shape  | Gameplay, scene mutation |
-| Push, and set a speed                                           | Fixed step, gameplay     |
-| Walk, drive, teleport, joints, groups, vehicles and soft bodies | Gameplay                 |
+| What                                                            | Phases                               |
+| --------------------------------------------------------------- | ------------------------------------ |
+| Questions, and reading a body                                   | All                                  |
+| Put a body or a character on a node, take it off, make a shape  | Gameplay, scene mutation             |
+| Push, and set a speed                                           | Fixed step, gameplay, scene mutation |
+| Walk, drive, teleport, joints, groups, vehicles and soft bodies | Gameplay, scene mutation             |
 
-The other orders are given in gameplay, because the steps of this frame are
-over, and the [next step](../physics/scene-and-simulation.md#one-frame) must
-find it complete. **In the fixed step**, a script can push and ask (P11). Its
-hook runs before the physics module computes the step, so nothing moves while it
-asks. It sees the bodies as the last step has left them, and its push works in
-the step that follows at once. When a frame has three steps, this happens three
-times.
+**In gameplay and in scene mutation**, a script can give all orders. The steps
+of this frame are over, and physics takes what waits
+[right before the next one](../physics/scene-and-simulation.md#one-frame). So
+this step finds everything complete. **In the fixed step**, a script can only
+push and ask (P11). Its hook runs before the physics module computes the step,
+so nothing moves while it asks. It sees the bodies as the last step has left
+them, and its push works in the step that follows at once. When a frame has
+three steps, this happens three times.
 
 ### Bodies
 
@@ -144,8 +145,9 @@ return Crane
 force**, such as wind, is given in `on_fixed_simulation`, once for each step.
 Frames and steps do not go together: at 144 pictures a second, a force that is
 given in each frame is added up two or three times before a step, and at 30 only
-every second step has one. A push that happens once is given in gameplay. Pushes
-and speeds are refused for static bodies (P9). A kinematic body is moved by
+every second step has one. A push that happens once is given in gameplay or in
+scene mutation. Pushes and speeds are refused for static bodies (P9). A
+kinematic body is moved by
 [writing its node](../physics/scene-and-simulation.md#the-game-moves-the-lift).
 
 **Teleport** puts a body somewhere else at once. The script says what happens to
@@ -282,9 +284,6 @@ The code departs from this design in these places:
   [#259](https://github.com/abdes/DroidNet/issues/259)).
 - **A mass of minus five is accepted**, and the body falls like any other
   ([#257](https://github.com/abdes/DroidNet/issues/257)).
-- **A body cannot be made in the first frame of a scene** (P10). The physics
-  module notices the new scene only after the scripts of this frame
-  ([#266](https://github.com/abdes/DroidNet/issues/266)).
 - **`shape_id` takes only the form.** Its place, its scale and that it only
   notices are lost without a word. `add_shape` does not help: it uses the place
   that it is given ([#267](https://github.com/abdes/DroidNet/issues/267)).
@@ -312,6 +311,13 @@ The code departs from this design in these places:
 - **Nothing is allowed in the fixed step** (P11). Pushes and questions are
   refused there, so a script cannot give a steady force
   ([#274](https://github.com/abdes/DroidNet/issues/274)).
+- **In scene mutation, a script can only put a body or a character on a node and
+  make shapes.** All other orders are refused there. Walking needs more than
+  leaving out this check: physics forgets in its own turn of this phase that it
+  has moved the node of the character itself. It then takes this for a wrong
+  write, and a debug build stops. It has to
+  [compare the place](../physics/scene-and-simulation.md#the-game-writes-the-place-of-a-crate)
+  instead ([#180](https://github.com/abdes/DroidNet/issues/180)).
 - **A wrong phase is an answer, and not an error.**
   ([#263](https://github.com/abdes/DroidNet/issues/263)).
 - **A character on a node that was made or moved in this frame ends the game**,
@@ -339,15 +345,15 @@ The code departs from this design in these places:
 
 ## Decisions
 
-| #   | Decision                                           | Why                                                                                                                    | Rejected                                                                                            |
-| --- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| D1  | A script speaks of nodes                           | It knows them, and they say what the thing is                                                                          | Identifiers of bodies. They are what the first version gave, and the crane could not call the guard |
-| D2  | No orders in scene mutation                        | The commands of the game have been collected before                                                                    | Everywhere. The script would not know which of its orders the next step has seen                    |
-| D3  | Pushes and questions are allowed in the fixed step | Scripts have their turn before physics, so nothing is being computed, and a steady force is the same at any frame rate | Refuse them, as it was. A steady force would depend on the number of pictures a second              |
-| D4  | Handles have a kind                                | A joint cannot be given where a body belongs                                                                           | Plain numbers. They are mixed up, and the mistake is seen as an odd movement                        |
-| D5  | Looking at the parents is asked for by name        | A guess would steer the vehicle of somebody else                                                                       | `get` that climbs up when it finds nothing                                                          |
-| D6  | Vehicles and soft bodies come from cooked content  | They need data that is prepared                                                                                        | Bytes of the physics engine in a script. They are different for each engine and each version of it  |
-| D7  | The settings of the world are not for scripts      | Gravity and steps are the same for all, and belong to the scene                                                        | Let each script change them                                                                         |
+| #   | Decision                                           | Why                                                                                                                    | Rejected                                                                                             |
+| --- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| D1  | A script speaks of nodes                           | It knows them, and they say what the thing is                                                                          | Identifiers of bodies. They are what the first version gave, and the crane could not call the guard  |
+| D2  | All orders are allowed in scene mutation too       | Physics takes them right before the next step, which comes after both                                                  | Only in gameplay, as it was. The script would have to keep an order for the next frame, with no gain |
+| D3  | Pushes and questions are allowed in the fixed step | Scripts have their turn before physics, so nothing is being computed, and a steady force is the same at any frame rate | Refuse them, as it was. A steady force would depend on the number of pictures a second               |
+| D4  | Handles have a kind                                | A joint cannot be given where a body belongs                                                                           | Plain numbers. They are mixed up, and the mistake is seen as an odd movement                         |
+| D5  | Looking at the parents is asked for by name        | A guess would steer the vehicle of somebody else                                                                       | `get` that climbs up when it finds nothing                                                           |
+| D6  | Vehicles and soft bodies come from cooked content  | They need data that is prepared                                                                                        | Bytes of the physics engine in a script. They are different for each engine and each version of it   |
+| D7  | The settings of the world are not for scripts      | Gravity and steps are the same for all, and belong to the scene                                                        | Let each script change them                                                                          |
 
 ## Limits
 

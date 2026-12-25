@@ -195,10 +195,9 @@ This is allowed in [scene mutation](script-api.md#when-what-is-allowed) only.
 
 - **Make**: `create_node` gives an empty node, below a parent or as a root (O7).
 - **Hang elsewhere**: `reparent`, or `set_parent`. The node stays where it is in
-  the world (O5), or keeps its local place if the script asks for that. What
-  stays is where it was to its new parent in the last update. A node that has no
-  place in the world yet keeps its local place. Without a parent it becomes a
-  root (O6). A node cannot hang below itself.
+  the world (O5), or keeps its local place if the script asks for that. It stays
+  where all edits so far have put it, also those of this frame. Without a parent
+  it becomes a root (O6). A node cannot hang below itself.
 - **Remove**: `destroy` removes one node. If something hangs on it, the answer
   is `false`, and nothing is removed. `destroy_hierarchy` removes it with all
   that is below (O8). The author has to choose, because either guess destroys
@@ -327,8 +326,8 @@ sequenceDiagram
    is near the hook. Then the crane turns a little further.
 5. The tree of nodes can be changed now.
 6. The crate gets another parent.
-7. Its local place is computed anew, from where the hook and the crate were in
-   the last update. So it hangs as it was seen, and nothing jumps.
+7. Its local place is computed anew, from where the hook and the crate are now,
+   with the turn of step 4. So the crate stays where it is, and nothing jumps.
 
 **When it fails (O3).** In between, the ship has left, and was removed with
 `destroy_hierarchy`. The query has nothing to look at, and finds nothing. The
@@ -342,10 +341,6 @@ The code departs from this design in these places:
   itself was made, moved or turned since the last update, and in the first frame
   of a scene for every node. `look_at` reads it too. For all other nodes, the
   answer is that of the last update, as it should be
-  ([#254](https://github.com/abdes/DroidNet/issues/254)).
-- **A new parent can make the crate jump** (O5). If the crate or the new parent
-  was itself written since the last update, the crate keeps its local place
-  instead, and nothing says so
   ([#254](https://github.com/abdes/DroidNet/issues/254)).
 - **Removing a node with children ends the game** (O8)
   ([#255](https://github.com/abdes/DroidNet/issues/255)).

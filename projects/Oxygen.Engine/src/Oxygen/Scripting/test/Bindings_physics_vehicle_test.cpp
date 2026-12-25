@@ -40,10 +40,12 @@ namespace {
     observer_ptr<engine::FrameContext> context) -> void
   {
     context->SetCurrentPhase(
+      core::PhaseId::kFrameStart, engine::internal::EngineTagFactory::Get());
+    phys_module.OnFrameStart(context);
+    context->SetCurrentPhase(
       core::PhaseId::kGameplay, engine::internal::EngineTagFactory::Get());
     TestEventLoop loop;
-    oxygen::co::Run(loop, [&module, &phys_module, context]() -> co::Co<> {
-      co_await phys_module.OnGameplay(context);
+    oxygen::co::Run(loop, [&module, context]() -> co::Co<> {
       co_await module.OnGameplay(context);
     });
   }
@@ -52,6 +54,9 @@ namespace {
     physics::PhysicsModule& phys_module,
     observer_ptr<engine::FrameContext> context) -> void
   {
+    context->SetCurrentPhase(
+      core::PhaseId::kFrameStart, engine::internal::EngineTagFactory::Get());
+    phys_module.OnFrameStart(context);
     context->SetCurrentPhase(
       core::PhaseId::kSceneMutation, engine::internal::EngineTagFactory::Get());
     TestEventLoop loop;

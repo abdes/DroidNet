@@ -26,7 +26,7 @@
 #include <Oxygen/Core/Scripting/ScriptExecutable.h>
 #include <Oxygen/Data/ScriptAsset.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
-#include <Oxygen/Scene/Types/ScriptSlotIndex.h>
+#include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
 #include <Oxygen/Scene/api_export.h>
 
 namespace oxygen::scene {
@@ -228,6 +228,12 @@ public:
       return diagnostics_;
     }
 
+    //! Names this slot within its component, for as long as it exists.
+    [[nodiscard]] auto Id() const noexcept -> RuntimeScriptSlotId
+    {
+      return slot_id_;
+    }
+
     [[nodiscard]] auto IsDisabled() const noexcept -> bool
     {
       return compile_state_ == CompileState::kCompilationFailed;
@@ -298,7 +304,7 @@ public:
 
   private:
     friend class ScriptingComponent;
-    uint64_t slot_id_ { 0 };
+    RuntimeScriptSlotId slot_id_ { 0 };
     int32_t execution_order_ { 0 };
     std::shared_ptr<const data::ScriptAsset> asset_;
     std::vector<std::pair<std::string, data::ScriptParam>> overrides_;
@@ -341,9 +347,10 @@ public:
   //! Invalidates previously obtained slot references and spans.
   OXGN_SCN_API auto RemoveSlot(const Slot& slot) -> bool;
 
-  //! Returns the stable slot index for a slot reference, if present.
-  [[nodiscard]] OXGN_SCN_API auto TryGetSlotIndex(
-    const Slot& slot) const noexcept -> std::optional<ScriptSlotIndex>;
+  //! Returns the slot with this id, or null when it has been removed. Valid
+  //! until a slot is added or removed.
+  OXGN_SCN_NDAPI auto TryGetSlot(RuntimeScriptSlotId slot_id) const noexcept
+    -> const Slot*;
 
   OXGN_SCN_API auto EmitActiveSlotDeactivations() const -> void;
 
@@ -452,9 +459,9 @@ private:
     }
   };
 
-  [[nodiscard]] auto FindSlotById(uint64_t slot_id) noexcept
+  [[nodiscard]] auto FindSlotById(RuntimeScriptSlotId slot_id) noexcept
     -> std::vector<Slot>::iterator;
-  [[nodiscard]] auto FindSlotById(uint64_t slot_id) const noexcept
+  [[nodiscard]] auto FindSlotById(RuntimeScriptSlotId slot_id) const noexcept
     -> std::vector<Slot>::const_iterator;
 
   std::vector<Slot> slots_;

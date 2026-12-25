@@ -39,7 +39,7 @@
 #include <Oxygen/Scene/SceneQuery.h>
 #include <Oxygen/Scene/Scripting/ScriptingComponent.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
-#include <Oxygen/Scene/Types/ScriptSlotIndex.h>
+#include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
 
 using oxygen::scene::NodeHandle;
 using oxygen::scene::Scene;
@@ -832,7 +832,7 @@ auto Scene::AsMutationCollector() const noexcept
 }
 
 auto Scene::ResolveScriptSlot(const NodeHandle& node_handle,
-  const ScriptSlotIndex slot_index) const noexcept
+  const RuntimeScriptSlotId slot_id) const noexcept
   -> const ScriptingComponent::Slot*
 {
   if (!node_handle.IsValid() || !nodes_->Contains(node_handle)) {
@@ -842,15 +842,11 @@ auto Scene::ResolveScriptSlot(const NodeHandle& node_handle,
   if (!node_impl.HasComponent<ScriptingComponent>()) {
     return nullptr;
   }
-  const auto slots = node_impl.GetComponent<ScriptingComponent>().Slots();
-  if (slot_index.get() >= slots.size()) {
-    return nullptr;
-  }
-  return slots.subspan(slot_index.get(), 1).data();
+  return node_impl.GetComponent<ScriptingComponent>().TryGetSlot(slot_id);
 }
 
 auto Scene::NotifyObservers(const SceneMutationMask mutation_type,
-  const NodeHandle& node_handle, const ScriptSlotIndex slot_index,
+  const NodeHandle& node_handle, const RuntimeScriptSlotId slot_id,
   const ScriptingComponent::Slot* slot, const uint64_t sequence) const -> void
 {
   for (const auto& subscription : observers_) {
@@ -867,16 +863,14 @@ auto Scene::NotifyObservers(const SceneMutationMask mutation_type,
     switch (mutation_type) {
     case SceneMutationMask::kScriptSlotActivated:
       DCHECK_NOTNULL_F(slot);
-      subscription.observer->OnScriptSlotActivated(
-        node_handle, slot_index, *slot);
+      subscription.observer->OnScriptSlotActivated(node_handle, slot_id, *slot);
       break;
     case SceneMutationMask::kScriptSlotChanged:
       DCHECK_NOTNULL_F(slot);
-      subscription.observer->OnScriptSlotChanged(
-        node_handle, slot_index, *slot);
+      subscription.observer->OnScriptSlotChanged(node_handle, slot_id, *slot);
       break;
     case SceneMutationMask::kScriptSlotDeactivated:
-      subscription.observer->OnScriptSlotDeactivated(node_handle, slot_index);
+      subscription.observer->OnScriptSlotDeactivated(node_handle, slot_id);
       break;
     case SceneMutationMask::kLightChanged:
       subscription.observer->OnLightChanged(node_handle);
@@ -886,6 +880,9 @@ auto Scene::NotifyObservers(const SceneMutationMask mutation_type,
       break;
     case SceneMutationMask::kTransformChanged:
       subscription.observer->OnTransformChanged(node_handle);
+      break;
+    case SceneMutationMask::kParentChanged:
+      subscription.observer->OnParentChanged(node_handle);
       break;
     case SceneMutationMask::kNodeDestroyed:
       subscription.observer->OnNodeDestroyed(node_handle);
@@ -908,38 +905,43 @@ auto Scene::SyncObservers() -> void
   mutation_dispatcher_->Dispatch(*mutation_collector_,
     internal::IMutationDispatcher::DispatchContext {
       .resolve_script_slot
-      = [this](const NodeHandle& node_handle,
-          const ScriptSlotIndex slot_index) -> const ScriptingComponent::Slot* {
-        return ResolveScriptSlot(node_handle, slot_index);
+      = [this](const NodeHandle& node_handle, const RuntimeScriptSlotId slot_id)
+        -> const ScriptingComponent::Slot* {
+        return ResolveScriptSlot(node_handle, slot_id);
       },
       .notify_script_observers
       = [this](const SceneMutationMask mutation_type,
-          const NodeHandle& node_handle, const ScriptSlotIndex slot_index,
+          const NodeHandle& node_handle, const RuntimeScriptSlotId slot_id,
           const ScriptingComponent::Slot* slot,
           const uint64_t sequence) -> void {
-        NotifyObservers(mutation_type, node_handle, slot_index, slot, sequence);
+        NotifyObservers(mutation_type, node_handle, slot_id, slot, sequence);
       },
       .notify_light_mutation = [this](const internal::LightMutation& mutation,
                                  const uint64_t sequence) -> void {
         NotifyObservers(SceneMutationMask::kLightChanged, mutation.node_handle,
-          ScriptSlotIndex {}, nullptr, sequence);
+          RuntimeScriptSlotId {}, nullptr, sequence);
       },
       .notify_camera_mutation = [this](const internal::CameraMutation& mutation,
                                   const uint64_t sequence) -> void {
         NotifyObservers(SceneMutationMask::kCameraChanged, mutation.node_handle,
-          ScriptSlotIndex {}, nullptr, sequence);
+          RuntimeScriptSlotId {}, nullptr, sequence);
       },
       .notify_transform_mutation
       = [this](const internal::TransformMutation& mutation,
           const uint64_t sequence) -> void {
         NotifyObservers(SceneMutationMask::kTransformChanged,
-          mutation.node_handle, ScriptSlotIndex {}, nullptr, sequence);
+          mutation.node_handle, RuntimeScriptSlotId {}, nullptr, sequence);
+      },
+      .notify_parent_mutation = [this](const internal::ParentMutation& mutation,
+                                  const uint64_t sequence) -> void {
+        NotifyObservers(SceneMutationMask::kParentChanged, mutation.node_handle,
+          RuntimeScriptSlotId {}, nullptr, sequence);
       },
       .notify_node_destroyed_mutation
       = [this](const internal::NodeDestroyedMutation& mutation,
           const uint64_t sequence) -> void {
         NotifyObservers(SceneMutationMask::kNodeDestroyed, mutation.node_handle,
-          ScriptSlotIndex {}, nullptr, sequence);
+          RuntimeScriptSlotId {}, nullptr, sequence);
       },
     });
   if (!hydration_mutation_collection_enabled_) {
@@ -965,6 +967,8 @@ auto Scene::GetMutationDispatchCounters() const noexcept
     .camera_records_dispatched = counters.camera_records_dispatched,
     .transform_records_coalesced_in = counters.transform_records_coalesced_in,
     .transform_records_dispatched = counters.transform_records_dispatched,
+    .parent_records_coalesced_in = counters.parent_records_coalesced_in,
+    .parent_records_dispatched = counters.parent_records_dispatched,
     .node_destroyed_records_dispatched
     = counters.node_destroyed_records_dispatched,
   };

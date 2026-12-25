@@ -106,6 +106,8 @@ public:
     -> void override;
   OXGN_SCN_API auto OnTransformChanged(const NodeHandle& node_handle) noexcept
     -> void override;
+  OXGN_SCN_API auto OnParentChanged(const NodeHandle& node_handle) noexcept
+    -> void override;
   OXGN_SCN_API auto OnNodeDestroyed(const NodeHandle& node_handle) noexcept
     -> void override;
 

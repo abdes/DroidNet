@@ -170,17 +170,18 @@ module. The first stays in the simulation, where nobody can reach it.
 
 ### One frame
 
-| Moment                 | What happens                                         |
-| ---------------------- | ---------------------------------------------------- |
-| 1. Steps               | None, one or several. The scene is not touched.      |
-| 2. Game                | Game code moves the lift and pushes crates.          |
-| 3. Commands            | The module gives the lift's place to the simulation. |
-| 4. Scene changes       | The module writes the crates' places to their nodes. |
-| 5. Parents to children | The scene computes where every node is in the world. |
-| 6. Picture             | Cameras, lights and objects are read and drawn.      |
+| Moment                 | What happens                                                                                           |
+| ---------------------- | ------------------------------------------------------------------------------------------------------ |
+| 1. Beginning           | When there is another scene, the module removes the bodies of the old one, and listens to the new one. |
+| 2. Commands            | Before a step, the module gives the simulation what the game has ordered since the last one.           |
+| 3. Steps               | None, one or several. The scene is not touched.                                                        |
+| 4. Game                | Game code moves the lift and pushes crates.                                                            |
+| 5. Scene changes       | The module writes the crates' places to their nodes.                                                   |
+| 6. Parents to children | The scene computes where every node is in the world.                                                   |
+| 7. Picture             | Cameras, lights and objects are read and drawn.                                                        |
 
 In the code these are the [phases](../../src/Oxygen/Core/PhaseRegistry.h)
-`kFixedSimulation`, `kGameplay` for 2 and 3, `kSceneMutation`,
+`kFrameStart`, `kFixedSimulation` for 2 and 3, `kGameplay`, `kSceneMutation`,
 `kTransformPropagation`, and the ones that follow.
 
 **The number of steps follows from the time that has passed.** At 144 pictures a
@@ -197,10 +198,15 @@ stands still while the game asks and decides, and every step sees complete
 commands. When the same command is given twice before a step, the last one
 counts. Pushes add up. A script can also push in its hook for the fixed step,
 which runs before the simulation computes this step, and then the push works in
-it. _Not built_ ([#167](https://github.com/abdes/DroidNet/issues/167)): the
-place of the lift comes one frame later than that, because the module
-[runs before](../../src/Oxygen/Core/EngineModule.h) the scene reports what game
-code wrote.
+it.
+
+**The module takes the commands right before the step**, in `kFixedSimulation`:
+the new places of nodes, and new or changed bodies. In a frame without a step,
+they wait. The modules of a phase run at the same time, but a phase begins only
+when the one before is over. So when a step begins, all game code of the frame
+before has finished, also code that had to wait for something. The scene has
+reported what was written up to `kTransformPropagation`. What is written later
+in a frame counts from the next one.
 
 **During game code**, the node of a crate has the place that the module wrote in
 the frame before. Whoever needs the newest one asks the body.
@@ -272,9 +278,10 @@ relative place, also at rest. The same holds when a node gets another parent
 
 _Not built_ ([#181](https://github.com/abdes/DroidNet/issues/181)): the scene
 [reports only the node that was written](../../src/Oxygen/Scene/SceneNode_Transform.cpp),
-not the ones below it, and no new parent. So a body below a moved parent stays
-behind while its picture goes along. A static body does not even follow its own
-node.
+or that got another parent, and the module does not look at the ones below it.
+So a body below a moved parent stays behind while its picture goes along. A
+static body does not even follow its own node, and a crate at rest does not keep
+its place when it gets another parent.
 
 **From the world to the parent.** The place of a crate is converted with the
 places of its parents as they are at that moment, before the scene computes them
@@ -492,6 +499,13 @@ is wrong, but the scene would have to know about movers.
 
 **D7. The physics module starts the physics of a scene.** _Rejected:_ each host
 does it. A second host needs a copy, and the copies differ.
+
+**D8. The module takes commands right before a step.** They are needed there,
+and not earlier. _Rejected:_ in `kGameplay`, as today. It would need what other
+modules do in the same phase, and these run at the same time. _Rejected:_ an
+order inside of `kGameplay`, in which physics comes after all others. The loop
+would get a rule for one module, for something that the end of a phase gives
+already.
 
 ## Limits
 

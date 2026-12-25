@@ -795,7 +795,7 @@ auto ExecuteBarrieredConcurrencyPhase(const std::vector<EngineModule*>& list,
   //   render contexts and scene prep.
   //
   // Therefore we enforce a two-step execution order in this phase:
-  // 1) all non-renderer modules complete, 2) renderer runs.
+  // 1) all non-renderer modules complete, 2) renderer runs, if there is one.
   if (phase == PhaseId::kPreRender) {
     EngineModule* renderer_module = nullptr;
     std::vector<EngineModule*> non_renderer_modules;
@@ -813,13 +813,6 @@ auto ExecuteBarrieredConcurrencyPhase(const std::vector<EngineModule*>& list,
       non_renderer_modules.push_back(m);
     }
 
-    if (renderer_module == nullptr) {
-      LOG_F(ERROR,
-        "ExecutePhase(kPreRender): RendererModule not found; skipping "
-        "PreRender phase");
-      co_return;
-    }
-
     std::vector<oxygen::co::Co<>> tasks;
     tasks.reserve(non_renderer_modules.size());
     for (auto* m : non_renderer_modules) {
@@ -830,8 +823,11 @@ auto ExecuteBarrieredConcurrencyPhase(const std::vector<EngineModule*>& list,
       co_await oxygen::co::AllOf(std::move(tasks));
     }
 
-    co_await RunHandlerImpl(
-      renderer_module->OnPreRender(ctx), renderer_module, ctx);
+    // A program without pictures, such as a server, has no renderer.
+    if (renderer_module != nullptr) {
+      co_await RunHandlerImpl(
+        renderer_module->OnPreRender(ctx), renderer_module, ctx);
+    }
     co_return;
   }
 

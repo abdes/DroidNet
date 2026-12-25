@@ -245,6 +245,57 @@ assert(actual == expected, actual)
 )lua");
 }
 
+//! Removing a script leaves the other ones of its node running: they are not
+//! started again, and miss no hook.
+NOLINT_TEST_F(ScriptInstanceTest, RemovedScriptLeavesTheOthersRunning)
+{
+  auto module = MakeModule();
+  ASSERT_TRUE(AttachModule(module));
+  const auto executable = CompileSlotExecutable(R"lua(
+local script = oxygen.script {
+  params = { tag = oxygen.param.string {} },
+}
+local function log(what, self)
+  table.insert(_G.__log, what .. ":" .. self.params.tag)
+end
+function script.on_start(self) log("start", self) end
+function script.on_gameplay(self, _dt) log("gameplay", self) end
+function script.on_destroy(self) log("destroy", self) end
+return script
+)lua",
+    SlotTestHash(2));
+  ASSERT_NE(executable, nullptr);
+  auto scene = std::make_shared<scene::Scene>("remove-first");
+  auto node = scene->CreateNode("node");
+  ASSERT_TRUE(AddTaggedSlot(node, 0, "a", executable));
+  ASSERT_TRUE(AddTaggedSlot(node, 0, "b", executable));
+  ASSERT_TRUE(AddTaggedSlot(node, 0, "c", executable));
+  ExpectLua(module, "_G.__log = {}");
+  engine::FrameContext frame;
+  frame.SetScene(observer_ptr { scene.get() });
+  RunGameplayFrame(module, frame);
+  scene->SyncObservers();
+
+  auto scripting = node.GetScripting();
+  ASSERT_TRUE(scripting.RemoveSlot(scripting.Slots().front()));
+  RunGameplayFrame(module, frame); // Before the scene has reported it.
+  scene->SyncObservers();
+  RunGameplayFrame(module, frame);
+
+  EXPECT_FALSE(frame.HasErrors());
+  ExpectLua(module, R"lua(
+local expected = table.concat({
+  "start:a", "start:b", "start:c",
+  "gameplay:a", "gameplay:b", "gameplay:c",
+  "gameplay:b", "gameplay:c",
+  "destroy:a",
+  "gameplay:b", "gameplay:c",
+}, ",")
+local actual = table.concat(_G.__log, ",")
+assert(actual == expected, actual)
+)lua");
+}
+
 //! `self` carries the owning node and read-only effective parameters, and
 //! methods resolve on the script table.
 NOLINT_TEST_F(ScriptInstanceTest, SelfCarriesNodeAndReadOnlyParameters)

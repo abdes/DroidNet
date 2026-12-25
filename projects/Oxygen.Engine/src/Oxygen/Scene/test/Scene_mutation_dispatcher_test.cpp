@@ -14,14 +14,14 @@
 #include <Oxygen/Scene/Internal/MutationTypes.h>
 #include <Oxygen/Scene/Internal/ScriptSlotMutationProcessor.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
-#include <Oxygen/Scene/Types/ScriptSlotIndex.h>
+#include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace {
 
 using oxygen::observer_ptr;
 using oxygen::scene::NodeHandle;
-using oxygen::scene::ScriptSlotIndex;
+using oxygen::scene::RuntimeScriptSlotId;
 using oxygen::scene::internal::CameraMutation;
 using oxygen::scene::internal::IScriptSlotMutationProcessor;
 using oxygen::scene::internal::LightMutation;
@@ -60,7 +60,7 @@ NOLINT_TEST(SceneMutationDispatcherTest,
   const NodeHandle script_node { 1, 1 };
   const NodeHandle light_node { 2, 1 };
   const NodeHandle camera_node { 3, 1 };
-  const auto script_slot = ScriptSlotIndex { 0 };
+  const auto script_slot = RuntimeScriptSlotId { 0 };
 
   collector->CollectScriptSlotActivated(script_node, script_slot);
   collector->CollectLightChanged(light_node);
@@ -91,9 +91,9 @@ NOLINT_TEST(SceneMutationDispatcherTest,
   EXPECT_EQ(script_processor.seen[0].type, ScriptSlotMutationType::kActivated);
   EXPECT_EQ(script_processor.seen[1].type, ScriptSlotMutationType::kChanged);
   EXPECT_EQ(script_processor.seen[0].node_handle, script_node);
-  EXPECT_EQ(script_processor.seen[0].slot_index, script_slot);
+  EXPECT_EQ(script_processor.seen[0].slot_id, script_slot);
   EXPECT_EQ(script_processor.seen[1].node_handle, script_node);
-  EXPECT_EQ(script_processor.seen[1].slot_index, script_slot);
+  EXPECT_EQ(script_processor.seen[1].slot_id, script_slot);
 
   ASSERT_EQ(light_notifications.size(), 1U);
   EXPECT_EQ(light_notifications[0].node_handle, light_node);

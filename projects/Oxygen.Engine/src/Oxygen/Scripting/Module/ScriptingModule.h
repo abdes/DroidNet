@@ -245,14 +245,14 @@ public:
     -> void override;
 
   OXGN_SCRP_API auto OnScriptSlotActivated(const scene::NodeHandle& node_handle,
-    scene::ScriptSlotIndex slot_index,
+    scene::RuntimeScriptSlotId slot_id,
     const scene::ScriptingComponent::Slot& slot) noexcept -> void override;
   OXGN_SCRP_API auto OnScriptSlotChanged(const scene::NodeHandle& node_handle,
-    scene::ScriptSlotIndex slot_index,
+    scene::RuntimeScriptSlotId slot_id,
     const scene::ScriptingComponent::Slot& slot) noexcept -> void override;
   OXGN_SCRP_API auto OnScriptSlotDeactivated(
     const scene::NodeHandle& node_handle,
-    scene::ScriptSlotIndex slot_index) noexcept -> void override;
+    scene::RuntimeScriptSlotId slot_id) noexcept -> void override;
 
   //! For testing only. Should never be used for engine runtime.
   OXGN_SCRP_NDAPI auto ExecuteScript(const ScriptExecutionRequest& request)
@@ -295,7 +295,7 @@ public:
 private:
   struct SlotRuntimeKey {
     scene::NodeHandle node_handle;
-    scene::ScriptSlotIndex slot_index;
+    scene::RuntimeScriptSlotId slot_id;
 
     [[nodiscard]] auto operator==(const SlotRuntimeKey&) const noexcept -> bool
       = default;
@@ -306,7 +306,7 @@ private:
       -> std::size_t
     {
       std::size_t seed = std::hash<scene::NodeHandle> {}(key.node_handle);
-      HashCombine(seed, key.slot_index);
+      HashCombine(seed, key.slot_id);
       return seed;
     }
   };
@@ -324,6 +324,8 @@ private:
     std::string source_name;
     //! Slot context of the instance's diagnostics.
     std::string node_name;
+    //! Where the slot is on its node now; it moves up when one before it is
+    //! removed.
     uint32_t slot_index { 0 };
     base::Sha256Digest last_known_fingerprint {};
     int instance_env_ref { -1 };
@@ -336,7 +338,8 @@ private:
     bool faulted { false };
     uint64_t event_owner_id { 0 };
     Uuid component_incarnation;
-    std::optional<scene::ScriptingComponent::Slot> slot_identity;
+    //! The slot as it was when the instance was made, for diagnostics.
+    std::optional<scene::ScriptingComponent::Slot> slot;
   };
 
   //! Per-frame instance hooks, each run in instance order.

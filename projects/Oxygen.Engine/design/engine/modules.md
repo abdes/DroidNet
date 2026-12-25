@@ -116,16 +116,16 @@ cannot do without: when it refuses, the program does not start.
 In a phase, modules begin in the order of their priorities, the lowest first.
 Usual modules take something between the ones of the engine:
 
-| Priority       | Module                                                                 | Why there                                                    |
-| -------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------ |
-| 0              | Commands, [input](../../src/Oxygen/Input/Docs)                         | All others should see their effect in the same frame         |
-| 1              | [Scripts](../scripting/README.md)                                      | They decide what the others then do                          |
-| 500            | The main module of an application, by custom                           |                                                              |
-| 1000           | The debug panels                                                       |                                                              |
-| Fourth to last | What [remembers movement](../../src/Oxygen/SceneSync) for the renderer | It keeps what has been decided, directly before it is needed |
-| Third to last  | [Physics](../physics/scene-and-simulation.md)                          | It takes what scripts and the application have ordered       |
-| Second to last | What tells the [observers of the scene](../../src/Oxygen/SceneSync)    | All changes of the phase have been made                      |
-| Last           | [The renderer](../vortex/README.md)                                    | It draws what the others have left                           |
+| Priority       | Module                                                                 | Why there                                                                                 |
+| -------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| 0              | Commands, [input](../../src/Oxygen/Input/Docs)                         | All others should see their effect in the same frame                                      |
+| 1              | [Scripts](../scripting/README.md)                                      | They decide what the others then do                                                       |
+| 500            | The main module of an application, by custom                           |                                                                                           |
+| 1000           | The debug panels                                                       |                                                                                           |
+| Fourth to last | What [remembers movement](../../src/Oxygen/SceneSync) for the renderer | It keeps what has been decided, directly before it is needed                              |
+| Third to last  | [Physics](../physics/scene-and-simulation.md)                          | It steps after the scripts have pushed, and then writes to the nodes where the bodies are |
+| Second to last | What tells the [observers of the scene](../../src/Oxygen/SceneSync)    | All changes of the phase have been made                                                   |
+| Last           | [The renderer](../vortex/README.md)                                    | It draws what the others have left                                                        |
 
 Except for 0, 500 and the one of physics, these numbers are reserved: nobody
 else can have them, and the modules that they belong to can have no other.
@@ -133,7 +133,8 @@ Otherwise a new module could move in between without anybody noticing.
 
 There is one exception to the order. In `kPreRender` the renderer waits until
 all others have finished, also those that had to wait for something. It needs
-what they prepare.
+what they prepare. Without a renderer, as on a server, the others have their
+turn all the same.
 
 What the order means when a module has to wait is in the
 [execution model](execution-model.md#the-turn-of-a-module).

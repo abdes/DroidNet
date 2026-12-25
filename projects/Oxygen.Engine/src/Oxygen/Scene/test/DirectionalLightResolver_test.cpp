@@ -8,6 +8,12 @@
 #include <string>
 #include <utility>
 
+#include <glm/ext/quaternion_float.hpp>
+#include <glm/ext/quaternion_trigonometric.hpp>
+#include <glm/geometric.hpp>
+#include <glm/trigonometric.hpp>
+#include <glm/vec3.hpp>
+
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/DirectionalLightResolver.h>
 #include <Oxygen/Scene/Light/LightValidation.h>
@@ -166,5 +172,40 @@ NOLINT_TEST_F(
   ASSERT_TRUE(primary.DetachLight());
   Add("Replacement", AtmosphereLightSlot::kSecondary);
   EXPECT_TRUE(resolver.ResolveSecondarySun());
+}
+
+//! The sun turns with its parents, whichever way it came to follow them.
+NOLINT_TEST_F(DirectionalLightResolverTest, SunTurnsWhenItGetsAnotherParent)
+{
+  auto sun = Add("Sun", AtmosphereLightSlot::kPrimary);
+  auto crane = scene_->CreateNode("Turned crane");
+  const auto turn
+    = glm::angleAxis(glm::radians(90.0F), glm::vec3 { 1.0F, 0.0F, 0.0F });
+  ASSERT_TRUE(crane.GetTransform().SetLocalRotation(turn));
+  Flush();
+  const auto& resolver = scene_->GetDirectionalLightResolver();
+  const auto direction = [&resolver] -> glm::vec3 {
+    return Present(resolver.ResolvePrimarySun()).EmittedRayDirectionWs();
+  };
+  const auto before = direction();
+  const auto turned = turn * before;
+  ASSERT_LT(glm::dot(before, turned), 0.5F);
+
+  ASSERT_TRUE(scene_->ReparentNode(sun, crane, false));
+  Flush();
+  EXPECT_NEAR(glm::dot(direction(), turned), 1.0F, 1.0e-5F);
+
+  sun.GetFlags().SetLocalValue(SceneNodeFlags::kIgnoreParentTransform, true);
+  scene_->Update();
+  scene_->SyncObservers();
+  EXPECT_NEAR(glm::dot(direction(), before), 1.0F, 1.0e-5F);
+
+  sun.GetFlags().SetLocalValue(SceneNodeFlags::kIgnoreParentTransform, false);
+  Flush();
+  EXPECT_NEAR(glm::dot(direction(), turned), 1.0F, 1.0e-5F);
+
+  ASSERT_TRUE(scene_->MakeNodeRoot(sun, false));
+  Flush();
+  EXPECT_NEAR(glm::dot(direction(), before), 1.0F, 1.0e-5F);
 }
 } // namespace

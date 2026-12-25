@@ -165,8 +165,8 @@ auto PhysicsModule::GetPriority() const noexcept -> engine::ModulePriority
 auto PhysicsModule::GetSupportedPhases() const noexcept
   -> engine::ModulePhaseMask
 {
-  return engine::MakeModuleMask<core::PhaseId::kFixedSimulation,
-    core::PhaseId::kGameplay, core::PhaseId::kSceneMutation>();
+  return engine::MakeModuleMask<core::PhaseId::kFrameStart,
+    core::PhaseId::kFixedSimulation, core::PhaseId::kSceneMutation>();
 }
 
 auto PhysicsModule::GetSyncDiagnostics() const noexcept -> SyncDiagnostics
@@ -597,18 +597,17 @@ auto PhysicsModule::OnShutdown() noexcept -> void
   aggregate_bindings_.Clear();
 }
 
-auto PhysicsModule::OnGameplay(observer_ptr<engine::FrameContext> context)
-  -> co::Co<>
+auto PhysicsModule::OnFrameStart(
+  const observer_ptr<engine::FrameContext> context) -> void
 {
   DCHECK_NOTNULL_F(context.get());
-  DCHECK_EQ_F(context->GetCurrentPhase(), core::PhaseId::kGameplay,
-    "PhysicsModule::OnGameplay must run only during kGameplay.");
-  CHECK_NOTNULL_F(physics_system_.get());
-  CHECK_F(
-    world_id_ != kInvalidWorldId, "PhysicsModule world id must be valid.");
-
+  DCHECK_EQ_F(context->GetCurrentPhase(), core::PhaseId::kFrameStart,
+    "PhysicsModule::OnFrameStart must run only during kFrameStart.");
   SyncSceneObserver(context);
+}
 
+auto PhysicsModule::FlushStructuralChanges() -> void
+{
   const auto flush_result
     = physics_system_->Bodies().FlushStructuralChanges(world_id_);
   CHECK_F(flush_result.has_value(),
@@ -630,15 +629,11 @@ auto PhysicsModule::OnGameplay(observer_ptr<engine::FrameContext> context)
     = physics_system_->SoftBodies().FlushStructuralChanges(world_id_);
   CHECK_F(soft_body_flush_result.has_value(),
     "PhysicsModule failed to flush deferred soft-body structural changes.");
+}
 
-  const auto scene = context->GetScene();
-  if (scene == nullptr) {
-    pending_transform_updates_.clear();
-    co_return;
-  }
-
-  const auto fixed_delta_seconds = FixedDeltaSeconds(context);
-  auto& body_api = physics_system_->Bodies();
+auto PhysicsModule::PushKinematicPoses(
+  scene::Scene& scene, const float fixed_delta_seconds) -> void
+{
   std::vector<BodyId> batched_body_ids {};
   std::vector<Vec3> batched_positions {};
   std::vector<Quat> batched_rotations {};
@@ -646,34 +641,33 @@ auto PhysicsModule::OnGameplay(observer_ptr<engine::FrameContext> context)
   batched_positions.reserve(pending_transform_updates_.size());
   batched_rotations.reserve(pending_transform_updates_.size());
   for (const auto& node_handle : pending_transform_updates_) {
-    diagnostics_.gameplay_push_attempts += 1;
+    diagnostics_.kinematic_push_attempts += 1;
 
     const auto node_it = node_to_binding_.find(node_handle);
     if (node_it == node_to_binding_.end()) {
-      diagnostics_.gameplay_push_skipped_untracked += 1;
+      diagnostics_.kinematic_push_skipped_untracked += 1;
       continue;
     }
 
     const auto* binding = bindings_.FindExclusive(node_it->second);
     if (binding == nullptr) {
-      diagnostics_.gameplay_push_skipped_untracked += 1;
+      diagnostics_.kinematic_push_skipped_untracked += 1;
       continue;
     }
     if (binding->body_type != body::BodyType::kKinematic) {
-      diagnostics_.gameplay_push_skipped_non_kinematic += 1;
+      diagnostics_.kinematic_push_skipped_non_kinematic += 1;
       continue;
     }
 
-    const auto node = scene->GetNode(node_handle);
+    const auto node = scene.GetNode(node_handle);
     if (!node.has_value() || !node->IsValid()) {
-      diagnostics_.gameplay_push_skipped_missing_node += 1;
+      diagnostics_.kinematic_push_skipped_missing_node += 1;
       continue;
     }
 
-    // kGameplay runs before kTransformPropagation, so the propagated world
-    // cache may be stale (or dirty) for poses authored this frame. Compose
-    // the authoritative scene pose from the local transform chain instead,
-    // matching the dynamic-pull path's pre-propagation convention.
+    // The world transforms are those of the last update, and the node may have
+    // been written since. The local transforms are always up to date, which is
+    // also what the pull of dynamic bodies works with.
     const auto world_trs = BuildWorldTrsFromLocalChain(*node);
     DCHECK_F(world_trs.has_value(),
       "PhysicsModule kinematic push expects a resolvable local transform "
@@ -686,32 +680,19 @@ auto PhysicsModule::OnGameplay(observer_ptr<engine::FrameContext> context)
         : Quat(1.0F, 0.0F, 0.0F, 0.0F));
   }
 
-  if (batched_body_ids.empty()) {
-    pending_transform_updates_.clear();
-    co_return;
-  }
-
-  if (fixed_delta_seconds > 0.0F) {
-    const auto batch_result
-      = body_api.MoveKinematicBatch(world_id_, batched_body_ids,
-        batched_positions, batched_rotations, fixed_delta_seconds);
-    CHECK_F(batch_result.has_value(),
-      "PhysicsModule failed to batch-push kinematic body poses to physics.");
-    CHECK_EQ_F(batch_result.value(), batched_body_ids.size(),
-      "PhysicsModule batch kinematic push count mismatch.");
-    diagnostics_.gameplay_push_success += batch_result.value();
-  } else {
-    for (size_t i = 0; i < batched_body_ids.size(); ++i) {
-      const auto result = body_api.SetBodyPose(world_id_, batched_body_ids[i],
-        batched_positions[i], batched_rotations[i]);
-      CHECK_F(result.has_value(),
-        "PhysicsModule failed to push kinematic body pose to physics.");
-      diagnostics_.gameplay_push_success += 1;
-    }
-  }
   pending_transform_updates_.clear();
+  if (batched_body_ids.empty()) {
+    return;
+  }
 
-  co_return;
+  const auto batch_result
+    = physics_system_->Bodies().MoveKinematicBatch(world_id_, batched_body_ids,
+      batched_positions, batched_rotations, fixed_delta_seconds);
+  CHECK_F(batch_result.has_value(),
+    "PhysicsModule failed to batch-push kinematic body poses to physics.");
+  CHECK_EQ_F(batch_result.value(), batched_body_ids.size(),
+    "PhysicsModule batch kinematic push count mismatch.");
+  diagnostics_.kinematic_push_success += batch_result.value();
 }
 
 auto PhysicsModule::OnFixedSimulation(
@@ -727,6 +708,11 @@ auto PhysicsModule::OnFixedSimulation(
   const auto fixed_delta_seconds = FixedDeltaSeconds(context);
   if (fixed_delta_seconds <= 0.0F) {
     co_return;
+  }
+
+  FlushStructuralChanges();
+  if (const auto scene = context->GetScene(); scene != nullptr) {
+    PushKinematicPoses(*scene, fixed_delta_seconds);
   }
 
   const auto step_result = physics_system_->Worlds().Step(
@@ -746,8 +732,6 @@ auto PhysicsModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
   CHECK_NOTNULL_F(physics_system_.get());
   CHECK_F(
     world_id_ != kInvalidWorldId, "PhysicsModule world id must be valid.");
-
-  SyncSceneObserver(context);
 
   const auto scene = context->GetScene();
   if (scene == nullptr) {
@@ -912,6 +896,16 @@ auto PhysicsModule::OnTransformChanged(
   }
 }
 
+auto PhysicsModule::OnParentChanged(
+  const scene::NodeHandle& node_handle) noexcept -> void
+{
+  // A body that the game moves goes where its node is now. A character keeps
+  // its place in the simulation: nobody has written its node.
+  if (node_to_binding_.contains(node_handle)) {
+    pending_transform_updates_.insert(node_handle);
+  }
+}
+
 auto PhysicsModule::OnNodeDestroyed(
   const scene::NodeHandle& node_handle) noexcept -> void
 {
@@ -1007,6 +1001,7 @@ auto PhysicsModule::SyncSceneObserver(
     [[maybe_unused]] const auto registered = observed_scene_->RegisterObserver(
       observer_ptr<scene::ISceneObserver> { this },
       scene::SceneMutationMask::kTransformChanged
+        | scene::SceneMutationMask::kParentChanged
         | scene::SceneMutationMask::kNodeDestroyed);
     DCHECK_F(registered,
       "PhysicsModule failed to register scene observer for mutations.");

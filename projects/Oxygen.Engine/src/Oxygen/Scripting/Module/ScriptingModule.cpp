@@ -11,7 +11,6 @@
 #include <cstdint>
 #include <exception>
 #include <filesystem>
-#include <limits>
 #include <memory>
 #include <optional>
 #include <ranges>
@@ -50,7 +49,7 @@
 #include <Oxygen/Scene/SceneNodeImpl.h>
 #include <Oxygen/Scene/Scripting/ScriptingComponent.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
-#include <Oxygen/Scene/Types/ScriptSlotIndex.h>
+#include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
 #include <Oxygen/Scripting/Analysis/DiagnosticRenderer.h>
 #include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
 #include <Oxygen/Scripting/Bindings/Contracts/IScriptBindingPack.h>
@@ -1016,31 +1015,30 @@ auto ScriptingModule::InvokePhaseHook(const std::string_view hook_name,
 }
 
 auto ScriptingModule::OnScriptSlotActivated(
-  const scene::NodeHandle& node_handle, const scene::ScriptSlotIndex slot_index,
+  const scene::NodeHandle& node_handle,
+  const scene::RuntimeScriptSlotId slot_id,
   const scene::ScriptingComponent::Slot& slot) noexcept -> void
 {
   // A seeded runtime may precede the mutation dispatcher's first activation
   // notification. Reconcile its executable now, including old owner retirement.
   UpdateSlot(
-    SlotRuntimeKey { .node_handle = node_handle, .slot_index = slot_index },
-    slot);
+    SlotRuntimeKey { .node_handle = node_handle, .slot_id = slot_id }, slot);
 }
 
 auto ScriptingModule::OnScriptSlotChanged(const scene::NodeHandle& node_handle,
-  const scene::ScriptSlotIndex slot_index,
+  const scene::RuntimeScriptSlotId slot_id,
   const scene::ScriptingComponent::Slot& slot) noexcept -> void
 {
   UpdateSlot(
-    SlotRuntimeKey { .node_handle = node_handle, .slot_index = slot_index },
-    slot);
+    SlotRuntimeKey { .node_handle = node_handle, .slot_id = slot_id }, slot);
 }
 
 auto ScriptingModule::OnScriptSlotDeactivated(
   const scene::NodeHandle& node_handle,
-  const scene::ScriptSlotIndex slot_index) noexcept -> void
+  const scene::RuntimeScriptSlotId slot_id) noexcept -> void
 {
   DeactivateSlot(
-    SlotRuntimeKey { .node_handle = node_handle, .slot_index = slot_index });
+    SlotRuntimeKey { .node_handle = node_handle, .slot_id = slot_id });
 }
 
 auto ScriptingModule::EnsureSceneObservation(
@@ -1086,28 +1084,17 @@ auto ScriptingModule::EnsureSceneObservation(
 
       if (node.HasScripting()) {
         const auto scripting = node.GetScripting();
-        const auto slots = scripting.Slots();
-        constexpr auto kMaxSlotIndex = std::numeric_limits<uint32_t>::max();
-        if (slots.size() > kMaxSlotIndex) {
-          LOG_F(ERROR,
-            "Skipping scripting slot hydration for node {}: slot count {} "
-            "exceeds uint32 range",
-            nostd::to_string(node.GetHandle()), slots.size());
-        } else {
-          for (size_t i = 0; i < slots.size(); ++i) {
-            const auto& slot = slots.subspan(i, 1).front();
-            if (slot.Executable() == nullptr || slot.IsDisabled()) {
-              continue;
-            }
-
-            ActivateSlot(
-              SlotRuntimeKey {
-                .node_handle = node.GetHandle(),
-                .slot_index
-                = scene::ScriptSlotIndex { static_cast<uint32_t>(i) },
-              },
-              slot);
+        for (const auto& slot : scripting.Slots()) {
+          if (slot.Executable() == nullptr || slot.IsDisabled()) {
+            continue;
           }
+
+          ActivateSlot(
+            SlotRuntimeKey {
+              .node_handle = node.GetHandle(),
+              .slot_id = slot.Id(),
+            },
+            slot);
         }
       }
 
@@ -1195,10 +1182,11 @@ auto ScriptingModule::SortActiveSlots() -> void
   if (active_slots_sorted_) {
     return;
   }
-  const auto order = [](const ActiveScriptSlot& slot)
-    -> std::tuple<int, unsigned int, unsigned int> {
+  // Later slots of a node have higher ids, so ids are in the order of slots.
+  using Rank = std::tuple<int32_t, unsigned int, uint64_t>;
+  const auto order = [](const ActiveScriptSlot& slot) -> Rank {
     return { slot.execution_order, slot.key.node_handle.Index(),
-      slot.key.slot_index.get() };
+      slot.key.slot_id.get() };
   };
   std::ranges::sort(
     active_frame_slots_, [&order](const auto& lhs, const auto& rhs) -> auto {
@@ -1288,10 +1276,14 @@ auto ScriptingModule::PrepareInstance(const SlotRuntimeKey& key,
     return nullptr;
   }
   const auto slots = node->GetScripting().Slots();
-  if (key.slot_index >= slots.size()) {
+  const auto slot_it
+    = std::ranges::find_if(slots, [&key](const auto& candidate) -> bool {
+        return candidate.Id() == key.slot_id;
+      });
+  if (slot_it == slots.end()) {
     return nullptr;
   }
-  const auto& slot = slots.subspan(key.slot_index.get(), 1).front();
+  const auto& slot = *slot_it;
   if (slot.IsDisabled() || slot.Executable() == nullptr) {
     return nullptr;
   }
@@ -1299,11 +1291,14 @@ auto ScriptingModule::PrepareInstance(const SlotRuntimeKey& key,
   // In-place reloads and same-hash executable replacements need not emit
   // scene slot mutations. Reconcile against the attached slot every phase.
   auto& runtime = slot_runtimes_[key];
+  runtime.slot_index = static_cast<uint32_t>(slot_it - slots.begin());
   if (runtime.executable != slot.Executable()
     || runtime.last_known_fingerprint
       != ExecutableFingerprint(*slot.Executable())
     || !IsCurrentSlotRuntime(key, runtime)) {
-    EndInstance(runtime);
+    const auto slot_index = runtime.slot_index;
+    EndInstance(runtime); // Resets the state.
+    runtime.slot_index = slot_index;
     if (auto failure = CreateInstance(key, runtime, *node, slot)) {
       FaultInstance(runtime, context, "load", std::move(*failure));
     }
@@ -1324,8 +1319,7 @@ auto ScriptingModule::CreateInstance(const SlotRuntimeKey& key,
     = slot.Asset() ? slot.Asset()->GetAssetKey() : data::AssetKey {};
   state.source_name = SlotSourceName(slot);
   state.node_name = std::string(node.GetName());
-  state.slot_index = static_cast<uint32_t>(key.slot_index.get());
-  state.slot_identity = slot;
+  state.slot = slot;
   const auto owner_impl = node.GetImpl();
   if (!owner_impl) {
     return SlotDiagnostic(
@@ -1336,7 +1330,7 @@ auto ScriptingModule::CreateInstance(const SlotRuntimeKey& key,
                              .IncarnationId();
   state.component_incarnation = incarnation;
   state.event_owner_id = bindings::CreateEventListenerOwner(lua_state_,
-    [scene = observed_scene_, key, incarnation, slot_identity = slot,
+    [scene = observed_scene_, key, incarnation,
       executable = std::weak_ptr<const ScriptExecutable>(state.executable),
       fingerprint = state.last_known_fingerprint] -> bool {
       const auto owner_scene = scene.lock();
@@ -1357,18 +1351,10 @@ auto ScriptingModule::CreateInstance(const SlotRuntimeKey& key,
       if (component.IncarnationId() != incarnation) {
         return false;
       }
-      const auto index = component.TryGetSlotIndex(slot_identity);
-      if (!index || *index != key.slot_index) {
-        return false;
-      }
-      const auto slots = component.Slots();
-      if (index->get() >= slots.size()) {
-        return false;
-      }
-      const auto& current = slots.subspan(index->get(), 1U).front();
-      return !current.IsDisabled()
-        && current.Executable() == expected_executable
-        && ExecutableFingerprint(*current.Executable()) == fingerprint;
+      const auto* const current = component.TryGetSlot(key.slot_id);
+      return current != nullptr && !current->IsDisabled()
+        && current->Executable() == expected_executable
+        && ExecutableFingerprint(*current->Executable()) == fingerprint;
     });
   const bindings::ScopedEventListenerOwner owner_scope(
     lua_state_, state.event_owner_id);
@@ -1519,8 +1505,7 @@ auto ScriptingModule::RuntimeDiagnostic(const SlotRuntimeState& state,
     .entry_name = hook_name,
     .sources = diagnostic_sources_.get(),
     .is_unset_reference = [&state](const std::string_view name) -> bool {
-      return state.slot_identity.has_value()
-        && IsUnsetReference(*state.slot_identity, name);
+      return state.slot.has_value() && IsUnsetReference(*state.slot, name);
     },
   });
 }
@@ -1601,7 +1586,7 @@ auto ScriptingModule::EndInstance(SlotRuntimeState& state) -> void
 auto ScriptingModule::IsCurrentSlotRuntime(
   const SlotRuntimeKey& key, const SlotRuntimeState& state) const -> bool
 {
-  if (!state.slot_identity || state.component_incarnation.IsNil()) {
+  if (state.component_incarnation.IsNil()) {
     return false;
   }
   const auto scene = observed_scene_.lock();
@@ -1618,7 +1603,7 @@ auto ScriptingModule::IsCurrentSlotRuntime(
   }
   const auto& component = impl->get().GetComponent<scene::ScriptingComponent>();
   return component.IncarnationId() == state.component_incarnation
-    && component.TryGetSlotIndex(*state.slot_identity) == key.slot_index;
+    && component.TryGetSlot(key.slot_id) != nullptr;
 }
 
 auto ScriptingModule::ReportEventDispatchErrors(
@@ -1653,7 +1638,7 @@ auto ScriptingModule::ReportEventDispatchErrors(
         message.append(" (node=")
           .append(nostd::to_string(key.node_handle))
           .append(" slot=")
-          .append(std::to_string(key.slot_index.get()))
+          .append(std::to_string(runtime.slot_index))
           .append(")");
         break;
       }

@@ -153,6 +153,9 @@ auto Scene::ApplyFlags(const LiveNode& node) -> bool
     != flags.GetEffectiveValue(SceneNodeFlags::kIgnoreParentTransform)) {
     // The node now stands somewhere else, though nobody moved it.
     NoteMoved(node.handle, *node.impl);
+    if (node.impl->AsGraphNode().GetParent().IsValid()) {
+      NotifyParentChanged(node.handle);
+    }
   }
   if (applied) {
     NotifyLightFlagsChanged(node);
@@ -200,6 +203,13 @@ auto Scene::UpdatePlaces(const LiveNode& changed) -> void
         waiting.push_back(child);
       }
     });
+  }
+}
+
+auto Scene::NotifyParentChanged(const NodeHandle& handle) const -> void
+{
+  if (const auto collector = AsMutationCollector(); collector != nullptr) {
+    collector->CollectParentChanged(handle);
   }
 }
 

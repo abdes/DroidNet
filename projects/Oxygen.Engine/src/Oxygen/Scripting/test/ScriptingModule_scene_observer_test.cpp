@@ -680,9 +680,8 @@ return script
   EXPECT_NE(replacement.IncarnationId(), old_incarnation);
   // Both the reused component-local slot ID and executable would otherwise
   // match the old owner; the runtime incarnation must distinguish replacement.
-  EXPECT_EQ(
-    replacement.TryGetSlotIndex(old_slot), scene::ScriptSlotIndex { 0 });
   ASSERT_EQ(replacement.Slots().size(), 1U);
+  EXPECT_EQ(replacement.Slots().front().Id(), old_slot.Id());
   EXPECT_EQ(replacement.Slots().front().Executable(), executable);
   const auto result = module.ExecuteScript(ScriptExecutionRequest {
     .source_text = ScriptSourceText { R"lua(

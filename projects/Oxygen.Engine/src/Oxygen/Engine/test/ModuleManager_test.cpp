@@ -8,6 +8,7 @@
 #include <memory>
 #include <ranges>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -35,6 +36,7 @@ using oxygen::engine::EngineModule;
 using oxygen::engine::FrameContext;
 using oxygen::engine::MakeModuleMask;
 using oxygen::engine::ModuleManager;
+using oxygen::engine::ModulePhaseMask;
 using oxygen::engine::ModulePriority;
 using oxygen::engine::test::AsyncModule;
 using oxygen::engine::test::DummyModule;
@@ -181,6 +183,69 @@ NOLINT_TEST_F(
   // Assert
   EXPECT_EQ(scopes.events,
     (std::vector<std::string> { "first", "end", "second", "end" }));
+}
+
+//! Writes its name to a list when it has its turn in `kPreRender`.
+class PreRenderModule final : public EngineModule {
+  OXYGEN_TYPED(PreRenderModule)
+
+public:
+  PreRenderModule(std::string name, const ModulePriority priority,
+    std::vector<std::string>& turns)
+    : name_(std::move(name))
+    , priority_(priority)
+    , turns_(&turns)
+  {
+  }
+
+  [[nodiscard]] auto GetName() const noexcept -> std::string_view override
+  {
+    return name_;
+  }
+  [[nodiscard]] auto GetPriority() const noexcept -> ModulePriority override
+  {
+    return priority_;
+  }
+  [[nodiscard]] auto GetSupportedPhases() const noexcept
+    -> ModulePhaseMask override
+  {
+    return MakeModuleMask<PhaseId::kPreRender>();
+  }
+  auto OnPreRender(observer_ptr<FrameContext> /*context*/) -> Co<> override
+  {
+    turns_->push_back(name_);
+    co_return;
+  }
+
+private:
+  std::string name_;
+  ModulePriority priority_;
+  observer_ptr<std::vector<std::string>> turns_;
+};
+
+//! A server has no renderer. Its other modules still have their turn.
+NOLINT_TEST_F(ModuleManagerBasicTest, PreRenderRunsWithAndWithoutARenderer)
+{
+  std::vector<std::string> turns;
+  const auto run_phase = [this] -> void {
+    TestEventLoop loop;
+    FrameContext ctx;
+    oxygen::co::Run(loop, [&] -> Co<> {
+      co_await mgr_.ExecutePhase(
+        PhaseId::kPreRender, observer_ptr<FrameContext> { &ctx });
+    });
+    EXPECT_FALSE(ctx.HasErrors());
+  };
+  mgr_.RegisterModule(
+    std::make_unique<PreRenderModule>("panel", ModulePriority { 10 }, turns));
+  run_phase();
+  EXPECT_EQ(turns, (std::vector<std::string> { "panel" }));
+
+  turns.clear();
+  mgr_.RegisterModule(std::make_unique<PreRenderModule>(
+    "renderer", oxygen::engine::kRendererModulePriority, turns));
+  run_phase();
+  EXPECT_EQ(turns, (std::vector<std::string> { "panel", "renderer" }));
 }
 
 //! Verify unregistering modules removes them from manager and rebuilds phase

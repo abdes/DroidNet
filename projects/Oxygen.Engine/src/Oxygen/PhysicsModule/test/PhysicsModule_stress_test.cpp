@@ -60,7 +60,7 @@ NOLINT_TEST_F(PhysicsModuleStressTest, SceneSwitchBodyCharacterChurnCleansState)
   for (size_t i = 0; i < kIterations; ++i) {
     {
       SetActiveScene(scene_a);
-      RunGameplay();
+      RunFrameStart();
       auto body_node = scene_a->CreateNode("stress-a-body");
       ASSERT_TRUE(body_node.IsValid());
       ASSERT_TRUE(AttachBody(body_node, body::BodyType::kDynamic).has_value());
@@ -69,7 +69,7 @@ NOLINT_TEST_F(PhysicsModuleStressTest, SceneSwitchBodyCharacterChurnCleansState)
 
     {
       SetActiveScene(scene_b);
-      RunGameplay();
+      RunFrameStart();
       EXPECT_TRUE(FakeState().bodies.empty());
       EXPECT_TRUE(FakeState().characters.empty());
 
@@ -85,7 +85,7 @@ NOLINT_TEST_F(PhysicsModuleStressTest, SceneSwitchBodyCharacterChurnCleansState)
   }
 
   SetActiveScene(std::make_shared<scene::Scene>("PhysicsStressSceneFinal"));
-  RunGameplay();
+  RunFrameStart();
   EXPECT_TRUE(FakeState().bodies.empty());
   EXPECT_TRUE(FakeState().characters.empty());
 }

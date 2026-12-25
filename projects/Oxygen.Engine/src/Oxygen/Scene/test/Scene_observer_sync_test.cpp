@@ -22,7 +22,7 @@
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Scripting/ScriptingComponent.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
-#include <Oxygen/Scene/Types/ScriptSlotIndex.h>
+#include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace {
@@ -67,37 +67,37 @@ private:
 
 struct ScriptSlotEvent final {
   NodeHandle node_handle;
-  oxygen::scene::ScriptSlotIndex slot_index;
+  oxygen::scene::RuntimeScriptSlotId slot_id;
 };
 
 class TestSceneObserver final : public ISceneObserver {
 public:
   auto OnScriptSlotActivated(const NodeHandle& node_handle,
-    const oxygen::scene::ScriptSlotIndex slot_index,
+    const oxygen::scene::RuntimeScriptSlotId slot_id,
     const ScriptingComponent::Slot& /*slot*/) noexcept -> void override
   {
     activated.push_back(ScriptSlotEvent {
       .node_handle = node_handle,
-      .slot_index = slot_index,
+      .slot_id = slot_id,
     });
   }
 
   auto OnScriptSlotChanged(const NodeHandle& node_handle,
-    const oxygen::scene::ScriptSlotIndex slot_index,
+    const oxygen::scene::RuntimeScriptSlotId slot_id,
     const ScriptingComponent::Slot& /*slot*/) noexcept -> void override
   {
     changed.push_back(ScriptSlotEvent {
       .node_handle = node_handle,
-      .slot_index = slot_index,
+      .slot_id = slot_id,
     });
   }
 
   auto OnScriptSlotDeactivated(const NodeHandle& node_handle,
-    const oxygen::scene::ScriptSlotIndex slot_index) noexcept -> void override
+    const oxygen::scene::RuntimeScriptSlotId slot_id) noexcept -> void override
   {
     deactivated.push_back(ScriptSlotEvent {
       .node_handle = node_handle,
-      .slot_index = slot_index,
+      .slot_id = slot_id,
     });
   }
 
@@ -283,7 +283,7 @@ NOLINT_TEST(SceneMutationObserverSyncTest, ChangedExecutableEmitsChangedEvent)
   scene->SyncObservers();
   ASSERT_EQ(observer.changed.size(), 1U);
   EXPECT_EQ(observer.changed.front().node_handle, node.GetHandle());
-  EXPECT_EQ(observer.changed.front().slot_index.get(), 0U);
+  EXPECT_EQ(observer.changed.front().slot_id, scripting.Slots().front().Id());
 }
 
 NOLINT_TEST(SceneMutationObserverSyncTest,
@@ -328,12 +328,64 @@ NOLINT_TEST(SceneMutationObserverSyncTest, RemovedSlotEmitsDeactivatedEvent)
     slots.front(), std::make_shared<const HashExecutable>(1001)));
   scene->SyncObservers();
 
+  const auto removed_id = slots.front().Id();
   ASSERT_TRUE(scripting.RemoveSlot(slots.front()));
 
   scene->SyncObservers();
   ASSERT_EQ(observer.deactivated.size(), 1U);
   EXPECT_EQ(observer.deactivated.front().node_handle, node.GetHandle());
-  EXPECT_EQ(observer.deactivated.front().slot_index.get(), 0U);
+  EXPECT_EQ(observer.deactivated.front().slot_id, removed_id);
+}
+
+//! Who begins to observe reads from the scene which slots are active. It must
+//! hear when one of them stops, also before the scene has reported it as
+//! active.
+NOLINT_TEST(
+  SceneMutationObserverSyncTest, SlotRemovedBeforeTheFirstSyncIsReported)
+{
+  auto [scene, node] = BuildSceneWithScriptSlot();
+  ASSERT_NE(scene, nullptr);
+  auto scripting = node.GetScripting();
+  ASSERT_TRUE(scripting.MarkSlotReady(
+    scripting.Slots().front(), std::make_shared<const HashExecutable>(1001)));
+  TestSceneObserver observer;
+  ASSERT_TRUE(scene->RegisterObserver(oxygen::observer_ptr { &observer }));
+  const auto removed_id = scripting.Slots().front().Id();
+
+  ASSERT_TRUE(scripting.RemoveSlot(scripting.Slots().front()));
+  scene->SyncObservers();
+
+  EXPECT_TRUE(observer.activated.empty());
+  ASSERT_EQ(observer.deactivated.size(), 1U);
+  EXPECT_EQ(observer.deactivated.front().slot_id, removed_id);
+}
+
+//! Removing a slot moves the ones behind it up. Their events still name them.
+NOLINT_TEST(SceneMutationObserverSyncTest, SlotBehindARemovedOneKeepsItsName)
+{
+  auto [scene, node] = BuildSceneWithScriptSlot();
+  ASSERT_NE(scene, nullptr);
+  auto scripting = node.GetScripting();
+  ASSERT_TRUE(scripting.AddSlot(MakeScriptAsset()));
+  for (const auto& slot : scripting.Slots()) {
+    ASSERT_TRUE(scripting.MarkSlotReady(
+      slot, std::make_shared<const HashExecutable>(1001)));
+  }
+  TestSceneObserver observer;
+  scene->SyncObservers();
+  ASSERT_TRUE(scene->RegisterObserver(oxygen::observer_ptr { &observer }));
+  const auto first_id = scripting.Slots().front().Id();
+  const auto second_id = scripting.Slots().back().Id();
+
+  ASSERT_TRUE(scripting.RemoveSlot(scripting.Slots().front()));
+  ASSERT_TRUE(scripting.MarkSlotReady(
+    scripting.Slots().front(), std::make_shared<const HashExecutable>(2002)));
+  scene->SyncObservers();
+
+  ASSERT_EQ(observer.deactivated.size(), 1U);
+  EXPECT_EQ(observer.deactivated.front().slot_id, first_id);
+  ASSERT_EQ(observer.changed.size(), 1U);
+  EXPECT_EQ(observer.changed.front().slot_id, second_id);
 }
 
 NOLINT_TEST(

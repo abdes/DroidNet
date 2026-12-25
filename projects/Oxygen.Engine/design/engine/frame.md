@@ -103,28 +103,28 @@ What they promise:
 
 ### The phases
 
-| Phase                    | What happens                                                                          | What may be changed   |
-| ------------------------ | ------------------------------------------------------------------------------------- | --------------------- |
-| `kFrameStart`            | Requests, time and variables take effect. Commands run. A new scene is shown          | The engine            |
-| `kInput`                 | Keys and mouse become [actions](../content/input-assets.md)                           | The game              |
-| `kNetworkReconciliation` | What the server says about the world is applied                                       | The game              |
-| `kRandomSeedManagement`  | Everybody who throws dice in this frame gets their seed                               | The game              |
-| `kFixedSimulation`       | Once for each [fixed step](time.md#fixed-steps): scripts, then physics                | The game              |
-| `kGameplay`              | The game decides: scripts, then the application, then physics takes its orders        | The game              |
-| `kSceneMutation`         | Nodes come and go. Physics writes the places of the bodies to their nodes             | The game              |
-| `kTransformPropagation`  | The places of all nodes in the world are computed                                     | The game              |
-| `kPublishViews`          | The application says what is looked at, and from where                                | The frame, the engine |
-| `kSnapshot`              | What was decided is copied, and does not change any more                              | The frame             |
-| `kParallelTasks`         | Heavy work that [only reads](execution-model.md#work-for-this-frame) the copy         | Nothing               |
-| `kPostParallel`          | The results of this work are put together                                             | The game, the frame   |
-| `kGuiUpdate`             | Panels, toolbars and the console are laid out                                         | The frame, the engine |
-| `kPreRender`             | What is needed to draw is collected and sent to the graphics card                     | The frame, the engine |
-| `kRender`                | The views are drawn                                                                   | The frame, the engine |
-| `kCompositing`           | The pictures of the views, and what lies over them, become one                        | The frame             |
-| `kPresent`               | The pictures go to the screen                                                         | Nothing               |
-| `kAsyncPoll`             | Work of many frames is [asked if it is ready](execution-model.md#work-of-many-frames) | The engine            |
-| `kBudgetAdapt`           | The time that a frame may take is compared with what it took                          | Nothing               |
-| `kFrameEnd`              | Everybody tidies up                                                                   | Nothing               |
+| Phase                    | What happens                                                                                             | What may be changed   |
+| ------------------------ | -------------------------------------------------------------------------------------------------------- | --------------------- |
+| `kFrameStart`            | Requests, time and variables take effect. Commands run. A new scene is shown                             | The engine            |
+| `kInput`                 | Keys and mouse become [actions](../content/input-assets.md)                                              | The game              |
+| `kNetworkReconciliation` | What the server says about the world is applied                                                          | The game              |
+| `kRandomSeedManagement`  | Everybody who throws dice in this frame gets their seed                                                  | The game              |
+| `kFixedSimulation`       | Once for each [fixed step](time.md#fixed-steps): scripts, then physics, which takes its orders and steps | The game              |
+| `kGameplay`              | The game decides: scripts, then the application                                                          | The game              |
+| `kSceneMutation`         | Nodes come and go. Physics writes the places of the bodies to their nodes                                | The game              |
+| `kTransformPropagation`  | The places of all nodes in the world are computed                                                        | The game              |
+| `kPublishViews`          | The application says what is looked at, and from where                                                   | The frame, the engine |
+| `kSnapshot`              | What was decided is copied, and does not change any more                                                 | The frame             |
+| `kParallelTasks`         | Heavy work that [only reads](execution-model.md#work-for-this-frame) the copy                            | Nothing               |
+| `kPostParallel`          | The results of this work are put together                                                                | The game, the frame   |
+| `kGuiUpdate`             | Panels, toolbars and the console are laid out                                                            | The frame, the engine |
+| `kPreRender`             | What is needed to draw is collected and sent to the graphics card                                        | The frame, the engine |
+| `kRender`                | The views are drawn                                                                                      | The frame, the engine |
+| `kCompositing`           | The pictures of the views, and what lies over them, become one                                           | The frame             |
+| `kPresent`               | The pictures go to the screen                                                                            | Nothing               |
+| `kAsyncPoll`             | Work of many frames is [asked if it is ready](execution-model.md#work-of-many-frames)                    | The engine            |
+| `kBudgetAdapt`           | The time that a frame may take is compared with what it took                                             | Nothing               |
+| `kFrameEnd`              | Everybody tidies up                                                                                      | Nothing               |
 
 There are three things that can be changed. **The game** is what the player
 would call the world: nodes, bodies, scores. **The frame** is what is made for
@@ -199,8 +199,8 @@ sequenceDiagram
 2. `kFixedSimulation` has one step in this frame. It is computed with what was
    known before.
 3. `kGameplay`: the script of the crane hears the action (F1).
-4. It turns the crane, and gives the crate a push. Physics takes this at the end
-   of gameplay, for the next step.
+4. It turns the crane, and gives the crate a push. Physics takes this right
+   before its next step.
 5. `kSceneMutation`: physics writes where the crate is after the step.
 6. `kTransformPropagation`: the crane, its hook, the crate and the lamp get
    their places in the world.

@@ -15,7 +15,7 @@
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/Scripting/ScriptingComponent.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
-#include <Oxygen/Scene/Types/ScriptSlotIndex.h>
+#include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
 
 namespace oxygen::scene::internal {
 
@@ -23,7 +23,7 @@ namespace {
 
   struct ScriptSlotKey final {
     NodeHandle node_handle;
-    ScriptSlotIndex slot_index;
+    RuntimeScriptSlotId slot_id;
 
     [[nodiscard]] auto operator==(const ScriptSlotKey&) const noexcept -> bool
       = default;
@@ -34,7 +34,7 @@ namespace {
       -> size_t
     {
       size_t seed = std::hash<NodeHandle> {}(key.node_handle);
-      oxygen::HashCombine(seed, key.slot_index);
+      oxygen::HashCombine(seed, key.slot_id);
       return seed;
     }
   };
@@ -55,39 +55,38 @@ namespace {
     {
       const ScriptSlotKey key {
         .node_handle = mutation.node_handle,
-        .slot_index = mutation.slot_index,
+        .slot_id = mutation.slot_id,
       };
 
       switch (mutation.type) {
       case ScriptSlotMutationType::kActivated:
       case ScriptSlotMutationType::kChanged: {
-        const auto* slot = resolve_slot(key.node_handle, key.slot_index);
+        const auto* slot = resolve_slot(key.node_handle, key.slot_id);
         if (slot == nullptr || !IsScriptSlotActive(*slot)) {
-          if (synced_script_slots_.erase(key) > 0) {
-            notify_observers(SceneMutationMask::kScriptSlotDeactivated,
-              key.node_handle, key.slot_index, nullptr);
-          }
+          // It has stopped since. Its deactivation follows in this drain.
           break;
         }
 
         const auto inserted = synced_script_slots_.insert(key).second;
         if (inserted) {
           notify_observers(SceneMutationMask::kScriptSlotActivated,
-            key.node_handle, key.slot_index, slot);
+            key.node_handle, key.slot_id, slot);
         } else if (mutation.type == ScriptSlotMutationType::kChanged) {
           // MarkSlotReady records only actual executable changes. Comparing
           // against the live slot here loses a queued change when an earlier
           // activation observes that same final executable during this drain.
           notify_observers(SceneMutationMask::kScriptSlotChanged,
-            key.node_handle, key.slot_index, slot);
+            key.node_handle, key.slot_id, slot);
         }
         break;
       }
       case ScriptSlotMutationType::kDeactivated: {
-        if (synced_script_slots_.erase(key) > 0) {
-          notify_observers(SceneMutationMask::kScriptSlotDeactivated,
-            key.node_handle, key.slot_index, nullptr);
-        }
+        // Observers hear of it even when they were never told that the slot
+        // was active: one that began to observe later has read that from the
+        // scene, and must learn that it is over.
+        synced_script_slots_.erase(key);
+        notify_observers(SceneMutationMask::kScriptSlotDeactivated,
+          key.node_handle, key.slot_id, nullptr);
         break;
       }
       }
@@ -98,7 +97,7 @@ namespace {
     {
       for (const auto& key : synced_script_slots_) {
         mutation_collector.CollectScriptSlotDeactivated(
-          key.node_handle, key.slot_index);
+          key.node_handle, key.slot_id);
       }
     }
 

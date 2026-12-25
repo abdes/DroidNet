@@ -433,11 +433,9 @@ Physics while it runs, and how a scene describes it.
 | [#136]                                         | 🐞  | Fault             | What is authored for a vehicle is dropped or overwritten           |
 | [#258]                                         | 🐞  | Bug               | Removing a joint whose body is gone crashes                        |
 | [#259]                                         | 🐞  | Bug               | A hull with damaged data crashes                                   |
-| [#266]                                         | 🐞  | Bug               | A script cannot make a body in the first frame of a scene          |
 | [#267]                                         | 🐞  | Bug               | A shape made by a script loses its settings when it is used        |
 | [#268]                                         | 🐞  | Bug               | Scripts get numbers of bodies where they need nodes                |
 | [#269]                                         | 🐞  | Bug               | Scripts are offered soft bodies and vehicles that they cannot make |
-| [#273]                                         | 🐞  | Bug               | A shape that is added in scene mutation misses the next steps      |
 | [#132]                                         | 🧩  | Partly&nbsp;built | Joints that break. The cook refuses them                           |
 | [#134]                                         | 🧩  | Partly&nbsp;built | Joints that start with a motor. The cook refuses them              |
 | [#135]                                         | 🧩  | Partly&nbsp;built | Whether joined bodies collide. The cook refuses it                 |
@@ -1557,14 +1555,12 @@ original text is in Git:
 [#263]: https://github.com/abdes/DroidNet/issues/263
 [#264]: https://github.com/abdes/DroidNet/issues/264
 [#265]: https://github.com/abdes/DroidNet/issues/265
-[#266]: https://github.com/abdes/DroidNet/issues/266
 [#267]: https://github.com/abdes/DroidNet/issues/267
 [#268]: https://github.com/abdes/DroidNet/issues/268
 [#269]: https://github.com/abdes/DroidNet/issues/269
 [#270]: https://github.com/abdes/DroidNet/issues/270
 [#271]: https://github.com/abdes/DroidNet/issues/271
 [#272]: https://github.com/abdes/DroidNet/issues/272
-[#273]: https://github.com/abdes/DroidNet/issues/273
 [#274]: https://github.com/abdes/DroidNet/issues/274
 [#275]: https://github.com/abdes/DroidNet/issues/275
 [#276]: https://github.com/abdes/DroidNet/issues/276

@@ -64,6 +64,22 @@ template <> struct MutationTraits<TransformMutation> {
   }
 };
 
+template <> struct MutationTraits<ParentMutation> {
+  static constexpr bool kCoalescible = true;
+  using KeyType = NodeHandle;
+
+  [[nodiscard]] static auto Key(const ParentMutation& mutation) -> KeyType
+  {
+    return mutation.node_handle;
+  }
+
+  static auto Merge(ParentMutation& existing, const ParentMutation& next)
+    -> void
+  {
+    existing = next;
+  }
+};
+
 template <> struct MutationTraits<NodeDestroyedMutation> {
   // Destruction notifications are not coalesced; each record is significant.
   static constexpr bool kCoalescible = false;

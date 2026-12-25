@@ -151,12 +151,10 @@ and is a sensor or not as a whole. The settings for this on a shape are
 
 Some changes are expensive, such as another shape for a body, which is built
 anew from all of its shapes. A domain notes them, and does them all when it is
-told to. The physics module tells it once in a frame, after game code and before
-the next step (S3). Ten changes to one body cost as much as one. _Not built_
-([#273](https://github.com/abdes/DroidNet/issues/273)) for changes that are made
-while the scene changes: the module has told the domains before, in gameplay,
-and does so again only after the steps of the next frame. While the game is
-paused it does not tell them at all.
+told to. The physics module tells it
+[right before a step](scene-and-simulation.md#one-frame) (S3), so a step sees
+all changes, whenever they were made. Ten changes to one body cost as much as
+one.
 
 Creating and removing a body does not wait. Neither does a push, a speed or the
 gas pedal of a cart: these are commands and not changes of the structure.

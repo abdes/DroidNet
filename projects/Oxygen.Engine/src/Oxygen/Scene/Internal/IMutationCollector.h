@@ -21,16 +21,17 @@ public:
   virtual auto ClearMutations() -> void = 0;
 
   virtual auto CollectScriptSlotActivated(
-    const NodeHandle& node_handle, ScriptSlotIndex slot_index) -> void = 0;
+    const NodeHandle& node_handle, RuntimeScriptSlotId slot_id) -> void = 0;
   virtual auto CollectScriptSlotChanged(
-    const NodeHandle& node_handle, ScriptSlotIndex slot_index) -> void = 0;
+    const NodeHandle& node_handle, RuntimeScriptSlotId slot_id) -> void = 0;
   virtual auto CollectScriptSlotDeactivated(
-    const NodeHandle& node_handle, ScriptSlotIndex slot_index) -> void = 0;
+    const NodeHandle& node_handle, RuntimeScriptSlotId slot_id) -> void = 0;
 
   virtual auto CollectLightChanged(const NodeHandle& node_handle) -> void = 0;
   virtual auto CollectCameraChanged(const NodeHandle& node_handle) -> void = 0;
   virtual auto CollectTransformChanged(const NodeHandle& node_handle) -> void
     = 0;
+  virtual auto CollectParentChanged(const NodeHandle& node_handle) -> void = 0;
   virtual auto CollectNodeDestroyed(const NodeHandle& node_handle) -> void = 0;
 
   virtual auto DrainMutations() -> std::vector<MutationRecord> = 0;

@@ -17,6 +17,7 @@
 #include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/test/SceneTest.h>
 #include <Oxygen/Testing/GTest.h>
 
@@ -863,6 +864,58 @@ NOLINT_TEST_F(SceneReparentTest,
     ExpectQuatNear(child_transform.GetWorldRotation(), original_world_rot));
   GCHECK_F(
     ExpectVec3Near(child_transform.GetWorldScale(), original_world_scale));
+}
+
+//! The node keeps the place that it has now, also when it, its old parent or
+//! its new parent was moved since the last update.
+NOLINT_TEST_F(
+  SceneReparentTest, ReparentNode_KeepsThePlaceOfThisFrameNotOfTheLastUpdate)
+{
+  constexpr auto kNear = 1.0e-4F;
+  auto hierarchy = CreateDualParentWithChild();
+  UpdateSceneTransforms();
+  auto& child_transform = GetTransformComponent(hierarchy.child);
+
+  ASSERT_TRUE(
+    hierarchy.parentA.GetTransform().SetLocalPosition(MakeVec3(10, 0, 0)));
+  ASSERT_TRUE(hierarchy.parentB.GetTransform().SetLocalTransform(
+    MakeVec3(0, 4, 0), QuatFromEuler(0, 90, 0), MakeVec3(2, 2, 2)));
+  ASSERT_TRUE(
+    hierarchy.child.GetTransform().SetLocalPosition(MakeVec3(1, 2, 3)));
+  ASSERT_TRUE(scene_->ReparentNode(hierarchy.child, hierarchy.parentB, true));
+  UpdateSceneTransforms();
+  GCHECK_F(ExpectVec3Near(
+    child_transform.GetWorldPosition(), MakeVec3(11, 2, 3), kNear));
+  GCHECK_F(
+    ExpectVec3Near(child_transform.GetWorldScale(), MakeVec3(1, 1, 1), kNear));
+
+  // Twice in one frame, and in the end without a parent.
+  ASSERT_TRUE(
+    hierarchy.child.GetTransform().SetLocalPosition(MakeVec3(0, 0, 0)));
+  ASSERT_TRUE(scene_->ReparentNode(hierarchy.child, hierarchy.parentA, true));
+  ASSERT_TRUE(scene_->MakeNodeRoot(hierarchy.child, true));
+  UpdateSceneTransforms();
+  GCHECK_F(ExpectVec3Near(
+    child_transform.GetWorldPosition(), MakeVec3(0, 4, 0), kNear));
+}
+
+//! A node that ignores its parent stands where its local transform says.
+NOLINT_TEST_F(SceneReparentTest, ReparentNode_KeepsThePlaceOfANodeThatIgnoresIt)
+{
+  auto hierarchy = CreateDualParentWithChild();
+  ASSERT_TRUE(
+    hierarchy.parentB.GetTransform().SetLocalPosition(MakeVec3(7, 0, 0)));
+  ASSERT_TRUE(
+    hierarchy.child.GetTransform().SetLocalPosition(MakeVec3(1, 2, 3)));
+  hierarchy.child.GetFlags().SetLocalValue(
+    oxygen::scene::SceneNodeFlags::kIgnoreParentTransform, true);
+
+  ASSERT_TRUE(scene_->ReparentNode(hierarchy.child, hierarchy.parentB, true));
+  UpdateSceneTransforms();
+
+  auto& child_transform = GetTransformComponent(hierarchy.child);
+  GCHECK_F(
+    ExpectVec3Near(child_transform.GetWorldPosition(), MakeVec3(1, 2, 3)));
 }
 
 // -----------------------------------------------------------------------------

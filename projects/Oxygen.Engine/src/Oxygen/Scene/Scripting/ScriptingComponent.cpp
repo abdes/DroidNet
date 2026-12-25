@@ -8,7 +8,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <iterator>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -27,7 +26,7 @@
 #include <Oxygen/Scene/Internal/IMutationCollector.h>
 #include <Oxygen/Scene/Scripting/ScriptingComponent.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
-#include <Oxygen/Scene/Types/ScriptSlotIndex.h>
+#include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
 
 namespace oxygen::scene {
 
@@ -44,7 +43,7 @@ auto ScriptingComponent::AddSlot(std::shared_ptr<const data::ScriptAsset> asset,
 {
   slots_.emplace_back();
   auto& slot = slots_.back();
-  slot.slot_id_ = next_slot_id_++;
+  slot.slot_id_ = RuntimeScriptSlotId { next_slot_id_++ };
   slot.execution_order_ = execution_order;
   slot.asset_ = std::move(asset);
   slot.compile_state_ = Slot::CompileState::kPendingCompilation;
@@ -58,25 +57,20 @@ auto ScriptingComponent::RemoveSlot(const Slot& slot) -> bool
   if (it == slots_.end()) {
     return false;
   }
-  const auto slot_index
-    = ScriptSlotIndex(static_cast<uint32_t>(std::distance(slots_.begin(), it)));
+  const auto slot_id = it->slot_id_;
   const bool was_active = IsActive(*it);
   slots_.erase(it);
   if (was_active && mutation_collector_) {
-    mutation_collector_->CollectScriptSlotDeactivated(owner_node_, slot_index);
+    mutation_collector_->CollectScriptSlotDeactivated(owner_node_, slot_id);
   }
   return true;
 }
 
-auto ScriptingComponent::TryGetSlotIndex(const Slot& slot) const noexcept
-  -> std::optional<ScriptSlotIndex>
+auto ScriptingComponent::TryGetSlot(
+  const RuntimeScriptSlotId slot_id) const noexcept -> const Slot*
 {
-  const auto it = FindSlotById(slot.slot_id_);
-  if (it == slots_.end()) {
-    return std::nullopt;
-  }
-  return ScriptSlotIndex(
-    static_cast<uint32_t>(std::distance(slots_.begin(), it)));
+  const auto it = FindSlotById(slot_id);
+  return it != slots_.end() ? std::to_address(it) : nullptr;
 }
 
 auto ScriptingComponent::SetParameter(
@@ -233,8 +227,6 @@ auto ScriptingComponent::MarkSlotReady(const Slot& slot,
     return false;
   }
 
-  const auto slot_index = ScriptSlotIndex(
-    static_cast<uint32_t>(std::distance(slots_.begin(), slot_it)));
   const bool was_active = IsActive(*slot_it);
   const auto prev_hash
     = was_active ? slot_it->Executable()->ContentHash() : base::Sha256Digest {};
@@ -246,9 +238,11 @@ auto ScriptingComponent::MarkSlotReady(const Slot& slot,
 
   if (mutation_collector_) {
     if (!was_active) {
-      mutation_collector_->CollectScriptSlotActivated(owner_node_, slot_index);
+      mutation_collector_->CollectScriptSlotActivated(
+        owner_node_, slot_it->slot_id_);
     } else if (slot_it->Executable()->ContentHash() != prev_hash) {
-      mutation_collector_->CollectScriptSlotChanged(owner_node_, slot_index);
+      mutation_collector_->CollectScriptSlotChanged(
+        owner_node_, slot_it->slot_id_);
     }
   }
   return true;
@@ -262,8 +256,6 @@ auto ScriptingComponent::MarkSlotCompilationFailed(
     return false;
   }
 
-  const auto slot_index = ScriptSlotIndex(
-    static_cast<uint32_t>(std::distance(slots_.begin(), slot_it)));
   const bool was_active = IsActive(*slot_it);
 
   if (slot_it->compile_state_ == Slot::CompileState::kCompilationFailed) {
@@ -277,7 +269,8 @@ auto ScriptingComponent::MarkSlotCompilationFailed(
   LOG_F(WARNING, "slot state set to compilation failed: {}",
     slot_it->diagnostics_.back().message);
   if (was_active && mutation_collector_) {
-    mutation_collector_->CollectScriptSlotDeactivated(owner_node_, slot_index);
+    mutation_collector_->CollectScriptSlotDeactivated(
+      owner_node_, slot_it->slot_id_);
   }
   return true;
 }
@@ -287,10 +280,10 @@ auto ScriptingComponent::EmitActiveSlotDeactivations() const -> void
   if (!mutation_collector_) {
     return;
   }
-  for (size_t i = 0; i < slots_.size(); ++i) {
-    if (IsActive(slots_.at(i))) {
+  for (const auto& slot : slots_) {
+    if (IsActive(slot)) {
       mutation_collector_->CollectScriptSlotDeactivated(
-        owner_node_, ScriptSlotIndex(static_cast<uint32_t>(i)));
+        owner_node_, slot.slot_id_);
     }
   }
 }
@@ -303,10 +296,10 @@ auto ScriptingComponent::BindToOwner(NodeHandle owner_node,
   if (!mutation_collector_) {
     return;
   }
-  for (size_t i = 0; i < slots_.size(); ++i) {
-    if (IsActive(slots_.at(i))) {
+  for (const auto& slot : slots_) {
+    if (IsActive(slot)) {
       mutation_collector_->CollectScriptSlotActivated(
-        owner_node_, ScriptSlotIndex(static_cast<uint32_t>(i)));
+        owner_node_, slot.slot_id_);
     }
   }
 }
@@ -319,15 +312,16 @@ auto ScriptingComponent::Clone() const -> std::unique_ptr<Component>
   return clone;
 }
 
-auto ScriptingComponent::FindSlotById(const uint64_t slot_id) noexcept
-  -> std::vector<Slot>::iterator
+auto ScriptingComponent::FindSlotById(
+  const RuntimeScriptSlotId slot_id) noexcept -> std::vector<Slot>::iterator
 {
   return std::ranges::find_if(slots_, [slot_id](const Slot& candidate) -> bool {
     return candidate.slot_id_ == slot_id;
   });
 }
 
-auto ScriptingComponent::FindSlotById(const uint64_t slot_id) const noexcept
+auto ScriptingComponent::FindSlotById(
+  const RuntimeScriptSlotId slot_id) const noexcept
   -> std::vector<Slot>::const_iterator
 {
   return std::ranges::find_if(slots_, [slot_id](const Slot& candidate) -> bool {

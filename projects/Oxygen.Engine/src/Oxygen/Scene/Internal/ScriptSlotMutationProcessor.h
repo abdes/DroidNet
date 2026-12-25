@@ -22,9 +22,9 @@ public:
   virtual ~IScriptSlotMutationProcessor() = default;
 
   using ResolveScriptSlotFn = std::function<const ScriptingComponent::Slot*(
-    const NodeHandle& node_handle, ScriptSlotIndex slot_index)>;
+    const NodeHandle& node_handle, RuntimeScriptSlotId slot_id)>;
   using NotifyObserversFn = std::function<void(SceneMutationMask mutation_type,
-    const NodeHandle& node_handle, ScriptSlotIndex slot_index,
+    const NodeHandle& node_handle, RuntimeScriptSlotId slot_id,
     const ScriptingComponent::Slot* slot)>;
 
   virtual auto Process(const ScriptSlotMutation& mutation,

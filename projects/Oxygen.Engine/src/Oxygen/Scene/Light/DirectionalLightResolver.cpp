@@ -103,6 +103,7 @@ auto DirectionalLightResolver::Bind(const observer_ptr<Scene> scene) -> void
     static_cast<void>(
       scene_->RegisterObserver(observer_ptr<ISceneObserver> { this },
         SceneMutationMask::kLightChanged | SceneMutationMask::kTransformChanged
+          | SceneMutationMask::kParentChanged
           | SceneMutationMask::kNodeDestroyed));
   }
   MarkDirty();
@@ -178,6 +179,12 @@ auto DirectionalLightResolver::OnLightChanged(
 }
 
 auto DirectionalLightResolver::OnTransformChanged(
+  const NodeHandle& /*node_handle*/) noexcept -> void
+{
+  MarkDirty();
+}
+
+auto DirectionalLightResolver::OnParentChanged(
   const NodeHandle& /*node_handle*/) noexcept -> void
 {
   MarkDirty();

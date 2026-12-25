@@ -55,11 +55,8 @@ NOLINT_TEST(PhysicsModuleBackendSmokeTest, InjectedBackendRunsBasicLifecycle)
     engine::ModulePriority { 100U }, std::move(physics_system_result.value()));
   co::testing::TestEventLoop loop {};
 
-  frame.SetCurrentPhase(core::PhaseId::kGameplay, Tag::Get());
-  co::Run(loop, [&]() -> co::Co<> {
-    co_await module->OnGameplay(observer_ptr<engine::FrameContext> { &frame });
-    co_return;
-  });
+  frame.SetCurrentPhase(core::PhaseId::kFrameStart, Tag::Get());
+  module->OnFrameStart(observer_ptr<engine::FrameContext> { &frame });
 
   auto node = scene->CreateNode("smoke-node");
   ASSERT_TRUE(node.IsValid());
