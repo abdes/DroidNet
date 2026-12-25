@@ -216,9 +216,7 @@ auto MainModule::OnAttachedImpl(
 {
   DCHECK_NOTNULL_F(engine, "expecting a valid engine");
 
-  if (!InitInputBindings()) {
-    return nullptr;
-  }
+  CreateInput();
 
   auto shell = std::make_unique<DemoShell>();
   const auto demo_root
@@ -439,7 +437,7 @@ auto MainModule::OnGameplay(observer_ptr<engine::FrameContext> context)
   co_return;
 }
 
-auto MainModule::InitInputBindings() noexcept -> bool
+auto MainModule::CreateInput() -> void
 {
   using oxygen::input::Action;
   using oxygen::input::ActionTriggerPressed;
@@ -447,11 +445,6 @@ auto MainModule::InitInputBindings() noexcept -> bool
   using oxygen::input::InputActionMapping;
   using oxygen::input::InputMappingContext;
   using platform::InputSlots;
-
-  if (!Host().input_system) {
-    LOG_F(ERROR, "InputSystem not available; skipping input bindings");
-    return false;
-  }
 
   launch_action_ = oxygen::input::MakeCodeAction(
     kInputOwner, "launch", ActionValueType::kBool);
@@ -461,11 +454,6 @@ auto MainModule::InitInputBindings() noexcept -> bool
     kInputOwner, "nudge left", ActionValueType::kBool);
   nudge_right_action_ = oxygen::input::MakeCodeAction(
     kInputOwner, "nudge right", ActionValueType::kBool);
-
-  Host().input_system->AddAction(launch_action_);
-  Host().input_system->AddAction(reset_action_);
-  Host().input_system->AddAction(nudge_left_action_);
-  Host().input_system->AddAction(nudge_right_action_);
 
   gameplay_input_ctx_
     = oxygen::input::MakeCodeContext(kInputOwner, "physics gameplay");
@@ -502,11 +490,17 @@ auto MainModule::InitInputBindings() noexcept -> bool
     mapping->AddTrigger(pressed);
     gameplay_input_ctx_->AddMapping(mapping);
   }
+}
 
-  Host().input_system->AddMappingContext(gameplay_input_ctx_, 0);
-  Host().input_system->ActivateMappingContext(gameplay_input_ctx_);
-
-  return true;
+auto MainModule::InstallInput(engine::InputSystem& input) -> void
+{
+  Base::InstallInput(input);
+  input.AddAction(launch_action_);
+  input.AddAction(reset_action_);
+  input.AddAction(nudge_left_action_);
+  input.AddAction(nudge_right_action_);
+  input.AddMappingContext(gameplay_input_ctx_, 0);
+  input.ActivateMappingContext(gameplay_input_ctx_);
 }
 
 auto MainModule::ResolvePhysicsModule() -> observer_ptr<physics::PhysicsModule>

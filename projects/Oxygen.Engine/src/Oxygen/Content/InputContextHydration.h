@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <memory>
 
 #include <Oxygen/Content/api_export.h>
@@ -32,5 +33,20 @@ namespace oxygen::content {
   const data::InputMappingContextAsset& asset, IAssetLoader& loader,
   engine::InputSystem& input_system)
   -> std::shared_ptr<input::InputMappingContext>;
+
+//! A loaded context and the priority it starts with.
+struct StartingInputContext {
+  std::shared_ptr<const data::InputMappingContextAsset> asset;
+  std::int32_t priority { 0 };
+};
+
+//! Hydrates a context, adds it with its priority and activates it.
+/*!
+ A context the input system has already keeps its priority and is only
+ activated. Returns false, changing nothing, when the context cannot be
+ hydrated; the log says why.
+*/
+OXGN_CNTT_API auto StartInputContext(const StartingInputContext& context,
+  IAssetLoader& loader, engine::InputSystem& input_system) -> bool;
 
 } // namespace oxygen::content

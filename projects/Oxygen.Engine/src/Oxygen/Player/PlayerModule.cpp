@@ -30,6 +30,7 @@
 #include <Oxygen/Console/Console.h>
 #include <Oxygen/Content/ContentMounts.h>
 #include <Oxygen/Content/IAssetLoader.h>
+#include <Oxygen/Content/InputContextHydration.h>
 #include <Oxygen/Control/EventLog.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/Types/AssetKey.h>
@@ -114,7 +115,6 @@ namespace {
   struct LoadInputs {
     observer_ptr<content::IAssetLoader> loader;
     observer_ptr<scripting::IScriptCompilationService> compiler;
-    observer_ptr<engine::InputSystem> input;
     observer_ptr<control::EventLog> events;
     PathFinder path_finder;
     //! The content of the launch file; it replaces what is mounted.
@@ -152,6 +152,8 @@ struct SessionLoad {
   bool finished { false };
   //! The instantiated scene; null when the load failed.
   std::shared_ptr<scene::Scene> scene;
+  //! The input contexts the scene starts with.
+  std::vector<content::StartingInputContext> input_contexts;
   //! Why the load failed.
   std::string failure;
   //! The code of a refused scene or mount; empty for other failures.
@@ -220,10 +222,10 @@ namespace {
         .asset = std::move(pending->asset),
         .target = observer_ptr { scene.get() },
         .scripts = observer_ptr { &scripts },
-        .input = in.input,
       },
       *in.loader);
 
+    load->input_contexts = std::move(instance.input_contexts);
     load->issues = std::move(instance.issues);
     for (auto& outcome : instance.scripts) {
       for (auto& diagnostic : outcome.diagnostics) {
@@ -442,7 +444,6 @@ auto PlayerModule::OnSessionBegin(
       LoadInputs {
         .loader = engine->GetAssetLoader(),
         .compiler = observer_ptr { &engine->GetScriptCompilationService() },
-        .input = Host().input_system,
         .events = events_,
         .path_finder = engine->GetPathFinder(),
         .mounts = launch_.mounts,
@@ -610,6 +611,7 @@ auto PlayerModule::FinishLoad() -> void
   }
   scene_ = load->scene;
   Stage().Stage(scene_);
+  Stage().SetStagedInputContexts(std::move(load->input_contexts));
   with_height_fog_ = IsHeightFogRequested(*scene_);
   with_local_fog_ = HasEnabledLocalFog(*scene_);
   status_.clear();

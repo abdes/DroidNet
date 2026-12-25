@@ -20,6 +20,7 @@
 #include <Oxygen/Base/Types/Geometry.h>
 #include <Oxygen/Config/PathFinder.h>
 #include <Oxygen/Content/CollisionShapeData.h>
+#include <Oxygen/Content/InputContextHydration.h>
 #include <Oxygen/Content/ResourceKey.h>
 #include <Oxygen/Content/ResourceTable.h>
 #include <Oxygen/Core/Types/AssetKey.h>
@@ -46,9 +47,6 @@ class InputMappingContextAsset;
 class ScriptResource; // Add forward declaration for ScriptResource
 } // namespace oxygen::data
 
-namespace oxygen::engine {
-class InputSystem;
-} // namespace oxygen::engine
 namespace oxygen {
 class AsyncEngine;
 }
@@ -75,6 +73,14 @@ struct PendingSceneSwap {
   data::AssetKey scene_key;
 };
 
+//! What a scene built for the stage brings with it.
+struct BuiltScene {
+  //! The camera to view through.
+  scene::SceneNode camera;
+  //! The input contexts the scene starts with once it is active.
+  std::vector<content::StartingInputContext> input_contexts;
+};
+
 //! Async scene loading and instantiation service.
 /*!
  Builds a runtime scene graph from a scene asset and exposes a swap payload
@@ -89,7 +95,6 @@ public:
   //! Create the service with the asset loader and initial viewport size.
   SceneLoaderService(content::IAssetLoader& loader, Extent<uint32_t> viewport,
     std::filesystem::path source_pak_path, observer_ptr<AsyncEngine> engine,
-    observer_ptr<engine::InputSystem> input_system,
     observer_ptr<scripting::IScriptCompilationService> compilation_service,
     PathFinder path_finder);
   //! Destroy the loader service.
@@ -113,10 +118,10 @@ public:
 
   //! Build the runtime scene from a loaded asset.
   //! Instantiates `asset` into `scene` (engine scene instantiation with
-  //! scripts and starting input contexts) and returns the camera to view
-  //! through, creating a fallback camera when the scene has none.
+  //! scripts) and returns the camera to view through, a fallback camera when
+  //! the scene has none, with the input contexts the scene starts with.
   auto BuildSceneAsync(scene::Scene& scene,
-    std::shared_ptr<const data::SceneAsset> asset) -> co::Co<scene::SceneNode>;
+    std::shared_ptr<const data::SceneAsset> asset) -> co::Co<BuiltScene>;
   //! Hydrate physics sidecar after scene graph/runtime components are built.
   auto HydratePhysicsSidecar(const data::PhysicsSceneAsset& physics_asset)
     -> co::Co<>;
@@ -246,7 +251,6 @@ private:
   observer_ptr<AsyncEngine> engine_;
   engine::ModuleManager::Subscription physics_module_subscription_;
   observer_ptr<physics::PhysicsModule> physics_module_;
-  observer_ptr<engine::InputSystem> input_system_;
   observer_ptr<scripting::IScriptCompilationService> compilation_service_;
   std::unique_ptr<scripting::IScriptSourceResolver> source_resolver_;
 };

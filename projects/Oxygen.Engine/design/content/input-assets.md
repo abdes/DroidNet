@@ -2,8 +2,7 @@
 
 - **Purpose:** What a cooked action and a cooked mapping context hold, and how
   they become input that a game can use.
-- **Status:** Built. When a context runs already, the priority that a scene
-  gives it is ignored ([#151](https://github.com/abdes/DroidNet/issues/151)).
+- **Status:** Built.
 - **Reviewed:** 2026-12-23
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
@@ -158,9 +157,13 @@ nobody runs on after a menu has opened.
 
 | Who              | When                                 | Priority                    |
 | ---------------- | ------------------------------------ | --------------------------- |
-| The scene        | When it is instantiated (S1)         | The one in the scene's list |
+| The program      | When a scene is shown                | Its own choice              |
+| The scene        | When it is shown (S1)                | The one in the scene's list |
 | A script         | `oxygen.input.activate_context` (S2) | The one of the context      |
 | Code of the game | Whenever it likes                    | Its own choice              |
+
+All of them count until the next scene is shown. That one
+[begins with an empty input](../runtime/host.md#the-keys-of-a-scene).
 
 Nothing starts by itself, only because it is in a pak. A context that a script
 names is loaded with the scene, if it is a

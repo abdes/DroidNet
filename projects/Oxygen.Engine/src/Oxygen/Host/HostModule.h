@@ -38,6 +38,7 @@ namespace console {
 } // namespace console
 namespace engine {
   class FrameContext;
+  class InputSystem;
 } // namespace engine
 namespace imgui {
   class ImGuiModule;
@@ -75,7 +76,7 @@ inline constexpr std::string_view kSnapshotCommand = "host.snapshot";
  the view publisher and the scene stage across four phases:
 
  - `kFrameStart`: register the window surface and apply resizes, publish a
-   staged scene, then set the frame's scene.
+   staged scene and start its input, then set the frame's scene.
  - `kSceneMutation`: collect this frame's views from `BuildViews`, then apply
    the `host.view_mode` and `host.show.*` console variables to the main view.
  - `kGuiUpdate`: unless headless, draw the console, the command palette, the
@@ -144,6 +145,17 @@ protected:
   //! Fill `views` with the views to render this frame.
   virtual auto BuildViews(engine::FrameContext& context, HostViews& views)
     -> void = 0;
+
+  //! Put the program's own actions and mapping contexts in place.
+  /*!
+   Called for every scene that becomes active, before `OnScenePublished`. The
+   input is empty then: what the scene before used is gone, its scripts'
+   contexts included. The contexts the new scene starts with follow, and decide
+   by their priority whether they come before the program's. Contexts of a scene
+   have priority 0 unless their author says otherwise, so a program that wants
+   every scene to win uses priorities below 0.
+  */
+  virtual auto InstallInput(engine::InputSystem& /*input*/) -> void { }
 
   //! Called at frame start right after a staged scene became active.
   virtual auto OnScenePublished(engine::FrameContext& /*context*/) -> void { }
@@ -219,6 +231,9 @@ protected:
     std::string line, commands::CommandSource source) const -> void;
 
 private:
+  //! Empties the input, then starts what the program and the published scene
+  //! bring.
+  auto StartSceneInput() -> void;
   auto RegisterWindowCommands(commands::CommandRegistry& registry) -> void;
   auto RegisterSnapshotCommand(commands::CommandRegistry& registry) -> void;
 

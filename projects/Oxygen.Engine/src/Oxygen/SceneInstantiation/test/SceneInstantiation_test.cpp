@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -23,8 +22,6 @@
 #include <Oxygen/Content/IAssetLoader.h>
 #include <Oxygen/Content/test/Fakes/StubAssetLoader.h>
 #include <Oxygen/Cooker/testing/SceneBuilder.h>
-#include <Oxygen/Core/FrameContext.h>
-#include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/Asset.h>
 #include <Oxygen/Data/GeometryAsset.h>
@@ -44,20 +41,8 @@
 #include <Oxygen/Data/Vertex.h>
 #include <Oxygen/Engine/Scripting/ScriptBytecodeBlob.h>
 #include <Oxygen/Engine/Scripting/ScriptSourceBlob.h>
-#include <Oxygen/Input/Action.h>
-#include <Oxygen/Input/ActionTriggers.h>
-#include <Oxygen/Input/ActionValue.h>
-#include <Oxygen/Input/CodeInput.h>
-#include <Oxygen/Input/InputActionMapping.h>
-#include <Oxygen/Input/InputMappingContext.h>
-#include <Oxygen/Input/InputSystem.h>
-#include <Oxygen/OxCo/BroadcastChannel.h>
-#include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Run.h>
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
-#include <Oxygen/Platform/Input.h>
-#include <Oxygen/Platform/InputEvent.h>
-#include <Oxygen/Platform/Types.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Environment/Fog.h>
@@ -158,18 +143,6 @@ namespace {
     desc.header.version = data::pak::geometry::kGeometryAssetVersion;
     desc.lod_count = 1U;
     return std::make_shared<data::GeometryAsset>(key, desc, std::move(meshes));
-  }
-
-  //! Binds `slot` to `action` in `context` with an explicit Pressed trigger.
-  auto Bind(input::InputMappingContext& context,
-    const std::shared_ptr<input::Action>& action,
-    const platform::InputSlot& slot) -> void
-  {
-    auto mapping = std::make_shared<input::InputActionMapping>(action, slot);
-    auto trigger = std::make_shared<input::ActionTriggerPressed>();
-    trigger->MakeExplicit();
-    mapping->AddTrigger(trigger);
-    context.AddMapping(mapping);
   }
 
   auto MakeContext(const AssetKey& key, const std::string_view name)
@@ -298,7 +271,6 @@ namespace {
             .asset = std::move(asset),
             .target = observer_ptr { scene_.get() },
             .scripts = Scripts(),
-            .input = observer_ptr { &input_ },
           },
           loader_));
     }
@@ -333,24 +305,6 @@ namespace {
 
     [[nodiscard]] auto Scene() -> scene::Scene& { return *scene_; }
     [[nodiscard]] auto Loader() -> TestLoader& { return loader_; }
-    [[nodiscard]] auto Input() -> engine::InputSystem& { return input_; }
-
-    //! Presses Space and runs the input phases of one frame.
-    auto PressSpace() -> void
-    {
-      const auto event = std::make_shared<platform::KeyEvent>(
-        time::PhysicalTime { std::chrono::steady_clock::now() },
-        platform::kInvalidWindowId,
-        platform::input::KeyInfo(platform::Key::kSpace, false),
-        platform::ButtonState::kPressed);
-      ASSERT_TRUE(input_channel_.ForWrite().TrySend(event));
-      auto frame = engine::FrameContext {};
-      co::testing::TestEventLoop loop;
-      co::Run(loop, [this, &frame] -> co::Co<> {
-        input_.OnFrameStart(observer_ptr { &frame });
-        co_await input_.OnInput(observer_ptr { &frame });
-      });
-    }
 
   private:
     std::shared_ptr<scene::Scene> scene_
@@ -359,8 +313,6 @@ namespace {
     BytecodeResolver resolver_;
     scripting::SceneScriptAttachment scripts_ { loader_, resolver_, nullptr };
     bool scripted_ = false;
-    co::BroadcastChannel<platform::InputEvent> input_channel_;
-    engine::InputSystem input_ { input_channel_.ForRead() };
   };
 
   auto FindIssue(const InstantiationResult& instance,
@@ -652,15 +604,16 @@ NOLINT_TEST_F(SceneInstantiationTest, InstancedScenesContributeNoStartState)
   const auto active = Scene().ActiveCamera();
   ASSERT_HAS_VALUE(active);
   EXPECT_EQ(active->GetName(), "Eye");
-  EXPECT_EQ(Input().GetMappingContextByKey(model_context), nullptr);
+  EXPECT_TRUE(instance.input_contexts.empty());
   const auto environment = Scene().GetEnvironment();
   EXPECT_TRUE(environment == nullptr
     || environment->TryGetSystem<scene::environment::Fog>() == nullptr);
 }
 
-//! Starting input contexts are added with their priority and activated; one
-//! that fails to load is an issue and the others still start.
-NOLINT_TEST_F(SceneInstantiationTest, StartingInputContextsStart)
+//! The starting input contexts are returned in the order of the scene, loaded
+//! and with their priority; one that fails to load is an issue and the others
+//! are still returned.
+NOLINT_TEST_F(SceneInstantiationTest, StartingInputContextsAreLoaded)
 {
   const auto gameplay = Key("/test/Gameplay.oimap");
   const auto menu = Key("/test/Menu.oimap");
@@ -676,31 +629,11 @@ NOLINT_TEST_F(SceneInstantiationTest, StartingInputContextsStart)
   const auto instance = Run(Built(builder));
 
   EXPECT_TRUE(HasIssue(instance, issue_codes::kInputContextInvalid));
-  const auto gameplay_context = Input().GetMappingContextByKey(gameplay);
-  const auto menu_context = Input().GetMappingContextByKey(menu);
-  ASSERT_NE(gameplay_context, nullptr);
-  ASSERT_NE(menu_context, nullptr);
-
-  // Both bind Space to an action that consumes it. The menu is listed after
-  // the gameplay context, so only its higher priority evaluates it first, and
-  // only an active context triggers.
-  platform::InputSlots::Initialize();
-  constexpr auto kInputOwner = std::string_view { "Test/SceneInstantiation" };
-  const auto walk
-    = input::MakeCodeAction(kInputOwner, "Walk", input::ActionValueType::kBool);
-  const auto select = input::MakeCodeAction(
-    kInputOwner, "Select", input::ActionValueType::kBool);
-  walk->SetConsumesInput(true);
-  select->SetConsumesInput(true);
-  Input().AddAction(walk);
-  Input().AddAction(select);
-  Bind(*gameplay_context, walk, platform::InputSlots::Space);
-  Bind(*menu_context, select, platform::InputSlots::Space);
-
-  PressSpace();
-
-  EXPECT_TRUE(select->IsTriggered());
-  EXPECT_FALSE(walk->IsTriggered());
+  ASSERT_EQ(instance.input_contexts.size(), 2U);
+  EXPECT_EQ(instance.input_contexts.at(0).asset->GetAssetKey(), gameplay);
+  EXPECT_EQ(instance.input_contexts.at(0).priority, kGameplayPriority);
+  EXPECT_EQ(instance.input_contexts.at(1).asset->GetAssetKey(), menu);
+  EXPECT_EQ(instance.input_contexts.at(1).priority, kMenuPriority);
 }
 
 //! A renderable whose geometry is not loaded is an issue on its node.

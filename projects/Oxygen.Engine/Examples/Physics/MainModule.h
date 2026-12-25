@@ -91,6 +91,7 @@ public:
 protected:
   [[nodiscard]] auto BuildWindowProperties() const
     -> platform::window::Properties override;
+  auto InstallInput(engine::InputSystem& input) -> void override;
   auto OnScenePublished(engine::FrameContext& context) -> void override;
   auto BuildViews(engine::FrameContext& context, host::HostViews& views)
     -> void override;
@@ -114,7 +115,7 @@ private:
     float direction_sign { 1.0F };
   };
 
-  auto InitInputBindings() noexcept -> bool;
+  auto CreateInput() -> void;
   auto RegisterPhysicsCommands(DemoShell& shell) -> void;
 
   auto ResolvePhysicsModule() -> observer_ptr<physics::PhysicsModule>;

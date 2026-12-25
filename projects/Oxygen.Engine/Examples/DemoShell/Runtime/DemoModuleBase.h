@@ -35,6 +35,7 @@ namespace console {
 } // namespace console
 namespace engine {
   class FrameContext;
+  class InputSystem;
 } // namespace engine
 namespace scene {
   class SceneNode;
@@ -114,6 +115,9 @@ protected:
   [[nodiscard]] auto DrawHostUi(observer_ptr<engine::FrameContext> context)
     -> co::Co<bool>;
 
+  //! Puts the camera's input in place. A demo with input of its own overrides
+  //! this, and calls it.
+  auto InstallInput(engine::InputSystem& input) -> void override;
   auto OnScenePublished(engine::FrameContext& context) -> void override;
   auto OnMainViewReady(ViewId view_id, const scene::SceneNode& camera,
     const ViewPort& viewport) -> void override;

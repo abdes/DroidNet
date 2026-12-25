@@ -122,6 +122,24 @@ NOLINT_TEST_F(SceneStageTest, PublishHandsOverMainCamera)
   EXPECT_FALSE(stage_.TakePublishedMainCamera().IsAlive());
 }
 
+//! The input contexts of a staged scene are handed over once, on publish, and
+//! are dropped with a scene that is not published.
+NOLINT_TEST_F(SceneStageTest, PublishHandsOverInputContexts)
+{
+  stage_.Stage(MakeScene("discarded"));
+  stage_.SetStagedInputContexts({ { .asset = nullptr, .priority = 1 } });
+  stage_.DiscardStagedScene();
+  stage_.Stage(MakeScene("published"));
+  stage_.SetStagedInputContexts({ { .asset = nullptr, .priority = 2 } });
+  EXPECT_TRUE(stage_.TakePublishedInputContexts().empty());
+
+  ASSERT_TRUE(stage_.PublishStaged());
+  const auto contexts = stage_.TakePublishedInputContexts();
+  ASSERT_EQ(contexts.size(), 1U);
+  EXPECT_EQ(contexts.front().priority, 2);
+  EXPECT_TRUE(stage_.TakePublishedInputContexts().empty());
+}
+
 //! Discarding drops the staged scene and leaves the active one.
 NOLINT_TEST_F(SceneStageTest, DiscardKeepsActiveScene)
 {

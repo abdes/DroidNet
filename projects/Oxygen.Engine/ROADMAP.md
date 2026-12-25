@@ -382,7 +382,6 @@ most.
 | Item                   |     | Kind         | What it is                                                                            |
 | ---------------------- | --- | ------------ | ------------------------------------------------------------------------------------- |
 | [#150]                 | 🐞  | Bug          | A late patch mixes versions                                                           |
-| [#151]                 | 🐞  | Bug          | Input priority is ignored                                                             |
 | [#249]                 | 🐞  | Bug          | Changes of an instance that contradict each other pass the cook, and the lamp is dark |
 | [#250]                 | 🐞  | Bug          | Hiding an instanced node also moves it back                                           |
 | [#251]                 | 🐞  | Bug          | An instance is made although its root is gone or taken                                |
@@ -1440,7 +1439,6 @@ original text is in Git:
 [#147]: https://github.com/abdes/DroidNet/issues/147
 [#148]: https://github.com/abdes/DroidNet/issues/148
 [#150]: https://github.com/abdes/DroidNet/issues/150
-[#151]: https://github.com/abdes/DroidNet/issues/151
 [#152]: https://github.com/abdes/DroidNet/issues/152
 [#153]: https://github.com/abdes/DroidNet/issues/153
 [#154]: https://github.com/abdes/DroidNet/issues/154

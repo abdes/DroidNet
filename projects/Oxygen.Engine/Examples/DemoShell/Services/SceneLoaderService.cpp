@@ -55,8 +55,6 @@
 #include <Oxygen/Engine/AsyncEngine.h>
 #include <Oxygen/Engine/ModuleEvent.h>
 #include <Oxygen/Engine/Scripting/IScriptCompilationService.h>
-#include <Oxygen/Input/Action.h>
-#include <Oxygen/Input/InputSystem.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/Physics/Aggregate/AggregateAuthority.h>
 #include <Oxygen/Physics/Body/BodyDesc.h>
@@ -297,7 +295,6 @@ namespace {
 SceneLoaderService::SceneLoaderService(content::IAssetLoader& loader,
   const Extent<uint32_t> viewport, std::filesystem::path source_pak_path,
   const observer_ptr<AsyncEngine> engine,
-  const observer_ptr<engine::InputSystem> input_system,
   observer_ptr<scripting::IScriptCompilationService> compilation_service,
   PathFinder path_finder)
   : loader_(observer_ptr { &loader })
@@ -305,7 +302,6 @@ SceneLoaderService::SceneLoaderService(content::IAssetLoader& loader,
   , source_pak_path_(std::move(source_pak_path))
   , path_finder_(std::move(path_finder))
   , engine_(engine)
-  , input_system_(input_system)
   , compilation_service_(compilation_service)
   , source_resolver_(
       std::make_unique<scripting::ScriptSourceResolver>(path_finder_))
@@ -2140,7 +2136,7 @@ void SceneLoaderService::ClearGeometryReadiness()
 // NOLINTBEGIN(*-avoid-reference-coroutine-parameters)
 // The caller awaits at once and owns the referenced arguments.
 auto SceneLoaderService::BuildSceneAsync(scene::Scene& scene,
-  std::shared_ptr<const data::SceneAsset> asset) -> co::Co<scene::SceneNode>
+  std::shared_ptr<const data::SceneAsset> asset) -> co::Co<BuiltScene>
 // NOLINTEND(*-avoid-reference-coroutine-parameters)
 {
   LOG_F(INFO, "SceneLoader: Instantiating runtime scene '{}'", kSceneName);
@@ -2160,7 +2156,6 @@ auto SceneLoaderService::BuildSceneAsync(scene::Scene& scene,
       .asset = std::move(asset),
       .target = observer_ptr { &scene },
       .scripts = observer_ptr { &scripts },
-      .input = input_system_,
     },
     *loader_);
   // Instantiation has already logged each issue.
@@ -2174,7 +2169,10 @@ auto SceneLoaderService::BuildSceneAsync(scene::Scene& scene,
   LogSceneHierarchy(scene);
 
   LOG_F(INFO, "SceneLoader: Runtime scene instantiation complete.");
-  co_return std::move(active_camera_);
+  co_return BuiltScene {
+    .camera = std::move(active_camera_),
+    .input_contexts = std::move(instance.input_contexts),
+  };
 }
 
 auto SceneLoaderService::FindHydrationPayload(

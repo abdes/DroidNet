@@ -818,7 +818,7 @@ namespace {
     -> std::shared_ptr<SceneLoaderService>
   {
     return std::make_shared<SceneLoaderService>(loader, kViewportExtent,
-      std::filesystem::path {}, nullptr, nullptr, nullptr,
+      std::filesystem::path {}, nullptr, nullptr,
       PathFinder(std::make_shared<const PathFinderConfig>(),
         std::filesystem::current_path()));
   }

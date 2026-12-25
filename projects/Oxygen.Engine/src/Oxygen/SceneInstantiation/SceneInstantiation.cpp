@@ -42,7 +42,6 @@
 #include <Oxygen/Data/Schema/Generated.SceneChanges.h>
 #include <Oxygen/Data/Schema/Generated.SceneComponents.h>
 #include <Oxygen/Data/ScriptAsset.h>
-#include <Oxygen/Input/InputSystem.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Event.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
@@ -975,36 +974,28 @@ namespace {
   }
 
   // The caller awaits at once and owns the referenced arguments.
-  auto StartInputContexts(Instantiator& instantiator,
-    const data::SceneAsset& asset, engine::InputSystem& input) -> co::Co<>
+  auto LoadStartingInputContexts(
+    Instantiator& instantiator, const data::SceneAsset& asset)
+    -> co::Co<std::vector<content::StartingInputContext>>
   {
+    auto contexts = std::vector<content::StartingInputContext> {};
     for (const auto& record :
       asset.GetComponents<world::StartingInputContextRecord>()) {
-      const auto key_text = data::to_string(record.context_key);
-      if (auto added = input.GetMappingContextByKey(record.context_key)) {
-        input.ActivateMappingContext(added);
-        continue;
-      }
-      const auto context_asset
+      auto context_asset
         = co_await instantiator.LoadInputContext(record.context_key);
       if (!context_asset) {
         instantiator.Issue(asset, issue_codes::kInputContextInvalid,
           std::nullopt,
-          fmt::format("starting input context {} is not available", key_text));
+          fmt::format("starting input context {} is not available",
+            data::to_string(record.context_key)));
         continue;
       }
-      auto context = content::HydrateInputContext(
-        *context_asset, instantiator.Loader(), input);
-      if (!context) {
-        instantiator.Issue(asset, issue_codes::kInputContextInvalid,
-          std::nullopt,
-          fmt::format(
-            "starting input context {} cannot be hydrated", key_text));
-        continue;
-      }
-      input.AddMappingContext(context, record.priority);
-      input.ActivateMappingContext(context);
+      contexts.push_back({
+        .asset = std::move(context_asset),
+        .priority = record.priority,
+      });
     }
+    co_return contexts;
   }
 
   //! The node's `SceneInstanceComponent`; null when it is not an instance
@@ -1402,9 +1393,8 @@ auto Instantiate(SceneInstantiationRequest request,
       asset, issue_codes::kLightsInvalid, std::nullopt, error.what());
   }
   ApplyStartingCamera(instantiator, asset, target);
-  if (request.input != nullptr) {
-    co_await StartInputContexts(instantiator, asset, *request.input);
-  }
+  result.input_contexts
+    = co_await LoadStartingInputContexts(instantiator, asset);
   instantiator.AttachScripts();
   co_return result;
 }

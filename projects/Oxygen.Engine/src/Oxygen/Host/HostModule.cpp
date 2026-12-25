@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <tuple>
 #include <utility>
 
 #include <fmt/format.h>
@@ -26,6 +27,7 @@
 #include <Oxygen/Commands/CommandRegistry.h>
 #include <Oxygen/Commands/Params.h>
 #include <Oxygen/Console/Console.h>
+#include <Oxygen/Content/InputContextHydration.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Core/Types/ViewPort.h>
@@ -39,6 +41,7 @@
 #include <Oxygen/Host/ViewSnapshots.h>
 #include <Oxygen/Host/ViewportToolbar.h>
 #include <Oxygen/ImGui/ImGuiModule.h>
+#include <Oxygen/Input/InputSystem.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/Platform/Platform.h>
 #include <Oxygen/Platform/Window.h>
@@ -424,9 +427,27 @@ auto HostModule::OnFrameStart(const observer_ptr<engine::FrameContext> context)
   snapshots_.Collect();
   publisher_.BeginFrame(*context);
   if (stage_.PublishStaged()) {
+    StartSceneInput();
     OnScenePublished(*context);
   }
   context->SetScene(stage_.TryGetScene());
+}
+
+auto HostModule::StartSceneInput() -> void
+{
+  const auto contexts = stage_.TakePublishedInputContexts();
+  const auto input = host_.input_system;
+  if (!input) {
+    return;
+  }
+  input->ClearAllMappingContexts();
+  input->ClearAllActions();
+  InstallInput(*input);
+  for (const auto& context : contexts) {
+    // Hydration logs why a context does not start; the others still do.
+    std::ignore = content::StartInputContext(
+      context, *host_.engine->GetAssetLoader(), *input);
+  }
 }
 
 auto HostModule::OnSceneMutation(

@@ -45,7 +45,6 @@
 #include <Oxygen/Host/HostModule.h>
 #include <Oxygen/Host/HostViews.h>
 #include <Oxygen/Host/HostWindow.h>
-#include <Oxygen/Input/InputSystem.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/Platform/Window.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
@@ -376,7 +375,7 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
           request.source_kind == data::CookedSourceKind::kPak
             ? request.source_path
             : std::filesystem::path {},
-          observer_ptr { Host().engine.get() }, Host().input_system,
+          observer_ptr { Host().engine.get() },
           observer_ptr { &Host().engine->GetScriptCompilationService() },
           PathFinder(std::make_shared<const PathFinderConfig>(
                        Host().engine->GetEngineConfig().path_finder_config),
@@ -425,10 +424,9 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
         Stage().Stage(
           std::make_shared<scene::Scene>(data::to_string(swap.scene_key)));
         auto staged_scene = Stage().GetStagedScene();
-        scene::SceneNode staged_main_camera;
+        auto built = BuiltScene {};
         try {
-          staged_main_camera
-            = co_await loader->BuildSceneAsync(*staged_scene, swap.asset);
+          built = co_await loader->BuildSceneAsync(*staged_scene, swap.asset);
           pending_physics_sidecar_ = swap.physics_asset;
         } catch (const std::exception& ex) {
           Stage().DiscardStagedScene();
@@ -465,7 +463,8 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
           co_return;
         }
 
-        Stage().SetStagedMainCamera(std::move(staged_main_camera));
+        Stage().SetStagedMainCamera(std::move(built.camera));
+        Stage().SetStagedInputContexts(std::move(built.input_contexts));
         active_scene_asset_pin_ = swap.asset;
         current_scene_key_ = swap.scene_key;
         LOG_F(INFO,

@@ -5,6 +5,7 @@
 //===----------------------------------------------------------------------===//
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <memory>
 #include <string_view>
@@ -36,44 +37,21 @@ namespace {
 //! oxygen::input::MakeCodeAction).
 constexpr std::string_view kInputOwner = "Examples/DemoShell/CameraRig";
 
+//! Below 0, where the contexts of a scene start: a scene that wants the mouse
+//! or the keys of the camera has them. The modifiers come before the controls,
+//! which read them.
+constexpr std::int32_t kControlsPriority = -20;
+constexpr std::int32_t kModifiersPriority = -10;
+
 } // namespace
 
 namespace oxygen::examples::ui {
 
-CameraRigController::CameraRigController() = default;
+CameraRigController::CameraRigController() { CreateInput(); }
 CameraRigController::~CameraRigController() = default;
 
-/*!
- Initializes camera input bindings and mapping contexts for orbit and fly
- controls.
-
- @param input_system The input system to register actions and contexts with.
- @return True if initialization succeeded; false if no input system is
-   present.
-
- ### Performance Characteristics
-
- - Time Complexity: O(1)
- - Memory: Allocates input actions and contexts once per controller instance.
- - Optimization: Reuses existing actions when already initialized.
-
- @note Calling this method multiple times is safe; subsequent calls are
-   no-ops.
-*/
-auto CameraRigController::Initialize(
-  observer_ptr<engine::InputSystem> input_system) -> bool
+auto CameraRigController::CreateInput() -> void
 {
-  if (!input_system) {
-    return false;
-  }
-
-  if (input_system_ == input_system && orbit_controls_ctx_
-    && fly_controls_ctx_) {
-    return true;
-  }
-
-  input_system_ = input_system;
-
   using input::Action;
   using input::ActionTriggerChain;
   using input::ActionTriggerDown;
@@ -110,19 +88,6 @@ auto CameraRigController::Initialize(
     kInputOwner, "fly plane lock", ActionValueType::kBool);
   fly_boost_action_ = oxygen::input::MakeCodeAction(
     kInputOwner, "fly boost", ActionValueType::kBool);
-
-  input_system_->AddAction(zoom_in_action_);
-  input_system_->AddAction(zoom_out_action_);
-  input_system_->AddAction(rmb_action_);
-  input_system_->AddAction(orbit_action_);
-  input_system_->AddAction(move_fwd_action_);
-  input_system_->AddAction(move_bwd_action_);
-  input_system_->AddAction(move_left_action_);
-  input_system_->AddAction(move_right_action_);
-  input_system_->AddAction(move_up_action_);
-  input_system_->AddAction(move_down_action_);
-  input_system_->AddAction(fly_plane_lock_action_);
-  input_system_->AddAction(fly_boost_action_);
 
   orbit_controls_ctx_
     = oxygen::input::MakeCodeContext(kInputOwner, "camera orbit");
@@ -235,12 +200,30 @@ auto CameraRigController::Initialize(
     mapping->AddTrigger(trigger);
     fly_modifier_keys_ctx_->AddMapping(mapping);
   }
+}
 
-  input_system_->AddMappingContext(orbit_controls_ctx_, 10);
-  input_system_->AddMappingContext(fly_controls_ctx_, 10);
-  input_system_->AddMappingContext(fly_modifier_keys_ctx_, 1000);
+auto CameraRigController::InstallInput(engine::InputSystem& input_system)
+  -> void
+{
+  input_system_ = observer_ptr { &input_system };
+
+  input_system_->AddAction(zoom_in_action_);
+  input_system_->AddAction(zoom_out_action_);
+  input_system_->AddAction(rmb_action_);
+  input_system_->AddAction(orbit_action_);
+  input_system_->AddAction(move_fwd_action_);
+  input_system_->AddAction(move_bwd_action_);
+  input_system_->AddAction(move_left_action_);
+  input_system_->AddAction(move_right_action_);
+  input_system_->AddAction(move_up_action_);
+  input_system_->AddAction(move_down_action_);
+  input_system_->AddAction(fly_plane_lock_action_);
+  input_system_->AddAction(fly_boost_action_);
+
+  input_system_->AddMappingContext(orbit_controls_ctx_, kControlsPriority);
+  input_system_->AddMappingContext(fly_controls_ctx_, kControlsPriority);
+  input_system_->AddMappingContext(fly_modifier_keys_ctx_, kModifiersPriority);
   UpdateActiveCameraInputContext();
-  return true;
 }
 
 /*!

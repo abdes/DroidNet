@@ -105,12 +105,13 @@ flowchart LR
 **What instantiation needs:** a loaded scene, and an empty running scene to put
 it in. What the scene's own nodes use is in memory already, because the
 [load](../content/scene-asset.md#what-a-load-brings-into-memory) has brought it.
-A host can also give it the scripting and the input. Without them, no script
-runs and no key is activated, and all else is the same.
+A host can also give it the scripting. Without it, no script runs, and all else
+is the same.
 
 **What it promises:** it returns the nodes, in the order of the asset, with the
-issues, and with what became of each script. It does not fail because of the
-content. The asset is not changed, so it can be started again (N10).
+issues, with the input contexts to start, and with what became of each script.
+It does not fail because of the content. The asset is not changed, so it can be
+started again (N10).
 
 It runs on the main thread, and gives way to the game while it waits for a file.
 
@@ -131,10 +132,12 @@ Each step can rely on the ones before it:
    [what it is made of](live-instances.md#what-the-root-remembers), so that it
    can be changed later.
 5. **The active camera.** It may be on a ship, so all ships must be there.
-6. **The input contexts**, in the order of the scene, each with its priority.
+6. **The input contexts** are loaded, in the order of the scene, each with its
+   priority. They begin to act when the scene is shown.
 7. **The scripts**, those of the instances first, and the scene's own last. They
-   come at the end, so that a script finds every node, the camera and the keys.
-   A script that turns a key off at its start is not overruled afterwards.
+   come at the end, so that a script finds every node and the camera. They run
+   once the scene is shown, and find the keys too. A script that turns a key off
+   at its start is not overruled afterwards.
 
 ### Where the game begins
 
@@ -153,8 +156,11 @@ The scene also lists the input contexts that work from the first moment. This
 list is the only way in which a context starts by itself. Scripts turn others on
 and off, with
 [`activate_context` and `deactivate_context`](../../src/Oxygen/Scripting/Bindings/Packs/Input/InputBindings.cpp).
-When the [play session](../engine/pause-and-sessions.md#sessions) ends, the
-input system forgets all contexts that came during it.
+
+They are given to the host and not to the input, because the scene is still
+behind the curtain, and the one that is shown has the keys. The
+[host starts them](host.md#the-keys-of-a-scene) at the moment in which the scene
+is shown, with nothing left of the scene before.
 
 Other engines have found the same answers:
 
@@ -202,6 +208,8 @@ file, and some of them come only when a compiler has finished.
   [refuses to play it](player.md#what-happens).
 - **It decides about the list.** The player shows a scene with issues, and
   passes the list on. It does not show one without a camera.
+- **It gives the scene its keys** when it shows it, on top of
+  [its own](host.md#the-keys-of-a-scene).
 - **It may add what is its own**, once the scene is there. The examples make a
   camera when there is none, because their purpose is to show something. This is
   not part of the scene, and the game does not do it.
@@ -222,8 +230,10 @@ sequenceDiagram
   loader-->>inst: Ship, once
   inst->>scene: 4. Quay, crane,<br/>two ships
   inst->>scene: 5. Camera<br/>at the gate
-  inst->>scene: 6. Keys, scripts
-  Note over inst: 7. Nodes,<br/>no issues
+  inst->>loader: 6. Walking keys
+  loader-->>inst: Context
+  inst->>scene: Scripts
+  Note over inst: 7. Nodes, keys,<br/>no issues
   Note over scene: 8. Is shown
 ```
 
@@ -234,10 +244,11 @@ sequenceDiagram
 4. First come the nodes of the harbour, then those of each ship below its root.
    The hatch of the left ship is open, because the composition says so.
 5. The camera at the gate becomes the active one.
-6. The walking keys are loaded and activated. Then the scripts are attached,
-   last the one of the crane.
-7. The host gets the nodes and an empty list.
-8. It shows the scene, and in the next gameplay phase the crane turns.
+6. The walking keys are loaded. Then the scripts are attached, last the one of
+   the crane.
+7. The host gets the nodes, the walking keys and an empty list.
+8. It shows the scene and starts the keys. In the next gameplay phase the crane
+   turns.
 
 **When it fails (N2, N4).** The file of the ship is gone, and the game was to
 begin at the ship's wheel. In step 3 the loader brings nothing. The composition
@@ -260,8 +271,6 @@ The code departs from this design in these places:
   ([#253](https://github.com/abdes/DroidNet/issues/253)).
 - **A patch that is mounted between the load and the start** mixes two versions
   ([#150](https://github.com/abdes/DroidNet/issues/150)).
-- **The priority of a context** does not count if the context is known already
-  ([#151](https://github.com/abdes/DroidNet/issues/151)).
 
 ## Decisions
 
@@ -282,8 +291,8 @@ The code departs from this design in these places:
   on the main thread, so a very large scene holds a frame.
 - **It adds to what is there.** If the running scene has nodes already, they
   stay. Its environment and its active camera are replaced.
-- **A half-made scene** is the host's to throw away. Input contexts that were
-  activated by then stay until the session ends.
+- **A half-made scene** is the host's to throw away. It has touched nothing but
+  itself.
 
 ## Reference
 

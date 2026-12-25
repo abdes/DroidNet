@@ -369,7 +369,13 @@ void InputSystem::RemoveAction(const std::shared_ptr<Action>& action)
   std::erase(actions_, action);
 }
 
-void InputSystem::ClearAllActions() { actions_.clear(); }
+void InputSystem::ClearAllActions()
+{
+  for (const auto& action : actions_) {
+    action->pending_fixed_triggers_ = 0U;
+  }
+  actions_.clear();
+}
 
 auto InputSystem::GetActionByKey(const data::AssetKey& key) const
   -> std::shared_ptr<Action>

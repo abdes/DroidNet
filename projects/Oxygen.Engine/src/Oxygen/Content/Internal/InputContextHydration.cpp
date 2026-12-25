@@ -303,4 +303,17 @@ auto HydrateInputContext(const data::InputMappingContextAsset& asset,
   return context;
 }
 
+auto StartInputContext(const StartingInputContext& context,
+  IAssetLoader& loader, engine::InputSystem& input_system) -> bool
+{
+  const auto hydrated
+    = HydrateInputContext(*context.asset, loader, input_system);
+  if (!hydrated) {
+    return false;
+  }
+  input_system.AddMappingContext(hydrated, context.priority);
+  input_system.ActivateMappingContext(hydrated);
+  return true;
+}
+
 } // namespace oxygen::content

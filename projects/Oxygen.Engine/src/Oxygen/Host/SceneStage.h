@@ -10,9 +10,11 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <vector>
 
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Content/InputContextHydration.h>
 #include <Oxygen/Host/api_export.h>
 #include <Oxygen/Scene/SceneNode.h>
 
@@ -84,6 +86,10 @@ public:
   //! Select the camera that becomes the main camera when the stage publishes.
   OXGN_HOST_API auto SetStagedMainCamera(scene::SceneNode camera) -> void;
 
+  //! Set the input contexts that start when the stage publishes.
+  OXGN_HOST_API auto SetStagedInputContexts(
+    std::vector<content::StartingInputContext> contexts) -> void;
+
   //! Drop the staged scene without publishing it.
   OXGN_HOST_API auto DiscardStagedScene() -> void;
 
@@ -92,6 +98,10 @@ public:
 
   //! Consume the main camera selected for the last published scene.
   OXGN_HOST_NDAPI auto TakePublishedMainCamera() -> scene::SceneNode;
+
+  //! Consume the input contexts of the last published scene.
+  OXGN_HOST_NDAPI auto TakePublishedInputContexts()
+    -> std::vector<content::StartingInputContext>;
 
   //! Make a scene active directly and drop any staged scene.
   OXGN_HOST_API auto SetScene(std::shared_ptr<scene::Scene> scene) -> void;
@@ -121,6 +131,8 @@ private:
   std::shared_ptr<scene::Scene> staged_scene_;
   scene::SceneNode staged_main_camera_;
   scene::SceneNode published_main_camera_;
+  std::vector<content::StartingInputContext> staged_input_contexts_;
+  std::vector<content::StartingInputContext> published_input_contexts_;
 };
 
 } // namespace oxygen::host

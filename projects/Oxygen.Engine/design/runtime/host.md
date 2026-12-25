@@ -44,6 +44,7 @@ built. And when the program is closed in these two seconds, it crashes.
 | H10 | An option contradicts another, or has a senseless value | The program does not start, and says why                                                                   |
 | H11 | Somebody wants a picture of a view                      | They get it as a file, exactly as the renderer has drawn it, or in any [view mode](debug-ui.md#view-modes) |
 | H12 | A program wants to play the game                        | It presses the keys and moves the mouse with [commands](#keys-and-mouse-for-a-program)                     |
+| H13 | A scene uses the mouse, which the program uses too      | The scene has it. With the next scene, the program [has it back](#the-keys-of-a-scene)                     |
 
 ## The idea
 
@@ -187,6 +188,32 @@ Somebody who keeps a scene for later gets a handle, which knows when its scene
 has been replaced. Whoever uses it then is stopped, and does not write into a
 harbour that is gone.
 
+### The keys of a scene
+
+The program that shows the harbour moves the camera with the mouse. The harbour
+has a ship, and there the mouse turns the head of the captain. Its scripts turn
+keys on and off as the player walks and steers. Then the user opens the next
+scene, and wants to move the camera again (H13).
+
+So each scene that is shown begins with an empty input, which is filled in this
+order:
+
+1. **The program** puts its own actions and contexts in place, in
+   `InstallInput`. It is asked again for each scene. The player has none.
+2. **The scene** starts the contexts that
+   [it lists](scene-instantiation.md#where-the-game-begins).
+3. **The scripts** and the code of the game add and remove what they like, while
+   the scene runs.
+
+Whoever has the higher
+[priority](../content/input-assets.md#who-starts-a-context) gets a key first.
+The contexts of a scene have 0 or more, unless their author wants it otherwise.
+A program that leaves the keys to every scene uses priorities below 0, as the
+examples do for their camera.
+
+Nobody has to clean up. A scene cannot know who comes after it, and a script
+that has crashed cannot put anything back.
+
 ### Pictures of a view
 
 `host.snapshot` saves what the renderer has drawn: every pixel of the view, in
@@ -280,6 +307,7 @@ the folder is free again.
 | H-D8  | A snapshot is taken from the renderer                        | It is exact, can be repeated, and can be in any view mode                                           | A photograph of the screen, the simplest. It shows what lies over the window, and only what is shown right now             |
 | H-D9  | Another mode is drawn as a second view, not switched for all | The person at the window sees nothing of it, and all pictures of a paused frame fit onto each other | Switch the main view, take the picture, switch it back. The window flickers, and the history of the view is that of a mode |
 | H-D10 | Keys of a program go in where those of the window go in      | The whole way from the key to the script is the real one                                            | Set the actions directly. The bindings, which are half of what can be wrong, would not be tried                            |
+| H-D11 | Each scene begins with an empty input                        | What the program and the scene want is said once, and nothing of the scene before can be left       | Each scene takes back what it did. The first one that forgets it takes the mouse from all that follow                      |
 
 ## Limits
 

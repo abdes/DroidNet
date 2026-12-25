@@ -107,8 +107,8 @@ target_compile_definitions(
 )
 
 # The public headers expose the engine, platform, renderer, ImGui, command
-# line and graphics adapter types a host module and its entry point work with.
-# The input system is used only to start the engine.
+# line, graphics adapter and input context types a host module and its entry
+# point work with.
 target_link_libraries(
   ${META_MODULE_TARGET}
   PUBLIC
@@ -116,6 +116,7 @@ target_link_libraries(
     oxygen::clap
     oxygen::config
     oxygen::console
+    oxygen::content
     oxygen::control
     oxygen::core
     oxygen::engine

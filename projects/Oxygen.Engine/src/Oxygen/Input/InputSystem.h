@@ -100,6 +100,7 @@ public:
 
   OXGN_NPUT_API void AddAction(const std::shared_ptr<input::Action>& action);
   OXGN_NPUT_API void RemoveAction(const std::shared_ptr<input::Action>& action);
+  //! Removes every action and drops its latched fixed-step edges.
   OXGN_NPUT_API void ClearAllActions();
   //! The action with this key, if added.
   [[nodiscard]] OXGN_NPUT_API auto GetActionByKey(
@@ -110,6 +111,7 @@ public:
     int32_t priority);
   OXGN_NPUT_API void RemoveMappingContext(
     const std::shared_ptr<input::InputMappingContext>& context);
+  //! Removes every context, active or not, and ends what its bindings held.
   OXGN_NPUT_API void ClearAllMappingContexts();
   //! The context with this key, if added.
   [[nodiscard]] OXGN_NPUT_API auto GetMappingContextByKey(
