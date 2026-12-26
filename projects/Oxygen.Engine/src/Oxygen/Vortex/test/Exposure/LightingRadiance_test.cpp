@@ -35,7 +35,7 @@
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureGpuFixture.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureLightingFixture.h>
 #include <Oxygen/Vortex/test/Fakes/AssetLoader.h>
-#include <Oxygen/Vortex/test/Fixtures/TextureBinderPayloads.h>
+#include <Oxygen/Vortex/test/Fixtures/TexturePayloads.h>
 #include <Oxygen/Vortex/test/Support/FirstSurface.h>
 
 namespace oxygen::vortex::testing::exposure {

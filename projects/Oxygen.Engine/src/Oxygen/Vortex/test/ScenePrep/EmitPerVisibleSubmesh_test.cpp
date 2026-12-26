@@ -11,22 +11,16 @@
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Types/Frame.h>
-#include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Data/GeometryAsset.h>
 #include <Oxygen/Data/GeometryIndices.h>
-#include <Oxygen/Data/MaterialAsset.h>
 #include <Oxygen/Scene/Scene.h>
-#include <Oxygen/Scene/SceneNode.h>
-#include <Oxygen/Scene/Types/Flags.h>
-#include <Oxygen/Scene/Types/RenderablePolicies.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Resources/GeometryUploader.h>
 #include <Oxygen/Vortex/Resources/MaterialBinder.h>
-#include <Oxygen/Vortex/Resources/TextureBinder.h>
+#include <Oxygen/Vortex/Resources/TextureResidency.h>
 #include <Oxygen/Vortex/Resources/TransformUploader.h>
 #include <Oxygen/Vortex/ScenePrep/Extractors.h>
 #include <Oxygen/Vortex/ScenePrep/RenderItemProto.h>
-#include <Oxygen/Vortex/ScenePrep/ScenePrepContext.h>
 #include <Oxygen/Vortex/ScenePrep/ScenePrepState.h>
 #include <Oxygen/Vortex/Upload/InlineTransfersCoordinator.h>
 #include <Oxygen/Vortex/Upload/UploadCoordinator.h>
@@ -43,24 +37,14 @@ auto UploaderTagFactory::Get() noexcept -> UploaderTag
 }
 } // namespace oxygen::vortex::upload::internal
 
-using oxygen::View;
-
 using oxygen::observer_ptr;
 using oxygen::data::GeometryAsset;
-using oxygen::data::MaterialAsset;
-using oxygen::data::MeshBuilder;
-using oxygen::scene::FixedPolicy;
 using oxygen::scene::Scene;
-using oxygen::scene::SceneNode;
-using oxygen::scene::SceneNodeFlags;
 using oxygen::vortex::sceneprep::EmitPerVisibleSubmesh;
 using oxygen::vortex::sceneprep::MeshResolver;
 using oxygen::vortex::sceneprep::RenderItemProto;
-using oxygen::vortex::sceneprep::ScenePrepContext;
 using oxygen::vortex::sceneprep::ScenePrepState;
-using oxygen::vortex::sceneprep::SubMeshVisibilityFilter;
 using oxygen::vortex::upload::StagingProvider;
-using oxygen::vortex::upload::internal::UploaderTagFactory;
 
 using oxygen::vortex::sceneprep::testing::MakeGeometryWithLods;
 using oxygen::vortex::sceneprep::testing::MakeGeometryWithLODSubmeshes;
@@ -131,20 +115,19 @@ protected:
         });
     texture_loader_
       = std::make_unique<oxygen::vortex::testing::FakeAssetLoader>();
-    texture_binder_
-      = std::make_unique<oxygen::vortex::resources::TextureBinder>(
-        observer_ptr {
-          gfx_.get(),
-        },
-        observer_ptr {
-          staging_provider_.get(),
-        },
-        observer_ptr {
-          uploader_.get(),
-        },
-        observer_ptr {
-          texture_loader_.get(),
-        });
+    textures_ = std::make_unique<oxygen::vortex::resources::TextureResidency>(
+      observer_ptr {
+        gfx_.get(),
+      },
+      observer_ptr {
+        staging_provider_.get(),
+      },
+      observer_ptr {
+        uploader_.get(),
+      },
+      observer_ptr {
+        texture_loader_.get(),
+      });
     auto material_binder
       = std::make_unique<oxygen::vortex::resources::MaterialBinder>(
         observer_ptr {
@@ -157,7 +140,7 @@ protected:
           staging_provider_.get(),
         },
         observer_ptr {
-          texture_binder_.get(),
+          textures_.get(),
         },
         observer_ptr {
           texture_loader_.get(),
@@ -170,7 +153,7 @@ protected:
   auto TearDown() -> void override
   {
     ScenePrepTestFixture::TearDown();
-    texture_binder_.reset();
+    textures_.reset();
     texture_loader_.reset();
   }
 
@@ -181,7 +164,7 @@ protected:
   std::shared_ptr<StagingProvider> staging_provider_;
   std::unique_ptr<oxygen::vortex::upload::InlineTransfersCoordinator>
     inline_transfers_;
-  std::unique_ptr<oxygen::vortex::resources::TextureBinder> texture_binder_;
+  std::unique_ptr<oxygen::vortex::resources::TextureResidency> textures_;
   std::unique_ptr<oxygen::vortex::testing::FakeAssetLoader> texture_loader_;
   std::unique_ptr<oxygen::vortex::testing::FakeAssetLoader> geometry_loader_;
 };

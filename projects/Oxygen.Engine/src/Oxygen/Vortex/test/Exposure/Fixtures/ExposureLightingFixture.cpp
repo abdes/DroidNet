@@ -60,7 +60,7 @@
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureTestTags.h>
 #include <Oxygen/Vortex/test/Fakes/AssetLoader.h>
 #include <Oxygen/Vortex/test/Fixtures/RendererPublicationProbe.h>
-#include <Oxygen/Vortex/test/Fixtures/TextureBinderPayloads.h>
+#include <Oxygen/Vortex/test/Fixtures/TexturePayloads.h>
 #include <Oxygen/Vortex/test/Support/FirstSurface.h>
 
 namespace oxygen::vortex::testing::exposure {

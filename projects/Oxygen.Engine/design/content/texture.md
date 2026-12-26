@@ -84,12 +84,12 @@ flowchart LR
 
 ### Parts
 
-| Part                                                                  | It decides                                       | It refuses to                           |
-| --------------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------- |
-| [Format](../../src/Oxygen/Data/PakFormat_render.h) of row and payload | Which bytes stand where                          | Say how they were made                  |
-| [`TextureResource`](../../src/Oxygen/Data/TextureResource.h)          | Whether row and payload are true and fit         | Accept a part that lies                 |
-| [`.otex`](../../src/Oxygen/Data/ResourceDescriptor.h)                 | Which row a virtual path means, in one source    | Hold pixels                             |
-| [`TextureBinder`](../../src/Oxygen/Vortex/Resources/TextureBinder.h)  | What is on the graphics card, and what stands in | Read a file, or compute where a part is |
+| Part                                                                       | It decides                                       | It refuses to                           |
+| -------------------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------- |
+| [Format](../../src/Oxygen/Data/PakFormat_render.h) of row and payload      | Which bytes stand where                          | Say how they were made                  |
+| [`TextureResource`](../../src/Oxygen/Data/TextureResource.h)               | Whether row and payload are true and fit         | Accept a part that lies                 |
+| [`.otex`](../../src/Oxygen/Data/ResourceDescriptor.h)                      | Which row a virtual path means, in one source    | Hold pixels                             |
+| [`TextureResidency`](../../src/Oxygen/Vortex/Resources/TextureResidency.h) | What is on the graphics card, and what stands in | Read a file, or compute where a part is |
 
 What they promise:
 
@@ -97,9 +97,10 @@ What they promise:
   bytes it was given. It never touches the graphics card. If the bytes are
   wrong, it throws a `CookedFormatError` that says what is wrong, and nothing is
   left behind.
-- **`TextureBinder`** gives a valid texture for every key at once: a stand-in
+- **`TextureResidency`** gives a valid texture for every key at once: a stand-in
   while the texture loads, the texture when it is on the graphics card, the
-  error texture when it cannot be had.
+  error texture when it cannot be had. Whoever uses a texture holds it, and so
+  long it stays on the card.
 
 ### Row and names
 
@@ -227,26 +228,26 @@ computed at each load. It is compared when a source is
 ```mermaid
 sequenceDiagram
   participant loader as Asset loader
-  participant binder as TextureBinder
+  participant residency as TextureResidency
   participant card as Graphics card
-  Note over binder: The material<br/>gets a stand-in
-  binder->>loader: Load it
-  loader-->>binder: Checked texture
-  binder->>card: Copy each subresource
-  card-->>binder: Done
-  Note over binder: The material<br/>gets the planks
+  Note over residency: The material<br/>gets a stand-in
+  residency->>loader: Load it
+  loader-->>residency: Checked texture
+  residency->>card: Copy each subresource
+  card-->>residency: Done
+  Note over residency: The material<br/>gets the planks
 ```
 
 1. The material asks by key and gets something to draw with at once.
 2. The loader reads the row and the payload and checks them.
-3. The binder creates the texture on the card and copies each subresource from
-   its place.
+3. The residency creates the texture on the card and copies each subresource
+   from its place.
 4. When the copy is done, the next frame gets the planks (S1).
 
 **When it fails (S5).** The payload was cut short by a full disk. The check in
 step 2 finds that a place lies outside the pixels. No texture comes into being,
-the log says why, and the binder gives the error texture from then on. The ship
-is still drawn.
+the log says why, and the residency gives the error texture from then on. The
+ship is still drawn.
 
 ## Decisions
 

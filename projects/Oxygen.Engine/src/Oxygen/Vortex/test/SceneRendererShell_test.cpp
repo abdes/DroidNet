@@ -48,13 +48,15 @@
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererCapability.h>
 #include <Oxygen/Vortex/Resources/GeometryUploader.h>
+#include <Oxygen/Vortex/Resources/ResidentTextures.h>
+#include <Oxygen/Vortex/Resources/TextureResidency.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneRenderBuilder.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneRenderer.h>
 #include <Oxygen/Vortex/SceneRenderer/ShadingMode.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureTestEngine.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureTestTags.h>
 #include <Oxygen/Vortex/test/Fakes/AssetLoader.h>
-#include <Oxygen/Vortex/test/Fixtures/TextureBinderPayloads.h>
+#include <Oxygen/Vortex/test/Fixtures/TexturePayloads.h>
 
 namespace {
 
@@ -488,6 +490,16 @@ NOLINT_TEST(SceneRendererShellProofSurfaceTest,
   scene_renderer->PrimePreparedViews(context);
   ASSERT_GE(
     graphics->buffer_log_.copies.size(), kAssetCount * kBuffersPerAsset);
+  // The texture is sent in the next frame, and is there in the one after it.
+  begin_renderer_frame(SequenceNumber { 2U }, Slot { 1U });
+  scene_renderer->OnFrameStart(frame);
+  begin_renderer_frame(SequenceNumber { 3U }, Slot { 2U });
+  scene_renderer->OnFrameStart(frame);
+  const auto texture
+    = renderer->GetTextureResidency()->Textures().Find(texture_key);
+  ASSERT_TRUE(texture);
+  ASSERT_EQ(
+    texture->state, oxygen::vortex::resources::ResidentTexture::State::kReady);
   auto& registry = graphics->GetResourceRegistry();
   // Retired resources leave the registry when their frame slot completes.
   const auto complete_retired_frames = [&graphics] -> void {
@@ -506,16 +518,16 @@ NOLINT_TEST(SceneRendererShellProofSurfaceTest,
     loader.EmitGeometryAssetEviction(
       key, oxygen::content::EvictionReason::kClear);
   }
-  begin_renderer_frame(SequenceNumber { 2U }, Slot { 1U });
+  begin_renderer_frame(SequenceNumber { 4U }, Slot { 0U });
   scene_renderer->OnFrameStart(frame);
   complete_retired_frames();
   const auto after_first = before - (kLodBudget * kBuffersPerAsset);
   EXPECT_EQ(registry.GetRegisteredResourceCount(), after_first);
   EXPECT_EQ(queue->submitted_batches, submissions);
   scene_renderer->OnStandaloneFrameStart(
-    SequenceNumber { 2U }, Slot { 1U }, std::nullopt);
-  context.frame_sequence = SequenceNumber { 2U };
-  context.frame_slot = Slot { 1U };
+    SequenceNumber { 4U }, Slot { 0U }, std::nullopt);
+  context.frame_sequence = SequenceNumber { 4U };
+  context.frame_slot = Slot { 0U };
   scene_renderer->PrimePreparedViews(context);
   scene_renderer->OnFrameStart(frame);
   complete_retired_frames();
@@ -523,7 +535,7 @@ NOLINT_TEST(SceneRendererShellProofSurfaceTest,
   EXPECT_EQ(queue->submitted_batches, submissions);
   context.scene.reset();
   scene.reset();
-  begin_renderer_frame(SequenceNumber { 3U }, Slot { 2U });
+  begin_renderer_frame(SequenceNumber { 5U }, Slot { 1U });
   scene_renderer->OnFrameStart(frame);
   complete_retired_frames();
   EXPECT_EQ(registry.GetRegisteredResourceCount(),

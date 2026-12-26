@@ -17,6 +17,7 @@
 #include <Oxygen/Content/EvictionEvents.h>
 #include <Oxygen/Content/ResourceKey.h>
 #include <Oxygen/Core/Bindless/Types.h>
+#include <Oxygen/Core/Types/TextureType.h>
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/MaterialAsset.h>
 #include <Oxygen/Data/PakFormat_render.h>
@@ -26,7 +27,7 @@
 #include <Oxygen/Graphics/Common/Types/ResourceViewType.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/RendererTag.h>
-#include <Oxygen/Vortex/Resources/IResourceBinder.h>
+#include <Oxygen/Vortex/Resources/ITextureResidency.h>
 #include <Oxygen/Vortex/Resources/MaterialBinder.h>
 #include <Oxygen/Vortex/ScenePrep/Handles.h>
 #include <Oxygen/Vortex/Types/MaterialShadingConstants.h>
@@ -106,13 +107,13 @@ auto MaterialBinderTest::SetUp() -> void
     },
     4);
 
-  texture_binder_ = std::make_unique<FakeTextureBinder>();
+  textures_ = std::make_unique<FakeTextureResidency>();
 
   // Create a dedicated descriptor allocator for texture bindings so tests
   // can observe texture-binder allocations independently of the graphics
   // backend allocator (material atlas SRV creation etc.).
   texture_descriptor_allocator_ = std::make_unique<MiniDescriptorAllocator>();
-  texture_binder_->SetDescriptorAllocator(texture_descriptor_allocator_.get());
+  textures_->SetDescriptorAllocator(texture_descriptor_allocator_.get());
   asset_loader_ = std::make_unique<FakeAssetLoader>();
 
   material_binder_ = std::make_unique<resources::MaterialBinder>(
@@ -126,7 +127,7 @@ auto MaterialBinderTest::SetUp() -> void
       staging_provider_.get(),
     },
     observer_ptr {
-      texture_binder_.get(),
+      textures_.get(),
     },
     observer_ptr {
       asset_loader_.get(),
@@ -136,7 +137,7 @@ auto MaterialBinderTest::SetUp() -> void
 auto MaterialBinderTest::TearDown() -> void
 {
   material_binder_.reset();
-  texture_binder_.reset();
+  textures_.reset();
   texture_descriptor_allocator_.reset();
   asset_loader_.reset();
   staging_provider_.reset();
@@ -161,14 +162,14 @@ void MaterialBinderTest::EmitMaterialAssetEviction(
   asset_loader_->EmitMaterialAssetEviction(key, reason);
 }
 
-auto MaterialBinderTest::TexBinder() const -> resources::IResourceBinder&
+auto MaterialBinderTest::Textures() const -> resources::ITextureResidency&
 {
   // When tests explicitly obtain a reference to the texture binder we
   // assume they intend to request concrete allocations; enable allocation on
-  // request so subsequent `GetOrAllocate` calls will create shader-visible
+  // request so subsequent `Hold` calls will create shader-visible
   // descriptors.
-  texture_binder_->SetAllocateOnRequest(true);
-  return *texture_binder_;
+  textures_->SetAllocateOnRequest(true);
+  return *textures_;
 }
 
 auto MaterialBinderTest::MatBinder() const -> resources::MaterialBinder&
@@ -200,12 +201,12 @@ auto MaterialBinderTest::GridConstants(sceneprep::MaterialHandle handle) const
 
 auto MaterialBinderTest::AllocatedTextureSrvCount() const -> uint32_t
 {
-  // Prefer allocator used by the FakeTextureBinder (if configured) so tests
+  // Prefer allocator used by the FakeTextureResidency (if configured) so tests
   // measure texture-binder allocations independently of other descriptor
   // activity (e.g. material atlas SRV creation). Fall back to the graphics
   // allocator when no texture-specific allocator is set.
-  if (texture_binder_) {
-    if (auto* ta = texture_binder_->GetDescriptorAllocator()) {
+  if (textures_) {
+    if (auto* ta = textures_->GetDescriptorAllocator()) {
       return ta
         ->GetAllocatedDescriptorsCount(graphics::ResourceViewType::kTexture_SRV,
           graphics::DescriptorVisibility::kShaderVisible)
@@ -220,15 +221,15 @@ auto MaterialBinderTest::AllocatedTextureSrvCount() const -> uint32_t
     .get();
 }
 
-auto MaterialBinderTest::TexBinderGetOrAllocateTotalCalls() const -> uint32_t
+auto MaterialBinderTest::TotalHolds() const -> uint32_t
 {
-  return texture_binder_ ? texture_binder_->GetOrAllocateTotalCalls() : 0U;
+  return textures_ ? textures_->TotalHolds() : 0U;
 }
 
-auto MaterialBinderTest::TexBinderGetOrAllocateCallsForKey(
-  const content::ResourceKey& key) const -> uint32_t
+auto MaterialBinderTest::HoldsOf(const content::ResourceKey& key) const
+  -> uint32_t
 {
-  return texture_binder_ ? texture_binder_->GetOrAllocateCallsForKey(key) : 0U;
+  return textures_ ? textures_->HoldsOf(key) : 0U;
 }
 
 auto MaterialBinderTest::GetPlaceholderIndexForKey(
@@ -238,31 +239,49 @@ auto MaterialBinderTest::GetPlaceholderIndexForKey(
   // The fake binder mimics the production binder by allocating a
   // shader-visible descriptor for per-entry placeholders immediately,
   // so this will return a valid, stable index for non-reserved keys.
-  if (texture_binder_) {
-    return texture_binder_->GetOrAllocate(key);
+  if (textures_) {
+    return textures_->Hold(key)->index;
   }
   return ShaderVisibleIndex {
     0U,
   };
 }
 
-void MaterialBinderTest::SetTextureBinderAllocateOnRequest(bool v) const
+void MaterialBinderTest::SetAllocateOnRequest(bool v) const
 {
-  if (texture_binder_) {
-    texture_binder_->SetAllocateOnRequest(v);
+  if (textures_) {
+    textures_->SetAllocateOnRequest(v);
   }
 }
 
-void MaterialBinderTest::SetTextureBinderErrorKey(
+void MaterialBinderTest::SetTextureErrorKey(
   const content::ResourceKey& key) const
 {
-  texture_binder_->SetErrorKey(key);
+  textures_->SetErrorKey(key);
+}
+
+void MaterialBinderTest::SetTextureState(const content::ResourceKey& key,
+  const resources::ResidentTexture::State state) const
+{
+  textures_->SetState(key, state);
+}
+
+void MaterialBinderTest::SetTextureType(
+  const content::ResourceKey& key, const TextureType type) const
+{
+  textures_->SetType(key, type);
+}
+
+auto MaterialBinderTest::IsTextureHeld(const content::ResourceKey& key) const
+  -> bool
+{
+  return textures_->IsHeld(key);
 }
 
 void MaterialBinderTest::PublishTextureIndex(
   const content::ResourceKey& key, const ShaderVisibleIndex index) const
 {
-  texture_binder_->PublishIndex(key, index);
+  textures_->PublishIndex(key, index);
 }
 
 } // namespace oxygen::vortex::testing

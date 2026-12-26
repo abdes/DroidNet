@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <memory>
 
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Result.h>
 #include <Oxygen/Vortex/Environment/Internal/IblGpuProcessor.h>
 #include <Oxygen/Vortex/Environment/Types/EnvironmentProbeState.h>
@@ -20,7 +21,7 @@ namespace oxygen::vortex {
 class Renderer;
 struct RenderContext;
 namespace resources {
-  class TextureBinder;
+  class TextureResidency;
 }
 }
 
@@ -60,7 +61,7 @@ namespace internal {
     [[nodiscard]] OXGN_VRTX_API auto RefreshSkyLightProducts(
       const EnvironmentProbeState& current, RenderContext& ctx,
       const StableAtmosphereState& stable, const GpuFogParams& fog,
-      const std::shared_ptr<resources::TextureBinder>& binder) -> RefreshState;
+      observer_ptr<resources::TextureResidency> textures) -> RefreshState;
     [[nodiscard]] OXGN_VRTX_API auto GetPublishedProducts() const
       -> std::shared_ptr<const IblGpuProducts>;
     [[nodiscard]] OXGN_VRTX_API auto GetCachedSceneCount() const -> std::size_t;

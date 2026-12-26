@@ -524,10 +524,11 @@ Belongs to: Scene preparation ·
 ### VX-SCENE-01
 
 **The GPU scene.** Shapes, draws and lights stay on the GPU, all views share
-them, and only what changed is written. The first three of its fourteen slices
-are done: the index pool of Nexus, lighting from clusters, and the shadow maps
-of lamps in one job. The slices that build the scene itself follow. The
-[plan][VX-SCENE-01] has all of them, with their order and state.
+them, and only what changed is written. The first four of its fourteen slices
+are done: the index pool of Nexus, lighting from clusters, the shadow maps of
+lamps in one job, and one owner for all textures. Materials and meshes follow,
+then the scene itself. The [plan][VX-SCENE-01] has all slices, with their order
+and state.
 
 VX-PERF-01 can start at any time after them, and [VX-VIEW-03], [VX-MATERIAL-01]
 and [VX-LIGHT-01] after this milestone: they change the same shaders and rows.

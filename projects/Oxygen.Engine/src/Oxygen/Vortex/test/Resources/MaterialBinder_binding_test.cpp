@@ -11,10 +11,12 @@
 #include <memory>
 #include <vector>
 
+#include <Oxygen/Content/EvictionEvents.h>
 #include <Oxygen/Content/ResourceKey.h>
 #include <Oxygen/Core/Bindless/Generated.BindlessAbi.h>
 #include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Core/Types/TextureSampling.h>
+#include <Oxygen/Core/Types/TextureType.h>
 #include <Oxygen/Data/MaterialAsset.h>
 #include <Oxygen/Data/MaterialTextureSlot.h>
 #include <Oxygen/Data/PakFormat_render.h>
@@ -73,7 +75,7 @@ class MaterialBinderBindingTest : public MaterialBinderTest { };
 //! MaterialShadingConstants must store bindless SRV indices, not raw author
 //! indices.
 NOLINT_TEST_F(MaterialBinderBindingTest,
-  SerializeMaterialShadingConstantsUsesTextureBinderSrvIndices)
+  SerializeMaterialShadingConstantsUsesTextureIndices)
 {
   constexpr ResourceKey base_color_key {
     2001U,
@@ -112,9 +114,8 @@ NOLINT_TEST_F(MaterialBinderBindingTest,
 
   EXPECT_TRUE(MatBinder().IsHandleValid(material_handle));
 
-  const auto expected_base_color_srv
-    = TexBinder().GetOrAllocate(base_color_key);
-  const auto expected_normal_srv = TexBinder().GetOrAllocate(normal_key);
+  const auto expected_base_color_srv = Textures().Hold(base_color_key)->index;
+  const auto expected_normal_srv = Textures().Hold(normal_key)->index;
 
   const auto all_constants = MatBinder().GetMaterialShadingConstants();
   ASSERT_LT(
@@ -254,7 +255,7 @@ NOLINT_TEST_F(MaterialBinderBindingTest,
   EXPECT_EQ(constants.base_color_sampling.uv_set, 0U);
 }
 
-//! When TextureBinder cannot provide a texture (error index), MaterialBinder
+//! When TextureResidency cannot provide a texture (error index), MaterialBinder
 //! must use the error texture index as fallback.
 NOLINT_TEST_F(MaterialBinderBindingTest, MissingResourceFallback)
 {
@@ -265,8 +266,8 @@ NOLINT_TEST_F(MaterialBinderBindingTest, MissingResourceFallback)
     22002U,
   };
 
-  // Configure FakeTextureBinder to report normal_key as error
-  SetTextureBinderErrorKey(normal_key);
+  // Configure the fake residency to report normal_key as error
+  SetTextureErrorKey(normal_key);
 
   Uploader().OnFrameStart(oxygen::vortex::internal::RendererTagFactory::Get(),
     oxygen::frame::Slot {
@@ -340,8 +341,8 @@ NOLINT_TEST_F(MaterialBinderBindingTest, SharedSrvIndicesForSameResource)
   ASSERT_TRUE(MatBinder().IsHandleValid(handleA));
   ASSERT_TRUE(MatBinder().IsHandleValid(handleB));
 
-  const auto expectedBaseSrv = TexBinder().GetOrAllocate(base_color_key);
-  const auto expectedNormalSrv = TexBinder().GetOrAllocate(normal_key);
+  const auto expectedBaseSrv = Textures().Hold(base_color_key)->index;
+  const auto expectedNormalSrv = Textures().Hold(normal_key)->index;
 
   const auto all_constants = MatBinder().GetMaterialShadingConstants();
   ASSERT_LT(static_cast<std::size_t>(handleA.get()), all_constants.size());
@@ -371,7 +372,7 @@ NOLINT_TEST_F(MaterialBinderBindingTest, BindlessIndexStabilityWithinFrame)
   };
 
   // Ensure material constants' texture indices remain stable while the
-  // texture is still loading and after the texture binder supplies the
+  // texture is still loading and after the texture residency supplies the
   // concrete SRV. We use placeholder indices first and then simulate
   // allocation completion.
   Uploader().OnFrameStart(oxygen::vortex::internal::RendererTagFactory::Get(),
@@ -404,9 +405,9 @@ NOLINT_TEST_F(MaterialBinderBindingTest, BindlessIndexStabilityWithinFrame)
   EXPECT_EQ(constants0.base_color_texture_index, placeholder_base);
 
   // Now simulate the texture becoming available and allocate the shader-visible
-  // descriptor — TextureBinder must keep the index stable.
-  SetTextureBinderAllocateOnRequest(true);
-  const auto real_base = TexBinder().GetOrAllocate(base_color_key);
+  // descriptor — TextureResidency must keep the index stable.
+  SetAllocateOnRequest(true);
+  const auto real_base = Textures().Hold(base_color_key)->index;
   EXPECT_EQ(placeholder_base, real_base);
 
   // Material constants must still report the same bindless index.
@@ -414,15 +415,15 @@ NOLINT_TEST_F(MaterialBinderBindingTest, BindlessIndexStabilityWithinFrame)
   EXPECT_EQ(constants1.base_color_texture_index, real_base);
 }
 
-//! TextureBinder must return stable indices for the same key when called
+//! TextureResidency must return stable indices for the same key when called
 //! repeatedly.
-NOLINT_TEST_F(MaterialBinderBindingTest, TextureBinderContractViolation)
+NOLINT_TEST_F(MaterialBinderBindingTest, TextureIndexIsStable)
 {
   constexpr ResourceKey key {
     21011U,
   };
-  const auto a = TexBinder().GetOrAllocate(key).get();
-  const auto b = TexBinder().GetOrAllocate(key).get();
+  const auto a = Textures().Hold(key)->index.get();
+  const auto b = Textures().Hold(key)->index.get();
   EXPECT_EQ(a, b);
 }
 
@@ -446,7 +447,7 @@ NOLINT_TEST_F(MaterialBinderBindingTest, PlaceholderReferenceCounting)
       1,
     });
 
-  // Creating a material triggers TextureBinder allocations for per-entry
+  // Creating a material triggers TextureResidency allocations for per-entry
   // placeholders; the descriptor count should increase as a result.
   const auto before_count = AllocatedTextureSrvCount();
 
@@ -463,15 +464,15 @@ NOLINT_TEST_F(MaterialBinderBindingTest, PlaceholderReferenceCounting)
   const auto h = MatBinder().GetOrAllocate(ref);
   ASSERT_TRUE(MatBinder().IsHandleValid(h));
 
-  // MaterialBinder calls into TextureBinder which must have allocated
+  // MaterialBinder calls into TextureResidency which must have allocated
   // shader-visible descriptors for the per-entry placeholders.
   const auto mid = AllocatedTextureSrvCount();
   EXPECT_GT(mid, before_count);
 
-  // The indices returned by TextureBinder for the same keys must be stable
+  // The indices returned by TextureResidency for the same keys must be stable
   // (identical across repeated calls) and must match the material constants.
-  const auto expected_base = TexBinder().GetOrAllocate(base_color_key);
-  const auto expected_normal = TexBinder().GetOrAllocate(normal_key);
+  const auto expected_base = Textures().Hold(base_color_key)->index;
+  const auto expected_normal = Textures().Hold(normal_key)->index;
 
   const auto all_constants = MatBinder().GetMaterialShadingConstants();
   ASSERT_LT(static_cast<std::size_t>(h.get()), all_constants.size());
@@ -576,8 +577,8 @@ NOLINT_TEST_F(MaterialBinderBindingTest,
   EXPECT_FLOAT_EQ(grid_constants.grid_minor_color.w, 0.4F);
 }
 
-//! Cache hits must not re-invoke the texture binder.
-NOLINT_TEST_F(MaterialBinderBindingTest, CacheHitDoesNotCallTextureBinder)
+//! Cache hits must not re-invoke the texture residency.
+NOLINT_TEST_F(MaterialBinderBindingTest, CacheHitDoesNotHoldAgain)
 {
   constexpr ResourceKey base_color_key {
     9301U,
@@ -605,21 +606,17 @@ NOLINT_TEST_F(MaterialBinderBindingTest, CacheHitDoesNotCallTextureBinder)
   ref.source_asset_key = ref.resolved_asset->GetAssetKey();
   ref.resolved_asset_key = ref.resolved_asset->GetAssetKey();
 
-  const auto calls_before = TexBinderGetOrAllocateTotalCalls();
-  const auto base_calls_before
-    = TexBinderGetOrAllocateCallsForKey(base_color_key);
-  const auto normal_calls_before
-    = TexBinderGetOrAllocateCallsForKey(normal_key);
+  const auto calls_before = TotalHolds();
+  const auto base_calls_before = HoldsOf(base_color_key);
+  const auto normal_calls_before = HoldsOf(normal_key);
 
   const auto h0 = MatBinder().GetOrAllocate(ref);
   ASSERT_TRUE(MatBinder().IsHandleValid(h0));
-  const auto calls_after_first = TexBinderGetOrAllocateTotalCalls();
+  const auto calls_after_first = TotalHolds();
   EXPECT_GT(calls_after_first, calls_before);
 
-  const auto base_calls_after_first
-    = TexBinderGetOrAllocateCallsForKey(base_color_key);
-  const auto normal_calls_after_first
-    = TexBinderGetOrAllocateCallsForKey(normal_key);
+  const auto base_calls_after_first = HoldsOf(base_color_key);
+  const auto normal_calls_after_first = HoldsOf(normal_key);
 
   EXPECT_GT(base_calls_after_first, base_calls_before);
   EXPECT_GT(normal_calls_after_first, normal_calls_before);
@@ -628,13 +625,11 @@ NOLINT_TEST_F(MaterialBinderBindingTest, CacheHitDoesNotCallTextureBinder)
   ASSERT_TRUE(MatBinder().IsHandleValid(h1));
   EXPECT_EQ(h0, h1);
 
-  const auto calls_after_second = TexBinderGetOrAllocateTotalCalls();
+  const auto calls_after_second = TotalHolds();
   EXPECT_EQ(calls_after_second, calls_after_first);
 
-  EXPECT_EQ(
-    TexBinderGetOrAllocateCallsForKey(base_color_key), base_calls_after_first);
-  EXPECT_EQ(
-    TexBinderGetOrAllocateCallsForKey(normal_key), normal_calls_after_first);
+  EXPECT_EQ(HoldsOf(base_color_key), base_calls_after_first);
+  EXPECT_EQ(HoldsOf(normal_key), normal_calls_after_first);
 }
 
 //! A texture whose published index changes re-resolves the materials that
@@ -687,6 +682,93 @@ NOLINT_TEST_F(
 
   // Assert: re-resolved, nothing to upload.
   EXPECT_FALSE(buffer_log.copy_called);
+}
+
+//! The slots of a material whose textures are on their way.
+/*!
+ White stands in for a picture. It would be a wrong normal, and would make all
+ of the surface glow, so these wait for their texture.
+*/
+NOLINT_TEST_F(MaterialBinderBindingTest, ComingTextureNeverGivesAWrongValue)
+{
+  using State = oxygen::vortex::resources::ResidentTexture::State;
+  constexpr ResourceKey base_color_key { 9501U };
+  constexpr ResourceKey normal_key { 9502U };
+  SetTextureState(base_color_key, State::kComing);
+  SetTextureState(normal_key, State::kComing);
+  Uploader().OnFrameStart(oxygen::vortex::internal::RendererTagFactory::Get(),
+    oxygen::frame::Slot { 1 });
+  MatBinder().OnFrameStart(oxygen::vortex::internal::RendererTagFactory::Get(),
+    oxygen::frame::Slot { 1 });
+  oxygen::vortex::sceneprep::MaterialRef ref;
+  ref.resolved_asset = MakeMaterial({
+    .base_color_key = base_color_key,
+    .normal_key = normal_key,
+    .raw_base_color_index = 7U,
+    .raw_normal_index = 8U,
+  });
+  const auto handle = MatBinder().GetOrAllocate(ref);
+  ASSERT_TRUE(MatBinder().IsHandleValid(handle));
+  EXPECT_EQ(MaterialConstants(handle).base_color_texture_index,
+    Textures().Hold(base_color_key)->index);
+  EXPECT_EQ(MaterialConstants(handle).normal_texture_index,
+    oxygen::kInvalidShaderVisibleIndex);
+
+  SetTextureState(normal_key, State::kReady);
+  EXPECT_EQ(MatBinder().GetOrAllocate(ref), handle);
+  EXPECT_EQ(MaterialConstants(handle).normal_texture_index,
+    Textures().Hold(normal_key)->index);
+}
+
+//! Shaders read a 2D texture in each slot, so a cube shows the error texture.
+NOLINT_TEST_F(MaterialBinderBindingTest, TextureOfAnotherShapeShowsTheError)
+{
+  constexpr ResourceKey base_color_key { 9511U };
+  constexpr ResourceKey normal_key { 9512U };
+  SetTextureType(base_color_key, oxygen::TextureType::kTextureCube);
+  Uploader().OnFrameStart(oxygen::vortex::internal::RendererTagFactory::Get(),
+    oxygen::frame::Slot { 1 });
+  MatBinder().OnFrameStart(oxygen::vortex::internal::RendererTagFactory::Get(),
+    oxygen::frame::Slot { 1 });
+  oxygen::vortex::sceneprep::MaterialRef ref;
+  ref.resolved_asset = MakeMaterial({
+    .base_color_key = base_color_key,
+    .normal_key = normal_key,
+    .raw_base_color_index = 7U,
+    .raw_normal_index = 8U,
+  });
+  const auto handle = MatBinder().GetOrAllocate(ref);
+  ASSERT_TRUE(MatBinder().IsHandleValid(handle));
+  EXPECT_EQ(MaterialConstants(handle).base_color_texture_index,
+    Textures().Hold(ResourceKey::kError)->index);
+}
+
+//! A material holds its textures until it is evicted itself.
+NOLINT_TEST_F(MaterialBinderBindingTest, MaterialHoldsItsTextures)
+{
+  constexpr ResourceKey base_color_key { 9521U };
+  constexpr ResourceKey normal_key { 9522U };
+  const auto tag = oxygen::vortex::internal::RendererTagFactory::Get();
+  Uploader().OnFrameStart(tag, oxygen::frame::Slot { 1 });
+  MatBinder().OnFrameStart(tag, oxygen::frame::Slot { 1 });
+  oxygen::vortex::sceneprep::MaterialRef ref;
+  ref.resolved_asset = MakeMaterial({
+    .base_color_key = base_color_key,
+    .normal_key = normal_key,
+    .raw_base_color_index = 7U,
+    .raw_normal_index = 8U,
+  });
+  ref.source_asset_key = ref.resolved_asset->GetAssetKey();
+  ref.resolved_asset_key = ref.resolved_asset->GetAssetKey();
+  ASSERT_TRUE(MatBinder().IsHandleValid(MatBinder().GetOrAllocate(ref)));
+  EXPECT_TRUE(IsTextureHeld(base_color_key));
+  EXPECT_TRUE(IsTextureHeld(normal_key));
+
+  EmitMaterialAssetEviction(
+    ref.resolved_asset_key, oxygen::content::EvictionReason::kTrim);
+  MatBinder().OnFrameStart(tag, oxygen::frame::Slot { 2 });
+  EXPECT_FALSE(IsTextureHeld(base_color_key));
+  EXPECT_FALSE(IsTextureHeld(normal_key));
 }
 
 } // namespace

@@ -22,7 +22,7 @@
 #include <vector>
 
 #include "Fakes/Graphics.h"
-#include "Fixtures/TextureBinderPayloads.h"
+#include "Fixtures/TexturePayloads.h"
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/ext/quaternion_float.hpp>

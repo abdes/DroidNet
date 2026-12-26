@@ -38,7 +38,8 @@
 #include <Oxygen/Vortex/Resources/DrawMetadataEmitter.h>
 #include <Oxygen/Vortex/Resources/GeometryUploader.h>
 #include <Oxygen/Vortex/Resources/MaterialBinder.h>
-#include <Oxygen/Vortex/Resources/TextureBinder.h>
+#include <Oxygen/Vortex/Resources/ResidentTextures.h>
+#include <Oxygen/Vortex/Resources/TextureResidency.h>
 #include <Oxygen/Vortex/Resources/TransformUploader.h>
 #include <Oxygen/Vortex/ScenePrep/CollectionConfig.h>
 #include <Oxygen/Vortex/ScenePrep/FinalizationConfig.h>
@@ -95,7 +96,7 @@ namespace {
       : active.fixed_scale;
   }
 
-  auto BeginResourceManagerFrame(resources::TextureBinder* const texture_binder,
+  auto BeginResourceManagerFrame(
     upload::TransientStructuredBuffer* const current_material_wpo_buffer,
     upload::TransientStructuredBuffer* const previous_material_wpo_buffer,
     upload::TransientStructuredBuffer* const
@@ -106,9 +107,6 @@ namespace {
     sceneprep::ScenePrepState& state, const RenderContext& ctx) -> void
   {
     const auto tag = internal::RendererTagFactory::Get();
-    if (texture_binder != nullptr) {
-      texture_binder->EnsureFrameResources();
-    }
     if (const auto transform_uploader = state.GetTransformUploader();
       transform_uploader != nullptr) {
       transform_uploader->OnFrameStart(tag, ctx.frame_sequence, ctx.frame_slot);
@@ -540,9 +538,7 @@ InitViewsModule::InitViewsModule(
     auto& staging_provider = renderer_.GetStagingProvider();
     auto& inline_transfers = renderer_.GetInlineTransfersCoordinator();
 
-    texture_binder_ = std::make_unique<resources::TextureBinder>(
-      observer_ptr { gfx.get() }, observer_ptr { &staging_provider },
-      observer_ptr { &uploader }, asset_loader);
+    textures_ = renderer_.GetTextureResidency();
 
     auto geometry_uploader = std::make_unique<resources::GeometryUploader>(
       observer_ptr { gfx.get() }, observer_ptr { &uploader },
@@ -553,8 +549,8 @@ InitViewsModule::InitViewsModule(
     auto material_binder
       = std::make_unique<resources::MaterialBinder>(observer_ptr { gfx.get() },
         observer_ptr { &renderer_.GetGraphicsUploadCoordinator() },
-        observer_ptr { &renderer_.GetGraphicsStagingProvider() },
-        observer_ptr { texture_binder_.get() }, asset_loader);
+        observer_ptr { &renderer_.GetGraphicsStagingProvider() }, textures_,
+        asset_loader);
     auto draw_metadata_emitter
       = std::make_unique<resources::DrawMetadataEmitter>(
         observer_ptr { gfx.get() }, observer_ptr { &staging_provider },
@@ -618,9 +614,6 @@ auto InitViewsModule::OnFrameStart(
   if (const auto geometry = scene_prep_state_.GetGeometryUploader()) {
     geometry->OnFrameStart(internal::RendererTagFactory::Get(), slot);
   }
-  if (texture_binder_) {
-    texture_binder_->OnFrameStart();
-  }
 }
 
 void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
@@ -655,8 +648,8 @@ void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
     return;
   }
 
-  BeginResourceManagerFrame(texture_binder_.get(),
-    current_material_wpo_buffer_.get(), previous_material_wpo_buffer_.get(),
+  BeginResourceManagerFrame(current_material_wpo_buffer_.get(),
+    previous_material_wpo_buffer_.get(),
     current_motion_vector_status_buffer_.get(),
     previous_motion_vector_status_buffer_.get(),
     velocity_draw_metadata_buffer_.get(), scene_prep_state_, ctx);
@@ -692,9 +685,10 @@ void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
     storage.prepared_frame.preparation_revision = next_preparation_revision_++;
     storage.shadow_texture_revisions.clear();
     for (const auto& material : storage.shadow_materials) {
-      storage.shadow_texture_revisions.push_back(texture_binder_ != nullptr
-          ? texture_binder_->GetContentRevision(
-              material.base_color_texture_index)
+      storage.shadow_texture_revisions.push_back(textures_ != nullptr
+          ? textures_->Textures()
+              .RevisionOf(material.base_color_texture_index)
+              .get()
           : 0U);
     }
     storage.prepared_frame.shadow_texture_revisions
@@ -723,12 +717,6 @@ void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
 auto InitViewsModule::RemoveViewState(const ViewId view_id) -> void
 {
   view_scene_states_.erase(view_id);
-}
-
-auto InitViewsModule::GetTextureContentRevision() const noexcept
-  -> std::uint64_t
-{
-  return texture_binder_ ? texture_binder_->GetResidentContentRevision() : 0U;
 }
 
 auto InitViewsModule::GetGeometryContentRevision() const noexcept

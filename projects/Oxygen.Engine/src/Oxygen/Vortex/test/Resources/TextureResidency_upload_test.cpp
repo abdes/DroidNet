@@ -26,11 +26,11 @@
 #include <Oxygen/Graphics/Common/Types/QueueRole.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/RendererTag.h>
-#include <Oxygen/Vortex/Resources/TextureBinder.h>
+#include <Oxygen/Vortex/Resources/TextureResidency.h>
 #include <Oxygen/Vortex/test/Fakes/AssetLoader.h>
 #include <Oxygen/Vortex/test/Fakes/Graphics.h>
-#include <Oxygen/Vortex/test/Fixtures/TextureBinderPayloads.h>
-#include <Oxygen/Vortex/test/Fixtures/TextureBinderTest.h>
+#include <Oxygen/Vortex/test/Fixtures/TexturePayloads.h>
+#include <Oxygen/Vortex/test/Fixtures/TextureResidencyTest.h>
 
 namespace {
 
@@ -40,7 +40,7 @@ using oxygen::vortex::testing::FakeGraphics;
 using oxygen::vortex::testing::MakeCookedTexture1x1Rgba8Payload;
 using oxygen::vortex::testing::MakeCookedTexture8x8Bc7MipChainPayload;
 using oxygen::vortex::testing::MakeTightPackedTexture1x1Rgba8Payload;
-using oxygen::vortex::testing::TextureBinderTest;
+using oxygen::vortex::testing::TextureResidencyTest;
 
 [[nodiscard]] auto GetTextureDebugName(const oxygen::graphics::Texture* texture)
   -> std::string_view
@@ -90,7 +90,7 @@ using oxygen::vortex::testing::TextureBinderTest;
   return keys;
 }
 
-class TextureBinderUploadTest : public TextureBinderTest {
+class TextureResidencyUploadTest : public TextureResidencyTest {
 protected:
   auto StartUploaderFrame(const std::uint32_t slot) const -> void
   {
@@ -106,18 +106,18 @@ protected:
     ASSERT_NE(queue, nullptr);
     queue->CompleteThrough(queue->GetCurrentValue());
     StartUploaderFrame(2);
-    BeginVisibleFrame();
+    BeginFrame();
     StartUploaderFrame(3);
-    BeginVisibleFrame();
+    BeginFrame();
   }
 };
 
-class TextureBinderBacklogTest : public TextureBinderTest {
+class TextureResidencyBacklogTest : public TextureResidencyTest {
 protected:
-  [[nodiscard]] auto BinderLimits() const
-    -> oxygen::vortex::resources::TextureBinder::UploadLimits override
+  [[nodiscard]] auto Limits() const
+    -> oxygen::vortex::resources::TextureResidency::UploadLimits override
   {
-    return oxygen::vortex::resources::TextureBinder::UploadLimits {
+    return oxygen::vortex::resources::TextureResidency::UploadLimits {
       .max_upload_bytes_per_frame = 512U,
       .max_pending_upload_bytes = 1024U,
       .deferred_retry_low_watermark_bytes = 256U,
@@ -131,7 +131,7 @@ protected:
 /*! Completion is driven deterministically by controlling the fake transfer
     queue's completed fence value. */
 NOLINT_TEST_F(
-  TextureBinderUploadTest, NewDescriptorPublishedOnlyAfterCompletion)
+  TextureResidencyUploadTest, NewDescriptorPublishedOnlyAfterCompletion)
 {
   // Arrange: preload a valid CPU-side texture resource so StartLoadTexture
   // completes immediately.
@@ -139,11 +139,11 @@ NOLINT_TEST_F(
   const ResourceKey key
     = Loader().PreloadCookedTexture(std::span(payload.data(), payload.size()));
   StartUploaderFrame(1);
-  const auto placeholder = TexBinder().GetOrAllocate(ResourceKey::kPlaceholder);
+  const auto placeholder = Use(ResourceKey::kPlaceholder);
   const auto placeholder_views
     = CountSrvViewCreationsForIndex(Gfx(), placeholder.get());
-  const auto revision_before = TexBinder().GetResidentContentRevision();
-  ASSERT_EQ(TexBinder().GetOrAllocate(key), placeholder);
+  const auto revision_before = Residency().LatestRevision();
+  ASSERT_EQ(Use(key), placeholder);
   auto q = Gfx().GetFakeCommandQueue(oxygen::graphics::QueueRole::kTransfer);
   ASSERT_NE(q, nullptr);
 
@@ -151,63 +151,64 @@ NOLINT_TEST_F(
   q->SetAutoComplete(false);
   q->CompleteThrough(0);
   StartUploaderFrame(2);
-  BeginVisibleFrame();
+  BeginFrame();
 
   // Assert: still the placeholder.
-  EXPECT_EQ(TexBinder().GetOrAllocate(key), placeholder);
-  EXPECT_FALSE(TexBinder().IsResourceReady(key));
+  EXPECT_EQ(Use(key), placeholder);
+  EXPECT_FALSE(IsReady(key));
 
   // Act: complete exactly the submitted uploads; the maximum fence means
   // device loss.
   q->CompleteThrough(q->GetCurrentValue());
   StartUploaderFrame(3);
-  BeginVisibleFrame();
+  BeginFrame();
 
   // Assert: a new descriptor for the loaded texture.
-  const auto loaded = TexBinder().GetOrAllocate(key);
+  const auto loaded = Use(key);
   EXPECT_NE(loaded, placeholder);
-  EXPECT_TRUE(TexBinder().IsResourceReady(key));
+  EXPECT_TRUE(IsReady(key));
   EXPECT_EQ(CountSrvViewCreationsForIndex(Gfx(), loaded.get()), 1U);
   EXPECT_EQ(
     GetTextureDebugName(LastSrvViewTextureForIndex(Gfx(), loaded.get())),
     MakeTextureDebugName(key));
   EXPECT_EQ(
     CountSrvViewCreationsForIndex(Gfx(), placeholder.get()), placeholder_views);
-  EXPECT_GT(TexBinder().GetResidentContentRevision(), revision_before);
-  EXPECT_GT(TexBinder().GetContentRevision(loaded),
-    TexBinder().GetContentRevision(placeholder));
+  EXPECT_GT(Residency().LatestRevision(), revision_before);
+  EXPECT_GT(Residency().Textures().RevisionOf(loaded),
+    Residency().Textures().RevisionOf(placeholder));
 }
 
 //! Upload completion must not be observed without OnFrameStart().
 /*! OnFrameStart() is the mechanism that drains upload completions and
     publishes the loaded version. */
-NOLINT_TEST_F(TextureBinderUploadTest, CompletionNotObservedWithoutOnFrameStart)
+NOLINT_TEST_F(
+  TextureResidencyUploadTest, CompletionNotObservedWithoutOnFrameStart)
 {
   // Arrange
   const auto payload = MakeCookedTexture1x1Rgba8Payload();
   const ResourceKey key
     = Loader().PreloadCookedTexture(std::span(payload.data(), payload.size()));
   StartUploaderFrame(1);
-  const auto placeholder = TexBinder().GetOrAllocate(key);
+  const auto placeholder = Use(key);
   auto q = Gfx().GetFakeCommandQueue(oxygen::graphics::QueueRole::kTransfer);
   ASSERT_NE(q, nullptr);
 
-  // Act: complete, but do NOT call BeginVisibleFrame().
+  // Act: complete, but do NOT call BeginFrame().
   q->CompleteThrough(q->GetCurrentValue());
   StartUploaderFrame(2);
 
   // Assert
-  EXPECT_EQ(TexBinder().GetOrAllocate(key), placeholder);
+  EXPECT_EQ(Use(key), placeholder);
 
   // Act: drain. OnFrameStart() only submits and records an upload ticket;
   // completion becomes observable after UploadCoordinator advances one frame
   // with the ticket present.
-  BeginVisibleFrame();
+  BeginFrame();
   StartUploaderFrame(3);
-  BeginVisibleFrame();
+  BeginFrame();
 
   // Assert
-  const auto loaded = TexBinder().GetOrAllocate(key);
+  const auto loaded = Use(key);
   EXPECT_NE(loaded, placeholder);
   EXPECT_EQ(
     GetTextureDebugName(LastSrvViewTextureForIndex(Gfx(), loaded.get())),
@@ -215,7 +216,7 @@ NOLINT_TEST_F(TextureBinderUploadTest, CompletionNotObservedWithoutOnFrameStart)
 }
 
 //! A normal key allocates a descriptor only for its loaded version.
-NOLINT_TEST_F(TextureBinderUploadTest, NormalKeyAllocatesOnCompletionOnly)
+NOLINT_TEST_F(TextureResidencyUploadTest, NormalKeyAllocatesOnCompletionOnly)
 {
   // Arrange
   const auto before = AllocatedSrvCount();
@@ -225,7 +226,7 @@ NOLINT_TEST_F(TextureBinderUploadTest, NormalKeyAllocatesOnCompletionOnly)
   StartUploaderFrame(1);
 
   // Act
-  (void)TexBinder().GetOrAllocate(key);
+  (void)Use(key);
 
   // Assert: loading allocates nothing.
   EXPECT_EQ(AllocatedSrvCount(), before);
@@ -235,74 +236,75 @@ NOLINT_TEST_F(TextureBinderUploadTest, NormalKeyAllocatesOnCompletionOnly)
 
   // Assert: one descriptor for the loaded version.
   EXPECT_EQ(AllocatedSrvCount(), before + 1U);
-  EXPECT_TRUE(TexBinder().IsResourceReady(key));
+  EXPECT_TRUE(IsReady(key));
 }
 
 //! Tight-packed cooked layouts must upload and publish correctly.
-/*! Verifies that TextureBinder consumes the payload layout table rather than
+/*! Verifies that TextureResidency consumes the payload layout table rather than
     enforcing D3D12-only alignment assumptions (row pitch 256, placement 512).
 */
-NOLINT_TEST_F(TextureBinderUploadTest, TightPackedPayload_UploadsAndPublishes)
+NOLINT_TEST_F(
+  TextureResidencyUploadTest, TightPackedPayload_UploadsAndPublishes)
 {
   // Arrange
   const auto payload = MakeTightPackedTexture1x1Rgba8Payload();
   const ResourceKey key
     = Loader().PreloadCookedTexture(std::span(payload.data(), payload.size()));
   StartUploaderFrame(1);
-  const auto placeholder = TexBinder().GetOrAllocate(key);
+  const auto placeholder = Use(key);
 
   // Act
   CompleteUploads();
 
   // Assert: published, not as the error texture.
-  const auto loaded = TexBinder().GetOrAllocate(key);
+  const auto loaded = Use(key);
   EXPECT_NE(loaded, placeholder);
-  EXPECT_FALSE(TexBinder().HasResourceFailed(key));
+  EXPECT_FALSE(HasFailed(key));
   EXPECT_EQ(
     GetTextureDebugName(LastSrvViewTextureForIndex(Gfx(), loaded.get())),
     MakeTextureDebugName(key));
 }
 
 //! BC7 mip chains must upload and publish correctly.
-/*! Ensures the binder supports block-compressed textures by consuming cooked
-    layout tables and using full-subresource upload descriptors for all mips.
+/*! Block-compressed textures use the cooked layout table, with an upload of a
+    whole subresource for each mip.
 */
-NOLINT_TEST_F(TextureBinderUploadTest, Bc7MipChain_UploadsAndPublishes)
+NOLINT_TEST_F(TextureResidencyUploadTest, Bc7MipChain_UploadsAndPublishes)
 {
   // Arrange
   const auto payload = MakeCookedTexture8x8Bc7MipChainPayload();
   const ResourceKey key
     = Loader().PreloadCookedTexture(std::span(payload.data(), payload.size()));
   StartUploaderFrame(1);
-  const auto placeholder = TexBinder().GetOrAllocate(key);
+  const auto placeholder = Use(key);
 
   // Act
   CompleteUploads();
 
   // Assert: published with the full mip chain, not as the error texture.
-  const auto loaded = TexBinder().GetOrAllocate(key);
+  const auto loaded = Use(key);
   EXPECT_NE(loaded, placeholder);
-  EXPECT_FALSE(TexBinder().HasResourceFailed(key));
+  EXPECT_FALSE(HasFailed(key));
   EXPECT_EQ(
     GetTextureDebugName(LastSrvViewTextureForIndex(Gfx(), loaded.get())),
     MakeTextureDebugName(key));
-  EXPECT_GT(TexBinder().TryGetMipLevels(key).value_or(0U), 1U);
+  EXPECT_GT(Residency().Hold(key)->texture->GetDescriptor().mip_levels, 1U);
 }
 
 //! Reserved keys do not allocate descriptors and are never rewritten.
 /*! Reserved fast-path keys (ResourceKey::kFallback and
     ResourceKey::kPlaceholder) resolve to the shared placeholder, whatever
     uploads complete. */
-NOLINT_TEST_F(TextureBinderUploadTest, ReservedKeysDoNotAllocateAndDoNotRepoint)
+NOLINT_TEST_F(
+  TextureResidencyUploadTest, ReservedKeysDoNotAllocateAndDoNotRepoint)
 {
   // Arrange
   const auto before = AllocatedSrvCount();
   StartUploaderFrame(1);
 
   // Act
-  const auto fallback_index = TexBinder().GetOrAllocate(ResourceKey::kFallback);
-  const auto placeholder_index
-    = TexBinder().GetOrAllocate(ResourceKey::kPlaceholder);
+  const auto fallback_index = Use(ResourceKey::kFallback);
+  const auto placeholder_index = Use(ResourceKey::kPlaceholder);
 
   // Assert: reserved keys do not allocate descriptors.
   EXPECT_EQ(AllocatedSrvCount(), before);
@@ -313,7 +315,8 @@ NOLINT_TEST_F(TextureBinderUploadTest, ReservedKeysDoNotAllocateAndDoNotRepoint)
   const auto* const texture_before
     = LastSrvViewTextureForIndex(Gfx(), placeholder_index.get());
   ASSERT_NE(texture_before, nullptr);
-  EXPECT_EQ(GetTextureDebugName(texture_before), "TextureBinder.Placeholder2D");
+  EXPECT_EQ(
+    GetTextureDebugName(texture_before), "TextureResidency.Placeholder2D");
 
   // Act
   CompleteUploads();
@@ -327,15 +330,15 @@ NOLINT_TEST_F(TextureBinderUploadTest, ReservedKeysDoNotAllocateAndDoNotRepoint)
 
 //! Pending decoded uploads must stay within a fixed byte budget; excess loads
 //! are deferred for later retry instead of accumulating unbounded CPU memory.
-NOLINT_TEST_F(
-  TextureBinderBacklogTest, PendingUploadBacklogIsBoundedAndDefersExcessLoads)
+NOLINT_TEST_F(TextureResidencyBacklogTest,
+  PendingUploadBacklogIsBoundedAndDefersExcessLoads)
 {
   const auto payload = MakeCookedTexture1x1Rgba8Payload();
   const auto decoded
     = DecodeCookedTexturePayload(std::span(payload.data(), payload.size()));
   ASSERT_NE(decoded, nullptr);
 
-  const auto pending_budget = TexBinder().GetPendingUploadByteBudget();
+  const auto pending_budget = Residency().GetPendingUploadByteBudget();
   const auto bytes_per_texture = decoded->GetDataSize();
   ASSERT_GT(bytes_per_texture, 0U);
 
@@ -349,17 +352,17 @@ NOLINT_TEST_F(
     });
 
   for (const auto key : keys) {
-    (void)TexBinder().GetOrAllocate(key);
+    (void)Use(key);
   }
 
-  EXPECT_LE(TexBinder().GetPendingUploadBytes(), pending_budget);
-  EXPECT_LT(TexBinder().GetPendingUploadCount(), keys.size());
-  EXPECT_GT(TexBinder().GetDeferredRetryCount(), 0U);
+  EXPECT_LE(Residency().GetPendingUploadBytes(), pending_budget);
+  EXPECT_LT(Residency().GetPendingUploadCount(), keys.size());
+  EXPECT_GT(Residency().GetDeferredRetryCount(), 0U);
 }
 
 //! Deferred overflow retries must eventually drain and leave all requested
 //! textures resident once enough frame starts advance upload completion.
-NOLINT_TEST_F(TextureBinderBacklogTest,
+NOLINT_TEST_F(TextureResidencyBacklogTest,
   DeferredOverflowRetriesEventuallyCompleteQueuedTextures)
 {
   const auto payload = MakeCookedTexture1x1Rgba8Payload();
@@ -367,7 +370,7 @@ NOLINT_TEST_F(TextureBinderBacklogTest,
     = DecodeCookedTexturePayload(std::span(payload.data(), payload.size()));
   ASSERT_NE(decoded, nullptr);
 
-  const auto pending_budget = TexBinder().GetPendingUploadByteBudget();
+  const auto pending_budget = Residency().GetPendingUploadByteBudget();
   const auto bytes_per_texture = decoded->GetDataSize();
   ASSERT_GT(bytes_per_texture, 0U);
 
@@ -384,7 +387,7 @@ NOLINT_TEST_F(TextureBinderBacklogTest,
     });
 
   for (const auto key : keys) {
-    (void)TexBinder().GetOrAllocate(key);
+    (void)Use(key);
   }
 
   for (std::uint32_t slot = 2U; slot < 6U; ++slot) {
@@ -392,7 +395,7 @@ NOLINT_TEST_F(TextureBinderBacklogTest,
       oxygen::frame::Slot {
         slot,
       });
-    BeginVisibleFrame();
+    BeginFrame();
     q->CompleteThrough(q->GetCurrentValue());
   }
 
@@ -400,79 +403,77 @@ NOLINT_TEST_F(TextureBinderBacklogTest,
     oxygen::frame::Slot {
       6U,
     });
-  BeginVisibleFrame();
+  BeginFrame();
 
   for (const auto key : keys) {
-    EXPECT_TRUE(TexBinder().IsResourceReady(key));
+    EXPECT_TRUE(IsReady(key));
   }
-  EXPECT_EQ(TexBinder().GetPendingUploadCount(), 0U);
-  EXPECT_EQ(TexBinder().GetPendingUploadBytes(), 0U);
-  EXPECT_EQ(TexBinder().GetDeferredRetryCount(), 0U);
+  EXPECT_EQ(Residency().GetPendingUploadCount(), 0U);
+  EXPECT_EQ(Residency().GetPendingUploadBytes(), 0U);
+  EXPECT_EQ(Residency().GetDeferredRetryCount(), 0U);
 }
 
-class TextureBinderCompletionBudgetTest : public TextureBinderTest {
+class TextureResidencyCompletionBudgetTest : public TextureResidencyTest {
 protected:
-  [[nodiscard]] auto BinderLimits() const
-    -> oxygen::vortex::resources::TextureBinder::UploadLimits override
+  [[nodiscard]] auto Limits() const
+    -> oxygen::vortex::resources::TextureResidency::UploadLimits override
   {
-    auto limits = oxygen::vortex::resources::TextureBinder::UploadLimits {};
+    auto limits = oxygen::vortex::resources::TextureResidency::UploadLimits {};
     limits.max_completion_visits_per_frame = 1U;
     return limits;
   }
 };
 
 NOLINT_TEST_F(
-  TextureBinderCompletionBudgetTest, PublishesOnlyTheBudgetedPendingEntries)
+  TextureResidencyCompletionBudgetTest, PublishesOnlyTheBudgetedPendingEntries)
 {
   const auto payload = MakeCookedTexture1x1Rgba8Payload();
   const auto keys = MakeSyntheticTextureKeys(Loader(), payload, 3U);
   for (const auto key : keys) {
-    (void)TexBinder().GetOrAllocate(key);
+    (void)Use(key);
   }
-  BeginVisibleFrame();
+  BeginFrame();
   Uploader().OnFrameStart(oxygen::vortex::internal::RendererTagFactory::Get(),
     oxygen::frame::Slot { 1 });
   for (std::size_t completed = 1U; completed <= keys.size(); ++completed) {
-    BeginVisibleFrame();
-    EXPECT_EQ(std::ranges::count_if(keys,
-                [&](const auto key) -> bool {
-                  return TexBinder().IsResourceReady(key);
-                }),
+    BeginFrame();
+    EXPECT_EQ(std::ranges::count_if(
+                keys, [&](const auto key) -> bool { return IsReady(key); }),
       completed);
   }
 }
 
 //! A failed view registration keeps the completion queued; the next frame
 //! publishes the loaded version.
-NOLINT_TEST_F(TextureBinderUploadTest, FailedPublicationKeepsItsWorkForRetry)
+NOLINT_TEST_F(TextureResidencyUploadTest, FailedPublicationKeepsItsWorkForRetry)
 {
   const auto payload = MakeCookedTexture1x1Rgba8Payload();
   const auto key = Loader().PreloadCookedTexture(payload);
-  const auto placeholder = TexBinder().GetOrAllocate(key);
-  BeginVisibleFrame();
+  const auto placeholder = Use(key);
+  BeginFrame();
   StartUploaderFrame(1);
   const auto descriptors = AllocatedSrvCount();
   Gfx().SetThrowOnTextureViewCreation(true);
-  EXPECT_THROW(BeginVisibleFrame(), std::runtime_error);
-  EXPECT_FALSE(TexBinder().IsResourceReady(key));
-  EXPECT_EQ(TexBinder().GetOrAllocate(key), placeholder);
+  EXPECT_THROW(BeginFrame(), std::runtime_error);
+  EXPECT_FALSE(IsReady(key));
+  EXPECT_EQ(Use(key), placeholder);
   EXPECT_EQ(AllocatedSrvCount(), descriptors);
   Gfx().SetThrowOnTextureViewCreation(false);
-  BeginVisibleFrame();
-  EXPECT_TRUE(TexBinder().IsResourceReady(key));
-  EXPECT_NE(TexBinder().GetOrAllocate(key), placeholder);
+  BeginFrame();
+  EXPECT_TRUE(IsReady(key));
+  EXPECT_NE(Use(key), placeholder);
 }
 
 #if defined(_MSC_VER) && defined(_DEBUG)
 //! An allocation failure while publishing registers nothing; the next frame
 //! publishes the loaded version.
 NOLINT_TEST_F(
-  TextureBinderUploadTest, AllocationFailurePreservesPendingPublication)
+  TextureResidencyUploadTest, AllocationFailurePreservesPendingPublication)
 {
   const auto payload = MakeCookedTexture1x1Rgba8Payload();
   const auto key = Loader().PreloadCookedTexture(payload);
-  const auto placeholder = TexBinder().GetOrAllocate(key);
-  BeginVisibleFrame();
+  const auto placeholder = Use(key);
+  BeginFrame();
   StartUploaderFrame(1);
   const auto before = Gfx().GetResourceRegistry().GetRegisteredResourceCount();
   const auto descriptors = AllocatedSrvCount();
@@ -480,7 +481,7 @@ NOLINT_TEST_F(
   {
     const oxygen::graphics::testing::HeapAllocationFailure deny_allocations;
     try {
-      BeginVisibleFrame();
+      BeginFrame();
     } catch (const std::bad_alloc&) {
       failed = true;
     }
@@ -488,99 +489,87 @@ NOLINT_TEST_F(
   EXPECT_TRUE(failed);
   EXPECT_EQ(Gfx().GetResourceRegistry().GetRegisteredResourceCount(), before);
   EXPECT_EQ(AllocatedSrvCount(), descriptors);
-  EXPECT_EQ(TexBinder().GetOrAllocate(key), placeholder);
-  BeginVisibleFrame();
-  EXPECT_TRUE(TexBinder().IsResourceReady(key));
-  EXPECT_NE(TexBinder().GetOrAllocate(key), placeholder);
+  EXPECT_EQ(Use(key), placeholder);
+  BeginFrame();
+  EXPECT_TRUE(IsReady(key));
+  EXPECT_NE(Use(key), placeholder);
 }
 #endif
 
-class TextureBinderDecodedBudgetTest : public TextureBinderTest {
+class TextureResidencyDecodedBudgetTest : public TextureResidencyTest {
 protected:
-  [[nodiscard]] auto BinderLimits() const
-    -> oxygen::vortex::resources::TextureBinder::UploadLimits override
+  [[nodiscard]] auto Limits() const
+    -> oxygen::vortex::resources::TextureResidency::UploadLimits override
   {
-    auto limits = oxygen::vortex::resources::TextureBinder::UploadLimits {};
+    auto limits = oxygen::vortex::resources::TextureResidency::UploadLimits {};
     limits.max_upload_visits_per_frame = 2U;
     return limits;
   }
 };
 
-NOLINT_TEST_F(
-  TextureBinderDecodedBudgetTest, StaleDecodedCleanupConsumesTheVisitBudget)
+//! What is not wanted any more is dropped, a limited number in each frame.
+NOLINT_TEST_F(TextureResidencyDecodedBudgetTest, UnwantedArrivalsAreDropped)
 {
   const auto payload = MakeCookedTexture1x1Rgba8Payload();
   const auto keys = MakeSyntheticTextureKeys(Loader(), payload, 5U);
-  for (const auto key : keys) {
-    (void)TexBinder().GetOrAllocate(key);
-    Loader().EmitTextureEviction(
-      key, oxygen::content::EvictionReason::kRefCountZero);
-  }
-  ASSERT_EQ(TexBinder().GetPendingUploadCount(), 5U);
-  TexBinder().OnFrameStart();
-  EXPECT_EQ(TexBinder().GetPendingUploadCount(), 3U);
-  TexBinder().OnFrameStart();
-  EXPECT_EQ(TexBinder().GetPendingUploadCount(), 1U);
-  TexBinder().OnFrameStart();
-  EXPECT_EQ(TexBinder().GetPendingUploadCount(), 0U);
-  for (const auto key : keys) {
-    EXPECT_FALSE(TexBinder().IsResourceReady(key));
-  }
-}
-
-NOLINT_TEST_F(TextureBinderUploadTest,
-  FramesWithoutDemandDiscardEvictedWorkWithoutSubmitting)
-{
-  const auto payload = MakeCookedTexture1x1Rgba8Payload();
-  const auto key = Loader().PreloadCookedTexture(payload);
-  (void)TexBinder().GetOrAllocate(key);
   const auto queue
     = Gfx().GetFakeCommandQueue(oxygen::graphics::QueueRole::kTransfer);
   ASSERT_NE(queue, nullptr);
   const auto submissions = queue->submitted_batches;
-  TexBinder().OnFrameStart();
-  EXPECT_EQ(TexBinder().GetPendingUploadCount(), 1U);
+  for (const auto key : keys) {
+    (void)Residency().Hold(key);
+    Loader().EmitTextureEviction(key, oxygen::content::EvictionReason::kTrim);
+  }
+  ASSERT_EQ(Residency().GetPendingUploadCount(), 5U);
+  BeginFrame();
+  EXPECT_EQ(Residency().GetPendingUploadCount(), 3U);
+  BeginFrame();
+  EXPECT_EQ(Residency().GetPendingUploadCount(), 1U);
+  BeginFrame();
+  EXPECT_EQ(Residency().GetPendingUploadCount(), 0U);
   EXPECT_EQ(queue->submitted_batches, submissions);
-  Loader().EmitTextureEviction(key, oxygen::content::EvictionReason::kClear);
-  TexBinder().OnFrameStart();
-  EXPECT_EQ(TexBinder().GetPendingUploadCount(), 0U);
-  EXPECT_EQ(queue->submitted_batches, submissions);
+  for (const auto key : keys) {
+    EXPECT_FALSE(IsReady(key));
+  }
 }
 
-NOLINT_TEST_F(
-  TextureBinderDecodedBudgetTest, CleanupPreservesUploadAdmissionOrder)
+//! What several use is loaded and sent once, and all get the same index.
+NOLINT_TEST_F(TextureResidencyUploadTest, OneTextureForAllWhoAsk)
+{
+  const auto payload = MakeCookedTexture1x1Rgba8Payload();
+  const auto key = Loader().PreloadCookedTexture(payload);
+  const auto queue
+    = Gfx().GetFakeCommandQueue(oxygen::graphics::QueueRole::kTransfer);
+  ASSERT_NE(queue, nullptr);
+  const auto submissions = queue->submitted_batches;
+  StartUploaderFrame(1);
+  const auto material = Residency().Hold(key);
+  const auto mask = Residency().Hold(key);
+  EXPECT_EQ(Residency().GetPendingUploadCount(), 1U);
+  BeginFrame();
+  const auto sky = Residency().Hold(key);
+  StartUploaderFrame(2);
+  BeginFrame();
+  ASSERT_TRUE(IsReady(key));
+  EXPECT_EQ(queue->submitted_batches, submissions + 1U);
+  EXPECT_EQ(material, mask);
+  EXPECT_EQ(mask, sky);
+}
+
+NOLINT_TEST_F(TextureResidencyDecodedBudgetTest, ArrivalsAreSentInTheirOrder)
 {
   const auto payload = MakeCookedTexture1x1Rgba8Payload();
   const auto keys = MakeSyntheticTextureKeys(Loader(), payload, 3U);
   for (const auto key : keys) {
-    (void)TexBinder().GetOrAllocate(key);
+    (void)Use(key);
   }
-  BeginVisibleFrame();
+  BeginFrame();
   Uploader().OnFrameStart(oxygen::vortex::internal::RendererTagFactory::Get(),
     oxygen::frame::Slot { 1 });
-  BeginVisibleFrame();
-  EXPECT_TRUE(TexBinder().IsResourceReady(keys.at(0)));
-  EXPECT_TRUE(TexBinder().IsResourceReady(keys.at(1)));
-  EXPECT_FALSE(TexBinder().IsResourceReady(keys.at(2)));
-}
-
-NOLINT_TEST_F(
-  TextureBinderDecodedBudgetTest, NewArrivalsCannotStarveCleanupOfEarlierItems)
-{
-  const auto payload = MakeCookedTexture1x1Rgba8Payload();
-  const auto keys = MakeSyntheticTextureKeys(Loader(), payload, 8U);
-  for (std::size_t index = 0U; index < 4U; ++index) {
-    (void)TexBinder().GetOrAllocate(keys.at(index));
-  }
-  TexBinder().OnFrameStart();
-  Loader().EmitTextureEviction(
-    keys.at(0), oxygen::content::EvictionReason::kClear);
-  for (std::size_t index = 4U; index < keys.size(); index += 2U) {
-    (void)TexBinder().GetOrAllocate(keys.at(index));
-    (void)TexBinder().GetOrAllocate(keys.at(index + 1U));
-    TexBinder().OnFrameStart();
-  }
-  EXPECT_EQ(TexBinder().GetPendingUploadCount(), keys.size() - 1U);
+  BeginFrame();
+  EXPECT_TRUE(IsReady(keys.at(0)));
+  EXPECT_TRUE(IsReady(keys.at(1)));
+  EXPECT_FALSE(IsReady(keys.at(2)));
 }
 
 } // namespace

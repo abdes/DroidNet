@@ -13,13 +13,13 @@
 #include <Oxygen/Graphics/Common/Types/DescriptorVisibility.h>
 #include <Oxygen/Graphics/Common/Types/ResourceViewType.h>
 #include <Oxygen/Vortex/RendererTag.h>
-#include <Oxygen/Vortex/Resources/TextureBinder.h>
+#include <Oxygen/Vortex/Resources/TextureResidency.h>
 #include <Oxygen/Vortex/Upload/UploadCoordinator.h>
 #include <Oxygen/Vortex/Upload/UploadPolicy.h>
 #include <Oxygen/Vortex/Upload/UploaderTag.h>
 #include <Oxygen/Vortex/test/Fakes/AssetLoader.h>
 #include <Oxygen/Vortex/test/Fakes/Graphics.h>
-#include <Oxygen/Vortex/test/Fixtures/TextureBinderTest.h>
+#include <Oxygen/Vortex/test/Fixtures/TextureResidencyTest.h>
 
 namespace oxygen::vortex::upload::internal {
 auto UploaderTagFactory::Get() noexcept -> UploaderTag
@@ -37,7 +37,7 @@ auto RendererTagFactory::Get() noexcept -> RendererTag
 
 namespace oxygen::vortex::testing {
 
-auto TextureBinderTest::SetUp() -> void
+auto TextureResidencyTest::SetUp() -> void
 {
   using graphics::SingleQueueStrategy;
 
@@ -54,13 +54,13 @@ auto TextureBinderTest::SetUp() -> void
 
   texture_loader_ = std::make_unique<FakeAssetLoader>();
 
-  texture_binder_ = std::make_unique<resources::TextureBinder>(
+  residency_ = std::make_unique<resources::TextureResidency>(
     observer_ptr { gfx_.get() }, observer_ptr { staging_provider_.get() },
     observer_ptr { uploader_.get() }, observer_ptr { texture_loader_.get() },
-    BinderLimits());
+    Limits());
 }
 
-auto TextureBinderTest::AllocatedSrvCount() const -> uint32_t
+auto TextureResidencyTest::AllocatedSrvCount() const -> uint32_t
 {
   const graphics::DescriptorAllocator& allocator
     = gfx_->GetDescriptorAllocator();
@@ -70,9 +70,9 @@ auto TextureBinderTest::AllocatedSrvCount() const -> uint32_t
     .get();
 }
 
-auto TextureBinderTest::TearDown() -> void
+auto TextureResidencyTest::TearDown() -> void
 {
-  texture_binder_.reset();
+  DestroyResidency();
   texture_loader_.reset();
   staging_provider_.reset();
   uploader_.reset();
@@ -82,9 +82,13 @@ auto TextureBinderTest::TearDown() -> void
   gfx_.reset();
 }
 
-auto TextureBinderTest::DestroyBinder() -> void { texture_binder_.reset(); }
+auto TextureResidencyTest::DestroyResidency() -> void
+{
+  holds_.clear();
+  residency_.reset();
+}
 
-auto TextureBinderTest::CompleteRetiredFrames() const -> void
+auto TextureResidencyTest::CompleteRetiredFrames() const -> void
 {
   gfx_->GetDeferredReclaimer().ProcessAllDeferredReleases();
   gfx_->PollCompletedUses();

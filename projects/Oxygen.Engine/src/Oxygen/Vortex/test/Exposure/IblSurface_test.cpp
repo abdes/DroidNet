@@ -77,7 +77,6 @@
 #include <Oxygen/Vortex/Environment/Types/SkyLightEnvironmentModel.h>
 #include <Oxygen/Vortex/Environment/Types/StaticSkyLightProducts.h>
 #include <Oxygen/Vortex/RendererCapability.h>
-#include <Oxygen/Vortex/Resources/TextureBinder.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneRenderer.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
 #include <Oxygen/Vortex/ShaderDebugMode.h>
@@ -88,7 +87,7 @@
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureLightingFixture.h>
 #include <Oxygen/Vortex/test/Fakes/AssetLoader.h>
 #include <Oxygen/Vortex/test/Fixtures/RendererPublicationProbe.h>
-#include <Oxygen/Vortex/test/Fixtures/TextureBinderPayloads.h>
+#include <Oxygen/Vortex/test/Fixtures/TexturePayloads.h>
 #include <Oxygen/Vortex/test/Support/FirstSurface.h>
 
 namespace oxygen::vortex::testing::exposure {
@@ -1806,16 +1805,8 @@ namespace {
     Sky().SetCubemapResource(cube);
     Material(MaterialDomain::kOpaque, kRoughDielectric);
     ASSERT_NO_FATAL_FAILURE(RenderDeferred());
-    const auto binder
-      = RendererPublicationProbe::SkyTextureBinder(*SceneRendererOf());
-    ASSERT_TRUE(binder);
-    {
-      auto resident = binder->AcquireReadyTexture(cube);
-      ASSERT_TRUE(resident);
-      const auto weak = std::weak_ptr(resident);
-      resident.reset();
-      ASSERT_TRUE(weak.expired());
-    }
+    const auto textures = renderer_->GetTextureResidency();
+    ASSERT_TRUE(textures);
     for (const auto [replacement, authoring] : {
            std::pair { false, false },
            std::pair { false, true },
@@ -1841,7 +1832,7 @@ namespace {
       };
       const auto refresh = [&] -> env::IblProcessor::RefreshState {
         return processor.RefreshSkyLightProducts(
-          {}, context, state, {}, binder);
+          {}, context, state, {}, textures);
       };
       use_frame(1U);
       ASSERT_TRUE(refresh().refreshed);
@@ -1873,8 +1864,8 @@ namespace {
       env::IblProcessor::RefreshState rejected;
       const auto failures = HeapAllocationFailure::RejectedCount();
       {
-        // GetOrAllocate hits the resident cache; AcquireReadyTexture must
-        // allocate its lease before update policy is fully classified.
+        // The cube is there already, and holding it allocates nothing. The
+        // capture itself cannot start.
         HeapAllocationFailure denied;
         rejected = refresh();
       }

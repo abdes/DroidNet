@@ -642,7 +642,7 @@ namespace detail {
 
     This ordering MUST match:
       - ComputeSubresourceLayouts() in TexturePackingPolicy.cpp
-      - BuildTexture2DUploadLayout() in TextureBinder.cpp
+      - BuildTexture2DUploadLayout() in TextureResidency.cpp
   */
   auto PackSubresources(const ScratchImage& image,
     const ITexturePackingPolicy& policy) -> std::vector<std::byte>

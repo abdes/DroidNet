@@ -20,8 +20,9 @@
 #include <Oxygen/Graphics/Common/DescriptorAllocationHandle.h>
 #include <Oxygen/Graphics/Common/DescriptorAllocator.h>
 #include <Oxygen/Testing/GTest.h>
-#include <Oxygen/Vortex/Resources/IResourceBinder.h>
+#include <Oxygen/Vortex/Resources/ITextureResidency.h>
 #include <Oxygen/Vortex/Resources/MaterialBinder.h>
+#include <Oxygen/Vortex/Resources/ResidentTextures.h>
 #include <Oxygen/Vortex/test/Fakes/AssetLoader.h>
 #include <Oxygen/Vortex/test/Fakes/Graphics.h>
 
@@ -54,7 +55,7 @@ protected:
   [[nodiscard]] auto Gfx() const -> FakeGraphics& { return *gfx_; }
 
   [[nodiscard]] auto Uploader() const -> vortex::upload::UploadCoordinator&;
-  [[nodiscard]] auto TexBinder() const -> resources::IResourceBinder&;
+  [[nodiscard]] auto Textures() const -> resources::ITextureResidency&;
   [[nodiscard]] auto MatBinder() const -> resources::MaterialBinder&;
   [[nodiscard]] auto MaterialConstants(sceneprep::MaterialHandle handle) const
     -> const MaterialShadingConstants&;
@@ -65,27 +66,33 @@ protected:
 
   [[nodiscard]] auto AllocatedTextureSrvCount() const -> uint32_t;
 
-  [[nodiscard]] auto TexBinderGetOrAllocateTotalCalls() const -> uint32_t;
-  [[nodiscard]] auto TexBinderGetOrAllocateCallsForKey(
-    const content::ResourceKey& key) const -> uint32_t;
+  [[nodiscard]] auto TotalHolds() const -> uint32_t;
+  [[nodiscard]] auto HoldsOf(const content::ResourceKey& key) const -> uint32_t;
 
-  // Test helpers to control / observe FakeTextureBinder behavior.
+  // Test helpers to control / observe FakeTextureResidency behavior.
   [[nodiscard]] auto GetPlaceholderIndexForKey(
     const content::ResourceKey& key) const -> ShaderVisibleIndex;
-  void SetTextureBinderAllocateOnRequest(bool v) const;
+  void SetAllocateOnRequest(bool v) const;
 
-  // Test helper: mark a ResourceKey which the FakeTextureBinder will report as
-  // error.
-  void SetTextureBinderErrorKey(const content::ResourceKey& key) const;
+  // Test helper: mark a ResourceKey which the FakeTextureResidency will report
+  // as error.
+  void SetTextureErrorKey(const content::ResourceKey& key) const;
 
-  //! Test helper: the FakeTextureBinder publishes a new index for `key`.
+  //! Says that `key` is still on its way, or has failed.
+  void SetTextureState(const content::ResourceKey& key,
+    resources::ResidentTexture::State state) const;
+  void SetTextureType(const content::ResourceKey& key, TextureType type) const;
+  [[nodiscard]] auto IsTextureHeld(const content::ResourceKey& key) const
+    -> bool;
+
+  //! Test helper: the FakeTextureResidency publishes a new index for `key`.
   void PublishTextureIndex(
     const content::ResourceKey& key, ShaderVisibleIndex index) const;
 
 private:
-  class FakeTextureBinder final : public resources::IResourceBinder {
+  class FakeTextureResidency final : public resources::ITextureResidency {
   public:
-    FakeTextureBinder() = default;
+    FakeTextureResidency() = default;
 
     void SetDescriptorAllocator(graphics::DescriptorAllocator* a)
     {
@@ -103,67 +110,53 @@ private:
     //! Publishes a new index for `key`, as when its texture version changes.
     void PublishIndex(content::ResourceKey key, ShaderVisibleIndex index)
     {
-      map_.insert_or_assign(key, index);
-      ++resident_content_revision_;
+      Place(key).index = index;
+      Advance();
     }
 
-    [[nodiscard]] auto GetResidentContentRevision() const noexcept
-      -> std::uint64_t override
+    void SetState(
+      content::ResourceKey key, resources::ResidentTexture::State state)
     {
-      return resident_content_revision_;
+      Place(key).state = state;
+      Advance();
+    }
+
+    void SetType(content::ResourceKey key, TextureType type)
+    {
+      Place(key).type = type;
+      Advance();
+    }
+
+    [[nodiscard]] auto IsHeld(const content::ResourceKey& key) const -> bool
+    {
+      const auto it = textures_.find(key);
+      return it != textures_.end() && it->second.use_count() > 1;
+    }
+
+    [[nodiscard]] auto LatestRevision() const noexcept
+      -> TextureRevision override
+    {
+      return latest_revision_;
     }
     void SetAllocateOnRequest(bool v) { allocate_on_request_ = v; }
 
-    [[nodiscard]] auto GetOrAllocateTotalCalls() const -> uint32_t
+    [[nodiscard]] auto TotalHolds() const -> uint32_t { return total_holds_; }
+
+    [[nodiscard]] auto HoldsOf(const content::ResourceKey& key) const
+      -> uint32_t
     {
-      return get_or_allocate_total_calls_;
+      const auto it = holds_by_key_.find(key);
+      return it == holds_by_key_.end() ? 0U : it->second;
     }
 
-    [[nodiscard]] auto GetOrAllocateCallsForKey(
-      const content::ResourceKey& key) const -> uint32_t
+    //! Ready at once, unless a test says otherwise.
+    [[nodiscard]] auto Hold(const content::ResourceKey& key)
+      -> resources::TextureHold override
     {
-      const auto it = get_or_allocate_calls_by_key_.find(key);
-      return it == get_or_allocate_calls_by_key_.end() ? 0U : it->second;
-    }
-
-    [[nodiscard]] auto GetOrAllocate(const content::ResourceKey& key)
-      -> ShaderVisibleIndex override
-    {
-      ++get_or_allocate_total_calls_;
-      ++get_or_allocate_calls_by_key_[key];
-
-      if (error_key_.has_value() && error_key_.value() == key) {
-        return GetErrorTextureIndex();
-      }
-
-      const auto it = map_.find(key);
-      if (it != map_.end()) {
-        return it->second;
-      }
-
-      // If a descriptor allocator is provided and explicit allocation is
-      // enabled, allocate a shader-visible descriptor to reflect real
-      // TextureBinder behavior in tests. When allocation is disabled the
-      // binder returns placeholder indices without consuming descriptors so
-      // MaterialBinder can be exercised without triggering SRV allocations.
-      if ((allocator_ != nullptr) && allocate_on_request_) {
-        auto handle = allocator_->AllocateBindless(
-          oxygen::bindless::generated::kTexturesDomain,
-          graphics::ResourceViewType::kTexture_SRV);
-        const auto sv = allocator_->GetShaderVisibleIndex(handle);
-        handles_.emplace(key, std::move(handle));
-        map_.emplace(key, sv);
-        return sv;
-      }
-
-      auto [newIt, inserted] = map_.try_emplace(key,
-        ShaderVisibleIndex {
-          next_,
-        });
-      if (inserted) {
-        ++next_;
-      }
-      return newIt->second;
+      ++total_holds_;
+      ++holds_by_key_[key];
+      std::ignore = Place(key);
+      return textures_.at(key);
     }
 
     [[nodiscard]] static auto GetErrorTextureIndex() -> ShaderVisibleIndex
@@ -174,24 +167,51 @@ private:
     }
 
   private:
-    std::unordered_map<content::ResourceKey, ShaderVisibleIndex> map_;
+    auto Place(const content::ResourceKey& key) -> resources::ResidentTexture&
+    {
+      const auto it = textures_.find(key);
+      if (it != textures_.end()) {
+        return *it->second;
+      }
+      auto texture = std::make_shared<resources::ResidentTexture>();
+      texture->state = resources::ResidentTexture::State::kReady;
+      if (key.IsError() || error_key_ == key) {
+        texture->state = resources::ResidentTexture::State::kFailed;
+        texture->index = GetErrorTextureIndex();
+      } else if (allocator_ != nullptr && allocate_on_request_) {
+        auto handle = allocator_->AllocateBindless(
+          oxygen::bindless::generated::kTexturesDomain,
+          graphics::ResourceViewType::kTexture_SRV);
+        texture->index = allocator_->GetShaderVisibleIndex(handle);
+        handles_.emplace(key, std::move(handle));
+      } else {
+        texture->index = ShaderVisibleIndex { next_++ };
+      }
+      return *textures_.emplace(key, std::move(texture)).first->second;
+    }
+
+    auto Advance() -> void
+    {
+      latest_revision_ = TextureRevision { latest_revision_.get() + 1U };
+    }
+
+    std::unordered_map<content::ResourceKey,
+      std::shared_ptr<resources::ResidentTexture>>
+      textures_;
     std::unordered_map<content::ResourceKey, graphics::BindlessHandle> handles_;
-    std::unordered_map<content::ResourceKey, uint32_t>
-      get_or_allocate_calls_by_key_;
-    uint32_t get_or_allocate_total_calls_ {
+    std::unordered_map<content::ResourceKey, uint32_t> holds_by_key_;
+    uint32_t total_holds_ {
       0U,
     };
     std::uint32_t next_ {
       1U,
     };
     std::optional<content::ResourceKey> error_key_;
-    std::uint64_t resident_content_revision_ { 0U };
+    TextureRevision latest_revision_;
     graphics::DescriptorAllocator* allocator_ {
       nullptr,
     };
-    // The fake should mimic real TextureBinder: allocate shader-visible
-    // descriptors for per-entry placeholders immediately. Tests may toggle
-    // this for diagnostics, but the default behavior matches production.
+    // Each texture has a descriptor of its own, unless a test turns it off.
     bool allocate_on_request_ {
       true,
     };
@@ -200,7 +220,7 @@ private:
   std::shared_ptr<FakeGraphics> gfx_;
   std::unique_ptr<vortex::upload::UploadCoordinator> uploader_;
   std::shared_ptr<vortex::upload::StagingProvider> staging_provider_;
-  std::unique_ptr<FakeTextureBinder> texture_binder_;
+  std::unique_ptr<FakeTextureResidency> textures_;
   std::unique_ptr<graphics::DescriptorAllocator> texture_descriptor_allocator_;
   std::unique_ptr<FakeAssetLoader> asset_loader_;
   std::unique_ptr<resources::MaterialBinder> material_binder_;

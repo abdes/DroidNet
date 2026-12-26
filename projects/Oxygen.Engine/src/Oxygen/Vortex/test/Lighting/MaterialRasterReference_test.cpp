@@ -47,7 +47,7 @@
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureLightingFixture.h>
 #include <Oxygen/Vortex/test/Fakes/AssetLoader.h>
 #include <Oxygen/Vortex/test/Fixtures/RendererPublicationProbe.h>
-#include <Oxygen/Vortex/test/Fixtures/TextureBinderPayloads.h>
+#include <Oxygen/Vortex/test/Fixtures/TexturePayloads.h>
 #include <Oxygen/Vortex/test/Lighting/Reference/MaterialDecode.h>
 #include <Oxygen/Vortex/test/Lighting/Reference/MaterialEvaluation.h>
 #include <Oxygen/Vortex/test/Support/FirstSurface.h>

@@ -17,7 +17,7 @@
 #include <Oxygen/Data/TextureResource.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Resources/CubeIlluminance.h>
-#include <Oxygen/Vortex/test/Fixtures/TextureBinderPayloads.h>
+#include <Oxygen/Vortex/test/Fixtures/TexturePayloads.h>
 
 namespace {
 

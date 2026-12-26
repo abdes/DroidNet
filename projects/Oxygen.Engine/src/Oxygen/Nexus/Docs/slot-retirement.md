@@ -130,7 +130,7 @@ again.
 
 Exhaustion handling is in `IndexReuse`, before calling
 `GenerationTracker::Bump`. This change does not alter the standalone tracker
-used by `TextureBinder` or the existing timeline strategy.
+used by `TextureResidency` or the existing timeline strategy.
 
 `TryRetire` distinguishes a duplicate of the outstanding retirement from an
 older stale handle using the stored retiring generation. It makes no preliminary
@@ -174,7 +174,7 @@ closes its resources through its own lifetime contract.
 
 > **Replaced.** The [index pool](index-pool.md) has taken the place of this
 > adapter, and of the use that `GeometryUploader`, `MaterialBinder` and
-> `TextureBinder` made of Nexus. This section keeps how it worked.
+> `TextureResidency` made of Nexus. This section keeps how it worked.
 
 `FrameDrivenIndexReuse<IndexType, ContextType>` retains `ActivateSlot`,
 `Release`, `IsHandleCurrent`, `OnBeginFrame`, and its telemetry interface.
@@ -293,14 +293,14 @@ indices back to the lost device.
 
 ## 6. Existing callers
 
-| Caller                               | Required integration                                                                                                                                                        |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GeometryUploader`, `MaterialBinder` | They use the [index pool](index-pool.md)                                                                                                                                    |
-| `ConventionalShadowTargetAllocator`  | Use the core retirement ticket for shared physical slots; stable pool state owns slot metadata/free indices                                                                 |
-| `TransformUploader`                  | Use its dense counter and `GenerationTracker` directly; preserve current generation stamps and validity checks; remove frame-slot retirement machinery that has no releases |
-| `DrawMetadataEmitter`                | Use its existing dense counter directly; it does not consume the generated handle generation; remove its unused reuse strategy                                              |
-| `TextureBinder`                      | It uses the [index pool](index-pool.md) for its entries, and releases them for use at once; keep resident texture leases; give each texture version its own descriptor      |
-| `TimelineGatedSlotReuse`             | Keep its existing API and scheduling; do not route managed shadow use through it                                                                                            |
+| Caller                               | Required integration                                                                                                                                                             |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GeometryUploader`, `MaterialBinder` | They use the [index pool](index-pool.md)                                                                                                                                         |
+| `ConventionalShadowTargetAllocator`  | Use the core retirement ticket for shared physical slots; stable pool state owns slot metadata/free indices                                                                      |
+| `TransformUploader`                  | Use its dense counter and `GenerationTracker` directly; preserve current generation stamps and validity checks; remove frame-slot retirement machinery that has no releases      |
+| `DrawMetadataEmitter`                | Use its existing dense counter directly; it does not consume the generated handle generation; remove its unused reuse strategy                                                   |
+| `TextureResidency`                   | It uses the [index pool](index-pool.md) for its entries, and releases them for use at once; keep a texture while somebody holds it; give each texture version its own descriptor |
+| `TimelineGatedSlotReuse`             | Keep its existing API and scheduling; do not route managed shadow use through it                                                                                                 |
 
 Update the two dense publishers' statistics to describe emitted records and
 stamps. Do not retain synthetic Nexus allocation/release telemetry for

@@ -80,9 +80,9 @@ NOLINT_TEST_F(MaterialBinderErrorStressTest, DescriptorExhaustionStress)
     ASSERT_TRUE(MatBinder().IsHandleValid(handle)) << "material " << i;
 
     // allocate texture SRVs via texture binder
-    const auto base_srv = TexBinder().GetOrAllocate(base);
+    const auto base_srv = Textures().Hold(base)->index;
     EXPECT_TRUE(base_srv.IsValid()) << "material " << i;
-    const auto normal_srv = TexBinder().GetOrAllocate(normal);
+    const auto normal_srv = Textures().Hold(normal)->index;
     EXPECT_TRUE(normal_srv.IsValid()) << "material " << i;
   }
 
@@ -167,9 +167,9 @@ NOLINT_TEST_F(MaterialBinderErrorStressTest, StressAllocation)
     ref.resolved_asset_key = ref.resolved_asset->GetAssetKey();
     const auto handle = MatBinder().GetOrAllocate(ref);
     ASSERT_TRUE(MatBinder().IsHandleValid(handle)) << "material " << i;
-    const auto base_srv = TexBinder().GetOrAllocate(base);
+    const auto base_srv = Textures().Hold(base)->index;
     EXPECT_TRUE(base_srv.IsValid()) << "material " << i;
-    const auto normal_srv = TexBinder().GetOrAllocate(normal);
+    const auto normal_srv = Textures().Hold(normal)->index;
     EXPECT_TRUE(normal_srv.IsValid()) << "material " << i;
   }
 

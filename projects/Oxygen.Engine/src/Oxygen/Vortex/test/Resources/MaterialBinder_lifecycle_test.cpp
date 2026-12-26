@@ -165,8 +165,8 @@ NOLINT_TEST_F(
       1,
     });
 
-  const auto texBaseA = TexBinder().GetOrAllocate(base_color_key).get();
-  const auto texNormalA = TexBinder().GetOrAllocate(normal_key).get();
+  const auto texBaseA = Textures().Hold(base_color_key)->index.get();
+  const auto texNormalA = Textures().Hold(normal_key)->index.get();
 
   oxygen::vortex::sceneprep::MaterialRef mA;
   mA.resolved_asset = MakeMaterial({
@@ -206,8 +206,8 @@ NOLINT_TEST_F(
   const auto handleB = MatBinder().GetOrAllocate(mB);
   ASSERT_TRUE(MatBinder().IsHandleValid(handleB));
 
-  const auto texBaseB = TexBinder().GetOrAllocate(base_color_key).get();
-  const auto texNormalB = TexBinder().GetOrAllocate(normal_key).get();
+  const auto texBaseB = Textures().Hold(base_color_key)->index.get();
+  const auto texNormalB = Textures().Hold(normal_key)->index.get();
 
   const auto constantsB = MaterialConstants(handleB);
 
@@ -534,6 +534,31 @@ NOLINT_TEST_F(
   MatBinder().EnsureFrameResources();
   EXPECT_NE(MatBinder().GetMaterialShadingSrvIndex(),
     oxygen::kInvalidShaderVisibleIndex);
+}
+
+//! The asset loader evicts only what nobody holds, so a material that the table
+//! held would stay forever, and its textures with it.
+NOLINT_TEST_F(MaterialBinderLifecycleTest, TableDoesNotKeepTheAsset)
+{
+  const auto tag = oxygen::vortex::internal::RendererTagFactory::Get();
+  Uploader().OnFrameStart(tag, oxygen::frame::Slot { 1 });
+  MatBinder().OnFrameStart(tag, oxygen::frame::Slot { 1 });
+  oxygen::vortex::sceneprep::MaterialRef ref;
+  ref.resolved_asset = MakeMaterial({
+    .base_color_key = ResourceKey { 9601U },
+    .normal_key = ResourceKey { 9602U },
+    .raw_base_color_index = 7U,
+    .raw_normal_index = 8U,
+  });
+  const auto handle = MatBinder().GetOrAllocate(ref);
+  ASSERT_TRUE(MatBinder().IsHandleValid(handle));
+  // Once more, as in the next frame.
+  EXPECT_EQ(MatBinder().GetOrAllocate(ref), handle);
+  EXPECT_EQ(ref.resolved_asset.use_count(), 1);
+
+  MatBinder().Update(handle, ref.resolved_asset);
+  EXPECT_EQ(ref.resolved_asset.use_count(), 1);
+  EXPECT_TRUE(MatBinder().IsHandleValid(handle));
 }
 
 } // namespace

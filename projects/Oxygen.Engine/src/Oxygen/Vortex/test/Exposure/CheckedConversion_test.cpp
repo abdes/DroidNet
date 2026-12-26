@@ -46,6 +46,7 @@
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureGpuFixture.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureTestGraphics.h>
 #include <Oxygen/Vortex/test/Fakes/AssetLoader.h>
+#include <Oxygen/Vortex/test/Fixtures/RendererPublicationProbe.h>
 
 namespace oxygen::vortex::testing::exposure {
 
@@ -1051,9 +1052,11 @@ NOLINT_TEST_F(
        }) {
     SCOPED_TRACE(pending);
     auto loader = vortex::testing::FakeAssetLoader {};
-    auto service = PostProcessService(*renderer_,
-      pending ? observer_ptr { &loader, }
-              : observer_ptr<vortex::testing::FakeAssetLoader> {});
+    auto residency = std::optional<vortex::testing::RendererTextures> {};
+    if (pending) {
+      residency.emplace(*renderer_, loader);
+    }
+    auto service = PostProcessService(*renderer_);
     ctx_.frame_sequence = frame::SequenceNumber {
       ++sequence_,
     };

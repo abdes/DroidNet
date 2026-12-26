@@ -190,8 +190,9 @@ NOLINT_TEST_F(MaterialBinderEdgeTest, LaterViewMaterialIsUploadedInSameFrame)
   EXPECT_FALSE(fake_gfx->buffer_log_.copy_called);
 }
 
-//! Materials that opt out of texture sampling must not call the texture binder.
-NOLINT_TEST_F(MaterialBinderEdgeTest, NoTexturesSkipsTextureBinder)
+//! Materials that opt out of texture sampling must not call the texture
+//! residency.
+NOLINT_TEST_F(MaterialBinderEdgeTest, NoTexturesHoldsNone)
 {
   // Arrange
   Uploader().OnFrameStart(oxygen::vortex::internal::RendererTagFactory::Get(),
@@ -203,7 +204,7 @@ NOLINT_TEST_F(MaterialBinderEdgeTest, NoTexturesSkipsTextureBinder)
       1,
     });
 
-  const auto calls_before = TexBinderGetOrAllocateTotalCalls();
+  const auto calls_before = TotalHolds();
 
   oxygen::vortex::sceneprep::MaterialRef ref;
   ref.resolved_asset = MakeSolidMaterial(0.25F);
@@ -215,7 +216,7 @@ NOLINT_TEST_F(MaterialBinderEdgeTest, NoTexturesSkipsTextureBinder)
 
   // Assert
   ASSERT_TRUE(MatBinder().IsHandleValid(h));
-  EXPECT_EQ(TexBinderGetOrAllocateTotalCalls(), calls_before);
+  EXPECT_EQ(TotalHolds(), calls_before);
 
   const auto constants = MaterialConstants(h);
 

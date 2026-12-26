@@ -117,7 +117,7 @@ function, `SampleSlot` in
 
 ### Textures
 
-`TextureBinder` owns semantic texture-domain SRVs. Placeholder, error, and
+`TextureResidency` owns semantic texture-domain SRVs. Placeholder, error, and
 resolved live textures all live in the textures domain because they preserve
 stable texture-facing shader contracts.
 
@@ -129,7 +129,7 @@ shaders.
 
 ### Publish bindless indices for
 
-- texture binder results used as semantic textures
+- textures that `TextureResidency` gives
 - structured buffers exposed through frame bindings or global/material buffers
 - material atlases and metadata buffers
 - semantic resources validated by generated macros such as global-domain checks

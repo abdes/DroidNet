@@ -382,20 +382,20 @@ m_gtest_program(
 )
 
 m_gtest_program(
-  TextureBinder
+  TextureResidency
   SOURCES
     "Fakes/Graphics.h"
-    "Fixtures/TextureBinderTest.cpp"
-    "Fixtures/TextureBinderTest.h"
-    "Fixtures/TextureBinderPayloads.h"
-    "Resources/TextureBinder_basic_test.cpp"
-    "Resources/TextureBinder_upload_test.cpp"
-    "Resources/TextureBinder_eviction_test.cpp"
-    "Resources/TextureBinder_failures_test.cpp"
+    "Fixtures/TextureResidencyTest.cpp"
+    "Fixtures/TextureResidencyTest.h"
+    "Fixtures/TexturePayloads.h"
+    "Resources/TextureResidency_basic_test.cpp"
+    "Resources/TextureResidency_upload_test.cpp"
+    "Resources/TextureResidency_eviction_test.cpp"
+    "Resources/TextureResidency_failures_test.cpp"
     "Resources/CubeIlluminance_test.cpp"
 )
 target_link_libraries(
-  Oxygen.Vortex.TextureBinder.Tests
+  Oxygen.Vortex.TextureResidency.Tests
   PRIVATE
     oxygen::serio::testing
 )

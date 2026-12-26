@@ -51,7 +51,8 @@
 #include <Oxygen/Vortex/PostProcess/Types/PostProcessFrameBindings.h>
 #include <Oxygen/Vortex/RenderContext.h>
 #include <Oxygen/Vortex/Renderer.h>
-#include <Oxygen/Vortex/Resources/TextureBinder.h>
+#include <Oxygen/Vortex/Resources/ResidentTextures.h>
+#include <Oxygen/Vortex/Resources/TextureResidency.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
 #include <Oxygen/Vortex/Types/ExposureSettingsStatus.h>
 #include <Oxygen/Vortex/Types/ExposureTransition.h>
@@ -59,10 +60,8 @@
 
 namespace oxygen::vortex {
 
-PostProcessService::PostProcessService(
-  Renderer& renderer, observer_ptr<content::IAssetLoader> asset_loader)
+PostProcessService::PostProcessService(Renderer& renderer)
   : renderer_(renderer)
-  , asset_loader_(asset_loader)
   , exposure_pass_(std::make_unique<postprocess::ExposurePass>(renderer))
   , bloom_pass_(std::make_unique<postprocess::BloomPass>(renderer))
   , tonemap_pass_(std::make_unique<postprocess::TonemapPass>(renderer))
@@ -76,31 +75,11 @@ PostProcessService::~PostProcessService()
   reusable_exposure_status_.clear();
   captured_exposure_settings_.clear();
   captured_exposure_sources_.clear();
-  // Binder owns descriptor retirement; release all its leases first.
   exposure_settings_.clear();
   transient_exposure_settings_ = {};
   for (auto& masks : frame_masks_) {
     masks.clear();
   }
-  mask_binder_.reset();
-}
-
-auto PostProcessService::EnsureMaskBinder() -> resources::TextureBinder*
-{
-  if (mask_binder_) {
-    return mask_binder_.get();
-  }
-  auto gfx = renderer_.GetGraphics();
-  auto loader = asset_loader_ ? asset_loader_ : renderer_.GetAssetLoader();
-  if (!gfx || !loader) {
-    return nullptr;
-  }
-  mask_binder_
-    = std::make_unique<resources::TextureBinder>(observer_ptr { gfx.get() },
-      observer_ptr { &renderer_.GetStagingProvider() },
-      observer_ptr { &renderer_.GetUploadCoordinator() }, loader);
-  mask_binder_->OnFrameStart();
-  return mask_binder_.get();
 }
 
 auto PostProcessService::EnsurePublishResources() -> bool
@@ -120,12 +99,6 @@ auto PostProcessService::EnsurePublishResources() -> bool
     observer_ptr { &renderer_.GetInlineTransfersCoordinator() },
     "PostProcessFrameBindings");
   return true;
-}
-
-auto PostProcessService::GetExposureMaskContentRevision() const noexcept
-  -> std::uint64_t
-{
-  return mask_binder_ ? mask_binder_->GetResidentContentRevision() : 0U;
 }
 
 auto PostProcessService::IsExposureAdapting(
@@ -149,9 +122,6 @@ auto PostProcessService::OnFrameStart(
   exposure_pass_->OnFrameStart(sequence, slot);
   CHECK_LT_F(slot.get(), frame_masks_.size());
   frame_masks_.at(slot.get()).clear();
-  if (mask_binder_) {
-    mask_binder_->OnFrameStart();
-  }
   published_views_.clear();
   last_execution_state_ = {};
   if (EnsurePublishResources()) {
@@ -272,18 +242,19 @@ auto PostProcessService::ResolveViewExposureSettings(
     && requested.mode == engine::ExposureMode::kAuto
     && requested.min_ev != requested.max_ev
     && requested.metering_mask.get() != 0U;
-  std::shared_ptr<const resources::TextureBinder::ReadyTexture> mask;
+  resources::TextureHold mask;
   if (uses_mask) {
-    auto* binder = EnsureMaskBinder();
     std::string failure;
-    if (binder) {
-      [[maybe_unused]] const auto slot
-        = binder->GetOrAllocate(requested.metering_mask);
-      binder->EnsureFrameResources();
-      mask = binder->AcquireReadyTexture(requested.metering_mask);
-      if (binder->HasResourceFailed(requested.metering_mask)) {
-        failure = "texture load or upload failed";
-      } else if (mask) {
+    if (const auto textures = renderer_.GetTextureResidency()) {
+      using State = resources::ResidentTexture::State;
+      mask = textures->Hold(requested.metering_mask);
+      state->mask_request = mask;
+      if (mask->state != State::kReady) {
+        if (mask->state == State::kFailed) {
+          failure = "texture load or upload failed";
+        }
+        mask.reset();
+      } else {
         const auto& desc = mask->texture->GetDescriptor();
         const auto& format = graphics::detail::GetFormatInfo(desc.format);
         if (desc.texture_type != TextureType::kTexture2D
@@ -317,6 +288,9 @@ auto PostProcessService::ResolveViewExposureSettings(
       state->last_error.reset();
       return *state;
     }
+  }
+  if (!uses_mask) {
+    state->mask_request.reset();
   }
   state->mask = std::move(mask);
   state->mask_status
@@ -670,7 +644,7 @@ auto PostProcessService::PrepareSceneExposure(const ViewId view_id,
       .scene_signal = inputs.scene_signal,
       .scene_signal_srv = inputs.scene_signal_srv,
       .metering_mask = mask ? mask->texture.get() : nullptr,
-      .metering_mask_srv = mask ? mask->srv : kInvalidShaderVisibleIndex,
+      .metering_mask_srv = mask ? mask->index : kInvalidShaderVisibleIndex,
       .metering_available
       = !initial_mask_unavailable && !requested_mask_missing,
       .hold_gain
@@ -790,7 +764,7 @@ auto PostProcessService::ConvertSceneColor(RenderContext& ctx,
       .scene_signal = inputs.scene_signal,
       .scene_signal_srv = inputs.scene_signal_srv,
       .metering_mask = mask ? mask->texture.get() : nullptr,
-      .metering_mask_srv = mask ? mask->srv : kInvalidShaderVisibleIndex,
+      .metering_mask_srv = mask ? mask->index : kInvalidShaderVisibleIndex,
       .transition = {},
       .rejection = {},
       .composition_products = composition_products,
@@ -985,7 +959,7 @@ auto PostProcessService::PrepareScenePrecision(RenderContext& ctx,
         prepared.exposure.frame, prepared.config, products,
         {
           .metering_mask = mask ? mask->texture.get() : nullptr,
-          .metering_mask_srv = mask ? mask->srv : kInvalidShaderVisibleIndex,
+          .metering_mask_srv = mask ? mask->index : kInvalidShaderVisibleIndex,
           .transition = {},
           .rejection = {},
           .scene_composition = composition,

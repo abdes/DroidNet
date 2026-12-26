@@ -15,6 +15,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -32,6 +33,7 @@
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Core/Types/Frame.h>
+#include <Oxygen/Core/Types/TextureType.h>
 #include <Oxygen/Data/MaterialAsset.h>
 #include <Oxygen/Data/MaterialDomain.h>
 #include <Oxygen/Data/MaterialTextureSlot.h>
@@ -39,12 +41,14 @@
 #include <Oxygen/Graphics/Common/Graphics.h>
 #include <Oxygen/Nexus/IndexPool.h>
 #include <Oxygen/Vortex/RendererTag.h>
-#include <Oxygen/Vortex/Resources/IResourceBinder.h>
+#include <Oxygen/Vortex/Resources/ITextureResidency.h>
 #include <Oxygen/Vortex/Resources/MaterialBinder.h>
+#include <Oxygen/Vortex/Resources/ResidentTextures.h>
 #include <Oxygen/Vortex/ScenePrep/Handles.h>
 #include <Oxygen/Vortex/ScenePrep/MaterialRef.h>
 #include <Oxygen/Vortex/Types/MaterialShadingConstants.h>
 #include <Oxygen/Vortex/Types/ProceduralGridMaterialConstants.h>
+#include <Oxygen/Vortex/Types/TextureRevision.h>
 #include <Oxygen/Vortex/Upload/AtlasBuffer.h>
 #include <Oxygen/Vortex/Upload/Types.h>
 #include <Oxygen/Vortex/Upload/UploadCoordinator.h>
@@ -284,10 +288,100 @@ auto MakeMaterialKey(
   return static_cast<std::uint64_t>(seed);
 }
 
+using oxygen::vortex::resources::ITextureResidency;
+using oxygen::vortex::resources::ResidentTexture;
+using oxygen::vortex::resources::TextureHold;
+
+//! The textures of a material, held as long as the material is in the table.
+/*!
+ None in a slot that is not sampled: one of data without a texture, and all of a
+ material that samples nothing, such as the default material.
+*/
+struct MaterialTextures {
+  TextureHold base_color;
+  TextureHold normal;
+  TextureHold metallic;
+  TextureHold roughness;
+  TextureHold ambient_occlusion;
+  TextureHold emissive;
+};
+
+auto HoldTextures(const oxygen::data::MaterialAsset& material,
+  ITextureResidency& textures) -> MaterialTextures
+{
+  if ((material.GetFlags()
+        & oxygen::data::pak::render::kMaterialFlag_NoTextureSampling)
+    != 0U) {
+    return {};
+  }
+  const auto hold_data
+    = [&](const oxygen::content::ResourceKey key) -> TextureHold {
+    return key.IsPlaceholder() ? nullptr : textures.Hold(key);
+  };
+  return {
+    .base_color = textures.Hold(material.GetBaseColorTextureKey()),
+    .normal = hold_data(material.GetNormalTextureKey()),
+    .metallic = hold_data(material.GetMetallicTextureKey()),
+    .roughness = hold_data(material.GetRoughnessTextureKey()),
+    .ambient_occlusion = hold_data(material.GetAmbientOcclusionTextureKey()),
+    .emissive = textures.Hold(material.GetEmissiveTextureKey()),
+  };
+}
+
+auto IsComing(const TextureHold& texture) -> bool
+{
+  return texture != nullptr
+    && texture->state == ResidentTexture::State::kComing;
+}
+
+//! What shaders sample in a slot of a material, which reads a 2D texture.
+auto SampledIndex(const TextureHold& texture, ITextureResidency& textures)
+  -> oxygen::ShaderVisibleIndex
+{
+  if (texture == nullptr) {
+    return oxygen::kInvalidShaderVisibleIndex;
+  }
+  return texture->type == oxygen::TextureType::kTexture2D
+    ? texture->index
+    : textures.Hold(oxygen::content::ResourceKey::kError)->index;
+}
+
+//! The same for a normal, and for metalness, roughness and occlusion. White
+//! would be a wrong value there, so the plain value is used until the texture
+//! is there.
+auto SampledDataIndex(const TextureHold& texture, ITextureResidency& textures)
+  -> oxygen::ShaderVisibleIndex
+{
+  return IsComing(texture) ? oxygen::kInvalidShaderVisibleIndex
+                           : SampledIndex(texture, textures);
+}
+
+//! Says which textures the slots of `material` cannot read.
+auto ReportWrongShapes(const oxygen::data::MaterialAsset& material,
+  const MaterialTextures& held) -> void
+{
+  const auto report
+    = [&](const std::string_view slot, const TextureHold& texture) -> void {
+    if (texture != nullptr
+      && texture->type != oxygen::TextureType::kTexture2D) {
+      LOG_F(ERROR,
+        "Material '{}' has a {} as its {} texture, which must be a 2D texture: "
+        "the error texture is shown",
+        material.GetAssetName(), to_string(texture->type), slot);
+    }
+  };
+  report("base color", held.base_color);
+  report("normal", held.normal);
+  report("metallic", held.metallic);
+  report("roughness", held.roughness);
+  report("ambient occlusion", held.ambient_occlusion);
+  report("emissive", held.emissive);
+}
+
 //! Serialize MaterialAsset data into MaterialShadingConstants format.
 auto SerializeMaterialShadingConstants(
   const oxygen::vortex::sceneprep::MaterialRef& material,
-  oxygen::vortex::resources::IResourceBinder& texture_binder) noexcept
+  const MaterialTextures& held, ITextureResidency& textures)
   -> oxygen::vortex::MaterialShadingConstants
 {
   oxygen::vortex::MaterialShadingConstants constants;
@@ -303,57 +397,15 @@ auto SerializeMaterialShadingConstants(
   constants.normal_scale = material.resolved_asset->GetNormalScale();
   constants.ambient_occlusion = material.resolved_asset->GetAmbientOcclusion();
 
-  // Resolve texture resource keys to bindless SRV indices.
-  //
-  // Important semantics (must match shader code):
-  // - `oxygen::kInvalidShaderVisibleIndex` means "do not sample"
-  //   (use scalar fallback only).
-  // - Valid indices (including 0) are sampled from the bindless heap.
-  //
-  // Content resolves descriptor references before publication. The renderer
-  // consumes runtime keys, including the existing neutral fallback sentinel.
-  const auto no_texture_sampling
-    = (material.resolved_asset->GetFlags()
-        & oxygen::data::pak::render::kMaterialFlag_NoTextureSampling)
-    != 0U;
-
-  const auto kDoNotSample = oxygen::kInvalidShaderVisibleIndex;
-
-  const auto ResolveTextureIndex
-    = [&texture_binder, no_texture_sampling](
-        const oxygen::content::ResourceKey key) -> oxygen::ShaderVisibleIndex {
-    if (no_texture_sampling) {
-      return oxygen::kInvalidShaderVisibleIndex;
-    }
-
-    return texture_binder.GetOrAllocate(key);
-  };
-
-  // For normal/ORM slots there is no "fallback texture". If the texture is
-  // missing (including authored fallback index), do not sample and rely on
-  // scalar defaults in the shader.
-  const auto ResolveOptionalTextureIndex
-    = [kDoNotSample, &texture_binder, no_texture_sampling](
-        const oxygen::content::ResourceKey key) -> oxygen::ShaderVisibleIndex {
-    if (no_texture_sampling) {
-      return kDoNotSample;
-    }
-    if (key.get() == 0U) {
-      return kDoNotSample;
-    }
-    return texture_binder.GetOrAllocate(key);
-  };
-
-  constants.base_color_texture_index
-    = ResolveTextureIndex(material.resolved_asset->GetBaseColorTextureKey());
-  constants.normal_texture_index = ResolveOptionalTextureIndex(
-    material.resolved_asset->GetNormalTextureKey());
-  constants.metallic_texture_index = ResolveOptionalTextureIndex(
-    material.resolved_asset->GetMetallicTextureKey());
-  constants.roughness_texture_index = ResolveOptionalTextureIndex(
-    material.resolved_asset->GetRoughnessTextureKey());
-  constants.ambient_occlusion_texture_index = ResolveOptionalTextureIndex(
-    material.resolved_asset->GetAmbientOcclusionTextureKey());
+  // An invalid index means that the slot is not sampled, and the plain value
+  // alone counts.
+  constants.base_color_texture_index = SampledIndex(held.base_color, textures);
+  constants.normal_texture_index = SampledDataIndex(held.normal, textures);
+  constants.metallic_texture_index = SampledDataIndex(held.metallic, textures);
+  constants.roughness_texture_index
+    = SampledDataIndex(held.roughness, textures);
+  constants.ambient_occlusion_texture_index
+    = SampledDataIndex(held.ambient_occlusion, textures);
 
   // Copy flags; ensure alpha-test is set for masked domain.
   constants.flags = material.resolved_asset->GetFlags();
@@ -388,8 +440,14 @@ auto SerializeMaterialShadingConstants(
   const auto emissive_factor = material.resolved_asset->GetEmissiveFactor();
   constants.emissive_factor = { std::get<0>(emissive_factor),
     std::get<1>(emissive_factor), std::get<2>(emissive_factor) };
-  constants.emissive_texture_index
-    = ResolveTextureIndex(material.resolved_asset->GetEmissiveTextureKey());
+  if (IsComing(held.emissive)) {
+    // Most of such a texture is black. With white, all would glow until it is
+    // there.
+    constants.emissive_factor = {};
+    constants.emissive_texture_index = oxygen::kInvalidShaderVisibleIndex;
+  } else {
+    constants.emissive_texture_index = SampledIndex(held.emissive, textures);
+  }
 
   return constants;
 }
@@ -473,7 +531,7 @@ public:
   Impl(observer_ptr<Graphics> gfx,
     observer_ptr<vortex::upload::UploadCoordinator> uploader,
     observer_ptr<vortex::upload::StagingProvider> provider,
-    observer_ptr<IResourceBinder> texture_binder,
+    observer_ptr<ITextureResidency> textures,
     observer_ptr<content::IAssetLoader> asset_loader);
 
   ~Impl();
@@ -522,7 +580,7 @@ private:
   };
 
   auto MarkDirty(std::uint32_t index) -> void;
-  //! Re-resolves the texture indices of a material whose binder revision
+  //! Reads the texture indices of a material again, after some texture
   //! changed; uploads it again only when an index changed.
   auto RefreshTextureIndices(std::uint32_t index,
     const vortex::sceneprep::MaterialRef& material) -> void;
@@ -538,13 +596,16 @@ private:
 
   // Deduplication and state
   std::unordered_map<std::uint64_t, MaterialCacheEntry> material_key_to_handle_;
-  std::vector<std::shared_ptr<const data::MaterialAsset>> materials_;
+  //! The asset of each material, and none in a free place. Only its key: the
+  //! asset loader never evicts an asset that somebody holds.
+  std::vector<std::optional<data::AssetKey>> material_assets_;
   std::vector<vortex::MaterialShadingConstants> material_shading_constants_;
   std::vector<vortex::ProceduralGridMaterialConstants>
     procedural_grid_material_constants_;
   std::vector<std::uint64_t> material_keys_;
-  //! Texture binder revision each material's texture indices resolved at.
-  std::vector<std::uint64_t> texture_revisions_;
+  std::vector<MaterialTextures> material_textures_;
+  //! Revision of the textures when the indices of a material were read last.
+  std::vector<TextureRevision> texture_revisions_;
   std::vector<std::uint32_t> material_handle_generations_;
   //! Nonzero while the element waits for an upload submission.
   std::vector<std::uint8_t> dirty_pending_;
@@ -563,7 +624,7 @@ private:
   observer_ptr<Graphics> gfx_;
   observer_ptr<vortex::upload::UploadCoordinator> uploader_;
   observer_ptr<vortex::upload::StagingProvider> staging_provider_;
-  observer_ptr<IResourceBinder> texture_binder_;
+  observer_ptr<ITextureResidency> textures_;
   observer_ptr<content::IAssetLoader> asset_loader_;
   std::shared_ptr<CallbackGate> callback_gate_;
   std::mutex eviction_mutex_;
@@ -585,10 +646,10 @@ private:
 MaterialBinder::MaterialBinder(observer_ptr<Graphics> gfx,
   observer_ptr<vortex::upload::UploadCoordinator> uploader,
   observer_ptr<vortex::upload::StagingProvider> provider,
-  observer_ptr<IResourceBinder> texture_binder,
+  observer_ptr<ITextureResidency> textures,
   observer_ptr<content::IAssetLoader> asset_loader)
-  : impl_(std::make_unique<Impl>(
-      gfx, uploader, provider, texture_binder, asset_loader))
+  : impl_(
+      std::make_unique<Impl>(gfx, uploader, provider, textures, asset_loader))
 {
 }
 
@@ -652,18 +713,18 @@ auto MaterialBinder::GetProceduralGridMaterialsSrvIndex() const
 MaterialBinder::Impl::Impl(const observer_ptr<Graphics> gfx,
   const observer_ptr<vortex::upload::UploadCoordinator> uploader,
   const observer_ptr<vortex::upload::StagingProvider> provider,
-  const observer_ptr<IResourceBinder> texture_binder,
+  const observer_ptr<ITextureResidency> textures,
   const observer_ptr<content::IAssetLoader> asset_loader)
   : gfx_(gfx)
   , uploader_(uploader)
   , staging_provider_(provider)
-  , texture_binder_(texture_binder)
+  , textures_(textures)
   , asset_loader_(asset_loader)
 {
   DCHECK_NOTNULL_F(gfx_, "Graphics cannot be null");
   DCHECK_NOTNULL_F(uploader_, "UploadCoordinator cannot be null");
   DCHECK_NOTNULL_F(staging_provider_, "StagingProvider cannot be null");
-  DCHECK_NOTNULL_F(texture_binder_, "TextureBinder cannot be null");
+  DCHECK_NOTNULL_F(textures_, "TextureResidency cannot be null");
   CHECK_NOTNULL_F(asset_loader_, "IAssetLoader cannot be null");
 
   materials_atlas_ = std::make_unique<AtlasBuffer>(gfx_,
@@ -732,7 +793,7 @@ MaterialBinder::Impl::~Impl()
   LOG_F(INFO, "total allocations : {}", total_allocations_);
   LOG_F(INFO, "atlas allocations : {}", atlas_allocations_);
   LOG_F(INFO, "upload operations : {}", upload_operations_);
-  LOG_F(INFO, "materials stored  : {}", materials_.size());
+  LOG_F(INFO, "materials stored  : {}", material_assets_.size());
 
   if (materials_atlas_) {
     const auto ms = materials_atlas_->GetStats();
@@ -814,10 +875,10 @@ auto MaterialBinder::Impl::FindIndexByHandle(
     return std::nullopt;
   }
   const auto u_index = *maybe_index;
-  if (u_index >= materials_.size()) {
+  if (u_index >= material_assets_.size()) {
     return std::nullopt;
   }
-  if (!materials_.at(u_index)) {
+  if (!material_assets_.at(u_index).has_value()) {
     return std::nullopt;
   }
   return u_index;
@@ -852,13 +913,14 @@ auto MaterialBinder::Impl::GetDirtyIndices() const noexcept
 auto MaterialBinder::Impl::RefreshTextureIndices(const std::uint32_t index,
   const vortex::sceneprep::MaterialRef& material) -> void
 {
-  const auto constants
-    = SerializeMaterialShadingConstants(material, *texture_binder_);
-  texture_revisions_.at(index) = texture_binder_->GetResidentContentRevision();
+  const auto constants = SerializeMaterialShadingConstants(
+    material, material_textures_.at(index), *textures_);
+  texture_revisions_.at(index) = textures_->LatestRevision();
   auto& current = material_shading_constants_.at(index);
   if (TextureIndices(current) != TextureIndices(constants)) {
     current = constants;
     MarkDirty(index);
+    ReportWrongShapes(*material.resolved_asset, material_textures_.at(index));
   }
 }
 
@@ -972,7 +1034,7 @@ auto MaterialBinder::Impl::GetOrAllocate(
       material_key_to_handle_.erase(it);
     } else {
       const auto idx = *maybe_cached_index;
-      if (idx >= materials_.size()) {
+      if (idx >= material_assets_.size()) {
         LOG_F(ERROR,
           "MaterialBinder: cached index out of range for key {} "
           "(source_key={}, resolved_key={})",
@@ -983,10 +1045,9 @@ auto MaterialBinder::Impl::GetOrAllocate(
 
       ++cache_hits_;
 
-      materials_.at(idx) = material.resolved_asset;
+      material_assets_.at(idx) = material.resolved_asset->GetAssetKey();
 
-      if (texture_revisions_.at(idx)
-        != texture_binder_->GetResidentContentRevision()) {
+      if (texture_revisions_.at(idx) != textures_->LatestRevision()) {
         RefreshTextureIndices(idx, material);
       }
 
@@ -1002,8 +1063,10 @@ auto MaterialBinder::Impl::GetOrAllocate(
       indices_.ReleaseNow(pool_handle);
     }
   });
+  auto held = HoldTextures(*material.resolved_asset, *textures_);
   const auto constants
-    = SerializeMaterialShadingConstants(material, *texture_binder_);
+    = SerializeMaterialShadingConstants(material, held, *textures_);
+  ReportWrongShapes(*material.resolved_asset, held);
   const auto procedural_grid_constants
     = SerializeProceduralGridMaterialConstants(material);
 
@@ -1012,15 +1075,16 @@ auto MaterialBinder::Impl::GetOrAllocate(
     return vortex::sceneprep::kInvalidMaterialHandle;
   }
 
-  if (materials_.size() <= index) {
+  if (material_assets_.size() <= index) {
     material_shading_constants_.resize(static_cast<std::size_t>(index) + 1U);
     procedural_grid_material_constants_.resize(
       static_cast<std::size_t>(index) + 1U);
     material_refs_.resize(static_cast<std::size_t>(index) + 1U);
     procedural_grid_material_refs_.resize(static_cast<std::size_t>(index) + 1U);
+    material_textures_.resize(static_cast<std::size_t>(index) + 1U);
     texture_revisions_.resize(static_cast<std::size_t>(index) + 1U);
     // Publish the common size last; a failed earlier growth must be retried.
-    materials_.resize(static_cast<std::size_t>(index) + 1U);
+    material_assets_.resize(static_cast<std::size_t>(index) + 1U);
   }
   if (material_handle_generations_.size() <= index) {
     material_handle_generations_.resize(
@@ -1044,9 +1108,10 @@ auto MaterialBinder::Impl::GetOrAllocate(
   };
   material_made = true;
 
-  materials_.at(index) = material.resolved_asset;
+  material_assets_.at(index) = material.resolved_asset->GetAssetKey();
   material_shading_constants_.at(index) = constants;
-  texture_revisions_.at(index) = texture_binder_->GetResidentContentRevision();
+  material_textures_.at(index) = std::move(held);
+  texture_revisions_.at(index) = textures_->LatestRevision();
   procedural_grid_material_constants_.at(index) = procedural_grid_constants;
   material_refs_.at(index) = *ref;
   procedural_grid_material_refs_.at(index) = *grid_ref;
@@ -1089,18 +1154,21 @@ auto MaterialBinder::Impl::Update(
   vortex::sceneprep::MaterialRef mat_ref {
     .source_asset_key = material->GetAssetKey(),
     .resolved_asset_key = material->GetAssetKey(),
-    .resolved_asset = material,
+    .resolved_asset = std::move(material),
   };
   const auto new_key = MakeMaterialKey(mat_ref);
+  auto held = HoldTextures(*mat_ref.resolved_asset, *textures_);
   const auto new_constants
-    = SerializeMaterialShadingConstants(mat_ref, *texture_binder_);
+    = SerializeMaterialShadingConstants(mat_ref, held, *textures_);
+  ReportWrongShapes(*mat_ref.resolved_asset, held);
   const auto new_procedural_grid_constants
     = SerializeProceduralGridMaterialConstants(mat_ref);
 
-  materials_.at(index) = std::move(material);
+  material_assets_.at(index) = mat_ref.resolved_asset_key;
 
   material_shading_constants_.at(index) = new_constants;
-  texture_revisions_.at(index) = texture_binder_->GetResidentContentRevision();
+  material_textures_.at(index) = std::move(held);
+  texture_revisions_.at(index) = textures_->LatestRevision();
   procedural_grid_material_constants_.at(index) = new_procedural_grid_constants;
   UpdateKeyMappingForIndex(index, new_key);
   MarkDirty(index);
@@ -1128,10 +1196,9 @@ auto MaterialBinder::Impl::ProcessEvictions() -> void
 
   for (const auto& eviction : evictions) {
     bool found_match = false;
-    for (std::size_t entry_index = 0U; entry_index < materials_.size();
+    for (std::size_t entry_index = 0U; entry_index < material_assets_.size();
       ++entry_index) {
-      const auto& material = materials_.at(entry_index);
-      if (!material || material->GetAssetKey() != eviction.asset_key) {
+      if (material_assets_.at(entry_index) != eviction.asset_key) {
         continue;
       }
       found_match = true;
@@ -1173,7 +1240,8 @@ auto MaterialBinder::Impl::ProcessEvictions() -> void
         material_handle_generations_.at(entry_index) = 0U;
       }
 
-      materials_.at(entry_index).reset();
+      material_assets_.at(entry_index).reset();
+      material_textures_.at(entry_index) = {};
       if (entry_index < material_shading_constants_.size()) {
         material_shading_constants_.at(entry_index)
           = vortex::MaterialShadingConstants {};
@@ -1213,12 +1281,12 @@ auto MaterialBinder::Impl::EnsureFrameResources() -> void
 
   // Ensure SRV exists even when no uploads are required.
   const auto desired = std::max<std::uint32_t>(
-    1U, static_cast<std::uint32_t>(materials_.size()));
+    1U, static_cast<std::uint32_t>(material_assets_.size()));
   if (!EnsureAtlasCapacityOrLog(desired)) {
     return;
   }
 
-  if (dirty_indices_.empty() || materials_.empty()) {
+  if (dirty_indices_.empty() || material_assets_.empty()) {
     return;
   }
 
@@ -1312,7 +1380,7 @@ auto MaterialBinder::Impl::GetMaterialShadingSrvIndex() const
   DCHECK_NOTNULL_F(materials_atlas_.get(), "Atlas not initialized");
   if (materials_atlas_->GetBinding().srv == kInvalidShaderVisibleIndex) {
     const auto desired = std::max<std::uint32_t>(
-      1U, static_cast<std::uint32_t>(materials_.size()));
+      1U, static_cast<std::uint32_t>(material_assets_.size()));
     const auto result = materials_atlas_->EnsureCapacity(
       { .min_elements = desired, .growth_slack = 0.5F });
     if (!result) {
@@ -1332,7 +1400,7 @@ auto MaterialBinder::Impl::GetProceduralGridMaterialsSrvIndex() const
   if (procedural_grid_materials_atlas_->GetBinding().srv
     == kInvalidShaderVisibleIndex) {
     const auto desired = std::max<std::uint32_t>(
-      1U, static_cast<std::uint32_t>(materials_.size()));
+      1U, static_cast<std::uint32_t>(material_assets_.size()));
     const auto result = procedural_grid_materials_atlas_->EnsureCapacity(
       { .min_elements = desired, .growth_slack = 0.5F });
     if (!result) {

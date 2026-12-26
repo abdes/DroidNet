@@ -65,8 +65,9 @@ This is what the pool took the place of.
 - **Each owner had the free indices itself**, and code around them for when
   something fails: [MaterialBinder](../../Vortex/Resources/MaterialBinder.cpp),
   [GeometryUploader](../../Vortex/Resources/GeometryUploader.cpp) and
-  [TextureBinder](../../Vortex/Resources/TextureBinder.cpp). The first two also
-  had a `DeferredReclaimer` of their own, only for this.
+  `TextureBinder`, now
+  [TextureResidency](../../Vortex/Resources/TextureResidency.cpp). The first two
+  also had a `DeferredReclaimer` of their own, only for this.
 - `FrameDrivenSlotReuse` put domains of descriptors on top of
   `FrameDrivenIndexReuse`. Only its tests used it.
 
@@ -221,7 +222,7 @@ and no second way back for each step.
 | --------------------------------------------------------------------------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `MaterialBinder`                                                                                          | `Release`              | `free_indices_`, `next_handle_index_`, `slot_reclaimer_`, and what puts an index back when something fails |
 | `GeometryUploader`                                                                                        | `Release`              | The same                                                                                                   |
-| `TextureBinder`, for its entries                                                                          | `ReleaseNow`           | `free_entry_indices_`, `next_entry_index_`, and the ticket that is finished at once                        |
+| `TextureResidency`, for its entries                                                                       | `ReleaseNow`           | `free_entry_indices_`, `next_entry_index_`, and the ticket that is finished at once                        |
 | The rows of shapes, draws and lights of the [GPU scene](../../../../design/proposals/gpu-scene/README.md) | `Release`, with a span | Not built yet. They begin with it                                                                          |
 
 **Shadow maps and the products of the sky** stay with `IndexReuse` and

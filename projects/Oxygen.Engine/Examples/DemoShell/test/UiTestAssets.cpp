@@ -14,7 +14,7 @@
 #include <Oxygen/Cooker/testing/Materialize.h>
 #include <Oxygen/Data/PakFormat_core.h>
 #include <Oxygen/Serio/ByteReader.h>
-#include <Oxygen/Vortex/test/Fixtures/TextureBinderPayloads.h>
+#include <Oxygen/Vortex/test/Fixtures/TexturePayloads.h>
 
 namespace oxygen::examples::testing {
 auto WriteUiTextureFixture(const std::filesystem::path& root) -> void

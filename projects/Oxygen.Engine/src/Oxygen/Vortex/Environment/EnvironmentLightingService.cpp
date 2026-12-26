@@ -18,7 +18,6 @@
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Result.h>
-#include <Oxygen/Content/IAssetLoader.h>
 #include <Oxygen/Content/ResourceKey.h>
 #include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Core/Constants.h>
@@ -27,9 +26,9 @@
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/TextureType.h>
 #include <Oxygen/Core/Types/View.h>
-#include <Oxygen/Data/TextureResource.h>
 #include <Oxygen/Graphics/Common/CommandRecorder.h>
 #include <Oxygen/Graphics/Common/SubmissionCallback.h>
+#include <Oxygen/Graphics/Common/Texture.h>
 #include <Oxygen/Profiling/CpuProfileScope.h>
 #include <Oxygen/Profiling/ProfileScope.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
@@ -67,7 +66,8 @@
 #include <Oxygen/Vortex/RenderContext.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/Resources/CubeIlluminance.h>
-#include <Oxygen/Vortex/Resources/TextureBinder.h>
+#include <Oxygen/Vortex/Resources/ResidentTextures.h>
+#include <Oxygen/Vortex/Resources/TextureResidency.h>
 #include <Oxygen/Vortex/Types/EnvironmentFrameBindings.h>
 #include <Oxygen/Vortex/Types/EnvironmentStaticData.h>
 #include <Oxygen/Vortex/Types/EnvironmentViewData.h>
@@ -266,27 +266,19 @@ auto EnvironmentLightingService::EnsurePublishResources() -> bool
   return true;
 }
 
-auto EnvironmentLightingService::EnsureSkyTextureBinder()
-  -> resources::TextureBinder*
+auto EnvironmentLightingService::HoldSkyCube(const content::ResourceKey cubemap)
+  -> resources::TextureHold
 {
-  if (sky_texture_binder_ != nullptr) {
-    return sky_texture_binder_.get();
+  const auto textures = renderer_.GetTextureResidency();
+  if (textures == nullptr) {
+    return {};
   }
-
-  auto gfx = renderer_.GetGraphics();
-  auto asset_loader = renderer_.GetAssetLoader();
-  if (gfx == nullptr || asset_loader == nullptr) {
-    return nullptr;
-  }
-
-  sky_texture_binder_ = std::make_shared<resources::TextureBinder>(
-    observer_ptr<Graphics> { gfx.get() },
-    observer_ptr<upload::StagingProvider> { &renderer_.GetStagingProvider() },
-    observer_ptr<upload::UploadCoordinator> {
-      &renderer_.GetUploadCoordinator() },
-    observer_ptr<content::IAssetLoader> { asset_loader });
-  sky_texture_binder_->OnFrameStart();
-  return sky_texture_binder_.get();
+  constexpr auto kCubeFaces = 6U;
+  auto cube = sky_cubes_.emplace_back(textures->Hold(cubemap));
+  const auto usable = cube->state == resources::ResidentTexture::State::kReady
+    && cube->type == TextureType::kTextureCube
+    && cube->texture->GetDescriptor().array_size == kCubeFaces;
+  return usable ? cube : resources::TextureHold {};
 }
 
 auto EnvironmentLightingService::RemoveViewState(const ViewId view_id) -> void
@@ -378,8 +370,8 @@ auto EnvironmentLightingService::OnFrameStart(
   if (volumetric_fog_pass_ != nullptr) {
     volumetric_fog_pass_->OnFrameStart(sequence, slot);
   }
-  if (new_frame && sky_texture_binder_ != nullptr) {
-    sky_texture_binder_->OnFrameStart();
+  if (new_frame) {
+    sky_cubes_.clear();
   }
   pending_volumetric_fog_state_ = {};
   pending_local_fog_culling_state_ = {};
@@ -826,31 +818,16 @@ auto EnvironmentLightingService::BuildEnvironmentStaticData(
       } else if (const auto cubemap = sky_sphere->GetCubemapResource();
         cubemap.get() != 0U) {
         data.sky_sphere.enabled = data.sky_sphere.intensity > 0.0F ? 1U : 0U;
-        if (const auto asset_loader = renderer_.GetAssetLoader();
-          asset_loader != nullptr) {
-          const auto texture = asset_loader->PeekTexture(cubemap);
-          const auto source_is_valid_cubemap = texture != nullptr
-            && texture->GetTextureType() == oxygen::TextureType::kTextureCube
-            && texture->GetArrayLayers() == 6U;
-          if (source_is_valid_cubemap) {
-            if (auto* binder = EnsureSkyTextureBinder(); binder != nullptr) {
-              const auto slot = binder->GetOrAllocate(cubemap);
-              if (slot.IsValid() && binder->IsResourceReady(cubemap)) {
-                const auto mip_levels = binder->TryGetMipLevels(cubemap);
-                data.sky_sphere.enabled = 1U;
-                data.sky_sphere.cubemap_slot = slot.get();
-                data.sky_sphere.cubemap_max_mip = mip_levels.has_value()
-                  ? std::max(*mip_levels, 1U) - 1U
-                  : 0U;
-                const auto measured = binder->TryGetCubeIlluminance(cubemap);
-                data.sky_sphere.intensity *= resources::CalibrationScale(
-                  target_lux, measured.value_or(0.0F));
-                if (target_lux > 0.0F && !measured.has_value()) {
-                  ReportUncalibratedSkyCubemap(
-                    cubemap, texture->GetFormat(), target_lux);
-                }
-              }
-            }
+        if (const auto cube = HoldSkyCube(cubemap)) {
+          const auto& texture = cube->texture->GetDescriptor();
+          data.sky_sphere.enabled = 1U;
+          data.sky_sphere.cubemap_slot = cube->index.get();
+          data.sky_sphere.cubemap_max_mip
+            = std::max(texture.mip_levels, 1U) - 1U;
+          data.sky_sphere.intensity *= resources::CalibrationScale(
+            target_lux, cube->cube_illuminance.value_or(0.0F));
+          if (target_lux > 0.0F && !cube->cube_illuminance.has_value()) {
+            ReportUncalibratedSkyCubemap(cubemap, texture.format, target_lux);
           }
         }
       }
@@ -934,12 +911,8 @@ auto EnvironmentLightingService::PublishEnvironmentBindings(RenderContext& ctx,
   const auto& stable_state = atmosphere_state_->GetState();
   const auto source_data
     = BuildEnvironmentStaticData(ctx, stable_state.view_products);
-  std::ignore = EnsureSkyTextureBinder();
-  const auto refreshed_probe_state = ibl_->RefreshSkyLightProducts(
-    probe_state_, ctx, stable_state, source_data.fog, sky_texture_binder_);
-  if (sky_texture_binder_) {
-    sky_texture_binder_->EnsureFrameResources();
-  }
+  const auto refreshed_probe_state = ibl_->RefreshSkyLightProducts(probe_state_,
+    ctx, stable_state, source_data.fog, renderer_.GetTextureResidency());
   probe_state_ = refreshed_probe_state.probe_state;
   const auto ibl_products = ibl_->GetPublishedProducts();
   if (probe_state_.valid

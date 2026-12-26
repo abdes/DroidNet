@@ -97,6 +97,10 @@ class SurfaceLayers;
 template <typename RendererT> class BasicRenderContextMaterializer;
 } // namespace oxygen::vortex::internal
 
+namespace oxygen::vortex::resources {
+class TextureResidency;
+} // namespace oxygen::vortex::resources
+
 namespace oxygen::vortex::upload {
 class InlineTransfersCoordinator;
 class StagingProvider;
@@ -827,6 +831,10 @@ public:
   OXGN_VRTX_NDAPI auto GetGraphicsStagingProvider() -> upload::StagingProvider&;
   [[nodiscard]] OXGN_VRTX_NDAPI auto GetAssetLoader() const noexcept
     -> observer_ptr<content::IAssetLoader>;
+  //! The textures on the GPU, for all views, scenes and services. None while
+  //! there is no asset loader.
+  OXGN_VRTX_NDAPI auto GetTextureResidency()
+    -> observer_ptr<resources::TextureResidency>;
 
 private:
   friend class SceneRenderer;
@@ -1056,6 +1064,7 @@ private:
   std::shared_ptr<upload::StagingProvider> lighting_staging_provider_;
   std::shared_ptr<internal::CompositingPass> compositing_pass_;
   std::shared_ptr<internal::CompositingPassConfig> compositing_pass_config_;
+  std::unique_ptr<resources::TextureResidency> texture_residency_;
   std::unique_ptr<DiagnosticsService> diagnostics_service_;
   std::unique_ptr<internal::GpuTimelineProfiler> gpu_timeline_profiler_;
   std::unique_ptr<internal::SurfaceLayers> surface_layers_;

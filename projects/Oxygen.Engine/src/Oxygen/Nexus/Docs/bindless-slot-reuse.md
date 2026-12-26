@@ -105,7 +105,7 @@ descriptor allocator.
 - Intentional non-strategy cases:
   - Full-frame rewritten buffers (for example draw metadata streams) where
     indices are rewritten densely each frame and no slot release/reuse occurs.
-  - CPU-only identities that no GPU work reads (for example TextureBinder
+  - CPU-only identities that no GPU work reads (for example TextureResidency
     entries, which async loads validate). Use `IndexPool` and `ReleaseNow`;
     frame deferral protects nothing.
 
@@ -491,9 +491,9 @@ Renderer adoption snapshot (current):
 - `MaterialBinder`: Strategy A lifecycle with release/reclaim and telemetry.
 - `DrawMetadataEmitter`: no strategy. Its entries are rewritten densely for each
   view, and none is released.
-- `TextureBinder`: `IndexReuse` core for CPU-only entry identities. Each texture
-  version gets its own descriptor, retired with its texture through Graphics
-  retirement; not a slot-reuse strategy owner.
+- `TextureResidency`: `IndexReuse` core for CPU-only entry identities. Each
+  texture version gets its own descriptor, retired with its texture through
+  Graphics retirement; not a slot-reuse strategy owner.
 
 Operational Strategy B flow:
 

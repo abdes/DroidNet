@@ -29,14 +29,15 @@
 #include <Oxygen/Vortex/PostProcess/PostProcessService.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererTag.h>
-#include <Oxygen/Vortex/Resources/TextureBinder.h>
+#include <Oxygen/Vortex/Resources/ResidentTextures.h>
+#include <Oxygen/Vortex/Resources/TextureResidency.h>
 #include <Oxygen/Vortex/Types/ExposureTransition.h>
 #include <Oxygen/Vortex/Types/Generated.ExposureContracts.h>
 #include <Oxygen/Vortex/Upload/UploadCoordinator.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureGpuFixture.h>
 #include <Oxygen/Vortex/test/Fakes/AssetLoader.h>
 #include <Oxygen/Vortex/test/Fixtures/RendererPublicationProbe.h>
-#include <Oxygen/Vortex/test/Fixtures/TextureBinderPayloads.h>
+#include <Oxygen/Vortex/test/Fixtures/TexturePayloads.h>
 
 namespace oxygen::vortex::testing::exposure {
 
@@ -253,10 +254,8 @@ NOLINT_TEST_F(ExposureGpuTest,
     = vortex::testing::RendererPublicationProbe::GetPostProcessService(
       *scene_renderer);
   ASSERT_NE(service, nullptr);
-  vortex::testing::RendererPublicationProbe::SetExposureAssetLoader(*service,
-    observer_ptr {
-      owned_asset_loader_.get(),
-    });
+  auto residency
+    = vortex::testing::RendererTextures(*renderer_, *owned_asset_loader_);
   auto settings = scene::ExposureSettings {};
   settings.key = 12.5F;
   const auto payload = vortex::testing::MakeCookedTexture1x1Rgba8Payload();
@@ -273,7 +272,10 @@ NOLINT_TEST_F(ExposureGpuTest,
       50U,
     },
     h1, settings);
-  std::weak_ptr<const resources::TextureBinder::ReadyTexture> old_mask;
+  const auto old_mask_key = settings.metering_mask;
+  const auto old_mask_is_held
+    = [&] -> bool { return residency->Textures().IsHeld(old_mask_key); };
+  auto mask_ready = false;
   for (unsigned i = 0U; i < 8U; ++i) {
     WaitForQueueIdle();
     ctx_.frame_slot = frame::Slot {
@@ -281,6 +283,7 @@ NOLINT_TEST_F(ExposureGpuTest,
     };
     renderer_->GetUploadCoordinator().OnFrameStart(
       internal::RendererTagFactory::Get(), ctx_.frame_slot);
+    residency->OnFrameStart();
     service->OnFrameStart(
       frame::SequenceNumber {
         ++sequence_,
@@ -288,11 +291,11 @@ NOLINT_TEST_F(ExposureGpuTest,
       ctx_.frame_slot);
     const auto& ready = service->ResolveViewExposureSettings(h1, settings);
     if (ready.mask) {
-      old_mask = ready.mask;
+      mask_ready = true;
       break;
     }
   }
-  ASSERT_FALSE(old_mask.expired());
+  ASSERT_TRUE(mask_ready);
   const auto mask_slot = ctx_.frame_slot;
   ctx_.current_view.view_id = first_view;
   ctx_.current_view.view_state_handle = h1;
@@ -312,7 +315,6 @@ NOLINT_TEST_F(ExposureGpuTest,
   if (!pending.has_value()) {
     FAIL() << "Expected pending to contain a value";
   }
-  const auto old_mask_key = settings.metering_mask;
   settings.metering_mask = {};
   settings.mode = engine::ExposureMode::kManual;
   settings.manual_ev = 8.0F;
@@ -335,7 +337,7 @@ NOLINT_TEST_F(ExposureGpuTest,
     }));
   owned_asset_loader_->EmitTextureEviction(
     old_mask_key, content::EvictionReason::kRefCountZero);
-  EXPECT_FALSE(old_mask.expired());
+  EXPECT_TRUE(old_mask_is_held());
   const auto next_view = PublishExposureOwner(frame,
     ViewId {
       70U,
@@ -358,14 +360,15 @@ NOLINT_TEST_F(ExposureGpuTest,
     Read<ExposureStateData>(*old_state->buffer, ResourceStates::kShaderResource)
       .displayed_scale,
     0x1p-4F);
-  EXPECT_FALSE(old_mask.expired());
+  EXPECT_TRUE(old_mask_is_held());
   WaitForQueueIdle();
+  residency->OnFrameStart();
   service->OnFrameStart(
     frame::SequenceNumber {
       ++sequence_,
     },
     mask_slot);
-  EXPECT_TRUE(old_mask.expired());
+  EXPECT_FALSE(old_mask_is_held());
   const auto next_state
     = vortex::testing::RendererPublicationProbe::ExposureStateForView(
       *service, h1);

@@ -8,21 +8,23 @@
 
 #include <cstdint>
 
+#include <Oxygen/Vortex/Types/TextureRevision.h>
+
 namespace oxygen::vortex {
 
 //! Revisions of renderer-resident content that can change what a view shows
-//! without any scene edit: streamed textures, uploaded geometry, refreshed
-//! environment probes and exposure metering masks.
+//! without any scene edit: streamed textures, uploaded geometry and
+//! refreshed environment probes.
 /*!
  A host that renders views on demand compares successive values: any
  difference means a view rendered before may now be stale. Members are
  independent revisions, not counts, and are only compared for equality.
 */
 struct ResidentContentRevision {
-  std::uint64_t textures { 0U };
+  //! Of all textures: those of materials, of the sky and of metering masks.
+  TextureRevision textures;
   std::uint64_t geometry { 0U };
   std::uint64_t environment_probes { 0U };
-  std::uint64_t exposure_masks { 0U };
 
   auto operator==(const ResidentContentRevision&) const -> bool = default;
 };

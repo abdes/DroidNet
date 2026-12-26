@@ -35,7 +35,7 @@ namespace sceneprep {
 } // namespace sceneprep
 
 namespace resources {
-  class TextureBinder;
+  class TextureResidency;
 } // namespace resources
 
 namespace upload {
@@ -86,9 +86,6 @@ public:
   OXGN_VRTX_NDAPI auto GetPreparedSceneFrame(ViewId view_id) const
     -> const PreparedSceneFrame*;
 
-  //! Revision of resident scene textures; 0 before the first execution.
-  [[nodiscard]] OXGN_VRTX_API auto GetTextureContentRevision() const noexcept
-    -> std::uint64_t;
   //! Revision of resident scene geometry; 0 before the first execution.
   [[nodiscard]] OXGN_VRTX_API auto GetGeometryContentRevision() const noexcept
     -> std::uint64_t;
@@ -99,7 +96,7 @@ private:
   std::uint64_t next_preparation_revision_ { 1 };
   Renderer& renderer_;
   observer_ptr<PostProcessService> post_process_;
-  std::unique_ptr<resources::TextureBinder> texture_binder_;
+  observer_ptr<resources::TextureResidency> textures_;
   std::unique_ptr<upload::TransientStructuredBuffer>
     current_material_wpo_buffer_;
   std::unique_ptr<upload::TransientStructuredBuffer>

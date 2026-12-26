@@ -20,6 +20,7 @@
 #include <utility>
 
 #include <Oxygen/Base/Logging.h>
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Result.h>
 #include <Oxygen/Base/ScopeGuard.h>
 #include <Oxygen/Content/ResourceKey.h>
@@ -46,7 +47,8 @@
 #include <Oxygen/Vortex/RenderContext.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/Resources/CubeIlluminance.h>
-#include <Oxygen/Vortex/Resources/TextureBinder.h>
+#include <Oxygen/Vortex/Resources/ResidentTextures.h>
+#include <Oxygen/Vortex/Resources/TextureResidency.h>
 #include <Oxygen/Vortex/Types/EnvironmentStaticData.h>
 #include <Oxygen/Vortex/Types/SkyLightRuntimeState.h>
 
@@ -107,7 +109,7 @@ namespace {
   //! Largest processed face for a cube source.
   constexpr std::uint32_t kMaximumCubeFaceSize = 256U;
 
-  //! Folds a cube's binder content revision into the captured sky identity.
+  //! Folds a cube's texture revision into the captured sky identity.
   constexpr auto CombineRevision(
     const std::uint64_t capture, const std::uint64_t content) -> std::uint64_t
   {
@@ -126,6 +128,8 @@ struct IblProcessor::Cache {
     StaticSkyLightProductKey desired_key;
     frame::SequenceNumber published_frame;
     std::uint32_t candidate_revision {};
+    //! The cube that the sky light reads, also while it is on its way.
+    resources::TextureHold cube;
     std::uint32_t source {};
     bool enabled { false };
     bool empty_capture { false };
@@ -379,7 +383,7 @@ auto IblProcessor::AcquireCapture(
 auto IblProcessor::RefreshSkyLightProducts(const EnvironmentProbeState& current,
   RenderContext& ctx, const StableAtmosphereState& stable,
   const GpuFogParams& fog,
-  const std::shared_ptr<resources::TextureBinder>& binder) -> RefreshState
+  const observer_ptr<resources::TextureResidency> textures) -> RefreshState
 try {
   auto& cache = *cache_;
   const auto scene = ctx.GetScene();
@@ -519,24 +523,25 @@ try {
   if (cube_source) {
     scene_cache.desired_key.source_revision = 0U;
   }
-  struct ResidentOwner {
-    std::shared_ptr<resources::TextureBinder> binder;
-    std::shared_ptr<const resources::TextureBinder::ReadyTexture> texture;
-  };
-  std::shared_ptr<const resources::TextureBinder::ReadyTexture> resident;
+  if (!cube_source) {
+    scene_cache.cube.reset();
+  }
+  resources::TextureHold resident;
   std::optional<float> cube_measured_lux;
   if (cube_source) {
     if (cube_resource.get() == 0U) {
       return unavailable(StaticSkyLightUnavailableReason::kMissingCubemap);
     }
-    if (!binder) {
+    if (!textures) {
       return unavailable(
         StaticSkyLightUnavailableReason::kResourceResolveFailed);
     }
-    const auto descriptor = binder->GetOrAllocate(cube_resource);
-    if (binder->IsResourceReady(cube_resource)) {
+    scene_cache.cube = textures->Hold(cube_resource);
+    using State = resources::ResidentTexture::State;
+    const auto& cube = *scene_cache.cube;
+    if (cube.state == State::kReady) {
       scene_cache.desired_key.source_revision
-        = cube_revision(binder->GetContentRevision(descriptor));
+        = cube_revision(cube.revision.get());
       if (scene_cache.published
         && scene_cache.key.source_cubemap == key.source_cubemap
         && scene_cache.key.source_format_class == key.source_format_class
@@ -546,22 +551,22 @@ try {
           = scene_cache.key.output_face_size;
       }
     }
-    // An unchanged resident descriptor also proves unchanged layout. Runtime
-    // edits may retain its prior products if allocating the source lease fails.
+    // An unchanged resident descriptor also proves unchanged layout, so a
+    // runtime edit that fails later may retain its prior products.
     if (scene_cache.published && !authoring && !resumed && !retry_immediate
       && scene_cache.key.source_cubemap == key.source_cubemap
       && scene_cache.key.source_format_class == key.source_format_class
-      && binder->IsResourceReady(cube_resource)
-      && cube_revision(binder->GetContentRevision(descriptor))
+      && cube.state == State::kReady
+      && cube_revision(cube.revision.get())
         == scene_cache.key.source_revision) {
       scene_cache.retry_immediate = false;
     }
-    resident = binder->AcquireReadyTexture(cube_resource);
-    if (!resident) {
-      return unavailable(binder->HasResourceFailed(cube_resource)
+    if (cube.state != State::kReady) {
+      return unavailable(cube.state == State::kFailed
           ? StaticSkyLightUnavailableReason::kResourceResolveFailed
           : StaticSkyLightUnavailableReason::kGpuProductsPending);
     }
+    resident = scene_cache.cube;
     const auto& source_desc = resident->texture->GetDescriptor();
     if (source_desc.texture_type != TextureType::kTextureCube
       || source_desc.array_size != 6U) {
@@ -578,13 +583,12 @@ try {
     default:
       return unavailable(StaticSkyLightUnavailableReason::kUnsupportedFormat);
     }
-    key.source_revision
-      = cube_revision(binder->GetContentRevision(resident->srv));
+    key.source_revision = cube_revision(resident->revision.get());
     // Lighting needs no more than kMaximumCubeFaceSize; the source is read
     // at the matching mip, so reducing the face averages rather than aliases.
     key.output_face_size
       = std::min(std::bit_floor(source_desc.width), kMaximumCubeFaceSize);
-    cube_measured_lux = binder->TryGetCubeIlluminance(cube_resource);
+    cube_measured_lux = resident->cube_illuminance;
     const auto target_lux
       = specified ? light.illuminance_lux : sky_sphere.illuminance_lux;
     if (target_lux > 0.0F && !cube_measured_lux) {
@@ -618,16 +622,15 @@ try {
     measured_lux);
   const bool changed = !scene_cache.published || scene_cache.key != key;
   scene_cache.desired_key = key;
-  // The lease keeps the binder's descriptor and texture alive for the job.
+  // The hold keeps the descriptor and the texture for the job.
   const auto resident_view = [&] -> IblCubeView {
     if (!resident) {
       return {};
     }
     return {
       .texture = resident->texture,
-      .srv = resident->srv,
-      .owner = std::make_shared<ResidentOwner>(
-        ResidentOwner { .binder = binder, .texture = resident }),
+      .srv = resident->index,
+      .owner = resident,
     };
   };
   constexpr auto capture_fog_flags = kGpuFogFlagEnabled
@@ -727,7 +730,7 @@ try {
         }
         if (specified) {
           return scene_cache.processor->ProcessCubeView(resident->texture,
-            resident->srv, resident_view().owner, *brdf, settings, revision);
+            resident->index, resident, *brdf, settings, revision);
         }
         return scene_cache.captured->Process(ctx, stable, fog,
           *scene_cache.processor, *brdf, settings, revision, resident_view(),
@@ -741,8 +744,8 @@ try {
       cache.revision = revision;
     } else {
       const auto job = specified
-        ? scene_cache.processor->BeginCubeView(resident->texture, resident->srv,
-            resident_view().owner, *brdf, settings, revision)
+        ? scene_cache.processor->BeginCubeView(resident->texture,
+            resident->index, resident, *brdf, settings, revision)
         : scene_cache.captured->Begin(ctx, stable, fog, *scene_cache.processor,
             *brdf, settings, revision, resident_view(), calibration);
       if (job) {

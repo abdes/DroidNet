@@ -94,17 +94,22 @@ for the types it mirrors on the GPU.
 
 Current subscribers (`Vortex/Resources`):
 
-- `TextureBinder`: `data::TextureResource`.
+- `TextureResidency`: `data::TextureResource`.
 - `GeometryUploader`: `data::GeometryAsset`.
 - `MaterialBinder`: `data::MaterialAsset`.
+
+A subscriber keeps the key of what it mirrors, and never the object. Each copy
+of a pointer that the loader hands out counts as a use, so the loader would not
+evict the object, and the event would never come. `TextureResidency` has the
+pixels only until they are sent.
 
 Each callback only queues the event; the subscriber processes the queue on its
 frame:
 
-- `TextureBinder`, a bounded number per frame, waits while a resident lease
-  holds the texture, then retires its GPU textures, with their descriptors, and
-  the entry's handle, so late upload callbacks are dropped. The key then gives
-  the index of the shared placeholder of the texture's shape, and the texture
+- `TextureResidency`, a bounded number per frame, waits while somebody holds the
+  texture, then retires its GPU textures, with their descriptors, and the
+  entry's handle, so late upload callbacks are dropped. The key then gives the
+  index of the shared placeholder of the texture's shape, and the texture
   reloads on its next use, under a new index.
 - `GeometryUploader`, a bounded number of LODs per frame, releases the
   geometry's buffers and its slot and bumps the handle generation: the old
@@ -140,8 +145,8 @@ choose one of the following behaviors (explicitly documented by the subsystem):
   it is announced to have changed.
 - **Invalidate**: make the handle invalid for future use.
 
-`TextureBinder` republishes: shaders read descriptors while they execute, so a
-descriptor rewritten in place could show a frame in flight the wrong texture.
+`TextureResidency` republishes: shaders read descriptors while they execute, so
+a descriptor rewritten in place could show a frame in flight the wrong texture.
 `GeometryUploader` and `MaterialBinder` invalidate.
 
 Whichever behavior is chosen:
@@ -329,9 +334,9 @@ integration-heavy setups.
 
 ### Texture residency
 
-- Given a `TextureBinder` entry for key `K`, when Content emits eviction for
-  `K`, the binder eventually releases GPU resources for `K` and does not leak
-  descriptor allocations.
+- Given a texture of `TextureResidency` that nobody holds, with key `K`, when
+  Content emits eviction for `K`, it eventually releases GPU resources for `K`
+  and does not leak descriptor allocations.
 - Given an in-flight texture upload for `K`, when Content evicts `K`, the final
   upload completion MUST NOT repoint the descriptor back to a resident texture.
 
@@ -357,9 +362,11 @@ Found by reading the code. None was reproduced.
 
 1. **GPU memory of an object that the cache refused is never released.** When an
    object does not fit the budget, its requester gets it uncached, and the
-   renderer uploads it. The loader announces evictions only for what was cached
-   (`UnloadObject` and `FlushResourceEvictionsForUncachedMappings` in
-   `AssetLoader.cpp`), so no event ever ends its GPU residency. This breaks
+   renderer uploads it. Textures are not concerned: `TextureResidency` lets one
+   that is not cached go with its last user. The loader announces evictions only
+   for what was cached (`UnloadObject` and
+   `FlushResourceEvictionsForUncachedMappings` in `AssetLoader.cpp`), so no
+   event ever ends its GPU residency. This breaks
    [R3](#r3-eviction-triggers-gpu-residency-teardown). It needs a budget, which
    no host sets today. Undecided: who announces that such an object is gone, and
    when.
@@ -369,6 +376,6 @@ Found by reading the code. None was reproduced.
    (`RefCountedEviction::Store`). In the same path, the telemetry counts every
    published asset as memory pressure (`asset_store_succeeded`).
 3. **Logs that [Observability](#observability) asks for are missing.**
-   `TextureBinder` and `GeometryUploader` log that an eviction arrived, but not
-   that the teardown is complete. `MaterialBinder` logs only the completion.
-   `TextureBinder` only counts the upload completions it discards.
+   `GeometryUploader` logs that an eviction arrived, but not that the teardown
+   is complete. `MaterialBinder` logs only the completion. `TextureResidency`
+   only counts the upload completions it discards.

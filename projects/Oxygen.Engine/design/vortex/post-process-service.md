@@ -976,13 +976,13 @@ explicit-transition precedence; they do not simulate physical adapter removal.
 Native exposure settings use Content ResourceKey, following the approved
 texture-resource contract. Serialized indices remain source-local and are
 hydrated by Content; GPU descriptor indices are never authored or persisted.
-PostProcessService resolves masks with the existing TextureBinder and upload
-coordinator. Only a completed, linear, single-sample 2D color texture may become
-an accepted metering mask; pending and failed loads never sample checkerboard or
-placeholder textures. An inactive mask does not delay Manual, disabled exposure
-or locked-range Auto; each accepts its validated settings immediately without
-mask residency. Unlocking Auto activates the usual atomic mask/settings
-acceptance gate.
+PostProcessService asks TextureResidency for its masks, as all of the renderer
+does for its textures. Only a completed, linear, single-sample 2D color texture
+may become an accepted metering mask; pending and failed loads never sample
+checkerboard or placeholder textures. An inactive mask does not delay Manual,
+disabled exposure or locked-range Auto; each accepts its validated settings
+immediately without mask residency. Unlocking Auto activates the usual atomic
+mask/settings acceptance gate.
 
 Accept the entire requested settings/mask revision atomically when the texture
 is ready. Pending replacement or failure retains the previous settings and mask,
@@ -990,15 +990,13 @@ with a bounded diagnostic that distinguishes pending from failed. With no
 accepted revision, mark metering unavailable and retain Auto initialization; an
 independent locked solve still follows its normal precedence.
 
-TextureBinder's ready-texture lease retains the exact uploaded texture and SRV.
-A queued Content eviction may release CPU residency but cannot evict the entry
-until all leases retire; the evicted version and its descriptor then retire
-through Graphics retirement. PostProcessService holds one lease per accepted
-view revision and keeps each frame's sampled leases in the existing frame-slot
-retirement cycle. Removing a view or changing a mask releases its accepted
-lease; frame readers still keep it alive. The binder outlives its leases and
-uses the existing graphics reclaimer for resource/descriptor release. No
-separate mask loader, texture cache or upload allocator is introduced.
+Who holds a texture of TextureResidency keeps the exact uploaded texture and its
+index. A queued Content eviction may release CPU residency but cannot evict the
+texture until nobody holds it; it and its descriptor then retire through
+Graphics retirement. PostProcessService holds the mask of each accepted view
+revision, the one that a view waits for, and those that each frame samples until
+its frame slot comes again. Removing a view or changing a mask lets go of the
+accepted one; frame readers still keep it alive.
 
 ## Quantization error propagation
 

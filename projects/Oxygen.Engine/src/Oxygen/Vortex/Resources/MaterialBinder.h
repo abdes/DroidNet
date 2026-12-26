@@ -19,9 +19,6 @@
 #include <Oxygen/Vortex/Types/ProceduralGridMaterialConstants.h>
 #include <Oxygen/Vortex/api_export.h>
 
-namespace oxygen::vortex::resources {
-} // namespace oxygen::vortex::resources
-
 namespace oxygen::vortex::upload {
 class StagingProvider;
 class UploadCoordinator;
@@ -45,7 +42,7 @@ class MaterialAsset;
 
 namespace oxygen::vortex::resources {
 
-class IResourceBinder;
+class ITextureResidency;
 
 //! Manages GPU material constants and bindless access.
 /*!
@@ -56,7 +53,7 @@ class IResourceBinder;
  shader-visible indirection via `vortex::sceneprep::MaterialHandle`.
  Material
  constants reference textures by *bindless SRV indices* obtained from
- `IResourceBinder`, so the renderer never stores raw author indices.
+ `ITextureResidency`, so the renderer never stores raw author indices.
 
  ### Primary behaviors
 
@@ -85,7 +82,7 @@ class IResourceBinder;
  @note Texture bindings are resolved via opaque `content::ResourceKey`s held by
    `vortex::sceneprep::MaterialRef`; no locator/path assumptions leak into the
    renderer.
- @see TextureBinder for a reference binder design
+ @see TextureResidency
  @see GeometryUploader, TransformUploader for related upload patterns
 */
 class MaterialBinder {
@@ -100,7 +97,7 @@ public:
   OXGN_VRTX_API MaterialBinder(observer_ptr<Graphics> gfx,
     observer_ptr<oxygen::vortex::upload::UploadCoordinator> uploader,
     observer_ptr<oxygen::vortex::upload::StagingProvider> provider,
-    observer_ptr<IResourceBinder> texture_binder, // texture SRV resolution
+    observer_ptr<ITextureResidency> textures,
     observer_ptr<oxygen::content::IAssetLoader> asset_loader // eviction feed
   );
 

@@ -927,14 +927,14 @@ one for textures also starts the load.
 when a copy is done. What this means is known only to the one who asked for it,
 and it differs:
 
-|                                | Textures                                        | Materials                                            | Meshes                                                |
-| ------------------------------ | ----------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------- |
-| Queue                          | Transfer                                        | Graphics                                             | Transfer                                              |
-| Can be read                    | When its ticket is done                         | At once, by the order of the queue                   | When the tickets of its vertices and indices are done |
-| Shown until then               | A placeholder                                   | What was there before                                | Nothing                                               |
-| The upload fails               | The placeholder stays, until it is loaded again | It counts as made from nothing, and is written again | It is sent again in the next frame                    |
-| The load fails                 | The error texture                               |                                                      |                                                       |
-| Replaced or evicted on its way | The result is ignored: another generation       |                                                      | The result is ignored: another revision               |
+|                                | Textures                                                                                | Materials                                            | Meshes                                                |
+| ------------------------------ | --------------------------------------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------- |
+| Queue                          | Transfer                                                                                | Graphics                                             | Transfer                                              |
+| Can be read                    | When its ticket is done                                                                 | At once, by the order of the queue                   | When the tickets of its vertices and indices are done |
+| Shown until then               | White, and in a material [what fits](#what-a-material-shows-until-its-texture-is-there) | What was there before                                | Nothing                                               |
+| The upload fails               | The error texture                                                                       | It counts as made from nothing, and is written again | It is sent again in the next frame                    |
+| The load fails                 | The error texture                                                                       |                                                      |                                                       |
+| Replaced or evicted on its way | The result is ignored: another generation                                               |                                                      | The result is ignored: another revision               |
 
 So whoever asks for an upload keeps its ticket and decides. What two of them
 have in common is to go over the open tickets, skip those that are out of date,
@@ -967,8 +967,14 @@ called:
   others.
 - **`PostProcessService` and `EnvironmentLightingService`** have nothing of this
   any more. They ask for a texture and hold it while they use it, for the
-  metering mask and for the cube map of the sky. While somebody holds a texture,
-  it is not evicted, as today.
+  metering mask and for the cube map of the sky.
+- **Who uses a texture holds it**, and so does each material. A texture leaves
+  the GPU when the asset loader has given it up and nobody holds it. While
+  somebody does, it is the same, under the same index.
+- **Some textures count as given up from the start**, since the loader never
+  says so for them: those that it could not load, and those that found no room
+  in its cache. A texture that failed stays failed while somebody holds it, so
+  it is not loaded again in each frame. Who asks for it later gets another try.
 - **Textures are sent once in each frame**, up to the limit, as they come from
   the loader. This does not depend on who asked for them in this frame.
 - **What stays in memory is decided by the asset loader**, and not here. It
@@ -979,6 +985,26 @@ called:
   They are written together after the last view, by `RowUploadFinalizer`, which
   also looks at the result. If this fails, the scene is not drawn this time, and
   the next run makes them again.
+
+#### What a material shows until its texture is there
+
+White is right for a picture. In other slots it would be a wrong value, which is
+seen for some frames each time that something is loaded:
+
+| The texture is              | Base color        | Normal, metalness, roughness, occlusion | Emission          |
+| --------------------------- | ----------------- | --------------------------------------- | ----------------- |
+| Absent                      | White             | The plain value                         | White             |
+| On its way                  | White             | The plain value                         | No light          |
+| There                       | The texture       | The texture                             | The texture       |
+| Not to be had, or not in 2D | The error texture | The error texture                       | The error texture |
+
+- **White multiplies**, so with it a surface has the plain color of its
+  material, and the plain strength of its light.
+- **A surface does not glow while its emission is on its way.** Most of such a
+  texture is black, and with white all of it would shine for a moment.
+- **Shaders read a 2D texture in each slot**, so a cube there is an error of the
+  content. The log names the material and the slot.
+- **The default material** samples no texture, and asks for none.
 
 ### Scene preparation
 

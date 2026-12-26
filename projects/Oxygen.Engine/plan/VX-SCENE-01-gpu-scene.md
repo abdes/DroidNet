@@ -2,7 +2,7 @@
 
 - **Purpose:** Deliver [the GPU scene](../design/proposals/gpu-scene/README.md)
   and the [index pool](../src/Oxygen/Nexus/Docs/index-pool.md) of Nexus.
-- **Status:** Active on the branch `feature/gpu-scene`. S4 is next.
+- **Status:** Active on the branch `feature/gpu-scene`. S5 is next.
 - **Reviewed:** Not yet
 
 At the end, a frame costs what changed in it, and not what is in the scene: on
@@ -42,7 +42,7 @@ S14 comes last, since it needs both and the job of S3.
 | S1                | Thousands of indices come and go in a frame for nearly nothing | -       | 1 session | Done        | [Tests](#s1-the-index-pool)                   |
 | S2                | One pass lights all opaque surfaces from clusters              | -       | 1 session | Done        | [Tests and times](#s2-lighting-from-clusters) |
 | S3                | 144 lamps with moving shadows run, all in one job              | -       | 1 session | Done        | [Tests and times](#s3-shadow-maps-in-one-job) |
-| S4                | Each texture is on the GPU once, with one owner                | S1      | 1 session | Not started | -                                             |
+| S4                | Each texture is on the GPU once, with one owner                | S1      | 1 session | Done        | [Tests and memory](#s4-textures)              |
 | S5                | So is each material and each mesh                              | S4      | 1 session | Not started | -                                             |
 | S6                | Only the materials that changed are sent, in one batch         | S5      | 1 session | Not started | -                                             |
 | S7                | Only the places that changed are sent                          | S6      | 1 session | Not started | -                                             |
@@ -183,8 +183,10 @@ of shadows (SM-P12). The
 **What changes.** `TextureResidency` in Renderer Core, once, as in
 [the design](../design/proposals/gpu-scene/README.md#textures-materials-and-meshes),
 with `ResidentTextures` as its data. It counts a revision with a type of its
-own. Scene preparation, post processing and the sky ask it, and hold what they
-use.
+own. Materials, post processing and the sky ask it, and hold what they use. A
+material shows no
+[wrong value](../design/proposals/gpu-scene/README.md#what-a-material-shows-until-its-texture-is-there)
+while a texture is on its way.
 
 **What goes.** `TextureBinder`, three times.
 
@@ -192,6 +194,22 @@ use.
 
 - P23 and the tests of `TextureBinder` pass, under the new name.
 - A texture that a material, the metering mask and the sky use is sent once.
+
+**Also corrected.** `MaterialBinder` held each material that it had drawn. The
+asset loader evicts nothing that is held, so neither a material nor its textures
+ever left the GPU. Now it keeps only the key of the asset.
+
+**Proof.** In Release: `OneTextureForAllWhoAsk` and
+`HeldTextureStaysUntilTheLastLetsGo` (P23), with the 44 other tests of
+`Oxygen.Vortex.TextureResidency.Tests`. `TableDoesNotKeepTheAsset` and
+`ComingTextureNeverGivesAWrongValue`, with the 39 other tests of
+`Oxygen.Vortex.MaterialBinder.Tests`. The 311 tests of
+`Oxygen.Vortex.Exposure.Tests`, with the metering mask and the sky on the GPU.
+In RenderScene, one image that two materials and the mask use, and one that a
+material, the sky and its light use, are sent once each. New Sponza has its 72
+textures on the GPU with 3.0 GB. When another scene is open and the cache is
+trimmed, they leave, and 0.7 GB stay. After ten more rounds it is 0.9 GB, the
+same since the fourth. Sponza then looks as before.
 
 ## S5: materials and meshes
 

@@ -16,6 +16,9 @@
 #include <tuple>
 #include <vector>
 
+#include <Oxygen/Base/Macros.h>
+#include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Content/IAssetLoader.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Vortex/Environment/EnvironmentLightingService.h>
 #include <Oxygen/Vortex/Environment/Passes/AtmosphereCameraAerialPerspectivePass.h>
@@ -28,6 +31,7 @@
 #include <Oxygen/Vortex/PostProcess/PostProcessService.h>
 #include <Oxygen/Vortex/RenderContext.h>
 #include <Oxygen/Vortex/Renderer.h>
+#include <Oxygen/Vortex/Resources/TextureResidency.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneRenderer.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/BasePass/BasePassMeshProcessor.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/BasePass/BasePassModule.h>
@@ -150,11 +154,6 @@ struct RendererPublicationProbe {
     const auto found = views.find(view);
     return found == views.end() ? nullptr : found->second.ibl;
   }
-  static auto SkyTextureBinder(SceneRenderer& renderer)
-    -> std::shared_ptr<resources::TextureBinder>
-  {
-    return renderer.environment_->sky_texture_binder_;
-  }
   static auto IblOwner(SceneRenderer& renderer)
     -> environment::internal::IblProcessor&
   {
@@ -220,12 +219,16 @@ struct RendererPublicationProbe {
   {
     return service.exposure_pass_->exposure_states_.contains(handle);
   }
-  static auto SetExposureAssetLoader(PostProcessService& service,
-    observer_ptr<content::IAssetLoader> loader) -> void
+  //! Lets `renderer`, which has no engine, load its textures with `loader`.
+  static auto SetTextureLoader(Renderer& renderer,
+    const observer_ptr<content::IAssetLoader> loader) -> void
   {
-    CHECK_F(
-      !service.mask_binder_, "Set the test loader before mask binding starts");
-    service.asset_loader_ = loader;
+    renderer.texture_residency_ = loader
+      ? std::make_unique<resources::TextureResidency>(
+          observer_ptr { renderer.GetGraphics().get() },
+          observer_ptr { &renderer.GetStagingProvider() },
+          observer_ptr { &renderer.GetUploadCoordinator() }, loader)
+      : nullptr;
   }
   static auto ExposureStateForView(
     const PostProcessService& service, CompositionView::ViewStateHandle handle)
@@ -450,6 +453,33 @@ struct RendererPublicationProbe {
     renderer.PopulateRenderContextViewState(
       render_context, context, prefer_composite_source);
   }
+};
+
+//! The textures of a renderer without an engine, as long as the loader lives.
+class RendererTextures {
+public:
+  RendererTextures(Renderer& renderer, content::IAssetLoader& loader)
+    : renderer_(&renderer)
+  {
+    RendererPublicationProbe::SetTextureLoader(
+      renderer, observer_ptr { &loader });
+  }
+
+  ~RendererTextures()
+  {
+    RendererPublicationProbe::SetTextureLoader(*renderer_, {});
+  }
+
+  OXYGEN_MAKE_NON_COPYABLE(RendererTextures)
+  OXYGEN_MAKE_NON_MOVABLE(RendererTextures)
+
+  auto operator->() const -> resources::TextureResidency*
+  {
+    return renderer_->GetTextureResidency().get();
+  }
+
+private:
+  observer_ptr<Renderer> renderer_;
 };
 
 } // namespace oxygen::vortex::testing

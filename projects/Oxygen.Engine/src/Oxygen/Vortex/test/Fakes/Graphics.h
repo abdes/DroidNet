@@ -222,7 +222,8 @@ struct IndirectCommandLog {
 };
 
 //! Logs SRV view creations for bindless indices.
-/*! This is used by higher-level tests (e.g., TextureBinder) to observe when a
+/*! This is used by higher-level tests (e.g., TextureResidency) to observe when
+   a
 
    descriptor slot is first registered and when it is repointed via
 

@@ -122,10 +122,10 @@ This applies to files under `src/content/` only.
 ### 4) Basename match (no extension)
 
 ```text
--v=2 --vmodule="TextureBinder=2,*=OFF"
+-v=2 --vmodule="TextureResidency=2,*=OFF"
 ```
 
-Matches `TextureBinder.cpp`, `TextureBinder.h`, etc.
+Matches `TextureResidency.cpp`, `TextureResidency.h`, etc.
 
 ### 5) Recursive directory match
 
@@ -136,7 +136,7 @@ Matches `TextureBinder.cpp`, `TextureBinder.h`, etc.
 ### 6) Combining multiple rules
 
 ```text
--v=3 --vmodule="**/AssetLoader=2,**/TextureBinder=3,*=OFF"
+-v=3 --vmodule="**/AssetLoader=2,**/TextureResidency=3,*=OFF"
 ```
 
 ### 7) Disable everything (global)

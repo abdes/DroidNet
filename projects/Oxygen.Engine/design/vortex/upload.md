@@ -150,16 +150,15 @@ completions, and their cleanup cannot erase a reload. Reclamation budgets count
 resident LOD entries, not merely asset events. Existing Nexus handle generations
 and Graphics deferred release remain the physical lifetime authorities. Texture
 eviction work captures the entry identity at acceptance; delayed duplicates
-cannot evict a reload. Pinned accepted-revision leases remain usable, while
-unpinned pending evictions deny new ready leases and upload work. Prepare
-deferred actions before releasing registry or entry ownership; failed
-preparation retains the work for retry.
+cannot evict a reload. A texture that somebody holds stays, and is evicted when
+nobody does. Prepare deferred actions before releasing registry or entry
+ownership; failed preparation retains the work for retry.
 
 Graphics owns
 [view indexing](../../src/Oxygen/Graphics/Common/README.md#view-indexing-and-removal)
 and
 [descriptor lifetime](../../src/Oxygen/Graphics/Common/README.md#descriptor-lifetime).
-Removal touches owned views only. TextureBinder publishes a new index per
+Removal touches owned views only. TextureResidency publishes a new index per
 texture version ([ordering and versioning](#ordering-and-versioning)).
 
 Tracy scopes separate geometry acceptance/reclamation/completion and texture

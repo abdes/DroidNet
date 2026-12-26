@@ -75,6 +75,8 @@
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureLightingFixture.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureTestTags.h>
 #include <Oxygen/Vortex/test/Fixtures/RendererPublicationProbe.h>
+// Only a Debug build counts allocations.
+#include <Oxygen/Vortex/test/Support/CpuAllocationCounter.h> // IWYU pragma: keep
 #include <Oxygen/Vortex/test/Support/FirstSurface.h>
 
 namespace oxygen::vortex::testing {

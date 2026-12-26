@@ -219,7 +219,7 @@ public:
     const std::shared_ptr<const IblBrdfProduct>& brdf,
     const IblProcessSettings& settings, std::uint32_t revision)
     -> std::expected<std::shared_ptr<const IblGpuProducts>, IblProcessError>;
-  //! Consumes an immutable resident texture lease (e.g. TextureBinder). The
+  //! Consumes an immutable resident texture that somebody holds. The
   //! owner retains the supplied SRV and texture through source processing.
   [[nodiscard]] OXGN_VRTX_API auto ProcessCubeView(
     const std::shared_ptr<const graphics::Texture>& source,

@@ -68,9 +68,8 @@ NOLINT_TEST_F(
 
   // Now create the textures — binder is expected to repoint constants to final
   // SRV indices.
-  const auto expected_base_color_srv
-    = TexBinder().GetOrAllocate(base_color_key);
-  const auto expected_normal_srv = TexBinder().GetOrAllocate(normal_key);
+  const auto expected_base_color_srv = Textures().Hold(base_color_key)->index;
+  const auto expected_normal_srv = Textures().Hold(normal_key)->index;
 
   const auto all_constants = MatBinder().GetMaterialShadingConstants();
   ASSERT_LT(
@@ -127,8 +126,8 @@ NOLINT_TEST_F(MaterialBinderPlaceholderTest, RepointingAcrossFrames)
       2,
     });
 
-  const auto expectedBase = TexBinder().GetOrAllocate(base_color_key);
-  const auto expectedNormal = TexBinder().GetOrAllocate(normal_key);
+  const auto expectedBase = Textures().Hold(base_color_key)->index;
+  const auto expectedNormal = Textures().Hold(normal_key)->index;
 
   const auto all_constants = MatBinder().GetMaterialShadingConstants();
   ASSERT_LT(static_cast<std::size_t>(h.get()), all_constants.size());
@@ -169,7 +168,7 @@ NOLINT_TEST_F(MaterialBinderPlaceholderTest, PartialResourceAvailability)
   ref.resolved_asset_key = ref.resolved_asset->GetAssetKey();
 
   // Allocate only one texture
-  const auto baseSrv = TexBinder().GetOrAllocate(base_color_key);
+  const auto baseSrv = Textures().Hold(base_color_key)->index;
   const auto h = MatBinder().GetOrAllocate(ref);
   ASSERT_TRUE(MatBinder().IsHandleValid(h));
 
