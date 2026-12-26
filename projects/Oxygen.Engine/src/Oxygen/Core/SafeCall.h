@@ -52,7 +52,7 @@ namespace detail {
   {
     constexpr bool kCannotThrow = std::is_nothrow_invocable_v<const Validate&>
       && std::is_nothrow_invocable_v<const Execute&>;
-    const auto run = [&] noexcept(kCannotThrow) -> Result {
+    const auto run = [&]() noexcept(kCannotThrow) -> Result {
       if (const SafeCallError error = validate()) {
         ReportSafeCallError(target, error->c_str());
         return Result();
@@ -248,10 +248,10 @@ auto SafeCall(TargetRef&& target, Validator&& validate, Func&& func) noexcept
 
   return detail::RunSafeCall<Result>(
     target,
-    [&] noexcept(kValidateCannotThrow) -> detail::SafeCallError {
+    [&]() noexcept(kValidateCannotThrow) -> detail::SafeCallError {
       return std::invoke(std::forward<Validator>(validate), target);
     },
-    [&] noexcept(kFuncCannotThrow) -> Result {
+    [&]() noexcept(kFuncCannotThrow) -> Result {
       if constexpr (std::is_void_v<ReturnType>) {
         std::invoke(std::forward<Func>(func), std::forward<TargetRef>(target));
         return Result(std::in_place);
@@ -290,10 +290,10 @@ auto SafeCallWithState(Target& target, Validator&& validate,
   State state {};
   return detail::RunSafeCall<std::invoke_result_t<Func, State&>>(
     target,
-    [&] noexcept(kValidateCannotThrow) -> detail::SafeCallError {
+    [&]() noexcept(kValidateCannotThrow) -> detail::SafeCallError {
       return std::invoke(std::forward<Validator>(validate), state);
     },
-    [&] noexcept(std::is_nothrow_invocable_v<Func, State&>)
+    [&]() noexcept(std::is_nothrow_invocable_v<Func, State&>)
       -> std::invoke_result_t<Func, State&> {
       return std::invoke(std::forward<Func>(func), state);
     });

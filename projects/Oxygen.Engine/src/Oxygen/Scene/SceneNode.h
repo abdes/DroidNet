@@ -282,7 +282,7 @@ public:
   // NOLINTNEXTLINE(modernize-use-nodiscard)
   template <typename Visit> auto VisitCamera(const Visit& visit) const -> bool
   {
-    const auto visit_if = [&]<CameraType T> -> bool {
+    const auto visit_if = [&]<CameraType T>() -> bool {
       const auto camera = GetCameraAs<T>();
       return camera && visit(GetCamera<T>(), camera->get());
     };

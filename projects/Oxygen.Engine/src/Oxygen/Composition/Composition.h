@@ -386,7 +386,7 @@ private:
         composition::ComponentTypeOf<T>(), std::forward<Args>(args)...);
     } else {
       // NOLINTNEXTLINE(*-array-to-pointer-decay): the component takes a text.
-      const auto make = [&] -> T { return T(std::forward<Args>(args)...); };
+      const auto make = [&]() -> T { return T(std::forward<Args>(args)...); };
       if constexpr (IsPooledComponent<T>) {
         return store_->TableOf<T>().Make(make);
       } else {
