@@ -738,14 +738,14 @@ NOLINT_TEST_F(
   settings.key = 12.5F;
   post.SetExposureSettings(settings);
   auto camera = scene->CreateNode("Camera");
-  auto lens = std::make_unique<scene::PerspectiveCamera>();
   auto view = View {};
   view.viewport = {
     .width = 4.0F,
     .height = 4.0F,
   };
-  lens->SetViewport(view.viewport);
-  ASSERT_TRUE(camera.AttachCamera(std::move(lens)));
+  ASSERT_TRUE(camera.GetCamera<scene::PerspectiveCamera>().Attach({
+    .viewport = view.viewport,
+  }));
   camera.GetTransform().SetLocalRotation(transforms::LookRotation(
     { .forward = space::move::Down, .up = space::move::Back }));
   auto color = CreateRegisteredTexture({

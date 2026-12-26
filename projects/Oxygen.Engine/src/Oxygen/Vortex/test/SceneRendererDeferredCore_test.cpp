@@ -119,12 +119,9 @@ using oxygen::ViewPort;
 using oxygen::engine::FrameContext;
 using oxygen::graphics::QueueRole;
 using oxygen::scene::DirectionalLight;
-using oxygen::scene::DirectionalLightSettings;
 using oxygen::scene::PointLight;
-using oxygen::scene::PointLightSettings;
 using oxygen::scene::Scene;
 using oxygen::scene::SpotLight;
-using oxygen::scene::SpotLightSettings;
 using oxygen::vortex::CapabilitySet;
 using oxygen::vortex::CompositionView;
 using oxygen::vortex::GetShaderDebugModeInfo;
@@ -474,17 +471,15 @@ protected:
     = oxygen::scene::AtmosphereLightSlot::kPrimary) -> oxygen::scene::SceneNode
   {
     auto node = scene_->CreateNode(std::string(name));
-    auto light = DirectionalLightSettings {};
-    light.common.affects_world = true;
-    light.common.casts_shadows = true;
-    light.common.color_rgb = {
-      1.0F,
-      0.95F,
-      0.8F,
-    };
-    light.intensity_lux = 1500.0F;
-    light.atmosphere_light_slot = slot;
-    EXPECT_TRUE(node.GetLight<DirectionalLight>().Attach(light));
+    EXPECT_TRUE(node.GetLight<DirectionalLight>().Attach({
+      .common = {
+        .affects_world = true,
+        .color_rgb = { 1.0F, 0.95F, 0.8F },
+        .casts_shadows = true,
+      },
+      .intensity_lux = 1500.0F,
+      .atmosphere_light_slot = slot,
+    }));
     PrepareSceneForDrawing();
     return node;
   }
@@ -492,15 +487,13 @@ protected:
   auto AddPointLight(std::string_view name) -> oxygen::scene::SceneNode
   {
     auto node = scene_->CreateNode(std::string(name));
-    auto light = PointLightSettings {};
-    light.common.color_rgb = {
-      0.4F,
-      0.7F,
-      1.0F,
-    };
-    light.range = 6.0F;
-    light.luminous_flux_lm = 1200.0F;
-    EXPECT_TRUE(node.GetLight<PointLight>().Attach(light));
+    EXPECT_TRUE(node.GetLight<PointLight>().Attach({
+      .common = {
+        .color_rgb = { 0.4F, 0.7F, 1.0F },
+      },
+      .range = 6.0F,
+      .luminous_flux_lm = 1200.0F,
+    }));
     PrepareSceneForDrawing();
     return node;
   }
@@ -508,17 +501,15 @@ protected:
   auto AddSpotLight(std::string_view name) -> oxygen::scene::SceneNode
   {
     auto node = scene_->CreateNode(std::string(name));
-    auto light = SpotLightSettings {};
-    light.common.color_rgb = {
-      1.0F,
-      0.6F,
-      0.3F,
-    };
-    light.range = 8.0F;
-    light.luminous_flux_lm = 900.0F;
-    light.inner_cone_angle_radians = 0.35F;
-    light.outer_cone_angle_radians = 0.65F;
-    EXPECT_TRUE(node.GetLight<SpotLight>().Attach(light));
+    EXPECT_TRUE(node.GetLight<SpotLight>().Attach({
+      .common = {
+        .color_rgb = { 1.0F, 0.6F, 0.3F },
+      },
+      .range = 8.0F,
+      .inner_cone_angle_radians = 0.35F,
+      .outer_cone_angle_radians = 0.65F,
+      .luminous_flux_lm = 900.0F,
+    }));
     PrepareSceneForDrawing();
     return node;
   }

@@ -9,6 +9,7 @@
 #include <functional>
 #include <memory>
 
+#include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Scene/Internal/MutationTraits.h>
 #include <Oxygen/Scene/Internal/ScriptSlotMutationProcessor.h>
@@ -27,8 +28,6 @@ public:
     uint64_t script_records_dispatched { 0 };
     uint64_t light_records_coalesced_in { 0 };
     uint64_t light_records_dispatched { 0 };
-    uint64_t camera_records_coalesced_in { 0 };
-    uint64_t camera_records_dispatched { 0 };
     uint64_t transform_records_coalesced_in { 0 };
     uint64_t transform_records_dispatched { 0 };
     uint64_t parent_records_coalesced_in { 0 };
@@ -36,16 +35,18 @@ public:
     uint64_t node_destroyed_records_dispatched { 0 };
   };
 
+  IMutationDispatcher() = default;
   virtual ~IMutationDispatcher() = default;
 
+  OXYGEN_MAKE_NON_COPYABLE(IMutationDispatcher)
+  OXYGEN_MAKE_NON_MOVABLE(IMutationDispatcher)
+
   using ResolveScriptSlotFn = IScriptSlotMutationProcessor::ResolveScriptSlotFn;
-  using NotifyScriptObserversFn
-    = std::function<void(SceneMutationMask, const NodeHandle&,
-      RuntimeScriptSlotId, const ScriptingComponent::Slot*, uint64_t)>;
+  using NotifyScriptObserversFn = std::function<void(SceneMutationMask,
+    const NodeHandle&, RuntimeScriptSlotId,
+    observer_ptr<const ScriptingComponent::Slot>, uint64_t)>;
   using NotifyLightMutationFn
     = std::function<void(const LightMutation&, uint64_t)>;
-  using NotifyCameraMutationFn
-    = std::function<void(const CameraMutation&, uint64_t)>;
   using NotifyTransformMutationFn
     = std::function<void(const TransformMutation&, uint64_t)>;
   using NotifyParentMutationFn
@@ -57,7 +58,6 @@ public:
     ResolveScriptSlotFn resolve_script_slot;
     NotifyScriptObserversFn notify_script_observers;
     NotifyLightMutationFn notify_light_mutation;
-    NotifyCameraMutationFn notify_camera_mutation;
     NotifyTransformMutationFn notify_transform_mutation;
     NotifyParentMutationFn notify_parent_mutation;
     NotifyNodeDestroyedMutationFn notify_node_destroyed_mutation;

@@ -401,7 +401,7 @@ private:
       throw std::runtime_error(
         "scene is no longer valid -> cannot execute query");
     }
-    SceneTraversal<const Scene> traversal(scene);
+    SceneTraversal traversal(scene);
     if (IsScopedTraversal()) {
       return traversal.TraverseHierarchies(traversal_scope_,
         std::forward<VisitorFunc>(visitor), TraversalOrder::kPreOrder,

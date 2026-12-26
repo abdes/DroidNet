@@ -35,7 +35,6 @@
 
 namespace oxygen::vortex::testing::exposure {
 
-using graphics::Framebuffer;
 using graphics::FramebufferDesc;
 using graphics::ResourceStates;
 
@@ -115,12 +114,8 @@ auto ExposureAllocationScenario::SetUp() -> void
     .width = static_cast<float>(width_),
     .height = static_cast<float>(height_),
   };
-  const auto camera_lens
-    = fixture_.camera.GetCameraAs<scene::PerspectiveCamera>();
-  if (!camera_lens.has_value()) {
-    FAIL() << "Expected a perspective camera";
-  }
-  camera_lens->get().SetViewport(fixture_.view.viewport);
+  ASSERT_TRUE(fixture_.camera.GetCamera<scene::PerspectiveCamera>().SetViewport(
+    fixture_.view.viewport));
   fixture_.SetSurface(data::MaterialDomain::kOpaque, .25F);
   auto& sky = fixture_.scene->GetEnvironment()
                 ->AddSystem<scene::environment::SkyAtmosphere>();

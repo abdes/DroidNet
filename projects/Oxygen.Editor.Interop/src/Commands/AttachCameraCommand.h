@@ -88,14 +88,15 @@ namespace oxygen::interop::module {
         return;
       }
 
-      auto camera = std::make_unique<oxygen::scene::PerspectiveCamera>();
-      camera->SetFieldOfView(field_of_view_y_radians_);
-      camera->SetAspectRatio(aspect_ratio_);
-      camera->SetAspectMode(aspect_mode_);
-      camera->SetNearPlane(near_plane_);
-      camera->SetFarPlane(far_plane_);
+      auto camera = oxygen::scene::PerspectiveCameraSettings {};
+      camera.fov_y = field_of_view_y_radians_;
+      camera.aspect_ratio = aspect_ratio_;
+      camera.aspect_mode = aspect_mode_;
+      camera.near_plane = near_plane_;
+      camera.far_plane = far_plane_;
 
-      (void)scene_node_opt->ReplaceCamera(std::move(camera));
+      (void)scene_node_opt->GetCamera<oxygen::scene::PerspectiveCamera>()
+        .Replace(camera);
     }
 
   private:
@@ -144,11 +145,12 @@ namespace oxygen::interop::module {
         return;
       }
 
-      auto camera = std::make_unique<oxygen::scene::OrthographicCamera>();
-      projection_.ApplyTo(*camera);
-      camera->SetAspectMode(aspect_mode_);
+      auto camera = oxygen::scene::OrthographicCameraSettings {};
+      projection_.ApplyTo(camera);
+      camera.aspect_mode = aspect_mode_;
 
-      (void)scene_node_opt->ReplaceCamera(std::move(camera));
+      (void)scene_node_opt->GetCamera<oxygen::scene::OrthographicCamera>()
+        .Replace(camera);
     }
 
   private:

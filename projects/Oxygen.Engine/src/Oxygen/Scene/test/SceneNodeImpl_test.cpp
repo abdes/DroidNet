@@ -26,6 +26,7 @@ using oxygen::scene::SceneFlags;
 using oxygen::scene::SceneNodeFlags;
 using oxygen::scene::SceneNodeImpl;
 using oxygen::scene::detail::TransformComponent;
+using oxygen::scene::testing::OpenScene;
 using oxygen::scene::testing::Present;
 
 //------------------------------------------------------------------------------
@@ -529,47 +530,28 @@ NOLINT_TEST_F(SceneNodeImplCloningTest, Clone_PreservesGraphDataOrphansClone)
   EXPECT_FALSE(clone_graph.GetPrevSibling().IsValid());
 }
 
-//------------------------------------------------------------------------------
-// SceneNodeImplTransformTest: Transform System Integration
-//------------------------------------------------------------------------------
-
-class MockScene final : public oxygen::scene::Scene {
-public:
-  MockScene()
-    : Scene("MockScene")
-  {
-  }
-
-  // Helper: Add a SceneNodeImpl to the mock scene for testing
-  auto AddNodeForTesting(const std::string& name) -> NodeHandle
-  {
-    const auto node = CreateNode(name);
-    return node.GetHandle();
-  }
-};
-
 class SceneNodeImplTransformTest : public testing::Test {
 protected:
   void SetUp() override
   {
-    // Arrange: Create mock scene for transform tests
-    mock_scene_ = std::make_shared<MockScene>();
+    // Arrange: Create a scene for transform tests
+    scene_ = std::make_shared<OpenScene>("Transforms");
   }
 
   void TearDown() override
   {
-    // Clean up: Reset mock scene
-    mock_scene_.reset();
+    // Clean up: Reset the scene
+    scene_.reset();
   }
 
-  std::shared_ptr<MockScene> mock_scene_;
+  std::shared_ptr<OpenScene> scene_;
 };
 
 NOLINT_TEST_F(SceneNodeImplTransformTest, UpdateTransforms_RootNodeSucceeds)
 {
   // Arrange: Create root node in scene
-  const auto node_handle = mock_scene_->AddNodeForTesting("RootNode");
-  auto& node = mock_scene_->GetNodeImplRef(node_handle);
+  const auto node_handle = scene_->CreateNode("RootNode").GetHandle();
+  auto& node = scene_->NodeToEdit(node_handle);
 
   // Arrange: Set as root (invalid parent handle) and ensure dirty
   node.AsGraphNode().SetParent(NodeHandle {});
@@ -577,7 +559,7 @@ NOLINT_TEST_F(SceneNodeImplTransformTest, UpdateTransforms_RootNodeSucceeds)
   EXPECT_TRUE(node.IsTransformDirty());
 
   // Act: Update transforms
-  node.UpdateTransforms(*mock_scene_);
+  node.UpdateTransforms(*scene_);
 
   // Assert: Transform should no longer be dirty
   EXPECT_FALSE(node.IsTransformDirty());
@@ -586,21 +568,21 @@ NOLINT_TEST_F(SceneNodeImplTransformTest, UpdateTransforms_RootNodeSucceeds)
 NOLINT_TEST_F(SceneNodeImplTransformTest, UpdateTransforms_WithParentSucceeds)
 {
   // Arrange: Create parent and child nodes in scene
-  const auto parent_handle = mock_scene_->AddNodeForTesting("Parent");
-  const auto child_handle = mock_scene_->AddNodeForTesting("Child");
+  const auto parent_handle = scene_->CreateNode("Parent").GetHandle();
+  const auto child_handle = scene_->CreateNode("Child").GetHandle();
 
-  auto& child_impl = mock_scene_->GetNodeImplRef(child_handle);
-  auto& parent_impl = mock_scene_->GetNodeImplRef(parent_handle);
+  auto& child_impl = scene_->NodeToEdit(child_handle);
+  auto& parent_impl = scene_->NodeToEdit(parent_handle);
 
   // Arrange: Set up parent-child relationship
   child_impl.AsGraphNode().SetParent(parent_handle);
   (child_impl.*&TestSceneNodeImpl::MarkTransformDirty)();
 
   // Act: Update parent first (required for child update)
-  parent_impl.UpdateTransforms(*mock_scene_);
+  parent_impl.UpdateTransforms(*scene_);
 
   // Act: Update child transform
-  child_impl.UpdateTransforms(*mock_scene_);
+  child_impl.UpdateTransforms(*scene_);
 
   // Assert: Child transform should be clean
   EXPECT_FALSE(child_impl.IsTransformDirty());
@@ -610,22 +592,22 @@ NOLINT_TEST_F(
   SceneNodeImplTransformTest, UpdateTransforms_IgnoreParentTransformFlag)
 {
   // Arrange: Create node and set to ignore parent transform
-  const auto node_handle = mock_scene_->AddNodeForTesting("TestNode");
-  auto& node = mock_scene_->GetNodeImplRef(node_handle);
+  const auto node_handle = scene_->CreateNode("TestNode").GetHandle();
+  auto& node = scene_->NodeToEdit(node_handle);
 
   auto flags = node.GetFlags();
   flags.SetLocalValue(SceneNodeFlags::kIgnoreParentTransform, true);
   flags.ProcessDirtyFlag(SceneNodeFlags::kIgnoreParentTransform);
-  const auto handle = Present(mock_scene_->GetNode(node_handle));
+  const auto handle = Present(scene_->GetNode(node_handle));
   ASSERT_TRUE(handle.GetFlags().Replace(flags));
 
   // Arrange: Create parent and set relationship
-  const auto parent_handle = mock_scene_->AddNodeForTesting("Parent");
+  const auto parent_handle = scene_->CreateNode("Parent").GetHandle();
   node.AsGraphNode().SetParent(parent_handle);
   (node.*&TestSceneNodeImpl::MarkTransformDirty)();
 
   // Act: Update transforms (should succeed and ignore parent)
-  node.UpdateTransforms(*mock_scene_);
+  node.UpdateTransforms(*scene_);
 
   // Assert: Transform should be clean
   EXPECT_FALSE(node.IsTransformDirty());
@@ -634,13 +616,13 @@ NOLINT_TEST_F(
 NOLINT_TEST_F(SceneNodeImplTransformTest, UpdateTransforms_CleanTransformIsNoOp)
 {
   // Arrange: Create node and clear transform dirty flag
-  const auto node_handle = mock_scene_->AddNodeForTesting("TestNode");
-  auto& node = mock_scene_->GetNodeImplRef(node_handle);
-  node.UpdateTransforms(*mock_scene_);
+  const auto node_handle = scene_->CreateNode("TestNode").GetHandle();
+  auto& node = scene_->NodeToEdit(node_handle);
+  node.UpdateTransforms(*scene_);
   EXPECT_FALSE(node.IsTransformDirty());
 
   // Act: Update transforms on clean node
-  node.UpdateTransforms(*mock_scene_);
+  node.UpdateTransforms(*scene_);
 
   // Assert: Transform should remain clean (no-op)
   EXPECT_FALSE(node.IsTransformDirty());

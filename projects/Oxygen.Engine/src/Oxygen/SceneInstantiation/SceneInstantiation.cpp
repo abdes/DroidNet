@@ -46,7 +46,6 @@
 #include <Oxygen/OxCo/Event.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/LocalFogVolume.h>
 // Completes the environment that BuildEnvironment returns.
 #include <Oxygen/Scene/Environment/SceneEnvironment.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Light/DirectionalLight.h>
@@ -174,61 +173,58 @@ namespace {
   }
 
   auto MakePerspectiveCamera(const world::PerspectiveCameraRecord& rec)
-    -> std::unique_ptr<scene::PerspectiveCamera>
+    -> scene::PerspectiveCameraSettings
   {
-    auto camera = std::make_unique<scene::PerspectiveCamera>();
-    camera->SetFieldOfView(rec.fov_y);
-    camera->SetAspectRatio(rec.aspect_ratio);
-    camera->SetAspectMode(rec.aspect_mode);
-    camera->SetNearPlane(rec.near_plane);
-    camera->SetFarPlane(rec.far_plane);
-    camera->SetExposure({
-      .aperture_f = rec.aperture_f,
-      .shutter_rate = rec.shutter_rate,
-      .iso = rec.iso,
-    });
-    return camera;
+    return {
+      .fov_y = rec.fov_y,
+      .aspect_ratio = rec.aspect_ratio,
+      .near_plane = rec.near_plane,
+      .far_plane = rec.far_plane,
+      .aspect_mode = rec.aspect_mode,
+      .exposure
+      = {
+        .aperture_f = rec.aperture_f,
+        .shutter_rate = rec.shutter_rate,
+        .iso = rec.iso,
+      },
+    };
   }
 
   auto MakeOrthographicCamera(const world::OrthographicCameraRecord& rec)
-    -> std::unique_ptr<scene::OrthographicCamera>
+    -> scene::OrthographicCameraSettings
   {
-    auto camera = std::make_unique<scene::OrthographicCamera>();
-    camera->SetExtents(
-      rec.left, rec.right, rec.bottom, rec.top, rec.near_plane, rec.far_plane);
-    camera->SetAspectMode(rec.aspect_mode);
-    camera->SetExposure({
-      .aperture_f = rec.aperture_f,
-      .shutter_rate = rec.shutter_rate,
-      .iso = rec.iso,
-    });
-    return camera;
+    return {
+      .left = rec.left,
+      .right = rec.right,
+      .bottom = rec.bottom,
+      .top = rec.top,
+      .near_plane = rec.near_plane,
+      .far_plane = rec.far_plane,
+      .aspect_mode = rec.aspect_mode,
+      .exposure
+      = {
+        .aperture_f = rec.aperture_f,
+        .shutter_rate = rec.shutter_rate,
+        .iso = rec.iso,
+      },
+    };
   }
 
   auto ApplyLocalFogVolume(
     scene::SceneNode& node, const world::LocalFogVolumeRecord& rec) -> bool
   {
-    const auto impl = node.GetImpl();
-    if (!impl.has_value()) {
-      return false;
-    }
-    auto& node_impl = impl->get();
-    if (!node_impl.HasComponent<scene::environment::LocalFogVolume>()) {
-      node_impl.AddComponent<scene::environment::LocalFogVolume>();
-    }
-    auto& fog = node_impl.GetComponent<scene::environment::LocalFogVolume>();
-    fog.SetEnabled(rec.enabled != 0U);
-    fog.SetRadialFogExtinction(rec.radial_fog_extinction);
-    fog.SetHeightFogExtinction(rec.height_fog_extinction);
-    fog.SetHeightFogFalloff(rec.height_fog_falloff);
-    fog.SetHeightFogOffset(rec.height_fog_offset);
-    fog.SetFogPhaseG(rec.fog_phase_g);
-    fog.SetFogAlbedo(
-      { rec.fog_albedo[0], rec.fog_albedo[1], rec.fog_albedo[2] });
-    fog.SetFogEmissive(
-      { rec.fog_emissive[0], rec.fog_emissive[1], rec.fog_emissive[2] });
-    fog.SetSortPriority(rec.sort_priority);
-    return true;
+    return node.GetLocalFog().Replace({
+      .enabled = rec.enabled != 0U,
+      .radial_fog_extinction = rec.radial_fog_extinction,
+      .height_fog_extinction = rec.height_fog_extinction,
+      .height_fog_falloff = rec.height_fog_falloff,
+      .height_fog_offset = rec.height_fog_offset,
+      .fog_phase_g = rec.fog_phase_g,
+      .fog_albedo = { rec.fog_albedo[0], rec.fog_albedo[1], rec.fog_albedo[2] },
+      .fog_emissive
+      = { rec.fog_emissive[0], rec.fog_emissive[1], rec.fog_emissive[2] },
+      .sort_priority = rec.sort_priority,
+    });
   }
 
   //! Awaits a loader callback; the callback may run before the await.
@@ -256,13 +252,15 @@ namespace {
   auto ApplyCamera(scene::SceneNode& node,
     const world::PerspectiveCameraRecord& record) -> bool
   {
-    return node.ReplaceCamera(MakePerspectiveCamera(record));
+    return node.GetCamera<scene::PerspectiveCamera>().Replace(
+      MakePerspectiveCamera(record));
   }
 
   auto ApplyCamera(scene::SceneNode& node,
     const world::OrthographicCameraRecord& record) -> bool
   {
-    return node.ReplaceCamera(MakeOrthographicCamera(record));
+    return node.GetCamera<scene::OrthographicCamera>().Replace(
+      MakeOrthographicCamera(record));
   }
 
   //! Attaches or replaces the node's light.
@@ -843,23 +841,19 @@ namespace {
         std::views::zip(occurrence.nodes, nodes_.at(index))) {
         created.emplace(composed.node.node_id, node.GetHandle());
       }
-      const auto impl = root.GetImpl();
-      if (!impl.has_value()) {
-        return;
+      auto instance = scene::SceneInstance {
+        .source = occurrence.scene,
+        .changes = std::move(changes),
+        .nodes = std::move(created),
+      };
+      if (requester.has_value()) {
+        instance.requester = composed_.occurrences.at(*requester).scene;
+        instance.requester_nodes = SharedNodes(*requester);
+      } else {
+        instance.host_nodes = host_.nodes;
+        instance.host_lod_policies = host_.lod_policies;
       }
-      auto& root_impl = impl->get();
-      if (root_impl.HasComponent<scene::SceneInstanceComponent>()) {
-        root_impl.RemoveComponent<scene::SceneInstanceComponent>();
-      }
-      if (!requester.has_value()) {
-        root_impl.AddComponent<scene::SceneInstanceComponent>(occurrence.scene,
-          nullptr, nullptr, std::move(changes), std::move(created), host_.nodes,
-          host_.lod_policies);
-        return;
-      }
-      root_impl.AddComponent<scene::SceneInstanceComponent>(occurrence.scene,
-        composed_.occurrences.at(*requester).scene, SharedNodes(*requester),
-        std::move(changes), std::move(created));
+      (void)root.GetInstance().Attach(std::move(instance));
     }
 
     //! The nodes created for `occurrence`, one table shared by the instance
@@ -1002,7 +996,7 @@ namespace {
   //! The node's `SceneInstanceComponent`; null when it is not an instance
   //! root.
   auto InstanceOf(scene::SceneNode& node)
-    -> observer_ptr<scene::SceneInstanceComponent>
+    -> observer_ptr<const scene::SceneInstanceComponent>
   {
     if (!node.IsAlive()) {
       return nullptr;
@@ -1021,7 +1015,7 @@ namespace {
   //! node down toward that node.
   struct OuterLevel {
     scene::SceneNode root;
-    observer_ptr<scene::SceneInstanceComponent> component;
+    observer_ptr<const scene::SceneInstanceComponent> component;
     data::NodeId id;
   };
 
@@ -1331,7 +1325,7 @@ namespace {
 
     struct Level {
       scene::SceneNode root;
-      observer_ptr<scene::SceneInstanceComponent> component;
+      observer_ptr<const scene::SceneInstanceComponent> component;
       //! The node's path below this root.
       std::vector<data::NodeId> path;
     };
@@ -1497,9 +1491,10 @@ auto SetChange(scene::SceneNode& root, const InstanceChange& change,
   }
   // NOLINTBEGIN(bugprone-unchecked-optional-access) - applied implies found
   const auto address = data::AddressOf(*encoded);
-  component->SetHostNodes(std::move(host.nodes));
-  component->SetHostLodPolicies(std::move(host.lod_policies));
-  component->SetChange(std::move(*encoded), true);
+  auto instance = root.GetInstance();
+  instance.SetHostNodes(std::move(host.nodes));
+  instance.SetHostLodPolicies(std::move(host.lod_policies));
+  instance.SetChange(std::move(*encoded), true);
   Reapply(*target, address, instantiator, scripts, result);
   // NOLINTEND(bugprone-unchecked-optional-access)
   return finish();
@@ -1524,7 +1519,7 @@ auto ClearChange(scene::SceneNode& root, const data::ChangeAddress& address,
     return finish();
   }
   auto target = LiveTarget::Resolve(root, address.path);
-  if (!target.has_value() || !component->ClearChange(address)) {
+  if (!target.has_value() || !root.GetInstance().ClearChange(address)) {
     instantiator.Issue(data::AssetKey {}, issue_codes::kChangeUnresolved,
       std::nullopt, "the instance holds no change at the address",
       address.path);
@@ -1555,9 +1550,7 @@ auto Detach(scene::Scene& target, scene::SceneNode& root) -> bool
     }
   }
   (void)target.DestroyNodeHierarchies(roots);
-  if (const auto impl = root.GetImpl(); impl.has_value()) {
-    impl->get().RemoveComponent<scene::SceneInstanceComponent>();
-  }
+  root.GetInstance().Detach();
   return true;
 }
 

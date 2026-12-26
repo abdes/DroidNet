@@ -11,7 +11,6 @@
 #include <cstdint>
 #include <memory>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include <Oxygen/Base/Logging.h>
@@ -192,14 +191,14 @@ auto ExposureLightingGpuTest::SetUp() -> void
   post.SetDisplayGamma(1);
   post.SetBloomIntensity(0);
   camera = scene->CreateNode("Camera");
-  auto lens = std::make_unique<scene::PerspectiveCamera>();
   view = View {};
   view.viewport = {
     .width = 1,
     .height = 1,
   };
-  lens->SetViewport(view.viewport);
-  ASSERT_TRUE(camera.AttachCamera(std::move(lens)));
+  ASSERT_TRUE(camera.GetCamera<scene::PerspectiveCamera>().Attach({
+    .viewport = view.viewport,
+  }));
   camera.GetTransform().SetLocalRotation(transforms::LookRotation(
     { .forward = space::move::Down, .up = space::move::Back }));
   mesh_node = scene->CreateNode("Radiance triangle");

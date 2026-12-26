@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <memory>
 #include <mutex>
 #include <span>
 #include <tuple>
@@ -452,7 +451,8 @@ auto CameraVm::SetPerspectiveFovDegrees(float fov_degrees) -> void
     constexpr float kMinFov = 1.0F;
     constexpr float kMaxFov = 179.0F;
     const float clamped = std::clamp(fov_degrees, kMinFov, kMaxFov);
-    cam_ref->get().SetFieldOfView(glm::radians(clamped));
+    camera.GetCamera<scene::PerspectiveCamera>().SetFieldOfView(
+      glm::radians(clamped));
     service_->PersistActiveCameraSettings();
   }
 }
@@ -502,8 +502,8 @@ auto CameraVm::SetPerspectiveNearPlane(float near_plane) -> void
     const float clamped_near = std::max(near_plane, kMinNear);
     const float far_plane
       = std::max(cam_ref->get().GetFarPlane(), clamped_near + kMinRange);
-    cam_ref->get().SetNearPlane(clamped_near);
-    cam_ref->get().SetFarPlane(far_plane);
+    camera.GetCamera<scene::PerspectiveCamera>().SetClipPlanes(
+      clamped_near, far_plane);
     service_->PersistActiveCameraSettings();
   }
 }
@@ -521,7 +521,8 @@ auto CameraVm::SetPerspectiveFarPlane(float far_plane) -> void
     constexpr float kMinRange = 0.001F;
     const float near_plane = cam_ref->get().GetNearPlane();
     const float clamped_far = std::max(far_plane, near_plane + kMinRange);
-    cam_ref->get().SetFarPlane(clamped_far);
+    camera.GetCamera<scene::PerspectiveCamera>().SetClipPlanes(
+      near_plane, clamped_far);
     service_->PersistActiveCameraSettings();
   }
 }
@@ -599,13 +600,12 @@ auto CameraVm::SetOrthoWidth(float width) -> void
   }
   if (auto cam_ref = camera.GetCameraAs<scene::OrthographicCamera>(); cam_ref) {
     constexpr float kMinSize = 0.001F;
-    auto extents = cam_ref->get().GetExtents();
+    auto box = cam_ref->get().GetSettings();
     const float clamped = std::max(width, kMinSize);
-    const float center = 0.5F * (extents.at(0) + extents.at(1));
-    extents.at(0) = center - (0.5F * clamped);
-    extents.at(1) = center + (0.5F * clamped);
-    cam_ref->get().SetExtents(extents.at(0), extents.at(1), extents.at(2),
-      extents.at(3), extents.at(kOrthoNearIndex), extents.at(kOrthoFarIndex));
+    const float center = 0.5F * (box.left + box.right);
+    box.left = center - (0.5F * clamped);
+    box.right = center + (0.5F * clamped);
+    camera.GetCamera<scene::OrthographicCamera>().Set(box);
     service_->PersistActiveCameraSettings();
   }
 }
@@ -621,19 +621,17 @@ auto CameraVm::SetOrthoHeight(float height) -> void
   }
   if (auto cam_ref = camera.GetCameraAs<scene::OrthographicCamera>(); cam_ref) {
     constexpr float kMinSize = 0.001F;
-    auto extents = cam_ref->get().GetExtents();
+    auto box = cam_ref->get().GetSettings();
     const float clamped = std::max(kMinSize, height);
     // Resizing keeps the framing ratio, as an authored OrthographicSize does.
-    const float ratio
-      = (extents.at(1) - extents.at(0)) / (extents.at(3) - extents.at(2));
-    const float center = 0.5F * (extents.at(2) + extents.at(3));
-    extents.at(2) = center - (0.5F * clamped);
-    extents.at(3) = center + (0.5F * clamped);
-    const float center_x = 0.5F * (extents.at(0) + extents.at(1));
-    extents.at(0) = center_x - (0.5F * clamped * ratio);
-    extents.at(1) = center_x + (0.5F * clamped * ratio);
-    cam_ref->get().SetExtents(extents.at(0), extents.at(1), extents.at(2),
-      extents.at(3), extents.at(kOrthoNearIndex), extents.at(kOrthoFarIndex));
+    const float ratio = (box.right - box.left) / (box.top - box.bottom);
+    const float center = 0.5F * (box.bottom + box.top);
+    box.bottom = center - (0.5F * clamped);
+    box.top = center + (0.5F * clamped);
+    const float center_x = 0.5F * (box.left + box.right);
+    box.left = center_x - (0.5F * clamped * ratio);
+    box.right = center_x + (0.5F * clamped * ratio);
+    camera.GetCamera<scene::OrthographicCamera>().Set(box);
     service_->PersistActiveCameraSettings();
   }
 }
@@ -650,14 +648,10 @@ auto CameraVm::SetOrthoNearPlane(float near_plane) -> void
   if (auto cam_ref = camera.GetCameraAs<scene::OrthographicCamera>(); cam_ref) {
     constexpr float kMinNear = 0.001F;
     constexpr float kMinRange = 0.001F;
-    auto extents = cam_ref->get().GetExtents();
-    const float clamped_near = std::max(near_plane, kMinNear);
-    const float far_plane
-      = std::max(extents.at(kOrthoFarIndex), clamped_near + kMinRange);
-    extents.at(kOrthoNearIndex) = clamped_near;
-    extents.at(kOrthoFarIndex) = far_plane;
-    cam_ref->get().SetExtents(extents.at(0), extents.at(1), extents.at(2),
-      extents.at(3), extents.at(kOrthoNearIndex), extents.at(kOrthoFarIndex));
+    auto box = cam_ref->get().GetSettings();
+    box.near_plane = std::max(near_plane, kMinNear);
+    box.far_plane = std::max(box.far_plane, box.near_plane + kMinRange);
+    camera.GetCamera<scene::OrthographicCamera>().Set(box);
     service_->PersistActiveCameraSettings();
   }
 }
@@ -673,11 +667,9 @@ auto CameraVm::SetOrthoFarPlane(float far_plane) -> void
   }
   if (auto cam_ref = camera.GetCameraAs<scene::OrthographicCamera>(); cam_ref) {
     constexpr float kMinRange = 0.001F;
-    auto extents = cam_ref->get().GetExtents();
-    extents.at(kOrthoFarIndex)
-      = std::max(far_plane, extents.at(kOrthoNearIndex) + kMinRange);
-    cam_ref->get().SetExtents(extents.at(0), extents.at(1), extents.at(2),
-      extents.at(3), extents.at(kOrthoNearIndex), extents.at(kOrthoFarIndex));
+    auto box = cam_ref->get().GetSettings();
+    box.far_plane = std::max(far_plane, box.near_plane + kMinRange);
+    camera.GetCamera<scene::OrthographicCamera>().Set(box);
     service_->PersistActiveCameraSettings();
   }
 }
@@ -713,13 +705,18 @@ auto CameraVm::SetOrthographic(const bool orthographic) -> void
     const float height
       = 2.0F * distance * std::tan(0.5F * source.GetFieldOfView());
     const float half_w = 0.5F * height * source.GetAspectRatio();
-    auto replacement = std::make_unique<scene::OrthographicCamera>();
-    replacement->SetExtents(-half_w, half_w, -0.5F * height, 0.5F * height,
-      source.GetNearPlane(), source.GetFarPlane());
-    replacement->SetAspectMode(source.GetAspectMode());
-    replacement->SetExposure(source.Exposure());
-    const float far_plane = source.GetFarPlane();
-    std::ignore = camera.ReplaceCamera(std::move(replacement));
+    const auto replacement = scene::OrthographicCameraSettings {
+      .left = -half_w,
+      .right = half_w,
+      .bottom = -0.5F * height,
+      .top = 0.5F * height,
+      .near_plane = source.GetNearPlane(),
+      .far_plane = source.GetFarPlane(),
+      .aspect_mode = source.GetAspectMode(),
+      .exposure = source.Exposure(),
+    };
+    std::ignore
+      = camera.GetCamera<scene::OrthographicCamera>().Replace(replacement);
 
     // The parallel image does not depend on distance, but the near plane
     // does: back away so the scene around the camera is not clipped.
@@ -728,8 +725,8 @@ auto CameraVm::SetOrthographic(const bool orthographic) -> void
       glm::quat(1.0F, 0.0F, 0.0F, 0.0F));
     const auto position
       = transform.GetLocalPosition().value_or(glm::vec3(0.0F));
-    std::ignore = transform.SetLocalPosition(
-      position - (rotation * space::node::Forward) * (0.5F * far_plane));
+    std::ignore = transform.SetLocalPosition(position
+      - (rotation * space::node::Forward) * (0.5F * replacement.far_plane));
     if (camera_rig_) {
       camera_rig_->SyncFromActiveCamera();
     }
@@ -741,15 +738,17 @@ auto CameraVm::SetOrthographic(const bool orthographic) -> void
     const auto& source = cam_ref->get();
     const auto ext = source.GetExtents();
     const float height = ext.at(3) - ext.at(2);
-    auto replacement = std::make_unique<scene::PerspectiveCamera>();
-    replacement->SetFieldOfView(std::clamp(
-      2.0F * std::atan(0.5F * height / distance), kMinFovY, kMaxFovY));
-    replacement->SetAspectRatio((ext.at(1) - ext.at(0)) / height);
-    replacement->SetAspectMode(source.GetAspectMode());
-    replacement->SetNearPlane(ext.at(kOrthoNearIndex));
-    replacement->SetFarPlane(ext.at(kOrthoFarIndex));
-    replacement->SetExposure(source.Exposure());
-    std::ignore = camera.ReplaceCamera(std::move(replacement));
+    const auto replacement = scene::PerspectiveCameraSettings {
+      .fov_y = std::clamp(
+        2.0F * std::atan(0.5F * height / distance), kMinFovY, kMaxFovY),
+      .aspect_ratio = (ext.at(1) - ext.at(0)) / height,
+      .near_plane = ext.at(kOrthoNearIndex),
+      .far_plane = ext.at(kOrthoFarIndex),
+      .aspect_mode = source.GetAspectMode(),
+      .exposure = source.Exposure(),
+    };
+    std::ignore
+      = camera.GetCamera<scene::PerspectiveCamera>().Replace(replacement);
   }
   service_->PersistActiveCameraSettings();
 }
@@ -781,15 +780,13 @@ auto CameraVm::SetAspectMode(const CameraAspectMode mode) -> void
   if (!camera.IsAlive()) {
     return;
   }
-  if (auto cam_ref = camera.GetCameraAs<scene::PerspectiveCamera>(); cam_ref) {
-    cam_ref->get().SetAspectMode(mode);
-  } else if (auto ortho = camera.GetCameraAs<scene::OrthographicCamera>();
-    ortho) {
-    ortho->get().SetAspectMode(mode);
-  } else {
-    return;
+  const bool accepted
+    = camera.VisitCamera([mode](auto view, const auto& /*now*/) -> bool {
+        return view.SetAspectMode(mode);
+      });
+  if (accepted) {
+    service_->PersistActiveCameraSettings();
   }
-  service_->PersistActiveCameraSettings();
 }
 
 auto CameraVm::GetAspectRatio() const -> float
@@ -824,14 +821,15 @@ auto CameraVm::SetAspectRatio(const float ratio) -> void
   constexpr float kMaxRatio = 10.0F;
   const float clamped = std::clamp(ratio, kMinRatio, kMaxRatio);
   if (auto cam_ref = camera.GetCameraAs<scene::PerspectiveCamera>(); cam_ref) {
-    cam_ref->get().SetAspectRatio(clamped);
+    camera.GetCamera<scene::PerspectiveCamera>().SetAspectRatio(clamped);
   } else if (auto ortho = camera.GetCameraAs<scene::OrthographicCamera>();
     ortho) {
-    auto ext = ortho->get().GetExtents();
-    const float center_x = 0.5F * (ext.at(0) + ext.at(1));
-    const float half_w = 0.5F * (ext.at(3) - ext.at(2)) * clamped;
-    ortho->get().SetExtents(center_x - half_w, center_x + half_w, ext.at(2),
-      ext.at(3), ext.at(kOrthoNearIndex), ext.at(kOrthoFarIndex));
+    auto box = ortho->get().GetSettings();
+    const float center_x = 0.5F * (box.left + box.right);
+    const float half_w = 0.5F * (box.top - box.bottom) * clamped;
+    box.left = center_x - half_w;
+    box.right = center_x + half_w;
+    camera.GetCamera<scene::OrthographicCamera>().Set(box);
   } else {
     return;
   }

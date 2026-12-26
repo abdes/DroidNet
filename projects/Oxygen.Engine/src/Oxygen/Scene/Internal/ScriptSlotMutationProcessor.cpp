@@ -9,7 +9,6 @@
 #include <unordered_set>
 
 #include <Oxygen/Base/Hash.h>
-#include <Oxygen/Scene/Internal/IMutationCollector.h>
 #include <Oxygen/Scene/Internal/MutationTypes.h>
 #include <Oxygen/Scene/Internal/ScriptSlotMutationProcessor.h>
 #include <Oxygen/Scene/Scene.h>
@@ -61,7 +60,7 @@ namespace {
       switch (mutation.type) {
       case ScriptSlotMutationType::kActivated:
       case ScriptSlotMutationType::kChanged: {
-        const auto* slot = resolve_slot(key.node_handle, key.slot_id);
+        const auto slot = resolve_slot(key.node_handle, key.slot_id);
         if (slot == nullptr || !IsScriptSlotActive(*slot)) {
           // It has stopped since. Its deactivation follows in this drain.
           break;
@@ -89,15 +88,6 @@ namespace {
           key.node_handle, key.slot_id, nullptr);
         break;
       }
-      }
-    }
-
-    auto QueueTrackedSlotDeactivations(
-      IMutationCollector& mutation_collector) const -> void override
-    {
-      for (const auto& key : synced_script_slots_) {
-        mutation_collector.CollectScriptSlotDeactivated(
-          key.node_handle, key.slot_id);
       }
     }
 

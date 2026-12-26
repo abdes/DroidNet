@@ -76,7 +76,7 @@ struct EnvironmentSceneSnapshot::State {
 
   struct LocalFogState {
     scene::NodeHandle node;
-    scene::environment::LocalFogVolume fog;
+    scene::environment::LocalFogVolumeSettings fog;
   };
 
   std::weak_ptr<scene::Scene> owner_scene;
@@ -125,7 +125,9 @@ auto EnvironmentSceneSnapshot::Capture(scene::Scene& scene) -> void
       && impl->get().HasComponent<scene::environment::LocalFogVolume>()) {
       state->local_fog_volumes.push_back(State::LocalFogState {
         .node = node.GetHandle(),
-        .fog = impl->get().GetComponent<scene::environment::LocalFogVolume>(),
+        .fog = impl->get()
+          .GetComponent<scene::environment::LocalFogVolume>()
+          .GetSettings(),
       });
     }
   });
@@ -167,26 +169,15 @@ auto EnvironmentSceneSnapshot::Restore(scene::Scene& scene) const -> void
   }
 
   VisitNodes(scene, [&](scene::SceneNode& node) {
-    const auto impl = node.GetImpl();
-    if (!impl.has_value()) {
-      return;
-    }
-    auto& node_impl = impl->get();
     const auto saved = std::ranges::find_if(
       state_->local_fog_volumes, [&](const State::LocalFogState& entry) {
         return entry.node == node.GetHandle();
       });
-    const bool has_fog
-      = node_impl.HasComponent<scene::environment::LocalFogVolume>();
     if (saved == state_->local_fog_volumes.end()) {
-      if (has_fog) {
-        node_impl.RemoveComponent<scene::environment::LocalFogVolume>();
-      }
-    } else if (has_fog) {
-      node_impl.ReplaceComponent<scene::environment::LocalFogVolume>(
-        saved->fog);
+      node.GetLocalFog().Detach();
     } else {
-      node_impl.AddComponent<scene::environment::LocalFogVolume>(saved->fog);
+      CHECK_F(node.GetLocalFog().Replace(saved->fog),
+        "failed to restore the local fog volume");
     }
   });
 

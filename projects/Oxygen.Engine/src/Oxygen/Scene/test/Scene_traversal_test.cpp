@@ -21,7 +21,6 @@
 using oxygen::scene::AcceptAllFilter;
 using oxygen::scene::ConstVisitedNode;
 using oxygen::scene::FilterResult;
-using oxygen::scene::MutableVisitedNode;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneFlag;
 using oxygen::scene::SceneNode;
@@ -58,13 +57,7 @@ protected:
     nodeD_ = CreateChildNode(nodeB_, "D");
 
     // As a clean start, update the transforms of all nodes.
-    UpdateSingleNodeTransforms(root1_);
-    UpdateSingleNodeTransforms(root2_);
-    UpdateSingleNodeTransforms(root3_);
-    UpdateSingleNodeTransforms(nodeA_);
-    UpdateSingleNodeTransforms(nodeB_);
-    UpdateSingleNodeTransforms(nodeC_);
-    UpdateSingleNodeTransforms(nodeD_);
+    scene_->Update();
   }
 
   // Member variables using default constructor for SceneNode
@@ -174,10 +167,7 @@ protected:
     nodeC_ = CreateChildNode(nodeA_, "C");
 
     // As a clean start, update the transforms of all nodes.
-    UpdateSingleNodeTransforms(root_);
-    UpdateSingleNodeTransforms(nodeA_);
-    UpdateSingleNodeTransforms(nodeB_);
-    UpdateSingleNodeTransforms(nodeC_);
+    scene_->Update();
   }
 
   // Member variables using default constructor for SceneNode
@@ -338,9 +328,7 @@ protected:
     visible_child_ = CreateInvisibleChildNode(invisible_node_, "visible_child");
 
     // As a clean start, update the transforms of all nodes.
-    UpdateSingleNodeTransforms(visible_root_);
-    UpdateSingleNodeTransforms(invisible_node_);
-    UpdateSingleNodeTransforms(visible_child_);
+    scene_->Update();
   }
 
   // Member variables using default constructor for SceneNode
@@ -395,7 +383,7 @@ class SceneTraversalEdgeCaseTest : public SceneTraversalTestBase { };
 NOLINT_TEST_F(SceneTraversalEdgeCaseTest, DeepHierarchyTraversal)
 {
   // Arrange: Create a deep linear hierarchy (chain)
-  scene_->Clear();
+  scene_ = std::make_shared<oxygen::scene::Scene>("empty");
   SceneNode current = CreateNode("node_0");
   for (int i = 1; i < 100; ++i) {
     current = CreateChildNode(current, "node_" + std::to_string(i));
@@ -416,7 +404,7 @@ NOLINT_TEST_F(SceneTraversalEdgeCaseTest, DeepHierarchyTraversal)
 NOLINT_TEST_F(SceneTraversalEdgeCaseTest, WideHierarchyTraversal)
 {
   // Arrange: Create a wide hierarchy (many children at root level)
-  scene_->Clear();
+  scene_ = std::make_shared<oxygen::scene::Scene>("empty");
   auto root = CreateNode("root");
   for (int i = 0; i < 100; ++i) {
     [[maybe_unused]] auto _
@@ -442,12 +430,11 @@ NOLINT_TEST_F(SceneTraversalEdgeCaseTest, FilterRejectingAllNodes)
   [[maybe_unused]] auto _ = CreateChildNode(root, "child");
   // Act: Traverse with filter that rejects all nodes
   auto reject_all_filter
-    = [](const MutableVisitedNode& /*visited_node*/,
+    = [](const ConstVisitedNode& /*visited_node*/,
         FilterResult /*parent_filter_result*/) -> FilterResult {
     return FilterResult::kRejectSubTree;
   };
-  static_assert(
-    oxygen::scene::MutatingSceneFilter<decltype(reject_all_filter)>);
+  static_assert(oxygen::scene::SceneFilter<decltype(reject_all_filter)>);
   const auto result = GetTraversal().Traverse(
     CreateTrackingVisitor(), TraversalOrder::kPreOrder, reject_all_filter);
 
@@ -468,7 +455,7 @@ NOLINT_TEST_F(SceneTraversalEdgeCaseTest, VisitorStoppingImmediately)
   [[maybe_unused]] auto _ = CreateChildNode(root, "child");
   // Act: Traverse with visitor that stops immediately
   auto immediate_stop_visitor
-    = [this](const MutableVisitedNode& node, bool dry_run) -> VisitResult {
+    = [this](const ConstVisitedNode& node, bool dry_run) -> VisitResult {
     if (!dry_run) {
       visit_order_.emplace_back(
         node.node_impl->GetName()); // Convert string_view to string
@@ -566,7 +553,7 @@ NOLINT_TEST_F(SceneTraversalComplexTest, UpdateTransformsWithVisibleFilter)
   MarkNodeTransformDirty(
     nodeK_); // Custom filter: node must be dirty and visible
   auto dirty_and_visible
-    = [](const MutableVisitedNode& visited_node,
+    = [](const ConstVisitedNode& visited_node,
         FilterResult /*parent_filter_result*/) -> FilterResult {
     const auto& node = *visited_node.node_impl;
     const auto& flags = node.GetFlags();
@@ -580,25 +567,21 @@ NOLINT_TEST_F(SceneTraversalComplexTest, UpdateTransformsWithVisibleFilter)
     return node.IsTransformDirty() ? FilterResult::kAccept
                                    : FilterResult::kReject;
   };
-  // Act: Update transforms with custom filter
-  auto updated_names = std::vector<std::string> {};
-  const auto updated_count = GetTraversal().Traverse(
-    [this, &updated_names](
-      const MutableVisitedNode& node, bool dry_run) -> VisitResult {
+  // Act: Find what moved with the custom filter
+  auto moved_names = std::vector<std::string> {};
+  const auto result = GetTraversal().Traverse(
+    [&moved_names](const ConstVisitedNode& node, bool dry_run) -> VisitResult {
       if (!dry_run && node.node_impl->IsTransformDirty()) {
-        node.node_impl->UpdateTransforms(*scene_);
-        updated_names.emplace_back(node.node_impl->GetName());
+        moved_names.emplace_back(node.node_impl->GetName());
       }
       return VisitResult::kContinue;
     },
     TraversalOrder::kPreOrder, dirty_and_visible);
 
-  // Assert: Only B should be updated (K is invisible, F is not dirty, root is
+  // Assert: Only B should be found (K is invisible, F is not dirty, root is
   // not dirty, A and E are not dirty)
-  EXPECT_THAT(updated_names, testing::UnorderedElementsAre("B"));
-  EXPECT_EQ(updated_count.nodes_visited, 1); // 1 visible node visited: B
-  EXPECT_FALSE(IsNodeTransformDirty(nodeB_));
-  EXPECT_TRUE(IsNodeTransformDirty(nodeK_)); // K should remain dirty
+  EXPECT_THAT(moved_names, testing::UnorderedElementsAre("B"));
+  EXPECT_EQ(result.nodes_visited, 1); // 1 visible node visited: B
 }
 
 } // namespace

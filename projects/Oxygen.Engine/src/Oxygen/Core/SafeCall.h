@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <concepts>
+#include <exception>
 #include <functional>
 #include <optional>
 #include <string>
@@ -17,9 +19,62 @@ namespace oxygen {
 
 //! Concept to detect if a type has a LogSafeCallError method for error logging.
 template <typename T>
-concept HasLogSafeCallError = requires(T t, const char* msg) {
-  { t.LogSafeCallError(msg) } -> std::same_as<void>;
+concept HasLogSafeCallError = requires(T& target, const char* reason) {
+  { target.LogSafeCallError(reason) } -> std::same_as<void>;
 };
+
+namespace detail {
+
+  //! What says why a call may not run; std::nullopt when it may.
+  using SafeCallError = std::optional<std::string>;
+
+  //! Tells the target why a call failed, if it wants to know.
+  template <typename Target>
+  auto ReportSafeCallError([[maybe_unused]] Target& target,
+    [[maybe_unused]] const char* const reason) noexcept -> void
+  {
+    if constexpr (HasLogSafeCallError<Target>) {
+      target.LogSafeCallError(reason);
+    }
+  }
+
+  //! Runs `execute` when `validate` has no error, and stops all exceptions.
+  /*!
+   When neither of them can throw, there is no exception handler.
+
+   @tparam Result What `execute` returns. After a failure, a value-initialized
+     one is returned.
+  */
+  template <typename Result, typename Target, typename Validate,
+    typename Execute>
+  auto RunSafeCall(Target& target, const Validate& validate,
+    const Execute& execute) noexcept -> Result
+  {
+    constexpr bool kCannotThrow = std::is_nothrow_invocable_v<const Validate&>
+      && std::is_nothrow_invocable_v<const Execute&>;
+    const auto run = [&] noexcept(kCannotThrow) -> Result {
+      if (const SafeCallError error = validate()) {
+        ReportSafeCallError(target, error->c_str());
+        return Result();
+      }
+      return execute();
+    };
+
+    if constexpr (kCannotThrow) {
+      return run();
+    } else {
+      try {
+        return run();
+      } catch (const std::exception& ex) {
+        ReportSafeCallError(target, ex.what());
+      } catch (...) {
+        ReportSafeCallError(target, "unknown exception");
+      }
+      return Result();
+    }
+  }
+
+} // namespace detail
 
 //! Core SafeCall function template for validated operation execution.
 /*!
@@ -44,10 +99,18 @@ concept HasLogSafeCallError = requires(T t, const char* msg) {
  - External function pointers for shared validation across classes
 
  Optional error logging is automatically enabled when the target class provides
- a LogSafeCallError(const char*) method. This concept-based detection allows
- classes to opt into logging without affecting classes that don't need it.
- Exception safety is guaranteed - all exceptions from the operation function
- are caught and converted to std::nullopt returns, ensuring noexcept behavior.
+ a LogSafeCallError(const char*) method. It must be public: a private one is not
+ detected, and nothing is logged. This concept-based detection allows classes to
+ opt into logging without affecting classes that don't need it.
+
+ The validation and the operation may throw. An exception is caught here, its
+ message is logged like that of a failed validation, and the result is
+ std::nullopt. Mark a callable noexcept only when it cannot throw. When both are
+ noexcept, SafeCall has nothing to catch and compiles to a check and a call. An
+ exception out of a callable that is wrongly marked ends the program.
+
+ SafeCall undoes nothing: an operation that can throw half-way must itself leave
+ its target in a valid state.
 
  __Example implementation pattern:__
 
@@ -164,52 +227,76 @@ concept HasLogSafeCallError = requires(T t, const char* msg) {
  \return std::optional where T is the operation's return type, or
          std::optional<std::monostate> for void operations. Returns std::nullopt
          if validation fails or an exception occurs.
+
+ \see SafeCallWithState
 */
 template <typename TargetRef, typename Validator, typename Func>
-  requires std::invocable<Func, TargetRef>
-  && std::is_nothrow_invocable_v<Func, TargetRef>
-  && std::invocable<Validator, TargetRef>
+  requires std::is_invocable_r_v<detail::SafeCallError, Validator, TargetRef&>
+  && std::invocable<Func, TargetRef>
 auto SafeCall(TargetRef&& target, Validator&& validate, Func&& func) noexcept
 {
   using ReturnType = std::invoke_result_t<Func, TargetRef>;
-  using OptionalReturn = std::conditional_t<std::is_void_v<ReturnType>,
-    std::optional<std::monostate>, std::optional<ReturnType>>;
+  using Value = std::conditional_t<std::is_void_v<ReturnType>, std::monostate,
+    ReturnType>;
+  using Result = std::optional<Value>;
 
-  // Capture target by reference to call its member function
-  auto fail = [&](const char* reason = nullptr) -> OptionalReturn {
-    if constexpr (HasLogSafeCallError<std::remove_reference_t<TargetRef>>) {
-      if (reason != nullptr) {
-        target.LogSafeCallError(reason);
+  constexpr bool kValidateCannotThrow
+    = std::is_nothrow_invocable_r_v<detail::SafeCallError, Validator,
+      TargetRef&>;
+  constexpr bool kFuncCannotThrow = std::is_nothrow_invocable_v<Func, TargetRef>
+    && std::is_nothrow_move_constructible_v<Value>;
+
+  return detail::RunSafeCall<Result>(
+    target,
+    [&] noexcept(kValidateCannotThrow) -> detail::SafeCallError {
+      return std::invoke(std::forward<Validator>(validate), target);
+    },
+    [&] noexcept(kFuncCannotThrow) -> Result {
+      if constexpr (std::is_void_v<ReturnType>) {
+        std::invoke(std::forward<Func>(func), std::forward<TargetRef>(target));
+        return Result(std::in_place);
+      } else {
+        return Result(std::in_place,
+          std::invoke(
+            std::forward<Func>(func), std::forward<TargetRef>(target)));
       }
-    } else {
-      (void)
-        reason; // Avoid unused variable warning if no logging function exists
-    }
-    return std::nullopt;
-  };
+    });
+}
 
-  // Support both member function pointers and lambdas
-  std::optional<std::string> error;
-  if constexpr (std::is_member_function_pointer_v<std::decay_t<Validator>>) {
-    error = std::invoke(validate, target);
-  } else {
-    error = std::invoke(std::forward<Validator>(validate), target);
-  }
-  if (error.has_value()) {
-    return fail(error->c_str());
-  }
+//! SafeCall for an operation that works with what the validation has found.
+/*!
+ The validator gets a new `State`, and fills it in while it checks. The
+ operation gets the same one, so that nothing is looked up twice.
 
-  try {
-    if constexpr (std::is_void_v<ReturnType>) {
-      std::invoke(std::forward<Func>(func), std::forward<TargetRef>(target));
-      return std::make_optional(std::monostate {});
-    } else {
-      return std::make_optional(
-        std::invoke(std::forward<Func>(func), std::forward<TargetRef>(target)));
-    }
-  } catch (const std::exception& ex) {
-    return fail(ex.what());
-  }
+ \tparam State What the validator finds for the operation
+ \param target Receives the errors, see SafeCall(). The callables do not get it.
+ \param validate Callable with a State&, returning std::optional<std::string>
+ \param func Callable with a State&, executed if validation passes
+
+ \return What the operation returned. When the validation failed or an exception
+         occurred, a value-initialized result: false, std::nullopt, nullptr...
+
+ \see SafeCall
+*/
+template <typename State, typename Target, typename Validator, typename Func>
+  requires std::is_invocable_r_v<detail::SafeCallError, Validator, State&>
+  && std::invocable<Func, State&>
+auto SafeCallWithState(Target& target, Validator&& validate,
+  Func&& func) noexcept -> std::invoke_result_t<Func, State&>
+{
+  constexpr bool kValidateCannotThrow
+    = std::is_nothrow_invocable_r_v<detail::SafeCallError, Validator, State&>;
+
+  State state {};
+  return detail::RunSafeCall<std::invoke_result_t<Func, State&>>(
+    target,
+    [&] noexcept(kValidateCannotThrow) -> detail::SafeCallError {
+      return std::invoke(std::forward<Validator>(validate), state);
+    },
+    [&] noexcept(std::is_nothrow_invocable_v<Func, State&>)
+      -> std::invoke_result_t<Func, State&> {
+      return std::invoke(std::forward<Func>(func), state);
+    });
 }
 
 } // namespace oxygen

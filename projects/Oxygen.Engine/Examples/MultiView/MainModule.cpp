@@ -50,6 +50,7 @@
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/HostModule.h>
+#include <Oxygen/Host/HostViews.h>
 #include <Oxygen/Host/HostWindow.h>
 #include <Oxygen/ImGui/ImGuiModule.h>
 #include <Oxygen/OxCo/Co.h>
@@ -209,8 +210,7 @@ namespace {
     -> scene::SceneNode
   {
     auto node = scene.CreateNode(std::string(name));
-    const bool attached
-      = node.AttachCamera(std::make_unique<scene::PerspectiveCamera>());
+    const bool attached = node.GetCamera<scene::PerspectiveCamera>().Attach();
     CHECK_F(attached, "Failed to attach {}", name);
     return node;
   }
@@ -440,7 +440,7 @@ auto MainModule::UpdateCameras(const platform::window::ExtentT& extent) -> void
     const auto cam_opt
       = main_camera_node_.GetCameraAs<scene::PerspectiveCamera>();
     if (cam_opt) {
-      auto& cam = cam_opt->get();
+      auto cam = main_camera_node_.GetCamera<scene::PerspectiveCamera>();
       constexpr auto kMainCamPos = glm::vec3(0.0F, 0.0F, 5.0F);
       constexpr float kMainCamFov = 45.0F;
       constexpr float kMainCamNear = 0.1F;
@@ -466,8 +466,7 @@ auto MainModule::UpdateCameras(const platform::window::ExtentT& extent) -> void
           ? (static_cast<float>(extent.width)
               / static_cast<float>(extent.height))
           : 1.0F);
-      cam.SetNearPlane(kMainCamNear);
-      cam.SetFarPlane(
+      cam.SetClipPlanes(kMainCamNear,
         config_.exposure_proof == ExposureProofScenario::kConsumerVisual
           ? 1000.0F
           : kMainCamFar);
@@ -487,7 +486,7 @@ auto MainModule::UpdateCameras(const platform::window::ExtentT& extent) -> void
     const auto cam_opt
       = pip_camera_node_.GetCameraAs<scene::PerspectiveCamera>();
     if (cam_opt) {
-      auto& cam = cam_opt->get();
+      auto cam = pip_camera_node_.GetCamera<scene::PerspectiveCamera>();
 
       // Frame the sample objects around their shared center.
       const bool daylight
@@ -513,8 +512,7 @@ auto MainModule::UpdateCameras(const platform::window::ExtentT& extent) -> void
       cam.SetFieldOfView(glm::radians(kPipCamFov));
       cam.SetAspectRatio(
         pip_layout.height > 0 ? (pip_layout.width / pip_layout.height) : 1.0F);
-      cam.SetNearPlane(kPipCamNear);
-      cam.SetFarPlane(daylight ? 1000.0F : kPipCamFar);
+      cam.SetClipPlanes(kPipCamNear, daylight ? 1000.0F : kPipCamFar);
       cam.SetViewport(ViewPort {
         // The camera renders into a dedicated PiP-sized offscreen target.
         // Its local viewport must start at (0,0); the absolute on-screen
@@ -554,14 +552,13 @@ auto MainModule::UpdateCameras(const platform::window::ExtentT& extent) -> void
       return;
     }
 
-    auto& cam = cam_opt->get();
+    auto cam = node.GetCamera<scene::PerspectiveCamera>();
     node.GetTransform().SetLocalPosition(pose.position);
     node.GetTransform().SetLocalRotation(
       transforms::LookRotation({ .forward = pose.target - pose.position }));
     cam.SetFieldOfView(glm::radians(pose.fov_degrees));
     cam.SetAspectRatio(aspect_ratio);
-    cam.SetNearPlane(0.05F);
-    cam.SetFarPlane(160.0F);
+    cam.SetClipPlanes(0.05F, 160.0F);
   };
 
   if (config_.feature_variant_proof_layout) {
@@ -656,15 +653,14 @@ auto MainModule::UpdateCameras(const platform::window::ExtentT& extent) -> void
       return;
     }
 
-    auto& cam = cam_opt->get();
+    auto cam = node.GetCamera<scene::PerspectiveCamera>();
     node.GetTransform().SetLocalPosition(pose.position);
     node.GetTransform().SetLocalRotation(
       transforms::LookRotation({ .forward = pose.target - pose.position }));
     cam.SetFieldOfView(glm::radians(pose.fov_degrees));
     cam.SetAspectRatio(
       static_cast<float>(size.width) / static_cast<float>(size.height));
-    cam.SetNearPlane(0.05F);
-    cam.SetFarPlane(160.0F);
+    cam.SetClipPlanes(0.05F, 160.0F);
     cam.SetViewport(MakeLocalView(size.width, size.height).viewport);
   };
 
@@ -1292,7 +1288,7 @@ auto MainModule::BuildViews(
         exposure.mode = engine::ExposureMode::kManualCamera;
         auto camera = pip_camera_node_.GetCameraAs<scene::PerspectiveCamera>();
         CHECK_F(camera.has_value());
-        camera->get().SetExposure(
+        pip_camera_node_.GetCamera<scene::PerspectiveCamera>().SetExposure(
           { .aperture_f = 11.0F, .shutter_rate = 125.0F, .iso = 100.0F });
       } else if (frame >= 64U && frame < 68U) {
         exposure.target_luminance = 0.0F;

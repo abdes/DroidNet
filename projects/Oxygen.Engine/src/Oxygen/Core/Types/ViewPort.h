@@ -27,6 +27,8 @@ struct ViewPort {
       && height > 0.0F && min_depth >= 0.0F && max_depth <= 1.0F
       && min_depth < max_depth;
   }
+
+  auto operator==(const ViewPort&) const -> bool = default;
 };
 
 OXGN_CORE_NDAPI auto to_string(const ViewPort& viewport) -> std::string;

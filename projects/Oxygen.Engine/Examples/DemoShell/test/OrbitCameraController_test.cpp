@@ -327,8 +327,7 @@ NOLINT_TEST(OrbitCameraController, SettingsRestoreUsesPersistedWorldPivot)
   auto camera_result = scene->CreateChildNode(parent, "OrbitWorldRestoreTest");
   ASSERT_TRUE(camera_result.has_value());
   auto camera = CheckedValue(camera_result);
-  ASSERT_TRUE(
-    camera.AttachCamera(std::make_unique<scene::PerspectiveCamera>()));
+  ASSERT_TRUE(camera.GetCamera<scene::PerspectiveCamera>().Attach());
   const auto local_rotation = glm::angleAxis(0.6F, space::move::Right);
   ASSERT_TRUE(camera.GetTransform().SetLocalTransform(
     { 10, -16, 9.5F }, local_rotation, { 1, 1, 1 }));

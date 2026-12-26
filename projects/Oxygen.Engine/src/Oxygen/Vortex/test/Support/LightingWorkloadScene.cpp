@@ -11,7 +11,6 @@
 #include <numbers>
 #include <stdexcept>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include <glm/gtc/quaternion.hpp>
@@ -188,22 +187,26 @@ auto CreateLightingWorkloadScene(const LightingWorkload& workload)
     const auto aspect
       = static_cast<float>(view.width) / static_cast<float>(view.height);
     if (view.projection == WorkloadProjection::kPerspective) {
-      auto lens = std::make_unique<scene::PerspectiveCamera>();
-      lens->SetViewport(viewport);
-      lens->SetAspectRatio(aspect);
-      lens->SetFieldOfView(std::numbers::pi_v<float> / 3.0F);
-      lens->SetNearPlane(0.1F);
-      lens->SetFarPlane(100.0F);
-      if (!camera.AttachCamera(std::move(lens))) {
+      if (!camera.GetCamera<scene::PerspectiveCamera>().Attach({
+            .fov_y = std::numbers::pi_v<float> / 3.0F,
+            .aspect_ratio = aspect,
+            .near_plane = 0.1F,
+            .far_plane = 100.0F,
+            .viewport = viewport,
+          })) {
         throw std::runtime_error("Cannot attach perspective workload camera");
       }
     } else {
-      auto lens = std::make_unique<scene::OrthographicCamera>();
       const auto half_height = view.eye_ws.at(2) / std::numbers::sqrt3_v<float>;
-      lens->SetExtents(-half_height * aspect, half_height * aspect,
-        -half_height, half_height, 0.1F, 100.0F);
-      lens->SetViewport(viewport);
-      if (!camera.AttachCamera(std::move(lens))) {
+      if (!camera.GetCamera<scene::OrthographicCamera>().Attach({
+            .left = -half_height * aspect,
+            .right = half_height * aspect,
+            .bottom = -half_height,
+            .top = half_height,
+            .near_plane = 0.1F,
+            .far_plane = 100.0F,
+            .viewport = viewport,
+          })) {
         throw std::runtime_error("Cannot attach orthographic workload camera");
       }
     }

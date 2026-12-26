@@ -52,7 +52,6 @@
 #include <Oxygen/Graphics/Common/Types/ResourceViewType.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/LocalFogVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/Environment/SkyAtmosphere.h>
 #include <Oxygen/Scene/Environment/SkyLight.h>
@@ -652,7 +651,8 @@ NOLINT_TEST_F(
     mesh_node.GetTransform().SetLocalScale(glm::vec3 { kSurfaceDistance }));
   auto lens = camera.GetCameraAs<scene::PerspectiveCamera>();
   ASSERT_TRUE(lens);
-  lens->get().SetFarPlane(10000.0F);
+  camera.GetCamera<scene::PerspectiveCamera>().SetClipPlanes(
+    lens->get().GetNearPlane(), 10000.0F);
   auto& atmosphere
     = scene->GetEnvironment()->AddSystem<scene::environment::SkyAtmosphere>();
   atmosphere.SetEnabled(true);
@@ -718,10 +718,10 @@ NOLINT_TEST_F(
   atmosphere.SetRayleighScatteringRgb(glm::vec3 { 0.000005F });
   atmosphere.SetMieAbsorptionRgb(glm::vec3 { 0.0F });
   auto sun = scene->CreateNode("Aerial holdout sun");
-  auto light = scene::DirectionalLightSettings {};
-  light.atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary;
-  light.intensity_lux = 1000.0F;
-  ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Attach(light));
+  ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Attach({
+    .intensity_lux = 1000.0F,
+    .atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary,
+  }));
   for (const bool forward : { false, true }) {
     for (const auto domain : {
            data::MaterialDomain::kOpaque,
@@ -767,10 +767,10 @@ NOLINT_TEST_F(
   fog.SetFogInscatteringLuminance({ 0.2F, 0.4F, 0.6F });
   fog.SetVisibleInRealTimeSkyCaptures(true);
   auto sun = scene->CreateNode("Holdout capture sun");
-  auto light = scene::DirectionalLightSettings {};
-  light.atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary;
-  light.intensity_lux = 1000.0F;
-  ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Attach(light));
+  ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Attach({
+    .intensity_lux = 1000.0F,
+    .atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary,
+  }));
   // Isolate lighting received from the capture from visible-view compositing.
   auto prepare = std::move(probe->prepare);
   probe->prepare
@@ -970,16 +970,15 @@ NOLINT_TEST_F(
   // A sphere from 20 m to 40 m along the view axis, straddling the volume's
   // 25 m distance.
   auto node = scene_->CreateNode("Local fog behind the volume");
-  auto impl = node.GetImpl();
-  ASSERT_HAS_VALUE(impl);
-  auto& fog = impl->get().AddComponent<scene::environment::LocalFogVolume>();
-  fog.SetEnabled(true);
-  fog.SetFogAlbedo({ 0.0F, 0.0F, 0.0F });
-  fog.SetFogEmissive({ 1.0F, 0.5F, 0.25F });
-  fog.SetRadialFogExtinction(1.0F);
-  fog.SetHeightFogExtinction(1.0F);
-  fog.SetHeightFogFalloff(100.0F);
-  fog.SetHeightFogOffset(0.0F);
+  auto fog = node.GetLocalFog();
+  EXPECT_TRUE(fog.Attach({
+    .radial_fog_extinction = 1.0F,
+    .height_fog_extinction = 1.0F,
+    .height_fog_falloff = 100.0F,
+    .height_fog_offset = 0.0F,
+    .fog_albedo = { 0.0F, 0.0F, 0.0F },
+    .fog_emissive = { 1.0F, 0.5F, 0.25F },
+  }));
   ASSERT_TRUE(node.GetTransform().SetLocalPosition({ 0.0F, 30.0F, 0.0F }));
   ASSERT_TRUE(node.GetTransform().SetLocalScale(glm::vec3 { 2.0F }));
   scene_->Update();

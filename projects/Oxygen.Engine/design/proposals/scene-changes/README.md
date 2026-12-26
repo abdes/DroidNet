@@ -682,15 +682,16 @@ In the scene:
   and `Renderable::OnWorldTransformUpdated`, with which anybody could give a
   shape another place than its node has.
 - **Only to read, or only for the scene itself:** `GetEnvironment`,
-  `GetNodeComponents`, `GetNodeImpl`, `GetNodeImplRef`, `TryGetNodeImpl` and
-  `Traverse` of `Scene`, and `GetImpl` of `SceneNode`. All of them give out
-  something to write into today.
+  `GetNodeComponents`, `GetNodes`, `GetNodeImpl`, `GetNodeImplRef`,
+  `TryGetNodeImpl` and `Traverse` of `Scene`, and `GetImpl` of `SceneNode`. All
+  of them give out something to write into today.
 - **New:** an interface for each system of the environment, each kind of light
   and camera, and local fog volumes. The one of an instance gets functions to
   edit it, and `Transform` gets `Teleport`.
-- **Cameras and local fog volumes** ask for a key too. So `GetCameraAs`, which
-  gives out a camera to write into, and `AttachCamera` and `ReplaceCamera` with
-  a finished camera go.
+- **Cameras and local fog volumes** ask for a key too. So `GetCameraAs` gives
+  out a camera only to read, as `GetLightAs` does a light, and `AttachCamera`
+  and `ReplaceCamera` with a finished camera go. `VisitCamera` hands over the
+  camera of a node, of whatever kind, for what both kinds have.
 - **Lights and environment systems** ask for a key like places and shapes. So
   `EditLight`, `AttachLight` and `ReplaceLight` with a finished light, and
   `SetEnvironment` with a finished environment go.

@@ -204,7 +204,6 @@ auto MainModule::EnsureCameraSpotLight() -> void
   }
 
   if (camera_spot_light_.IsAlive() && !camera_spot_light_.HasLight()) {
-    auto light = scene::SpotLightSettings {};
     CHECK_NOTNULL_F(settings_service_);
     const auto intensity = settings_service_->GetSpotlightIntensity();
     const auto range = settings_service_->GetSpotlightRange();
@@ -214,20 +213,23 @@ auto MainModule::EnsureCameraSpotLight() -> void
     const auto enabled = settings_service_->GetSpotlightEnabled();
     const auto casts_shadows = settings_service_->GetSpotlightCastsShadows();
 
-    light.common.affects_world = enabled;
-    light.common.color_rgb = color;
-    light.luminous_flux_lm = intensity;
-    light.common.mobility = scene::LightMobility::kRealtime;
-    light.common.casts_shadows = casts_shadows;
-    light.range = range;
     const float clamped_inner = std::min(inner_cone, outer_cone);
     const float clamped_outer = std::max(inner_cone, outer_cone);
-    light.inner_cone_angle_radians = clamped_inner;
-    light.outer_cone_angle_radians = clamped_outer;
-    light.source_radius = 0.0F;
 
     const bool attached
-      = camera_spot_light_.GetLight<scene::SpotLight>().Replace(light);
+      = camera_spot_light_.GetLight<scene::SpotLight>().Replace({
+      .common = {
+        .affects_world = enabled,
+        .color_rgb = color,
+        .mobility = scene::LightMobility::kRealtime,
+        .casts_shadows = casts_shadows,
+      },
+      .range = range,
+      .inner_cone_angle_radians = clamped_inner,
+      .outer_cone_angle_radians = clamped_outer,
+      .source_radius = 0.0F,
+      .luminous_flux_lm = intensity,
+    });
     CHECK_F(attached, "Failed to attach SpotLight to CameraSpotLight");
   }
 }
@@ -325,7 +327,7 @@ auto MainModule::EnsureMainCamera(const int width, const int height) -> void
     const float aspect = height > 0
       ? (static_cast<float>(width) / static_cast<float>(height))
       : 1.0F;
-    auto& cam = cam_ref->get();
+    auto cam = main_camera_.GetCamera<PerspectiveCamera>();
     cam.SetAspectRatio(aspect);
     cam.SetViewport(ViewPort {
       .top_left_x = 0.0F,

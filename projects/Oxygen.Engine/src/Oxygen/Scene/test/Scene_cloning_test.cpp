@@ -8,7 +8,6 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <utility>
 
 #include "./SceneTest.h"
 #include <glm/ext/vector_float3.hpp>
@@ -33,17 +32,14 @@
 
 using oxygen::scene::AtmosphereLightSlot;
 using oxygen::scene::DirectionalLight;
-using oxygen::scene::DirectionalLightSettings;
 using oxygen::scene::NodeHandle;
 using oxygen::scene::OrthographicCamera;
 using oxygen::scene::PerspectiveCamera;
 using oxygen::scene::PointLight;
-using oxygen::scene::PointLightSettings;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneNode;
 using oxygen::scene::SceneNodeFlags;
 using oxygen::scene::SpotLight;
-using oxygen::scene::SpotLightSettings;
 using oxygen::scene::detail::TransformComponent;
 using oxygen::scene::environment::LocalFogVolume;
 
@@ -155,10 +151,7 @@ NOLINT_TEST_F(SceneSingleNodeCloningTest,
     "initial-transform");
 
   // Change original, assert clone unchanged
-  const auto original_impl_opt = original.GetImpl();
-  ASSERT_HAS_VALUE(original_impl_opt);
-  auto& original_impl = original_impl_opt->get();
-  original_impl.SetName("ModifiedOriginal");
+  ASSERT_TRUE(original.SetName("ModifiedOriginal"));
   SetTransformValues(original,
     { .position = { 10.0F, 20.0F, 30.0F }, .scale = { 2.0F, 2.0F, 2.0F } });
 
@@ -169,10 +162,7 @@ NOLINT_TEST_F(SceneSingleNodeCloningTest,
     "clone-transform");
 
   // Change clone, assert original unchanged
-  const auto cloned_impl_opt = cloned->GetImpl();
-  ASSERT_HAS_VALUE(cloned_impl_opt);
-  auto& cloned_impl = cloned_impl_opt->get();
-  cloned_impl.SetName("ModifiedClone");
+  ASSERT_TRUE(cloned->SetName("ModifiedClone"));
   SetTransformValues(*cloned,
     { .position = { 100.0F, 200.0F, 300.0F }, .scale = { 3.0F, 3.0F, 3.0F } });
 
@@ -520,14 +510,14 @@ NOLINT_TEST_F(SceneCloningComponentTest, CloneHasFlagsOfItsOwn)
 //! Each kind of light is cloned with its values, and is independent.
 NOLINT_TEST_F(SceneCloningComponentTest, LightsAreCloned)
 {
-  auto point = PointLightSettings {};
-  point.range = 7.0F;
-  auto spot = SpotLightSettings {};
-  spot.range = 8.0F;
   auto point_node = source_scene_->CreateNode("point");
   auto spot_node = source_scene_->CreateNode("spot");
-  ASSERT_TRUE(point_node.GetLight<PointLight>().Attach(point));
-  ASSERT_TRUE(spot_node.GetLight<SpotLight>().Attach(spot));
+  ASSERT_TRUE(point_node.GetLight<PointLight>().Attach({
+    .range = 7.0F,
+  }));
+  ASSERT_TRUE(spot_node.GetLight<SpotLight>().Attach({
+    .range = 8.0F,
+  }));
 
   auto point_clone = target_scene_->CreateNodeFrom(point_node, "point clone");
   auto spot_clone = target_scene_->CreateNodeFrom(spot_node, "spot clone");
@@ -549,14 +539,12 @@ NOLINT_TEST_F(SceneCloningComponentTest, LightsAreCloned)
 //! Both kinds of camera are cloned with their values.
 NOLINT_TEST_F(SceneCloningComponentTest, CamerasAreCloned)
 {
-  auto perspective = std::make_unique<PerspectiveCamera>();
-  perspective->SetFarPlane(321.0F);
-  auto orthographic = std::make_unique<OrthographicCamera>();
-  orthographic->SetExtents(-1.0F, 1.0F, -2.0F, 2.0F, 0.5F, 77.0F);
   auto perspective_node = source_scene_->CreateNode("perspective");
   auto orthographic_node = source_scene_->CreateNode("orthographic");
-  ASSERT_TRUE(perspective_node.AttachCamera(std::move(perspective)));
-  ASSERT_TRUE(orthographic_node.AttachCamera(std::move(orthographic)));
+  ASSERT_TRUE(perspective_node.GetCamera<PerspectiveCamera>().Attach(
+    { .far_plane = 321.0F }));
+  ASSERT_TRUE(orthographic_node.GetCamera<OrthographicCamera>().Attach(
+    { .near_plane = 0.5F, .far_plane = 77.0F }));
 
   auto first = target_scene_->CreateNodeFrom(perspective_node, "first");
   auto second = target_scene_->CreateNodeFrom(orthographic_node, "second");
@@ -577,9 +565,7 @@ NOLINT_TEST_F(SceneCloningComponentTest, HierarchyWithLampAndFogIsCloned)
   auto lamp = source_scene_->CreateChildNode(post, "lamp");
   ASSERT_HAS_VALUE(lamp);
   ASSERT_TRUE(lamp->GetLight<PointLight>().Attach());
-  const auto post_impl = post.GetImpl();
-  ASSERT_HAS_VALUE(post_impl);
-  post_impl->get().AddComponent<LocalFogVolume>().SetSortPriority(5);
+  ASSERT_TRUE(post.GetLocalFog().Attach({ .sort_priority = 5 }));
 
   auto clone = target_scene_->CreateHierarchyFrom(post, "post clone");
   const auto clone_impl = clone.GetImpl();
@@ -595,10 +581,10 @@ NOLINT_TEST_F(SceneCloningComponentTest, HierarchyWithLampAndFogIsCloned)
 //! One light owns an atmosphere slot: a clone keeps it only where it is free.
 NOLINT_TEST_F(SceneCloningComponentTest, ClonedSunKeepsOnlyAFreeAtmosphereSlot)
 {
-  auto sun = DirectionalLightSettings {};
-  sun.atmosphere_light_slot = AtmosphereLightSlot::kPrimary;
   auto node = source_scene_->CreateNode("sun");
-  ASSERT_TRUE(node.GetLight<DirectionalLight>().Attach(sun));
+  ASSERT_TRUE(node.GetLight<DirectionalLight>().Attach({
+    .atmosphere_light_slot = AtmosphereLightSlot::kPrimary,
+  }));
 
   auto same_scene = source_scene_->CreateNodeFrom(node, "second sun");
   auto other_scene = target_scene_->CreateNodeFrom(node, "sun");

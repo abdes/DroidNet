@@ -12,11 +12,11 @@
 #include <stdexcept>
 #include <utility>
 
+#include <Commands/EditRefusal.h>
 #include <Commands/PropertyKeys.h>
 #include <Commands/SchemaEnums.h>
 #include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
-#include <Oxygen/Scene/Light/LightValidation.h>
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
 #include <Oxygen/Scene/Scene.h>
@@ -111,8 +111,8 @@ namespace oxygen::interop::module {
     template <typename TSettings>
     auto RequireValidLight(const TSettings& light) -> void
     {
-      if (const auto error = scene::ValidateLight(light)) {
-        throw std::invalid_argument(error->field + ": " + error->message);
+      if (const auto error = scene::ValidateSettings(light)) {
+        ThrowRefused(*error);
       }
     }
 
@@ -141,7 +141,7 @@ namespace oxygen::interop::module {
   //! The settings of a directional light, from authored values.
   /*!
    Each value is checked against its field (`IsInRange`), then the light
-   against the rules between its fields (`scene::ValidateLight`).
+   against the rules between its fields (`scene::ValidateSettings`).
 
    \throws std::invalid_argument when a value or the light is not valid.
   */
@@ -259,7 +259,7 @@ namespace oxygen::interop::module {
       if (!node || !node->IsAlive()) return;
       scene::EditError error;
       if (!node->GetLight<T>().Replace(light_, &error)) {
-        throw std::invalid_argument(error.field + ": " + error.message);
+        ThrowRefused(error);
       }
       context.Scene->Update();
       context.Scene->SyncObservers();

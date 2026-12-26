@@ -43,20 +43,19 @@ auto PerspectiveCamera::ProjectionMatrix() const -> Mat4
 auto PerspectiveCamera::ProjectionMatrix(const ViewPort& target) const -> Mat4
 {
   // Engine canonical projection: right-handed, z in [0,1], reversed-Z.
-  const auto proj = MakeReversedZPerspectiveProjectionRH_ZO(
-    fov_y_, ResolveAspectRatio(target), near_, far_);
-  return proj;
+  return MakeReversedZPerspectiveProjectionRH_ZO(GetFieldOfView(),
+    ResolveAspectRatio(target), GetNearPlane(), GetFarPlane());
 }
 
 auto PerspectiveCamera::ResolveAspectRatio(const ViewPort& target) const
   -> float
 {
-  return aspect_mode_ == CameraAspectMode::kAuto && target.IsValid()
+  return GetAspectMode() == CameraAspectMode::kAuto && target.IsValid()
     ? target.width / target.height
-    : aspect_;
+    : GetAspectRatio();
 }
 
-inline auto PerspectiveCamera::UpdateDependencies(
+auto PerspectiveCamera::UpdateDependencies(
   const std::function<Component&(TypeId)>& get_component) noexcept -> void
 {
   transform_ = &static_cast<detail::TransformComponent&>(
@@ -140,11 +139,11 @@ auto PerspectiveCamera::WorldToScreen(const Vec2& p, const Vec4& viewport) const
 
  @return The active viewport rectangle.
 
- @see SetViewport, GetViewport
+ @see GetViewport
 */
 auto PerspectiveCamera::ActiveViewport() const -> ViewPort
 {
-  return viewport_.value_or(ViewPort {});
+  return GetViewport().value_or(ViewPort {});
 }
 
 /*!
@@ -159,8 +158,8 @@ auto PerspectiveCamera::ActiveViewport() const -> ViewPort
 auto PerspectiveCamera::ClippingRectangle() const -> Vec4
 {
   // Return the horizontal/vertical FOV extents at the near plane in view space
-  const float tan_half_fov = std::tan(fov_y_ * 0.5F);
-  const float nh = near_ * tan_half_fov;
+  const float tan_half_fov = std::tan(GetFieldOfView() * 0.5F);
+  const float nh = GetNearPlane() * tan_half_fov;
   const float nw = nh * ResolveAspectRatio(ActiveViewport());
   // (left, bottom, right, top) at near plane
   return { -nw, -nh, nw, nh };

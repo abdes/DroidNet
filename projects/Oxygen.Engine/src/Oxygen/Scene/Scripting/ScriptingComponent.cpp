@@ -18,6 +18,7 @@
 #include <vector>
 
 #include <Oxygen/Base/Logging.h>
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Core/Scripting/ScriptExecutable.h>
 #include <Oxygen/Data/ScriptAsset.h>
@@ -37,6 +38,24 @@ namespace {
   auto NoSuchSlot() -> EditError
   {
     return { .field = "slot", .message = "The node has no such script slot" };
+  }
+
+  auto HasName(const std::string_view name) -> auto
+  {
+    return [name](const auto& entry) -> bool { return entry.first == name; };
+  }
+
+  //! Gives the entry of this name another value, or adds one.
+  template <typename Value>
+  auto Assign(std::vector<std::pair<std::string, Value>>& entries,
+    const std::string_view name, Value value) -> void
+  {
+    if (const auto it = std::ranges::find_if(entries, HasName(name));
+      it != entries.end()) {
+      it->second = std::move(value);
+    } else {
+      entries.emplace_back(name, std::move(value));
+    }
   }
 } // namespace
 
@@ -60,9 +79,6 @@ auto ScriptingComponent::AddSlot(detail::WriteKey /*key*/,
   slot.slot_id_ = RuntimeScriptSlotId { next_slot_id_++ };
   slot.execution_order_ = execution_order;
   slot.asset_ = std::move(asset);
-  slot.compile_state_ = Slot::CompileState::kPendingCompilation;
-  slot.diagnostics_.clear();
-  slot.executable_.reset();
   return WriteResult<NotNoted>::Changed();
 }
 
@@ -82,10 +98,12 @@ auto ScriptingComponent::RemoveSlot(detail::WriteKey /*key*/, const Slot& slot)
 }
 
 auto ScriptingComponent::TryGetSlot(
-  const RuntimeScriptSlotId slot_id) const noexcept -> const Slot*
+  const RuntimeScriptSlotId slot_id) const noexcept -> observer_ptr<const Slot>
 {
   const auto it = FindSlotById(slot_id);
-  return it != slots_.end() ? std::to_address(it) : nullptr;
+  return observer_ptr<const Slot> {
+    it != slots_.end() ? std::to_address(it) : nullptr,
+  };
 }
 
 auto ScriptingComponent::SetParameter(detail::WriteKey /*key*/,
@@ -97,15 +115,7 @@ auto ScriptingComponent::SetParameter(detail::WriteKey /*key*/,
     return WriteResult<NotNoted>::Refused(NoSuchSlot());
   }
 
-  auto& overrides = slot_it->values_->overrides;
-  auto it = std::ranges::find_if(
-    overrides, [name](const auto& pair) -> auto { return pair.first == name; });
-
-  if (it != overrides.end()) {
-    it->second = std::move(value);
-  } else {
-    overrides.emplace_back(std::string(name), std::move(value));
-  }
+  Assign(slot_it->values_->overrides, name, std::move(value));
   return WriteResult<NotNoted>::Changed();
 }
 
@@ -116,10 +126,9 @@ auto ScriptingComponent::RemoveParameter(detail::WriteKey /*key*/,
   if (slot_it == slots_.end()) {
     return WriteResult<NotNoted>::Refused(NoSuchSlot());
   }
-  std::erase_if(slot_it->values_->node_bindings,
-    [name](const auto& pair) -> bool { return pair.first == name; });
-  const auto removed = std::erase_if(slot_it->values_->overrides,
-    [name](const auto& pair) -> bool { return pair.first == name; });
+  std::erase_if(slot_it->values_->node_bindings, HasName(name));
+  const auto removed
+    = std::erase_if(slot_it->values_->overrides, HasName(name));
   if (removed == 0) {
     return WriteResult<NotNoted>::Refused(
       { .field = "name", .message = "The slot has no such value" });
@@ -147,14 +156,7 @@ auto ScriptingComponent::BindNodeParameter(detail::WriteKey /*key*/,
   if (slot_it == slots_.end()) {
     return WriteResult<NotNoted>::Refused(NoSuchSlot());
   }
-  auto& bindings = slot_it->values_->node_bindings;
-  const auto it = std::ranges::find_if(
-    bindings, [name](const auto& pair) -> bool { return pair.first == name; });
-  if (it != bindings.end()) {
-    it->second = std::move(node);
-  } else {
-    bindings.emplace_back(std::string(name), std::move(node));
-  }
+  Assign(slot_it->values_->node_bindings, name, std::move(node));
   return WriteResult<NotNoted>::Changed();
 }
 
@@ -190,8 +192,7 @@ auto ScriptingComponent::TryGetParameter(
   }
 
   // 1. Check runtime overrides
-  auto it = std::ranges::find_if(slot_it->values_->overrides,
-    [name](const auto& pair) -> auto { return pair.first == name; });
+  auto it = std::ranges::find_if(slot_it->values_->overrides, HasName(name));
 
   if (it != slot_it->values_->overrides.end()) {
     return std::cref(it->second);

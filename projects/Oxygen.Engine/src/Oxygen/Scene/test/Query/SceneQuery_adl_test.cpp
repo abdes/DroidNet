@@ -39,7 +39,7 @@ protected:
 
     ConstVisitedNode visited;
     visited.handle = root_handle;
-    visited.node_impl = &scene_->GetNodeImplRef(root_handle);
+    visited.node_impl = scene_->TryGetNodeImpl(root_handle);
     visited.depth = depth;
 
     // Note: We ignore node_name parameter since we're testing ADL behavior

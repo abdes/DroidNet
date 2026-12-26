@@ -29,11 +29,11 @@ namespace oxygen::scene::internal {
 namespace {
   template <typename> inline constexpr bool kAlwaysFalse = false;
 
-  static_assert(std::variant_size_v<MutationPayload> == 6,
+  static_assert(std::variant_size_v<MutationPayload> == 5,
     "MutationPayload changed: update MutationDispatcher visitor and tests.");
 
   template <SceneMutation MutationT> struct CoalescedState final {
-    using KeyType = typename MutationTraits<MutationT>::KeyType;
+    using KeyType = MutationTraits<MutationT>::KeyType;
 
     struct Entry {
       MutationT mutation {};
@@ -72,8 +72,6 @@ namespace {
               HandleScriptMutation(mutation, record.sequence, context);
             } else if constexpr (std::same_as<MutationT, LightMutation>) {
               HandleLightMutation(mutation, record.sequence);
-            } else if constexpr (std::same_as<MutationT, CameraMutation>) {
-              HandleCameraMutation(mutation, record.sequence);
             } else if constexpr (std::same_as<MutationT, TransformMutation>) {
               HandleTransformMutation(mutation, record.sequence);
             } else if constexpr (std::same_as<MutationT, ParentMutation>) {
@@ -106,7 +104,7 @@ namespace {
       script_slot_processor_->Process(mutation, context.resolve_script_slot,
         [&context, sequence](const SceneMutationMask type,
           const NodeHandle& node, const RuntimeScriptSlotId slot_id,
-          const ScriptingComponent::Slot* slot) {
+          observer_ptr<const ScriptingComponent::Slot> slot) {
           if (context.notify_script_observers) {
             context.notify_script_observers(
               type, node, slot_id, slot, sequence);
@@ -118,13 +116,6 @@ namespace {
       const LightMutation& mutation, const uint64_t sequence) -> void
     {
       ++counters_.light_records_coalesced_in;
-      CoalesceMutation(mutation, sequence);
-    }
-
-    auto HandleCameraMutation(
-      const CameraMutation& mutation, const uint64_t sequence) -> void
-    {
-      ++counters_.camera_records_coalesced_in;
       CoalesceMutation(mutation, sequence);
     }
 
@@ -174,8 +165,6 @@ namespace {
     {
       if constexpr (std::same_as<MutationT, LightMutation>) {
         return coalesced_light_;
-      } else if constexpr (std::same_as<MutationT, CameraMutation>) {
-        return coalesced_camera_;
       } else if constexpr (std::same_as<MutationT, ParentMutation>) {
         return coalesced_parent_;
       } else {
@@ -229,33 +218,16 @@ namespace {
       coalesced_light_.first_seen_order.clear();
     }
 
-    auto FlushCameraMutations(const DispatchContext& context) -> void
-    {
-      for (const auto& key : coalesced_camera_.first_seen_order) {
-        const auto it = coalesced_camera_.by_key.find(key);
-        DCHECK_F(it != coalesced_camera_.by_key.end());
-        ++counters_.camera_records_dispatched;
-        if (context.notify_camera_mutation) {
-          context.notify_camera_mutation(
-            it->second.mutation, it->second.sequence);
-        }
-      }
-      coalesced_camera_.by_key.clear();
-      coalesced_camera_.first_seen_order.clear();
-    }
-
     auto FlushCoalesced(const DispatchContext& context) -> void
     {
       FlushParentMutations(context);
       FlushTransformMutations(context);
       FlushLightMutations(context);
-      FlushCameraMutations(context);
     }
 
     observer_ptr<IScriptSlotMutationProcessor> script_slot_processor_;
     CoalescedState<ParentMutation> coalesced_parent_ {};
     CoalescedState<LightMutation> coalesced_light_ {};
-    CoalescedState<CameraMutation> coalesced_camera_ {};
     CoalescedState<TransformMutation> coalesced_transform_ {};
     Counters counters_ {};
   };

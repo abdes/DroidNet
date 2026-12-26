@@ -26,8 +26,8 @@
 #include <Oxygen/Core/Types/PostProcess.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Scene/Camera/CameraExposure.h>
-#include <Oxygen/Scene/Camera/Orthographic.h>
-#include <Oxygen/Scene/Camera/Perspective.h>
+#include <Oxygen/Scene/Camera/Orthographic.h> // IWYU pragma: keep
+#include <Oxygen/Scene/Camera/Perspective.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Environment/PostProcessVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/ExposureSettings.h>
@@ -41,32 +41,19 @@ namespace {
   constexpr float kDefaultManualEv = 9.7F;
   constexpr float kDefaultDarkAdaptationRate = 3.0F;
 
-  auto ResolveActiveCameraExposure(
-    observer_ptr<oxygen::examples::CameraSettingsService> camera_settings)
-    -> oxygen::scene::CameraExposure*
+  auto ActiveCameraExposure(
+    const observer_ptr<oxygen::examples::CameraSettingsService> cameras)
+    -> std::optional<oxygen::scene::CameraExposure>
   {
-    if (!camera_settings) {
-      return nullptr;
+    auto exposure = std::optional<oxygen::scene::CameraExposure> {};
+    if (cameras && cameras->GetActiveCamera().IsAlive()) {
+      cameras->GetActiveCamera().VisitCamera(
+        [&](auto /*camera*/, const auto& now) -> bool {
+          exposure = now.Exposure();
+          return true;
+        });
     }
-
-    auto& active_camera = camera_settings->GetActiveCamera();
-    if (!active_camera.IsAlive()) {
-      return nullptr;
-    }
-
-    if (auto cam_ref
-      = active_camera.GetCameraAs<oxygen::scene::PerspectiveCamera>();
-      cam_ref) {
-      return &cam_ref->get().Exposure();
-    }
-
-    if (auto cam_ref
-      = active_camera.GetCameraAs<oxygen::scene::OrthographicCamera>();
-      cam_ref) {
-      return &cam_ref->get().Exposure();
-    }
-
-    return nullptr;
+    return exposure;
   }
 
 } // namespace
@@ -295,9 +282,9 @@ auto PostProcessSettingsService::EnsureStateLoaded() const -> void
 auto PostProcessSettingsService::ValidateExposure(
   const scene::ExposureSettings& requested) const -> bool
 {
-  const auto* camera = ResolveActiveCameraExposure(camera_settings_);
-  const auto resolved = scene::ResolveExposureSettings(requested,
-    camera != nullptr ? std::optional { camera->GetEv() } : std::nullopt);
+  const auto camera = ActiveCameraExposure(camera_settings_);
+  const auto resolved = scene::ResolveExposureSettings(
+    requested, camera ? std::optional { camera->GetEv() } : std::nullopt);
   if (!resolved
     && resolved.error() != scene::ExposureSettingsError::kMissingCameraEv) {
     validation_error_ = std::string(scene::to_string(resolved.error()));
@@ -422,12 +409,9 @@ auto PostProcessSettingsService::BindScene(observer_ptr<scene::Scene> scene)
 
 auto PostProcessSettingsService::OnFrameStart() -> void
 {
-  if (const auto* camera = ResolveActiveCameraExposure(camera_settings_)) {
-    if (!observed_camera_exposure_
-      || observed_camera_exposure_->aperture_f != camera->aperture_f
-      || observed_camera_exposure_->shutter_rate != camera->shutter_rate
-      || observed_camera_exposure_->iso != camera->iso) {
-      observed_camera_exposure_ = *camera;
+  if (const auto camera = ActiveCameraExposure(camera_settings_)) {
+    if (observed_camera_exposure_ != camera) {
+      observed_camera_exposure_ = camera;
       ++epoch_;
     }
   } else if (observed_camera_exposure_) {
@@ -490,15 +474,13 @@ auto PostProcessSettingsService::GetSceneMeteringMask() const
 auto PostProcessSettingsService::GetCameraExposure() const
   -> std::optional<scene::CameraExposure>
 {
-  const auto* camera = ResolveActiveCameraExposure(camera_settings_);
-  return camera ? std::optional { *camera } : std::nullopt;
+  return ActiveCameraExposure(camera_settings_);
 }
 
 auto PostProcessSettingsService::TrySetCameraExposure(
   const scene::CameraExposure& requested) -> bool
 {
-  auto* camera = ResolveActiveCameraExposure(camera_settings_);
-  if (camera == nullptr) {
+  if (!HasActiveCamera()) {
     validation_error_ = "Select an active camera.";
     return false;
   }
@@ -516,7 +498,14 @@ auto PostProcessSettingsService::TrySetCameraExposure(
     validation_error_ = std::string(scene::to_string(resolved.error()));
     return false;
   }
-  *camera = requested;
+  const bool accepted = camera_settings_->GetActiveCamera().VisitCamera(
+    [&](auto camera, const auto& /*now*/) -> bool {
+      return camera.SetExposure(requested);
+    });
+  if (!accepted) {
+    validation_error_ = "The camera refuses this exposure.";
+    return false;
+  }
   validation_error_.clear();
   ++epoch_;
   return true;
@@ -549,7 +538,7 @@ auto PostProcessSettingsService::GetValidationError() const noexcept
 }
 auto PostProcessSettingsService::HasActiveCamera() const -> bool
 {
-  return ResolveActiveCameraExposure(camera_settings_) != nullptr;
+  return ActiveCameraExposure(camera_settings_).has_value();
 }
 auto PostProcessSettingsService::HasSceneMeteringMask() const -> bool
 {
@@ -868,9 +857,8 @@ auto PostProcessSettingsService::SetAutoExposureTransitionDistance(
 
 auto PostProcessSettingsService::GetManualCameraAperture() const -> float
 {
-  const auto* camera = ResolveActiveCameraExposure(camera_settings_);
-  return camera != nullptr ? camera->aperture_f
-                           : engine::kDefaultCameraApertureF;
+  const auto camera = ActiveCameraExposure(camera_settings_);
+  return camera ? camera->aperture_f : engine::kDefaultCameraApertureF;
 }
 auto PostProcessSettingsService::SetManualCameraAperture(const float aperture)
   -> void
@@ -880,9 +868,8 @@ auto PostProcessSettingsService::SetManualCameraAperture(const float aperture)
 
 auto PostProcessSettingsService::GetManualCameraShutterRate() const -> float
 {
-  const auto* camera = ResolveActiveCameraExposure(camera_settings_);
-  return camera != nullptr ? camera->shutter_rate
-                           : engine::kDefaultCameraShutterRate;
+  const auto camera = ActiveCameraExposure(camera_settings_);
+  return camera ? camera->shutter_rate : engine::kDefaultCameraShutterRate;
 }
 auto PostProcessSettingsService::SetManualCameraShutterRate(
   const float shutter_rate) -> void
@@ -892,8 +879,8 @@ auto PostProcessSettingsService::SetManualCameraShutterRate(
 
 auto PostProcessSettingsService::GetManualCameraIso() const -> float
 {
-  const auto* camera = ResolveActiveCameraExposure(camera_settings_);
-  return camera != nullptr ? camera->iso : engine::kDefaultCameraIso;
+  const auto camera = ActiveCameraExposure(camera_settings_);
+  return camera ? camera->iso : engine::kDefaultCameraIso;
 }
 auto PostProcessSettingsService::SetManualCameraIso(const float iso) -> void
 {
@@ -902,24 +889,15 @@ auto PostProcessSettingsService::SetManualCameraIso(const float iso) -> void
 
 auto PostProcessSettingsService::GetManualCameraEv() const -> float
 {
-  const auto* camera = ResolveActiveCameraExposure(camera_settings_);
-  return camera != nullptr ? camera->GetEv()
-                           : std::numeric_limits<float>::quiet_NaN();
+  const auto camera = ActiveCameraExposure(camera_settings_);
+  return camera ? camera->GetEv() : std::numeric_limits<float>::quiet_NaN();
 }
 
 auto PostProcessSettingsService::SetCameraExposureFloat(
   float scene::CameraExposure::* member, const float value) -> void
 {
-  auto* camera = ResolveActiveCameraExposure(camera_settings_);
-  if (camera == nullptr || !std::isfinite(value) || value <= 0.0F) {
-    validation_error_ = camera == nullptr
-      ? "Select an active camera."
-      : "Camera exposure values must be finite and positive.";
-    LOG_F(WARNING, "Camera exposure edit rejected: {}", validation_error_);
-    return;
-  }
-  EnsureStateLoaded();
-  auto next = *camera;
+  auto next
+    = ActiveCameraExposure(camera_settings_).value_or(scene::CameraExposure {});
   next.*member = value;
   if (!TrySetCameraExposure(next)) {
     LOG_F(WARNING, "Camera exposure edit rejected: {}", validation_error_);

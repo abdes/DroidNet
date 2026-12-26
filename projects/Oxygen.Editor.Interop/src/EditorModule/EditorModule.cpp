@@ -1526,7 +1526,7 @@ namespace oxygen::interop::module {
     scene_generation_->fetch_add(1U);
     scene_ = std::make_shared<oxygen::scene::Scene>(std::string(name));
     // This runs on the engine thread, and only that one changes the nodes.
-    scene_->GetNodeComponents().BelongsTo(std::this_thread::get_id());
+    scene_->BelongsTo(std::this_thread::get_id());
 
     asset_requests_ = std::make_unique<SceneAssetRequests>(
       *asset_loader_, *path_resolver_);

@@ -371,7 +371,7 @@ public:
   //! Returns the slot with this id, or null when it has been removed. Valid
   //! until a slot is added or removed.
   OXGN_SCN_NDAPI auto TryGetSlot(RuntimeScriptSlotId slot_id) const noexcept
-    -> const Slot*;
+    -> observer_ptr<const Slot>;
 
   //! Returns a read-only view of active script slots.
   [[nodiscard]] auto Slots() const noexcept -> std::span<const Slot>

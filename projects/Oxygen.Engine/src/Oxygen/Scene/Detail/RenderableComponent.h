@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Data/GeometryIndices.h>
@@ -239,8 +240,9 @@ private:
     const data::GeometryAsset* previous_geometry = nullptr);
   void ResolveLodPolicy();
   void ResolveSurface(std::size_t index) noexcept;
-  [[nodiscard]] auto FindSubmeshState(data::LodIndex lod,
-    data::SubmeshIndex submesh) const noexcept -> const SubmeshState*;
+  [[nodiscard]] auto FindSubmeshState(
+    data::LodIndex lod, data::SubmeshIndex submesh) const noexcept
+    -> observer_ptr<const SubmeshState>;
   //! Gives one of the overrides of a surface another value.
   template <typename Value>
   auto Override(data::SurfaceId surface, Value SurfaceOverrides::* which,

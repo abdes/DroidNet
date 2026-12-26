@@ -133,14 +133,14 @@ range of rendering and simulation scenarios.
 - **Projection Types**: Both perspective and orthographic projections are
   supported as first-class components.
 - **Viewport Support**: Cameras can render to subregions of the output via
-  viewport configuration (`SetViewport`, `ResetViewport`, `GetViewport`).
+  viewport configuration (`SetViewport`, `GetViewport`).
 - **Transform Integration**: Cameras require a `TransformComponent` and use the
   node's transform for view matrix computation.
 - **Runtime Attachment**: Cameras can be attached, detached, or replaced at
   runtime on any `SceneNode` using type-safe APIs.
-- **Type-Safe Access**: `SceneNode::GetCameraAs<T>()` enables safe retrieval of
-  the attached camera as a specific type, returning `std::optional` for robust
-  error handling.
+- **Type-Safe Access**: `SceneNode::GetCamera<T>()` gives, exchanges and sets
+  the camera of a node. `SceneNode::GetCameraAs<T>()` reads it, and returns
+  `std::optional`.
 - **Projection Matrix & Utilities**: Each camera provides methods for computing
   projection matrices and converting between screen and world coordinates.
 
@@ -157,10 +157,9 @@ range of rendering and simulation scenarios.
 
 ```cpp
 SceneNode node = scene->CreateNode("CameraNode");
-node.AttachCamera(stdmake_unique<PerspectiveCamera>(convention));
-if (auto cam = node.GetCameraAs<PerspectiveCamera>()) {
-  cam->get().SetFieldOfView(glmradians(60.0f));
-}
+auto camera = node.GetCamera<PerspectiveCamera>();
+camera.Attach({ .fov_y = glm::radians(60.0F) });
+camera.SetClipPlanes(0.1F, 500.0F);
 ```
 
 **Benefits:**

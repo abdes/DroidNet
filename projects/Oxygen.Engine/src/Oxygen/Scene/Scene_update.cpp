@@ -85,7 +85,7 @@ auto Scene::ForEachChild(const SceneNodeImpl& parent, const Visit& visit)
 {
   auto child = parent.AsGraphNode().GetFirstChild();
   while (child.IsValid()) {
-    auto& impl = GetNodeImplRef(child);
+    auto& impl = NodeToEdit(child);
     visit(LiveNode { .handle = child, .impl = &impl });
     child = impl.AsGraphNode().GetNextSibling();
   }
@@ -107,11 +107,12 @@ auto Scene::ChangedNodesParentsFirst() -> std::vector<LiveNode>
   nodes.reserve(changed_nodes_.size());
   for (const auto& handle : changed_nodes_) {
     // It may have been destroyed after it changed.
-    if (auto* const impl = TryGetNodeImpl(handle); impl != nullptr) {
+    if (nodes_->Contains(handle)) {
+      auto& impl = NodeToEdit(handle);
       nodes.push_back(LiveNode {
         .handle = handle,
-        .impl = impl,
-        .ancestors = CountAncestors(*impl),
+        .impl = &impl,
+        .ancestors = CountAncestors(impl),
       });
     }
   }

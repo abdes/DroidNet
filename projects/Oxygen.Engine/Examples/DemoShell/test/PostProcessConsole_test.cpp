@@ -60,8 +60,7 @@ namespace {
       post.SetExposureSettings(exposure);
       world->SetEnvironment(std::move(environment));
       auto camera = world->CreateNode("ConsoleCamera");
-      ASSERT_TRUE(
-        camera.AttachCamera(std::make_unique<scene::PerspectiveCamera>()));
+      ASSERT_TRUE(camera.GetCamera<scene::PerspectiveCamera>().Attach());
       cameras.SetSceneActivationPolicy(SceneActivationPolicy::kExperimentOwned);
       cameras.OnMainViewReady(ViewId { 1U }, camera, ViewPort {});
       settings.SetSceneActivationPolicy(

@@ -184,13 +184,11 @@ NOLINT_TEST_F(
 {
   auto node = scene_->CreateNode("LookAtNode");
   auto transform = node.GetTransform();
-  const auto impl = node.GetImpl();
-  ASSERT_HAS_VALUE(impl);
 
   ASSERT_TRUE(transform.SetLocalPosition(::oxygen::Vec3 { 0.0F, 0.0F, 0.0F }));
-  impl->get().UpdateTransforms(*scene_);
+  scene_->Update();
   ASSERT_TRUE(transform.LookAt(::oxygen::Vec3 { 0.0F, -10.0F, 0.0F }));
-  impl->get().UpdateTransforms(*scene_);
+  scene_->Update();
 
   const auto world_rotation = transform.GetWorldRotation();
   ASSERT_HAS_VALUE(world_rotation);
@@ -207,15 +205,13 @@ NOLINT_TEST_F(SceneNodeTransformTest, LookAt_FacesTargetWithUpAsProperRotation)
 {
   auto node = scene_->CreateNode("LookAtNode");
   auto transform = node.GetTransform();
-  const auto impl = node.GetImpl();
-  ASSERT_HAS_VALUE(impl);
 
   const ::oxygen::Vec3 position { 1.0F, -2.0F, 3.0F };
   const ::oxygen::Vec3 target { 6.0F, 4.0F, 0.0F };
   ASSERT_TRUE(transform.SetLocalPosition(position));
-  impl->get().UpdateTransforms(*scene_);
+  scene_->Update();
   ASSERT_TRUE(transform.LookAt(target));
-  impl->get().UpdateTransforms(*scene_);
+  scene_->Update();
 
   const auto rotation = transform.GetLocalRotation();
   ASSERT_HAS_VALUE(rotation);

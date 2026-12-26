@@ -146,15 +146,18 @@ NOLINT_TEST_F(EnvironmentSceneSnapshotTest,
   const auto original_rotation
     = glm::angleAxis(0.3F, glm::vec3(1.0F, 0.0F, 0.0F));
   ASSERT_TRUE(sun->GetTransform().SetLocalRotation(original_rotation));
-  auto light = scene::DirectionalLightSettings {};
-  light.atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary;
 
-  light.atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary;
-  light.intensity_lux = 4321.0F;
-  light.angular_size_radians = 0.013F;
-  light.common.shadow.bias = 0.03F;
-  light.common.color_rgb = { 0.3F, 0.6F, 0.9F };
-  ASSERT_TRUE(sun->GetLight<scene::DirectionalLight>().Attach(light));
+  ASSERT_TRUE(sun->GetLight<scene::DirectionalLight>().Attach({
+    .common = {
+      .color_rgb = { 0.3F, 0.6F, 0.9F },
+      .shadow = {
+        .bias = 0.03F,
+      },
+    },
+    .angular_size_radians = 0.013F,
+    .intensity_lux = 4321.0F,
+    .atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary,
+  }));
   scene_->Update();
   scene_->SyncObservers();
   const auto before = scene_->GetDirectionalLightResolver().ResolvePrimarySun();
@@ -162,9 +165,11 @@ NOLINT_TEST_F(EnvironmentSceneSnapshotTest,
   const auto original_direction = before->DirectionToLightWs();
   snapshot_.Capture(*scene_);
 
-  auto custom = scene::DirectionalLightSettings {};
-  custom.common.affects_world = false;
-  ASSERT_TRUE(sun->GetLight<scene::DirectionalLight>().Replace(custom));
+  ASSERT_TRUE(sun->GetLight<scene::DirectionalLight>().Replace({
+    .common = {
+      .affects_world = false,
+    },
+  }));
   ASSERT_TRUE(sun->GetTransform().SetLocalRotation(
     glm::angleAxis(1.2F, glm::vec3(0.0F, 1.0F, 0.0F))));
   ASSERT_TRUE(sun->GetTransform().SetLocalPosition({ 3.0F, 4.0F, 5.0F }));
@@ -198,40 +203,28 @@ NOLINT_TEST_F(EnvironmentSceneSnapshotTest,
   RestoresLocalFogComponentsWithoutRecreatingOrRemovingNodes)
 {
   auto authored = scene_->CreateNode("Authored Fog");
-  const auto authored_impl = authored.GetImpl();
-  ASSERT_HAS_VALUE(authored_impl);
-  auto& fog = authored_impl.value().get().AddComponent<env::LocalFogVolume>();
-  fog.SetRadialFogExtinction(0.023F);
-  fog.SetFogAlbedo({ 0.2F, 0.4F, 0.6F });
-  fog.SetSortPriority(3);
+  auto fog = authored.GetLocalFog();
+  EXPECT_TRUE(fog.Attach({
+    .radial_fog_extinction = 0.023F,
+    .fog_albedo = { 0.2F, 0.4F, 0.6F },
+    .sort_priority = 3,
+  }));
   auto removed = scene_->CreateNode("Removed Fog");
-  const auto removed_impl = removed.GetImpl();
-  ASSERT_HAS_VALUE(removed_impl);
-  removed_impl.value()
-    .get()
-    .AddComponent<env::LocalFogVolume>()
-    .SetHeightFogExtinction(0.047F);
+  EXPECT_TRUE(
+    removed.GetLocalFog().Attach({ .height_fog_extinction = 0.047F }));
   auto destroyed = scene_->CreateNode("Destroyed Fog");
-  const auto destroyed_impl = destroyed.GetImpl();
-  ASSERT_HAS_VALUE(destroyed_impl);
-  destroyed_impl.value().get().AddComponent<env::LocalFogVolume>();
+  EXPECT_TRUE(destroyed.GetLocalFog().Attach());
   auto empty = scene_->CreateNode("Initially Empty");
   snapshot_.Capture(*scene_);
 
   fog.SetRadialFogExtinction(0.5F);
   fog.SetFogAlbedo({ 1.0F, 1.0F, 1.0F });
   fog.SetSortPriority(9);
-  const auto removed_impl2 = removed.GetImpl();
-  ASSERT_HAS_VALUE(removed_impl2);
-  removed_impl2.value().get().RemoveComponent<env::LocalFogVolume>();
-  const auto empty_impl = empty.GetImpl();
-  ASSERT_HAS_VALUE(empty_impl);
-  empty_impl.value().get().AddComponent<env::LocalFogVolume>();
+  EXPECT_TRUE(removed.GetLocalFog().Detach());
+  EXPECT_TRUE(empty.GetLocalFog().Attach());
   ASSERT_TRUE(scene_->DestroyNode(destroyed));
   auto added = scene_->CreateNode("Destroyed Fog");
-  const auto added_impl = added.GetImpl();
-  ASSERT_HAS_VALUE(added_impl);
-  added_impl.value().get().AddComponent<env::LocalFogVolume>();
+  EXPECT_TRUE(added.GetLocalFog().Attach());
   const auto node_count = scene_->GetNodeCount();
 
   snapshot_.Restore(*scene_);

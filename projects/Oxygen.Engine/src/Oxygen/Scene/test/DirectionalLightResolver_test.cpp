@@ -16,7 +16,6 @@
 #include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/DirectionalLightResolver.h>
-#include <Oxygen/Scene/Light/LightValidation.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/Flags.h>
@@ -26,7 +25,6 @@
 namespace {
 using oxygen::scene::AtmosphereLightSlot;
 using oxygen::scene::DirectionalLight;
-using oxygen::scene::DirectionalLightSettings;
 using oxygen::scene::EditError;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneNode;
@@ -48,9 +46,9 @@ protected:
     AtmosphereLightSlot slot = AtmosphereLightSlot::kNone) -> SceneNode
   {
     auto node = scene_->CreateNode(name);
-    auto light = DirectionalLightSettings {};
-    light.atmosphere_light_slot = slot;
-    EXPECT_TRUE(node.GetLight<DirectionalLight>().Attach(light));
+    EXPECT_TRUE(node.GetLight<DirectionalLight>().Attach({
+      .atmosphere_light_slot = slot,
+    }));
     Flush();
     return node;
   }
@@ -144,9 +142,9 @@ NOLINT_TEST_F(
   parent.GetFlags().SetLocalValue(SceneNodeFlags::kVisible, false);
   auto child = Present(scene_->CreateChildNode(parent, "Shown light"));
   child.GetFlags().SetLocalValue(SceneNodeFlags::kVisible, true);
-  auto light = DirectionalLightSettings {};
-  light.atmosphere_light_slot = AtmosphereLightSlot::kPrimary;
-  ASSERT_TRUE(child.GetLight<DirectionalLight>().Attach(light));
+  ASSERT_TRUE(child.GetLight<DirectionalLight>().Attach({
+    .atmosphere_light_slot = AtmosphereLightSlot::kPrimary,
+  }));
   Flush();
   const auto source = scene_->GetDirectionalLightResolver().ResolvePrimarySun();
   EXPECT_EQ(Present(source).NodeHandle(), child.GetHandle());

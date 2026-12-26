@@ -97,7 +97,8 @@ The SafeCall pattern addresses validation challenges by:
 
 ### Validator
 
-- Callable (lambda, function pointer, or member function) that validates object state
+- Callable (lambda, function pointer, or member function) that validates object
+  state
 - Returns std::optional<std::string> (nullopt = valid, string = error message)
 - Can be customized per operation or shared across operations
 
@@ -113,7 +114,8 @@ The SafeCall pattern addresses validation challenges by:
 
 ```cpp
 template <typename TargetRef, typename Validator, typename Func>
-    requires std::invocable<Func, TargetRef> && std::invocable<Validator, TargetRef>
+    requires std::is_invocable_r_v<std::optional<std::string>, Validator, TargetRef&>
+        && std::invocable<Func, TargetRef>
 auto SafeCall(TargetRef&& target, Validator&& validate, Func&& func) noexcept;
 ```
 
@@ -130,18 +132,44 @@ duplication.
 
 ```cpp
 template <typename T>
-concept HasLogSafeCallError = requires(T t, const char* msg) {
-    { t.LogSafeCallError(msg) } -> std::same_as<void>;
+concept HasLogSafeCallError = requires(T& target, const char* reason) {
+    { target.LogSafeCallError(reason) } -> std::same_as<void>;
 };
 ```
 
 Classes automatically get logging support by implementing the LogSafeCallError
-method, with no inheritance or interface requirements.
+method, with no inheritance or interface requirements. The method must be
+public. A private one is not detected, and nothing is logged:
+`static_assert(oxygen::HasLogSafeCallError<MyClass>)` makes sure.
 
 ### Exception Safety
 
-All exceptions from operation functions are caught and converted to std::nullopt
-returns, ensuring noexcept behavior for the SafeCall wrapper.
+An exception from the validation or from the operation is caught, its message is
+logged, and the result is `std::nullopt`. The wrappers can therefore be
+`noexcept`.
+
+- **Mark a callable `noexcept` only when it cannot throw.** When the validation
+  and the operation both are, there is nothing to catch, and `SafeCall` compiles
+  to a check and a call. An exception out of a callable that is wrongly marked
+  ends the program.
+- **`SafeCall` undoes nothing.** An operation that can throw half-way must
+  itself leave its target in a valid state.
+
+### Validation With a State
+
+A validator often has to look up what the operation then works with. With
+`SafeCallWithState<State>`, it fills in a `State` while it checks the target,
+and the operation gets the same one. The result is the one of the operation, or
+a value-initialized one after a failure. A class then needs a single wrapper:
+
+```cpp
+template <typename Validator, typename Func>
+auto SafeCall(Validator&& validator, Func&& func) const noexcept
+{
+  return oxygen::SafeCallWithState<SafeCallState>(
+    *this, std::forward<Validator>(validator), std::forward<Func>(func));
+}
+```
 
 ### Flexible Validation
 
@@ -211,9 +239,6 @@ private:
     auto ValidateForSafeCall(State& state) const noexcept -> std::optional<std::string>;
     auto ValidateForSafeCall(ConstState& state) const noexcept -> std::optional<std::string>;
 
-    // Concept-based logging support (automatically detected)
-    void LogSafeCallError(const char* reason) const noexcept;
-
     // SafeCall wrapper methods (const and non-const)
     template <typename Func>
     auto SafeCall(Func&& func) const noexcept {
@@ -240,6 +265,9 @@ private:
 public:
     ResourceManager() = default;
     ~ResourceManager() = default;
+
+    // Concept-based logging support (detected only when it is public)
+    void LogSafeCallError(const char* reason) const noexcept;
 
     // Unsafe methods for performance-critical paths
     auto LoadResourceUnchecked(const std::string& path) -> ResourceHandle;
@@ -374,10 +402,12 @@ Use the SafeCall pattern when:
 
 **Benefits:**
 
-- **Centralized validation logic** - Each class controls its own validation rules
+- **Centralized validation logic** - Each class controls its own validation
+  rules
 - **Consistent error handling** - Uniform `std::optional<T>` return pattern
 - **Exception safety** - Automatic exception catching and conversion
-- **Optional logging** - Concept-based detection without inheritance requirements
+- **Optional logging** - Concept-based detection without inheritance
+  requirements
 - **Performance flexibility** - Safe and unsafe variants available
 - **Type safety** - Template-based with compile-time validation
 
@@ -404,7 +434,8 @@ Use the SafeCall pattern when:
 
 ### Thread Safety
 
-- **No inherent thread safety** - validation and operations must handle concurrency
+- **No inherent thread safety** - validation and operations must handle
+  concurrency
 - **Exception safety guaranteed** - All exceptions caught and converted
 - **Atomic operations supported** - Can be used with atomic state variables
 

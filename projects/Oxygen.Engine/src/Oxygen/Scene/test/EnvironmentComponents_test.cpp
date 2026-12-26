@@ -4,6 +4,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <array>
+#include <string_view>
+
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Environment/Fog.h>
 #include <Oxygen/Scene/Environment/LocalFogVolume.h>
 #include <Oxygen/Scene/Environment/SkyAtmosphere.h>
@@ -116,33 +120,56 @@ NOLINT_TEST(EnvironmentComponentsTest,
   EXPECT_FALSE(fog.GetVisibleInRealTimeSkyCaptures());
 }
 
-NOLINT_TEST(
-  EnvironmentComponentsTest, LocalFogVolumeSanitizesUeShapedAuthoringRanges)
+//! A value out of its range is refused, and the error names it.
+NOLINT_TEST(EnvironmentComponentsTest, LocalFogVolumeRefusesValuesOutOfRange)
 {
-  auto local_fog = environment::LocalFogVolume {};
-  local_fog.SetRadialFogExtinction(-1.0F);
-  local_fog.SetHeightFogExtinction(-2.0F);
-  local_fog.SetHeightFogFalloff(-3.0F);
-  local_fog.SetHeightFogOffset(-1.25F);
-  local_fog.SetFogPhaseG(2.0F);
-  local_fog.SetFogAlbedo({ -0.5F, 0.5F, 1.5F });
-  local_fog.SetFogEmissive({ -1.0F, 2.0F, 3.0F });
-  local_fog.SetSortPriority(500);
+  using environment::LocalFogVolumeSettings;
+  struct Case {
+    std::string_view field;
+    LocalFogVolumeSettings settings;
+  };
+  const auto cases = std::to_array<Case>({
+    {
+      .field = "radial_fog_extinction",
+      .settings = { .radial_fog_extinction = -1.0F },
+    },
+    {
+      .field = "height_fog_extinction",
+      .settings = { .height_fog_extinction = -2.0F },
+    },
+    {
+      .field = "height_fog_falloff",
+      .settings = { .height_fog_falloff = -3.0F },
+    },
+    { .field = "fog_phase_g", .settings = { .fog_phase_g = 2.0F } },
+    { .field = "fog_phase_g", .settings = { .fog_phase_g = -0.25F } },
+    {
+      .field = "fog_albedo",
+      .settings = { .fog_albedo = { -0.5F, 0.5F, 0.5F } },
+    },
+    {
+      .field = "fog_albedo",
+      .settings = { .fog_albedo = { 0.5F, 0.5F, 1.5F } },
+    },
+    {
+      .field = "fog_emissive",
+      .settings = { .fog_emissive = { -1.0F, 2.0F, 3.0F } },
+    },
+    { .field = "sort_priority", .settings = { .sort_priority = 500 } },
+    { .field = "sort_priority", .settings = { .sort_priority = -500 } },
+  });
 
-  EXPECT_FLOAT_EQ(local_fog.GetRadialFogExtinction(), 0.0F);
-  EXPECT_FLOAT_EQ(local_fog.GetHeightFogExtinction(), 0.0F);
-  EXPECT_FLOAT_EQ(local_fog.GetHeightFogFalloff(), 0.0F);
-  EXPECT_FLOAT_EQ(local_fog.GetHeightFogOffset(), -1.25F);
-  EXPECT_FLOAT_EQ(local_fog.GetFogPhaseG(), 0.999F);
-  EXPECT_EQ(local_fog.GetFogAlbedo(), Vec3(0.0F, 0.5F, 1.0F));
-  EXPECT_EQ(local_fog.GetFogEmissive(), Vec3(0.0F, 2.0F, 3.0F));
-  EXPECT_EQ(local_fog.GetSortPriority(), 127);
-
-  local_fog.SetFogPhaseG(-0.25F);
-  local_fog.SetSortPriority(-500);
-
-  EXPECT_FLOAT_EQ(local_fog.GetFogPhaseG(), 0.0F);
-  EXPECT_EQ(local_fog.GetSortPriority(), -127);
+  for (const auto& [field, settings] : cases) {
+    SCOPED_TRACE(field);
+    const auto error = ValidateSettings(settings);
+    ASSERT_HAS_VALUE(error);
+    EXPECT_EQ(error->field, field);
+  }
+  EXPECT_FALSE(ValidateSettings(LocalFogVolumeSettings {
+                                  .height_fog_offset = -1.25F,
+                                  .fog_emissive = { 0.0F, 2.0F, 3.0F },
+                                })
+      .has_value());
 }
 
 NOLINT_TEST(EnvironmentComponentsTest, SkyLightExposesWidenedAuthoredFields)

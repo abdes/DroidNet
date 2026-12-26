@@ -31,6 +31,7 @@
 #include <Oxygen/Engine/IAsyncEngine.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/HostModule.h>
+#include <Oxygen/Host/HostViews.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/Platform/Window.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
@@ -115,7 +116,7 @@ auto UiRunnerModule::StageScene() -> void
   Stage().Stage(std::make_shared<scene::Scene>("DemoShellUiRunner"));
   auto camera_node = Stage().GetStagedScene()->CreateNode("MainCamera");
   const bool attached
-    = camera_node.AttachCamera(std::make_unique<scene::PerspectiveCamera>());
+    = camera_node.GetCamera<scene::PerspectiveCamera>().Attach();
   CHECK_F(attached, "Failed to attach a camera to MainCamera");
   Stage().SetStagedMainCamera(std::move(camera_node));
 }

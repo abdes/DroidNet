@@ -55,11 +55,8 @@ NOLINT_TEST_F(ExposureProfilingOverheadTest, DISABLED_ReleaseCollectionOnOff)
     .width = static_cast<float>(width),
     .height = static_cast<float>(height),
   };
-  const auto camera_lens = camera.GetCameraAs<scene::PerspectiveCamera>();
-  if (!camera_lens.has_value()) {
-    FAIL() << "Expected a perspective camera";
-  }
-  camera_lens->get().SetViewport(view.viewport);
+  ASSERT_TRUE(
+    camera.GetCamera<scene::PerspectiveCamera>().SetViewport(view.viewport));
   SetSurface(data::MaterialDomain::kOpaque, .25F);
   auto& sky
     = scene->GetEnvironment()->AddSystem<scene::environment::SkyAtmosphere>();

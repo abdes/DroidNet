@@ -44,7 +44,7 @@ protected:
   }
 
   // Helper method to get traversal when needed
-  auto GetTraversal() -> Scene::MutatingTraversal { return scene_->Traverse(); }
+  auto GetTraversal() -> SceneTraversal { return scene_->Traverse(); }
 
   // Helper: Create a scene node with proper flags
   [[nodiscard]] auto CreateNode(const std::string& name,
@@ -97,20 +97,10 @@ protected:
     return child_opt.value();
   }
 
-  // Helper: Clear a node's dirty transform flag
-  auto UpdateSingleNodeTransforms(SceneNode& node) const -> void
-  {
-    const auto impl = node.GetImpl();
-    ASSERT_TRUE(impl.has_value());
-    // Remove const to call the non-const method
-    impl->get().UpdateTransforms(*scene_);
-  }
-
   // Helper: Visit tracking visitor
   auto CreateTrackingVisitor()
   {
-    auto v
-      = [this](const MutableVisitedNode& node, bool dry_run) -> VisitResult {
+    auto v = [this](const ConstVisitedNode& node, bool dry_run) -> VisitResult {
       if (!dry_run) {
         visited_nodes_.push_back(node.node_impl);
         visit_order_.emplace_back(
@@ -118,7 +108,7 @@ protected:
       }
       return VisitResult::kContinue;
     };
-    static_assert(oxygen::scene::MutatingSceneVisitor<decltype(v)>);
+    static_assert(oxygen::scene::SceneVisitor<decltype(v)>);
     return v;
   }
 
@@ -236,7 +226,7 @@ protected:
   }
 
   std::shared_ptr<Scene> scene_;
-  std::vector<SceneNodeImpl*> visited_nodes_;
+  std::vector<oxygen::observer_ptr<const SceneNodeImpl>> visited_nodes_;
   std::vector<std::string> visit_order_;
 };
 
@@ -259,12 +249,7 @@ protected:
     nodeE_ = CreateChildNode(nodeB_, "E");
 
     // As a clean start, update the transforms of all nodes.
-    UpdateSingleNodeTransforms(root_);
-    UpdateSingleNodeTransforms(nodeA_);
-    UpdateSingleNodeTransforms(nodeB_);
-    UpdateSingleNodeTransforms(nodeC_);
-    UpdateSingleNodeTransforms(nodeD_);
-    UpdateSingleNodeTransforms(nodeE_);
+    scene_->Update();
   }
 
   [[nodiscard]] auto GetNodeCount() const -> std::size_t { return 6; }

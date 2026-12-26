@@ -209,10 +209,9 @@ namespace {
     }
     view.viewport.width = static_cast<float>(kWidth);
     view.viewport.height = static_cast<float>(kHeight);
-    auto lens = camera.GetCameraAs<scene::PerspectiveCamera>();
-    ASSERT_TRUE(lens.has_value());
-    lens->get().SetViewport(view.viewport);
-    lens->get().SetAspectRatio(static_cast<float>(kWidth) / kHeight);
+    auto lens = camera.GetCamera<scene::PerspectiveCamera>();
+    ASSERT_TRUE(lens.SetViewport(view.viewport));
+    ASSERT_TRUE(lens.SetAspectRatio(static_cast<float>(kWidth) / kHeight));
     auto output = CreateRegisteredTexture({
       .width = kWidth,
       .height = kHeight,

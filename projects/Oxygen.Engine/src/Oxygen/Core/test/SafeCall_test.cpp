@@ -4,11 +4,15 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <exception>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
+
+#include "gtest/gtest.h"
 
 #include <Oxygen/Core/SafeCall.h>
 #include <Oxygen/Testing/GTest.h>
@@ -54,7 +58,7 @@ struct Base {
   bool is_ready { true };
 
   // Shared validation logic
-  auto Validate() const noexcept -> std::optional<std::string>
+  [[nodiscard]] auto Validate() const noexcept -> std::optional<std::string>
   {
     if (!is_ready) {
       return "Component not ready";
@@ -105,36 +109,25 @@ public:
 
   [[nodiscard]] auto GetValueSafe() const noexcept -> std::optional<int>
   {
-    return SafeCall(
-      [](const Derived& self) noexcept -> int { return self.value; });
+    return SafeCall([](const Derived& self) -> int { return self.value; });
   }
 
   auto IncrementValueSafe() noexcept -> std::optional<bool>
   {
     return SafeCall(
-      [](Derived& self) noexcept -> bool { return self.IncrementValue(); });
+      [](Derived& self) -> bool { return self.IncrementValue(); });
   }
 
   auto IncrementValueOrThrowSafe() noexcept -> std::optional<bool>
   {
-    return SafeCall([](Derived& self) noexcept -> bool {
-      // Must catch exceptions before they bubble up to oxygen::SafeCall,
-      // which requires that the callable does not throw.
-      try {
-        return self.IncrementValueOrThrow();
-      } catch (const std::exception& e) {
-        if constexpr (oxygen::HasLogSafeCallError<Derived>) {
-          WithLogging::LogSafeCallError(e.what());
-        }
-        return false;
-      }
-    });
+    return SafeCall(
+      [](Derived& self) -> bool { return self.IncrementValueOrThrow(); });
   }
 
   [[nodiscard]] auto HasBigValueSafe() const noexcept -> bool
   {
     auto result = SafeCall(
-      [](const Derived& self) noexcept -> bool { return self.HasBigValue(); });
+      [](const Derived& self) -> bool { return self.HasBigValue(); });
     return result.value_or(false);
   }
 
@@ -160,36 +153,25 @@ public:
 
   [[nodiscard]] auto GetValueSafe() const noexcept -> std::optional<int>
   {
-    return SafeCall(
-      [](const Derived& self) noexcept -> int { return self.value; });
+    return SafeCall([](const Derived& self) -> int { return self.value; });
   }
 
   auto IncrementValueSafe() noexcept -> std::optional<bool>
   {
     return SafeCall(
-      [](Derived& self) noexcept -> bool { return self.IncrementValue(); });
+      [](Derived& self) -> bool { return self.IncrementValue(); });
   }
 
   auto IncrementValueOrThrowSafe() noexcept -> std::optional<bool>
   {
-    return SafeCall([](Derived& self) noexcept -> bool {
-      // Must catch exceptions before they bubble up to oxygen::SafeCall,
-      // which requires that the callable does not throw.
-      try {
-        return self.IncrementValueOrThrow();
-      } catch (const std::exception& e) {
-        if constexpr (oxygen::HasLogSafeCallError<Derived>) {
-          WithLogging::LogSafeCallError(e.what());
-        }
-        return false;
-      }
-    });
+    return SafeCall(
+      [](Derived& self) -> bool { return self.IncrementValueOrThrow(); });
   }
 
   [[nodiscard]] auto HasBigValueSafe() const noexcept -> bool
   {
     auto result = SafeCall(
-      [](const Derived& self) noexcept -> bool { return self.HasBigValue(); });
+      [](const Derived& self) -> bool { return self.HasBigValue(); });
     return result.value_or(false);
   }
 
@@ -257,7 +239,7 @@ TYPED_TEST(SafeCallValidTest, GetValueWhenReady)
   this->sut_.is_ready = true;
   this->sut_.value = 10;
   const auto result = this->sut_.GetValueSafe();
-  EXPECT_TRUE(result.has_value());
+  ASSERT_HAS_VALUE(result);
   EXPECT_EQ(*result, 10);
 }
 
@@ -266,7 +248,7 @@ TYPED_TEST(SafeCallValidTest, IncrementValueWhenReady)
   this->sut_.is_ready = true;
   this->sut_.value = 5;
   const auto result = this->sut_.IncrementValueSafe();
-  EXPECT_TRUE(result.has_value());
+  ASSERT_HAS_VALUE(result);
   EXPECT_EQ(*result, true);
   EXPECT_EQ(this->sut_.value, 6);
 }
@@ -276,7 +258,7 @@ TYPED_TEST(SafeCallValidTest, IncrementValueWhenReadyButOperationFails)
   this->sut_.is_ready = true;
   this->sut_.value = Base::kMaxValue;
   const auto result = this->sut_.IncrementValueSafe();
-  EXPECT_TRUE(result.has_value());
+  ASSERT_HAS_VALUE(result);
   EXPECT_EQ(*result, false);
   EXPECT_EQ(this->sut_.value, Base::kMaxValue);
 }
@@ -304,8 +286,8 @@ TYPED_TEST(SafeCallValidTest, OperationThrowsException)
 
   if constexpr (requires { this->sut_.IncrementValueOrThrowSafe(); }) {
     const auto result = this->sut_.IncrementValueOrThrowSafe();
-    EXPECT_TRUE(result.has_value());
-    EXPECT_FALSE(*result); // Expect false since operation fails
+    EXPECT_FALSE(result.has_value());
+    EXPECT_EQ(this->sut_.value, Base::kMaxValue);
 
     if constexpr (oxygen::HasLogSafeCallError<TypeParam>) {
       ExpectLogMessage("Simulated runtime error during increment", [&] -> void {
@@ -438,6 +420,184 @@ TYPED_TEST(SafeCallInvalidTest, HasBigValueWhenValueOutOfRange)
       [[maybe_unused]] const auto res = this->sut_.HasBigValueSafe();
     });
   }
+}
+
+// -----------------------------------------------------------------------------
+// Test Cases: What throws
+// ----------------------------------------------------------------------------/
+
+//! Remembers what it is told.
+struct Listener {
+  auto LogSafeCallError(const char* const reason) const -> void
+  {
+    heard->emplace_back(reason);
+  }
+  std::vector<std::string>* heard;
+};
+
+class SafeCallThrowTest : public ::testing::Test {
+protected:
+  static auto Accept(const Listener& /*target*/) -> std::optional<std::string>
+  {
+    return std::nullopt;
+  }
+
+  std::vector<std::string> heard_;
+  Listener listener_ { .heard = &heard_ };
+};
+
+NOLINT_TEST_F(SafeCallThrowTest, ValidatorThatThrowsStopsTheOperation)
+{
+  bool ran = false;
+  const auto result = oxygen::SafeCall(
+    listener_,
+    [](const Listener& /*target*/) -> std::optional<std::string> {
+      throw std::runtime_error("cannot tell");
+    },
+    [&](const Listener& /*target*/) -> bool { return ran = true; });
+
+  EXPECT_FALSE(result.has_value());
+  EXPECT_FALSE(ran);
+  EXPECT_THAT(heard_, ::testing::ElementsAre("cannot tell"));
+}
+
+NOLINT_TEST_F(SafeCallThrowTest, OperationWithoutResultMayThrow)
+{
+  const auto done = oxygen::SafeCall(
+    listener_, Accept, [](const Listener& /*target*/) -> void { });
+  const auto failed = oxygen::SafeCall(
+    listener_, Accept, [](const Listener& /*target*/) -> void {
+      throw std::runtime_error("out of fuel");
+    });
+
+  EXPECT_TRUE(done.has_value());
+  EXPECT_FALSE(failed.has_value());
+  EXPECT_THAT(heard_, ::testing::ElementsAre("out of fuel"));
+}
+
+NOLINT_TEST_F(SafeCallThrowTest, WhatIsNoStandardExceptionIsCaughtToo)
+{
+  const auto result = oxygen::SafeCall(
+    listener_, Accept, [](const Listener& /*target*/) -> bool {
+      throw 42; // NOLINT(*-exception-baseclass, *-magic-numbers)
+    });
+
+  EXPECT_FALSE(result.has_value());
+  EXPECT_THAT(heard_, ::testing::ElementsAre("unknown exception"));
+}
+
+// -----------------------------------------------------------------------------
+// Test Cases: With a state
+// ----------------------------------------------------------------------------/
+
+class SafeCallWithStateTest : public SafeCallThrowTest {
+protected:
+  struct State {
+    int fuel { 0 };
+  };
+
+  static auto Refuel(State& state) -> std::optional<std::string>
+  {
+    state.fuel = kFuel;
+    return std::nullopt;
+  }
+
+  static constexpr int kFuel = 7;
+};
+
+NOLINT_TEST_F(SafeCallWithStateTest, OperationGetsWhatTheValidatorFound)
+{
+  EXPECT_EQ(oxygen::SafeCallWithState<State>(listener_, Refuel,
+              [](const State& state) -> int { return state.fuel; }),
+    kFuel);
+  EXPECT_THAT(heard_, ::testing::IsEmpty());
+}
+
+NOLINT_TEST_F(SafeCallWithStateTest, FailureGivesAnEmptyResult)
+{
+  const auto refuse
+    = [](State& /*state*/) -> std::optional<std::string> { return "no pump"; };
+  const auto drain = [](const State& state) -> int { return state.fuel; };
+  const auto burst = [](const State& /*state*/) -> std::optional<int> {
+    throw std::runtime_error("burst");
+  };
+
+  EXPECT_EQ(oxygen::SafeCallWithState<State>(listener_, refuse, drain), 0);
+  EXPECT_FALSE(
+    oxygen::SafeCallWithState<State>(listener_, Refuel, burst).has_value());
+  EXPECT_THAT(heard_, ::testing::ElementsAre("no pump", "burst"));
+}
+
+// -----------------------------------------------------------------------------
+// Test Cases: All kinds of callables and results
+// ----------------------------------------------------------------------------/
+
+class SafeCallCallableTest : public SafeCallWithStateTest { };
+
+NOLINT_TEST_F(SafeCallCallableTest, CallablesThatCannotThrowRunAndFailTheSame)
+{
+  const auto accept
+    = [](State& /*state*/) noexcept -> std::optional<std::string> {
+    return std::nullopt;
+  };
+  const auto refuse
+    = [](State& /*state*/) noexcept -> std::optional<std::string> {
+    return "no pump";
+  };
+  const auto answer = [](State& /*state*/) noexcept -> int { return kFuel; };
+
+  EXPECT_EQ(oxygen::SafeCallWithState<State>(listener_, accept, answer), kFuel);
+  EXPECT_EQ(oxygen::SafeCallWithState<State>(listener_, refuse, answer), 0);
+  EXPECT_THAT(heard_, ::testing::ElementsAre("no pump"));
+}
+
+NOLINT_TEST_F(SafeCallCallableTest, ResultsThatCannotBeCopiedAreGivenOut)
+{
+  const auto target = oxygen::SafeCall(
+    listener_, Accept, [](const Listener& /*target*/) -> std::unique_ptr<int> {
+      return std::make_unique<int>(kFuel);
+    });
+  const auto state = oxygen::SafeCallWithState<State>(
+    listener_, Refuel, [](const State& found) -> std::unique_ptr<int> {
+      return std::make_unique<int>(found.fuel);
+    });
+
+  ASSERT_HAS_VALUE(target);
+  ASSERT_NE(*target, nullptr);
+  EXPECT_EQ(**target, kFuel);
+  ASSERT_NE(state, nullptr);
+  EXPECT_EQ(*state, kFuel);
+}
+
+NOLINT_TEST_F(SafeCallCallableTest, CallablesMayBeMovedFromAndChangeThemselves)
+{
+  auto cargo = std::make_unique<int>(kFuel);
+  auto checks = 0;
+  const auto delivered = oxygen::SafeCallWithState<State>(
+    listener_,
+    [&checks, seen = 0](
+      State& /*state*/) mutable -> std::optional<std::string> {
+      checks = ++seen;
+      return std::nullopt;
+    },
+    [cargo = std::move(cargo)](State& /*state*/) mutable
+      -> std::unique_ptr<int> { return std::move(cargo); });
+
+  EXPECT_EQ(checks, 1);
+  ASSERT_NE(delivered, nullptr);
+  EXPECT_EQ(*delivered, kFuel);
+}
+
+NOLINT_TEST_F(SafeCallCallableTest, StateCallWithoutResultRunsOrIsReported)
+{
+  auto burnt = 0;
+  oxygen::SafeCallWithState<State>(
+    listener_, Refuel, [&](const State& state) -> void { burnt = state.fuel; });
+  oxygen::SafeCallWithState<State>(listener_, Refuel,
+    [](const State& /*state*/) -> void { throw std::runtime_error("burst"); });
+
+  EXPECT_EQ(burnt, kFuel);
+  EXPECT_THAT(heard_, ::testing::ElementsAre("burst"));
 }
 
 } // namespace

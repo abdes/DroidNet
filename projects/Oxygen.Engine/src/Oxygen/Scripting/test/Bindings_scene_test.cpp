@@ -1229,9 +1229,8 @@ end
   auto first = scene->CreateNode("First");
   auto second = scene->CreateNode("Second");
   (void)scene->CreateNode("Plain");
-  ASSERT_TRUE(first.AttachCamera(std::make_unique<scene::PerspectiveCamera>()));
-  ASSERT_TRUE(
-    second.AttachCamera(std::make_unique<scene::PerspectiveCamera>()));
+  ASSERT_TRUE(first.GetCamera<scene::PerspectiveCamera>().Attach());
+  ASSERT_TRUE(second.GetCamera<scene::PerspectiveCamera>().Attach());
   ASSERT_TRUE(scene->SetActiveCamera(first));
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());

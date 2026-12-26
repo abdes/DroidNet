@@ -16,6 +16,7 @@
 
 using oxygen::scene::Scene;
 using oxygen::scene::SceneNode;
+using oxygen::scene::testing::OpenScene;
 using oxygen::scene::testing::TestSceneFactory;
 
 namespace {
@@ -95,6 +96,8 @@ NOLINT_TEST_F(
 {
   // Arrange: The only way to create this scenario is to hack the node to make
   // it inconsistent.
+  const auto broken = std::make_shared<OpenScene>("Broken");
+  scene_ = broken;
   auto parent = CreateNode("Parent");
   auto child = scene_->CreateChildNode(parent, "Child");
   ASSERT_HAS_VALUE(child);
@@ -108,9 +111,9 @@ NOLINT_TEST_F(
 
   // Act: Hack the parent to set its first child to a no longer existing node,
   // bypassing the Scene.
-  auto parent_impl = parent.GetImpl();
-  ASSERT_HAS_VALUE(parent_impl);
-  parent_impl->get().AsGraphNode().SetFirstChild(child_handle);
+  broken->NodeToEdit(parent.GetHandle())
+    .AsGraphNode()
+    .SetFirstChild(child_handle);
   const auto first_child = scene_->GetFirstChild(parent);
 
   // Assert: nullopt returned, and parent now invalidated (and a lost parent
@@ -280,35 +283,6 @@ NOLINT_TEST_F(SceneBasicTest, IsEmptyBehavior)
   DestroyNode(node);
   // Assert: Verify scene is empty again.
   EXPECT_TRUE(scene_->IsEmpty());
-}
-
-// -----------------------------------------------------------------------------
-// Scene Clearing Tests
-// -----------------------------------------------------------------------------
-
-NOLINT_TEST_F(SceneBasicTest, SceneClear)
-{
-  // Arrange: Create a structured hierarchy using TestSceneFactory and add a
-  // standalone node.
-  auto& factory = TestSceneFactory::Instance();
-  auto test_scene = factory.CreateParentWithChildrenScene("TestScene", 2);
-
-  // Replace our fixture scene with the factory-created one for this test
-  scene_ = test_scene;
-
-  // Add a standalone node to the factory-created scene
-  auto standalone = CreateNode("Standalone");
-  EXPECT_EQ(scene_->GetNodeCount(), 4); // Parent + 2 children + standalone
-  EXPECT_FALSE(scene_->IsEmpty());
-
-  // Act: Clear the entire scene.
-  ClearScene();
-  // Assert: Verify scene is empty, node count is zero, and all previously
-  // created nodes are invalidated and not contained.
-  EXPECT_EQ(scene_->GetNodeCount(), 0);
-  EXPECT_TRUE(scene_->IsEmpty());
-  EXPECT_FALSE(scene_->Contains(standalone));
-  TRACE_GCHECK_F(ExpectNodeLazyInvalidated(standalone), "standalone-invalid");
 }
 
 // -----------------------------------------------------------------------------

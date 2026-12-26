@@ -44,12 +44,14 @@ namespace {
     auto SetUp() -> void override
     {
       ExposureLightingGpuTest::SetUp();
-      auto light = scene::PointLightSettings {};
-      light.common.casts_shadows = false;
-      light.luminous_flux_lm = 1.0F;
-      light.range = 4.0F;
       auto node = scene->CreateNode("Instrument qualification point");
-      ASSERT_TRUE(node.GetLight<scene::PointLight>().Attach(light));
+      ASSERT_TRUE(node.GetLight<scene::PointLight>().Attach({
+        .common = {
+          .casts_shadows = false,
+        },
+        .range = 4.0F,
+        .luminous_flux_lm = 1.0F,
+      }));
       SetSurface(data::MaterialDomain::kOpaque);
     }
 

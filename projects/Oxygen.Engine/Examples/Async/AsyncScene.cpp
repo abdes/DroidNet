@@ -629,14 +629,14 @@ auto AsyncScene::Populate(scene::Scene& scene) -> void
   // Create and register staged main camera so publish can hand it to DemoShell.
   main_camera_ = scene.CreateNode("MainCamera");
   {
-    auto camera = std::make_unique<PerspectiveCamera>();
     constexpr float kVerticalFovDegrees = 45.0F;
     constexpr float kNearPlaneMeters = 0.1F;
     constexpr float kFarPlaneMeters = 600.0F;
-    camera->SetFieldOfView(glm::radians(kVerticalFovDegrees));
-    camera->SetNearPlane(kNearPlaneMeters);
-    camera->SetFarPlane(kFarPlaneMeters);
-    const bool attached = main_camera_.AttachCamera(std::move(camera));
+    const bool attached = main_camera_.GetCamera<PerspectiveCamera>().Attach({
+      .fov_y = glm::radians(kVerticalFovDegrees),
+      .near_plane = kNearPlaneMeters,
+      .far_plane = kFarPlaneMeters,
+    });
     CHECK_F(attached, "Failed to attach PerspectiveCamera to MainCamera");
     auto tf = main_camera_.GetTransform();
     tf.SetLocalPosition(kInitialCameraPosition);

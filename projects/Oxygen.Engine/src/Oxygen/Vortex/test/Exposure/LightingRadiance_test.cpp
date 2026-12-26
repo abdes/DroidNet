@@ -71,16 +71,13 @@ NOLINT_TEST_F(
   ExposureLightingGpuTest, DirectLightRadiancePreservesSupportedRange)
 {
   auto sun = scene->CreateNode("Directional");
-  auto directional = scene::DirectionalLightSettings {};
-  directional.common.casts_shadows = false;
-  directional.common.color_rgb = {
-    .25F,
-    .5F,
-    1.0F,
-  };
-  directional.atmosphere_light_slot
-    = oxygen::scene::AtmosphereLightSlot::kPrimary;
-  ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Attach(directional));
+  ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Attach({
+    .common = {
+      .color_rgb = { .25F, .5F, 1.0F },
+      .casts_shadows = false,
+    },
+    .atmosphere_light_slot = oxygen::scene::AtmosphereLightSlot::kPrimary,
+  }));
   sun.GetTransform().SetLocalRotation(glm::quat {
     .70710678F,
     .70710678F,
@@ -88,25 +85,21 @@ NOLINT_TEST_F(
     0,
   });
   auto point_node = scene->CreateNode("Point");
-  auto point = scene::PointLightSettings {};
-  point.common.casts_shadows = false;
-  point.common.color_rgb = {
-    .25F,
-    .5F,
-    1.0F,
-  };
-  point.range = 100;
-  ASSERT_TRUE(point_node.GetLight<scene::PointLight>().Attach(point));
+  ASSERT_TRUE(point_node.GetLight<scene::PointLight>().Attach({
+    .common = {
+      .color_rgb = { .25F, .5F, 1.0F },
+      .casts_shadows = false,
+    },
+    .range = 100,
+  }));
   auto spot_node = scene->CreateNode("Spot");
-  auto spot = scene::SpotLightSettings {};
-  spot.common.casts_shadows = false;
-  spot.common.color_rgb = {
-    .25F,
-    .5F,
-    1.0F,
-  };
-  spot.range = 100;
-  ASSERT_TRUE(spot_node.GetLight<scene::SpotLight>().Attach(spot));
+  ASSERT_TRUE(spot_node.GetLight<scene::SpotLight>().Attach({
+    .common = {
+      .color_rgb = { .25F, .5F, 1.0F },
+      .casts_shadows = false,
+    },
+    .range = 100,
+  }));
   spot_node.GetTransform().SetLocalRotation(glm::quat {
     .70710678F,
     .70710678F,
@@ -243,16 +236,20 @@ NOLINT_TEST_F(ExposureLightingGpuTest,
   SourceFailureSurvivesPositiveLightingAndPreservesAutoHistory)
 {
   auto point_node = scene->CreateNode("Cancellation control");
-  auto light = scene::PointLightSettings {};
-  light.common.casts_shadows = false;
-  light.range = 100;
-  light.luminous_flux_lm = 100;
-  ASSERT_TRUE(point_node.GetLight<scene::PointLight>().Attach(light));
+  ASSERT_TRUE(point_node.GetLight<scene::PointLight>().Attach({
+    .common = {
+      .casts_shadows = false,
+    },
+    .range = 100,
+    .luminous_flux_lm = 100,
+  }));
   auto fill_node = scene->CreateNode("Positive fill");
-  auto fill = scene::PointLightSettings {};
-  fill.common.casts_shadows = false;
-  fill.range = 100;
-  ASSERT_TRUE(fill_node.GetLight<scene::PointLight>().Attach(fill));
+  ASSERT_TRUE(fill_node.GetLight<scene::PointLight>().Attach({
+    .common = {
+      .casts_shadows = false,
+    },
+    .range = 100,
+  }));
   settings.mode = engine::ExposureMode::kAuto;
   frame_delta_seconds = .1F;
   unsigned cases = 0;

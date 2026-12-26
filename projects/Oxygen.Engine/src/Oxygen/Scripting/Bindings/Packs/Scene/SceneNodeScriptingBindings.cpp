@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -14,12 +15,12 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 #include <lua.h>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/Macros.h>
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
@@ -83,7 +84,7 @@ namespace {
 
   auto ParseSlotRef(
     lua_State* state, const int index, scene::SceneNode::Scripting& scripting)
-    -> const scene::ScriptingComponent::Slot*
+    -> observer_ptr<const scene::ScriptingComponent::Slot>
   {
     const ScopedLuaStackTop stack_guard(state, "ParseSlotRef");
     if (lua_type(state, index) != LUA_TTABLE) {
@@ -115,7 +116,7 @@ namespace {
     if (ptr != slot) {
       return nullptr;
     }
-    return slot;
+    return observer_ptr { slot };
   }
 
   auto ParseScriptParam(
@@ -346,7 +347,7 @@ namespace {
       return 1;
     }
     auto scripting = node->GetScripting();
-    const auto* slot = ParseSlotRef(state, 2, scripting);
+    const auto slot = ParseSlotRef(state, 2, scripting);
     if (slot == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -377,7 +378,7 @@ namespace {
       return push_and_check_bool(false);
     }
     auto scripting = node->GetScripting();
-    const auto* slot = ParseSlotRef(state, 2, scripting);
+    const auto slot = ParseSlotRef(state, 2, scripting);
     if (slot == nullptr) {
       return push_and_check_bool(false);
     }
@@ -410,7 +411,7 @@ namespace {
       return 1;
     }
     auto scripting = node->GetScripting();
-    const auto* slot = ParseSlotRef(state, 2, scripting);
+    const auto slot = ParseSlotRef(state, 2, scripting);
     if (slot == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -442,7 +443,7 @@ namespace {
       return 1;
     }
     auto scripting = node->GetScripting();
-    const auto* slot = ParseSlotRef(state, 2, scripting);
+    const auto slot = ParseSlotRef(state, 2, scripting);
     if (slot == nullptr) {
       lua_newtable(state);
       return 1;

@@ -179,7 +179,8 @@ auto ExposureBaselineScenario::ApplyEvent(const unsigned event_frame) -> void
       auto viewport = fixture_.view.viewport;
       viewport.width = static_cast<float>(width >> target_indices.at(index));
       viewport.height = static_cast<float>(height >> target_indices.at(index));
-      lens->get().SetViewport(viewport);
+      cameras.at(index).GetCamera<scene::PerspectiveCamera>().SetViewport(
+        viewport);
     }
     operation
       = event_frame == kSwapLayoutFrame ? "swap-layout" : "restore-layout";

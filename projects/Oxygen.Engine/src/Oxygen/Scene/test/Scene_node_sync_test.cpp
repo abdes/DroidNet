@@ -10,7 +10,6 @@
 #include <vector>
 
 #include <Oxygen/Base/ObserverPtr.h>
-#include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Internal/IMutationCollector.h>
 #include <Oxygen/Scene/Internal/MutationCollector.h>
 #include <Oxygen/Scene/Internal/MutationDispatcher.h>
@@ -26,7 +25,6 @@ namespace {
 using oxygen::observer_ptr;
 using oxygen::scene::DirectionalLight;
 using oxygen::scene::NodeHandle;
-using oxygen::scene::PerspectiveCamera;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneMutationMask;
 using oxygen::scene::internal::NodeDestroyedMutation;
@@ -103,18 +101,15 @@ NOLINT_TEST_F(SceneNodeSyncTest, MaskIsolationWithMixedMutations)
 
   auto transform_node = NewNode("transform-node");
   auto light_node = NewNode("light-node");
-  auto camera_node = NewNode("camera-node");
   ASSERT_TRUE(
     transform_node.GetTransform().SetLocalPosition({ 1.0F, 1.0F, 1.0F }));
   ASSERT_TRUE(light_node.GetLight<DirectionalLight>().Attach());
-  ASSERT_TRUE(camera_node.AttachCamera(std::make_unique<PerspectiveCamera>()));
   ASSERT_TRUE(scene_->DestroyNode(node_));
 
   scene_->SyncObservers();
   ASSERT_EQ(observer_.node_destroyed.size(), 1U);
   EXPECT_TRUE(observer_.transform_changed.empty());
   EXPECT_TRUE(observer_.light_changed.empty());
-  EXPECT_TRUE(observer_.camera_changed.empty());
 }
 
 NOLINT_TEST_F(SceneNodeSyncTest, UnregisterBeforeSyncDropsQueuedMutations)
@@ -218,7 +213,6 @@ NOLINT_TEST_F(SceneNodeDispatcherTest, DispatchesNodeDestroyedAndTracksCounters)
       .resolve_script_slot = {},
       .notify_script_observers = {},
       .notify_light_mutation = {},
-      .notify_camera_mutation = {},
       .notify_transform_mutation = {},
       .notify_node_destroyed_mutation =
         [&destroyed_notifications](
@@ -250,7 +244,6 @@ NOLINT_TEST_F(SceneNodeDispatcherTest, PreservesNodeDestroyedRecordOrder)
       .resolve_script_slot = {},
       .notify_script_observers = {},
       .notify_light_mutation = {},
-      .notify_camera_mutation = {},
       .notify_transform_mutation = {},
       .notify_node_destroyed_mutation =
         [&destroyed_notifications](

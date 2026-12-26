@@ -217,11 +217,8 @@ void ForgetDropsADeadRoot()
 void MakeInstanceRoot(
   SceneNode& root, std::unordered_map<NodeId, NodeHandle> nodes)
 {
-  auto impl = root.GetImpl();
-  Require(impl.has_value(), "root has an implementation");
-  impl->get().AddComponent<oxygen::scene::SceneInstanceComponent>(nullptr,
-    nullptr, nullptr, std::vector<oxygen::data::SceneChange> {},
-    std::move(nodes));
+  Require(root.GetInstance().Attach({ .nodes = std::move(nodes) }),
+    "root is in its scene");
 }
 
 void ReferencesNameNestedInstancedNodes()

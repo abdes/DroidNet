@@ -12,6 +12,7 @@
 #include <stdexcept>
 #include <string>
 
+#include <Commands/EditRefusal.h>
 #include <Commands/IComponentPropertyApplier.h>
 #include <Commands/PropertyKeys.h>
 #include <Commands/SchemaEnums.h>
@@ -73,7 +74,7 @@ namespace oxygen::interop::module {
         }
       }
       scene::EditError error;
-      if (!node.GetLight<scene::DirectionalLight>().Set(light, &error)) throw std::invalid_argument(error.field + ": " + error.message);
+      if (!node.GetLight<scene::DirectionalLight>().Set(light, &error)) ThrowRefused(error);
     }
   };
 } // namespace oxygen::interop::module

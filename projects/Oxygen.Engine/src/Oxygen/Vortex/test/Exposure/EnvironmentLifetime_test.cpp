@@ -274,11 +274,10 @@ NOLINT_TEST_F(
   post.SetDisplayGamma(1.0F);
   post.SetBloomIntensity(0.0F);
   auto sun = scene->CreateNode("Sun");
-  auto light = scene::DirectionalLightSettings {};
-  light.atmosphere_light_slot = oxygen::scene::AtmosphereLightSlot::kPrimary;
-  light.atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary;
-  light.intensity_lux = 1000.0F;
-  ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Attach(light));
+  ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Attach({
+    .intensity_lux = 1000.0F,
+    .atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary,
+  }));
   auto view = View {};
   view.viewport = {
     .width = 16.0F,
@@ -289,9 +288,9 @@ NOLINT_TEST_F(
   std::array<std::shared_ptr<Framebuffer>, 2> targets;
   for (unsigned i = 0U; i < 2U; ++i) {
     cameras.at(i) = scene->CreateNode((i != 0U) ? "High camera" : "Low camera");
-    auto lens = std::make_unique<scene::PerspectiveCamera>();
-    lens->SetViewport(view.viewport);
-    ASSERT_TRUE(cameras.at(i).AttachCamera(std::move(lens)));
+    ASSERT_TRUE(cameras.at(i).GetCamera<scene::PerspectiveCamera>().Attach({
+      .viewport = view.viewport,
+    }));
     cameras.at(i).GetTransform().SetLocalRotation(transforms::LookRotation(
       { .forward = space::move::Down, .up = space::move::Back }));
     cameras.at(i).GetTransform().SetLocalPosition({

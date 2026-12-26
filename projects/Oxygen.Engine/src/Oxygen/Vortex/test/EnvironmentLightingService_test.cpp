@@ -56,7 +56,6 @@
 #include <Oxygen/Graphics/Common/Types/ResourceViewType.h>
 #include <Oxygen/Graphics/Common/test/CommandRecordingTestSupport.h>
 #include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/LocalFogVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/Environment/SkyAtmosphere.h>
 #include <Oxygen/Scene/Environment/SkyLight.h>
@@ -483,30 +482,17 @@ auto MakeSceneWithLocalFog() -> std::shared_ptr<oxygen::scene::Scene>
   scene->SetEnvironment(std::move(environment));
 
   auto node = scene->CreateNode("LocalFog");
-  const auto impl = node.GetImpl();
-  EXPECT_TRUE(impl.has_value());
-  if (impl.has_value()) {
-    impl->get().AddComponent<oxygen::scene::environment::LocalFogVolume>();
-    auto& fog
-      = impl->get().GetComponent<oxygen::scene::environment::LocalFogVolume>();
-    fog.SetEnabled(true);
-    fog.SetRadialFogExtinction(0.45F);
-    fog.SetHeightFogExtinction(0.25F);
-    fog.SetHeightFogFalloff(0.2F);
-    fog.SetHeightFogOffset(0.0F);
-    fog.SetFogPhaseG(0.4F);
-    fog.SetFogAlbedo({
-      0.7F,
-      0.8F,
-      0.9F,
-    });
-    fog.SetFogEmissive({
-      0.1F,
-      0.2F,
-      0.3F,
-    });
-    fog.SetSortPriority(2);
-  }
+  EXPECT_TRUE(node.GetLocalFog().Attach({
+    .radial_fog_extinction = 0.45F,
+    .height_fog_extinction = 0.25F,
+    .height_fog_falloff = 0.2F,
+    .height_fog_offset = 0.0F,
+    .fog_phase_g = 0.4F,
+    .fog_albedo = { 0.7F, 0.8F, 0.9F },
+    .fog_emissive = { 0.1F, 0.2F, 0.3F },
+    .sort_priority = 2,
+  }));
+
   node.GetTransform().SetLocalPosition({
     0.0F,
     0.0F,
@@ -530,18 +516,11 @@ auto MakeSceneWithLocalFogVolumeCount(const std::uint32_t volume_count)
 
   for (std::uint32_t index = 0; index < volume_count; ++index) {
     auto node = scene->CreateNode("LocalFogCap" + std::to_string(index));
-    const auto impl = node.GetImpl();
-    EXPECT_TRUE(impl.has_value());
-    if (!impl.has_value()) {
-      continue;
-    }
-    impl->get().AddComponent<oxygen::scene::environment::LocalFogVolume>();
-    auto& fog
-      = impl->get().GetComponent<oxygen::scene::environment::LocalFogVolume>();
-    fog.SetEnabled(true);
-    fog.SetRadialFogExtinction(0.25F + (static_cast<float>(index) * 0.01F));
-    fog.SetHeightFogExtinction(0.1F);
-    fog.SetSortPriority(static_cast<int>(index) - 1);
+    EXPECT_TRUE(node.GetLocalFog().Attach({
+      .radial_fog_extinction = 0.25F + (static_cast<float>(index) * 0.01F),
+      .height_fog_extinction = 0.1F,
+      .sort_priority = static_cast<int>(index) - 1,
+    }));
     node.GetTransform().SetLocalPosition({
       static_cast<float>(index) * 4.0F,
       0.0F,
@@ -648,17 +627,20 @@ auto AddAtmosphereDirectionalLight(oxygen::scene::Scene& scene,
     : scene.CreateNode(std::string(name));
   EXPECT_TRUE(node.IsAlive());
   node.GetTransform().SetLocalRotation(options.local_rotation);
-  auto light = oxygen::scene::DirectionalLightSettings {};
-  light.common.affects_world = true;
-  light.angular_size_radians = options.angular_size;
-  light.atmosphere_light_slot = options.slot;
-  light.use_per_pixel_atmosphere_transmittance
-    = options.use_per_pixel_transmittance;
-  light.atmosphere_disk_luminance_scale = options.disk_scale;
-  light.common.color_rgb = options.color_rgb;
-  light.intensity_lux = options.illuminance_lux;
-  light.cascaded_shadows.cascade_count = options.cascade_count;
-  EXPECT_TRUE(node.GetLight<oxygen::scene::DirectionalLight>().Attach(light));
+  EXPECT_TRUE(node.GetLight<oxygen::scene::DirectionalLight>().Attach({
+    .common = {
+      .affects_world = true,
+      .color_rgb = options.color_rgb,
+    },
+    .angular_size_radians = options.angular_size,
+    .intensity_lux = options.illuminance_lux,
+    .atmosphere_light_slot = options.slot,
+    .use_per_pixel_atmosphere_transmittance = options.use_per_pixel_transmittance,
+    .atmosphere_disk_luminance_scale = options.disk_scale,
+    .cascaded_shadows = {
+      .cascade_count = options.cascade_count,
+    },
+  }));
 
   return node;
 }
@@ -1675,7 +1657,7 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
   const auto& light_state = service.InspectAtmosphereLightState();
   auto traversal_order = std::vector<oxygen::scene::NodeHandle> {};
   const auto visitor
-    = [&traversal_order](const oxygen::scene::MutableVisitedNode& visited,
+    = [&traversal_order](const oxygen::scene::ConstVisitedNode& visited,
         const bool dry_run) -> oxygen::scene::VisitResult {
     std::ignore = dry_run;
     const auto& node = *visited.node_impl;
@@ -1837,12 +1819,7 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
 
   auto local_fog = scene->CreateNode("UnrelatedLocalFog");
   ASSERT_TRUE(local_fog.IsAlive());
-  const auto local_fog_impl = local_fog.GetImpl();
-  if (!local_fog_impl.has_value()) {
-    FAIL() << "Expected local_fog_impl to have a value";
-  }
-  local_fog_impl->get()
-    .AddComponent<oxygen::scene::environment::LocalFogVolume>();
+  EXPECT_TRUE(local_fog.GetLocalFog().Attach());
   scene->Update();
 
   std::ignore = oxygen::graphics::testing::SubmitCommands(*graphics_,
@@ -3755,27 +3732,13 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
   fog->SetVolumetricFogNearFadeInDistance(50.0F);
 
   auto local_fog_node = scene->CreateNode("VolumetricLocalFog");
-  const auto impl = local_fog_node.GetImpl();
-  if (!impl.has_value()) {
-    FAIL() << "Expected impl to have a value";
-  }
-  impl->get().AddComponent<oxygen::scene::environment::LocalFogVolume>();
-  auto& local_fog
-    = impl->get().GetComponent<oxygen::scene::environment::LocalFogVolume>();
-  local_fog.SetEnabled(true);
-  local_fog.SetRadialFogExtinction(0.45F);
-  local_fog.SetHeightFogExtinction(0.25F);
-  local_fog.SetHeightFogFalloff(0.2F);
-  local_fog.SetFogAlbedo({
-    0.7F,
-    0.8F,
-    0.9F,
-  });
-  local_fog.SetFogEmissive({
-    0.1F,
-    0.2F,
-    0.3F,
-  });
+  EXPECT_TRUE(local_fog_node.GetLocalFog().Attach({
+    .radial_fog_extinction = 0.45F,
+    .height_fog_extinction = 0.25F,
+    .height_fog_falloff = 0.2F,
+    .fog_albedo = { 0.7F, 0.8F, 0.9F },
+    .fog_emissive = { 0.1F, 0.2F, 0.3F },
+  }));
   local_fog_node.GetTransform().SetLocalPosition({
     0.0F,
     0.0F,
@@ -4473,9 +4436,9 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
     .SetEnabled(true);
   const auto make_sun = [&] -> oxygen::scene::SceneNode {
     auto node = scene->CreateNode("Sun");
-    auto light = oxygen::scene::DirectionalLightSettings {};
-    light.atmosphere_light_slot = oxygen::scene::AtmosphereLightSlot::kPrimary;
-    EXPECT_TRUE(node.GetLight<oxygen::scene::DirectionalLight>().Attach(light));
+    EXPECT_TRUE(node.GetLight<oxygen::scene::DirectionalLight>().Attach({
+      .atmosphere_light_slot = oxygen::scene::AtmosphereLightSlot::kPrimary,
+    }));
     return node;
   };
   auto sun = make_sun();

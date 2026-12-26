@@ -117,7 +117,7 @@ public:
   }
 
   //! Closes the registration and runs the queries.
-  auto Execute(const SceneTraversal<const Scene>& traversal) -> BatchResult
+  auto Execute(const SceneTraversal& traversal) -> BatchResult
   {
     registration_open_ = false;
     if (operations_.empty()) {
@@ -159,7 +159,7 @@ private:
     operations_.push_back(std::move(operation));
   }
 
-  auto Traverse(const SceneTraversal<const Scene>& traversal) -> void
+  auto Traverse(const SceneTraversal& traversal) -> void
   {
     const auto visitor = [this](const ConstVisitedNode& visited,
                            const bool /*dry_run*/) -> VisitResult {
@@ -270,7 +270,7 @@ auto SceneQuery::ExecuteBatchImpl(
     BatchQueryExecutor executor(scene_weak_, traversal_scope_);
     batch_coordinator_ = &executor;
     batch_func(*this);
-    auto result = executor.Execute(SceneTraversal<const Scene>(scene));
+    auto result = executor.Execute(SceneTraversal(scene));
     batch_coordinator_ = nullptr;
     return result;
   } catch (const std::exception& ex) {

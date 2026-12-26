@@ -71,10 +71,12 @@ auto MainModule::RegisterUiTests(ImGuiTestEngine* engine) -> void
     IM_CHECK(camera);
     const auto original_fov = camera->get().GetFieldOfView();
     constexpr float kEditedFovRadians = 1.0F;
-    camera->get().SetFieldOfView(kEditedFovRadians);
+    app.main_camera_.GetCamera<scene::PerspectiveCamera>().SetFieldOfView(
+      kEditedFovRadians);
     ctx->Yield(3);
     IM_CHECK_EQ(camera->get().GetFieldOfView(), kEditedFovRadians);
-    camera->get().SetFieldOfView(original_fov);
+    app.main_camera_.GetCamera<scene::PerspectiveCamera>().SetFieldOfView(
+      original_fov);
 
     const auto scene = app.GetShell().TryGetScene();
     const auto renderer = app.ResolveRenderer();

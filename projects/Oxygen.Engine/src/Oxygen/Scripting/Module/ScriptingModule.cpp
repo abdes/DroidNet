@@ -1352,7 +1352,7 @@ auto ScriptingModule::CreateInstance(const SlotRuntimeKey& key,
       if (component.IncarnationId() != incarnation) {
         return false;
       }
-      const auto* const current = component.TryGetSlot(key.slot_id);
+      const auto current = component.TryGetSlot(key.slot_id);
       return current != nullptr && !current->IsDisabled()
         && current->Executable() == expected_executable
         && ExecutableFingerprint(*current->Executable()) == fingerprint;

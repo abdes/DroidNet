@@ -25,6 +25,7 @@
 #include <glm/gtc/matrix_access.hpp>
 
 #include <Oxygen/Base/Logging.h>
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Data/GeometryAsset.h>
@@ -389,8 +390,9 @@ auto RenderableComponent::GetWorldSubMeshBoundingBox(
 
 //=== Submesh visibility and material overrides ==========================//
 
-auto RenderableComponent::FindSubmeshState(const data::LodIndex lod,
-  const data::SubmeshIndex submesh) const noexcept -> const SubmeshState*
+auto RenderableComponent::FindSubmeshState(
+  const data::LodIndex lod, const data::SubmeshIndex submesh) const noexcept
+  -> observer_ptr<const SubmeshState>
 {
   if (lod.get() >= submesh_state_.size()) {
     return nullptr;
@@ -399,20 +401,20 @@ auto RenderableComponent::FindSubmeshState(const data::LodIndex lod,
   if (submesh.get() >= lod_states.size()) {
     return nullptr;
   }
-  return &lod_states.at(submesh.get());
+  return observer_ptr { &lod_states.at(submesh.get()) };
 }
 
 auto RenderableComponent::IsSubmeshVisible(const data::LodIndex lod,
   const data::SubmeshIndex submesh) const noexcept -> bool
 {
-  const auto* state = FindSubmeshState(lod, submesh);
+  const auto state = FindSubmeshState(lod, submesh);
   return state != nullptr && state->visible;
 }
 
 auto RenderableComponent::SubmeshCastsShadows(const data::LodIndex lod,
   const data::SubmeshIndex submesh) const noexcept -> bool
 {
-  const auto* state = FindSubmeshState(lod, submesh);
+  const auto state = FindSubmeshState(lod, submesh);
   return state != nullptr && state->casts_shadows;
 }
 

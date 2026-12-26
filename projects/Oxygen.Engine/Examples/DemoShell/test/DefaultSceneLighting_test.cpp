@@ -139,10 +139,12 @@ NOLINT_TEST(DefaultSceneLighting, PreviewPreservesUntaggedDirectionalLight)
 {
   auto scene = std::make_shared<scene::Scene>("DirectionalImport");
   auto node = scene->CreateNode("KeyLight");
-  auto light = scene::DirectionalLightSettings {};
-  light.intensity_lux = 42.0F;
-  light.common.casts_shadows = false;
-  ASSERT_TRUE(node.GetLight<scene::DirectionalLight>().Attach(light));
+  ASSERT_TRUE(node.GetLight<scene::DirectionalLight>().Attach({
+    .common = {
+      .casts_shadows = false,
+    },
+    .intensity_lux = 42.0F,
+  }));
 
   EXPECT_FALSE(AddPreviewSunIfMissing(*scene).IsAlive());
   EXPECT_EQ(scene->GetRootNodes().size(), 1U);
@@ -162,9 +164,11 @@ NOLINT_TEST(DefaultSceneLighting, PreviewPreservesDisabledNestedDirectional)
   const auto child = scene->CreateChildNode(parent, "DisabledLight");
   ASSERT_HAS_VALUE(child);
   auto node = *child;
-  auto light = scene::DirectionalLightSettings {};
-  light.common.affects_world = false;
-  ASSERT_TRUE(node.GetLight<scene::DirectionalLight>().Attach(light));
+  ASSERT_TRUE(node.GetLight<scene::DirectionalLight>().Attach({
+    .common = {
+      .affects_world = false,
+    },
+  }));
 
   EXPECT_FALSE(AddPreviewSunIfMissing(*scene).IsAlive());
   EXPECT_EQ(scene->GetRootNodes().size(), 1U);

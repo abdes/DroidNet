@@ -52,10 +52,12 @@ struct CameraExposure {
       || iso <= 0.0F) {
       return std::numeric_limits<float>::quiet_NaN();
     }
-    return static_cast<float>(2.0 * std::log2(static_cast<double>(aperture_f))
+    return static_cast<float>((2.0 * std::log2(static_cast<double>(aperture_f)))
       + std::log2(static_cast<double>(shutter_rate))
       - std::log2(static_cast<double>(iso) / 100.0));
   }
+
+  auto operator==(const CameraExposure&) const -> bool = default;
 };
 
 } // namespace oxygen::scene

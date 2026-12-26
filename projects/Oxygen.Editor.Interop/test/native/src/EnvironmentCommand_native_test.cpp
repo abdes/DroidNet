@@ -897,7 +897,7 @@ auto RunExposureEditContracts() -> NativeStatus
     }
 
     auto camera_node = scene->CreateNode("Camera");
-    if (!camera_node.AttachCamera(std::make_unique<oxygen::scene::PerspectiveCamera>())) {
+    if (!camera_node.GetCamera<oxygen::scene::PerspectiveCamera>().Attach()) {
       throw std::runtime_error("Failed to attach test camera");
     }
     const auto camera = camera_node.GetCameraAs<oxygen::scene::PerspectiveCamera>();
@@ -1082,8 +1082,7 @@ auto RunAttachAndCrossFieldContracts() -> NativeStatus
     // The perspective applier refuses a candidate whose far plane is not
     // beyond its near plane, and leaves the camera unchanged.
     auto camera_node = scene->CreateNode("Perspective");
-    if (!camera_node.AttachCamera(
-          std::make_unique<oxygen::scene::PerspectiveCamera>())) {
+    if (!camera_node.GetCamera<oxygen::scene::PerspectiveCamera>().Attach()) {
       throw std::runtime_error("Failed to attach test camera");
     }
     const auto camera
@@ -1253,7 +1252,7 @@ auto RunGeneratedRangeContracts() -> NativeStatus
     }
 
     auto camera_node = scene->CreateNode("Camera");
-    if (!camera_node.AttachCamera(std::make_unique<oxygen::scene::PerspectiveCamera>())) {
+    if (!camera_node.GetCamera<oxygen::scene::PerspectiveCamera>().Attach()) {
       throw std::runtime_error("Failed to attach test camera");
     }
     const auto camera_entry = [](PerspectiveCameraField field, FieldValue value) {
@@ -1291,7 +1290,7 @@ auto RunGeneratedRangeContracts() -> NativeStatus
     // clamp.
     LocalFogVolumeValues values {};
     values.fog_phase_g = 0.999F;
-    if (MakeLocalFogVolume(values).GetFogPhaseG() != 0.999F) {
+    if (MakeLocalFogVolume(values).fog_phase_g != 0.999F) {
       throw std::runtime_error("The fog phase boundary was not built");
     }
     using Mutation = void (*)(LocalFogVolumeValues&);
@@ -1337,10 +1336,10 @@ auto RunLocalFogVolumeContracts() -> NativeStatus
     auto scene = CreateTestScene("Local fog volumes");
     auto context = BuildContext(*scene);
     auto node = scene->CreateNode("Fog");
-    LocalFogVolume authored;
-    authored.SetRadialFogExtinction(2.0F);
-    authored.SetFogAlbedo({ 0.5F, 0.6F, 0.7F });
-    authored.SetSortPriority(3);
+    oxygen::scene::environment::LocalFogVolumeSettings authored;
+    authored.radial_fog_extinction = 2.0F;
+    authored.fog_albedo = { 0.5F, 0.6F, 0.7F };
+    authored.sort_priority = 3;
     AttachLocalFogVolumeCommand(node.GetHandle(), authored).Execute(context);
     const auto read = [&node]() -> const LocalFogVolume* {
       auto impl = node.GetImpl();
@@ -1353,7 +1352,7 @@ auto RunLocalFogVolumeContracts() -> NativeStatus
       throw std::runtime_error("Attached local fog volume lost authored values");
     }
 
-    authored.SetHeightFogOffset(4.0F);
+    authored.height_fog_offset = 4.0F;
     AttachLocalFogVolumeCommand(node.GetHandle(), authored).Execute(context);
     if (read()->GetHeightFogOffset() != 4.0F) {
       throw std::runtime_error("Re-attaching did not replace the local fog volume");

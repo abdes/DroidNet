@@ -19,14 +19,11 @@
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ResourceHandle.h>
 #include <Oxygen/Base/ResourceTable.h>
-#include <Oxygen/Scene/Camera/Orthographic.h>
-#include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Detail/Scene_safecall_impl.h>
+#include <Oxygen/Scene/Detail/Scene_safecall_impl.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Detail/WriteKey.h>
+#include <Oxygen/Scene/Internal/ComponentKinds.h>
 #include <Oxygen/Scene/Internal/IMutationCollector.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
-#include <Oxygen/Scene/Light/PointLight.h>
-#include <Oxygen/Scene/Light/SpotLight.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
@@ -39,27 +36,10 @@ using oxygen::ResourceHandle;
 using oxygen::scene::AtmosphereLightSlot;
 using oxygen::scene::DirectionalLight;
 using oxygen::scene::NodeHandle;
-using oxygen::scene::OrthographicCamera;
-using oxygen::scene::PerspectiveCamera;
-using oxygen::scene::PointLight;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneNode;
 using oxygen::scene::SceneNodeImpl;
-using oxygen::scene::SpotLight;
-
-namespace {
-auto HasCamera(const SceneNodeImpl& node) -> bool
-{
-  return node.HasComponent<PerspectiveCamera>()
-    || node.HasComponent<OrthographicCamera>();
-}
-
-auto HasLight(const SceneNodeImpl& node) -> bool
-{
-  return node.HasComponent<DirectionalLight>()
-    || node.HasComponent<PointLight>() || node.HasComponent<SpotLight>();
-}
-} // namespace
+using oxygen::scene::internal::LightKinds;
 
 //------------------------------------------------------------------------------
 // Scene Node Creation Implementation
@@ -188,7 +168,7 @@ auto Scene::CreateChildNodeImpl(SceneNode& parent, Args&&... args) noexcept
     [&](const SafeCallState& state) -> std::optional<SceneNode> {
       const auto child_handle = EmplaceNode(std::forward<Args>(args)...);
       LinkChild(parent.GetHandle(), state.node_impl, child_handle,
-        &GetNodeImplRef(child_handle));
+        &NodeToEdit(child_handle));
 
       // Mark parent transform dirty since it now has a new child
       NoteMoved(parent.GetHandle(), *state.node_impl);
@@ -282,9 +262,9 @@ auto Scene::DestroyNode(SceneNode& node) noexcept -> bool
       // losing a child)
       if (node.HasParent()) {
         if (const auto parent_opt = node.GetParent(); parent_opt.has_value()) {
-          const auto parent_impl_opt = GetNodeImpl(*parent_opt);
-          if (parent_impl_opt.has_value()) {
-            NoteMoved(parent_opt->GetHandle(), parent_impl_opt->get());
+          if (const auto parent_impl = FindToEdit(*parent_opt);
+            parent_impl != nullptr) {
+            NoteMoved(parent_opt->GetHandle(), *parent_impl);
           }
         }
       }
@@ -293,17 +273,12 @@ auto Scene::DestroyNode(SceneNode& node) noexcept -> bool
       UnlinkNode(node.GetHandle(), state.node_impl);
 
       const auto handle = node.GetHandle();
-      const bool had_camera = HasCamera(*state.node_impl);
-      const bool had_light = HasLight(*state.node_impl);
+      const bool had_light = LightKinds::IsOn(*state.node_impl);
       NoteActiveSlots(
         handle, *state.node_impl, detail::SlotChange::Kind::kStopped);
-      if (const auto collector = AsMutationCollector(); collector != nullptr) {
-        if (had_camera) {
-          collector->CollectCameraChanged(handle);
-        }
-        if (had_light) {
-          collector->CollectLightChanged(handle);
-        }
+      if (const auto collector = AsMutationCollector();
+        (collector != nullptr) && had_light) {
+        collector->CollectLightChanged(handle);
       }
 
       // Remove from root nodes set only if it's actually a root node
@@ -420,9 +395,9 @@ auto Scene::DestroyNodeHierarchy(SceneNode& root) noexcept -> bool
         // Mark parent transform dirty since it's losing a child hierarchy
         const auto parent_opt = root.GetParent();
         if (parent_opt.has_value()) {
-          const auto parent_impl_opt = GetNodeImpl(*parent_opt);
-          if (parent_impl_opt.has_value()) {
-            NoteMoved(parent_opt->GetHandle(), parent_impl_opt->get());
+          if (const auto parent_impl = FindToEdit(*parent_opt);
+            parent_impl != nullptr) {
+            NoteMoved(parent_opt->GetHandle(), *parent_impl);
           }
         }
 
@@ -433,7 +408,7 @@ auto Scene::DestroyNodeHierarchy(SceneNode& root) noexcept -> bool
 
       // Use SceneTraversal with post-order to ensure children are destroyed
       // before parents
-      MutatingTraversal traversal(shared_from_this());
+      const SceneTraversal traversal(shared_from_this());
       size_t destroyed_count = 0;
 
       const auto traversal_result = traversal.TraverseHierarchy(
@@ -447,16 +422,10 @@ auto Scene::DestroyNodeHierarchy(SceneNode& root) noexcept -> bool
           // Real visit: destroy the node after its children have been destroyed
           NoteActiveSlots(
             node.handle, *node.node_impl, detail::SlotChange::Kind::kStopped);
-          const bool had_camera = HasCamera(*node.node_impl);
-          const bool had_light = HasLight(*node.node_impl);
+          const bool had_light = LightKinds::IsOn(*node.node_impl);
           if (const auto collector = AsMutationCollector();
-            collector != nullptr) {
-            if (had_camera) {
-              collector->CollectCameraChanged(node.handle);
-            }
-            if (had_light) {
-              collector->CollectLightChanged(node.handle);
-            }
+            (collector != nullptr) && had_light) {
+            collector->CollectLightChanged(node.handle);
           }
 
           if (const auto collector = AsMutationCollector();
@@ -599,7 +568,7 @@ auto Scene::ConnectClone(const NodeHandle& clone,
   const std::unordered_map<NodeHandle, NodeHandle>& clones,
   const bool same_scene) -> void
 {
-  auto& cloned_impl = GetNodeImplRef(clone);
+  auto& cloned_impl = NodeToEdit(clone);
   if (cloned_impl.HasComponent<ScriptingComponent>()) {
     auto& scripting = cloned_impl.GetComponent<ScriptingComponent>();
     const auto dropped
@@ -628,13 +597,9 @@ auto Scene::ConnectClone(const NodeHandle& clone,
     }
   }
 
-  if (const auto collector = AsMutationCollector(); collector != nullptr) {
-    if (HasCamera(cloned_impl)) {
-      collector->CollectCameraChanged(clone);
-    }
-    if (HasLight(cloned_impl)) {
-      collector->CollectLightChanged(clone);
-    }
+  if (const auto collector = AsMutationCollector();
+    (collector != nullptr) && LightKinds::IsOn(cloned_impl)) {
+    collector->CollectLightChanged(clone);
   }
 }
 
@@ -679,7 +644,7 @@ auto Scene::CloneNode(SceneNode& original, const std::string& new_name)
       ConnectClone(
         cloned_handle, clones, original.GetHandle().BelongsToScene(GetId()));
 
-      return { { cloned_handle, &GetNodeImplRef(cloned_handle) } };
+      return { { cloned_handle, &NodeToEdit(cloned_handle) } };
     });
 }
 
@@ -839,7 +804,7 @@ auto Scene::CloneHierarchy(const SceneNode& starting_node)
 
   std::unordered_map<NodeHandle, NodeHandle> clones;
   std::vector<NodeHandle> cloned_nodes;
-  const NonMutatingTraversal traversal(starting_node.scene_weak_.lock());
+  const SceneTraversal traversal(starting_node.scene_weak_.lock());
   const auto traversal_result = traversal.TraverseHierarchy(
     starting_node,
     [&](const auto& node, [[maybe_unused]] bool dry_run) -> VisitResult {
@@ -856,9 +821,8 @@ auto Scene::CloneHierarchy(const SceneNode& starting_node)
         if (const auto parent
           = clones.find(node.node_impl->AsGraphNode().GetParent());
           node.handle != starting_node.GetHandle() && parent != clones.end()) {
-          auto& parent_impl = GetNodeImplRef(parent->second);
-          LinkChild(
-            parent->second, &parent_impl, clone, &GetNodeImplRef(clone));
+          auto& parent_impl = NodeToEdit(parent->second);
+          LinkChild(parent->second, &parent_impl, clone, &NodeToEdit(clone));
 
           // Mark parent transform dirty since it now has a new child
           NoteMoved(parent->second, parent_impl);
@@ -892,7 +856,7 @@ auto Scene::CloneHierarchy(const SceneNode& starting_node)
   }
 
   const auto root = cloned_nodes.front();
-  return std::make_pair(root, &GetNodeImplRef(root));
+  return std::make_pair(root, &NodeToEdit(root));
 }
 
 /*!

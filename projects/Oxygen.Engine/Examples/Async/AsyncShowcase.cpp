@@ -119,7 +119,7 @@ struct AsyncShowcase::Impl {
     CHECK_NOTNULL_F(scene);
   }
 
-  auto Camera() -> scene::PerspectiveCamera&
+  [[nodiscard]] auto Lens() const -> const scene::PerspectiveCamera&
   {
     const auto component = camera.GetCameraAs<scene::PerspectiveCamera>();
     if (!component) {
@@ -163,7 +163,7 @@ struct AsyncShowcase::Impl {
     }
     position = *camera_position;
     rotation = *camera_rotation;
-    fov = Camera().GetFieldOfView();
+    fov = Lens().GetFieldOfView();
     auto rig = shell.GetCameraRig();
     auto drone = rig->GetDroneController();
     camera_mode = rig->GetMode();
@@ -252,7 +252,8 @@ auto AsyncShowcase::Play() -> void
   drone->SetBobAmplitude(0.0);
   drone->SetNoiseAmplitude(0.0);
   drone->Start();
-  impl_->Camera().SetFieldOfView(glm::radians(kCameraFov));
+  impl_->camera.GetCamera<scene::PerspectiveCamera>().SetFieldOfView(
+    glm::radians(kCameraFov));
   impl_->lighting = ShowcaseLighting::kDaylight;
   impl_->ApplyLighting(0.0F);
 }
@@ -303,7 +304,8 @@ auto AsyncShowcase::Explore() -> void
   }
   impl_->camera.GetTransform().SetLocalPosition(impl_->position);
   impl_->camera.GetTransform().SetLocalRotation(impl_->rotation);
-  impl_->Camera().SetFieldOfView(impl_->fov);
+  impl_->camera.GetCamera<scene::PerspectiveCamera>().SetFieldOfView(
+    impl_->fov);
   auto rig = impl_->shell.GetCameraRig();
   auto drone = rig->GetDroneController();
   drone->SetPathGenerator(

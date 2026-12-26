@@ -32,6 +32,31 @@ template <typename T> [[nodiscard]] auto Present(std::optional<T> value) -> T
   return *std::move(value);
 }
 
+//! Sets a value, sets it again, and then one that is not valid. After that,
+//! what \p settings gives still has the first one.
+template <typename Settings, typename Set, typename Value>
+auto ExpectSets(const Settings& settings, const Set& set, const Value& value,
+  const std::optional<Value>& invalid = std::nullopt) -> void
+{
+  const auto before = settings();
+  EXPECT_TRUE(set(value));
+  const auto after = settings();
+  EXPECT_NE(after, before);
+  EXPECT_TRUE(set(value));
+  if (invalid) {
+    EXPECT_FALSE(set(*invalid));
+  }
+  EXPECT_EQ(settings(), after);
+}
+
+//! Lets a test see and edit what a scene keeps to itself.
+class OpenScene final : public Scene {
+public:
+  using Scene::GetNodeComponents;
+  using Scene::NodeToEdit;
+  using Scene::Scene;
+};
+
 //! A copy of the flags of a node that has to be there.
 [[nodiscard]] inline auto FlagsOf(const SceneNode& node) -> SceneNode::Flags
 {
@@ -160,8 +185,6 @@ protected:
     return scene_->DestroyNodeHierarchy(node);
   }
 
-  void ClearScene() const { scene_->Clear(); }
-
   //=== Assertion Helpers ===-------------------------------------------------//
 
   // NB: In order to ensure that a failure in a helper is properly propagated to
@@ -265,7 +288,7 @@ protected:
 
   //! Gets transform component from node.
   auto GetTransformComponent(SceneNode& node) const
-    -> scene::detail::TransformComponent&
+    -> const scene::detail::TransformComponent&
   {
     return Present(node.GetImpl())
       .get()
@@ -294,12 +317,6 @@ protected:
   static void SetNodeScale(SceneNode& node, const glm::vec3& scale)
   {
     ASSERT_TRUE(node.GetTransform().SetLocalScale(scale));
-  }
-
-  //! Updates transforms for a single node (clears dirty flags).
-  void UpdateSingleNodeTransforms(SceneNode& node) const
-  {
-    Present(node.GetImpl()).get().UpdateTransforms(*scene_);
   }
 
   //=== Common Scene Setups ==================================================//

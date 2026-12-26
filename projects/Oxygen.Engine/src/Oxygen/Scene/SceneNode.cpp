@@ -18,17 +18,19 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/NoStd.h>
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Resource.h>
 #include <Oxygen/Base/ResourceHandle.h>
-#include <Oxygen/Composition/Component.h>
-#include <Oxygen/Composition/TypeQueries.h>
+#include <Oxygen/Core/SafeCall.h>
 #include <Oxygen/Core/Scripting/ScriptExecutable.h>
 #include <Oxygen/Data/ScriptAsset.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Detail/NodeData.h>
+#include <Oxygen/Scene/Detail/SceneNode_safecall_impl.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/EditError.h>
+#include <Oxygen/Scene/Internal/ComponentKinds.h>
 #include <Oxygen/Scene/Internal/IMutationCollector.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/PointLight.h>
@@ -49,139 +51,25 @@ using oxygen::scene::DirectionalLight;
 using oxygen::scene::PointLight;
 using oxygen::scene::SpotLight;
 
-namespace {
-auto IsCamera(const oxygen::Component& component) -> bool
-{
-  return oxygen::Is<PerspectiveCamera>(component)
-    || oxygen::Is<OrthographicCamera>(component);
-}
-} // namespace
-
 // =============================================================================
 // SceneNode Validator Implementations
 // =============================================================================
 
-auto SceneNode::LogSafeCallError(
-  [[maybe_unused]] const char* reason) const noexcept -> void
+auto SceneNode::SafeCallReport::LogSafeCallError(
+  const char* const reason) const noexcept -> void
 {
+  static_assert(HasLogSafeCallError<SafeCallReport>);
   try {
     DLOG_F(ERROR, "Operation on SceneNode {} failed: {}",
-      nostd::to_string(*this), reason);
+      nostd::to_string(*node), reason);
+    if (error != nullptr) {
+      *error = { .field = "node", .message = reason };
+    }
   } catch (...) {
-    // If logging fails, we can do nothing about it
+    // If reporting fails, we can do nothing about it
     (void)0;
   }
 }
-
-//! Base validator for Transform operations, following Scene's pattern
-class SceneNode::BaseNodeValidator {
-public:
-  explicit BaseNodeValidator(SceneNode& node) noexcept
-    : node_(&node)
-  {
-  }
-
-protected:
-  [[nodiscard]] auto GetNode() const noexcept -> const SceneNode&
-  {
-    return *node_;
-  }
-
-  [[nodiscard]] auto GetScene() const noexcept -> const Scene*
-  {
-    DCHECK_F(!node_->scene_weak_.expired());
-    return node_->scene_weak_.lock().get();
-  }
-
-  [[nodiscard]] auto GetResult() noexcept -> std::optional<std::string>
-  {
-    return std::move(result_);
-  }
-
-  template <typename State> auto CheckSceneNotExpired(State& state) -> bool
-  {
-    if (node_->scene_weak_.expired()) [[unlikely]] {
-      result_ = fmt::format(
-        "node({}) is invalid", nostd::to_string(GetNode().GetHandle()));
-      return false;
-    }
-    state.scene = node_->scene_weak_.lock().get();
-    result_.reset();
-    return true;
-  }
-
-  template <typename State> auto CheckNodeIsValid(State& state) -> bool
-  {
-    if (!GetNode().IsValid()) [[unlikely]] {
-      result_ = fmt::format(
-        "node({}) is invalid", nostd::to_string(GetNode().GetHandle()));
-      return false;
-    }
-    state.node = node_;
-    result_.reset();
-    return true;
-  }
-
-  template <typename State> auto PopulateStateWithNodeImpl(State& state) -> bool
-  {
-    // Then check if the node is still in the scene node table, and retrieve
-    // its implementation object.
-    const auto* scene = (state.scene != nullptr) ? state.scene : GetScene();
-    state.scene = scene;
-    if (const auto* impl_ref = scene->TryGetNodeImpl(node_->GetHandle());
-      impl_ref != nullptr) {
-      // SceneNode keeps a weak_ptr<const Scene> so read-only and mutating
-      // traversal share one handle type; a validated mutating call regains
-      // write access here. Validators are non-const due to lazy invalidation.
-      // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
-      state.node_impl = const_cast<SceneNodeImpl*>(impl_ref);
-      result_.reset();
-      return true;
-    }
-    result_ = fmt::format("node({}) is no longer in scene",
-      nostd::to_string(GetNode().GetHandle()));
-    node_->Invalidate();
-    return false;
-  }
-
-private:
-  std::optional<std::string> result_;
-  SceneNode* node_;
-};
-
-//! A validator that checks if a SceneNode is valid and belongs to the \p scene.
-class SceneNode::NodeIsValidValidator : public BaseNodeValidator {
-
-public:
-  explicit NodeIsValidValidator(SceneNode& node) noexcept
-    : BaseNodeValidator(node)
-  {
-  }
-
-  template <typename State>
-  auto operator()(State& state) -> std::optional<std::string>
-  {
-    if (CheckSceneNotExpired(state) && CheckNodeIsValid(state)) [[likely]] {
-      return std::nullopt;
-    }
-    return GetResult();
-  }
-};
-
-//! A validator that checks if a SceneNode is valid and belongs to the \p scene.
-class SceneNode::NodeIsValidAndInSceneValidator : public NodeIsValidValidator {
-public:
-  using NodeIsValidValidator::NodeIsValidValidator;
-
-  template <typename State>
-  auto operator()(State& state) -> std::optional<std::string>
-  {
-    if (auto result = NodeIsValidValidator::operator()(state)) {
-      return result;
-    }
-    return PopulateStateWithNodeImpl(state) ? std::nullopt : GetResult();
-  }
-};
 
 auto SceneNode::NodeIsValid() const -> NodeIsValidValidator
 {
@@ -262,19 +150,31 @@ auto oxygen::scene::to_string(const SceneNode& node) noexcept -> std::string
 }
 
 /*!
- @return A mutable reference (through unwrapping the std::reference_wrapper) to
- the underlying SceneNodeImpl object, or std::nullopt if the node is invalid or
- expired.
+ @return The underlying SceneNodeImpl object, to read it, or std::nullopt if the
+ node is invalid or expired.
 */
-auto SceneNode::GetImpl() noexcept -> OptionalRefToImpl
+auto SceneNode::GetImpl() const noexcept -> OptionalConstRefToImpl
+{
+  if (const auto impl = FindImpl(); impl != nullptr) {
+    return std::cref(*impl);
+  }
+  return std::nullopt;
+}
+
+auto SceneNode::FindImpl() const noexcept -> observer_ptr<SceneNodeImpl>
 {
   return SafeCall(NodeIsValidAndInScene(),
-    [&](const SafeCallState& state) noexcept -> OptionalRefToImpl {
-      DCHECK_EQ_F(state.node, this);
-      DCHECK_NOTNULL_F(state.scene);
-      DCHECK_NOTNULL_F(state.node_impl);
-      return { std::reference_wrapper(*state.node_impl) };
+    [](const SafeCallState& state) -> observer_ptr<SceneNodeImpl> {
+      return observer_ptr { state.node_impl };
     });
+}
+
+auto SceneNode::GetLocalFog() & noexcept -> LocalFog { return LocalFog(*this); }
+
+auto SceneNode::GetLocalFog() const& noexcept -> LocalFog
+{
+  // NOLINTNEXTLINE(*-pro-type-const-cast)
+  return LocalFog(const_cast<SceneNode&>(*this));
 }
 
 auto SceneNode::GetFlags() & noexcept -> NodeFlags { return NodeFlags(*this); }
@@ -285,22 +185,14 @@ auto SceneNode::GetFlags() const& noexcept -> NodeFlags
   return NodeFlags(const_cast<SceneNode&>(*this));
 }
 
-auto SceneNode::NodeFlags::SafeCallState::GetComponent() const
-  -> detail::NodeData&
-{
-  return node_impl->GetComponent<detail::NodeData>();
-}
-
 /*!
  @return The flags as they are now, or std::nullopt if the node is no longer
  valid.
 */
 auto SceneNode::NodeFlags::Get() const noexcept -> std::optional<Flags>
 {
-  return node_->SafeCall(node_->NodeIsValidAndInScene(),
-    [](const SceneNode::SafeCallState& state) noexcept -> std::optional<Flags> {
-      return state.node_impl->GetFlags();
-    });
+  return node_->Read<detail::NodeData>().transform(
+    [](const auto& data) -> Flags { return data.get().GetFlags(); });
 }
 
 /*!
@@ -335,7 +227,8 @@ auto SceneNode::NodeFlags::Replace(const Flags& flags) noexcept -> bool
     = Write(node_->NodeIsValidAndInScene(), &detail::NodeData::Replace, flags);
   for (auto child = node_->GetFirstChild(); child.has_value();
     child = child->GetNextSibling()) {
-    child->GetFlags().Write(
+    auto flags_below = child->GetFlags();
+    flags_below.Write(
       child->NodeIsValidAndInScene(), &detail::NodeData::InheritAnew);
   }
   return replaced;
@@ -350,7 +243,7 @@ auto SceneNode::IsAlive() const noexcept -> bool
 auto SceneNode::GetParent() noexcept -> std::optional<SceneNode>
 {
   return SafeCall(NodeIsValidAndInScene(),
-    [&](const SafeCallState& state) noexcept -> std::optional<SceneNode> {
+    [&](const SafeCallState& state) -> std::optional<SceneNode> {
       DCHECK_EQ_F(state.node, this);
       DCHECK_NOTNULL_F(state.scene);
       DCHECK_NOTNULL_F(state.node_impl);
@@ -362,7 +255,7 @@ auto SceneNode::GetParent() noexcept -> std::optional<SceneNode>
 auto SceneNode::GetFirstChild() noexcept -> std::optional<SceneNode>
 {
   return SafeCall(NodeIsValidAndInScene(),
-    [&](const SafeCallState& state) noexcept -> std::optional<SceneNode> {
+    [&](const SafeCallState& state) -> std::optional<SceneNode> {
       DCHECK_EQ_F(state.node, this);
       DCHECK_NOTNULL_F(state.scene);
       DCHECK_NOTNULL_F(state.node_impl);
@@ -374,7 +267,7 @@ auto SceneNode::GetFirstChild() noexcept -> std::optional<SceneNode>
 auto SceneNode::GetNextSibling() noexcept -> std::optional<SceneNode>
 {
   return SafeCall(NodeIsValidAndInScene(),
-    [&](const SafeCallState& state) noexcept -> std::optional<SceneNode> {
+    [&](const SafeCallState& state) -> std::optional<SceneNode> {
       DCHECK_EQ_F(state.node, this);
       DCHECK_NOTNULL_F(state.scene);
       DCHECK_NOTNULL_F(state.node_impl);
@@ -386,7 +279,7 @@ auto SceneNode::GetNextSibling() noexcept -> std::optional<SceneNode>
 auto SceneNode::GetPrevSibling() noexcept -> std::optional<SceneNode>
 {
   return SafeCall(NodeIsValidAndInScene(),
-    [&](const SafeCallState& state) noexcept -> std::optional<SceneNode> {
+    [&](const SafeCallState& state) -> std::optional<SceneNode> {
       DCHECK_EQ_F(state.node, this);
       DCHECK_NOTNULL_F(state.scene);
       DCHECK_NOTNULL_F(state.node_impl);
@@ -398,7 +291,7 @@ auto SceneNode::GetPrevSibling() noexcept -> std::optional<SceneNode>
 auto SceneNode::HasParent() noexcept -> bool
 {
   return SafeCall(
-    NodeIsValidAndInScene(), [&](const SafeCallState& state) noexcept -> bool {
+    NodeIsValidAndInScene(), [&](const SafeCallState& state) -> bool {
       DCHECK_EQ_F(state.node, this);
       DCHECK_NOTNULL_F(state.scene);
       DCHECK_NOTNULL_F(state.node_impl);
@@ -410,7 +303,7 @@ auto SceneNode::HasParent() noexcept -> bool
 auto SceneNode::HasChildren() noexcept -> bool
 {
   return SafeCall(
-    NodeIsValidAndInScene(), [&](const SafeCallState& state) noexcept -> bool {
+    NodeIsValidAndInScene(), [&](const SafeCallState& state) -> bool {
       DCHECK_EQ_F(state.node, this);
       DCHECK_NOTNULL_F(state.scene);
       DCHECK_NOTNULL_F(state.node_impl);
@@ -468,7 +361,7 @@ auto SceneNode::GetName() const noexcept -> std::string
   if (!scene) [[unlikely]] {
     return "__not_in_scene__";
   }
-  const auto* impl_ref = scene->TryGetNodeImpl(GetHandle());
+  const auto impl_ref = scene->TryGetNodeImpl(GetHandle());
   if (impl_ref == nullptr) [[unlikely]] {
     return "__not_in_scene__";
   }
@@ -479,7 +372,7 @@ auto SceneNode::GetName() const noexcept -> std::string
 auto SceneNode::SetName(const std::string& name) noexcept -> bool
 {
   return SafeCall(
-    NodeIsValidAndInScene(), [&](const SafeCallState& state) noexcept -> bool {
+    NodeIsValidAndInScene(), [&](const SafeCallState& state) -> bool {
       DCHECK_EQ_F(state.node, this);
       DCHECK_NOTNULL_F(state.scene);
       DCHECK_NOTNULL_F(state.node_impl);
@@ -554,257 +447,19 @@ auto SceneNode::Refuse(EditError why, EditError* const error) const noexcept
 //=== Camera Attachment ===---------------------------------------------------//
 
 /*!
- Attaches a camera component to this SceneNode. Only one camera component
- (either PerspectiveCamera or OrthographicCamera) can be attached at a time.
- If a camera already exists, this method will fail and return false.
-
- @param camera Unique pointer to the camera component to attach. Must be a
- PerspectiveCamera or OrthographicCamera. Ownership is transferred.
- @return True if the camera was successfully attached; false if a camera
- already exists, the node is invalid, or the camera type is unsupported.
-
- ### Usage Examples
- ```cpp
- auto node = scene->CreateNode("CameraNode");
- auto camera = std::make_unique<PerspectiveCamera>(...);
- bool attached = node.AttachCamera(std::move(camera));
- ```
-
- @note Only one camera component can be attached at a time.
- @warning Passing a null pointer or an unsupported camera type will fail.
- @see DetachCamera, ReplaceCamera, GetCamera
-*/
-auto SceneNode::AttachCamera(std::unique_ptr<Component> camera) noexcept -> bool
-{
-  if (!camera) {
-    LOG_F(ERROR, "Cannot attach a null camera. SceneNode: {}",
-      nostd::to_string(*this));
-    return false;
-  }
-
-  return SafeCall(
-    NodeIsValidAndInScene(), [&](const SafeCallState& state) noexcept -> bool {
-      DCHECK_EQ_F(state.node, this);
-      DCHECK_NOTNULL_F(state.scene);
-      DCHECK_NOTNULL_F(state.node_impl);
-
-      if (!IsCamera(*camera)) {
-        LOG_F(ERROR, "Unsupported camera type: {}/{}. SceneNode: {}",
-          camera->GetTypeId(), camera->GetTypeNamePretty(),
-          nostd::to_string(*this));
-        return false;
-      }
-      if (state.node_impl->HasComponent<PerspectiveCamera>()
-        || state.node_impl->HasComponent<OrthographicCamera>()) {
-        LOG_F(ERROR,
-          "SceneNode {} already has a camera component. Cannot attach another "
-          "of type {}.",
-          nostd::to_string(*this), camera->GetTypeNamePretty());
-        return false;
-      }
-
-      try {
-        if (oxygen::Is<PerspectiveCamera>(*camera)) {
-          state.node_impl->AddComponent<PerspectiveCamera>(std::move(camera));
-        } else {
-          state.node_impl->AddComponent<OrthographicCamera>(std::move(camera));
-        }
-      } catch (const oxygen::ComponentError& ex) {
-        LOG_F(ERROR, "Camera attach rejected for SceneNode {}: {}",
-          nostd::to_string(*this), ex.what());
-        return false;
-      }
-      if (const auto collector = state.scene->AsMutationCollector();
-        collector != nullptr) {
-        collector->CollectCameraChanged(state.node->GetHandle());
-      }
-      return true;
-    });
-}
-
-/*!
- Detaches the camera component from this SceneNode, if present.
-
- @return True if a camera component was detached; false if no camera was
- attached or the node is invalid.
-
- ### Usage Examples
- ```cpp
- auto node = scene->CreateNode("CameraNode");
- node.AttachCamera(std::make_unique<PerspectiveCamera>(...));
- bool detached = node.DetachCamera();
- ```
-
- @note Safe to call even if no camera is attached.
- @see AttachCamera, ReplaceCamera, GetCamera
+ @return True if the node had a camera.
 */
 auto SceneNode::DetachCamera() noexcept -> bool
 {
-  return SafeCall(
-    NodeIsValidAndInScene(), [&](const SafeCallState& state) noexcept -> bool {
-      DCHECK_EQ_F(state.node, this);
-      DCHECK_NOTNULL_F(state.scene);
-      DCHECK_NOTNULL_F(state.node_impl);
-
-      bool removed = false;
-      if (state.node_impl->HasComponent<PerspectiveCamera>()) {
-        state.node_impl->RemoveComponent<PerspectiveCamera>();
-        removed = true;
-      }
-      if (state.node_impl->HasComponent<OrthographicCamera>()) {
-        state.node_impl->RemoveComponent<OrthographicCamera>();
-        removed = true;
-      }
-      if (removed) {
-        if (const auto collector = state.scene->AsMutationCollector();
-          collector != nullptr) {
-          collector->CollectCameraChanged(state.node->GetHandle());
-        }
-      }
-      return removed;
-    });
+  return Camera<PerspectiveCamera>(*this).Detach()
+    || Camera<OrthographicCamera>(*this).Detach();
 }
 
-/*!
- Replaces the current camera component with a new one. If no camera exists,
- this acts as an attach operation. Only one camera component can be present
- at a time.
-
- @param camera Unique pointer to the new camera component. Must be a
- PerspectiveCamera or OrthographicCamera. Ownership is transferred.
- @return True if the camera was successfully replaced or attached; false if
- the node is invalid, the camera is null, or the camera type is unsupported.
-
- ### Usage Examples
- ```cpp
- auto node = scene->CreateNode("CameraNode");
- node.AttachCamera(std::make_unique<PerspectiveCamera>(...));
- bool replaced = node.ReplaceCamera(std::make_unique<OrthographicCamera>(...));
- ```
-
- @note If no camera is attached, this method acts like AttachCamera.
- @warning Passing a null pointer or an unsupported camera type will fail.
- @see AttachCamera, DetachCamera, GetCamera
-*/
-auto SceneNode::ReplaceCamera(std::unique_ptr<Component> camera) noexcept
-  -> bool
+//! Whether the node has a camera, of whatever kind.
+auto SceneNode::HasCamera() const noexcept -> bool
 {
-  if (!camera) {
-    LOG_F(ERROR, "Cannot attach a null camera. SceneNode: {}",
-      nostd::to_string(*this));
-    return false;
-  }
-
-  return SafeCall(
-    NodeIsValidAndInScene(), [&](const SafeCallState& state) noexcept -> bool {
-      DCHECK_EQ_F(state.node, this);
-      DCHECK_NOTNULL_F(state.scene);
-      DCHECK_NOTNULL_F(state.node_impl);
-
-      if (!IsCamera(*camera)) {
-        LOG_F(ERROR, "Unsupported camera type: {}/{}. SceneNode: {}",
-          camera->GetTypeId(), camera->GetTypeNamePretty(),
-          nostd::to_string(*this));
-        return false;
-      }
-
-      const auto install = [&]<typename T> -> void {
-        if (state.node_impl->HasComponent<PerspectiveCamera>()) {
-          state.node_impl->ReplaceComponent<PerspectiveCamera, T>(
-            std::move(camera));
-        } else if (state.node_impl->HasComponent<OrthographicCamera>()) {
-          state.node_impl->ReplaceComponent<OrthographicCamera, T>(
-            std::move(camera));
-        } else {
-          // No camera yet: act as AttachCamera.
-          state.node_impl->AddComponent<T>(std::move(camera));
-        }
-      };
-      try {
-        if (oxygen::Is<PerspectiveCamera>(*camera)) {
-          install.template operator()<PerspectiveCamera>();
-        } else {
-          install.template operator()<OrthographicCamera>();
-        }
-      } catch (const oxygen::ComponentError& ex) {
-        LOG_F(ERROR, "Camera replace rejected for SceneNode {}: {}",
-          nostd::to_string(*this), ex.what());
-        return false;
-      }
-      if (const auto collector = state.scene->AsMutationCollector();
-        collector != nullptr) {
-        collector->CollectCameraChanged(state.node->GetHandle());
-      }
-      return true;
-    });
-}
-
-/*!
- Gets the attached camera component if present.
-
- @return An optional reference to the attached camera component (either
- PerspectiveCamera or OrthographicCamera), or std::nullopt if no camera is
- attached or the node is invalid.
-
- ### Usage Examples
- ```cpp
- auto node = scene->CreateNode("CameraNode");
- node.AttachCamera(std::make_unique<PerspectiveCamera>(...));
- auto camera_opt = node.GetCamera();
- if (camera_opt) {
-   // Use camera_opt->get()
- }
- ```
-
- @see AttachCamera, DetachCamera, ReplaceCamera
-*/
-auto SceneNode::GetCamera() noexcept
-  -> std::optional<std::reference_wrapper<Component>>
-{
-  return SafeCall(NodeIsValidAndInScene(),
-    [&](const SafeCallState& state) noexcept
-      -> std::optional<std::reference_wrapper<Component>> {
-      DCHECK_EQ_F(state.node, this);
-      DCHECK_NOTNULL_F(state.scene);
-      DCHECK_NOTNULL_F(state.node_impl);
-
-      if (state.node_impl->HasComponent<PerspectiveCamera>()) {
-        return std::ref(state.node_impl->GetComponent<PerspectiveCamera>());
-      }
-      if (state.node_impl->HasComponent<OrthographicCamera>()) {
-        return std::ref(state.node_impl->GetComponent<OrthographicCamera>());
-      }
-      return std::nullopt;
-    });
-}
-
-/*!
- Checks if a camera component is attached to this SceneNode.
-
- @return True if a camera component (PerspectiveCamera or OrthographicCamera) is
- attached; false otherwise or if the node is invalid.
-
- ### Usage Examples
- ```cpp
- auto node = scene->CreateNode("CameraNode");
- if (!node.HasCamera()) {
-   node.AttachCamera(std::make_unique<PerspectiveCamera>(...));
- }
- ```
-
- @see AttachCamera, DetachCamera, ReplaceCamera, GetCamera
-*/
-auto SceneNode::HasCamera() noexcept -> bool
-{
-  return SafeCall(
-    NodeIsValidAndInScene(), [&](const SafeCallState& state) noexcept -> bool {
-      DCHECK_EQ_F(state.node, this);
-      DCHECK_NOTNULL_F(state.scene);
-      DCHECK_NOTNULL_F(state.node_impl);
-
-      return state.node_impl->HasComponent<PerspectiveCamera>()
-        || state.node_impl->HasComponent<OrthographicCamera>();
-    });
+  const auto impl = FindImpl();
+  return impl != nullptr && internal::CameraKinds::IsOn(*impl);
 }
 
 //=== Light Attachment ===----------------------------------------------------//
@@ -819,34 +474,6 @@ auto SceneNode::DetachLight() noexcept -> bool
 }
 
 /*!
- Gets the attached light component if present.
-
- @return An optional reference to the attached light component (Directional,
- Point, or Spot), or std::nullopt if no light is attached or the node is
- invalid.
-
- @see GetLightAs
-*/
-auto SceneNode::GetLightComponent() const noexcept
-  -> std::optional<std::reference_wrapper<const Component>>
-{
-  return SafeCall(NodeIsValidAndInScene(),
-    [&](const SafeCallState& state) noexcept
-      -> std::optional<std::reference_wrapper<const Component>> {
-      if (state.node_impl->HasComponent<DirectionalLight>()) {
-        return std::cref(state.node_impl->GetComponent<DirectionalLight>());
-      }
-      if (state.node_impl->HasComponent<PointLight>()) {
-        return std::cref(state.node_impl->GetComponent<PointLight>());
-      }
-      if (state.node_impl->HasComponent<SpotLight>()) {
-        return std::cref(state.node_impl->GetComponent<SpotLight>());
-      }
-      return std::nullopt;
-    });
-}
-
-/*!
  Checks if a light component is attached to this SceneNode.
 
  @return True if a light component (DirectionalLight, PointLight, or SpotLight)
@@ -854,21 +481,12 @@ auto SceneNode::GetLightComponent() const noexcept
 
  @see GetLight, GetLightAs, DetachLight
 */
-auto SceneNode::HasLight() noexcept -> bool
+auto SceneNode::HasLight() const noexcept -> bool
 {
-  return SafeCall(
-    NodeIsValidAndInScene(), [&](const SafeCallState& state) noexcept -> bool {
-      DCHECK_EQ_F(state.node, this);
-      DCHECK_NOTNULL_F(state.scene);
-      DCHECK_NOTNULL_F(state.node_impl);
-
-      return state.node_impl->HasComponent<DirectionalLight>()
-        || state.node_impl->HasComponent<PointLight>()
-        || state.node_impl->HasComponent<SpotLight>();
-    });
+  const auto impl = FindImpl();
+  return impl != nullptr && internal::LightKinds::IsOn(*impl);
 }
 
-//=== Renderable Component ===------------------------------------------------//
 //=== Scripting Access ===--------------------------------------------------//
 
 auto SceneNode::GetScripting() & noexcept -> Scripting
@@ -896,38 +514,12 @@ auto SceneNode::DetachScripting() noexcept -> bool
 
 auto SceneNode::HasScripting() const noexcept -> bool
 {
-  return SafeCall(NodeIsValidAndInScene(), [&](SafeCallState& state) -> bool {
-    return state.node_impl->HasComponent<ScriptingComponent>();
-  });
+  return Read<ScriptingComponent>().has_value();
 }
 
 //==============================================================================
 // SceneNode::Scripting Implementation
 //==============================================================================
-
-class SceneNode::Scripting::RequiresScriptingValidator
-  : public SceneNode::BaseNodeValidator {
-public:
-  using BaseNodeValidator::BaseNodeValidator;
-  auto operator()(SafeCallState& state) -> std::optional<std::string>
-  {
-    if (CheckSceneNotExpired(state) && CheckNodeIsValid(state)
-      && PopulateStateWithNodeImpl(state)) [[likely]] {
-      if (!state.node_impl->HasComponent<ScriptingComponent>()) {
-        return "node has no scripting component";
-      }
-      state.scripting = &state.node_impl->GetComponent<ScriptingComponent>();
-      return std::nullopt;
-    }
-    return GetResult();
-  }
-};
-
-auto SceneNode::Scripting::RequiresScripting() const
-  -> RequiresScriptingValidator
-{
-  return RequiresScriptingValidator { *node_ };
-}
 
 auto SceneNode::Scripting::Attach() noexcept -> bool
 {
@@ -948,8 +540,8 @@ auto SceneNode::Scripting::Detach() noexcept -> bool
       if (!state.node_impl->HasComponent<ScriptingComponent>()) {
         return false;
       }
-      state.scene->NoteActiveSlots(node_->GetHandle(), *state.node_impl,
-        detail::SlotChange::Kind::kStopped);
+      node_->scene_weak_.lock()->NoteActiveSlots(node_->GetHandle(),
+        *state.node_impl, detail::SlotChange::Kind::kStopped);
       DetachComponent<ScriptingComponent>(*state.node_impl);
       return true;
     });
@@ -959,60 +551,56 @@ auto SceneNode::Scripting::AddSlot(
   std::shared_ptr<const data::ScriptAsset> asset,
   const int32_t execution_order) noexcept -> bool
 {
-  return Write(RequiresScripting(), &ScriptingComponent::AddSlot,
-    std::move(asset), execution_order);
+  return Write(node_->NodeHas<ScriptingComponent>(),
+    &ScriptingComponent::AddSlot, std::move(asset), execution_order);
 }
 
 auto SceneNode::Scripting::RemoveSlot(const Slot& slot) noexcept -> bool
 {
-  return Write(RequiresScripting(), &ScriptingComponent::RemoveSlot, slot);
+  return Write(node_->NodeHas<ScriptingComponent>(),
+    &ScriptingComponent::RemoveSlot, slot);
 }
 
 auto SceneNode::Scripting::Slots() const noexcept -> std::span<const Slot>
 {
-  return SafeCall(
-    RequiresScripting(), [&](SafeCallState& state) -> std::span<const Slot> {
-      return state.scripting->Slots();
-    });
+  const auto scripts = node_->Read<ScriptingComponent>();
+  return scripts ? scripts->get().Slots() : std::span<const Slot> {};
 }
 
 auto SceneNode::Scripting::SetParameter(const Slot& slot, std::string_view name,
   data::ScriptParam value) noexcept -> bool
 {
-  return Write(RequiresScripting(), &ScriptingComponent::SetParameter, slot,
-    name, std::move(value));
+  return Write(node_->NodeHas<ScriptingComponent>(),
+    &ScriptingComponent::SetParameter, slot, name, std::move(value));
 }
 
 auto SceneNode::Scripting::RemoveParameter(
   const Slot& slot, const std::string_view name) noexcept -> bool
 {
-  return Write(
-    RequiresScripting(), &ScriptingComponent::RemoveParameter, slot, name);
+  return Write(node_->NodeHas<ScriptingComponent>(),
+    &ScriptingComponent::RemoveParameter, slot, name);
 }
 
 auto SceneNode::Scripting::ReplaceSlotAsset(const Slot& slot,
   std::shared_ptr<const data::ScriptAsset> asset) noexcept -> bool
 {
-  return Write(RequiresScripting(), &ScriptingComponent::ReplaceSlotAsset, slot,
-    std::move(asset));
+  return Write(node_->NodeHas<ScriptingComponent>(),
+    &ScriptingComponent::ReplaceSlotAsset, slot, std::move(asset));
 }
 
 auto SceneNode::Scripting::BindNodeParameter(const Slot& slot,
   const std::string_view name, const SceneNode& target) noexcept -> bool
 {
-  return Write(RequiresScripting(), &ScriptingComponent::BindNodeParameter,
-    slot, name, target.GetHandle());
+  return Write(node_->NodeHas<ScriptingComponent>(),
+    &ScriptingComponent::BindNodeParameter, slot, name, target.GetHandle());
 }
 
 auto SceneNode::Scripting::TryGetParameter(
   const Slot& slot, std::string_view name) const noexcept
   -> std::optional<std::reference_wrapper<const data::ScriptParam>>
 {
-  return SafeCall(RequiresScripting(),
-    [&](SafeCallState& state)
-      -> std::optional<std::reference_wrapper<const data::ScriptParam>> {
-      return state.scripting->TryGetParameter(slot, name);
-    });
+  const auto scripts = node_->Read<ScriptingComponent>();
+  return scripts ? scripts->get().TryGetParameter(slot, name) : std::nullopt;
 }
 
 auto SceneNode::Scripting::GetParameter(
@@ -1028,30 +616,22 @@ auto SceneNode::Scripting::GetParameter(
 auto SceneNode::Scripting::Parameters(const Slot& slot) const noexcept
   -> EffectiveParametersView
 {
-  return SafeCall(RequiresScripting(),
-    [&](SafeCallState& state) -> Slot::EffectiveParametersView {
-      return state.scripting->Parameters(slot);
-    });
+  const auto scripts = node_->Read<ScriptingComponent>();
+  return scripts ? scripts->get().Parameters(slot) : EffectiveParametersView {};
 }
 
 auto SceneNode::Scripting::MarkSlotReady(const Slot& slot,
   std::shared_ptr<const scripting::ScriptExecutable> executable) noexcept
   -> bool
 {
-  return Write(RequiresScripting(), &ScriptingComponent::MarkSlotReady, slot,
-    std::move(executable));
+  return Write(node_->NodeHas<ScriptingComponent>(),
+    &ScriptingComponent::MarkSlotReady, slot, std::move(executable));
 }
 
 auto SceneNode::Scripting::MarkSlotCompilationFailed(
   const Slot& slot, std::string diagnostic_message) noexcept -> bool
 {
-  return Write(RequiresScripting(),
+  return Write(node_->NodeHas<ScriptingComponent>(),
     &ScriptingComponent::MarkSlotCompilationFailed, slot,
     std::move(diagnostic_message));
-}
-
-auto SceneNode::Scripting::LogSafeCallError(const char* reason) const noexcept
-  -> void
-{
-  node_->LogSafeCallError(reason);
 }

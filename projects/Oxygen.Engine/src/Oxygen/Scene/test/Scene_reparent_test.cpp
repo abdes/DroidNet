@@ -203,7 +203,7 @@ protected:
   }
 
   // Helper: Get transform component from node
-  auto GetTransformComponent(SceneNode& node) const -> TransformComponent&
+  auto GetTransformComponent(SceneNode& node) const -> const TransformComponent&
   {
     return Present(node.GetImpl()).get().GetComponent<TransformComponent>();
   }
@@ -377,7 +377,7 @@ NOLINT_TEST_F(SceneReparentTest,
 
   // Assert: Transform should be marked dirty for recalculation
   EXPECT_TRUE(result);
-  auto& child_transform = GetTransformComponent(hierarchy.child);
+  const auto& child_transform = GetTransformComponent(hierarchy.child);
   EXPECT_TRUE(child_transform.IsDirty());
 }
 
@@ -398,7 +398,7 @@ NOLINT_TEST_F(SceneReparentTest,
   UpdateSceneTransforms(); // Update cached world transforms
 
   // Capture world transform before reparenting
-  auto& child_transform = GetTransformComponent(hierarchy.child);
+  const auto& child_transform = GetTransformComponent(hierarchy.child);
   const auto original_world_pos = child_transform.GetWorldPosition();
   const auto original_world_rot = child_transform.GetWorldRotation();
   const auto original_world_scale = child_transform.GetWorldScale();
@@ -842,7 +842,7 @@ NOLINT_TEST_F(SceneReparentTest,
   UpdateSceneTransforms();
 
   // Capture world transform before reparenting
-  auto& child_transform = GetTransformComponent(hierarchy.child);
+  const auto& child_transform = GetTransformComponent(hierarchy.child);
   const auto original_world_pos = child_transform.GetWorldPosition();
   const auto original_world_rot = child_transform.GetWorldRotation();
   const auto original_world_scale = child_transform.GetWorldScale();
@@ -871,7 +871,7 @@ NOLINT_TEST_F(
   constexpr auto kNear = 1.0e-4F;
   auto hierarchy = CreateDualParentWithChild();
   UpdateSceneTransforms();
-  auto& child_transform = GetTransformComponent(hierarchy.child);
+  const auto& child_transform = GetTransformComponent(hierarchy.child);
 
   ASSERT_TRUE(
     hierarchy.parentA.GetTransform().SetLocalPosition(MakeVec3(10, 0, 0)));
@@ -910,7 +910,7 @@ NOLINT_TEST_F(SceneReparentTest, ReparentNode_KeepsThePlaceOfANodeThatIgnoresIt)
   ASSERT_TRUE(scene_->ReparentNode(hierarchy.child, hierarchy.parentB, true));
   UpdateSceneTransforms();
 
-  auto& child_transform = GetTransformComponent(hierarchy.child);
+  const auto& child_transform = GetTransformComponent(hierarchy.child);
   GCHECK_F(
     ExpectVec3Near(child_transform.GetWorldPosition(), MakeVec3(1, 2, 3)));
 }

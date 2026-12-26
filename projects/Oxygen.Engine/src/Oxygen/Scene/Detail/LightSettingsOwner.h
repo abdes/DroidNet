@@ -6,57 +6,24 @@
 
 #pragma once
 
+#include <Oxygen/Scene/Detail/SettingsOwner.h>
 #include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
-#include <Oxygen/Scene/Light/LightValidation.h>
 
 namespace oxygen::scene::detail {
 
-//! The settings of a light component: everybody reads them, and only an
-//! interface of the node sets them.
-template <typename SettingsT> class LightSettingsOwner {
+//! The settings of a light component.
+template <typename SettingsT>
+class LightSettingsOwner : public SettingsOwner<SettingsT, LightChange> {
 public:
-  using Settings = SettingsT;
-  using Change = LightChange;
-
-  [[nodiscard]] auto GetSettings() const noexcept -> const Settings&
-  {
-    return settings_;
-  }
-
   //! The settings that all kinds of light have.
   [[nodiscard]] auto Common() const noexcept -> const CommonLightProperties&
   {
-    return settings_.common;
-  }
-
-  //! Takes over all settings, or none when they are not valid together.
-  auto Set(WriteKey /*key*/, const Settings& settings)
-    -> WriteResult<LightChange>
-  {
-    if (settings == settings_) {
-      return WriteResult<LightChange>::Same();
-    }
-    if (auto error = ValidateLight(settings)) {
-      return WriteResult<LightChange>::Refused(*std::move(error));
-    }
-    settings_ = settings;
-    return WriteResult<LightChange>::Changed();
+    return this->GetSettings().common;
   }
 
 protected:
-  LightSettingsOwner() = default;
-  explicit LightSettingsOwner(const Settings& settings)
-    : settings_(settings)
-  {
-  }
-  ~LightSettingsOwner() = default;
-
-  OXYGEN_DEFAULT_COPYABLE(LightSettingsOwner)
-  OXYGEN_DEFAULT_MOVABLE(LightSettingsOwner)
-
-private:
-  Settings settings_ {};
+  using SettingsOwner<SettingsT, LightChange>::SettingsOwner;
 };
 
 } // namespace oxygen::scene::detail

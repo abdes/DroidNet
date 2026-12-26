@@ -9,6 +9,7 @@
 #include <bitset>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -26,7 +27,7 @@
 #include <Oxygen/Base/ResourceHandle.h>
 #include <Oxygen/Base/ResourceTable.h>
 #include <Oxygen/Composition/ObjectMetadata.h>
-#include <Oxygen/Scene/Detail/Scene_safecall_impl.h>
+#include <Oxygen/Scene/Detail/Scene_safecall_impl.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/Internal/IMutationCollector.h>
 #include <Oxygen/Scene/Internal/MutationCollector.h>
@@ -248,17 +249,6 @@ auto Scene::IsOwnerOf(const SceneNode& node) const -> bool
   return !node.scene_weak_.expired() && node.scene_weak_.lock().get() == this;
 }
 
-void Scene::Clear() noexcept
-{
-  if (mutation_collector_ && script_slot_processor_) {
-    script_slot_processor_->QueueTrackedSlotDeactivations(*mutation_collector_);
-  }
-  nodes_->Clear();
-  root_nodes_.clear();
-  changed_nodes_.clear();
-  environment_.reset();
-}
-
 auto Scene::SetEnvironment(
   std::unique_ptr<SceneEnvironment> environment) noexcept -> void
 {
@@ -417,67 +407,49 @@ auto Scene::GetPrevSiblingUnsafe(SceneNode& node,
     node_impl->AsGraphNode().GetPrevSibling(), node);
 }
 
-auto Scene::LookupNodeImpl(NodeTable& nodes, const SceneNode& node) noexcept
-  -> SceneNodeImpl*
+auto Scene::FindToEdit(const SceneNode& node) const noexcept
+  -> observer_ptr<SceneNodeImpl>
 {
   CHECK_F(node.IsValid(), "expecting a valid node handle");
-  auto* const impl = nodes.FindExclusive(node.GetHandle());
+  auto* const impl = nodes_->FindExclusive(node.GetHandle());
   if (impl == nullptr) {
     DLOG_F(4, "Node {} is no longer there -> invalidate",
       oxygen::to_string_compact(node.GetHandle()));
     node.Invalidate();
   }
-  return impl;
+  return observer_ptr { impl };
 }
 
-auto Scene::NodeImplAt(NodeTable& nodes, const ResourceHandle& handle) noexcept
-  -> SceneNodeImpl&
+auto Scene::NodeToEdit(const ResourceHandle& handle) noexcept -> SceneNodeImpl&
 {
   CHECK_F(handle.IsValid(), "expecting a valid node handle");
-  auto* const impl = nodes.FindExclusive(handle);
+  auto* const impl = nodes_->FindExclusive(handle);
   CHECK_NOTNULL_F(impl, "expecting the node to exist");
   return *impl;
-}
-
-auto Scene::GetNodeImpl(const SceneNode& node) noexcept -> OptionalRefToImpl
-{
-  if (auto* impl = LookupNodeImpl(*nodes_, node)) {
-    return { *impl };
-  }
-  return std::nullopt;
 }
 
 auto Scene::GetNodeImpl(const SceneNode& node) const noexcept
   -> OptionalConstRefToImpl
 {
-  if (const auto* impl = LookupNodeImpl(*nodes_, node)) {
-    return { *impl };
+  if (const auto impl = FindToEdit(node); impl != nullptr) {
+    return std::cref(*impl);
   }
   return std::nullopt;
-}
-
-auto Scene::GetNodeImplRef(const ResourceHandle& handle) noexcept
-  -> SceneNodeImpl&
-{
-  return NodeImplAt(*nodes_, handle);
 }
 
 auto Scene::GetNodeImplRef(const ResourceHandle& handle) const noexcept
   -> const SceneNodeImpl&
 {
-  return NodeImplAt(*nodes_, handle);
-}
-
-auto Scene::TryGetNodeImpl(const ResourceHandle& handle) noexcept
-  -> SceneNodeImpl*
-{
-  return nodes_->FindExclusive(handle);
+  CHECK_F(handle.IsValid(), "expecting a valid node handle");
+  const auto impl = TryGetNodeImpl(handle);
+  CHECK_NOTNULL_F(impl, "expecting the node to exist");
+  return *impl;
 }
 
 auto Scene::TryGetNodeImpl(const ResourceHandle& handle) const noexcept
-  -> const SceneNodeImpl*
+  -> observer_ptr<const SceneNodeImpl>
 {
-  return nodes_->FindExclusive(handle);
+  return observer_ptr<const SceneNodeImpl> { nodes_->FindExclusive(handle) };
 }
 
 // Scenes are always owned by a shared_ptr, so shared_from_this() cannot throw.
@@ -507,8 +479,6 @@ auto Scene::Contains(const SceneNode& node) const noexcept -> bool
 }
 
 auto Scene::GetNodeCount() const noexcept -> size_t { return nodes_->Size(); }
-
-auto Scene::GetNodes() const noexcept -> const NodeTable& { return *nodes_; }
 
 auto Scene::IsEmpty() const noexcept -> bool { return nodes_->IsEmpty(); }
 
@@ -570,7 +540,7 @@ void Scene::AddRootNode(const NodeHandle& node)
     "duplicate root node detected");
   root_nodes_.push_back(node);
   // Without a parent, what it inherits is something else.
-  NoteChange(node, GetNodeImplRef(node));
+  NoteChange(node, NodeToEdit(node));
 }
 
 void Scene::RemoveRootNode(const NodeHandle& node)
@@ -656,7 +626,7 @@ void Scene::LinkChild(const NodeHandle& parent_handle,
     // Set the new child's next sibling to the current first child
     child_impl->AsGraphNode().SetNextSibling(first_child_handle);
     // Set the current first child's previous sibling to the new child
-    auto& first_child_impl = GetNodeImplRef(first_child_handle);
+    auto& first_child_impl = NodeToEdit(first_child_handle);
     first_child_impl.AsGraphNode().SetPrevSibling(child_handle);
   }
   // Set the new child's parent to the parent node
@@ -697,7 +667,7 @@ void Scene::UnlinkNode(
   // Update the parent's first_child pointer if this node_handle is the first
   // child
   if (parent_handle.IsValid()) {
-    auto& parent_impl = GetNodeImplRef(parent_handle);
+    auto& parent_impl = NodeToEdit(parent_handle);
     DLOG_F(3, "parent `{}`: {}", parent_impl.GetName(),
       to_string_compact(parent_handle));
     if (parent_impl.AsGraphNode().GetFirstChild() == node_handle) {
@@ -709,7 +679,7 @@ void Scene::UnlinkNode(
 
   // Update previous sibling's next_sibling pointer if it exists
   if (prev_sibling_handle.IsValid()) {
-    auto& prev_sibling_impl = GetNodeImplRef(prev_sibling_handle);
+    auto& prev_sibling_impl = NodeToEdit(prev_sibling_handle);
     DLOG_F(3, "prev sibling `{}`: {}", prev_sibling_impl.GetName(),
       to_string_compact(prev_sibling_handle));
     prev_sibling_impl.AsGraphNode().SetNextSibling(next_sibling_handle);
@@ -717,7 +687,7 @@ void Scene::UnlinkNode(
 
   // Update next sibling's prev_sibling pointer if it exists
   if (next_sibling_handle.IsValid()) {
-    auto& next_sibling_impl = GetNodeImplRef(next_sibling_handle);
+    auto& next_sibling_impl = NodeToEdit(next_sibling_handle);
     DLOG_F(3, "next sibling `{}`: {}", next_sibling_impl.GetName(),
       to_string_compact(next_sibling_handle));
     next_sibling_impl.AsGraphNode().SetPrevSibling(prev_sibling_handle);
@@ -740,7 +710,7 @@ void Scene::MarkSubtreeTransformDirty(const NodeHandle& root_handle)
   while (!waiting.empty()) {
     const auto handle = waiting.back();
     waiting.pop_back();
-    auto& node = GetNodeImplRef(handle);
+    auto& node = NodeToEdit(handle);
     NoteMoved(handle, node);
     for (auto child = node.AsGraphNode().GetFirstChild(); child.IsValid();
       child = GetNodeImplRef(child).AsGraphNode().GetNextSibling()) {
@@ -749,14 +719,9 @@ void Scene::MarkSubtreeTransformDirty(const NodeHandle& root_handle)
   }
 }
 
-auto Scene::Traverse() const -> NonMutatingTraversal
+auto Scene::Traverse() const -> SceneTraversal
 {
-  return NonMutatingTraversal(shared_from_this());
-}
-
-auto Scene::Traverse() -> MutatingTraversal
-{
-  return MutatingTraversal(shared_from_this());
+  return SceneTraversal(shared_from_this());
 }
 
 /*!
@@ -833,7 +798,7 @@ auto Scene::AsMutationCollector() const noexcept
 
 auto Scene::ResolveScriptSlot(const NodeHandle& node_handle,
   const RuntimeScriptSlotId slot_id) const noexcept
-  -> const ScriptingComponent::Slot*
+  -> observer_ptr<const ScriptingComponent::Slot>
 {
   if (!node_handle.IsValid() || !nodes_->Contains(node_handle)) {
     return nullptr;
@@ -847,7 +812,8 @@ auto Scene::ResolveScriptSlot(const NodeHandle& node_handle,
 
 auto Scene::NotifyObservers(const SceneMutationMask mutation_type,
   const NodeHandle& node_handle, const RuntimeScriptSlotId slot_id,
-  const ScriptingComponent::Slot* slot, const uint64_t sequence) const -> void
+  observer_ptr<const ScriptingComponent::Slot> slot,
+  const uint64_t sequence) const -> void
 {
   for (const auto& subscription : observers_) {
     if (subscription.observer == nullptr
@@ -874,9 +840,6 @@ auto Scene::NotifyObservers(const SceneMutationMask mutation_type,
       break;
     case SceneMutationMask::kLightChanged:
       subscription.observer->OnLightChanged(node_handle);
-      break;
-    case SceneMutationMask::kCameraChanged:
-      subscription.observer->OnCameraChanged(node_handle);
       break;
     case SceneMutationMask::kTransformChanged:
       subscription.observer->OnTransformChanged(node_handle);
@@ -906,24 +869,19 @@ auto Scene::SyncObservers() -> void
     internal::IMutationDispatcher::DispatchContext {
       .resolve_script_slot
       = [this](const NodeHandle& node_handle, const RuntimeScriptSlotId slot_id)
-        -> const ScriptingComponent::Slot* {
+        -> observer_ptr<const ScriptingComponent::Slot> {
         return ResolveScriptSlot(node_handle, slot_id);
       },
       .notify_script_observers
       = [this](const SceneMutationMask mutation_type,
           const NodeHandle& node_handle, const RuntimeScriptSlotId slot_id,
-          const ScriptingComponent::Slot* slot,
+          observer_ptr<const ScriptingComponent::Slot> slot,
           const uint64_t sequence) -> void {
         NotifyObservers(mutation_type, node_handle, slot_id, slot, sequence);
       },
       .notify_light_mutation = [this](const internal::LightMutation& mutation,
                                  const uint64_t sequence) -> void {
         NotifyObservers(SceneMutationMask::kLightChanged, mutation.node_handle,
-          RuntimeScriptSlotId {}, nullptr, sequence);
-      },
-      .notify_camera_mutation = [this](const internal::CameraMutation& mutation,
-                                  const uint64_t sequence) -> void {
-        NotifyObservers(SceneMutationMask::kCameraChanged, mutation.node_handle,
           RuntimeScriptSlotId {}, nullptr, sequence);
       },
       .notify_transform_mutation
@@ -963,8 +921,6 @@ auto Scene::GetMutationDispatchCounters() const noexcept
     .script_records_dispatched = counters.script_records_dispatched,
     .light_records_coalesced_in = counters.light_records_coalesced_in,
     .light_records_dispatched = counters.light_records_dispatched,
-    .camera_records_coalesced_in = counters.camera_records_coalesced_in,
-    .camera_records_dispatched = counters.camera_records_dispatched,
     .transform_records_coalesced_in = counters.transform_records_coalesced_in,
     .transform_records_dispatched = counters.transform_records_dispatched,
     .parent_records_coalesced_in = counters.parent_records_coalesced_in,

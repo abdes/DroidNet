@@ -102,12 +102,9 @@ struct LampScene {
     (void)bulb_node->GetLight<oxygen::scene::PointLight>().Attach();
     auto desk = scene->CreateNode("Desk");
     (void)desk.GetLight<oxygen::scene::PointLight>().Attach();
-    auto impl = lamp.GetImpl();
-    Assert::IsTrue(impl.has_value());
-    impl->get().AddComponent<oxygen::scene::SceneInstanceComponent>(nullptr,
-      nullptr, nullptr, std::vector<oxygen::data::SceneChange> {},
-      std::unordered_map<NodeId, oxygen::scene::NodeHandle> {
-        { MakeNodeId(3), bulb_node->GetHandle() } });
+    Assert::IsTrue(lamp.GetInstance().Attach({
+      .nodes = { { MakeNodeId(3), bulb_node->GetHandle() } },
+    }));
     NodeRegistry::Register(Id(7), lamp.GetHandle());
     NodeRegistry::Register(Id(8), desk.GetHandle());
     scene->Update();

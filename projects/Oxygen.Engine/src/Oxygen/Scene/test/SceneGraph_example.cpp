@@ -262,14 +262,11 @@ auto RunBasicSceneDemo(DemoState& state) -> void
   state.grandchild = *grandchild_opt;
   std::cout << "  * Grandchild:    'Grandchild' (under 'Child1')\n";
 
-  // Safe object access
-  const auto child2_obj = state.child2->GetImpl();
-  if (child2_obj) {
-    child2_obj->get().SetName("SecondChild");
-    std::cout << "  * Renamed:       'Child2' -> 'SecondChild'\n";
-  } else {
-    PrintErrorAndExit("Failed to get object for Child2");
+  // Safe renaming
+  if (!state.child2->SetName("SecondChild")) {
+    PrintErrorAndExit("Failed to rename Child2");
   }
+  std::cout << "  * Renamed:       'Child2' -> 'SecondChild'\n";
 
   // Safe flag access
   if (!state.child1->GetFlags().SetLocalValue(

@@ -826,10 +826,9 @@ namespace {
     mesh_node.GetRenderable().SetGeometry(std::make_shared<data::GeometryAsset>(
       data::AssetKey::FromVirtualPath("/test/Lighting/MipReceiver.ogeo"),
       geometry, std::vector<std::shared_ptr<data::Mesh>> { mesh }));
-    auto lens = camera.GetCameraAs<scene::PerspectiveCamera>();
-    ASSERT_TRUE(lens.has_value());
-    lens->get().SetFieldOfView(std::numbers::pi_v<float> / 2.0F);
-    lens->get().SetAspectRatio(1.0F);
+    auto lens = camera.GetCamera<scene::PerspectiveCamera>();
+    ASSERT_TRUE(lens.SetFieldOfView(std::numbers::pi_v<float> / 2.0F));
+    ASSERT_TRUE(lens.SetAspectRatio(1.0F));
     constexpr auto colors = std::array {
       Rgba8 { 65U, 129U, 193U, 255U },
       Rgba8 { 193U, 65U, 129U, 255U },

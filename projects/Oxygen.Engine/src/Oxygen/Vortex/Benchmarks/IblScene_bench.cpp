@@ -116,18 +116,15 @@ namespace {
     camera = recipe.main_camera;
     view.viewport.width = static_cast<float>(width);
     view.viewport.height = static_cast<float>(height);
-    auto lens = camera.GetCameraAs<scene::PerspectiveCamera>();
-    if (!lens) {
-      FAIL() << "Expected benchmark camera";
-    }
-    lens->get().SetViewport(view.viewport);
-    lens->get().SetAspectRatio(
-      static_cast<float>(width) / static_cast<float>(height));
+    auto lens = camera.GetCamera<scene::PerspectiveCamera>();
+    ASSERT_TRUE(lens.SetViewport(view.viewport));
+    ASSERT_TRUE(lens.SetAspectRatio(
+      static_cast<float>(width) / static_cast<float>(height)));
     auto second = scene->CreateNode("IBL benchmark secondary atmosphere light");
-    auto light = scene::DirectionalLightSettings {};
-    light.intensity_lux = 1000.0F;
-    light.atmosphere_light_slot = scene::AtmosphereLightSlot::kSecondary;
-    ASSERT_TRUE(second.GetLight<scene::DirectionalLight>().Attach(light));
+    ASSERT_TRUE(second.GetLight<scene::DirectionalLight>().Attach({
+      .intensity_lux = 1000.0F,
+      .atmosphere_light_slot = scene::AtmosphereLightSlot::kSecondary,
+    }));
     auto& sky
       = *scene->GetEnvironment()->TryGetSystem<scene::environment::SkyLight>();
     sky.SetSource(scene::environment::SkyLightSource::kCapturedScene);

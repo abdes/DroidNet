@@ -31,22 +31,6 @@ template <> struct MutationTraits<LightMutation> {
   }
 };
 
-template <> struct MutationTraits<CameraMutation> {
-  static constexpr bool kCoalescible = true;
-  using KeyType = NodeHandle;
-
-  [[nodiscard]] static auto Key(const CameraMutation& mutation) -> KeyType
-  {
-    return mutation.node_handle;
-  }
-
-  static auto Merge(CameraMutation& existing, const CameraMutation& next)
-    -> void
-  {
-    existing = next;
-  }
-};
-
 template <> struct MutationTraits<TransformMutation> {
   // Transform notifications are coalesced by node per sync.
   static constexpr bool kCoalescible = true;

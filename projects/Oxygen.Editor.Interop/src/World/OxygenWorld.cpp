@@ -1377,7 +1377,7 @@ namespace Oxygen::Interop::World {
     System::Numerics::Vector3 fogAlbedo, System::Numerics::Vector3 fogEmissive,
     int sortPriority)
   {
-    oxygen::scene::environment::LocalFogVolume volume;
+    oxygen::scene::environment::LocalFogVolumeSettings volume;
     try {
       volume = MakeLocalFogVolume({
         .enabled = enabled,

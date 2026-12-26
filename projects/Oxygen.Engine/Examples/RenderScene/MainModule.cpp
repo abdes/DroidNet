@@ -660,8 +660,8 @@ auto MainModule::StageFallbackScene() -> void
   Stage().Stage(std::make_shared<scene::Scene>("RenderScene"));
   auto staged_scene = Stage().GetStagedScene();
   auto camera_node = staged_scene->CreateNode("MainCamera");
-  auto camera = std::make_unique<scene::PerspectiveCamera>();
-  const bool attached = camera_node.AttachCamera(std::move(camera));
+  const bool attached
+    = camera_node.GetCamera<scene::PerspectiveCamera>().Attach();
   CHECK_F(attached, "Failed to attach PerspectiveCamera to MainCamera");
   auto tf = camera_node.GetTransform();
   tf.SetLocalPosition(kFallbackCameraPosition);

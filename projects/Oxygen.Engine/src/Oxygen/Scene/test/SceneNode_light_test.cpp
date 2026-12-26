@@ -21,9 +21,7 @@
 #include <Oxygen/Testing/GTest.h>
 
 using oxygen::scene::DirectionalLight;
-using oxygen::scene::DirectionalLightSettings;
 using oxygen::scene::PointLight;
-using oxygen::scene::PointLightSettings;
 using oxygen::scene::SpotLight;
 using oxygen::scene::SpotLightSettings;
 
@@ -43,11 +41,10 @@ NOLINT_TEST_F(SceneNodeLightTest, AttachLight_AttachesDirectionalLight)
 {
   // Arrange
   auto node = scene_->CreateNode("LightNode");
-  auto light = DirectionalLightSettings {};
   EXPECT_FALSE(node.HasLight());
 
   // Act
-  const bool attached = node.GetLight<DirectionalLight>().Attach(light);
+  const bool attached = node.GetLight<DirectionalLight>().Attach();
 
   // Assert
   EXPECT_TRUE(attached);
@@ -62,11 +59,10 @@ NOLINT_TEST_F(SceneNodeLightTest, AttachLight_AttachesPointLight)
 {
   // Arrange
   auto node = scene_->CreateNode("LightNode");
-  auto light = PointLightSettings {};
   EXPECT_FALSE(node.HasLight());
 
   // Act
-  const bool attached = node.GetLight<PointLight>().Attach(light);
+  const bool attached = node.GetLight<PointLight>().Attach();
 
   // Assert
   EXPECT_TRUE(attached);
@@ -81,11 +77,10 @@ NOLINT_TEST_F(SceneNodeLightTest, AttachLight_AttachesSpotLight)
 {
   // Arrange
   auto node = scene_->CreateNode("LightNode");
-  auto light = SpotLightSettings {};
   EXPECT_FALSE(node.HasLight());
 
   // Act
-  const bool attached = node.GetLight<SpotLight>().Attach(light);
+  const bool attached = node.GetLight<SpotLight>().Attach();
 
   // Assert
   EXPECT_TRUE(attached);
@@ -101,14 +96,12 @@ NOLINT_TEST_F(SceneNodeLightTest, AttachLight_FailsIfLightAlreadyExists)
 {
   // Arrange
   auto node = scene_->CreateNode("LightNode");
-  auto light1 = PointLightSettings {};
-  auto light2 = DirectionalLightSettings {};
 
-  EXPECT_TRUE(node.GetLight<PointLight>().Attach(light1));
+  EXPECT_TRUE(node.GetLight<PointLight>().Attach());
   EXPECT_TRUE(node.HasLight());
 
   // Act
-  const bool attached = node.GetLight<DirectionalLight>().Attach(light2);
+  const bool attached = node.GetLight<DirectionalLight>().Attach();
 
   // Assert
   EXPECT_FALSE(attached);
@@ -119,8 +112,7 @@ NOLINT_TEST_F(SceneNodeLightTest, DetachLight_RemovesLightComponent)
 {
   // Arrange
   auto node = scene_->CreateNode("LightNode");
-  auto light = PointLightSettings {};
-  EXPECT_TRUE(node.GetLight<PointLight>().Attach(light));
+  EXPECT_TRUE(node.GetLight<PointLight>().Attach());
   EXPECT_TRUE(node.HasLight());
 
   // Act
@@ -152,14 +144,12 @@ NOLINT_TEST_F(SceneNodeLightTest, ReplaceLight_ReplacesExistingLight)
 {
   // Arrange
   auto node = scene_->CreateNode("LightNode");
-  auto light1 = PointLightSettings {};
-  auto light2 = DirectionalLightSettings {};
 
-  EXPECT_TRUE(node.GetLight<PointLight>().Attach(light1));
+  EXPECT_TRUE(node.GetLight<PointLight>().Attach());
   EXPECT_TRUE(node.HasLight());
 
   // Act
-  const bool replaced = node.GetLight<DirectionalLight>().Replace(light2);
+  const bool replaced = node.GetLight<DirectionalLight>().Replace({});
 
   // Assert
   EXPECT_TRUE(replaced);
@@ -173,11 +163,10 @@ NOLINT_TEST_F(SceneNodeLightTest, ReplaceLight_NoLight_ActsLikeAttach)
 {
   // Arrange
   auto node = scene_->CreateNode("LightNode");
-  auto light = SpotLightSettings {};
   EXPECT_FALSE(node.HasLight());
 
   // Act
-  const bool replaced = node.GetLight<SpotLight>().Replace(light);
+  const bool replaced = node.GetLight<SpotLight>().Replace({});
 
   // Assert
   EXPECT_TRUE(replaced);
@@ -204,8 +193,7 @@ NOLINT_TEST_F(SceneNodeLightTest, GetLightAs_ReturnsNullOptOnTypeMismatch)
 {
   // Arrange
   auto node = scene_->CreateNode("LightNode");
-  auto light = PointLightSettings {};
-  ASSERT_TRUE(node.GetLight<PointLight>().Attach(light));
+  ASSERT_TRUE(node.GetLight<PointLight>().Attach());
 
   // Act
   const auto light_ref = node.GetLightAs<DirectionalLight>();
@@ -250,9 +238,9 @@ NOLINT_TEST_F(
 {
   auto node = scene_->CreateNode("Accepted point");
   ASSERT_TRUE(node.GetLight<PointLight>().Attach());
-  auto invalid = DirectionalLightSettings {};
-  invalid.intensity_lux = std::numeric_limits<float>::infinity();
-  EXPECT_FALSE(node.GetLight<DirectionalLight>().Replace(invalid));
+  EXPECT_FALSE(node.GetLight<DirectionalLight>().Replace({
+    .intensity_lux = std::numeric_limits<float>::infinity(),
+  }));
   EXPECT_TRUE(node.GetLightAs<PointLight>());
   EXPECT_FALSE(node.GetLightAs<DirectionalLight>());
 }

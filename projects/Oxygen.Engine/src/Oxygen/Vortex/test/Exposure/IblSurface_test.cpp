@@ -594,10 +594,10 @@ namespace {
     auto AddPrimarySun(const float lux) -> void
     {
       auto sun = scene->CreateNode("IBL sun");
-      auto light = scene::DirectionalLightSettings {};
-      light.atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary;
-      light.intensity_lux = lux;
-      ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Attach(light));
+      ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Attach({
+        .intensity_lux = lux,
+        .atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary,
+      }));
     }
 
     //! Records the IBL products published to the surface view on each render.
@@ -809,11 +809,10 @@ namespace {
     {
       view.viewport.width = static_cast<float>(width);
       view.viewport.height = static_cast<float>(height);
-      auto lens = camera.GetCameraAs<scene::PerspectiveCamera>();
-      ASSERT_HAS_VALUE(lens);
-      lens->get().SetAspectRatio(
-        static_cast<float>(width) / static_cast<float>(height));
-      lens->get().SetViewport(view.viewport);
+      auto lens = camera.GetCamera<scene::PerspectiveCamera>();
+      ASSERT_TRUE(lens.SetAspectRatio(
+        static_cast<float>(width) / static_cast<float>(height)));
+      ASSERT_TRUE(lens.SetViewport(view.viewport));
       framebuffer = Backend().CreateFramebuffer(
         graphics::FramebufferDesc {}.AddColorAttachment(
           CreateRegisteredTexture({

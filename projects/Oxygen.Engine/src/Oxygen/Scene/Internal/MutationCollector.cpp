@@ -95,18 +95,6 @@ namespace {
       });
     }
 
-    auto CollectCameraChanged(const NodeHandle& node_handle) -> void override
-    {
-      if (!enabled_) {
-        return;
-      }
-      mutations_.push_back(MutationRecord {
-        .sequence = next_sequence_++,
-        .payload = CameraMutation { .type = CameraMutationType::kChanged,
-          .node_handle = node_handle, },
-      });
-    }
-
     auto CollectTransformChanged(const NodeHandle& node_handle) -> void override
     {
       if (!enabled_) {

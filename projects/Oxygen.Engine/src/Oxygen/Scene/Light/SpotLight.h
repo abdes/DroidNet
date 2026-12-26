@@ -7,11 +7,14 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Scene/Detail/LightSettingsOwner.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
+#include <Oxygen/Scene/api_export.h>
 
 namespace oxygen::scene {
 
@@ -55,6 +58,10 @@ struct SpotLightSettings {
 
   auto operator==(const SpotLightSettings&) const -> bool = default;
 };
+
+//! Why these settings are not valid together; empty when they are.
+OXGN_SCN_NDAPI auto ValidateSettings(const SpotLightSettings& settings)
+  -> std::optional<EditError>;
 
 //! Spot light component for scene nodes.
 /*!

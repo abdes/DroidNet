@@ -275,10 +275,9 @@ NOLINT_TEST(PostProcessAuthoringTest,
   saved->SetFloat(key + ".camera.exposure.aperture_f", 2.0F);
   auto world = std::make_shared<scene::Scene>("Camera recipe");
   auto node = world->CreateNode("RecipeCamera");
-  auto camera = std::make_unique<scene::PerspectiveCamera>();
-  camera->SetExposure(
-    { .aperture_f = 8.0F, .shutter_rate = 60.0F, .iso = 200.0F });
-  ASSERT_TRUE(node.AttachCamera(std::move(camera)));
+  ASSERT_TRUE(node.GetCamera<scene::PerspectiveCamera>().Attach({
+    .exposure = { .aperture_f = 8.0F, .shutter_rate = 60.0F, .iso = 200.0F },
+  }));
   ASSERT_TRUE(node.GetTransform().SetLocalPosition({ 1.0F, 2.0F, 3.0F }));
   CameraSettingsService service;
   service.SetSceneActivationPolicy(SceneActivationPolicy::kExperimentOwned);

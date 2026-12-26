@@ -46,7 +46,6 @@
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/DirectionalLightResolver.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
-#include <Oxygen/Scene/Light/LightValidation.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneFlags.h>
 #include <Oxygen/Scene/SceneNode.h>
@@ -611,8 +610,7 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
   auto scene = MakeScene("DemoShell.CameraOnlyFallback");
   auto camera = scene->CreateNode("MainCamera");
   ASSERT_TRUE(camera.IsAlive());
-  ASSERT_TRUE(
-    camera.AttachCamera(std::make_unique<scene::PerspectiveCamera>()));
+  ASSERT_TRUE(camera.GetCamera<scene::PerspectiveCamera>().Attach());
 
   oxygen::testing::ScopedLogCapture capture(
     "EnvironmentSettingsService.CameraOnly", loguru::Verbosity_9);
@@ -1516,15 +1514,9 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
   scene->SetEnvironment(std::move(environment));
 
   auto local_fog_node = scene->CreateNode("SceneLocalFog");
-  const auto impl_opt = local_fog_node.GetImpl();
-  if (!impl_opt.has_value()) {
-    FAIL() << "Expected impl_opt to contain a value";
-  }
-  impl_opt->get().AddComponent<scene::environment::LocalFogVolume>();
-  auto& local_fog
-    = impl_opt->get().GetComponent<scene::environment::LocalFogVolume>();
-  local_fog.SetEnabled(true);
-  local_fog.SetRadialFogExtinction(0.02F);
+  EXPECT_TRUE(local_fog_node.GetLocalFog().Attach({
+    .radial_fog_extinction = 0.02F,
+  }));
 
   service_.SetRuntimeConfig(EnvironmentRuntimeConfig {
     .scene = observer_ptr { scene.get() },

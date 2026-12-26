@@ -48,7 +48,6 @@
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/LocalFogVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/Environment/SkyAtmosphere.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
@@ -288,21 +287,11 @@ protected:
 
     auto node = scene.CreateNode("SceneRendererPublicationTest.LocalFog");
     ASSERT_TRUE(node.IsAlive());
-    const auto impl = node.GetImpl();
-    if (!impl.has_value()) {
-      FAIL() << "Expected impl to have a value";
-    }
-    impl->get().AddComponent<oxygen::scene::environment::LocalFogVolume>();
-    auto& local_fog
-      = impl->get().GetComponent<oxygen::scene::environment::LocalFogVolume>();
-    local_fog.SetEnabled(true);
-    local_fog.SetRadialFogExtinction(0.45F);
-    local_fog.SetHeightFogExtinction(0.25F);
-    local_fog.SetFogAlbedo({
-      0.7F,
-      0.8F,
-      0.9F,
-    });
+    EXPECT_TRUE(node.GetLocalFog().Attach({
+      .radial_fog_extinction = 0.45F,
+      .height_fog_extinction = 0.25F,
+      .fog_albedo = { 0.7F, 0.8F, 0.9F },
+    }));
     node.GetTransform().SetLocalScale({
       2.0F,
       2.0F,
@@ -565,11 +554,9 @@ NOLINT_TEST_F(
   auto lamp = scene->CreateChildNode(group, "Lamp");
   ASSERT_HAS_VALUE(sun);
   ASSERT_HAS_VALUE(lamp);
-  auto sun_light = oxygen::scene::DirectionalLightSettings {};
-  sun_light.atmosphere_light_slot
-    = oxygen::scene::AtmosphereLightSlot::kPrimary;
-  ASSERT_TRUE(
-    sun->GetLight<oxygen::scene::DirectionalLight>().Attach(sun_light));
+  ASSERT_TRUE(sun->GetLight<oxygen::scene::DirectionalLight>().Attach({
+    .atmosphere_light_slot = oxygen::scene::AtmosphereLightSlot::kPrimary,
+  }));
   ASSERT_TRUE(lamp->GetLight<oxygen::scene::PointLight>().Attach());
   auto framebuffer
     = MakeFramebuffer("SceneRendererPublicationTest.HiddenGroup");
@@ -1425,8 +1412,7 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     });
   auto scene = std::make_shared<oxygen::scene::Scene>("ScissorPublication");
   auto camera = scene->CreateNode("Camera");
-  ASSERT_TRUE(
-    camera.AttachCamera(std::make_unique<oxygen::scene::PerspectiveCamera>()));
+  ASSERT_TRUE(camera.GetCamera<oxygen::scene::PerspectiveCamera>().Attach());
   frame.SetScene(oxygen::observer_ptr {
     scene.get(),
   });

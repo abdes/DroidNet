@@ -2,7 +2,7 @@
 
 - **Purpose:** Deliver
   [scene changes](../design/proposals/scene-changes/README.md).
-- **Status:** In progress on the branch `feature/scene-changes`. S2 is next.
+- **Status:** In progress on the branch `feature/scene-changes`. S3 is next.
 - **Reviewed:** Not yet
 
 At the end, whatever changes in a scene is noted, because C++ refuses to change
@@ -24,14 +24,14 @@ revisions come after them, because they can only count what is noted. The
 listeners come last, because the sun stops to listen only when it can compare.
 The slicing is final.
 
-| Slice             | Result                                                                     | Needs | Size      | State       | Proof                                 |
-| ----------------- | -------------------------------------------------------------------------- | ----- | --------- | ----------- | ------------------------------------- |
-| S1                | Lights, flags and scripts change only through their interface              | -     | 1 session | Done        | [Tests](#s1-lights-flags-and-scripts) |
-| S2                | So do cameras, fog volumes and instances, and a node is only to read       | S1    | 1 session | Not started | -                                     |
-| S3                | So does the environment                                                    | S1    | 1 session | Not started | -                                     |
-| S4                | The update counts revisions, the sun compares, and tools say who edits     | S2,S3 | 1 session | Not started | -                                     |
-| S5                | A teleport is no movement, and listeners hear exactly what the design says | S4    | 1 session | Not started | -                                     |
-| Full verification | Once, for the whole feature                                                | S5    | -         | Not started | -                                     |
+| Slice             | Result                                                                     | Needs | Size      | State       | Proof                                          |
+| ----------------- | -------------------------------------------------------------------------- | ----- | --------- | ----------- | ---------------------------------------------- |
+| S1                | Lights, flags and scripts change only through their interface              | -     | 1 session | Done        | [Tests](#s1-lights-flags-and-scripts)          |
+| S2                | So do cameras, fog volumes and instances, and a node is only to read       | S1    | 1 session | Done        | [Tests](#s2-cameras-fog-volumes-and-instances) |
+| S3                | So does the environment                                                    | S1    | 1 session | Not started | -                                              |
+| S4                | The update counts revisions, the sun compares, and tools say who edits     | S2,S3 | 1 session | Not started | -                                              |
+| S5                | A teleport is no movement, and listeners hear exactly what the design says | S4    | 1 session | Not started | -                                              |
+| Full verification | Once, for the whole feature                                                | S5    | -         | Not started | -                                              |
 
 In each slice, the callers in the engine, the examples and the interop of the
 editor change with the interface that they use.
@@ -69,16 +69,28 @@ The GPU tests that use lights run with the full verification.
 
 **What changes.** Interfaces for both kinds of camera and for local fog volumes.
 `Instance` gets the functions to edit it. `GetImpl`, `GetNodeImpl`,
-`GetNodeImplRef`, `TryGetNodeImpl`, `GetNodeComponents` and `Traverse` give out
-something to read, or are private.
+`GetNodeImplRef`, `TryGetNodeImpl` and `Traverse` give out something to read.
+`GetNodeComponents` and `GetNodes` are gone, and who gives a scene to one thread
+says so with `Scene::BelongsTo`.
 
-**What goes.** `AttachCamera`, `ReplaceCamera`, `GetCameraAs`, `Scene::Clear`,
-and `Renderable::OnWorldTransformUpdated`.
+**What goes.** `AttachCamera`, `ReplaceCamera`, `Scene::Clear`, the traversal
+that writes, `Renderable::OnWorldTransformUpdated`, and `OnCameraChanged` with
+its bit, because a camera notes nothing any more. `GetCameraAs` stays to read,
+as `GetLightAs` does.
 
 **Done when:**
 
 - P13 passes for every component on a node, and P21 for the new interfaces.
 - The camera of the examples can be moved, and the player shows a scene.
+
+**Proof.** 112 test programs pass, all but those that need a GPU. P13:
+`static_assert`s in `Scene_components_test.cpp`, for each component and for what
+a scene and a node give out. P21: `PerspectiveCameraIsSetThroughItsNode`,
+`OrthographicCameraIsSetThroughItsNode` and `EachValueIsSetAndChecked` of the
+fog. Over remote control, with `CameraSwitch`: the player shows the scene and
+switches its camera; in RenderScene the camera orbits, zooms and flies, and its
+angle, planes, projection and framing change. The interop of the editor is
+changed, and is built with the full verification.
 
 ## S3: the environment
 
@@ -119,8 +131,7 @@ before it collects its values.
 events. Physics puts a body that was teleported at its place, at rest. Scripts
 can teleport a node.
 
-**What goes.** `OnCameraChanged` with its bit, and the calls that tell listeners
-directly.
+**What goes.** The calls that tell listeners directly.
 
 **Done when:**
 

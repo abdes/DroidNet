@@ -63,7 +63,6 @@
 #include <Oxygen/Platform/Window.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/LocalFogVolume.h>
 #include <Oxygen/Scene/Environment/PostProcessVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/Environment/SkyAtmosphere.h>
@@ -649,23 +648,19 @@ auto MainModule::EnsureScene() -> void
 
   if (scene_options_.with_local_fog) {
     local_fog_volume_node_ = scene_->CreateNode("LocalFogVolume");
-    if (const auto impl = local_fog_volume_node_.GetImpl(); impl.has_value()) {
-      impl->get().AddComponent<scene::environment::LocalFogVolume>();
-      auto& local_fog
-        = impl->get().GetComponent<scene::environment::LocalFogVolume>();
-      local_fog.SetEnabled(true);
-      local_fog.SetRadialFogExtinction(2.60F);
-      local_fog.SetHeightFogExtinction(1.40F);
-      local_fog.SetHeightFogFalloff(0.22F);
-      local_fog.SetHeightFogOffset(-0.5F);
-      local_fog.SetFogPhaseG(0.15F);
-      local_fog.SetFogAlbedo({ 0.10F, 0.92F, 0.86F });
-      const auto local_fog_emissive_scale
-        = std::max(scene_options_.local_fog_emissive_scale, 0.0F);
-      local_fog.SetFogEmissive({ 7.5F * local_fog_emissive_scale,
-        0.4F * local_fog_emissive_scale, 5.5F * local_fog_emissive_scale });
-      local_fog.SetSortPriority(2);
-    }
+    const auto emissive_scale
+      = std::max(scene_options_.local_fog_emissive_scale, 0.0F);
+    const bool has_fog = local_fog_volume_node_.GetLocalFog().Attach({
+      .radial_fog_extinction = 2.60F,
+      .height_fog_extinction = 1.40F,
+      .height_fog_falloff = 0.22F,
+      .height_fog_offset = -0.5F,
+      .fog_phase_g = 0.15F,
+      .fog_albedo = { 0.10F, 0.92F, 0.86F },
+      .fog_emissive = glm::vec3 { 7.5F, 0.4F, 5.5F } * emissive_scale,
+      .sort_priority = 2,
+    });
+    CHECK_F(has_fog, "Failed to attach the local fog volume");
     // The volume's base radius is 5 m; scaled to 2.5 m beside the cube so
     // the camera stays outside it.
     local_fog_volume_node_.GetTransform().SetLocalPosition(
@@ -889,16 +884,20 @@ auto MainModule::BuildSidednessScene() -> void
   }
 
   directional_light_node_ = scene_->CreateNode("ValidationKeyLight");
-  auto light = scene::DirectionalLightSettings {};
-  light.common.affects_world = true;
-  light.common.casts_shadows = true;
-  light.common.shadow.bias = kSunShadowBias;
-  light.common.color_rgb = { 1.0F, 1.0F, 1.0F };
-  light.intensity_lux = 100000.0F;
-  light.atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary;
-  light.use_per_pixel_atmosphere_transmittance = false;
   CHECK_F(
-    directional_light_node_.GetLight<scene::DirectionalLight>().Attach(light));
+    directional_light_node_.GetLight<scene::DirectionalLight>().Attach({
+    .common = {
+      .affects_world = true,
+      .color_rgb = { 1.0F, 1.0F, 1.0F },
+      .casts_shadows = true,
+      .shadow = {
+        .bias = kSunShadowBias,
+      },
+    },
+    .intensity_lux = 100000.0F,
+    .atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary,
+    .use_per_pixel_atmosphere_transmittance = false,
+  }));
   directional_light_node_.GetTransform().SetLocalRotation(
     LookRotation({ -3.0F, -10.0F, 6.0F }, glm::vec3 { 0.0F }));
 
@@ -998,30 +997,38 @@ auto MainModule::EnsureLighting() -> void
   }
   if (!point_light_node_.IsAlive()) {
     point_light_node_ = scene_->CreateNode("PointFillLight");
-    auto light = scene::PointLightSettings {};
-    light.common.affects_world = true;
     // Contact shadows apply only to lights that cast shadows.
-    light.common.casts_shadows = scene_options_.with_contact_shadows;
-    light.common.color_rgb = { 0.35F, 0.60F, 1.0F };
-    light.common.shadow.contact_shadows = scene_options_.with_contact_shadows;
-    light.range = 8.0F;
-    light.luminous_flux_lm = 1800.0F;
-    CHECK_F(point_light_node_.GetLight<scene::PointLight>().Attach(light),
+    CHECK_F(point_light_node_.GetLight<scene::PointLight>().Attach({
+      .common = {
+        .affects_world = true,
+        .color_rgb = { 0.35F, 0.60F, 1.0F },
+        .casts_shadows = scene_options_.with_contact_shadows,
+        .shadow = {
+          .contact_shadows = scene_options_.with_contact_shadows,
+        },
+      },
+      .range = 8.0F,
+      .luminous_flux_lm = 1800.0F,
+    }),
       "Failed to attach PointLight to PointFillLight");
   }
   if (!spot_light_node_.IsAlive()) {
     spot_light_node_ = scene_->CreateNode("SpotRimLight");
-    auto light = scene::SpotLightSettings {};
-    light.common.affects_world = true;
     // Contact shadows apply only to lights that cast shadows.
-    light.common.casts_shadows = scene_options_.with_contact_shadows;
-    light.common.color_rgb = { 1.0F, 0.58F, 0.24F };
-    light.common.shadow.contact_shadows = scene_options_.with_contact_shadows;
-    light.range = 10.0F;
-    light.luminous_flux_lm = 1400.0F;
-    light.inner_cone_angle_radians = 0.35F;
-    light.outer_cone_angle_radians = 0.70F;
-    CHECK_F(spot_light_node_.GetLight<scene::SpotLight>().Attach(light),
+    CHECK_F(spot_light_node_.GetLight<scene::SpotLight>().Attach({
+      .common = {
+        .affects_world = true,
+        .color_rgb = { 1.0F, 0.58F, 0.24F },
+        .casts_shadows = scene_options_.with_contact_shadows,
+        .shadow = {
+          .contact_shadows = scene_options_.with_contact_shadows,
+        },
+      },
+      .range = 10.0F,
+      .inner_cone_angle_radians = 0.35F,
+      .outer_cone_angle_radians = 0.70F,
+      .luminous_flux_lm = 1400.0F,
+    }),
       "Failed to attach SpotLight to SpotRimLight");
   }
 
@@ -1148,8 +1155,7 @@ auto MainModule::EnsureCamera(uint32_t width, uint32_t height) -> void
   }
 
   if (!camera_node_.HasCamera()) {
-    auto camera = std::make_unique<PerspectiveCamera>();
-    const bool ok = camera_node_.AttachCamera(std::move(camera));
+    const bool ok = camera_node_.GetCamera<PerspectiveCamera>().Attach();
     CHECK_F(ok, "Failed to attach PerspectiveCamera");
   }
 
@@ -1169,11 +1175,10 @@ auto MainModule::EnsureCamera(uint32_t width, uint32_t height) -> void
     const float aspect = height > 0
       ? (static_cast<float>(width) / static_cast<float>(height))
       : 1.0F;
-    auto& cam = cam_ref->get();
+    auto cam = camera_node_.GetCamera<PerspectiveCamera>();
     cam.SetFieldOfView(glm::radians(55.0F));
     cam.SetAspectRatio(aspect);
-    cam.SetNearPlane(0.1F);
-    cam.SetFarPlane(chart_camera ? 100.0F : 2000.0F);
+    cam.SetClipPlanes(0.1F, chart_camera ? 100.0F : 2000.0F);
     cam.SetViewport(ViewPort {
       .top_left_x = 0.0F,
       .top_left_y = 0.0F,

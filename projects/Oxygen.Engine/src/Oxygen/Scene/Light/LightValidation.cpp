@@ -18,7 +18,6 @@
 #include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
-#include <Oxygen/Scene/Light/LightValidation.h>
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
 
@@ -209,13 +208,14 @@ namespace {
   }
 } // namespace
 
-auto ValidateLight(const DirectionalLightSettings& light)
+auto ValidateSettings(const DirectionalLightSettings& light)
   -> std::optional<EditError>
 {
   return ValidateDirectional(light);
 }
 
-auto ValidateLight(const PointLightSettings& light) -> std::optional<EditError>
+auto ValidateSettings(const PointLightSettings& light)
+  -> std::optional<EditError>
 {
   if (auto error = ValidateCommon(light.common)) {
     return error;
@@ -231,7 +231,8 @@ auto ValidateLight(const PointLightSettings& light) -> std::optional<EditError>
   return {};
 }
 
-auto ValidateLight(const SpotLightSettings& light) -> std::optional<EditError>
+auto ValidateSettings(const SpotLightSettings& light)
+  -> std::optional<EditError>
 {
   if (auto error = ValidateCommon(light.common)) {
     return error;

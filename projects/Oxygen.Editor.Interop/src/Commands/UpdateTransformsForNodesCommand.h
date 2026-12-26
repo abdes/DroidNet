@@ -7,6 +7,7 @@
 #pragma once
 #pragma managed(push, off)
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 
@@ -38,17 +39,11 @@ namespace oxygen::interop::module {
     if (!context.Scene)
       return;
 
-    for (const auto& handle : nodes_) {
-      auto sceneNode = context.Scene->GetNode(handle);
-      if (!sceneNode || !sceneNode->IsAlive())
-        continue;
-
-      auto impl_opt = context.Scene->GetNodeImpl(*sceneNode);
-      if (impl_opt.has_value()) {
-        auto& impl = impl_opt->get();
-        // Update transforms for this node's subtree (best-effort)
-        impl.UpdateTransforms(*context.Scene);
-      }
+    // Only the update of the scene computes places in the world.
+    if (std::ranges::any_of(nodes_, [&context](const auto& handle) -> bool {
+          return context.Scene->GetNode(handle).has_value();
+        })) {
+      context.Scene->Update();
     }
   }
 

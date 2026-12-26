@@ -377,20 +377,18 @@ struct MixedExposureBenchmarkScene {
   }
 
   result.key_light = scene.CreateNode("KeyLight");
-  auto spot = scene::SpotLightSettings {};
-  spot.common.affects_world = true;
-  spot.common.casts_shadows = true;
-  spot.common.color_rgb = {
-    1.0F,
-    .98F,
-    .95F,
-  };
-  spot.luminous_flux_lm = 5000.0F;
-  spot.range = 250.0F;
-  spot.source_radius = .4F;
-  spot.inner_cone_angle_radians = glm::radians(35.0F);
-  spot.outer_cone_angle_radians = glm::radians(45.0F);
-  CHECK_F(result.key_light.GetLight<scene::SpotLight>().Attach(spot));
+  CHECK_F(result.key_light.GetLight<scene::SpotLight>().Attach({
+    .common = {
+      .affects_world = true,
+      .color_rgb = { 1.0F, .98F, .95F },
+      .casts_shadows = true,
+    },
+    .range = 250.0F,
+    .inner_cone_angle_radians = glm::radians(35.0F),
+    .outer_cone_angle_radians = glm::radians(45.0F),
+    .source_radius = .4F,
+    .luminous_flux_lm = 5000.0F,
+  }));
   result.key_light.GetTransform().SetLocalPosition({
     3.0F,
     3.0F,
@@ -411,18 +409,16 @@ struct MixedExposureBenchmarkScene {
       glm::normalize(glm::cross(space::move::Forward, key_direction))));
 
   result.fill_light = scene.CreateNode("FillLight");
-  auto point = scene::PointLightSettings {};
-  point.common.affects_world = true;
-  point.common.casts_shadows = true;
-  point.common.color_rgb = {
-    .7F,
-    .85F,
-    1.0F,
-  };
-  point.luminous_flux_lm = 2000.0F;
-  point.range = 300.0F;
-  point.source_radius = .2F;
-  CHECK_F(result.fill_light.GetLight<scene::PointLight>().Attach(point));
+  CHECK_F(result.fill_light.GetLight<scene::PointLight>().Attach({
+    .common = {
+      .affects_world = true,
+      .color_rgb = { .7F, .85F, 1.0F },
+      .casts_shadows = true,
+    },
+    .range = 300.0F,
+    .source_radius = .2F,
+    .luminous_flux_lm = 2000.0F,
+  }));
   result.fill_light.GetTransform().SetLocalPosition({
     -2.0F,
     2.0F,
@@ -430,13 +426,13 @@ struct MixedExposureBenchmarkScene {
   });
 
   result.sun = scene.CreateNode("AtmosphereProofSun");
-  auto sun = scene::DirectionalLightSettings {};
-  sun.intensity_lux = 110000.0F;
-  sun.atmosphere_light_slot = oxygen::scene::AtmosphereLightSlot::kPrimary;
-
-  sun.atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary;
-  sun.common.casts_shadows = true;
-  CHECK_F(result.sun.GetLight<scene::DirectionalLight>().Attach(sun));
+  CHECK_F(result.sun.GetLight<scene::DirectionalLight>().Attach({
+    .common = {
+      .casts_shadows = true,
+    },
+    .intensity_lux = 110000.0F,
+    .atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary,
+  }));
   const auto sun_direction = glm::normalize(glm::vec3 {
     0.0F,
     .5F,
@@ -488,10 +484,16 @@ struct MixedExposureBenchmarkScene {
   fog.SetVolumetricFogScatteringDistribution(.1F);
 
   auto local_node = scene.CreateNode("VisualReviewLocalFog");
-  auto local_impl = local_node.GetImpl();
-  CHECK_F(local_impl.has_value());
-  auto& local
-    = local_impl->get().AddComponent<scene::environment::LocalFogVolume>();
+  CHECK_F(local_node.GetLocalFog().Attach({
+    .enabled = false,
+    .radial_fog_extinction = .9F,
+    .height_fog_extinction = .45F,
+    .height_fog_falloff = .5F,
+    .height_fog_offset = -.5F,
+    .fog_phase_g = .1F,
+    .fog_albedo = { .45F, .6F, .8F },
+    .fog_emissive = { 0.0F, 0.0F, 0.0F },
+  }));
   local_node.GetTransform().SetLocalPosition({
     -1.75F,
     -.25F,
@@ -502,31 +504,15 @@ struct MixedExposureBenchmarkScene {
     .45F,
     .3F,
   });
-  local.SetEnabled(false);
-  local.SetRadialFogExtinction(.9F);
-  local.SetHeightFogExtinction(.45F);
-  local.SetHeightFogFalloff(.5F);
-  local.SetHeightFogOffset(-.5F);
-  local.SetFogAlbedo({
-    .45F,
-    .6F,
-    .8F,
-  });
-  local.SetFogEmissive({
-    0.0F,
-    0.0F,
-    0.0F,
-  });
-  local.SetFogPhaseG(.1F);
 
   const auto camera = [&](const char* name, const glm::vec3 position,
                         const float near_plane) -> scene::SceneNode {
     auto node = scene.CreateNode(name);
-    auto lens = std::make_unique<scene::PerspectiveCamera>();
-    lens->SetFieldOfView(glm::radians(45.0F));
-    lens->SetNearPlane(near_plane);
-    lens->SetFarPlane(100.0F);
-    CHECK_F(node.AttachCamera(std::move(lens)));
+    CHECK_F(node.GetCamera<scene::PerspectiveCamera>().Attach({
+      .fov_y = glm::radians(45.0F),
+      .near_plane = near_plane,
+      .far_plane = 100.0F,
+    }));
     node.GetTransform().SetLocalPosition(position);
     const auto target = glm::vec3 {
       -.75F,

@@ -43,7 +43,6 @@
 
 namespace oxygen::vortex::testing::exposure {
 
-using graphics::Framebuffer;
 using graphics::FramebufferDesc;
 using graphics::ResourceStates;
 
@@ -216,18 +215,13 @@ auto ExposureBaselineScenario::ConfigureScene() -> void
     };
     sun = recipe.sun;
     for (unsigned index = 0U; index < view_count; ++index) {
-      const auto camera_lens
-        = cameras.at(index).GetCameraAs<scene::PerspectiveCamera>();
-      if (!camera_lens.has_value()) {
-        FAIL() << "Expected a perspective camera";
-      }
-      auto& lens = camera_lens->get();
+      auto lens = cameras.at(index).GetCamera<scene::PerspectiveCamera>();
       auto viewport = fixture_.view.viewport;
       viewport.width = static_cast<float>(width >> index);
       viewport.height = static_cast<float>(height >> index);
-      lens.SetViewport(viewport);
-      lens.SetAspectRatio(
-        static_cast<float>(width) / static_cast<float>(height));
+      ASSERT_TRUE(lens.SetViewport(viewport));
+      ASSERT_TRUE(lens.SetAspectRatio(
+        static_cast<float>(width) / static_cast<float>(height)));
     }
     fixture_.settings = scene::ExposureSettings {};
     fixture_.settings.key = 12.5F;
@@ -245,10 +239,11 @@ auto ExposureBaselineScenario::ConfigureScene() -> void
     if (!camera_lens.has_value()) {
       FAIL() << "Expected a perspective camera";
     }
-    auto& lens = camera_lens->get();
+    const auto& lens = camera_lens->get();
     ASSERT_FLOAT_EQ(lens.GetAspectRatio(), 1.0F);
     ASSERT_FLOAT_EQ(lens.GetFieldOfView(), 1.0F);
-    lens.SetViewport(fixture_.view.viewport);
+    fixture_.camera.GetCamera<scene::PerspectiveCamera>().SetViewport(
+      fixture_.view.viewport);
     fixture_.SetSurface(data::MaterialDomain::kOpaque, .25F);
     auto& sky = fixture_.scene->GetEnvironment()
                   ->AddSystem<scene::environment::SkyAtmosphere>();

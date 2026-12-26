@@ -7,11 +7,14 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Scene/Detail/LightSettingsOwner.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
+#include <Oxygen/Scene/api_export.h>
 
 namespace oxygen::scene {
 
@@ -53,6 +56,14 @@ struct DirectionalLightSettings {
 
   auto operator==(const DirectionalLightSettings&) const -> bool = default;
 };
+
+//! Why these settings are not valid together; empty when they are.
+/*!
+ Whether another light of a scene has the same atmosphere slot is for the
+ interface of the node to say, which knows the scene.
+*/
+OXGN_SCN_NDAPI auto ValidateSettings(const DirectionalLightSettings& settings)
+  -> std::optional<EditError>;
 
 //! Directional light component for scene nodes.
 /*!

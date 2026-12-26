@@ -2376,25 +2376,21 @@ auto EnvironmentSettingsService::AddLocalFogVolume() -> void
 
   auto node = config_.scene->CreateNode(
     "Local Fog Volume " + std::to_string(local_fog_volumes_.size() + 1));
-  const auto impl_opt = node.GetImpl();
-  if (!impl_opt.has_value()) {
+  const auto local_fog = scene::environment::LocalFogVolumeSettings {};
+  if (!node.GetLocalFog().Attach(local_fog)) {
     return;
   }
-
-  impl_opt->get().AddComponent<scene::environment::LocalFogVolume>();
-  const auto& local_fog
-    = impl_opt->get().GetComponent<scene::environment::LocalFogVolume>();
   local_fog_volumes_.push_back(LocalFogVolumeUiState {
     .node = node,
-    .enabled = local_fog.IsEnabled(),
-    .radial_fog_extinction = local_fog.GetRadialFogExtinction(),
-    .height_fog_extinction = local_fog.GetHeightFogExtinction(),
-    .height_fog_falloff = local_fog.GetHeightFogFalloff(),
-    .height_fog_offset = local_fog.GetHeightFogOffset(),
-    .fog_phase_g = local_fog.GetFogPhaseG(),
-    .fog_albedo = local_fog.GetFogAlbedo(),
-    .fog_emissive = local_fog.GetFogEmissive(),
-    .sort_priority = local_fog.GetSortPriority(),
+    .enabled = local_fog.enabled,
+    .radial_fog_extinction = local_fog.radial_fog_extinction,
+    .height_fog_extinction = local_fog.height_fog_extinction,
+    .height_fog_falloff = local_fog.height_fog_falloff,
+    .height_fog_offset = local_fog.height_fog_offset,
+    .fog_phase_g = local_fog.fog_phase_g,
+    .fog_albedo = local_fog.fog_albedo,
+    .fog_emissive = local_fog.fog_emissive,
+    .sort_priority = local_fog.sort_priority,
   });
   selected_local_fog_volume_index_
     = static_cast<int>(local_fog_volumes_.size()) - 1;
@@ -3170,10 +3166,8 @@ auto EnvironmentSettingsService::ApplyPendingChanges() -> void
 
   if (apply_local_fog && config_.scene) {
     for (const auto& removed_handle : removed_local_fog_nodes_) {
-      if (auto* node_impl = config_.scene->TryGetNodeImpl(removed_handle);
-        node_impl
-        && node_impl->HasComponent<scene::environment::LocalFogVolume>()) {
-        node_impl->RemoveComponent<scene::environment::LocalFogVolume>();
+      if (const auto node = config_.scene->GetNode(removed_handle)) {
+        node->GetLocalFog().Detach();
       }
     }
     removed_local_fog_nodes_.clear();
@@ -3182,27 +3176,17 @@ auto EnvironmentSettingsService::ApplyPendingChanges() -> void
       if (!entry.node.IsAlive()) {
         continue;
       }
-      const auto impl_opt = entry.node.GetImpl();
-      if (!impl_opt.has_value()) {
-        continue;
-      }
-
-      auto& node_impl = impl_opt->get();
-      if (!node_impl.HasComponent<scene::environment::LocalFogVolume>()) {
-        node_impl.AddComponent<scene::environment::LocalFogVolume>();
-      }
-
-      auto& local_fog
-        = node_impl.GetComponent<scene::environment::LocalFogVolume>();
-      local_fog.SetEnabled(entry.enabled);
-      local_fog.SetRadialFogExtinction(entry.radial_fog_extinction);
-      local_fog.SetHeightFogExtinction(entry.height_fog_extinction);
-      local_fog.SetHeightFogFalloff(entry.height_fog_falloff);
-      local_fog.SetHeightFogOffset(entry.height_fog_offset);
-      local_fog.SetFogPhaseG(entry.fog_phase_g);
-      local_fog.SetFogAlbedo(entry.fog_albedo);
-      local_fog.SetFogEmissive(entry.fog_emissive);
-      local_fog.SetSortPriority(entry.sort_priority);
+      entry.node.GetLocalFog().Replace({
+        .enabled = entry.enabled,
+        .radial_fog_extinction = entry.radial_fog_extinction,
+        .height_fog_extinction = entry.height_fog_extinction,
+        .height_fog_falloff = entry.height_fog_falloff,
+        .height_fog_offset = entry.height_fog_offset,
+        .fog_phase_g = entry.fog_phase_g,
+        .fog_albedo = entry.fog_albedo,
+        .fog_emissive = entry.fog_emissive,
+        .sort_priority = entry.sort_priority,
+      });
     }
   }
 

@@ -131,11 +131,11 @@ protected:
     -> oxygen::scene::SceneNode
   {
     auto node = scene.CreateNode("OffscreenCamera");
-    auto camera = std::make_unique<PerspectiveCamera>();
-    camera->SetNearPlane(0.1F);
-    camera->SetFarPlane(100.0F);
-    camera->SetViewport(MakeView().viewport);
-    EXPECT_TRUE(node.AttachCamera(std::move(camera)));
+    EXPECT_TRUE(node.GetCamera<PerspectiveCamera>().Attach({
+      .near_plane = 0.1F,
+      .far_plane = 100.0F,
+      .viewport = MakeView().viewport,
+    }));
     scene.Update();
     return node;
   }

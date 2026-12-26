@@ -15,15 +15,13 @@
 #include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
-#include <Oxygen/Scene/SceneNodeImpl.h>
 #include <Oxygen/Scene/test/SceneTest.h>
 #include <Oxygen/Testing/GTest.h>
 
 using oxygen::TypeId;
-using oxygen::scene::Scene;
 using oxygen::scene::SceneNode;
 using oxygen::scene::detail::TransformComponent;
-using oxygen::scene::testing::Present;
+using oxygen::scene::testing::OpenScene;
 
 //------------------------------------------------------------------------------
 // Anonymous namespace for test isolation
@@ -115,10 +113,11 @@ public:
 private:
   auto Component() -> TransformComponent&
   {
-    return Present(node_.GetImpl()).get().GetComponent<TransformComponent>();
+    return scene_->NodeToEdit(node_.GetHandle())
+      .GetComponent<TransformComponent>();
   }
 
-  std::shared_ptr<Scene> scene_ { std::make_shared<Scene>("scene") };
+  std::shared_ptr<OpenScene> scene_ { std::make_shared<OpenScene>("scene") };
   SceneNode node_ { scene_->CreateNode("node") };
 };
 

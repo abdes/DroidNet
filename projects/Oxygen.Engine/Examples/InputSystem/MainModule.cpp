@@ -121,8 +121,8 @@ auto MainModule::StageInitialScene() -> void
   const auto staged_scene = Stage().GetStagedScene();
 
   main_camera_ = staged_scene->CreateNode("MainCamera");
-  auto camera = std::make_unique<scene::PerspectiveCamera>();
-  const bool attached = main_camera_.AttachCamera(std::move(camera));
+  const bool attached
+    = main_camera_.GetCamera<scene::PerspectiveCamera>().Attach();
   CHECK_F(attached, "Failed to attach PerspectiveCamera to MainCamera");
   auto tf = main_camera_.GetTransform();
   tf.SetLocalPosition(Vec3 { 0.0F, -6.0F, 3.0F });

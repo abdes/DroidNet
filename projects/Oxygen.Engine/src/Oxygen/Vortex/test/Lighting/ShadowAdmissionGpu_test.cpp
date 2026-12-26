@@ -91,12 +91,16 @@ namespace {
     auto AddPoint(unsigned index) -> scene::SceneNode
     {
       auto node = scene->CreateNode("Admission point " + std::to_string(index));
-      auto light = scene::PointLightSettings {};
-      light.range = 3.0F;
-      light.luminous_flux_lm = 1.0F;
-      light.common.casts_shadows = true;
-      light.common.shadow.resolution_hint = scene::ShadowResolutionHint::kLow;
-      EXPECT_TRUE(node.GetLight<scene::PointLight>().Attach(light));
+      EXPECT_TRUE(node.GetLight<scene::PointLight>().Attach({
+        .common = {
+          .casts_shadows = true,
+          .shadow = {
+            .resolution_hint = scene::ShadowResolutionHint::kLow,
+          },
+        },
+        .range = 3.0F,
+        .luminous_flux_lm = 1.0F,
+      }));
       return node;
     }
   };
@@ -472,13 +476,17 @@ namespace {
     // Projected spots retain caster slope bias; cube hardware PCF applies
     // its bias on receivers and would no longer exercise this regression.
     auto light = scene->CreateNode("Normal regression spot");
-    auto spot = scene::SpotLightSettings {};
-    spot.range = 3.0F;
-    spot.luminous_flux_lm = 1.0F;
-    spot.common.casts_shadows = true;
-    spot.common.shadow.bias = 0.1F;
-    spot.common.shadow.resolution_hint = scene::ShadowResolutionHint::kLow;
-    ASSERT_TRUE(light.GetLight<scene::SpotLight>().Attach(spot));
+    ASSERT_TRUE(light.GetLight<scene::SpotLight>().Attach({
+      .common = {
+        .casts_shadows = true,
+        .shadow = {
+          .bias = 0.1F,
+          .resolution_hint = scene::ShadowResolutionHint::kLow,
+        },
+      },
+      .range = 3.0F,
+      .luminous_flux_lm = 1.0F,
+    }));
     ASSERT_TRUE(light.GetTransform().SetLocalRotation(
       glm::quat { 0.70710678F, 0.70710678F, 0, 0 }));
     SetSurface(data::MaterialDomain::kOpaque);
@@ -592,12 +600,16 @@ namespace {
     }
     for (unsigned index = 0U; index < 9U; ++index) {
       auto node = scene->CreateNode("Admission spot " + std::to_string(index));
-      auto light = scene::SpotLightSettings {};
-      light.range = 3.0F;
-      light.luminous_flux_lm = 1.0F;
-      light.common.casts_shadows = true;
-      light.common.shadow.resolution_hint = scene::ShadowResolutionHint::kLow;
-      ASSERT_TRUE(node.GetLight<scene::SpotLight>().Attach(light));
+      ASSERT_TRUE(node.GetLight<scene::SpotLight>().Attach({
+        .common = {
+          .casts_shadows = true,
+          .shadow = {
+            .resolution_hint = scene::ShadowResolutionHint::kLow,
+          },
+        },
+        .range = 3.0F,
+        .luminous_flux_lm = 1.0F,
+      }));
       node.GetTransform().SetLocalRotation(
         glm::quat { 0.70710678F, 0.70710678F, 0, 0 });
     }
@@ -693,9 +705,8 @@ namespace {
     constexpr unsigned extent = 129U;
     constexpr unsigned center = (extent / 2U * extent) + (extent / 2U);
     view.viewport.width = view.viewport.height = static_cast<float>(extent);
-    const auto perspective = camera.GetCameraAs<scene::PerspectiveCamera>();
-    ASSERT_HAS_VALUE(perspective);
-    perspective->get().SetViewport(view.viewport);
+    ASSERT_TRUE(
+      camera.GetCamera<scene::PerspectiveCamera>().SetViewport(view.viewport));
     auto output = CreateRegisteredTexture({
       .width = extent,
       .height = extent,
@@ -770,9 +781,8 @@ namespace {
     constexpr unsigned extent = 129U;
     constexpr unsigned center = (extent / 2U * extent) + (extent / 2U);
     view.viewport.width = view.viewport.height = static_cast<float>(extent);
-    const auto perspective = camera.GetCameraAs<scene::PerspectiveCamera>();
-    ASSERT_HAS_VALUE(perspective);
-    perspective->get().SetViewport(view.viewport);
+    ASSERT_TRUE(
+      camera.GetCamera<scene::PerspectiveCamera>().SetViewport(view.viewport));
     auto output = CreateRegisteredTexture({
       .width = extent,
       .height = extent,
@@ -822,12 +832,15 @@ namespace {
       is_spot = spot;
       SCOPED_TRACE(spot);
       if (spot) {
-        auto candidate = scene::SpotLightSettings {};
-        candidate.luminous_flux_lm = 1.0F;
-        candidate.common.casts_shadows = true;
-        candidate.common.shadow.resolution_hint
-          = scene::ShadowResolutionHint::kLow;
-        ASSERT_TRUE(light.GetLight<scene::SpotLight>().Replace(candidate));
+        ASSERT_TRUE(light.GetLight<scene::SpotLight>().Replace({
+          .common = {
+            .casts_shadows = true,
+            .shadow = {
+              .resolution_hint = scene::ShadowResolutionHint::kLow,
+            },
+          },
+          .luminous_flux_lm = 1.0F,
+        }));
         // Rotate local -Y onto the light-to-receiver vector (-2, 0, -1).
         ASSERT_TRUE(light.GetTransform().SetLocalRotation(
           glm::quat { 0.70710678F, 0.31622777F, 0.0F, -0.63245553F }));
@@ -900,9 +913,11 @@ namespace {
     EXPECT_GT(rejected.last_requested, rejected.last_available);
     EXPECT_LE(rejected.allocated, rejected.limits.total);
     for (auto& extra : extras) {
-      auto disabled = scene::PointLightSettings {};
-      disabled.common.affects_world = false;
-      ASSERT_TRUE(extra.GetLight<scene::PointLight>().Replace(disabled));
+      ASSERT_TRUE(extra.GetLight<scene::PointLight>().Replace({
+        .common = {
+          .affects_world = false,
+        },
+      }));
     }
     ASSERT_NO_FATAL_FAILURE(RenderSurface(false, 0.0F, 1U));
     EXPECT_GT(ReadFloatTexture(*probe->color).at(0).at(0), 1.0e-6F);
@@ -925,12 +940,16 @@ namespace {
     }
     for (unsigned index = 0; index < 9; ++index) {
       auto node = scene->CreateNode("Shared spot " + std::to_string(index));
-      auto light = scene::SpotLightSettings {};
-      light.range = 3;
-      light.luminous_flux_lm = 1;
-      light.common.casts_shadows = true;
-      light.common.shadow.resolution_hint = scene::ShadowResolutionHint::kLow;
-      ASSERT_TRUE(node.GetLight<scene::SpotLight>().Attach(light));
+      ASSERT_TRUE(node.GetLight<scene::SpotLight>().Attach({
+        .common = {
+          .casts_shadows = true,
+          .shadow = {
+            .resolution_hint = scene::ShadowResolutionHint::kLow,
+          },
+        },
+        .range = 3,
+        .luminous_flux_lm = 1,
+      }));
       ASSERT_TRUE(node.GetTransform().SetLocalRotation(
         glm::quat { 0.70710678F, 0.70710678F, 0, 0 }));
     }
@@ -1094,12 +1113,16 @@ namespace {
     RetainedShadowReadbackSurvivesUnsubmittedFrameSlotRollovers)
   {
     auto light = scene->CreateNode("Retained capture spot");
-    auto spot = scene::SpotLightSettings {};
-    spot.range = 3;
-    spot.luminous_flux_lm = 1;
-    spot.common.casts_shadows = true;
-    spot.common.shadow.resolution_hint = scene::ShadowResolutionHint::kLow;
-    ASSERT_TRUE(light.GetLight<scene::SpotLight>().Attach(spot));
+    ASSERT_TRUE(light.GetLight<scene::SpotLight>().Attach({
+      .common = {
+        .casts_shadows = true,
+        .shadow = {
+          .resolution_hint = scene::ShadowResolutionHint::kLow,
+        },
+      },
+      .range = 3,
+      .luminous_flux_lm = 1,
+    }));
     ASSERT_TRUE(light.GetTransform().SetLocalRotation(
       glm::quat { 0.70710678F, 0.70710678F, 0, 0 }));
     SetSurface(data::MaterialDomain::kOpaque);

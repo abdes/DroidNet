@@ -84,7 +84,7 @@ NOLINT_TEST_F(ExposureLightingGpuTest,
       .width = static_cast<float>(width),
       .height = static_cast<float>(height),
     };
-    auto& lens = camera.GetCameraAs<scene::PerspectiveCamera>()->get();
+    auto lens = camera.GetCamera<scene::PerspectiveCamera>();
     lens.SetViewport(view.viewport);
     lens.SetAspectRatio(static_cast<float>(width) / static_cast<float>(height));
     auto output = CreateRegisteredTexture({

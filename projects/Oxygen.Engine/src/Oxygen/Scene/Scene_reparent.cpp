@@ -17,7 +17,7 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Core/Constants.h>
-#include <Oxygen/Scene/Detail/Scene_safecall_impl.h>
+#include <Oxygen/Scene/Detail/Scene_safecall_impl.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/Scene.h>
@@ -223,9 +223,9 @@ auto Scene::MakeNodeRoot(
       // Mark the current parent's transform dirty since it's losing a child
       auto parent_opt = node.GetParent();
       if (parent_opt.has_value()) {
-        auto parent_impl_opt = GetNodeImpl(*parent_opt);
-        if (parent_impl_opt.has_value()) {
-          NoteMoved(parent_opt->GetHandle(), parent_impl_opt->get());
+        if (const auto parent_impl = FindToEdit(*parent_opt);
+          parent_impl != nullptr) {
+          NoteMoved(parent_opt->GetHandle(), *parent_impl);
         }
       }
 
@@ -358,10 +358,9 @@ auto Scene::ReparentNode(SceneNode& node, SceneNode& new_parent,
             // Mark old parent transform dirty since it's losing a child
             auto old_parent_opt = node.GetParent();
             if (old_parent_opt.has_value()) {
-              auto old_parent_impl_opt = GetNodeImpl(*old_parent_opt);
-              if (old_parent_impl_opt.has_value()) {
-                NoteMoved(
-                  old_parent_opt->GetHandle(), old_parent_impl_opt->get());
+              if (const auto old_parent_impl = FindToEdit(*old_parent_opt);
+                old_parent_impl != nullptr) {
+                NoteMoved(old_parent_opt->GetHandle(), *old_parent_impl);
               }
             }
             UnlinkNode(node.GetHandle(), node_state.node_impl);
