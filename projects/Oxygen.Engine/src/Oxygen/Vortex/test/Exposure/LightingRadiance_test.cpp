@@ -234,7 +234,10 @@ NOLINT_TEST_F(
 NOLINT_TEST_F(ExposureLightingGpuTest,
   SourceFailureSurvivesPositiveLightingAndPreservesAutoHistory)
 {
-  auto point_node = scene->CreateNode("Cancellation control");
+  auto carrier = scene->CreateNode("Carrier");
+  auto carried = scene->CreateChildNode(carrier, "Cancellation control");
+  ASSERT_HAS_VALUE(carried);
+  auto& point_node = *carried;
   ASSERT_TRUE(point_node.GetLight<scene::PointLight>().Attach({
     .common = {
       .casts_shadows = false,
@@ -276,6 +279,8 @@ NOLINT_TEST_F(ExposureLightingGpuTest,
           depth_mode = prepass ? DepthPrePassMode::kOpaqueAndMasked
                                : DepthPrePassMode::kDisabled;
           ASSERT_TRUE(
+            carrier.GetTransform().SetLocalPosition(glm::vec3 { 0.0F }));
+          ASSERT_TRUE(
             point_node.GetTransform().SetLocalPosition(glm::vec3 { 0.0F }));
           ASSERT_TRUE(
             point_node.GetLight<scene::PointLight>().SetLuminousFluxLm(
@@ -294,10 +299,12 @@ NOLINT_TEST_F(ExposureLightingGpuTest,
           EXPECT_EQ(before.flags & 12U, 12U);
           if (invalid_light) {
             const auto previous_exposure = probe->exposure;
-            // The scene takes any place. The renderer refuses one that is no
-            // number, such as a game gets when it normalizes a zero vector.
-            ASSERT_TRUE(point_node.GetTransform().SetLocalPosition(
-              glm::vec3 { std::numeric_limits<float>::quiet_NaN() }));
+            // The scene takes only finite places, but two of them can add up
+            // to one that is not. The renderer refuses it.
+            constexpr auto kFarthest
+              = glm::vec3 { std::numeric_limits<float>::max() };
+            ASSERT_TRUE(carrier.GetTransform().SetLocalPosition(kFarthest));
+            ASSERT_TRUE(point_node.GetTransform().SetLocalPosition(kFarthest));
             ASSERT_NO_FATAL_FAILURE(
               RenderSurface(forward, 0, 1, ExpectedViewOutcome::kRejected));
             const auto retained = Read<ExposureStateData>(

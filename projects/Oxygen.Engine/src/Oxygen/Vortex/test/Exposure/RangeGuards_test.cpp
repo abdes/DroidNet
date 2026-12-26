@@ -710,9 +710,15 @@ NOLINT_TEST_F(
     &console,
   });
   ASSERT_EQ(
-    console.Execute("vtx.volumetric_fog.temporal_reprojection false").status,
+    console.Execute("vtx.volumetric_fog.temporal_reprojection true").status,
     commands::ExecutionStatus::kOk);
   ASSERT_EQ(console.Execute("vtx.volumetric_fog.jitter false").status,
+    commands::ExecutionStatus::kOk);
+  // Without a history, the fog adds up this many samples of a froxel. The
+  // brightest finite emission then leaves the range of FP32.
+  ASSERT_EQ(
+    console.Execute("vtx.volumetric_fog.history_miss_supersample_count 16")
+      .status,
     commands::ExecutionStatus::kOk);
   auto scene = std::make_shared<scene::Scene>("Producer range");
   auto fog = scene->GetFog();
@@ -823,15 +829,12 @@ NOLINT_TEST_F(
     if (step == 1U) {
       emissive = .125F;
     } else if (step == 3U) {
-      emissive = std::numeric_limits<float>::infinity();
+      // Step 2 failed, so this step has no history and adds up its samples.
+      emissive = std::numeric_limits<float>::max();
     } else if (step == 4U) {
       emissive = 0x1p36F;
     }
-    fog.SetVolumetricFogEmissive({
-      emissive,
-      emissive,
-      emissive,
-    });
+    EXPECT_TRUE(fog.SetVolumetricFogEmissive(glm::vec3 { emissive }));
     probe->inject_half = step == 2U;
     scene->Update();
     const auto slot = frame::Slot {
