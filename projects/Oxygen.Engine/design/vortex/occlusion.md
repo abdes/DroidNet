@@ -11,9 +11,11 @@ view (§4):
 - Their furthest HZB then tests every draw.
 - Phase 2 draws the newly visible ones.
 
-The same machinery runs for the camera view and for every rendered shadow view
-(§6.4). Every pass draws its visibility through GPU-compacted `ExecuteIndirect`
-lists (§5), which keep each pass's CPU sort order.
+The same machinery runs for the camera view and for each cascade of a
+directional light (§6.4). The maps of point and spot lights
+[do without it](shadow-local-lights.md#which-maps-are-drawn). Every pass draws
+its visibility through GPU-compacted `ExecuteIndirect` lists (§5), which keep
+each pass's CPU sort order.
 
 Correctness never depends on history:
 
@@ -53,17 +55,17 @@ It does not own:
 
 Occlusion splits the depth prepass in two:
 
-| Order | Work                           | Owner                | Product                            |
-| ----- | ------------------------------ | -------------------- | ---------------------------------- |
-| 3.1   | Phase 1 cull and list build    | `OcclusionModule`    | Phase 1 depth lists                |
-| 3.2   | Phase 1 depth draws            | `DepthPrepassModule` | Partial `SceneDepth`               |
-| 3.3   | Occlusion pyramid              | `ScreenHzbModule`    | Transient furthest pyramid         |
-| 3.4   | Phase 2 cull, history update   | `OcclusionModule`    | Phase 2 depth lists, final bits    |
-| 3.5   | Phase 2 depth draws            | `DepthPrepassModule` | Complete `SceneDepth`              |
-| 5     | Screen HZB                     | `ScreenHzbModule`    | Published HZB from complete depth  |
-| 8     | Per shadow view: steps 3.1-3.5 | `ShadowService`      | Complete shadow depth (§6.4)       |
-| 9     | Base pass list build, draws    | `BasePassModule`     | GBuffer from the final visible set |
-| 18    | Translucent cull and draws     | `TranslucencyModule` | Back-to-front translucent lists    |
+| Order | Work                         | Owner                | Product                            |
+| ----- | ---------------------------- | -------------------- | ---------------------------------- |
+| 3.1   | Phase 1 cull and list build  | `OcclusionModule`    | Phase 1 depth lists                |
+| 3.2   | Phase 1 depth draws          | `DepthPrepassModule` | Partial `SceneDepth`               |
+| 3.3   | Occlusion pyramid            | `ScreenHzbModule`    | Transient furthest pyramid         |
+| 3.4   | Phase 2 cull, history update | `OcclusionModule`    | Phase 2 depth lists, final bits    |
+| 3.5   | Phase 2 depth draws          | `DepthPrepassModule` | Complete `SceneDepth`              |
+| 5     | Screen HZB                   | `ScreenHzbModule`    | Published HZB from complete depth  |
+| 8     | Per cascade: steps 3.1-3.5   | `ShadowService`      | Complete shadow depth (§6.4)       |
+| 9     | Base pass list build, draws  | `BasePassModule`     | GBuffer from the final visible set |
+| 18    | Translucent cull and draws   | `TranslucencyModule` | Back-to-front translucent lists    |
 
 `PartialDepth` is copied after 3.5, so `DepthPrePassCompleteness` stays
 complete.
@@ -416,12 +418,8 @@ behind.
 ### 6.4 Shadow Views
 
 Camera visibility never culls shadow casters, because a caster hidden from the
-camera can still cast a visible shadow. Each rendered shadow view culls its own
-casters with §4:
-
-- a directional cascade
-- a projected local-light map
-- a cube-map face
+camera can still cast a visible shadow. Each cascade of a directional light
+culls its own casters with §4. It is a shadow view.
 
 Shadow-view occlusion is exact. A caster hidden from the light by another caster
 casts a shadow entirely inside that occluder's shadow, so not drawing it changes
@@ -434,8 +432,7 @@ Differences from the camera view:
   when the light's projection moves: cascades follow the camera every frame, and
   a stale history only moves work between phases.
 - **Candidates.** Candidates are every shadow caster; the GPU frustum and
-  coverage test of phase 1 removes those outside the light view. This replaces
-  the CPU sphere tests of `ShadowCasterCulling`.
+  coverage test of phase 1 removes those outside the light view.
 - **Receiver mask.** A directional cascade fitted to the camera's receivers
   ([shadow service §5.4](shadow-service.md#54-receiver-analysis-and-receiver-mask-caster-culling))
   reads its matrix from the GPU cascade record, and phase 1 also removes casters
@@ -445,23 +442,12 @@ Differences from the camera view:
   depth through the same `HzbPyramidBuilder`, which reads one array slice.
   Pyramids are transient: the shadow depth pass keeps one per extent and reuses
   it slice after slice.
-- **Depth encodings.** The box test compares depths in the target's encoding
-  (`DrawCullDepth`):
-  - Cascades store orthographic reversed-Z device depth; linear depth is the
-    distance from the near plane, `1 - z`.
-  - Projected local maps store `1 - axial distance / range`, written by the
-    shadow depth shader. A box's nearest depth comes from its clip `w`, the
-    axial distance.
-  - Cube faces rasterize perspective reversed-Z depth, linearized like the
-    camera's.
+- **Depth.** Cascades store orthographic reversed-Z device depth. Linear depth
+  is the distance from the near plane, `1 - z` (`DrawCullDepth`).
 - **Bias.** The shadow depth shader only moves written depth away from the light
   (constant and slope bias). A caster culled because its nearest depth lies
   behind the furthest written occluder depth would have written depth further
   still, so culling it changes no texel; the camera's relative bias suffices.
-- **Caching.** A cached local map that is reused without re-rendering runs no
-  culling. A map's cache dependency set remains every caster in the light's
-  frustum, not only the drawn ones. A moving occluded caster therefore still
-  invalidates the map, and the next render tests it again.
 
 ## 7. Diagnostics
 
@@ -519,7 +505,6 @@ Pass markers, inside `Vortex.Stage3.DepthPrepass`:
    - camera occlusion never removes a caster
    - a caster hidden from the light behind another caster is culled, and the
      shadow map is texel-identical to occlusion disabled
-   - a moving occluded caster invalidates a cached local map
 6. GPU test: a large chunked mesh partly behind an occluder draws only its
    unoccluded mesh views.
 7. Multi-view test: two views with different occluders keep independent

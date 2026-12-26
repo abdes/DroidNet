@@ -12,6 +12,7 @@
 #include <deque>
 #include <iterator>
 #include <memory>
+#include <span>
 #include <tuple>
 #include <vector>
 
@@ -31,6 +32,7 @@
 #include <Oxygen/Vortex/SceneRenderer/Stages/BasePass/BasePassMeshProcessor.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/BasePass/BasePassModule.h>
 #include <Oxygen/Vortex/Shadows/ShadowService.h>
+#include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
 
 namespace oxygen::vortex::testing {
@@ -388,6 +390,19 @@ struct RendererPublicationProbe {
     -> const LightingService*
   {
     return scene_renderer.lighting_.get();
+  }
+
+  //! The views that shadows were rendered for last.
+  static auto ShadowViews(const SceneRenderer& scene_renderer)
+    -> std::span<const PreparedViewShadowInput>
+  {
+    return scene_renderer.frame_shadow_views_;
+  }
+
+  static auto LightSelection(const SceneRenderer& scene_renderer)
+    -> const FrameLightSelection&
+  {
+    return scene_renderer.frame_light_selection_;
   }
 
   static auto GetShadowService(SceneRenderer& scene_renderer) -> ShadowService*

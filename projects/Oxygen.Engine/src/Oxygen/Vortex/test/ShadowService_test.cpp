@@ -1416,10 +1416,10 @@ NOLINT_TEST_F(
   };
   render(1U);
   EXPECT_EQ(service.GetLastRenderState().rendered_point_shadow_count, 2U);
-  // Each face submits every caster to its GPU culling, out of range or not.
+  // The GPU gets each caster for each face, and leaves out what is not seen.
   EXPECT_EQ(service.GetLastRenderState().submitted_draw_count, 12U);
   const auto submitted = queue->submitted_batches;
-  EXPECT_EQ(submitted, 2U);
+  EXPECT_EQ(submitted, 1U); // both maps in one job
   {
     const auto diagnostic = service.InspectLocalSharing();
     EXPECT_EQ(diagnostic.aliases, 2U);
@@ -1433,7 +1433,7 @@ NOLINT_TEST_F(
   EXPECT_EQ(service.GetLastRenderState().rendered_point_shadow_count, 0U);
   EXPECT_EQ(queue->submitted_batches, submitted);
   EXPECT_EQ(service.InspectLocalSharing().cache_hits, 2U);
-  EXPECT_EQ(queue->InspectSubmissionCounters().completion_signals, 2U);
+  EXPECT_EQ(queue->InspectSubmissionCounters().completion_signals, 1U);
   EXPECT_EQ(queue->InspectSubmissionCounters().dependency_waits, 0U);
   EXPECT_TRUE(queue->submitted_actions
       .empty()); // no shadow self-waits or reserved signals
@@ -1928,6 +1928,42 @@ protected:
     }
     return data->cube_local_records.front();
   }
+  //! Makes `count` lamps of the first one, all at its place.
+  void MultiplyLamp(const uint32_t count)
+  {
+    const auto prototype = selection.local_lights.front();
+    selection.local_lights.assign(count, prototype);
+    for (uint32_t i = 0; i < count; ++i) {
+      selection.local_lights.at(i).source_node
+        = oxygen::scene::NodeHandle { 20 + i, 1 };
+    }
+  }
+  //! Looks at the lamps from `distance` above them.
+  void LookFrom(const float distance)
+  {
+    auto params = oxygen::ResolvedView::Params {};
+    params.view_config.viewport = view.Viewport();
+    params.view_config.reverse_z = true;
+    params.proj_matrix = view.StableProjectionMatrix();
+    params.view_matrix
+      = glm::translate(glm::mat4 { 1.0F }, glm::vec3 { 0.0F, 0.0F, -distance });
+    params.camera_position = glm::vec3 { 0.0F, 0.0F, distance };
+    params.near_plane = 0.1F;
+    params.far_plane = 100.0F;
+    view = oxygen::ResolvedView(params);
+  }
+  //! How many lamps have a map of `resolution` in the view.
+  [[nodiscard]] auto CountResolution(
+    const oxygen::ViewId view_id, const float resolution) const -> size_t
+  {
+    const auto data = service->InspectShadowData(view_id);
+    return data
+      ? static_cast<size_t>(std::ranges::count_if(data->cube_local_records,
+          [&](const auto& record) -> bool {
+            return record.inverse_resolution.x == 1.0F / resolution;
+          }))
+      : 0U;
+  }
   void MutateCasters()
   {
     for (size_t i = 0; i < scenes.size(); ++i) {
@@ -2077,6 +2113,86 @@ NOLINT_TEST_F(
   Render(1, std::span(inputs).subspan(1));
   EXPECT_NE(service->InspectShadowData(inputs.at(1).view_id), nullptr);
   EXPECT_EQ(service->GetLastRenderState().rendered_point_shadow_count, 1U);
+}
+//! The commands of the CPU depend on the textures, not on the lamps.
+NOLINT_TEST_F(ShadowSharingTest, ManyLampsAreDrawnWithTheCommandsOfFew)
+{
+  auto metadata = std::array<oxygen::vortex::DrawMetadata, 1> {};
+  metadata.front().flags.Set(oxygen::vortex::PassMaskBit::kShadowCaster);
+  metadata.front().vertex_count = 3U;
+  scenes.front().draw_metadata_bytes = std::as_bytes(std::span { metadata });
+  scenes.front().draw_bounding_spheres = { &sources.front().bounds, 1 };
+  inputs.front().draw_frame_slot = oxygen::ShaderVisibleIndex { 41U };
+  const auto one_view = std::span { inputs }.first(1);
+  // The fake graphics creates fake queues.
+  auto* queue = static_cast<oxygen::vortex::testing::FakeCommandQueue*>(
+    graphics_->GetCommandQueue(oxygen::graphics::QueueRole::kGraphics).get());
+  LookFrom(15.0F);
+  auto number = uint64_t { 0 };
+  for (const auto lamps : { 8U, 144U }) {
+    SCOPED_TRACE(lamps);
+    MultiplyLamp(lamps);
+    Render(++number, one_view);
+    const auto find_surfaces = [&] -> auto {
+      return std::ranges::to<std::vector>(
+        service->InspectPointShadowSurfaces(one_view.front().view_id));
+    };
+    const auto surfaces = find_surfaces();
+    for (auto repeat = 0U; repeat < 3U; ++repeat) {
+      MutateCasters();
+      const auto submissions = queue->submitted_batches;
+      graphics_->indirect_log_.draws.clear();
+      Render(++number, one_view);
+      EXPECT_EQ(
+        service->GetLastRenderState().rendered_point_shadow_count, lamps);
+      EXPECT_EQ(queue->submitted_batches, submissions + 1U);
+      EXPECT_EQ(graphics_->indirect_log_.draws.size(), surfaces.size());
+      EXPECT_EQ(find_surfaces(), surfaces);
+    }
+  }
+}
+NOLINT_TEST_F(ShadowSharingTest, FewSidesAreDrawnWhenOnlyTheCameraMoves)
+{
+  constexpr auto kLamps = 100U;
+  constexpr auto kLampsPerFrame = 2U; // twelve sides
+  constexpr auto kFramesToRefine = kLamps / kLampsPerFrame;
+  MultiplyLamp(kLamps);
+  LookFrom(15.0F);
+  Render(1);
+  EXPECT_EQ(CountResolution(inputs.at(0).view_id, 64.0F), kLamps);
+  EXPECT_EQ(CountResolution(inputs.at(1).view_id, 64.0F), kLamps);
+  LookFrom(9.0F);
+  for (auto i = 1U; i <= kFramesToRefine; ++i) {
+    SCOPED_TRACE(i);
+    Render(1 + i);
+    EXPECT_EQ(service->GetLastRenderState().rendered_point_shadow_count,
+      kLampsPerFrame);
+    // Those who wait keep a map that is right.
+    EXPECT_EQ(
+      CountResolution(inputs.at(0).view_id, 128.0F), i * kLampsPerFrame);
+    EXPECT_EQ(CountResolution(inputs.at(0).view_id, 64.0F),
+      kLamps - (i * kLampsPerFrame));
+  }
+  // The other view gets the same maps, and nothing is drawn for it.
+  Render(2 + kFramesToRefine);
+  EXPECT_EQ(service->GetLastRenderState().rendered_point_shadow_count, 0U);
+  EXPECT_EQ(CountResolution(inputs.at(1).view_id, 128.0F), kLamps);
+}
+NOLINT_TEST_F(ShadowSharingTest, LostJobLeavesNoMapAndTheNextFrameDrawsAll)
+{
+  constexpr auto kLamps = 20U;
+  MultiplyLamp(kLamps);
+  LookFrom(15.0F);
+  Render(1);
+  MutateCasters();
+  graphics_->SetFailSubmission(true);
+  Render(2);
+  EXPECT_EQ(service->InspectShadowData(inputs.at(0).view_id), nullptr);
+  EXPECT_EQ(service->InspectShadowData(inputs.at(1).view_id), nullptr);
+  graphics_->SetFailSubmission(false);
+  Render(3);
+  EXPECT_EQ(service->GetLastRenderState().rendered_point_shadow_count, kLamps);
+  EXPECT_EQ(CountResolution(inputs.at(0).view_id, 64.0F), kLamps);
 }
 NOLINT_TEST_F(ShadowSharingTest,
   ExclusiveReadbackBlocksReadersUntilSubmissionThenOrdersThem)

@@ -22,9 +22,7 @@ struct OcclusionCullPassConstants
     float4 viewport;
     // Rasterized pixel rect: min x, min y, max x, max y (exclusive).
     float4 clip_rect;
-    // How the view's depth target encodes a clip-space point: x * z / w + y * w + z.
-    float4 depth_encoding;
-    // Turns an encoded depth e into a linear depth: |(x + y * e) / (z + w * e)|.
+    // Turns a device depth e into a linear depth: |(x + y * e) / (z + w * e)|.
     float4 depth_linearize;
     // The pyramid's source rect: origin x, origin y, width, height.
     uint4 pyramid_source;

@@ -41,7 +41,9 @@ namespace {
       "Occlusion HZB"),
     Entry(kScreenHzbLabel, kVisibility, "visibility.screen_hzb", "Screen HZB"),
     Entry(kDepthPrepassLabel, kDepthPrepass, "depth.prepass", "Depth prepass"),
-    Entry(kShadowDepthsLabel, kShadows, "shadows.depths", "Shadow depths"),
+    Entry(
+      kShadowDepthsLabel, kShadows, "shadows.depths", "Shadow maps of the sun"),
+    Entry(kShadowSidesLabel, kShadows, "shadows.local", "Shadow maps of lamps"),
     Entry(kShadowReceiverFitLabel, kShadows, "shadows.receiver_fit",
       "Receiver fit"),
     Entry(kContactShadowCasterDepthLabel, kShadows, "shadows.contact_casters",

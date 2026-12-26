@@ -270,7 +270,11 @@ auto ShadowService::PrepareLocalRequests(const FrameShadowInputs& inputs)
   std::erase_if(family_views_, [&](const auto& view) -> auto {
     return failed_views_.contains(view.view_id);
   });
-  cascade_shadow_pass_->ReconcileLocalFamily(family_views_);
+  cascade_shadow_pass_->ReconcileLocalFamily(family_views_,
+    inputs.frame_light_set != nullptr
+      ? std::span<const FrameLocalLightSelection>(
+          inputs.frame_light_set->local_lights)
+      : std::span<const FrameLocalLightSelection> {});
 }
 
 auto ShadowService::InspectLocalSharing() const -> ShadowSharingDiagnostics
@@ -419,33 +423,18 @@ auto ShadowService::RenderShadowDepths(const FrameShadowInputs& inputs) -> void
 
       if (inputs.frame_light_set != nullptr
         && !inputs.frame_light_set->local_lights.empty()) {
-        auto spot_state = cascade_shadow_pass_->RenderSpotView(
-          view_input, std::span(inputs.frame_light_set->local_lights));
-        view_data.projected_local_records = std::move(spot_state.records);
-        view_data.local_quality_omissions
-          = std::move(spot_state.quality_omissions);
-        local_maps.insert(local_maps.end(), spot_state.local_maps.begin(),
-          spot_state.local_maps.end());
-        spot_shadow_surfaces = std::move(spot_state.shadow_surfaces);
-        rendered_spot_shadow_count = spot_state.rendered_shadow_count;
-        submitted_draw_count += spot_state.submitted_draw_count;
+        auto lamps = cascade_shadow_pass_->RenderLocalView(view_input);
+        view_data.projected_local_records = std::move(lamps.projected_records);
+        view_data.cube_local_records = std::move(lamps.cube_records);
+        view_data.local_quality_omissions = std::move(lamps.quality_omissions);
+        local_maps = std::move(lamps.local_maps);
+        spot_shadow_surfaces = std::move(lamps.projected_surfaces);
+        point_shadow_surfaces = std::move(lamps.cube_surfaces);
+        rendered_spot_shadow_count = lamps.rendered_projected_count;
+        rendered_point_shadow_count = lamps.rendered_cube_count;
+        submitted_draw_count += lamps.submitted_draw_count;
         shadow_caster_draw_count = (std::max)(shadow_caster_draw_count,
-          spot_state.shadow_caster_draw_count);
-
-        auto point_state = cascade_shadow_pass_->RenderPointView(
-          view_input, std::span(inputs.frame_light_set->local_lights));
-        view_data.cube_local_records = std::move(point_state.records);
-        view_data.local_quality_omissions.insert(
-          view_data.local_quality_omissions.end(),
-          point_state.quality_omissions.begin(),
-          point_state.quality_omissions.end());
-        local_maps.insert(local_maps.end(), point_state.local_maps.begin(),
-          point_state.local_maps.end());
-        point_shadow_surfaces = std::move(point_state.shadow_surfaces);
-        rendered_point_shadow_count += point_state.rendered_shadow_count;
-        submitted_draw_count += point_state.submitted_draw_count;
-        shadow_caster_draw_count = (std::max)(shadow_caster_draw_count,
-          point_state.shadow_caster_draw_count);
+          lamps.shadow_caster_draw_count);
       }
 
       const auto split_identity

@@ -2,12 +2,12 @@
 
 ## 1. Result and scope
 
-Compatible views share one physical depth map and one successful depth producer
-for each local light. Each view retains its own light selection,
-shadow-reference mapping, resolution decision, filtering, fade, and strength.
-Directional cascades and contact-caster depth remain view-owned.
+Compatible views share one physical depth map for each local light, which is
+drawn once. Each view retains its own light selection, shadow-reference mapping,
+resolution decision, filtering, fade, and strength. Directional cascades and
+contact-caster depth remain view-owned.
 
-Use `ConventionalShadowTargetAllocator` for chunk placement, `ShadowDepthPass`
+Use `ConventionalShadowTargetAllocator` for chunk placement, `ShadowSidesPass`
 for depth production, `ShadowCasterDependencies` for producer inputs, and the
 existing frame-binding publishers for GPU records. Extend these owners in place.
 There is one local-shadow allocation/content path after migration.
@@ -269,9 +269,8 @@ terminal-result storage after issue are nonthrowing. An already established
 receipt is never discarded by logging or a publication callback exception.
 
 Remove the shadow producer's current reserved `Signal()/RecordQueueSignal` pair.
-Its completion receipt serves both publication and retirement. Keep one writer
-recording per unique dirty light initially; therefore a writer batch can contain
-one light. Do not claim that this removes all per-light producer signals.
+Its completion receipt serves both publication and retirement. All maps that a
+view needs are written in one recording, so they have one receipt.
 
 Add `RecordDependency(CompletionReceipt)` to the recording API. D3D12 resolves
 the producer's fence and calls the consumer queue's native
@@ -602,10 +601,11 @@ For each prepared request:
    from the existing allocator. Reserve the registration, required views,
    version record, alias updates, and retirement storage before publishing
    anything.
-4. Record one light through `ShadowDepthPass`, pinning its target and using the
-   current prepared writer inputs. Finish and submit that writer before
-   proceeding to a second view that can consume it.
-5. On `kSubmitted`, publish the content version with its receipt. On discard,
+4. When all requests of the view have a version, record the new ones together
+   through `ShadowSidesPass`, pinning their targets and using the current
+   prepared writer inputs. Submit this recording before proceeding to a second
+   view that can consume them.
+5. On `kSubmitted`, publish these versions with their one receipt. On discard,
    leave it invalid and release unsubmitted ownership. On uncertain execution,
    quarantine the backing as specified in section 4.4.
 6. Commit the view's alias/reference changes only after acquisition and writer
@@ -674,9 +674,11 @@ recording the replacement.
 All shadow writers use the graphics queue. Track hazards at chunk/backing
 granularity because barriers currently address all subresources. A free layer in
 a backing with an unsubmitted reader is not an independent copy-on-write target.
-Choose a different backing in that case. On one queue, record/submit accesses to
-each backing in order; do not record two first-use transitions from the initial
-depth-write state and then submit them in an arbitrary order.
+A recording that writes one map of a backing can write others of it too, and no
+other recording can use the backing until then. Choose a different backing in
+that case. On one queue, record/submit accesses to each backing in order; do not
+record two first-use transitions from the initial depth-write state and then
+submit them in an arbitrary order.
 
 For a submitted cross-queue reader, a later writer waits on its receipt before
 the backing transition. A cross-queue reader waits on the published writer
@@ -704,7 +706,7 @@ Retire the chunk registration only after every physical slot in it retires.
 
 | Consumer                                    | Attachment point                                                                                   |
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `ShadowDepthPass`                           | Target write use before clear/draw; producer result before cache publication                       |
+| `ShadowSidesPass`                           | Target write use before clear/draw; producer result before cache publication                       |
 | `SceneRenderer` view recording              | One `ShadowFrameReadSet` after successful shadow publication and before local-shadow stages        |
 | Deferred lighting                           | Reuse that view batch; retain existing whole-surface state transitions                             |
 | Forward base pass                           | Reuse that view batch before the shared forward shader runs                                        |
@@ -757,12 +759,10 @@ again. Spare bytes measure unused texel capacity in live chunks and exclude
 layers still held by retiring slots. Report allocator committed/slack bytes and
 process device-memory usage separately from these resource charges.
 
-For two compatible views with L dirty local lights, retaining current writer
-granularity gives L writers instead of 2L. With warm content it gives zero
-shadow writer recordings instead of 2L cache-hit recordings. Reader receipts can
-add two signals when the view lists have no existing receipt. Measure this
-tradeoff; do not label every cache hit a signal reduction or frame-rate
-improvement.
+For two compatible views, however many local lights are dirty, there is one
+writer. With warm content there is none. Reader receipts can add two signals
+when the view lists have no existing receipt. Measure this tradeoff; do not
+label every cache hit a signal reduction or frame-rate improvement.
 
 ## 11. Source integration anchors
 
@@ -778,8 +778,8 @@ improvement.
   native allocator lifetime and existing budget reservation.
 - [Allocator](../../src/Oxygen/Vortex/Shadows/Internal/ConventionalShadowTargetAllocator.cpp):
   shared physical slots/chunks and view aliases.
-- [Depth pass](../../src/Oxygen/Vortex/Shadows/Passes/ShadowDepthPass.cpp):
-  per-light versions, write pins, receipt publication, and zero-work hits.
+- [Sides pass](../../src/Oxygen/Vortex/Shadows/Passes/ShadowSidesPass.cpp):
+  write pins of all maps of a view, and their receipt.
 - [Dependencies](../../src/Oxygen/Vortex/Shadows/Internal/ShadowCasterDependencies.cpp):
   canonical records and conservative per-light membership.
 - [Service](../../src/Oxygen/Vortex/Shadows/ShadowService.cpp): preparation,

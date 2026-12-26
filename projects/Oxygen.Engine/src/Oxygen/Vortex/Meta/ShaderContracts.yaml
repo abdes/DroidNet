@@ -988,9 +988,9 @@ files:
         }
     structs:
       - name: ShadowPassConstants
-        doc: Inputs of one directional or local shadow-depth pass.
+        doc: Inputs of the depth of one directional cascade.
         layout: structured
-        size: 128
+        size: 112
         align: 16
         loader: { domain: srv_global }
         fields:
@@ -1001,7 +1001,6 @@ files:
               type: float4,
               default: "0.0F, -1.0F, 0.0F, 0.0F",
             }
-          - { name: light_position_and_inv_range, type: float4 }
           - {
               name: draw_frame_slot,
               type: uint,
@@ -1016,6 +1015,101 @@ files:
             }
           - { name: cascade_index, type: uint }
           - { name: _pad0, type: uint }
+
+      - name: ShadowSide
+        doc: "One picture of the shadow map of a lamp: a face of a cube, or that of a spot."
+        layout: structured
+        size: 128
+        align: 16
+        fields:
+          - { name: light_view_projection, type: float4x4 }
+          - { name: shadow_bias_parameters, type: float4 }
+          - { name: light_direction_to_source, type: float4 }
+          - { name: light_position_and_inv_range, type: float4 }
+          - { name: layer, type: uint, doc: "In the texture that has the map." }
+          - { name: _pad0, type: uint }
+          - { name: _pad1, type: uint }
+          - { name: _pad2, type: uint }
+
+      - name: ShadowSideLight
+        doc: "The sides of one map, and what its lamp reaches."
+        layout: structured
+        size: 32
+        align: 16
+        fields:
+          - { name: reach, type: float4, doc: "Middle and range." }
+          - { name: first_side, type: uint }
+          - { name: side_count, type: uint }
+          - { name: _pad0, type: uint }
+          - { name: _pad1, type: uint }
+
+      - name: ShadowSideCaster
+        doc: A draw that casts shadows.
+        layout: structured
+        size: 16
+        align: 4
+        fields:
+          - { name: draw_index, type: uint }
+          - { name: vertex_count, type: uint }
+          - { name: instance_count, type: uint }
+          - { name: _pad0, type: uint }
+
+      - name: ShadowSidePair
+        doc: A draw and a side on which it can be seen.
+        layout: structured
+        size: 8
+        align: 4
+        fields:
+          - { name: draw_index, type: uint }
+          - { name: side, type: uint }
+
+      - name: ShadowSideBatch
+        doc: "Casters of one pipeline, against lamps whose maps are in one texture."
+        layout: structured
+        size: 32
+        align: 4
+        fields:
+          - { name: first_caster, type: uint }
+          - { name: caster_count, type: uint }
+          - { name: first_light, type: uint }
+          - {
+              name: first_pair,
+              type: uint,
+              doc: "Of the pairs and of the commands. There is room for all that can be.",
+            }
+          - {
+              name: count_index,
+              type: uint,
+              doc: "Of the count of pairs that were found.",
+            }
+          - { name: _pad0, type: uint }
+          - { name: _pad1, type: uint }
+          - { name: _pad2, type: uint }
+
+      - name: ShadowSidesPassConstants
+        doc: Inputs of the job that draws all sides of the maps of lamps.
+        layout: structured
+        size: 48
+        align: 4
+        loader: { domain: srv_global }
+        fields:
+          - {
+              name: draw_frame_slot,
+              type: uint,
+              slot: srv_global,
+              doc: "The view's published DrawFrameBindings, as the camera passes see it.",
+            }
+          - { name: casters_srv, type: uint, slot: srv_global }
+          - { name: lights_srv, type: uint, slot: srv_global }
+          - { name: sides_srv, type: uint, slot: srv_global }
+          - { name: batches_srv, type: uint, slot: srv_global }
+          - { name: pairs_srv, type: uint, slot: srv_global }
+          - { name: pairs_uav, type: uint, slot: any }
+          - { name: commands_uav, type: uint, slot: any }
+          - { name: counts_uav, type: uint, slot: any }
+          - { name: count_total, type: uint }
+          - { name: _pad0, type: uint }
+          - { name: _pad1, type: uint }
 
       - name: ContactShadowCasterDepthPassConstants
         doc: Inputs of the contact-shadow caster depth pass.
@@ -1101,7 +1195,7 @@ files:
       - name: OcclusionCullPassConstants
         doc: Inputs of one two-phase occlusion cull.
         layout: structured
-        size: 208
+        size: 192
         align: 16
         loader: { domain: srv_global }
         fields:
@@ -1121,14 +1215,9 @@ files:
               doc: "Rasterized pixel rect: min x, min y, max x, max y (exclusive).",
             }
           - {
-              name: depth_encoding,
-              type: float4,
-              doc: "How the view's depth target encodes a clip-space point: x * z / w + y * w + z.",
-            }
-          - {
               name: depth_linearize,
               type: float4,
-              doc: "Turns an encoded depth e into a linear depth: |(x + y * e) / (z + w * e)|.",
+              doc: "Turns a device depth e into a linear depth: |(x + y * e) / (z + w * e)|.",
             }
           - {
               name: pyramid_source,

@@ -42,7 +42,7 @@ namespace shadows::internal {
       bool cube { false };
     };
     struct LocalSelection {
-      LightSelectionIndex selection_index;
+      LightSelectionIndex selection_index {};
       LocalSlot slot;
     };
     struct DirectionalAllocation {
@@ -95,11 +95,16 @@ namespace shadows::internal {
       LocalAcquisition(const LocalAcquisition&) = delete;
       auto operator=(const LocalAcquisition&) -> LocalAcquisition& = delete;
       LocalAcquisition(LocalAcquisition&&) noexcept = default;
+      auto operator=(LocalAcquisition&&) -> LocalAcquisition& = delete;
       OXGN_VRTX_API ~LocalAcquisition();
       OXGN_VRTX_API auto Commit() noexcept -> void;
     };
     OXGN_VRTX_API auto PrepareLocalFamily(
       std::span<const LocalShadowRequest* const> requests) -> void;
+    //! The map that shows exactly `key`; none when it would have to be drawn.
+    [[nodiscard]] OXGN_VRTX_API auto FindLocalMap(
+      const LocalShadowContentKey& key) const
+      -> std::shared_ptr<ShadowMapOwner>;
     [[nodiscard]] OXGN_VRTX_API auto AcquireLocalMap(
       ViewId view, const LocalShadowRequest& request) -> LocalAcquisition;
     OXGN_VRTX_API auto RetainDirectionalSurfaces(
@@ -142,9 +147,10 @@ namespace shadows::internal {
       -> std::shared_ptr<SharedShadowBacking>;
     auto AcquirePhysicalSlot(std::uint32_t resolution, bool cube)
       -> std::shared_ptr<ShadowSlotCore>;
-    auto EnsureSlotViews(const ShadowSlotCore& slot) -> void;
+    auto EnsureSlotView(const ShadowSlotCore& slot) -> void;
     auto PruneLocalChunks() -> void;
-    auto IsRequested(const LocalShadowContentKey& key) const -> bool;
+    [[nodiscard]] auto IsRequested(const LocalShadowContentKey& key) const
+      -> bool;
     std::shared_ptr<ShadowSlotPool> local_pool_ {
       std::make_shared<ShadowSlotPool>(),
     };

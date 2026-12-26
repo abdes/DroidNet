@@ -37,6 +37,8 @@ inline constexpr std::string_view kDepthPrepassLabel
   = "Vortex.Stage3.DepthPrepass";
 inline constexpr std::string_view kShadowDepthsLabel
   = "Vortex.Stage8.ShadowDepths";
+inline constexpr std::string_view kShadowSidesLabel
+  = "Vortex.Stage8.LocalShadowMaps";
 inline constexpr std::string_view kShadowReceiverFitLabel
   = "Vortex.Stage8.ShadowReceiverFit";
 inline constexpr std::string_view kContactShadowCasterDepthLabel

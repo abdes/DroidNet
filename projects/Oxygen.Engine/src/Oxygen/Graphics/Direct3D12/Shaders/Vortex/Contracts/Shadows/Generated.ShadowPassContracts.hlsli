@@ -23,13 +23,12 @@ static const uint SHADOW_RECEIVER_MASK_DILATED_OFFSET = 4096u;
 static const uint SHADOW_RECEIVER_MASK_COARSE_OFFSET = 8192u;
 static const uint SHADOW_RECEIVER_MASK_BLOCK = 8256u;
 
-// Inputs of one directional or local shadow-depth pass.
+// Inputs of the depth of one directional cascade.
 struct ShadowPassConstants
 {
     float4x4 light_view_projection;
     float4 shadow_bias_parameters;
     float4 light_direction_to_source;
-    float4 light_position_and_inv_range;
     // The view's published DrawFrameBindings, as the camera passes see it.
     uint draw_frame_slot;
     // A cascade fitted on the GPU: its record replaces light_view_projection.
@@ -56,6 +55,109 @@ static bool TryLoadShadowPassConstants(uint slot, out ShadowPassConstants value)
         return false;
     }
     StructuredBuffer<ShadowPassConstants> buffer = ResourceDescriptorHeap[slot];
+    value = buffer[0];
+    return true;
+}
+
+// One picture of the shadow map of a lamp: a face of a cube, or that of a spot.
+struct ShadowSide
+{
+    float4x4 light_view_projection;
+    float4 shadow_bias_parameters;
+    float4 light_direction_to_source;
+    float4 light_position_and_inv_range;
+    // In the texture that has the map.
+    uint layer;
+    uint _pad0;
+    uint _pad1;
+    uint _pad2;
+};
+
+// The sides of one map, and what its lamp reaches.
+struct ShadowSideLight
+{
+    // Middle and range.
+    float4 reach;
+    uint first_side;
+    uint side_count;
+    uint _pad0;
+    uint _pad1;
+};
+
+// A draw that casts shadows.
+struct ShadowSideCaster
+{
+    uint draw_index;
+    uint vertex_count;
+    uint instance_count;
+    uint _pad0;
+};
+
+// A draw and a side on which it can be seen.
+struct ShadowSidePair
+{
+    uint draw_index;
+    uint side;
+};
+
+// Casters of one pipeline, against lamps whose maps are in one texture.
+struct ShadowSideBatch
+{
+    uint first_caster;
+    uint caster_count;
+    uint first_light;
+    // Of the pairs and of the commands. There is room for all that can be.
+    uint first_pair;
+    // Of the count of pairs that were found.
+    uint count_index;
+    uint _pad0;
+    uint _pad1;
+    uint _pad2;
+};
+
+// Inputs of the job that draws all sides of the maps of lamps.
+struct ShadowSidesPassConstants
+{
+    // The view's published DrawFrameBindings, as the camera passes see it.
+    uint draw_frame_slot;
+    uint casters_srv;
+    uint lights_srv;
+    uint sides_srv;
+    uint batches_srv;
+    uint pairs_srv;
+    uint pairs_uav;
+    uint commands_uav;
+    uint counts_uav;
+    uint count_total;
+    uint _pad0;
+    uint _pad1;
+};
+
+// A ShadowSidesPassConstants whose bindless slots are all invalid.
+static ShadowSidesPassConstants MakeInvalidShadowSidesPassConstants()
+{
+    ShadowSidesPassConstants value = (ShadowSidesPassConstants)0;
+    value.draw_frame_slot = K_INVALID_BINDLESS_INDEX;
+    value.casters_srv = K_INVALID_BINDLESS_INDEX;
+    value.lights_srv = K_INVALID_BINDLESS_INDEX;
+    value.sides_srv = K_INVALID_BINDLESS_INDEX;
+    value.batches_srv = K_INVALID_BINDLESS_INDEX;
+    value.pairs_srv = K_INVALID_BINDLESS_INDEX;
+    value.pairs_uav = K_INVALID_BINDLESS_INDEX;
+    value.commands_uav = K_INVALID_BINDLESS_INDEX;
+    value.counts_uav = K_INVALID_BINDLESS_INDEX;
+    return value;
+}
+
+// Loads the record at `slot`; false, with `value` invalid, when `slot` is
+// outside the srv_global domain.
+static bool TryLoadShadowSidesPassConstants(uint slot, out ShadowSidesPassConstants value)
+{
+    value = MakeInvalidShadowSidesPassConstants();
+    if (!BX_IN_GLOBAL_SRV(slot)) {
+        return false;
+    }
+    StructuredBuffer<ShadowSidesPassConstants> buffer = ResourceDescriptorHeap[slot];
     value = buffer[0];
     return true;
 }

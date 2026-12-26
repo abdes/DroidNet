@@ -31,6 +31,7 @@ namespace {
     DeviceRequirement::kResourceBindingTier,
     DeviceRequirement::kWaveOps,
     DeviceRequirement::kTypedUavLoads,
+    DeviceRequirement::kLayerFromVertexShader,
   };
 
   //! Highest first, so the first one the runtime accepts is the device's.
@@ -138,6 +139,9 @@ namespace {
       return !requirements.wave_ops || features.wave_ops;
     case DeviceRequirement::kTypedUavLoads:
       return !requirements.typed_uav_loads || features.typed_uav_loads;
+    case DeviceRequirement::kLayerFromVertexShader:
+      return !requirements.layer_from_vertex_shader
+        || features.layer_from_vertex_shader;
     }
     return false;
   }
@@ -181,18 +185,21 @@ auto DescribeShortfall(const DeviceRequirement requirement,
     return "wave operations";
   case DeviceRequirement::kTypedUavLoads:
     return "typed UAV loads of additional formats";
+  case DeviceRequirement::kLayerFromVertexShader:
+    return "a render target layer from the vertex shader";
   }
   return "__NotSupported__";
 }
 
 auto to_string(const DeviceFeatures& features) -> std::string
 {
-  auto text = fmt::format("FL {}, SM {}, tier {}{}{}, {}",
+  auto text = fmt::format("FL {}, SM {}, tier {}{}{}{}, {}",
     FeatureLevelName(features.feature_level),
     ShaderModelName(features.shader_model),
     static_cast<unsigned>(features.resource_binding_tier),
     features.wave_ops ? ", wave ops" : "",
     features.typed_uav_loads ? ", typed UAV loads" : "",
+    features.layer_from_vertex_shader ? ", VS layer" : "",
     nostd::to_string(features.memory_architecture));
   if (const auto ray_tracing = RaytracingTierName(features.raytracing_tier);
     !ray_tracing.empty()) {
@@ -294,6 +301,13 @@ auto QueryDeviceFeatures(ID3D12Device& device) -> DeviceFeatures
     .typed_uav_loads = options
       .transform([](const D3D12_FEATURE_DATA_D3D12_OPTIONS& data) {
         return data.TypedUAVLoadAdditionalFormats != FALSE;
+      })
+      .value_or(false),
+    .layer_from_vertex_shader = options
+      .transform([](const D3D12_FEATURE_DATA_D3D12_OPTIONS& data) {
+        return data
+                 .VPAndRTArrayIndexFromAnyShaderFeedingRasterizerSupportedWithoutGSEmulation
+          != FALSE;
       })
       .value_or(false),
     .memory_architecture = QueryMemoryArchitecture(device),

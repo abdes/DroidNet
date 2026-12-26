@@ -57,6 +57,12 @@
       "tags": ["models", "animation"]
     },
     {
+      "name": "LampQuay",
+      "description": "A quay at night with 144 lamps that cast shadows, and a crate that circles each of them.",
+      "scenes": ["LampQuay"],
+      "tags": ["showcase", "benchmark", "shadows"]
+    },
+    {
       "name": "Lantern",
       "description": "The lantern model under a sky sphere that also lights it.",
       "scenes": ["Lantern"],

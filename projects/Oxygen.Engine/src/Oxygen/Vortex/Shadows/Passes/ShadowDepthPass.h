@@ -42,10 +42,7 @@ namespace oxygen::vortex {
 class Renderer;
 
 namespace shadows {
-  namespace internal {
-    struct ShadowMapVersion;
-  }
-
+  //! Draws the cascades of directional lights, in two culled phases.
   class ShadowDepthPass {
   public:
     struct RenderState {
@@ -62,12 +59,9 @@ namespace shadows {
       glm::mat4 light_view_projection { 1.0F };
       glm::vec4 shadow_bias_parameters { 0.0F };
       glm::vec4 light_direction_to_source { 0.0F, -1.0F, 0.0F, 0.0F };
-      glm::vec4 light_position_and_inv_range { 0.0F };
       std::uint32_t target_slice { 0U };
-      //! With the surface and target slice, the slice's culling identity:
-      //! the light, and the generation of its map allocation.
+      //! With the surface and target slice, the slice's culling identity.
       scene::NodeHandle light_source;
-      std::uint32_t slot_generation { 0U };
       //! A directional cascade fitted on the GPU: its record, at
       //! `cascade_index`, replaces `light_view_projection` for drawing and
       //! culling, and its receiver mask culls casters that shadow nothing.
@@ -109,7 +103,6 @@ namespace shadows {
       const PreparedViewShadowInput& view_input,
       const std::shared_ptr<graphics::Texture>& shadow_surface,
       std::span<const DepthSlice> depth_slices,
-      const std::shared_ptr<internal::ShadowMapVersion>& local_map = {},
       observer_ptr<graphics::CommandRecorder> view_recorder = nullptr)
       -> RenderState;
     [[nodiscard]] OXGN_VRTX_NDAPI auto GetLastRenderState() const noexcept

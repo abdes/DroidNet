@@ -16,6 +16,7 @@
 // drawn in phase 2, and visibility becomes the draw's history.
 
 #include "Core/Bindless/Generated.BindlessAbi.hlsl"
+#include "Vortex/Contracts/Draw/DrawClipBox.hlsli"
 #include "Vortex/Contracts/Draw/DrawCullRecord.hlsli"
 #include "Vortex/Contracts/Draw/DrawMetadata.hlsli"
 #include "Vortex/Contracts/Draw/DrawVisibility.hlsli"
@@ -60,12 +61,6 @@ static const uint OCCLUSION_STAT_OCCLUDED = 6u;
 static const uint OCCLUSION_STAT_TRANSLUCENT_CULLED = 7u;
 static const uint OCCLUSION_STAT_COUNT = 8u;
 
-struct ClipBox
-{
-    float4 center;
-    float4 axes[3];
-};
-
 OcclusionCullPassConstants LoadPassConstants()
 {
     OcclusionCullPassConstants c;
@@ -79,20 +74,11 @@ OcclusionCullPassConstants LoadPassConstants()
     return c;
 }
 
-// The draw's world matrix; identity for world-space boxes.
 float4x4 DrawWorld(
     OcclusionCullPassConstants c, DrawCullRecord record, uint draw_index)
 {
-    if ((record.flags & DRAW_CULL_WORLD_SPACE_BOX) != 0u
-        || c.worlds_srv == K_INVALID_BINDLESS_INDEX)
-    {
-        return float4x4(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
-            0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f);
-    }
-    StructuredBuffer<DrawMetadata> metadata
-        = ResourceDescriptorHeap[c.draw_metadata_srv];
-    StructuredBuffer<float4x4> worlds = ResourceDescriptorHeap[c.worlds_srv];
-    return worlds[metadata[draw_index].transform_index];
+    return LoadDrawCullWorld(
+        c.draw_metadata_srv, c.worlds_srv, record, draw_index);
 }
 
 // Draws the box of a draw in the frustum as GPU debug lines: green when
@@ -112,24 +98,8 @@ void EmitDrawBounds(OcclusionCullPassConstants c, DrawCullRecord record,
 ClipBox MakeClipBox(
     OcclusionCullPassConstants c, DrawCullRecord record, uint draw_index)
 {
-    const float4x4 to_clip
-        = mul(c.view_projection, DrawWorld(c, record, draw_index));
-
-    ClipBox box;
-    box.center = mul(to_clip, float4(record.box_center, 1.0f));
-    box.axes[0] = mul(to_clip, float4(record.box_extent.x, 0.0f, 0.0f, 0.0f));
-    box.axes[1] = mul(to_clip, float4(0.0f, record.box_extent.y, 0.0f, 0.0f));
-    box.axes[2] = mul(to_clip, float4(0.0f, 0.0f, record.box_extent.z, 0.0f));
-    return box;
-}
-
-float4 BoxCorner(ClipBox box, uint corner)
-{
-    const float3 signs = float3((corner & 1u) != 0u ? 1.0f : -1.0f,
-        (corner & 2u) != 0u ? 1.0f : -1.0f,
-        (corner & 4u) != 0u ? 1.0f : -1.0f);
-    return box.center + signs.x * box.axes[0] + signs.y * box.axes[1]
-        + signs.z * box.axes[2];
+    return ProjectDrawBox(
+        c.view_projection, DrawWorld(c, record, draw_index), record);
 }
 
 // The box's projection: its pixel rect and nearest device depth, or a box
@@ -142,13 +112,6 @@ struct ScreenBox
     float2 pixel_max;
     float nearest_depth;
 };
-
-// The depth the view's depth target holds for clip-space point `p`.
-float EncodeDepth(OcclusionCullPassConstants c, float4 p)
-{
-    const float4 e = c.depth_encoding;
-    return e.x * (p.z / p.w) + e.y * p.w + e.z;
-}
 
 ScreenBox ProjectBox(OcclusionCullPassConstants c, ClipBox box)
 {
@@ -181,7 +144,7 @@ ScreenBox ProjectBox(OcclusionCullPassConstants c, ClipBox box)
             const float2 ndc = p.xy / p.w;
             ndc_min = min(ndc_min, ndc);
             ndc_max = max(ndc_max, ndc);
-            nearest_depth = max(nearest_depth, EncodeDepth(c, p));
+            nearest_depth = max(nearest_depth, p.z / p.w);
         }
     }
 

@@ -31,10 +31,7 @@ struct alignas(16) OcclusionCullPassConstants {
   glm::vec4 viewport { 0.0F };
   //! Rasterized pixel rect: min x, min y, max x, max y (exclusive).
   glm::vec4 clip_rect { 0.0F };
-  //! How the view's depth target encodes a clip-space point: x * z / w + y * w
-  //! + z.
-  glm::vec4 depth_encoding { 0.0F };
-  //! Turns an encoded depth e into a linear depth: |(x + y * e) / (z + w * e)|.
+  //! Turns a device depth e into a linear depth: |(x + y * e) / (z + w * e)|.
   glm::vec4 depth_linearize { 0.0F };
   //! The pyramid's source rect: origin x, origin y, width, height.
   glm::uvec4 pyramid_source { 0U };
@@ -63,31 +60,30 @@ struct alignas(16) OcclusionCullPassConstants {
 
 static_assert(std::is_standard_layout_v<OcclusionCullPassConstants>);
 static_assert(std::is_trivially_copyable_v<OcclusionCullPassConstants>);
-static_assert(sizeof(OcclusionCullPassConstants) == 208U);
+static_assert(sizeof(OcclusionCullPassConstants) == 192U);
 static_assert(alignof(OcclusionCullPassConstants) == 16U);
 static_assert(offsetof(OcclusionCullPassConstants, view_projection) == 0U);
 static_assert(offsetof(OcclusionCullPassConstants, viewport) == 64U);
 static_assert(offsetof(OcclusionCullPassConstants, clip_rect) == 80U);
-static_assert(offsetof(OcclusionCullPassConstants, depth_encoding) == 96U);
-static_assert(offsetof(OcclusionCullPassConstants, depth_linearize) == 112U);
-static_assert(offsetof(OcclusionCullPassConstants, pyramid_source) == 128U);
-static_assert(offsetof(OcclusionCullPassConstants, draw_metadata_srv) == 144U);
-static_assert(offsetof(OcclusionCullPassConstants, cull_records_srv) == 148U);
-static_assert(offsetof(OcclusionCullPassConstants, worlds_srv) == 152U);
-static_assert(offsetof(OcclusionCullPassConstants, visibility_uav) == 156U);
-static_assert(offsetof(OcclusionCullPassConstants, history_slots_srv) == 160U);
-static_assert(offsetof(OcclusionCullPassConstants, history_uav) == 164U);
-static_assert(offsetof(OcclusionCullPassConstants, stats_uav) == 168U);
-static_assert(offsetof(OcclusionCullPassConstants, pyramid_srv) == 172U);
-static_assert(offsetof(OcclusionCullPassConstants, draw_count) == 176U);
-static_assert(offsetof(OcclusionCullPassConstants, flags) == 180U);
-static_assert(offsetof(OcclusionCullPassConstants, depth_bias) == 184U);
-static_assert(offsetof(OcclusionCullPassConstants, debug_bindings_srv) == 188U);
+static_assert(offsetof(OcclusionCullPassConstants, depth_linearize) == 96U);
+static_assert(offsetof(OcclusionCullPassConstants, pyramid_source) == 112U);
+static_assert(offsetof(OcclusionCullPassConstants, draw_metadata_srv) == 128U);
+static_assert(offsetof(OcclusionCullPassConstants, cull_records_srv) == 132U);
+static_assert(offsetof(OcclusionCullPassConstants, worlds_srv) == 136U);
+static_assert(offsetof(OcclusionCullPassConstants, visibility_uav) == 140U);
+static_assert(offsetof(OcclusionCullPassConstants, history_slots_srv) == 144U);
+static_assert(offsetof(OcclusionCullPassConstants, history_uav) == 148U);
+static_assert(offsetof(OcclusionCullPassConstants, stats_uav) == 152U);
+static_assert(offsetof(OcclusionCullPassConstants, pyramid_srv) == 156U);
+static_assert(offsetof(OcclusionCullPassConstants, draw_count) == 160U);
+static_assert(offsetof(OcclusionCullPassConstants, flags) == 164U);
+static_assert(offsetof(OcclusionCullPassConstants, depth_bias) == 168U);
+static_assert(offsetof(OcclusionCullPassConstants, debug_bindings_srv) == 172U);
 static_assert(
-  offsetof(OcclusionCullPassConstants, cascade_records_srv) == 192U);
-static_assert(offsetof(OcclusionCullPassConstants, cascade_index) == 196U);
-static_assert(offsetof(OcclusionCullPassConstants, receiver_mask_srv) == 200U);
-static_assert(offsetof(OcclusionCullPassConstants, _pad0) == 204U);
+  offsetof(OcclusionCullPassConstants, cascade_records_srv) == 176U);
+static_assert(offsetof(OcclusionCullPassConstants, cascade_index) == 180U);
+static_assert(offsetof(OcclusionCullPassConstants, receiver_mask_srv) == 184U);
+static_assert(offsetof(OcclusionCullPassConstants, _pad0) == 188U);
 
 //! Inputs of the indirect draw-list compaction.
 struct ListCompactionPassConstants {

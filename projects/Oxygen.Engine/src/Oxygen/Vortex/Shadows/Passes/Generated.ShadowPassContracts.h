@@ -32,12 +32,11 @@ inline constexpr std::uint32_t kShadowReceiverMaskDilatedOffset = 4096U;
 inline constexpr std::uint32_t kShadowReceiverMaskCoarseOffset = 8192U;
 inline constexpr std::uint32_t kShadowReceiverMaskBlock = 8256U;
 
-//! Inputs of one directional or local shadow-depth pass.
+//! Inputs of the depth of one directional cascade.
 struct alignas(16) ShadowPassConstants {
   glm::mat4 light_view_projection { 1.0F };
   glm::vec4 shadow_bias_parameters { 0.0F };
   glm::vec4 light_direction_to_source { 0.0F, -1.0F, 0.0F, 0.0F };
-  glm::vec4 light_position_and_inv_range { 0.0F };
   //! The view's published DrawFrameBindings, as the camera passes see it.
   ShaderVisibleIndex draw_frame_slot { kInvalidShaderVisibleIndex };
   //! A cascade fitted on the GPU: its record replaces light_view_projection.
@@ -48,17 +47,149 @@ struct alignas(16) ShadowPassConstants {
 
 static_assert(std::is_standard_layout_v<ShadowPassConstants>);
 static_assert(std::is_trivially_copyable_v<ShadowPassConstants>);
-static_assert(sizeof(ShadowPassConstants) == 128U);
+static_assert(sizeof(ShadowPassConstants) == 112U);
 static_assert(alignof(ShadowPassConstants) == 16U);
 static_assert(offsetof(ShadowPassConstants, light_view_projection) == 0U);
 static_assert(offsetof(ShadowPassConstants, shadow_bias_parameters) == 64U);
 static_assert(offsetof(ShadowPassConstants, light_direction_to_source) == 80U);
-static_assert(
-  offsetof(ShadowPassConstants, light_position_and_inv_range) == 96U);
-static_assert(offsetof(ShadowPassConstants, draw_frame_slot) == 112U);
-static_assert(offsetof(ShadowPassConstants, cascade_records_srv) == 116U);
-static_assert(offsetof(ShadowPassConstants, cascade_index) == 120U);
-static_assert(offsetof(ShadowPassConstants, _pad0) == 124U);
+static_assert(offsetof(ShadowPassConstants, draw_frame_slot) == 96U);
+static_assert(offsetof(ShadowPassConstants, cascade_records_srv) == 100U);
+static_assert(offsetof(ShadowPassConstants, cascade_index) == 104U);
+static_assert(offsetof(ShadowPassConstants, _pad0) == 108U);
+
+//! One picture of the shadow map of a lamp: a face of a cube, or that of a
+//! spot.
+struct alignas(16) ShadowSide {
+  glm::mat4 light_view_projection { 1.0F };
+  glm::vec4 shadow_bias_parameters { 0.0F };
+  glm::vec4 light_direction_to_source { 0.0F };
+  glm::vec4 light_position_and_inv_range { 0.0F };
+  //! In the texture that has the map.
+  std::uint32_t layer { 0U };
+  std::uint32_t _pad0 { 0U };
+  std::uint32_t _pad1 { 0U };
+  std::uint32_t _pad2 { 0U };
+};
+
+static_assert(std::is_standard_layout_v<ShadowSide>);
+static_assert(std::is_trivially_copyable_v<ShadowSide>);
+static_assert(sizeof(ShadowSide) == 128U);
+static_assert(alignof(ShadowSide) == 16U);
+static_assert(offsetof(ShadowSide, light_view_projection) == 0U);
+static_assert(offsetof(ShadowSide, shadow_bias_parameters) == 64U);
+static_assert(offsetof(ShadowSide, light_direction_to_source) == 80U);
+static_assert(offsetof(ShadowSide, light_position_and_inv_range) == 96U);
+static_assert(offsetof(ShadowSide, layer) == 112U);
+static_assert(offsetof(ShadowSide, _pad0) == 116U);
+static_assert(offsetof(ShadowSide, _pad1) == 120U);
+static_assert(offsetof(ShadowSide, _pad2) == 124U);
+
+//! The sides of one map, and what its lamp reaches.
+struct alignas(16) ShadowSideLight {
+  //! Middle and range.
+  glm::vec4 reach { 0.0F };
+  std::uint32_t first_side { 0U };
+  std::uint32_t side_count { 0U };
+  std::uint32_t _pad0 { 0U };
+  std::uint32_t _pad1 { 0U };
+};
+
+static_assert(std::is_standard_layout_v<ShadowSideLight>);
+static_assert(std::is_trivially_copyable_v<ShadowSideLight>);
+static_assert(sizeof(ShadowSideLight) == 32U);
+static_assert(alignof(ShadowSideLight) == 16U);
+static_assert(offsetof(ShadowSideLight, reach) == 0U);
+static_assert(offsetof(ShadowSideLight, first_side) == 16U);
+static_assert(offsetof(ShadowSideLight, side_count) == 20U);
+static_assert(offsetof(ShadowSideLight, _pad0) == 24U);
+static_assert(offsetof(ShadowSideLight, _pad1) == 28U);
+
+//! A draw that casts shadows.
+struct ShadowSideCaster {
+  std::uint32_t draw_index { 0U };
+  std::uint32_t vertex_count { 0U };
+  std::uint32_t instance_count { 0U };
+  std::uint32_t _pad0 { 0U };
+};
+
+static_assert(std::is_standard_layout_v<ShadowSideCaster>);
+static_assert(std::is_trivially_copyable_v<ShadowSideCaster>);
+static_assert(sizeof(ShadowSideCaster) == 16U);
+static_assert(offsetof(ShadowSideCaster, draw_index) == 0U);
+static_assert(offsetof(ShadowSideCaster, vertex_count) == 4U);
+static_assert(offsetof(ShadowSideCaster, instance_count) == 8U);
+static_assert(offsetof(ShadowSideCaster, _pad0) == 12U);
+
+//! A draw and a side on which it can be seen.
+struct ShadowSidePair {
+  std::uint32_t draw_index { 0U };
+  std::uint32_t side { 0U };
+};
+
+static_assert(std::is_standard_layout_v<ShadowSidePair>);
+static_assert(std::is_trivially_copyable_v<ShadowSidePair>);
+static_assert(sizeof(ShadowSidePair) == 8U);
+static_assert(offsetof(ShadowSidePair, draw_index) == 0U);
+static_assert(offsetof(ShadowSidePair, side) == 4U);
+
+//! Casters of one pipeline, against lamps whose maps are in one texture.
+struct ShadowSideBatch {
+  std::uint32_t first_caster { 0U };
+  std::uint32_t caster_count { 0U };
+  std::uint32_t first_light { 0U };
+  //! Of the pairs and of the commands. There is room for all that can be.
+  std::uint32_t first_pair { 0U };
+  //! Of the count of pairs that were found.
+  std::uint32_t count_index { 0U };
+  std::uint32_t _pad0 { 0U };
+  std::uint32_t _pad1 { 0U };
+  std::uint32_t _pad2 { 0U };
+};
+
+static_assert(std::is_standard_layout_v<ShadowSideBatch>);
+static_assert(std::is_trivially_copyable_v<ShadowSideBatch>);
+static_assert(sizeof(ShadowSideBatch) == 32U);
+static_assert(offsetof(ShadowSideBatch, first_caster) == 0U);
+static_assert(offsetof(ShadowSideBatch, caster_count) == 4U);
+static_assert(offsetof(ShadowSideBatch, first_light) == 8U);
+static_assert(offsetof(ShadowSideBatch, first_pair) == 12U);
+static_assert(offsetof(ShadowSideBatch, count_index) == 16U);
+static_assert(offsetof(ShadowSideBatch, _pad0) == 20U);
+static_assert(offsetof(ShadowSideBatch, _pad1) == 24U);
+static_assert(offsetof(ShadowSideBatch, _pad2) == 28U);
+
+//! Inputs of the job that draws all sides of the maps of lamps.
+struct ShadowSidesPassConstants {
+  //! The view's published DrawFrameBindings, as the camera passes see it.
+  ShaderVisibleIndex draw_frame_slot { kInvalidShaderVisibleIndex };
+  ShaderVisibleIndex casters_srv { kInvalidShaderVisibleIndex };
+  ShaderVisibleIndex lights_srv { kInvalidShaderVisibleIndex };
+  ShaderVisibleIndex sides_srv { kInvalidShaderVisibleIndex };
+  ShaderVisibleIndex batches_srv { kInvalidShaderVisibleIndex };
+  ShaderVisibleIndex pairs_srv { kInvalidShaderVisibleIndex };
+  ShaderVisibleIndex pairs_uav { kInvalidShaderVisibleIndex };
+  ShaderVisibleIndex commands_uav { kInvalidShaderVisibleIndex };
+  ShaderVisibleIndex counts_uav { kInvalidShaderVisibleIndex };
+  std::uint32_t count_total { 0U };
+  std::uint32_t _pad0 { 0U };
+  std::uint32_t _pad1 { 0U };
+};
+
+static_assert(std::is_standard_layout_v<ShadowSidesPassConstants>);
+static_assert(std::is_trivially_copyable_v<ShadowSidesPassConstants>);
+static_assert(sizeof(ShadowSidesPassConstants) == 48U);
+static_assert(offsetof(ShadowSidesPassConstants, draw_frame_slot) == 0U);
+static_assert(offsetof(ShadowSidesPassConstants, casters_srv) == 4U);
+static_assert(offsetof(ShadowSidesPassConstants, lights_srv) == 8U);
+static_assert(offsetof(ShadowSidesPassConstants, sides_srv) == 12U);
+static_assert(offsetof(ShadowSidesPassConstants, batches_srv) == 16U);
+static_assert(offsetof(ShadowSidesPassConstants, pairs_srv) == 20U);
+static_assert(offsetof(ShadowSidesPassConstants, pairs_uav) == 24U);
+static_assert(offsetof(ShadowSidesPassConstants, commands_uav) == 28U);
+static_assert(offsetof(ShadowSidesPassConstants, counts_uav) == 32U);
+static_assert(offsetof(ShadowSidesPassConstants, count_total) == 36U);
+static_assert(offsetof(ShadowSidesPassConstants, _pad0) == 40U);
+static_assert(offsetof(ShadowSidesPassConstants, _pad1) == 44U);
 
 //! Inputs of the contact-shadow caster depth pass.
 struct alignas(16) ContactShadowCasterDepthPassConstants {

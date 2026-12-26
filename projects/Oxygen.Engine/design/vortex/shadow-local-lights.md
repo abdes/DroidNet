@@ -71,6 +71,35 @@ The user visually approved the conventional-shadow changes and quality policy on
 is explicit failure/recovery, never automatic unshadowing or a resolution
 reduction.
 
+### Which maps are drawn
+
+`ShadowService` gives all maps that are not right to `ShadowSidesPass`, in one
+command list for the view that is rendered. A map is drawn whole, with all
+casters. Then:
+
+1. Its layers are cleared.
+2. One dispatch for each texture and pipeline finds the pairs of a caster and a
+   side on which it can be seen. A group takes one light and 64 casters.
+3. One `ExecuteIndirect` for each texture and pipeline draws them. The vertex
+   shader reads its pair, and says into which layer of the texture the triangle
+   goes.
+
+So the CPU gives the same few commands for 8 lamps and for 144. A light can give
+at most one pair for each caster and side, and the buffer of pairs has room for
+all of them: when 1 million are not enough, the lights are done in several
+rounds. No caster is tested for being hidden behind another one, which costs
+more than to draw it.
+
+These maps are drawn in the same frame: one that has something else in it, one
+of a light that has none yet, and one whose authored limit became lower. Only
+another resolution can wait. In each frame, up to 12 sides are drawn for it: two
+point lights, or twelve spots. The one whose resolution is most wrong comes
+first, then the one that waits longest. When the map has to be drawn for another
+reason, it gets the right resolution with it.
+
+The reasons are in
+[the design of the GPU scene](../proposals/gpu-scene/shadow-maps.md#decisions).
+
 ### Conventional local quality and allocation
 
 Treat the authored resolution hint and renderer tier as the maximum resolution.
@@ -82,10 +111,11 @@ ceiling. Orthographic views always use projected size, including when the camera
 enters the volume; translation along the viewing axis does not change quality.
 Choose power-of-two resolutions; retain the previous bucket until demand falls
 below 75% of it or reaches the next doubled bucket. An authored ceiling
-reduction takes effect immediately. A resolution change redraws the affected
-point/spot map at the new dimensions; the next unchanged frame reuses that
-result. Growing back to a previously used resolution must not resurrect stale
-cached contents.
+reduction takes effect immediately. Another change of the resolution can wait,
+since the map that is there still shows each shadow at its place.
+[At most 12 sides](#which-maps-are-drawn) are drawn in a frame for it. The next
+unchanged frame reuses the result. Growing back to a previously used resolution
+must not resurrect stale cached contents.
 
 Fade map visibility smoothly from zero at 32 desired texels to full strength at
 64 desired texels. A zero-strength request publishes `QualityOmitted` without a
@@ -219,14 +249,13 @@ for M05D. The baseline options were:
 
 | Option                                             | Pros                                                                                                                                      | Cons                                                                                                                           | Vortex Verdict                                                     |
 | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| One-pass cubemap depth targets                     | Closest to UE conventional point-light handling, clean omnidirectional coverage, hardware comparison / filtering story is straightforward | Requires layered cubemap rendering support that Oxygen does not yet have wired through the shadow-depth pass                   | Future upgrade target                                              |
-| Cube-array six-face conventional targets           | Uses the same cube-family storage shape while reusing the existing `ShadowDepthPass::RecordSlices` path                                   | Six face draws instead of UE's one-pass path; deterministic `Texture2DArray` sampling instead of texture-cube compare sampling | **M05D validated baseline**                                        |
+| One-pass cubemap depth targets                     | Closest to UE conventional point-light handling, clean omnidirectional coverage, hardware comparison / filtering story is straightforward | Requires a GPU that takes the layer from the vertex shader                                                                     | **Used today**                                                     |
+| Cube-array six-face conventional targets           | Uses the same cube-family storage shape                                                                                                   | Six face draws instead of UE's one-pass path; deterministic `Texture2DArray` sampling instead of texture-cube compare sampling | M05D baseline, replaced                                            |
 | Atlased six-face conventional targets              | Reuses atlas infrastructure, may simplify allocation bookkeeping                                                                          | Harder to keep clean face ownership, still effectively a cubemap family with more packing complexity                           | Deferred unless it clearly improves Oxygen resource management     |
 | Dual-paraboloid or other compressed representation | Lower target count in some cases                                                                                                          | Projection / filtering complexity, less aligned with UE reference path, higher risk of bespoke artifact handling               | Rejected unless a future profiling / platform constraint forces it |
 
-Vortex therefore chooses **cube-array six-face conventional targets** as the
-M05D validated baseline. This stays close to UE 5.7's cubemap model without
-claiming one-pass layered rendering parity before Oxygen has that backend path.
+M05D chose cube arrays and drew their faces one by one. The arrays stay. All
+faces of all lights are now drawn [in one job](#which-maps-are-drawn).
 
 That choice remains an internal storage decision, not the definition of the
 published shadow-binding ABI.
@@ -293,7 +322,7 @@ Slice E implementation evidence:
 - `SpotShadowSetup` builds one projected shadow binding per shadow-casting spot
   light from authored light position, direction, cone angle, range, and
   UE-shaped whole-scene spot bias scaling.
-- Stage 8 renders spot depth slices through `ShadowDepthPass::RecordSlices`.
+- Stage 8 draws them [with those of point lights](#which-maps-are-drawn).
 - Stage 12 spot deferred lighting samples the conventional spot shadow array and
   multiplies local-light attenuation by shadow visibility.
 - `SpotShadowValidation` is the focused no-sun/no-atmosphere validation scene.
@@ -320,19 +349,12 @@ Slice F adds the point-light conventional payload to the same
 - one conventional point-shadow binding per shadow-casting point light;
 - six 90-degree reversed-Z face matrices per point light;
 - cube-array shadow storage allocated by `ConventionalShadowTargetAllocator`;
-- Stage 8 renders six `ShadowDepthPass::DepthSlice` entries per point light;
-- each face slice carries the point-light position, inverse range, face
-  direction, and authored bias parameters into the shared shadow-depth shader;
+- Stage 8 draws the six faces [with all others](#which-maps-are-drawn);
+- each face carries the point-light position, inverse range, face direction, and
+  authored bias parameters into the shared shadow-depth shader;
 - Stage 12 point deferred lighting selects the face from the receiver vector,
   samples the published point shadow surface, and compares the same reversed
   axial depth convention written by Stage 8.
-
-UE5.7 uses a one-pass cubemap point-light path when the runtime supports layered
-point-light shadow rendering. Oxygen's M05D baseline intentionally renders the
-six faces through `RecordSlices` and samples them through a deterministic
-`Texture2DArray` view of the cube-array surface. This is an accepted first
-activation divergence, not a claim of one-pass parity. The binding/storage
-choice keeps the upgrade path open for a later layered cubemap implementation.
 
 Slice F implementation evidence:
 
@@ -357,16 +379,14 @@ The hard requirement is not “implement point-light shadows somehow.” It is �
 the storage choice explicit, bind it through the existing publication seam, and
 preserve a clean upgrade path to VSM later.”
 
-The concrete M05D decision is to use cube-array storage with six explicit face
-draws and deterministic array-face sampling. This is less efficient than UE's
-one-pass cubemap path, but it gives Vortex a validated conventional baseline
-before later work decides between layered cubemap rendering and VSM.
+The decision is a cube array for point lights. How its faces are drawn can
+change without any effect on those who read it, and has changed since: M05D drew
+them one by one.
 
 ## 7. Testability Approach
 
 1. Spot-light conventional shadows render correctly in deferred lighting.
-2. Point-light conventional shadows render correctly using the six-face
-   cube-array baseline.
+2. Point-light conventional shadows render correctly from the cube arrays.
 3. `ShadowFrameBindings` remains valid for both directional and local-light
    consumers.
 4. The same consuming shader path remains compatible with later VSM activation
@@ -374,10 +394,8 @@ before later work decides between layered cubemap rendering and VSM.
 
 ## 8. Follow-ups
 
-Point lights already use six-face cubemap setup and the shared shadow-depth
-slice recorder. The remaining question is whether layered one-pass rendering
-provides enough benefit to replace it (VX-SHADOW-02). Point-shadow enablement is
-part of the delivered conventional-shadow path, not a pending capability gate.
+What stands still can be copied and not drawn again, as in
+[the design of the GPU scene](../proposals/gpu-scene/shadow-maps.md).
 
-Track the optimization decision and VSM separately in
-[roadmap](../../ROADMAP.md#to-decide).
+Virtual shadow maps have
+[their plan](../../plan/VX-SHADOW-01-virtual-shadow-maps.md).

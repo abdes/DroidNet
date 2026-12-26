@@ -748,6 +748,27 @@ runs of 240 frames each, or 480 for sparse-1024, native Release on a Radeon RX
   and 80. Its work on the GPU takes 12 to 13 ms, of which lighting is 5.2 to 5.7
   ms. What swings is the time that the GPU waits between frames.
 
+#### Shadow maps of lamps in one job
+
+[One job for the maps of all lamps](../../../../design/proposals/gpu-scene/shadow-maps.md)
+replaced a command list for each lamp and a culling for each side. In the player
+at 2560 × 1440, native Release on a Radeon RX 9070 XT. Median of two runs of 5
+seconds for each build, in turn, each begun with less than 7% load on the CPU
+and 3% on the GPU. The build before is that of commit `a5e34b41d`. In the city,
+a box moves beside each lamp, so every map is drawn in every frame.
+
+| Scene           | Maps of lamps before | Maps of lamps now | Frames per second |
+| --------------- | -------------------: | ----------------: | ----------------- |
+| City, no lamp   |                    - |                 - | 92 before, 91 now |
+| City, 16 lamps  |               8.3 ms |           0.20 ms | 18 before, 92 now |
+| City, 64 lamps  |              30.3 ms |           0.69 ms | 3 before, 82 now  |
+| City, 144 lamps |     The program ends |           1.32 ms | 81 now            |
+| `LampQuay`, 144 |     The program ends |           0.78 ms | 116 now           |
+
+- **Before** there was one time for the maps of the sun and of the lamps. The
+  1.47 ms of the sun in the city are taken off here.
+- **The picture** of the city without lamps is the same, bit for bit.
+
 #### Reading the shadow matrices from the buffer
 
 The shader copied the six matrices of a cube shadow to a local array. It now

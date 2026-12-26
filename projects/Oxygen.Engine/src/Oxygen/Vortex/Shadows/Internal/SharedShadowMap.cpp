@@ -52,7 +52,9 @@ namespace {
     }
     const auto exclusive = context.mode != ShadowUseMode::kRead;
     for (const auto& use : backing.queues) {
-      if (use.pending_exclusive != 0 || (exclusive && use.pending_reads != 0)) {
+      const auto written_elsewhere = use.pending_exclusive != 0
+        && (!exclusive || backing.exclusive_recording != context.recording);
+      if (written_elsewhere || (exclusive && use.pending_reads != 0)) {
         throw ShadowUseUnavailable(ShadowUseError::kNotReady);
       }
     }
@@ -68,6 +70,7 @@ namespace {
     auto& use = FindQueue(backing, queue);
     if (exclusive) {
       ++use.pending_exclusive;
+      backing.exclusive_recording = context.recording;
     } else {
       ++use.pending_reads;
     }
@@ -306,6 +309,10 @@ auto AttachShadowUse(const std::shared_ptr<ShadowMapVersion>& version,
     throw ShadowUseUnavailable(error);
   }
   const auto index = static_cast<size_t>(mode);
+  {
+    std::scoped_lock lock(backing.mutex);
+    version->use_contexts.at(index).recording = &recorder;
+  }
   constexpr auto kShadowUseTag = 0x5348445700ULL;
   recorder.RetainOpaqueUse(version, kShadowUseTag + index,
     &version->use_contexts.at(index),

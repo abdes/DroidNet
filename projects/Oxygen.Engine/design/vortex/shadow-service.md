@@ -204,8 +204,9 @@ src/Oxygen/Vortex/Shadows/
 |-- ShadowService.h/.cpp
 |-- Internal/   cascade, spot and point setup; conventional target allocation;
 |               caster dependencies; shadow references; shared local maps
-|-- Passes/     CascadeShadowPass, ShadowDepthPass, ShadowReceiverFitPass,
-|               ContactShadowCasterDepthPass; Generated.ShadowPassContracts.h
+|-- Passes/     CascadeShadowPass, ShadowDepthPass for the sun, ShadowSidesPass
+|               for lamps, ShadowReceiverFitPass, ContactShadowCasterDepthPass;
+|               Generated.ShadowPassContracts.h
 |-- Types/      frame inputs, shadow records, references, content leases;
 |               Generated.ShadowContracts.h  <- ShaderContracts.yaml
 `-- Vsm/        virtual shadow maps; see virtual-shadow-maps.md §11
@@ -253,7 +254,8 @@ class ShadowService : public ISubsystemService {
   Renderer& renderer_;
   std::unique_ptr<CascadeShadowSetup> cascade_setup_;
   std::unique_ptr<ConventionalShadowTargetAllocator> allocator_;
-  std::unique_ptr<ShadowDepthPass> depth_pass_;
+  std::unique_ptr<ShadowDepthPass> depth_pass_;  // the sun
+  std::unique_ptr<ShadowSidesPass> sides_pass_;  // lamps
 };
 
 }  // namespace oxygen::vortex
@@ -310,13 +312,13 @@ constants into this different depth representation is not a valid conversion.
 **EX07E04 cube migration (implemented and visually accepted):** the review
 approved UE-aligned hardware PCF and Low/Medium/High/Ultra comparison counts of
 1/5/29/29. Cube-local maps (points and hemispherical spots) now use a cube-array
-SRV and unbiased reversed-Z raster depth. The existing depth pass's
-`CUBE_SHADOW` permutation omits caster bias and pixel depth override; masked
-coverage remains. Receiver-to-light sampling and the producer's six RH face
-bases share the native cube-addressing convention. Authored normal displacement
-is applied once; clip depth bias is applied only during comparison, divided by
-clip W. The cube record remains 448 bytes, with `pcf_sample_count` at offset 440
-and reserved padding at 444. The
+SRV and unbiased reversed-Z raster depth. The `CUBE_SHADOW` permutation of the
+depth shader omits caster bias and pixel depth override; masked coverage
+remains. Receiver-to-light sampling and the producer's six RH face bases share
+the native cube-addressing convention. Authored normal displacement is applied
+once; clip depth bias is applied only during comparison, divided by clip W. The
+cube record remains 448 bytes, with `pcf_sample_count` at offset 440 and
+reserved padding at 444. The
 [implementation contract](point-shadow-filtering.md) records projection/bias
 units, UE source evidence and qualification requirements. This filter/encoding
 change has an explicitly accepted quality/cost tradeoff; see the
@@ -612,7 +614,6 @@ their original qualification; EX07 adds local-map caching, cross-view sharing
 and forward/translucent consumers. Spot/point shadows are no longer pending.
 
 VSM is planned in [VX-SHADOW-01](../../plan/VX-SHADOW-01-virtual-shadow-maps.md)
-under [virtual-shadow-maps.md](../proposals/virtual-shadow-maps/README.md).
-Layered one-pass point cubemaps remain an optimization decision (VX-SHADOW-02).
-See [roadmap](../../ROADMAP.md#to-decide) and the
+under [virtual-shadow-maps.md](../proposals/virtual-shadow-maps/README.md). See
+[roadmap](../../ROADMAP.md#to-decide) and the
 [local-light contract](shadow-local-lights.md).

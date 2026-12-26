@@ -1,0 +1,957 @@
+{
+  "$schema": "oxygen.import-manifest.schema.json",
+  "schema_version": 2,
+  "project_root": "..",
+  "mounts": [
+    {
+      "name": "Showcase",
+      "kind": "Source",
+      "path": "Content"
+    }
+  ],
+  "max_in_flight_jobs": 1,
+  "jobs": [
+    {
+      "id": "/Showcase/Scenes/LampQuay/Quay.omat",
+      "type": "material-descriptor",
+      "virtual_path": "/Showcase/Scenes/LampQuay/Quay.omat",
+      "name": "Quay",
+      "source": "/Showcase/Scenes/LampQuay/Quay.omat.json"
+    },
+    {
+      "id": "/Showcase/Scenes/LampQuay/Crate.omat",
+      "type": "material-descriptor",
+      "virtual_path": "/Showcase/Scenes/LampQuay/Crate.omat",
+      "name": "Crate",
+      "source": "/Showcase/Scenes/LampQuay/Crate.omat.json"
+    },
+    {
+      "id": "/Showcase/Scenes/LampQuay/Hanging.omat",
+      "type": "material-descriptor",
+      "virtual_path": "/Showcase/Scenes/LampQuay/Hanging.omat",
+      "name": "Hanging",
+      "source": "/Showcase/Scenes/LampQuay/Hanging.omat.json"
+    },
+    {
+      "id": "/Showcase/Scenes/LampQuay/Quay.ogeo",
+      "type": "geometry-descriptor",
+      "virtual_path": "/Showcase/Scenes/LampQuay/Quay.ogeo",
+      "name": "Quay",
+      "source": "/Showcase/Scenes/LampQuay/Quay.ogeo.json",
+      "depends_on": ["/Showcase/Scenes/LampQuay/Quay.omat"]
+    },
+    {
+      "id": "/Showcase/Scenes/LampQuay/Crate.ogeo",
+      "type": "geometry-descriptor",
+      "virtual_path": "/Showcase/Scenes/LampQuay/Crate.ogeo",
+      "name": "Crate",
+      "source": "/Showcase/Scenes/LampQuay/Crate.ogeo.json",
+      "depends_on": ["/Showcase/Scenes/LampQuay/Crate.omat"]
+    },
+    {
+      "id": "/Showcase/Scenes/LampQuay/Hanging.ogeo",
+      "type": "geometry-descriptor",
+      "virtual_path": "/Showcase/Scenes/LampQuay/Hanging.ogeo",
+      "name": "Hanging",
+      "source": "/Showcase/Scenes/LampQuay/Hanging.ogeo.json",
+      "depends_on": ["/Showcase/Scenes/LampQuay/Hanging.omat"]
+    },
+    {
+      "id": "/Showcase/Scenes/LampQuay/circle.oscript",
+      "type": "script",
+      "virtual_path": "/Showcase/Scenes/LampQuay/circle.oscript",
+      "name": "circle",
+      "source": "/Showcase/Scenes/LampQuay/circle.lua",
+      "compile": false,
+      "script_storage": "embedded"
+    },
+    {
+      "id": "/Showcase/Scenes/LampQuay/LampQuay.oscene",
+      "type": "scene-descriptor",
+      "virtual_path": "/Showcase/Scenes/LampQuay/LampQuay.oscene",
+      "name": "LampQuay",
+      "source": "/Showcase/Scenes/LampQuay/LampQuay.scene.json",
+      "depends_on": [
+        "/Showcase/Scenes/LampQuay/Quay.ogeo",
+        "/Showcase/Scenes/LampQuay/Crate.ogeo",
+        "/Showcase/Scenes/LampQuay/Hanging.ogeo"
+      ]
+    },
+    {
+      "id": "/Showcase/Scenes/LampQuay/LampQuay.oscene#script-sidecar",
+      "type": "script-sidecar",
+      "name": "lamp_quay_sidecar",
+      "target_scene_virtual_path": "/Showcase/Scenes/LampQuay/LampQuay.oscene",
+      "bindings": [
+        {
+          "node_index": 4,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 14,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 24,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 34,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 44,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 54,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 64,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 74,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 84,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 94,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 104,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 114,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 124,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 134,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 144,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 154,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 164,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 174,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 184,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 194,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 204,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 214,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 224,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 234,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 244,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 254,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 264,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 274,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 284,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 294,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 304,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 314,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 324,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 334,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 344,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 354,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 364,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 374,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 384,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 394,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 404,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 414,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 424,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 434,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 444,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 454,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 464,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 474,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 484,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 494,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 504,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 514,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 524,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 534,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 544,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 554,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 564,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 574,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 584,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 594,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 604,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 614,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 624,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 634,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 644,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 654,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 664,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 674,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 684,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 694,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 704,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 714,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 724,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 734,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 744,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 754,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 764,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 774,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 784,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 794,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 804,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 814,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 824,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 834,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 844,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 854,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 864,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 874,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 884,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 894,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 904,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 914,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 924,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 934,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 944,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 954,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 964,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 974,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 984,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 994,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1004,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1014,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1024,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1034,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1044,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1054,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1064,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1074,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1084,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1094,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1104,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1114,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1124,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1134,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1144,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1154,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1164,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1174,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1184,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1194,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1204,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1214,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1224,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1234,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1244,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1254,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1264,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1274,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1284,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1294,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1304,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1314,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1324,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1334,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1344,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1354,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1364,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1374,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1384,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1394,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1404,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1414,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1424,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 1434,
+          "slot_id": "b03aeebe-5302-5505-b8b8-2683101378eb",
+          "script_virtual_path": "circle.oscript",
+          "execution_order": 0
+        }
+      ],
+      "depends_on": [
+        "/Showcase/Scenes/LampQuay/LampQuay.oscene",
+        "/Showcase/Scenes/LampQuay/circle.oscript"
+      ]
+    }
+  ]
+}

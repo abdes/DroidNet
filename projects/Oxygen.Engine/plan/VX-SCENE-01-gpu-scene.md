@@ -2,7 +2,7 @@
 
 - **Purpose:** Deliver [the GPU scene](../design/proposals/gpu-scene/README.md)
   and the [index pool](../src/Oxygen/Nexus/Docs/index-pool.md) of Nexus.
-- **Status:** Active on the branch `feature/gpu-scene`. S3 is next.
+- **Status:** Active on the branch `feature/gpu-scene`. S4 is next.
 - **Reviewed:** Not yet
 
 At the end, a frame costs what changed in it, and not what is in the scene: on
@@ -41,7 +41,7 @@ S14 comes last, since it needs both and the job of S3.
 | ----------------- | -------------------------------------------------------------- | ------- | --------- | ----------- | --------------------------------------------- |
 | S1                | Thousands of indices come and go in a frame for nearly nothing | -       | 1 session | Done        | [Tests](#s1-the-index-pool)                   |
 | S2                | One pass lights all opaque surfaces from clusters              | -       | 1 session | Done        | [Tests and times](#s2-lighting-from-clusters) |
-| S3                | 144 lamps with moving shadows run, all in one job              | -       | 1 session | Not started | -                                             |
+| S3                | 144 lamps with moving shadows run, all in one job              | -       | 1 session | Done        | [Tests and times](#s3-shadow-maps-in-one-job) |
 | S4                | Each texture is on the GPU once, with one owner                | S1      | 1 session | Not started | -                                             |
 | S5                | So is each material and each mesh                              | S4      | 1 session | Not started | -                                             |
 | S6                | Only the materials that changed are sent, in one batch         | S5      | 1 session | Not started | -                                             |
@@ -82,8 +82,8 @@ S14 comes last, since it needs both and the job of S3.
 | [#58](https://github.com/abdes/DroidNet/issues/58)   | Camera-relative rendering                                    | S7, S12 | Prepares it: the places of shapes and lights are of the scene, and the GPU subtracts the camera |
 
 Two items of the [roadmap](../ROADMAP.md#open-items-of-vortex) are settled too:
-VX-SHADOW-02 with S3, and VX-ATLAS-01 with S6, since the atlas goes. VX-VIEW-01
-and VX-CULL-01 are with S10.
+one-pass point shadows with S3, and VX-ATLAS-01 with S6, since the atlas goes.
+VX-VIEW-01 and VX-CULL-01 are with S10.
 
 ## S1: the index pool
 
@@ -164,8 +164,19 @@ pyramid and its command list for each light.
 
 - SM-P5, SM-P7, SM-P8, SM-P10 and SM-P11 pass, and the reference pictures of
   point and spot shadows are those of today (SM-P12).
-- The new scene runs, with the GPU time of all maps below 3 ms. Today, the
-  program ends.
+- The new scene runs, with the GPU time of all maps below 3 ms. Before, the
+  program ended.
+
+**Proof.** In Release: `MapsInUseAreAsIfDrawnAnew` compares the map of each lamp
+with the same map drawn from nothing in small rounds, in the first picture,
+after a lamp moved, after a lost job, and while resolutions wait (SM-P5, SM-P7,
+SM-P8, SM-P10, SM-P11). `Oxygen.Vortex.ShadowService.Tests` 55, with 144 lamps
+that need the commands of 8, and 100 lamps that get their resolution with 12
+sides in a frame. The other 60 tests of
+`Oxygen.Vortex.LightingImageReference.Tests` pass, with the reference pictures
+of shadows (SM-P12). The
+[times](../src/Oxygen/Vortex/Benchmarks/results.md#shadow-maps-of-lamps-in-one-job):
+0.78 ms for the 144 lamps of `LampQuay`, and 1.32 ms for 144 in the city.
 
 ## S4: textures
 

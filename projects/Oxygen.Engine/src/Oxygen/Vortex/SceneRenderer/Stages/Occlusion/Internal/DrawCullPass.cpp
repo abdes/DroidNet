@@ -121,7 +121,6 @@ namespace {
         static_cast<float>(inputs.scissors.top),
         static_cast<float>(inputs.scissors.right),
         static_cast<float>(inputs.scissors.bottom) },
-      .depth_encoding = inputs.depth.encoding,
       .depth_linearize = inputs.depth.linearize,
       .draw_metadata_srv = frame.bindless_draw_metadata_slot,
       .cull_records_srv = frame.bindless_draw_cull_records_slot,
@@ -162,16 +161,7 @@ auto DrawCullDepth::ForProjection(const glm::mat4& view_projection)
   // gives 1 / w in the w row of the inverse, independent of x and y.
   const auto inverse_w_row = glm::row(glm::inverse(view_projection), 3);
   return DrawCullDepth {
-    .encoding = { 1.0F, 0.0F, 0.0F, 0.0F },
     .linearize = { 1.0F, 0.0F, inverse_w_row.w, inverse_w_row.z },
-  };
-}
-
-auto DrawCullDepth::AxialLinear(const float inverse_range) -> DrawCullDepth
-{
-  return DrawCullDepth {
-    .encoding = { 0.0F, -inverse_range, 1.0F, 0.0F },
-    .linearize = { 1.0F, -1.0F, 1.0F, 0.0F },
   };
 }
 

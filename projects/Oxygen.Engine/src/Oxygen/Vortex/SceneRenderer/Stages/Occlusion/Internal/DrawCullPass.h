@@ -37,25 +37,19 @@ class Renderer;
 
 namespace oxygen::vortex::occlusion::internal {
 
-//! How a culling view's depth target stores depth, for the occlusion test.
+//! Turns the device depth of a culling view into linear depth.
 /*!
  The test compares a box's nearest depth with the furthest depth of the
- occlusion pyramid, both in the target's encoding, and applies its bias in
- linear depth.
+ occlusion pyramid, and applies its bias in linear depth.
 */
 struct DrawCullDepth {
-  //! A clip-space point encodes as x * z / w + y * w + z.
-  glm::vec4 encoding { 1.0F, 0.0F, 0.0F, 0.0F };
-  //! An encoded depth e linearizes as |(x + y * e) / (z + w * e)|.
+  //! A device depth e linearizes as |(x + y * e) / (z + w * e)|.
   glm::vec4 linearize { 1.0F, -1.0F, 1.0F, 0.0F };
 
   //! Rasterized reversed-Z depth of `view_projection`, perspective or
   //! orthographic.
   OXGN_VRTX_NDAPI static auto ForProjection(const glm::mat4& view_projection)
     -> DrawCullDepth;
-  //! Linear depth along the light axis, `1 - distance * inverse_range`, as
-  //! spot shadow maps store it.
-  OXGN_VRTX_NDAPI static auto AxialLinear(float inverse_range) -> DrawCullDepth;
 };
 
 //! A culling view's visibility history and counters, owned by the caller.

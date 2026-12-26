@@ -30,7 +30,8 @@ Hardware interface and capability management.
     - D3D12: Adapter enumeration and ranking, holds DXGIFactory; each device's
       capabilities are queried once and checked against the engine's
       `DeviceRequirements` (feature level, shader model, resource binding tier,
-      wave operations, typed UAV loads) before it is selected
+      wave operations, typed UAV loads, a layer from the vertex shader) before
+      it is selected
     - Vulkan: Physical device selection and queue family mapping
 
   - **Queue Management**

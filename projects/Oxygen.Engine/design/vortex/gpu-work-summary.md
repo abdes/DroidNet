@@ -248,19 +248,19 @@ name hash, which the profiler already computes.
 
 The mapping, by bucket:
 
-| Bucket       | Stage scopes                                                                         |
-| ------------ | ------------------------------------------------------------------------------------ |
-| Visibility   | `Stage3.Occlusion.Phase1/2`, `Occlusion.PyramidBuild`, `Stage5.ScreenHzbBuild`       |
-| Depth        | `Stage3.DepthPrepass`                                                                |
-| Shadows      | `Stage8.ShadowDepths`, `Stage8.ShadowReceiverFit`, `Stage8.ContactShadowCasterDepth` |
-| Base pass    | `Stage9.BasePass`                                                                    |
-| Lighting     | `Stage6.SpatialLightGrid`, `Stage12.DeferredLighting`, `Stage13.IndirectLighting`    |
-| Environment  | `Stage14.*` fog, `Stage15.*` sky, atmosphere and fog, `Environment.Atmosphere*Lut`   |
-| Translucency | `Stage18.Translucency`                                                               |
-| Post-process | `ResolveSceneColor`, `PostProcess.Exposure.*`, `PostProcess.Tonemap`, cleanup        |
-| Overlays     | `Stage20.*`, `Stage12.DebugVisualization`, `ViewPick`, GPU debug primitives          |
-| Composition  | `Vortex.CompositingTask`, `Vortex.SurfaceOverlay`, `Vortex.SurfaceLayer`, aux views  |
-| Background   | `Vortex.Environment.IBL.*`, the IBL capture LUTs, `Diagnostics.IBL.Metadata`         |
+| Bucket       | Stage scopes                                                                                                   |
+| ------------ | -------------------------------------------------------------------------------------------------------------- |
+| Visibility   | `Stage3.Occlusion.Phase1/2`, `Occlusion.PyramidBuild`, `Stage5.ScreenHzbBuild`                                 |
+| Depth        | `Stage3.DepthPrepass`                                                                                          |
+| Shadows      | `Stage8.ShadowDepths`, `Stage8.LocalShadowMaps`, `Stage8.ShadowReceiverFit`, `Stage8.ContactShadowCasterDepth` |
+| Base pass    | `Stage9.BasePass`                                                                                              |
+| Lighting     | `Stage6.SpatialLightGrid`, `Stage12.DeferredLighting`, `Stage13.IndirectLighting`                              |
+| Environment  | `Stage14.*` fog, `Stage15.*` sky, atmosphere and fog, `Environment.Atmosphere*Lut`                             |
+| Translucency | `Stage18.Translucency`                                                                                         |
+| Post-process | `ResolveSceneColor`, `PostProcess.Exposure.*`, `PostProcess.Tonemap`, cleanup                                  |
+| Overlays     | `Stage20.*`, `Stage12.DebugVisualization`, `ViewPick`, GPU debug primitives                                    |
+| Composition  | `Vortex.CompositingTask`, `Vortex.SurfaceOverlay`, `Vortex.SurfaceLayer`, aux views                            |
+| Background   | `Vortex.Environment.IBL.*`, the IBL capture LUTs, `Diagnostics.IBL.Metadata`                                   |
 
 Occlusion culling records inside `Stage3.DepthPrepass`, so its time is part of
 the depth prepass item; `Visibility` shows the HZB builds.

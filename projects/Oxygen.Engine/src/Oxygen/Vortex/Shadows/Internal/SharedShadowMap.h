@@ -64,11 +64,15 @@ struct SharedShadowBacking final {
   std::shared_ptr<graphics::Texture> texture;
   graphics::RegistrationOwner registration;
   ShaderVisibleIndex srv { kInvalidShaderVisibleIndex };
-  std::vector<graphics::NativeView> dsvs;
-  //! Per-layer SRVs, which build the shadow view's occlusion pyramid.
-  std::vector<ShaderVisibleIndex> layer_srvs;
+  //! All layers, to draw into the maps of many lights at once.
+  graphics::NativeView all_layers_dsv;
+  //! The layers of each map, to clear it.
+  std::vector<graphics::NativeView> map_dsvs;
   std::vector<QueueUse> queues;
   std::optional<graphics::CompletionReceipt> latest_exclusive;
+  //! The recording that has the pending exclusive uses. It can write several
+  //! maps of this backing; no other can use it until then.
+  const graphics::CommandRecorder* exclusive_recording { nullptr };
   uint32_t resolution { 0 };
   uint32_t map_capacity { 0 };
   bool cube { false };
@@ -103,8 +107,10 @@ struct ShadowMapVersion final {
     kQuarantined,
   };
   struct UseContext {
-    ShadowMapVersion* version;
-    ShadowUseMode mode;
+    ShadowMapVersion* version { nullptr };
+    ShadowUseMode mode { ShadowUseMode::kRead };
+    //! Set when the use is attached.
+    const graphics::CommandRecorder* recording { nullptr };
   };
   explicit ShadowMapVersion(
     std::shared_ptr<ShadowSlotCore> allocation, LocalShadowContentKey key);

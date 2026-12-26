@@ -233,7 +233,22 @@ inline constexpr auto kEngineShaders = GenerateCatalog(
     .entries=std::array {
       EntryPoint { .type=kPixel, .name="VortexShadowDepthMaskedPS" },
       EntryPoint { .type=kVertex, .name="VortexShadowDepthVS" }, },
+    .permutations=std::array<std::string_view, 1> { "ALPHA_TEST" },
+  },
+  RequiredDefineShaderFileSpec<2, 1, 2> {
+    .path="Vortex/Services/Shadows/DirectionalShadowDepth.hlsl",
+    .entries=std::array {
+      EntryPoint { .type=kPixel, .name="VortexShadowDepthMaskedPS" },
+      EntryPoint { .type=kVertex, .name="VortexShadowDepthVS" }, },
+    .required_defines=std::array<std::string_view, 1> { "SHADOW_SIDES" },
     .permutations=std::array<std::string_view, 2> { "ALPHA_TEST", "CUBE_SHADOW" },
+  },
+  // ShadowSidesResetCS / ShadowSidesFindCS
+  ShaderFileSpec {
+    .path="Vortex/Services/Shadows/ShadowSides.hlsl",
+    .entries=std::array {
+      EntryPoint { .type=kCompute, .name="ShadowSidesResetCS" },
+      EntryPoint { .type=kCompute, .name="ShadowSidesFindCS" }, },
   },
   // VortexContactShadowCasterDepthVS / VortexContactShadowCasterDepthPS
   ShaderFileSpec {

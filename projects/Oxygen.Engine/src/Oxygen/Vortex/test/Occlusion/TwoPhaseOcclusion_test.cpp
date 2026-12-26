@@ -156,14 +156,6 @@ auto CascadeDepth(const float distance) -> float
   return 1.0F - (distance / kCascadeDepthRange);
 }
 
-//! The test spot light stores 1 - distance / range.
-constexpr float kSpotInverseRange = 1.0F / 20.0F;
-
-auto SpotDepth(const float distance) -> float
-{
-  return 1.0F - (distance * kSpotInverseRange);
-}
-
 class TwoPhaseOcclusionGpuTest
   : public oxygen::vortex::testing::occlusion::OcclusionGpuTest {
 protected:
@@ -335,7 +327,7 @@ protected:
   //! Culls a shadow-like view in both phases, as the shadow depth pass does,
   //! with `depth` as its phase 1 depth.
   auto RunCullingView(CullingViewHistory& history,
-    const glm::mat4& view_projection, const DrawCullDepth& depth_encoding,
+    const glm::mat4& view_projection, const DrawCullDepth& linear_depth,
     const Texture& depth) -> std::vector<std::uint32_t>
   {
     NextFrame();
@@ -345,7 +337,7 @@ protected:
       .prepared_frame
       = oxygen::observer_ptr<const PreparedSceneFrame> { &frame_ },
       .view_projection = view_projection,
-      .depth = depth_encoding,
+      .depth = linear_depth,
       .viewport = view_->Viewport(),
       .scissors = view_->Scissor(),
       .occlusion_enabled = true,
@@ -719,10 +711,9 @@ NOLINT_TEST_F(TwoPhaseOcclusionGpuTest, DrawnListsHoldExactlyTheFinalSet)
   EXPECT_EQ(ReadUints(*list.arguments, 0U, expected.size()), expected);
 }
 
-//! Shadow views store depth differently: an orthographic cascade stores
-//! device depth, a spot map linear distance along the light axis. Each culls a
-//! box hidden behind a wall in its own encoding, and keeps one beside it.
-NOLINT_TEST_F(TwoPhaseOcclusionGpuTest, ShadowEncodingsCullHiddenBoxes)
+//! A cascade has an orthographic projection. It culls a box hidden behind a
+//! wall, and keeps one beside it.
+NOLINT_TEST_F(TwoPhaseOcclusionGpuTest, CascadeCullsHiddenBox)
 {
   // View x and y in [-1, 1], distance 0 to 10 stored as 1 to 0.
   const auto cascade = glm::mat4 {
@@ -732,57 +723,31 @@ NOLINT_TEST_F(TwoPhaseOcclusionGpuTest, ShadowEncodingsCullHiddenBoxes)
     glm::vec4 { 0.0F, 0.0F, 1.0F, 1.0F },
   };
   // Orthographic boxes span their pixel rect at every distance.
-  const auto cascade_box = [](const glm::vec4& rect, const float front,
-                             const float back) -> DrawCullRecord {
-    auto box = PixelBox(rect, 1.0F, 1.0F);
-    box.box_center.z = -(front + back) * 0.5F;
-    box.box_extent.z = (back - front) * 0.5F;
-    return box;
+  const auto box = [](const glm::vec4& rect) -> DrawCullRecord {
+    auto result = PixelBox(rect, 1.0F, 1.0F);
+    result.box_center.z = -5.5F;
+    result.box_extent.z = 0.5F;
+    return result;
   };
-  struct Case {
-    const char* name {};
-    glm::mat4 view_projection {};
-    DrawCullDepth depth;
-    float (*encode)(float) {};
-    DrawCullRecord hidden;
-    DrawCullRecord beside;
+  const auto depth = DrawCullDepth::ForProjection(cascade);
+  auto history = CullingViewHistory { "Culling view test" };
+  const auto walled = MakeDepth(std::array { kWall }, &CascadeDepth);
+  const auto beside = TestDraw {
+    .record = box({ 57.0F, 63.0F, 20.0F, 40.0F }),
+    .source = Source(1U),
   };
-  const auto cases = std::array {
-    Case {
-      .name = "cascade",
-      .view_projection = cascade,
-      .depth = DrawCullDepth::ForProjection(cascade),
-      .encode = &CascadeDepth,
-      .hidden = cascade_box({ 20.0F, 40.0F, 20.0F, 40.0F }, 5.0F, 6.0F),
-      .beside = cascade_box({ 57.0F, 63.0F, 20.0F, 40.0F }, 5.0F, 6.0F),
-    },
-    Case {
-      .name = "spot",
-      .view_projection = Projection(),
-      .depth = DrawCullDepth::AxialLinear(kSpotInverseRange),
-      .encode = &SpotDepth,
-      .hidden = BehindWall(),
-      .beside = BesideWall(),
-    },
-  };
-  for (const auto& test_case : cases) {
-    SCOPED_TRACE(test_case.name);
-    auto history = CullingViewHistory { "Culling view test" };
-    const auto walled = MakeDepth(std::array { kWall }, test_case.encode);
-    const auto anchor
-      = TestDraw { .record = test_case.beside, .source = Source(1U) };
-    PrepareScene(std::array { anchor });
-    (void)RunCullingView(
-      history, test_case.view_projection, test_case.depth, *walled);
+  PrepareScene(std::array { beside });
+  (void)RunCullingView(history, cascade, depth, *walled);
 
-    PrepareScene(std::array {
-      anchor,
-      TestDraw { .record = test_case.hidden, .source = Source(2U) },
-    });
-    EXPECT_EQ(RunCullingView(
-                history, test_case.view_projection, test_case.depth, *walled),
-      (std::vector { kDrawnInPhase1, kOccluded }));
-  }
+  PrepareScene(std::array {
+    beside,
+    TestDraw {
+      .record = box({ 20.0F, 40.0F, 20.0F, 40.0F }),
+      .source = Source(2U),
+    },
+  });
+  EXPECT_EQ(RunCullingView(history, cascade, depth, *walled),
+    (std::vector { kDrawnInPhase1, kOccluded }));
 }
 
 } // namespace

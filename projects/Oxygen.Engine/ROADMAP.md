@@ -225,7 +225,6 @@ link named "Design" leads to it.
 | [EV01-LIGHT-SKY-ONLY]           | 💤  | Put&nbsp;off | Sky-only lights                                       |
 | [EV01-SHADOW-BLEND]             | 💤  | Put&nbsp;off | Blended shadow transmission                           |
 | [EV01-SHADOW-HIDDEN]            | 💤  | Put&nbsp;off | Hidden shadow casters                                 |
-| [VX-SHADOW-02]                  | ❔  | Choice       | One-pass point cubemaps                               |
 | [VX-SHADOW-03]                  | 💤  | Put&nbsp;off | VSM shadow transmission                               |
 | [VX-INDIRECT-01]                | ❔  | Choice       | AO and reflection ownership                           |
 | [Casters behind every receiver] | 👀  | Suspected    | A test of the first design that Vortex does not have. |
@@ -525,16 +524,15 @@ Belongs to: Scene preparation ·
 ### VX-SCENE-01
 
 **The GPU scene.** Shapes, draws and lights stay on the GPU, all views share
-them, and only what changed is written. The first two of its fourteen slices are
-done: the index pool of Nexus, and lighting from clusters. Shadow maps in one
-job follow, since they cost most and work with the renderer of today. The
+them, and only what changed is written. The first three of its fourteen slices
+are done: the index pool of Nexus, lighting from clusters, and the shadow maps
+of lamps in one job. The slices that build the scene itself follow. The
 [plan][VX-SCENE-01] has all of them, with their order and state.
 
 VX-PERF-01 can start at any time after them, and [VX-VIEW-03], [VX-MATERIAL-01]
 and [VX-LIGHT-01] after this milestone: they change the same shaders and rows.
 
-It does what [VX-VIEW-01](#vx-view-01) asks for, and S3 settles
-[VX-SHADOW-02](#vx-shadow-02).
+It does what [VX-VIEW-01](#vx-view-01) asks for.
 
 Belongs to: Vortex · [Design](design/proposals/gpu-scene/README.md) ·
 [Index pool](src/Oxygen/Nexus/Docs/index-pool.md) ·
@@ -713,15 +711,6 @@ Source owners: [node flags](src/Oxygen/Scene/Types/Flags.h),
 Next step: Define an authored mode for hidden geometry that still casts shadows.
 
 Belongs to: Scene + Shadows
-
-### VX-SHADOW-02
-
-**One-pass point cubemaps.** Measure layered one-pass rendering against the
-delivered six-face path before selecting a replacement.
-
-Belongs to: ShadowService ·
-[Face setup](src/Oxygen/Vortex/Shadows/Internal/PointShadowSetup.cpp) ·
-[Recording](src/Oxygen/Vortex/Shadows/Passes/ShadowDepthPass.cpp)
 
 ### VX-SHADOW-03
 
@@ -1387,7 +1376,6 @@ original text is in Git:
 [EV01-LIGHT-SKY-ONLY]: #ev01-light-sky-only
 [EV01-SHADOW-BLEND]: #ev01-shadow-blend
 [EV01-SHADOW-HIDDEN]: #ev01-shadow-hidden
-[VX-SHADOW-02]: #vx-shadow-02
 [VX-SHADOW-03]: #vx-shadow-03
 [VX-INDIRECT-01]: #vx-indirect-01
 [Casters behind every receiver]: #casters-behind-every-receiver

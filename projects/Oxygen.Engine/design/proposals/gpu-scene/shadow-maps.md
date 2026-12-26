@@ -2,11 +2,11 @@
 
 - **Purpose:** How the shadow maps of point and spot lights are kept right when
   much moves, for the least work in a frame.
-- **Status:** Accepted. Nothing is built yet. The
+- **Status:** Accepted, and [built in part](#what-is-built). The
   [plan](../../../plan/VX-SCENE-01-gpu-scene.md) has the slices.
 - **Reviewed:** Not yet
 
-[Why](#why) · [What happens](#what-happens) · [Today](#today) ·
+[Why](#why) · [What happens](#what-happens) · [Before](#before) ·
 [The idea](#the-idea) · [Terms](#terms) · [Design](#design) ·
 [Decisions](#decisions) · [Limits](#limits) · [Proof](#proof) ·
 [Impact](#impact) · [Reference](#reference)
@@ -23,9 +23,9 @@ In the harbour, a wind moves the crates that hang from the cranes. Each of them
 hangs beside a lamp, and 64 lamps cast shadows. In each frame, 64 shadow maps
 have to be drawn again, with six sides each.
 
-Today, the game then runs at 2 frames per second. With 144 lamps, it ends. The
-quays, the walls and the ships did not move at all, but they are drawn again
-into each side of each map.
+Before this design, the game then ran at 2 frames per second. With 144 lamps, it
+ended. The quays, the walls and the ships did not move at all, but they were
+drawn again into each side of each map.
 
 In scope: the maps of point lights and spot lights. Not in scope: the maps of
 directional lights, which follow the camera, how a shader filters a map, and
@@ -46,19 +46,18 @@ directional lights, which follow the camera, how a shader filters a map, and
 | SM-S9  | There is no memory for a second map of a lamp              | The same shadows, with more work for this lamp                                                                              |
 | SM-S10 | The submission fails                                       | The view is not drawn, [as today](../../vortex/lighting-service.md#4-capacity-failure-and-recovery), and all is tried again |
 
-## Today
+## Before
 
 - A map is kept until something in the range of its light changes. This works,
   and stays: 144 lamps with shadows cost nothing when nothing near them moves.
-- When something changed, all six sides are drawn again with all casters.
-- [ShadowDepthPass.cpp](../../../src/Oxygen/Vortex/Shadows/Passes/ShadowDepthPass.cpp)
-  does this for each side by itself: it tests all draws of the scene, makes a
-  list, draws it, makes a depth pyramid of the side, tests again what was
-  hidden, makes a second list, and draws this. Each light has a command list and
-  a submission of its own.
+- When something changed, all six sides were drawn again with all casters.
+- This was done for each side by itself: test all draws of the scene, make a
+  list, draw it, make a depth pyramid of the side, test again what was hidden,
+  make a second list, and draw this. Each light had a command list and a
+  submission of its own.
 - [ShadowCasterDependencies.cpp](../../../src/Oxygen/Vortex/Shadows/Internal/ShadowCasterDependencies.cpp)
   makes a record and a hash of each caster of the scene, for each view and in
-  each frame, to find out what changed.
+  each frame, to find out what changed. It still does.
 
 Measured in the player, in the city of 1,933 draws, in 2560 × 1440 on a Radeon
 RX 9070 XT, with a box that moves beside each lamp:
@@ -71,13 +70,13 @@ RX 9070 XT, with a box that moves beside each lamp:
 | 64                     | 31.4 ms              | 2                 |
 | 144                    | -                    | The program ends  |
 
-- **One lamp costs 0.47 ms on the GPU.** For 16 lamps, most of it goes when the
-  test for what is hidden is switched off. It saves less than it costs here.
-- **The CPU needs far more**, for thousands of small dispatches, barriers and
+- **One lamp cost 0.47 ms on the GPU.** For 16 lamps, most of it went when the
+  test for what is hidden was switched off. It saved less than it cost here.
+- **The CPU needed far more**, for thousands of small dispatches, barriers and
   buffers.
-- **The program ends**, because each of these small buffers takes an index that
+- **The program ended**, because each of these small buffers took an index that
   shaders use. There are 32,768 of them, and the frames on their way with 144
-  lamps need more. This is a fault of today, which this design removes.
+  lamps needed more.
 
 ## The idea
 
@@ -91,6 +90,16 @@ flowchart LR
   copy --> find["One dispatch:<br/>which caster<br/>is on which side?"]
   find --> draw["One draw for<br/>each pipeline,<br/>into all sides"]
 ```
+
+## What is built
+
+- **Built:** all sides that a view needs are drawn in one job, with one receipt,
+  and another resolution waits in line.
+  [Which maps are drawn](../../vortex/shadow-local-lights.md#which-maps-are-drawn)
+  says how it works now.
+- **Not yet:** the still map and the copy, and the side as what gets outdated. A
+  map that is outdated is drawn whole, with all casters. The draws are those of
+  a view and not of the scene, so there is a job for each view that needs one.
 
 ## Terms
 
@@ -239,12 +248,12 @@ The quay, the wall and the ship are in the still map. No draw is given for them.
 
 | #   | Decision                                                                         | Why                                                                                                                                                                                      | Rejected                                                                                                                                                                                                                                                          |
 | --- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| SM1 | The sides of all maps are one job, drawn into all layers at once                 | [Measured](#limits): 64 lamps need 0.6 ms on the GPU in one job. The CPU gives a few commands, however many lamps there are                                                              | Side by side, as today. Or six sides at once, but light by light: still a dispatch, barriers and a submission for each light                                                                                                                                      |
+| SM1 | The sides of all maps are one job, drawn into all layers at once                 | [Measured](#limits): 64 lamps need 0.6 ms on the GPU in one job. The CPU gives a few commands, however many lamps there are                                                              | Side by side, as before. Or six sides at once, but light by light: still a dispatch, barriers and a submission for each light                                                                                                                                     |
 | SM2 | Casters that never moved are in a map of their own, which is copied              | The more there is around a lamp, the more it saves: 23 lamps that reach a whole building go from 44 to 1.1 ms. Unreal does the same, with static and movable things                      | To draw all casters each time: simpler, and as fast in a scene of boxes, but not with real meshes. Or to let the shaders read two maps: each of the 29 comparisons of a pixel would be done twice                                                                 |
 | SM3 | A caster is a moving one from its first move on, and for good                    | It needs nobody to mark anything, and is always right. Things of physics move in their first frames, while the level is loaded. So a still map is drawn anew at most once for each shape | To use the mark `static`: it is a hint of the author, which can be missing or wrong. Or to make a caster still again after some time: each time that it starts to move, still maps are drawn anew, and this is what makes a frame long                            |
 | SM4 | The side is what gets outdated, and not the map                                  | A crate touches one to three of six sides                                                                                                                                                | Whole maps, as today. Or rectangles in a side: the GPU cannot copy a part of a depth texture                                                                                                                                                                      |
 | SM5 | Only a finer or coarser map can wait. A shadow at a wrong place never does       | Nobody sees that a map comes four frames later. Everybody sees a shadow that stays behind                                                                                                | A limit for all maps: it hides the problem in a wrong picture. Unreal has a limit too, off by default, and also uses it only where the resolution changed. Or no limit at all: each lamp in a street is drawn anew when the camera passes, in the same few frames |
-| SM6 | Maps of lamps do not look for what is hidden                                     | Two thirds of today's time on the GPU go when it is off. In a still map, a caster is drawn once                                                                                          | A depth pyramid for each side, as today                                                                                                                                                                                                                           |
+| SM6 | Maps of lamps do not look for what is hidden                                     | Two thirds of the time on the GPU went when it was off. In a still map, a caster is drawn once                                                                                           | A depth pyramid for each side, as before                                                                                                                                                                                                                          |
 | SM7 | The buffer of pairs is large enough by calculation, and otherwise done in rounds | Nothing can be left out, and nobody has to wait for the GPU to say how much it needed                                                                                                    | To let it grow from what was needed: a frame with a crowd would lack shadows. Or to count first and then write: one dispatch and one barrier more, in each frame                                                                                                  |
 
 ## Limits
@@ -299,24 +308,21 @@ still map, or when the lamp itself moves.
 | SM-P9  | SM-S9       | Given a budget with room for one map, then the shadows are the same as with two                                                                                                              | GPU test                            |
 | SM-P10 | SM-S10      | Given a submission that fails, when the next one works, then all maps are right                                                                                                              | GPU test                            |
 | SM-P11 | SM7         | Given lights that could need more pairs than there is room for, then all casters are drawn, and nothing is written past the end                                                              | GPU test                            |
-| SM-P12 | Point, spot | Given the reference scenes of shadows, then the pictures are those of today                                                                                                                  | GPU test, reference images          |
+| SM-P12 | Point, spot | Given the reference scenes of shadows, then the pictures are those of before                                                                                                                 | GPU test, reference images          |
 
 ## Impact
 
-- **`ShadowSidesPass`** takes the maps of lamps from `ShadowDepthPass`, which
-  keeps those of directional lights, with their test for what is hidden. The
-  shader of the depth gets a variant that reads its pair and gives the layer.
+- **`ShadowSidesPass`** has the maps of lamps, and `ShadowDepthPass` those of
+  directional lights, with their test for what is hidden. The shader of the
+  depth has a variant that reads its pair and gives the layer.
 - **`ShadowCasterDependencies`** goes, with its records and hashes.
 - **Sharing of maps between views** stays. What changes in
   [its design](../../vortex/conventional-shadow-sharing.md) is that all lights
-  are recorded in one command list with one receipt, where it asks for one for
-  each light.
-- **[Shadows of local lights](../../vortex/shadow-local-lights.md)** says that a
-  changed resolution is drawn at once. It can now wait some frames.
-- **The times that the GPU reports** get an entry for the maps of lamps. Today
-  they are in one with those of the sun.
-- **Roadmap:** it settles [VX-SHADOW-02](../../../ROADMAP.md#vx-shadow-02): all
-  sides in one pass.
+  are recorded in one command list with one receipt.
+- **[Shadows of local lights](../../vortex/shadow-local-lights.md)** says when a
+  changed resolution is drawn.
+- **The times that the GPU reports** have an entry for the maps of lamps, beside
+  the one of the sun.
 
 ## Reference
 

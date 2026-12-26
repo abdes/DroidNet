@@ -47,6 +47,24 @@ namespace oxygen::vortex::shadows::internal {
 
 namespace {
 
+  //! A depth view of `count` layers of a local map texture, to draw into.
+  auto LayersDsvDesc(const std::uint32_t first, const std::uint32_t count)
+    -> graphics::TextureViewDescription
+  {
+    return {
+      .view_type = graphics::ResourceViewType::kTexture_DSV,
+      .visibility = graphics::DescriptorVisibility::kCpuOnly,
+      .format = Format::kDepth32,
+      .dimension = TextureType::kTexture2DArray,
+      .sub_resources = {
+        .base_mip_level = 0U,
+        .num_mip_levels = 1U,
+        .base_array_slice = first,
+        .num_array_slices = count,
+      },
+    };
+  }
+
   constexpr std::uint32_t kLowDirectionalResolution = 1024U;
   constexpr std::uint32_t kMediumDirectionalResolution = 2048U;
   constexpr std::uint32_t kHighDirectionalResolution = 3072U;
@@ -415,75 +433,57 @@ auto ConventionalShadowTargetAllocator::CreateLocalBacking(
   if (!backing->texture) {
     throw std::runtime_error("Local shadow backing allocation failed");
   }
-  const auto views = std::array { graphics::TextureViewRequest {
-    .description={ .view_type = graphics::ResourceViewType::kTexture_SRV,
-      .visibility = graphics::DescriptorVisibility::kShaderVisible,
-      .format = Format::kR32Float,
-      .dimension = desc.texture_type, },
-    .domain={}, }, };
+  const auto views = std::array {
+    graphics::TextureViewRequest {
+      .description = {
+        .view_type = graphics::ResourceViewType::kTexture_SRV,
+        .visibility = graphics::DescriptorVisibility::kShaderVisible,
+        .format = Format::kR32Float,
+        .dimension = desc.texture_type,
+      },
+      .domain = {},
+    },
+    graphics::TextureViewRequest {
+      .description = LayersDsvDesc(0U, desc.array_size),
+      .domain = {},
+    },
+  };
   auto managed = gfx->GetResourceRegistry().RegisterManagedTexture(
     backing->texture, views);
   if (!managed) {
     throw std::runtime_error("Local shadow registration/view creation failed");
   }
   backing->srv = managed->views.front().shader_visible_index;
+  backing->all_layers_dsv = managed->views.back().view;
   backing->registration = std::move(managed->registration);
   backing->resolution = resolution;
   backing->cube = cube;
   backing->map_capacity = desc.array_size / faces;
-  backing->dsvs.resize(desc.array_size);
-  backing->layer_srvs.resize(desc.array_size, kInvalidShaderVisibleIndex);
+  backing->map_dsvs.resize(backing->map_capacity);
   backing->queues.reserve(4);
   observed_backings_.push_back(
     { .backing = backing, .texture = backing->texture });
   return backing;
 }
-auto ConventionalShadowTargetAllocator::EnsureSlotViews(
+auto ConventionalShadowTargetAllocator::EnsureSlotView(
   const ShadowSlotCore& slot) -> void
 {
-  auto gfx = renderer_.GetGraphics();
-  auto& registry = gfx->GetResourceRegistry();
+  auto& dsv = slot.backing->map_dsvs.at(slot.offset);
+  if (dsv->IsValid()) {
+    return;
+  }
+  auto& registry = renderer_.GetGraphics()->GetResourceRegistry();
   auto lease = registry.AcquireManaged(slot.backing->registration.Identity());
   if (!lease) {
     throw std::logic_error("Local shadow backing is retired");
   }
-  const auto faces = slot.backing->cube ? 6U : 1U;
-  for (uint32_t face = 0; face < faces; ++face) {
-    const auto layer = (slot.offset * faces) + face;
-    if (!slot.backing->layer_srvs.at(layer).IsValid()) {
-      const auto srv = registry.AcquireManagedView<graphics::Texture>(*lease,
-        graphics::TextureViewDescription {
-          .view_type = graphics::ResourceViewType::kTexture_SRV,
-          .visibility = graphics::DescriptorVisibility::kShaderVisible,
-          .format = Format::kR32Float,
-          .dimension = TextureType::kTexture2DArray,
-          .sub_resources = { .base_mip_level = 0,
-            .num_mip_levels = 1,
-            .base_array_slice = layer,
-            .num_array_slices = 1, }, });
-      if (!srv) {
-        throw std::runtime_error("Local shadow layer SRV creation failed");
-      }
-      slot.backing->layer_srvs.at(layer) = srv->shader_visible_index;
-    }
-    if (slot.backing->dsvs.at(layer)->IsValid()) {
-      continue;
-    }
-    const auto view = registry.AcquireManagedView<graphics::Texture>(*lease,
-      graphics::TextureViewDescription {
-        .view_type = graphics::ResourceViewType::kTexture_DSV,
-        .visibility = graphics::DescriptorVisibility::kCpuOnly,
-        .format = Format::kDepth32,
-        .dimension = TextureType::kTexture2DArray,
-        .sub_resources = { .base_mip_level = 0,
-          .num_mip_levels = 1,
-          .base_array_slice = layer,
-          .num_array_slices = 1, }, });
-    if (!view) {
-      throw std::runtime_error("Local shadow DSV creation failed");
-    }
-    slot.backing->dsvs.at(layer) = view->view;
+  const auto faces = slot.backing->cube ? kCubeLocalShadowFaceCount : 1U;
+  const auto view = registry.AcquireManagedView<graphics::Texture>(
+    *lease, LayersDsvDesc(slot.offset * faces, faces));
+  if (!view) {
+    throw std::runtime_error("Local shadow DSV creation failed");
   }
+  dsv = view->view;
 }
 auto ConventionalShadowTargetAllocator::AcquirePhysicalSlot(
   uint32_t resolution, bool cube) -> std::shared_ptr<ShadowSlotCore>
@@ -552,7 +552,7 @@ auto ConventionalShadowTargetAllocator::AcquirePhysicalSlot(
   [[maybe_unused]] const auto activated = slot->retirement.Activate();
   assert(activated);
   local_pool_->slots.at(index.get()) = slot;
-  EnsureSlotViews(*slot);
+  EnsureSlotView(*slot);
   if (new_chunk) {
     local_chunks_.push_back(slot->backing);
   }
@@ -572,6 +572,28 @@ auto ConventionalShadowTargetAllocator::PruneLocalChunks() -> void
       });
   });
 }
+auto ConventionalShadowTargetAllocator::FindLocalMap(
+  const LocalShadowContentKey& key) const -> std::shared_ptr<ShadowMapOwner>
+{
+  if (!key.reusable) {
+    return nullptr;
+  }
+  const auto [first, last] = local_content_.equal_range(key.hash);
+  for (auto it = first; it != last; ++it) {
+    auto owner = it->second.lock();
+    if (!owner) {
+      continue;
+    }
+    const auto& version = *owner->version;
+    std::scoped_lock lock(version.slot->backing->mutex);
+    if (version.accepting
+      && version.state == ShadowMapVersion::State::kSubmitted
+      && !version.slot->backing->quarantined && version.content == key) {
+      return owner;
+    }
+  }
+  return nullptr;
+}
 auto ConventionalShadowTargetAllocator::AcquireLocalMap(
   ViewId view_id, const LocalShadowRequest& request) -> LocalAcquisition
 {
@@ -584,25 +606,11 @@ auto ConventionalShadowTargetAllocator::AcquireLocalMap(
   LocalAcquisition acquired;
   acquired.alias = &alias;
   acquired.previous = alias;
-  if (request.content.reusable) {
-    const auto [first, last] = local_content_.equal_range(request.content.hash);
-    for (auto it = first; it != last; ++it) {
-      auto owner = it->second.lock();
-      if (!owner) {
-        continue;
-      }
-      auto& version = *owner->version;
-      std::scoped_lock lock(version.slot->backing->mutex);
-      if (version.accepting
-        && version.state == ShadowMapVersion::State::kSubmitted
-        && !version.slot->backing->quarantined
-        && version.content == request.content) {
-        acquired.owner = std::move(owner);
-        acquired.reused = true;
-        ++decisions_.cache_hits;
-        return acquired;
-      }
-    }
+  if (auto owner = FindLocalMap(request.content)) {
+    acquired.owner = std::move(owner);
+    acquired.reused = true;
+    ++decisions_.cache_hits;
+    return acquired;
   }
   try {
     ++decisions_.cache_misses;
