@@ -5,15 +5,26 @@
 //===----------------------------------------------------------------------===//
 
 #include <concepts>
+#include <string_view>
 #include <utility>
 
 #include <fmt/format.h>
 
+#include <Oxygen/Base/Logging.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Detail/SceneNode_safecall_impl.h> // IWYU pragma: keep
+#include <Oxygen/Scene/Detail/Scene_safecall_impl.h> // IWYU pragma: keep
 #include <Oxygen/Scene/EditError.h>
+#include <Oxygen/Scene/Environment/Background.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
+#include <Oxygen/Scene/Environment/Fog.h>
 #include <Oxygen/Scene/Environment/LocalFogVolume.h>
+#include <Oxygen/Scene/Environment/PostProcessVolume.h>
+#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
+#include <Oxygen/Scene/Environment/SkyLight.h>
+#include <Oxygen/Scene/Environment/SkySphere.h>
+#include <Oxygen/Scene/Environment/VolumetricClouds.h>
 #include <Oxygen/Scene/Internal/ComponentKinds.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
@@ -21,13 +32,24 @@
 #include <Oxygen/Scene/Light/SpotLight.h>
 #include <Oxygen/Scene/Scene.h> // IWYU pragma: keep
 #include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Scene/SettingsInterface.h>
 
 namespace oxygen::scene {
 
 using internal::KindsLike;
 
-template <typename Derived, typename T>
-auto SettingsInterface<Derived, T>::IsFree(
+auto detail::RefuseEdit(const std::string_view owner, EditError why,
+  EditError* const error) noexcept -> bool
+{
+  LOG_F(WARNING, "Edit of '{}' refused: {}: {}", owner, why.field, why.message);
+  if (error != nullptr) {
+    *error = std::move(why);
+  }
+  return false;
+}
+
+template <typename Derived, typename Owner, typename T>
+auto SettingsInterface<Derived, Owner, T>::IsFree(
   [[maybe_unused]] const Settings& settings,
   [[maybe_unused]] EditError* const error) const noexcept -> bool
 {
@@ -36,7 +58,7 @@ auto SettingsInterface<Derived, T>::IsFree(
     if (slot == AtmosphereLightSlot::kNone) {
       return true;
     }
-    const auto* const node = this->node_;
+    const auto* const node = this->owner_;
     if (const auto light = node->template GetLightAs<DirectionalLight>();
       light && light->get().GetAtmosphereLightSlot() == slot) {
       return true;
@@ -47,7 +69,7 @@ auto SettingsInterface<Derived, T>::IsFree(
     }
     if (const auto owner
       = scene->FindAtmosphereLightOwner(slot, node->GetHandle())) {
-      return node->Refuse(
+      return this->Refuse(
         {
           .field = "atmosphere_light_slot",
           .message = fmt::format("Atmosphere slot is already owned by '{}'",
@@ -60,74 +82,102 @@ auto SettingsInterface<Derived, T>::IsFree(
   return true;
 }
 
-template <typename Derived, typename T>
-auto SettingsInterface<Derived, T>::Set(
+template <typename Derived, typename Owner, typename T>
+auto SettingsInterface<Derived, Owner, T>::Set(
   const Settings& settings, EditError* const error) noexcept -> bool
 {
   if (!IsFree(settings, error)) {
     return false;
   }
   return this->TryWrite(
-    this->node_->template NodeHas<T>(), error, &T::Set, settings);
+    this->owner_->template MustHave<T>(), error, &T::Set, settings);
 }
 
-template <typename Derived, typename T>
-auto SettingsInterface<Derived, T>::Attach(
+template <typename Derived, typename Owner, typename T>
+auto SettingsInterface<Derived, Owner, T>::Attach(
   const Settings& settings, EditError* const error) noexcept -> bool
 {
-  if (const auto impl = this->node_->FindImpl();
-    impl != nullptr && KindsLike<T>::Kinds::IsOn(*impl)) {
-    return this->node_->Refuse(
-      { .field = "type", .message = "The node has one already" }, error);
-  }
-  return Replace(settings, error);
+  const auto attach = [&](const SafeCallState& state) -> bool {
+    if (KindsLike<T>::Kinds::IsOn(state.GetHolder())) {
+      return this->Refuse(
+        { .field = "type", .message = "There is one already" }, error);
+    }
+    return Replace(settings, error);
+  };
+  return this->SafeCall(this->owner_->MustExist(), attach, error);
+}
+
+template <typename Derived, typename Owner, typename T>
+auto SettingsInterface<Derived, Owner, T>::Ensure() noexcept -> bool
+{
+  return this->SafeCall(
+    this->owner_->MustExist(), [&](const SafeCallState& state) -> bool {
+      return state.GetHolder().template HasComponent<T>() || Replace({});
+    });
 }
 
 /*!
  The new one is checked first, so that nothing is lost when it is refused.
 */
-template <typename Derived, typename T>
-auto SettingsInterface<Derived, T>::Replace(
+template <typename Derived, typename Owner, typename T>
+auto SettingsInterface<Derived, Owner, T>::Replace(
   const Settings& settings, EditError* const error) noexcept -> bool
 {
   if (auto why = ValidateSettings(settings)) {
-    return this->node_->Refuse(*std::move(why), error);
+    return this->Refuse(*std::move(why), error);
   }
   if (!IsFree(settings, error)) {
     return false;
   }
   const auto exchange = [&](const SafeCallState& state) -> bool {
-    auto& impl = *state.node_impl;
-    if (impl.template HasComponent<T>()) {
+    auto& holder = state.GetHolder();
+    if (holder.template HasComponent<T>()) {
       return Set(settings, error);
     }
     const bool exchanged
-      = KindsLike<T>::Kinds::VisitOn(impl, [&]<typename Old> -> void {
-          this->template ReplaceComponent<Old, T>(impl, settings);
+      = KindsLike<T>::Kinds::VisitOn(holder, [&]<typename Old> -> void {
+          if constexpr (!std::same_as<Old, T>) {
+            this->template ReplaceComponent<Old, T>(holder, settings);
+          }
         });
     if (!exchanged) {
-      this->template AttachComponent<T>(impl, settings);
+      this->template AttachComponent<T>(holder, settings);
     }
     return true;
   };
-  return this->SafeCall(this->node_->NodeIsValidAndInScene(), exchange, error);
+  return this->SafeCall(this->owner_->MustExist(), exchange, error);
 }
 
-template <typename Derived, typename T>
-auto SettingsInterface<Derived, T>::Detach() noexcept -> bool
+template <typename Derived, typename Owner, typename T>
+auto SettingsInterface<Derived, Owner, T>::Detach() noexcept -> bool
 {
   return this->template TryDetach<T>();
 }
 
-template class SettingsInterface<SceneNode::Light<DirectionalLight>,
+template class SettingsInterface<SceneNode::Light<DirectionalLight>, SceneNode,
   DirectionalLight>;
-template class SettingsInterface<SceneNode::Light<PointLight>, PointLight>;
-template class SettingsInterface<SceneNode::Light<SpotLight>, SpotLight>;
+template class SettingsInterface<SceneNode::Light<PointLight>, SceneNode,
+  PointLight>;
+template class SettingsInterface<SceneNode::Light<SpotLight>, SceneNode,
+  SpotLight>;
 template class SettingsInterface<SceneNode::Camera<PerspectiveCamera>,
-  PerspectiveCamera>;
+  SceneNode, PerspectiveCamera>;
 template class SettingsInterface<SceneNode::Camera<OrthographicCamera>,
-  OrthographicCamera>;
-template class SettingsInterface<SceneNode::LocalFog,
+  SceneNode, OrthographicCamera>;
+template class SettingsInterface<SceneNode::LocalFog, SceneNode,
   environment::LocalFogVolume>;
+template class SettingsInterface<BackgroundInterface, Scene,
+  environment::Background>;
+template class SettingsInterface<FogInterface, Scene, environment::Fog>;
+template class SettingsInterface<PostProcessVolumeInterface, Scene,
+  environment::PostProcessVolume>;
+template class SettingsInterface<SkyAtmosphereInterface, Scene,
+  environment::SkyAtmosphere>;
+template class SettingsInterface<SkyLightInterface, Scene,
+  environment::SkyLight>;
+template class SettingsInterface<SkySphereInterface, Scene,
+  environment::SkySphere>;
+template class SettingsInterface<VolumetricCloudsInterface, Scene,
+  environment::VolumetricClouds>;
 
 } // namespace oxygen::scene

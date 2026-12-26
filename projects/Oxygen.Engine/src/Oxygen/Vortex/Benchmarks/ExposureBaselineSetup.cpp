@@ -25,10 +25,7 @@
 #include <Oxygen/Graphics/Common/Framebuffer.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Benchmarks/ExposureBaselineScenario.h>
 #include <Oxygen/Vortex/Benchmarks/ExposureBenchmarkFixture.h>
@@ -229,9 +226,8 @@ auto ExposureBaselineScenario::ConfigureScene() -> void
       fixture_.settings.mode = engine::ExposureMode::kManual;
       fixture_.settings.manual_ev = 14.5F;
     }
-    fixture_.scene->GetEnvironment()
-      ->TryGetSystem<scene::environment::PostProcessVolume>()
-      ->SetExposureSettings(fixture_.settings);
+    fixture_.scene->GetPostProcessVolume().SetExposureSettings(
+      fixture_.settings);
   } else {
     // Preserve the historical controlled camera, including aspect 1 and FOV 1.
     const auto camera_lens
@@ -245,35 +241,16 @@ auto ExposureBaselineScenario::ConfigureScene() -> void
     fixture_.camera.GetCamera<scene::PerspectiveCamera>().SetViewport(
       fixture_.view.viewport);
     fixture_.SetSurface(data::MaterialDomain::kOpaque, .25F);
-    auto& sky = fixture_.scene->GetEnvironment()
-                  ->AddSystem<scene::environment::SkyAtmosphere>();
-    sky.SetEnabled(true);
-    sky.SetRayleighScatteringRgb({
-      0,
-      0,
-      0,
+    fixture_.scene->GetSkyAtmosphere().Attach({
+      .rayleigh_scattering_rgb = { 0, 0, 0 },
+      .mie_scattering_rgb = { 0, 0, 0 },
+      .mie_absorption_rgb = { 0, 0, 0 },
+      .ozone_absorption_rgb = { 0, 0, 0 },
     });
-    sky.SetMieScatteringRgb({
-      0,
-      0,
-      0,
+    fixture_.scene->GetFog().Attach({
+      .enable_volumetric_fog = true,
+      .extinction_sigma_t_per_m = 0,
     });
-    sky.SetMieAbsorptionRgb({
-      0,
-      0,
-      0,
-    });
-    sky.SetOzoneAbsorptionRgb({
-      0,
-      0,
-      0,
-    });
-    auto& fog
-      = fixture_.scene->GetEnvironment()->AddSystem<scene::environment::Fog>();
-    fog.SetEnabled(true);
-    fog.SetEnableHeightFog(true);
-    fog.SetEnableVolumetricFog(true);
-    fog.SetExtinctionSigmaTPerMeter(0);
   }
   ASSERT_EQ(
     fixture_.fixture_console

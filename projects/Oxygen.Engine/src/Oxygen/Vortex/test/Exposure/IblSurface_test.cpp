@@ -57,9 +57,7 @@
 #include <Oxygen/Graphics/Common/test/CommandRecordingTestSupport.h>
 #include <Oxygen/Graphics/Common/test/HeapAllocationFailure.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/SkyLight.h>
 #include <Oxygen/Scene/Environment/SkySphere.h>
 #include <Oxygen/Scene/ExposureSettings.h>
@@ -99,10 +97,10 @@ namespace {
   using environment::IblProductMetadata;
   using environment::internal::IblGpuProducts;
   using graphics::ResourceStates;
-  using scene::environment::Fog;
-  using scene::environment::SkyLight;
+  using scene::FogInterface;
+  using scene::SkyLightInterface;
+  using scene::SkySphereInterface;
   using scene::environment::SkyLightSource;
-  using scene::environment::SkySphere;
   using vortex::testing::CubeShape;
   using vortex::testing::FirstSurfaceOf;
   using vortex::testing::RendererPublicationProbe;
@@ -414,10 +412,11 @@ namespace {
     auto SetUp() -> void override
     {
       ExposureLightingGpuTest::SetUp();
-      auto& sky = scene->GetEnvironment()->AddSystem<SkyLight>();
-      sky.SetEnabled(true);
-      sky.SetSource(SkyLightSource::kSpecifiedCubemap);
-      sky.SetLowerHemisphereIsSolidColor(false);
+      auto sky = scene->GetSkyLight();
+      EXPECT_TRUE(sky.Attach({
+        .source = SkyLightSource::kSpecifiedCubemap,
+        .lower_hemisphere_is_solid_color = false,
+      }));
     }
 
     auto TearDown() -> void override
@@ -432,10 +431,7 @@ namespace {
       ExposureLightingGpuTest::TearDown();
     }
 
-    auto Sky() -> SkyLight&
-    {
-      return *scene->GetEnvironment()->TryGetSystem<SkyLight>();
-    }
+    auto Sky() -> SkyLightInterface { return scene->GetSkyLight(); }
 
     auto SkyState() const -> SkyLightRuntimeState
     {
@@ -542,52 +538,53 @@ namespace {
 
     //! Lights the scene from captures of a height fog the main view does not
     //! render.
-    auto AddCapturedFog(const CapturedFog& authored = {}) -> Fog&
+    auto AddCapturedFog(const CapturedFog& authored = {}) -> FogInterface
     {
       Sky().SetSource(SkyLightSource::kCapturedScene);
-      auto& fog = scene->GetEnvironment()->AddSystem<Fog>();
-      fog.SetEnabled(true);
-      fog.SetEnableHeightFog(true);
-      fog.SetFogDensity(authored.density);
-      fog.SetHeightFalloffPerMeter(authored.falloff_per_meter);
-      fog.SetMaxOpacity(authored.max_opacity);
-      fog.SetFogInscatteringLuminance(authored.luminance);
-      fog.SetRenderInMainPass(false);
-      fog.SetVisibleInRealTimeSkyCaptures(true);
+      auto fog = scene->GetFog();
+      EXPECT_TRUE(fog.Attach({
+        .extinction_sigma_t_per_m = authored.density,
+        .height_falloff_per_m = authored.falloff_per_meter,
+        .max_opacity = authored.max_opacity,
+        .fog_inscattering_luminance = authored.luminance,
+        .render_in_main_pass = false,
+        .visible_in_real_time_sky_captures = true,
+      }));
       return fog;
     }
 
     //! A rough white surface lit only by the irradiance of a captured fog, so
     //! the surface shows the fog luminance.
     auto UseCapturedFogIrradiance(const glm::vec3& luminance = glm::vec3(1.0F))
-      -> Fog&
+      -> FogInterface
     {
-      auto& fog = AddCapturedFog({ .luminance = luminance });
+      auto fog = AddCapturedFog({ .luminance = luminance });
       Sky().SetSpecularIntensity(0.0F);
       Material(MaterialDomain::kOpaque, kRoughDielectric);
       return fog;
     }
 
     //! Publishes a captured-fog IBL generation with GPU validation off.
-    auto PublishUnvalidatedCapturedFog() -> Fog&
+    auto PublishUnvalidatedCapturedFog() -> FogInterface
     {
-      auto& fog = UseCapturedFogIrradiance();
+      auto fog = UseCapturedFogIrradiance();
       Diagnostics().SetEnabledFeatures(DiagnosticsFeature::kNone);
       RenderDeferred();
       return fog;
     }
 
     //! Edits the fog as authoring, which publishes on the next frame.
-    auto AuthorFogLuminance(Fog& fog, const glm::vec3& luminance) -> void
+    auto AuthorFogLuminance(FogInterface& fog, const glm::vec3& luminance)
+      -> void
     {
       fog.SetFogInscatteringLuminance(luminance);
       scene->NotifyEnvironmentAuthoringChange();
     }
 
-    auto AddSkySphere() -> SkySphere&
+    auto AddSkySphere() -> SkySphereInterface
     {
-      auto& sphere = scene->GetEnvironment()->AddSystem<SkySphere>();
-      sphere.SetEnabled(true);
+      auto sphere = scene->GetSkySphere();
+      EXPECT_TRUE(sphere.Attach());
       return sphere;
     }
 
@@ -898,7 +895,7 @@ namespace {
   NOLINT_TEST_F(
     IblDiagnosticsGpuTest, MetadataCollectionFollowsFrameDiagnostics)
   {
-    auto& fog = PublishUnvalidatedCapturedFog();
+    auto fog = PublishUnvalidatedCapturedFog();
     ASSERT_FALSE(HasFatalFailure());
     EXPECT_EQ(SkyState().gpu_validation, SkyLightGpuValidation::kNotRequested);
 
@@ -959,7 +956,7 @@ namespace {
   NOLINT_TEST_F(
     IblDiagnosticsGpuTest, LateInvalidObservationDoesNotRejectNewGeneration)
   {
-    auto& fog = PublishUnvalidatedCapturedFog();
+    auto fog = PublishUnvalidatedCapturedFog();
     ASSERT_FALSE(HasFatalFailure());
     const auto products = IblOwner().GetPublishedProducts();
     ASSERT_TRUE(products);
@@ -1052,7 +1049,7 @@ namespace {
     Sky().SetSource(SkyLightSource::kCapturedScene);
     Sky().SetSpecularIntensity(0.0F);
     Material(MaterialDomain::kOpaque, kRoughDielectric);
-    auto& sphere = AddSkySphere();
+    auto sphere = AddSkySphere();
     sphere.SetSource(scene::environment::SkySphereSource::kSolidColor);
     sphere.SetSolidColorRgb(glm::vec3(1.0F));
     // Display-only scaling never reaches lighting.
@@ -1115,7 +1112,7 @@ namespace {
     IblDiagnosticsGpuTest, UnmeasurableSkySphereCalibrationIsReported)
   {
     Sky().SetSource(SkyLightSource::kCapturedScene);
-    auto& sphere = AddSkySphere();
+    auto sphere = AddSkySphere();
     sphere.SetSource(scene::environment::SkySphereSource::kCubemap);
     sphere.SetCubemapResource(
       AddUniformCube({ 1, 1, 1, 1 }, Format::kRGBA8UNorm));
@@ -1151,7 +1148,7 @@ namespace {
   //! the stage table.
   NOLINT_TEST_F(IblDiagnosticsGpuTest, GpuWorkSummaryReportsIblAsFrameWork)
   {
-    auto& fog = UseCapturedFogIrradiance();
+    auto fog = UseCapturedFogIrradiance();
     ASSERT_NO_FATAL_FAILURE(RenderDeferred());
     // Budget-only collection publishes no summary.
     for (unsigned edit = 0U; edit < 3U; ++edit) {
@@ -1228,7 +1225,7 @@ namespace {
     // Readback storage grows until a full ring of generations is in flight.
     constexpr unsigned kEdits = 24U;
     constexpr unsigned kSteadyEdit = 7U;
-    auto& fog = UseCapturedFogIrradiance();
+    auto fog = UseCapturedFogIrradiance();
     Diagnostics().SetEnabledFeatures(DiagnosticsFeature::kFrameLedger);
     ASSERT_NO_FATAL_FAILURE(RenderDeferred());
     std::size_t registrations = 0U;
@@ -1457,7 +1454,7 @@ namespace {
     IblSurfaceGpuTest, CapturedHeightFogLightsSurfacesWithoutMainViewFog)
   {
     constexpr Pixel luminance { 128, 64, 32, 1 };
-    auto& fog = AddCapturedFog(
+    auto fog = AddCapturedFog(
       { .luminance = { luminance[0], luminance[1], luminance[2] } });
     constexpr SkyControls specular_only { .diffuse = 0.0F };
     ApplySky(specular_only);
@@ -1563,9 +1560,7 @@ namespace {
       .max_opacity = 0.75F,
     });
     Sky().SetDiffuseIntensity(0.0F);
-    scene->GetEnvironment()
-      ->AddSystem<scene::environment::SkyAtmosphere>()
-      .SetEnabled(true);
+    EXPECT_TRUE(scene->GetSkyAtmosphere().Attach());
     ASSERT_NO_FATAL_FAILURE(AddPrimarySun(1000.0F));
     Diagnostics().SetHdrFp32ReferenceEnabled(true);
     TrackPublishedProducts();
@@ -1651,7 +1646,7 @@ namespace {
     IblSurfaceGpuTest, RepeatedAuthoringBatchesPublishTheLatestFogSnapshot)
   {
     constexpr unsigned kBatches = 12U;
-    auto& fog = UseCapturedFogIrradiance({ 1, 2, 3 });
+    auto fog = UseCapturedFogIrradiance({ 1, 2, 3 });
     TrackPublishedProducts();
     ASSERT_NO_FATAL_FAILURE(RenderDeferred());
     ASSERT_NE(published_, nullptr);
@@ -1683,7 +1678,7 @@ namespace {
   {
     constexpr unsigned kEdits = 16U;
     constexpr unsigned kSettleFrames = 4U;
-    auto& fog = UseCapturedFogIrradiance();
+    auto fog = UseCapturedFogIrradiance();
     const auto first_snapshot_frame = sequence + 1U;
     ASSERT_NO_FATAL_FAILURE(RenderDeferred());
     const auto warmup_end = sequence;
@@ -1740,7 +1735,7 @@ namespace {
 
   NOLINT_TEST_F(IblSurfaceGpuTest, AuthoringPreemptsRuntimeCandidate)
   {
-    auto& fog = UseCapturedFogIrradiance();
+    auto fog = UseCapturedFogIrradiance();
     ASSERT_NO_FATAL_FAILURE(RenderDeferred());
     fog.SetFogInscatteringLuminance(glm::vec3(2.0F));
     ASSERT_NO_FATAL_FAILURE(RenderDeferred(2U));
@@ -1756,7 +1751,7 @@ namespace {
 
   NOLINT_TEST_F(IblSurfaceGpuTest, UnchangedKeyConsumesAuthoringIntent)
   {
-    auto& fog = UseCapturedFogIrradiance();
+    auto fog = UseCapturedFogIrradiance();
     ASSERT_NO_FATAL_FAILURE(RenderDeferred());
     scene->NotifyEnvironmentAuthoringChange();
     ASSERT_NO_FATAL_FAILURE(RenderDeferred(1U));
@@ -1770,7 +1765,7 @@ namespace {
   NOLINT_TEST_F(
     IblSurfaceGpuTest, WorkBudgetLearnsWithDiagnosticsDisabledThenIdles)
   {
-    auto& fog = UseCapturedFogIrradiance();
+    auto fog = UseCapturedFogIrradiance();
     Diagnostics().SetEnabledFeatures(DiagnosticsFeature::kNone);
     Diagnostics().SetGpuTimelineEnabled(false);
     ASSERT_NO_FATAL_FAILURE(RenderDeferred());
@@ -2089,14 +2084,11 @@ namespace {
         UseCapturedFogIrradiance({ .25F, .5F, 1.0F });
         ev = 1.0F;
       } else {
-        auto& atmosphere = scene->GetEnvironment()
-                             ->AddSystem<scene::environment::SkyAtmosphere>();
-        atmosphere.SetEnabled(true);
-        atmosphere.SetRenderInMainPass(false);
-        const auto fog = scene->GetEnvironment()->TryGetSystem<Fog>();
-        ASSERT_TRUE(fog);
-        fog->SetFogDensity(.0001F);
-        fog->SetHeightFalloffPerMeter(.001F);
+        EXPECT_TRUE(
+          scene->GetSkyAtmosphere().Attach({ .render_in_main_pass = false }));
+        auto fog = scene->GetFog();
+        fog.SetExtinctionSigmaTPerMeter(.0001F);
+        fog.SetHeightFalloffPerMeter(.001F);
         ASSERT_NO_FATAL_FAILURE(AddPrimarySun(100000.0F));
         ev = 9.0F;
       }

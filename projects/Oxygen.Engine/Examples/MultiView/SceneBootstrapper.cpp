@@ -32,10 +32,7 @@
 #include <Oxygen/Data/ProceduralMeshes.h>
 #include <Oxygen/Data/ShaderReference.h>
 #include <Oxygen/Data/Unorm16.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
-#include <Oxygen/Scene/Environment/SkyLight.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
 #include <Oxygen/Scene/Light/PointLight.h>
@@ -163,19 +160,11 @@ auto SceneBootstrapper::EnsureProofAtmosphere(const SunLux sun_lux,
   const ScatteringStrength scattering_strength, const bool backlit) -> void
 {
   CHECK_NOTNULL_F(scene_.get());
-  if (!scene_->GetEnvironment()) {
-    scene_->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  }
-  auto* atmosphere = scene_->GetEnvironment()
-                       ->TryGetSystem<scene::environment::SkyAtmosphere>()
-                       .get();
-  if (!atmosphere) {
-    atmosphere = &scene_->GetEnvironment()
-                    ->AddSystem<scene::environment::SkyAtmosphere>();
-  }
-  atmosphere->SetEnabled(true);
-  atmosphere->SetAerialPerspectiveStartDepthMeters(0.0F);
-  atmosphere->SetAerialScatteringStrength(scattering_strength.get());
+  auto atmosphere = scene_->GetSkyAtmosphere();
+  atmosphere.Ensure();
+  atmosphere.SetEnabled(true);
+  atmosphere.SetAerialPerspectiveStartDepthMeters(0.0F);
+  atmosphere.SetAerialScatteringStrength(scattering_strength.get());
   if (!proof_sun_node_.IsAlive()) {
     proof_sun_node_ = scene_->CreateNode("AtmosphereProofSun");
     CHECK_F(proof_sun_node_.GetLight<scene::DirectionalLight>().Attach({
@@ -267,39 +256,33 @@ auto SceneBootstrapper::ApplyConsumerVisualProof(const VisualFogMode fog_mode)
   -> void
 {
   ApplyLitAtmosphereProof();
-  auto& environment = *scene_->GetEnvironment();
-  auto* sky_light
-    = environment.TryGetSystem<scene::environment::SkyLight>().get();
-  if (!sky_light) {
-    sky_light = &environment.AddSystem<scene::environment::SkyLight>();
-  }
-  sky_light->SetEnabled(true);
-  sky_light->SetDiffuseIntensity(1.0F);
-  sky_light->SetSpecularIntensity(0.0F);
-  sky_light->SetVolumetricScatteringIntensity(1.0F);
+  auto sky_light = scene_->GetSkyLight();
+  sky_light.Ensure();
+  sky_light.SetEnabled(true);
+  sky_light.SetDiffuseIntensity(1.0F);
+  sky_light.SetSpecularIntensity(0.0F);
+  sky_light.SetVolumetricScatteringIntensity(1.0F);
   // The existing atmosphere LUT supplies volumetric ambient independently of
   // captured-scene surface IBL, which this renderer does not yet provide.
   ground_plane_node_.GetTransform().SetLocalScale({ 2000.0F, 2000.0F, 0.1F });
   proof_sun_node_.GetLight<scene::DirectionalLight>().SetCastsShadows(true);
-  auto* fog = environment.TryGetSystem<scene::environment::Fog>().get();
-  if (!fog) {
-    fog = &environment.AddSystem<scene::environment::Fog>();
-  }
   const bool volumetric = fog_mode == VisualFogMode::kVolumetric;
-  fog->SetEnabled(volumetric);
-  fog->SetEnableHeightFog(volumetric);
-  fog->SetEnableVolumetricFog(volumetric);
-  fog->SetExtinctionSigmaTPerMeter(0.06F);
-  fog->SetHeightFalloffPerMeter(0.12F);
-  fog->SetHeightOffsetMeters(0.0F);
-  fog->SetStartDistanceMeters(0.0F);
-  fog->SetFogInscatteringLuminance({ 300.0F, 450.0F, 650.0F });
-  fog->SetVolumetricFogAlbedo({ 0.4F, 0.5F, 0.6F });
-  fog->SetVolumetricFogEmissive({ 0.0F, 0.0F, 0.0F });
-  fog->SetVolumetricFogDistance(40.0F);
-  fog->SetVolumetricFogStartDistance(0.0F);
-  fog->SetVolumetricFogNearFadeInDistance(1.0F);
-  fog->SetVolumetricFogScatteringDistribution(0.1F);
+  auto fog = scene_->GetFog();
+  fog.Ensure();
+  fog.SetEnabled(volumetric);
+  fog.SetEnableHeightFog(volumetric);
+  fog.SetEnableVolumetricFog(volumetric);
+  fog.SetExtinctionSigmaTPerMeter(0.06F);
+  fog.SetHeightFalloffPerMeter(0.12F);
+  fog.SetHeightOffsetMeters(0.0F);
+  fog.SetStartDistanceMeters(0.0F);
+  fog.SetFogInscatteringLuminance({ 300.0F, 450.0F, 650.0F });
+  fog.SetVolumetricFogAlbedo({ 0.4F, 0.5F, 0.6F });
+  fog.SetVolumetricFogEmissive({ 0.0F, 0.0F, 0.0F });
+  fog.SetVolumetricFogDistance(40.0F);
+  fog.SetVolumetricFogStartDistance(0.0F);
+  fog.SetVolumetricFogNearFadeInDistance(1.0F);
+  fog.SetVolumetricFogScatteringDistribution(0.1F);
   if (!visual_local_fog_node_.IsAlive()) {
     visual_local_fog_node_ = scene_->CreateNode("VisualReviewLocalFog");
     visual_local_fog_node_.GetTransform().SetLocalPosition(

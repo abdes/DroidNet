@@ -52,11 +52,10 @@
 #include <Oxygen/OxCo/TaskCancelledException.h>
 #include <Oxygen/OxCo/ThreadPool.h>
 #include <Oxygen/Platform/Platform.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/Fog.h>
 #include <Oxygen/Scene/Environment/LocalFogVolume.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
 #include <Oxygen/Scene/SceneTraversal.h>
 #include <Oxygen/SceneInstantiation/SceneInstantiation.h>
 #include <Oxygen/Scene/Types/Traversal.h>
@@ -1535,12 +1534,8 @@ namespace oxygen::interop::module {
       asset_requests_->SuspendLoads();
     }
 
-    auto environment = std::make_unique<oxygen::scene::SceneEnvironment>();
-    (void)environment
-      ->AddSystem<oxygen::scene::environment::SkyAtmosphere>();
-    (void)environment
-      ->AddSystem<oxygen::scene::environment::PostProcessVolume>();
-    scene_->SetEnvironment(std::move(environment));
+    scene_->GetSkyAtmosphere().Attach();
+    scene_->GetPostProcessVolume().Attach();
     if (view_manager_) {
       view_manager_->RetargetAllViews(*scene_);
     }

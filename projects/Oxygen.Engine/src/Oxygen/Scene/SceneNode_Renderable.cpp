@@ -31,25 +31,23 @@ auto SceneNode::Renderable::SetGeometry(GeometryAssetPtr geometry) -> void
 {
   if (!geometry) {
     LOG_F(ERROR, "Cannot set a null geometry. SceneNode: {}",
-      nostd::to_string(*node_));
+      nostd::to_string(*owner_));
     return;
   }
   if (HasGeometry()) {
-    std::ignore = Write(node_->NodeHas<RenderableComponent>(),
+    std::ignore = Write(owner_->MustHave<RenderableComponent>(),
       &RenderableComponent::SetGeometry, std::move(geometry));
     return;
   }
-  SafeCall(
-    node_->NodeIsValidAndInScene(), [&](const SafeCallState& state) -> void {
-      AttachComponent<RenderableComponent>(
-        *state.node_impl, std::move(geometry));
-    });
+  SafeCall(owner_->MustExist(), [&](const SafeCallState& state) -> void {
+    AttachComponent<RenderableComponent>(*state.node_impl, std::move(geometry));
+  });
 }
 
 auto SceneNode::Renderable::GetGeometry() const noexcept
   -> std::shared_ptr<const data::GeometryAsset>
 {
-  return node_->Read<RenderableComponent>()
+  return owner_->Read<RenderableComponent>()
     .transform([](const auto& shape) -> GeometryAssetPtr {
       return shape.get().GetGeometry();
     })
@@ -63,56 +61,56 @@ auto SceneNode::Renderable::Detach() noexcept -> bool
 
 auto SceneNode::Renderable::HasGeometry() const noexcept -> bool
 {
-  return node_->Read<RenderableComponent>().has_value();
+  return owner_->Read<RenderableComponent>().has_value();
 }
 
 auto SceneNode::Renderable::UsesFixedPolicy() const noexcept -> bool
 {
-  const auto shape = node_->Read<RenderableComponent>();
+  const auto shape = owner_->Read<RenderableComponent>();
   return shape && shape->get().UsesFixedPolicy();
 }
 
 auto SceneNode::Renderable::UsesDistancePolicy() const noexcept -> bool
 {
-  const auto shape = node_->Read<RenderableComponent>();
+  const auto shape = owner_->Read<RenderableComponent>();
   return shape && shape->get().UsesDistancePolicy();
 }
 
 auto SceneNode::Renderable::UsesScreenSpaceErrorPolicy() const noexcept -> bool
 {
-  const auto shape = node_->Read<RenderableComponent>();
+  const auto shape = owner_->Read<RenderableComponent>();
   return shape && shape->get().UsesScreenSpaceErrorPolicy();
 }
 
 auto SceneNode::Renderable::GetLodPolicy() const noexcept
   -> std::optional<LodPolicy>
 {
-  return node_->Read<RenderableComponent>().transform(
+  return owner_->Read<RenderableComponent>().transform(
     [](const auto& shape) -> LodPolicy { return shape.get().GetLodPolicy(); });
 }
 
 auto SceneNode::Renderable::SetLodPolicyOverride(LodPolicy policy) -> void
 {
-  std::ignore = Write(node_->NodeHas<RenderableComponent>(),
+  std::ignore = Write(owner_->MustHave<RenderableComponent>(),
     &RenderableComponent::SetLodPolicyOverride, std::move(policy));
 }
 
 auto SceneNode::Renderable::ClearLodPolicyOverride() -> void
 {
-  std::ignore = Write(node_->NodeHas<RenderableComponent>(),
+  std::ignore = Write(owner_->MustHave<RenderableComponent>(),
     &RenderableComponent::ClearLodPolicyOverride);
 }
 
 auto SceneNode::Renderable::HasLodPolicyOverride() const noexcept -> bool
 {
-  const auto shape = node_->Read<RenderableComponent>();
+  const auto shape = owner_->Read<RenderableComponent>();
   return shape && shape->get().HasLodPolicyOverride();
 }
 
 auto SceneNode::Renderable::GetFixedLod() const noexcept
   -> std::optional<data::LodIndex>
 {
-  return node_->Read<RenderableComponent>().and_then(
+  return owner_->Read<RenderableComponent>().and_then(
     [](const auto& shape) -> std::optional<data::LodIndex> {
       return shape.get().GetFixedLod();
     });
@@ -120,7 +118,7 @@ auto SceneNode::Renderable::GetFixedLod() const noexcept
 
 auto SceneNode::Renderable::EffectiveLodCount() const noexcept -> std::size_t
 {
-  return node_->Read<RenderableComponent>()
+  return owner_->Read<RenderableComponent>()
     .transform([](const auto& shape) -> std::size_t {
       return shape.get().EffectiveLodCount();
     })
@@ -129,7 +127,7 @@ auto SceneNode::Renderable::EffectiveLodCount() const noexcept -> std::size_t
 
 auto SceneNode::Renderable::GetWorldBoundingSphere() const noexcept -> Vec4
 {
-  return node_->Read<RenderableComponent>()
+  return owner_->Read<RenderableComponent>()
     .transform([](const auto& shape) -> Vec4 {
       return shape.get().GetWorldBoundingSphere();
     })
@@ -140,7 +138,7 @@ auto SceneNode::Renderable::GetWorldSubMeshBoundingBox(
   const data::SubmeshIndex submesh) const noexcept
   -> std::optional<std::pair<Vec3, Vec3>>
 {
-  return node_->Read<RenderableComponent>().and_then(
+  return owner_->Read<RenderableComponent>().and_then(
     [&](const auto& shape) -> std::optional<std::pair<Vec3, Vec3>> {
       return shape.get().GetWorldSubMeshBoundingBox(submesh);
     });
@@ -149,7 +147,7 @@ auto SceneNode::Renderable::GetWorldSubMeshBoundingBox(
 auto SceneNode::Renderable::SetMaterialOverride(
   const data::SurfaceId surface, MaterialAssetPtr material) noexcept -> bool
 {
-  return Write(node_->NodeHas<RenderableComponent>(),
+  return Write(owner_->MustHave<RenderableComponent>(),
     &RenderableComponent::SetMaterialOverride, surface, std::move(material));
 }
 
@@ -162,49 +160,49 @@ auto SceneNode::Renderable::ClearMaterialOverride(
 auto SceneNode::Renderable::SetVisibilityOverride(
   const data::SurfaceId surface, const bool visible) noexcept -> bool
 {
-  return Write(node_->NodeHas<RenderableComponent>(),
+  return Write(owner_->MustHave<RenderableComponent>(),
     &RenderableComponent::SetVisibilityOverride, surface, visible);
 }
 
 auto SceneNode::Renderable::ClearVisibilityOverride(
   const data::SurfaceId surface) noexcept -> bool
 {
-  return Write(node_->NodeHas<RenderableComponent>(),
+  return Write(owner_->MustHave<RenderableComponent>(),
     &RenderableComponent::ClearVisibilityOverride, surface);
 }
 
 auto SceneNode::Renderable::SetCastsShadowsOverride(
   const data::SurfaceId surface, const bool casts_shadows) noexcept -> bool
 {
-  return Write(node_->NodeHas<RenderableComponent>(),
+  return Write(owner_->MustHave<RenderableComponent>(),
     &RenderableComponent::SetCastsShadowsOverride, surface, casts_shadows);
 }
 
 auto SceneNode::Renderable::ClearCastsShadowsOverride(
   const data::SurfaceId surface) noexcept -> bool
 {
-  return Write(node_->NodeHas<RenderableComponent>(),
+  return Write(owner_->MustHave<RenderableComponent>(),
     &RenderableComponent::ClearCastsShadowsOverride, surface);
 }
 
 auto SceneNode::Renderable::IsSubmeshVisible(const data::LodIndex lod,
   const data::SubmeshIndex submesh) const noexcept -> bool
 {
-  const auto shape = node_->Read<RenderableComponent>();
+  const auto shape = owner_->Read<RenderableComponent>();
   return shape && shape->get().IsSubmeshVisible(lod, submesh);
 }
 
 auto SceneNode::Renderable::SubmeshCastsShadows(const data::LodIndex lod,
   const data::SubmeshIndex submesh) const noexcept -> bool
 {
-  const auto shape = node_->Read<RenderableComponent>();
+  const auto shape = owner_->Read<RenderableComponent>();
   return shape && shape->get().SubmeshCastsShadows(lod, submesh);
 }
 
 auto SceneNode::Renderable::ResolveSubmeshMaterial(const data::LodIndex lod,
   const data::SubmeshIndex submesh) const noexcept -> MaterialAssetPtr
 {
-  return node_->Read<RenderableComponent>()
+  return owner_->Read<RenderableComponent>()
     .transform([&](const auto& shape) -> MaterialAssetPtr {
       return shape.get().ResolveSubmeshMaterial(lod, submesh);
     })

@@ -6,9 +6,10 @@
 
 #pragma once
 
-#include <memory>
+#include <vector>
 
 #include <Oxygen/Content/ResourceKey.h>
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/SceneInstantiation/api_export.h>
 
 namespace oxygen::content {
@@ -20,7 +21,7 @@ class SceneAsset;
 } // namespace oxygen::data
 
 namespace oxygen::scene {
-class SceneEnvironment;
+class Scene;
 } // namespace oxygen::scene
 
 namespace oxygen::instantiation {
@@ -34,29 +35,30 @@ struct EnvironmentTextureKeys {
   content::ResourceKey sky_sphere_cubemap {};
 };
 
-//! Hydrates a runtime environment from a scene asset's environment records.
+//! Gives a scene the environment that a scene asset has, and no other.
 /*!
- Adds one system per enabled record. SkyAtmosphere and SkySphere are mutually
- exclusive; SkyAtmosphere wins when both are enabled.
+ The scene has one system for each enabled record afterwards. Of an atmosphere
+ and a sky sphere that are both enabled, it gets the atmosphere.
 
- @param target Environment to populate.
+ @param target Scene whose environment is set.
  @param source_asset Scene whose environment block is read.
  @param textures Resolved texture keys; each is zero exactly when its record
  binds no texture.
+ @return Why the scene refused a system. It keeps the one that it had.
  @throw std::invalid_argument if a record binds a texture without its key, or
- a key is given for a record that binds none.
+ a key is given for a record that binds none. Then nothing was changed.
 */
-OXGN_SCNI_API auto HydrateEnvironment(scene::SceneEnvironment& target,
+OXGN_SCNI_NDAPI auto HydrateEnvironment(scene::Scene& target,
   const data::SceneAsset& source_asset, const EnvironmentTextureKeys& textures)
-  -> void;
+  -> std::vector<scene::EditError>;
 
-//! Builds the environment of a scene asset, resolving its textures from the
-//! scene's source.
+//! The same, and finds the textures in the source of the scene asset.
 /*!
  @throw std::runtime_error if a bound texture cannot be resolved.
- @throw std::invalid_argument as HydrateEnvironment().
+ @throw std::invalid_argument as the other HydrateEnvironment().
 */
-OXGN_SCNI_NDAPI auto BuildEnvironment(const data::SceneAsset& asset,
-  content::IAssetLoader& loader) -> std::unique_ptr<scene::SceneEnvironment>;
+OXGN_SCNI_NDAPI auto HydrateEnvironment(scene::Scene& target,
+  const data::SceneAsset& asset, content::IAssetLoader& loader)
+  -> std::vector<scene::EditError>;
 
 } // namespace oxygen::instantiation

@@ -46,8 +46,6 @@
 #include <Oxygen/OxCo/Event.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-// Completes the environment that BuildEnvironment returns.
-#include <Oxygen/Scene/Environment/SceneEnvironment.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/DirectionalLightResolver.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
@@ -894,7 +892,13 @@ namespace {
     const data::SceneAsset& asset, scene::Scene& target) -> void
   {
     try {
-      target.SetEnvironment(BuildEnvironment(asset, instantiator.Loader()));
+      for (const auto& refusal :
+        HydrateEnvironment(target, asset, instantiator.Loader())) {
+        instantiator.Issue(asset, issue_codes::kEnvironmentInvalid,
+          std::nullopt,
+          fmt::format("a part of the environment is not applied: {}: {}",
+            refusal.field, refusal.message));
+      }
     } catch (const std::exception& error) {
       instantiator.Issue(asset, issue_codes::kEnvironmentInvalid, std::nullopt,
         fmt::format("the environment is not applied: {}", error.what()));

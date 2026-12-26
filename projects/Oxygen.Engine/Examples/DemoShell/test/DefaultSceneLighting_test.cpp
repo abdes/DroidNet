@@ -5,11 +5,11 @@
 //===----------------------------------------------------------------------===//
 
 #include <memory>
-#include <utility>
 
 #include "DemoShell/Services/DefaultSceneLighting.h"
 #include <glm/geometric.hpp>
 
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/Environment/SkyAtmosphere.h>
 #include <Oxygen/Scene/Environment/SkyLight.h>
@@ -64,7 +64,10 @@ NOLINT_TEST(DefaultSceneLighting, IsIdempotent)
   ASSERT_TRUE(sun_node.IsAlive());
   ASSERT_EQ(same_sun_node.GetHandle(), sun_node.GetHandle());
 
-  EXPECT_EQ(scene->GetEnvironment()->GetSystemCount(), 2U);
+  const auto environment = scene->GetEnvironment();
+  ASSERT_NE(environment, nullptr);
+  EXPECT_TRUE(environment->HasSystem<scene::environment::SkyAtmosphere>());
+  EXPECT_TRUE(environment->HasSystem<scene::environment::SkyLight>());
   EXPECT_EQ(
     scene->GetDirectionalLightResolver().ResolveDirectionalLights().size(), 1U);
 }
@@ -119,20 +122,18 @@ NOLINT_TEST(DefaultSceneLighting, PreviewPreservesLocalLightAndEnvironment)
   auto scene = std::make_shared<scene::Scene>("LocalLitImport");
   auto local = scene->CreateNode("LocalLight");
   ASSERT_TRUE(local.GetLight<scene::PointLight>().Attach());
-  auto environment = std::make_unique<scene::SceneEnvironment>();
-  auto& sky = environment->AddSystem<scene::environment::SkyLight>();
-  sky.SetEnabled(false);
-  sky.SetIntensityMul(3.0F);
-  scene->SetEnvironment(std::move(environment));
-  const auto original_environment = scene->GetEnvironment();
+  const auto authored = scene::environment::SkyLightSettings {
+    .enabled = false,
+    .intensity_mul = 3.0F,
+  };
+  ASSERT_TRUE(scene->GetSkyLight().Attach(authored));
 
   ASSERT_TRUE(AddPreviewSunIfMissing(*scene).IsAlive());
   EXPECT_TRUE(local.GetLightAs<scene::PointLight>().has_value());
   EXPECT_EQ(scene->GetRootNodes().size(), 2U);
-  EXPECT_EQ(scene->GetEnvironment(), original_environment);
-  EXPECT_EQ(original_environment->GetSystemCount(), 1U);
-  EXPECT_FALSE(sky.IsEnabled());
-  EXPECT_FLOAT_EQ(sky.GetIntensityMul(), 3.0F);
+  EXPECT_EQ(scene->GetSkyLight().GetSettings(), authored);
+  EXPECT_FALSE(
+    scene->GetEnvironment()->HasSystem<scene::environment::SkyAtmosphere>());
 }
 
 NOLINT_TEST(DefaultSceneLighting, PreviewPreservesUntaggedDirectionalLight)

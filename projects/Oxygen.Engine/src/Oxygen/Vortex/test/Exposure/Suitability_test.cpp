@@ -24,8 +24,7 @@
 #include <Oxygen/Graphics/Common/Types/DescriptorVisibility.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Graphics/Common/Types/ResourceViewType.h>
-#include <Oxygen/Scene/Environment/Background.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Testing/GTest.h>
@@ -849,10 +848,7 @@ NOLINT_TEST_F(
   ExposureGpuTest, SuitabilityIgnoresCoverageMassChangesAfterDarkDiscard)
 {
   auto scene = scene::Scene("DiscardedCoverage");
-  scene.SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  scene.GetEnvironment()
-    ->AddSystem<scene::environment::Background>()
-    .SetEnabled(true);
+  EXPECT_TRUE(scene.GetBackground().Attach());
   ctx_.scene = observer_ptr {
     &scene,
   };

@@ -43,8 +43,7 @@
 #include <Oxygen/OxCo/Run.h>
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/CompositionView.h>
@@ -179,9 +178,8 @@ auto ExposureLightingGpuTest::SetUp() -> void
   ASSERT_EQ(fixture_console.Execute("vtx.occlusion.enable false").status,
     commands::ExecutionStatus::kOk);
   scene = std::make_shared<scene::Scene>("Lighting producer domain");
-  scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  auto& post = scene->GetEnvironment()
-                 ->AddSystem<scene::environment::PostProcessVolume>();
+  auto post = scene->GetPostProcessVolume();
+  EXPECT_TRUE(post.Attach());
   settings = scene::ExposureSettings {};
   settings.mode = engine::ExposureMode::kManual;
   settings.manual_ev = 0;
@@ -455,9 +453,7 @@ auto ExposureLightingGpuTest::RenderSurface(
   probe->color.reset();
   probe->draws = 0;
   settings.manual_ev = ev;
-  scene->GetEnvironment()
-    ->TryGetSystem<scene::environment::PostProcessVolume>()
-    ->SetExposureSettings(settings);
+  scene->GetPostProcessVolume().SetExposureSettings(settings);
   scene->Update();
   scene->SyncObservers();
   for (unsigned warmup = 0; warmup < frames; ++warmup) {
@@ -484,9 +480,11 @@ auto ExposureLightingGpuTest::RenderSurface(
         Backend().EndFrame(frame::SequenceNumber { sequence }, slot);
       });
       auto facade = renderer_->ForOffscreenScene();
-      facade.SetFrameSession({ .frame_slot = slot,
-      .frame_sequence = frame::SequenceNumber { sequence, },
-      .delta_time_seconds = frame_delta_seconds, });
+      facade.SetFrameSession({
+        .frame_slot = slot,
+        .frame_sequence = frame::SequenceNumber { sequence },
+        .delta_time_seconds = frame_delta_seconds,
+      });
       facade.SetSceneSource({ .scene = observer_ptr {
                                 scene.get(),
                               }, });
@@ -576,8 +574,8 @@ auto ExposureLightingGpuTest::RenderPublishedSurface(bool forward) -> void
   input.render_settings.exposure = settings;
   ASSERT_NE(renderer_->PublishRuntimeCompositionView(frame,
               { .composition_view = input,
-                .render_target = observer_ptr { framebuffer.get(), },
-                .composite_source = observer_ptr { framebuffer.get(), }, },
+                .render_target = observer_ptr { framebuffer.get() },
+                .composite_source = observer_ptr { framebuffer.get(), } },
               forward ? ShadingMode::kForward : ShadingMode::kDeferred),
     kInvalidViewId);
   auto loop = co::testing::TestEventLoop {};

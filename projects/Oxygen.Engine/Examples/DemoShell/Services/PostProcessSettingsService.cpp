@@ -9,7 +9,6 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
-#include <memory>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -28,6 +27,7 @@
 #include <Oxygen/Scene/Camera/CameraExposure.h>
 #include <Oxygen/Scene/Camera/Orthographic.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Camera/Perspective.h> // IWYU pragma: keep
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/PostProcessVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/ExposureSettings.h>
@@ -1127,21 +1127,12 @@ auto PostProcessSettingsService::SyncScenePostProcessState() -> void
   if (!scene_ || !state_initialized_) {
     return;
   }
-  if (!scene_->GetEnvironment()) {
-    scene_->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  }
-  auto environment = scene_->GetEnvironment();
-  auto post
-    = environment->TryGetSystem<scene::environment::PostProcessVolume>();
-  if (!post) {
-    post = observer_ptr {
-      &environment->AddSystem<scene::environment::PostProcessVolume>()
-    };
-  }
-  post->SetExposureSettings(state_.exposure);
-  post->SetToneMapper(state_.tonemapping_enabled ? state_.tone_mapper
-                                                 : engine::ToneMapper::kNone);
-  post->SetDisplayGamma(state_.gamma);
+  auto post = scene_->GetPostProcessVolume();
+  post.Ensure();
+  post.SetExposureSettings(state_.exposure);
+  post.SetToneMapper(state_.tonemapping_enabled ? state_.tone_mapper
+                                                : engine::ToneMapper::kNone);
+  post.SetDisplayGamma(state_.gamma);
 }
 
 } // namespace oxygen::examples::ui

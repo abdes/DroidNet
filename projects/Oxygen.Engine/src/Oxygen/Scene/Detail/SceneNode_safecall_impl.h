@@ -142,27 +142,12 @@ public:
   }
 };
 
-template <typename T> auto SceneNode::NodeHas() const -> NodeHasValidator<T>
+template <typename T> auto SceneNode::MustHave() const -> NodeHasValidator<T>
 {
   // Cast away const to handle lazy invalidation (an internal detail).
   return NodeHasValidator<T> {
     const_cast<SceneNode&>(*this), // NOLINT(*-const-cast)
   };
-}
-
-template <typename Derived>
-template <detail::IsNoted T>
-auto SubInterfaceBase<Derived>::TryDetach() noexcept -> bool
-{
-  using State = Derived::SafeCallState;
-  return SafeCall(
-    node_->NodeIsValidAndInScene(), [&](const State& state) -> bool {
-      if (!state.node_impl->template HasComponent<T>()) {
-        return false;
-      }
-      DetachComponent<T>(*state.node_impl);
-      return true;
-    });
 }
 
 } // namespace oxygen::scene

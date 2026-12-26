@@ -6,9 +6,17 @@
 
 #pragma once
 
+#include <optional>
+#include <string>
+#include <utility>
+
+#include <fmt/format.h>
+
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/SafeCall.h>
+#include <Oxygen/Scene/Environment/EnvironmentSystem.h>
+#include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/Scene.h>
 
 namespace oxygen::scene {
@@ -132,5 +140,64 @@ public:
     return GetResult();
   }
 };
+
+//=== Environment ===---------------------------------------------------------//
+
+//! Works with one system of the environment.
+template <EnvironmentSystemType T> struct Scene::ComponentCallState {
+  SceneEnvironment* environment { nullptr };
+
+  //! What has the components.
+  [[nodiscard]] auto GetHolder() const -> SceneEnvironment&
+  {
+    return *environment;
+  }
+  [[nodiscard]] auto GetComponent() const -> T&
+  {
+    return environment->GetComponent<T>();
+  }
+};
+
+//! Asks nothing: every scene has room for systems.
+class Scene::EnvironmentIsThere {
+public:
+  explicit EnvironmentIsThere(SceneEnvironment& environment) noexcept
+    : environment_(&environment)
+  {
+  }
+
+  template <typename State>
+  auto operator()(State& state) const -> std::optional<std::string>
+  {
+    state.environment = environment_;
+    return std::nullopt;
+  }
+
+private:
+  SceneEnvironment* environment_;
+};
+
+//! Asks that the environment has this system.
+template <EnvironmentSystemType T>
+class Scene::EnvironmentHas : public EnvironmentIsThere {
+public:
+  using EnvironmentIsThere::EnvironmentIsThere;
+
+  template <typename State>
+  auto operator()(State& state) const -> std::optional<std::string>
+  {
+    static_cast<void>(EnvironmentIsThere::operator()(state));
+    if (!state.environment->template HasSystem<T>()) {
+      return fmt::format("the scene has no {}", T::ClassTypeNamePretty());
+    }
+    return std::nullopt;
+  }
+};
+
+template <EnvironmentSystemType T>
+auto Scene::MustHave() const -> EnvironmentHas<T>
+{
+  return EnvironmentHas<T> { *environment_ };
+}
 
 } // namespace oxygen::scene

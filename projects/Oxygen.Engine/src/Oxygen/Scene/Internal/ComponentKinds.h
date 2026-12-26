@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <Oxygen/Composition/Composition.h>
 #include <Oxygen/Scene/Camera/CameraType.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
@@ -13,22 +14,22 @@
 #include <Oxygen/Scene/Light/LightCommon.h>
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
-#include <Oxygen/Scene/SceneNodeImpl.h>
 
 namespace oxygen::scene::internal {
 
-//! The kinds of a thing, of which a node has one at most.
+//! The kinds of a thing, of which there is one at most.
 template <typename... Ts> struct OneOf {
-  static auto IsOn(const SceneNodeImpl& node) -> bool
+  static auto IsOn(const Composition& holder) -> bool
   {
-    return (node.HasComponent<Ts>() || ...);
+    return (holder.HasComponent<Ts>() || ...);
   }
 
-  //! Calls \p visit for the kind that the node has. False when it has none.
+  //! Calls \p visit for the kind that is there. False when it has none.
   template <typename Visit>
-  static auto VisitOn(const SceneNodeImpl& node, const Visit& visit) -> bool
+  static auto VisitOn(const Composition& holder, const Visit& visit) -> bool
   {
-    return ((node.HasComponent<Ts>() && (visit.template operator()<Ts>(), true))
+    return (
+      (holder.HasComponent<Ts>() && (visit.template operator()<Ts>(), true))
       || ...);
   }
 };

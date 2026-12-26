@@ -7,363 +7,216 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
+#include <Oxygen/Base/Macros.h>
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/Types/Atmosphere.h>
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Environment/EnvironmentSystem.h>
+#include <Oxygen/Scene/api_export.h>
 
 namespace oxygen::scene::environment {
 
+//! Defines how the planet anchor is resolved for the atmosphere.
 enum class SkyAtmosphereTransformMode : std::uint8_t {
   kPlanetTopAtAbsoluteWorldOrigin,
   kPlanetTopAtComponentTransform,
   kPlanetCenterAtComponentTransform,
 };
 
-//! Physically-inspired atmospheric scattering sky model.
-/*!
- Minimal parameter set inspired by UE5 SkyAtmosphere and common real-time sky
- models. Values are in meters and linear RGB.
+struct SkyAtmosphereSettings {
+  bool enabled = true;
+  SkyAtmosphereTransformMode transform_mode
+    = SkyAtmosphereTransformMode::kPlanetTopAtAbsoluteWorldOrigin;
+  float planet_radius_m = engine::atmos::kDefaultPlanetRadiusM;
+  float atmosphere_height_m = engine::atmos::kDefaultAtmosphereHeightM;
+  //! The anchor in the world, for the two modes that are relative to it.
+  Vec3 planet_anchor_position_ws { 0.0F };
+  Vec3 ground_albedo_rgb { 0.4F };
+  Vec3 rayleigh_scattering_rgb { engine::atmos::kDefaultRayleighScatteringRgb };
+  float rayleigh_scale_height_m = engine::atmos::kDefaultRayleighScaleHeightM;
+  Vec3 mie_scattering_rgb { engine::atmos::kDefaultMieScatteringRgb };
+  //! What is absorbed on top of the scattering. Together they are the
+  //! extinction.
+  Vec3 mie_absorption_rgb { engine::atmos::kDefaultMieAbsorptionRgb };
+  float mie_scale_height_m = engine::atmos::kDefaultMieScaleHeightM;
+  float mie_anisotropy = engine::atmos::kDefaultMieAnisotropyG;
+  Vec3 ozone_absorption_rgb { engine::atmos::kDefaultOzoneAbsorptionRgb };
+  engine::atmos::DensityProfile ozone_density
+    = engine::atmos::kDefaultOzoneDensityProfile;
+  float multi_scattering_factor = 1.0F;
+  Vec3 sky_luminance_factor_rgb { 1.0F };
+  Vec3 sky_and_aerial_perspective_luminance_factor_rgb { 1.0F };
+  bool sun_disk_enabled = true;
+  float aerial_perspective_distance_scale = 1.0F;
+  float aerial_perspective_start_depth_m = 100.0F;
+  //! How strong the aerial perspective is on the geometry. The scattering in
+  //! the sky itself is `multi_scattering_factor`.
+  float aerial_scattering_strength = 1.0F;
+  float height_fog_contribution = 1.0F;
+  float trace_sample_count_scale = 1.0F;
+  float transmittance_min_light_elevation_deg = -90.0F;
+  bool holdout = false;
+  bool render_in_main_pass = true;
 
- The system is designed to be driven by a scene sun direction (a directional
- light) at render-time; this component only stores authored parameters.
+  auto operator==(const SkyAtmosphereSettings&) const -> bool = default;
+};
+
+OXGN_SCN_NDAPI auto ValidateSettings(const SkyAtmosphereSettings& settings)
+  -> std::optional<EditError>;
+
+//! A physically-based sky, with the colors of the Earth to begin with.
+/*!
+ Lengths are in meters, coefficients per meter, and colors linear RGB. The sun
+ is a directional light of the scene, and not in here.
 */
-class SkyAtmosphere final : public EnvironmentSystem {
+class SkyAtmosphere final
+  : public EnvironmentSystem<SkyAtmosphere, SkyAtmosphereSettings> {
   OXYGEN_COMPONENT(SkyAtmosphere)
 
 public:
-  //! Constructs the atmosphere with Earth-like defaults.
   SkyAtmosphere() = default;
+  explicit SkyAtmosphere(const SkyAtmosphereSettings& settings)
+    : EnvironmentSystem(settings)
+  {
+  }
 
-  //! Virtual destructor.
   ~SkyAtmosphere() override = default;
 
-  OXYGEN_DEFAULT_COPYABLE(SkyAtmosphere)
-  OXYGEN_DEFAULT_MOVABLE(SkyAtmosphere)
+  OXYGEN_MAKE_NON_COPYABLE(SkyAtmosphere)
+  OXYGEN_MAKE_NON_MOVABLE(SkyAtmosphere)
 
-  auto SetTransformMode(const SkyAtmosphereTransformMode mode) noexcept -> void
-  {
-    transform_mode_ = mode;
-  }
   [[nodiscard]] auto GetTransformMode() const noexcept
     -> SkyAtmosphereTransformMode
   {
-    return transform_mode_;
+    return GetSettings().transform_mode;
   }
 
-  //! Sets the planet radius (meters).
-  auto SetPlanetRadiusMeters(const float meters) noexcept -> void
-  {
-    planet_radius_m_ = meters;
-  }
-
-  //! Gets the planet radius (meters).
   [[nodiscard]] auto GetPlanetRadiusMeters() const noexcept -> float
   {
-    return planet_radius_m_;
+    return GetSettings().planet_radius_m;
   }
 
-  //! Sets the atmosphere height (meters).
-  auto SetAtmosphereHeightMeters(const float meters) noexcept -> void
-  {
-    atmosphere_height_m_ = meters;
-  }
-
-  //! Gets the atmosphere height (meters).
   [[nodiscard]] auto GetAtmosphereHeightMeters() const noexcept -> float
   {
-    return atmosphere_height_m_;
+    return GetSettings().atmosphere_height_m;
   }
 
-  //! Sets the authored world-space anchor used by component-relative modes.
-  auto SetPlanetAnchorWorldPosition(const Vec3& position_ws) noexcept -> void
-  {
-    planet_anchor_position_ws_ = position_ws;
-  }
-
-  //! Gets the authored world-space anchor used by component-relative modes.
   [[nodiscard]] auto GetPlanetAnchorWorldPosition() const noexcept
     -> const Vec3&
   {
-    return planet_anchor_position_ws_;
+    return GetSettings().planet_anchor_position_ws;
   }
 
-  //! Sets ground albedo (linear RGB).
-  auto SetGroundAlbedoRgb(const Vec3& rgb) noexcept -> void
-  {
-    ground_albedo_rgb_ = rgb;
-  }
-
-  //! Gets ground albedo (linear RGB).
   [[nodiscard]] auto GetGroundAlbedoRgb() const noexcept -> const Vec3&
   {
-    return ground_albedo_rgb_;
+    return GetSettings().ground_albedo_rgb;
   }
 
-  //! Sets Rayleigh scattering coefficient (1 / meter, RGB).
-  auto SetRayleighScatteringRgb(const Vec3& rgb) noexcept -> void
-  {
-    rayleigh_scattering_rgb_ = rgb;
-  }
-
-  //! Gets Rayleigh scattering coefficient (1 / meter, RGB).
   [[nodiscard]] auto GetRayleighScatteringRgb() const noexcept -> const Vec3&
   {
-    return rayleigh_scattering_rgb_;
+    return GetSettings().rayleigh_scattering_rgb;
   }
 
-  //! Sets Rayleigh scale height (meters).
-  auto SetRayleighScaleHeightMeters(const float meters) noexcept -> void
-  {
-    rayleigh_scale_height_m_ = meters;
-  }
-
-  //! Gets Rayleigh scale height (meters).
   [[nodiscard]] auto GetRayleighScaleHeightMeters() const noexcept -> float
   {
-    return rayleigh_scale_height_m_;
+    return GetSettings().rayleigh_scale_height_m;
   }
 
-  //! Sets Mie scattering coefficient (1 / meter, RGB).
-  auto SetMieScatteringRgb(const Vec3& rgb) noexcept -> void
-  {
-    mie_scattering_rgb_ = rgb;
-  }
-
-  //! Gets Mie scattering coefficient (1 / meter, RGB).
   [[nodiscard]] auto GetMieScatteringRgb() const noexcept -> const Vec3&
   {
-    return mie_scattering_rgb_;
+    return GetSettings().mie_scattering_rgb;
   }
 
-  //! Sets Mie scale height (meters).
-  auto SetMieScaleHeightMeters(const float meters) noexcept -> void
-  {
-    mie_scale_height_m_ = meters;
-  }
-
-  //! Gets Mie scale height (meters).
-  [[nodiscard]] auto GetMieScaleHeightMeters() const noexcept -> float
-  {
-    return mie_scale_height_m_;
-  }
-
-  //! Sets Mie absorption coefficient (1/meter, RGB).
-  /*!
-   UE5-style explicit absorption. Mie extinction = scattering + absorption.
-   Default corresponds to SSA ≈ 0.9 for Earth-like atmospheres.
-  */
-  auto SetMieAbsorptionRgb(const Vec3& rgb) noexcept -> void
-  {
-    mie_absorption_rgb_ = rgb;
-  }
-
-  //! Gets Mie absorption coefficient (1/meter, RGB).
   [[nodiscard]] auto GetMieAbsorptionRgb() const noexcept -> const Vec3&
   {
-    return mie_absorption_rgb_;
+    return GetSettings().mie_absorption_rgb;
   }
 
-  //! Sets Mie anisotropy g in [-1, 1].
-  auto SetMieAnisotropy(const float g) noexcept -> void { mie_g_ = g; }
+  [[nodiscard]] auto GetMieScaleHeightMeters() const noexcept -> float
+  {
+    return GetSettings().mie_scale_height_m;
+  }
 
-  //! Gets Mie anisotropy g.
   [[nodiscard]] auto GetMieAnisotropy() const noexcept -> float
   {
-    return mie_g_;
+    return GetSettings().mie_anisotropy;
   }
 
-  //! Gets absorption coefficient (1 / meter, RGB).
-  [[nodiscard]] auto GetAbsorptionRgb() const noexcept -> const Vec3&
+  [[nodiscard]] auto GetOzoneAbsorptionRgb() const noexcept -> const Vec3&
   {
-    return absorption_rgb_;
+    return GetSettings().ozone_absorption_rgb;
   }
 
-  //! Sets ozone absorption coefficient (1 / meter, RGB).
-  auto SetOzoneAbsorptionRgb(const Vec3& rgb) noexcept -> void
-  {
-    absorption_rgb_ = rgb;
-  }
-
-  //! Sets the absorption density profile.
-  auto SetOzoneDensityProfile(
-    const engine::atmos::DensityProfile& profile) noexcept -> void
-  {
-    ozone_density_ = profile;
-  }
-
-  //! Gets the absorption density profile.
   [[nodiscard]] auto GetOzoneDensityProfile() const noexcept
     -> const engine::atmos::DensityProfile&
   {
-    return ozone_density_;
+    return GetSettings().ozone_density;
   }
 
-  //! Sets multi-scattering factor (unitless, typically 0..1).
-  auto SetMultiScatteringFactor(const float factor) noexcept -> void
-  {
-    multi_scattering_factor_ = factor;
-  }
-
-  //! Gets multi-scattering factor.
   [[nodiscard]] auto GetMultiScatteringFactor() const noexcept -> float
   {
-    return multi_scattering_factor_;
+    return GetSettings().multi_scattering_factor;
   }
 
-  auto SetSkyLuminanceFactorRgb(const Vec3& rgb) noexcept -> void
-  {
-    sky_luminance_factor_rgb_ = rgb;
-  }
   [[nodiscard]] auto GetSkyLuminanceFactorRgb() const noexcept -> const Vec3&
   {
-    return sky_luminance_factor_rgb_;
+    return GetSettings().sky_luminance_factor_rgb;
   }
 
-  auto SetSkyAndAerialPerspectiveLuminanceFactorRgb(const Vec3& rgb) noexcept
-    -> void
-  {
-    sky_and_aerial_perspective_luminance_factor_rgb_ = rgb;
-  }
   [[nodiscard]] auto
   GetSkyAndAerialPerspectiveLuminanceFactorRgb() const noexcept -> const Vec3&
   {
-    return sky_and_aerial_perspective_luminance_factor_rgb_;
+    return GetSettings().sky_and_aerial_perspective_luminance_factor_rgb;
   }
 
-  //! Enables or disables rendering a sun disk in the sky model.
-  auto SetSunDiskEnabled(const bool enabled) noexcept -> void
-  {
-    sun_disk_enabled_ = enabled;
-  }
-
-  //! Returns whether the sun disk is enabled.
   [[nodiscard]] auto GetSunDiskEnabled() const noexcept -> bool
   {
-    return sun_disk_enabled_;
+    return GetSettings().sun_disk_enabled;
   }
 
-  //! Sets aerial perspective distance scale (unitless).
-  auto SetAerialPerspectiveDistanceScale(const float scale) noexcept -> void
-  {
-    aerial_perspective_distance_scale_ = scale;
-  }
-
-  //! Gets aerial perspective distance scale.
   [[nodiscard]] auto GetAerialPerspectiveDistanceScale() const noexcept -> float
   {
-    return aerial_perspective_distance_scale_;
+    return GetSettings().aerial_perspective_distance_scale;
   }
 
-  auto SetAerialPerspectiveStartDepthMeters(const float value) noexcept -> void
-  {
-    aerial_perspective_start_depth_m_ = value;
-  }
   [[nodiscard]] auto GetAerialPerspectiveStartDepthMeters() const noexcept
     -> float
   {
-    return aerial_perspective_start_depth_m_;
+    return GetSettings().aerial_perspective_start_depth_m;
   }
 
-  //! Sets aerial perspective scattering strength (unitless).
-  /*!
-   Controls the strength of LUT-based aerial perspective applied to scene
-   geometry. This is intentionally separate from `multi_scattering_factor`,
-   which affects sky scattering in the sky-view LUT.
-  */
-  auto SetAerialScatteringStrength(const float strength) noexcept -> void
-  {
-    aerial_scattering_strength_ = strength;
-  }
-
-  //! Gets aerial perspective scattering strength.
   [[nodiscard]] auto GetAerialScatteringStrength() const noexcept -> float
   {
-    return aerial_scattering_strength_;
+    return GetSettings().aerial_scattering_strength;
   }
 
-  auto SetHeightFogContribution(const float value) noexcept -> void
-  {
-    height_fog_contribution_ = value;
-  }
   [[nodiscard]] auto GetHeightFogContribution() const noexcept -> float
   {
-    return height_fog_contribution_;
+    return GetSettings().height_fog_contribution;
   }
 
-  auto SetTraceSampleCountScale(const float value) noexcept -> void
-  {
-    trace_sample_count_scale_ = value;
-  }
   [[nodiscard]] auto GetTraceSampleCountScale() const noexcept -> float
   {
-    return trace_sample_count_scale_;
+    return GetSettings().trace_sample_count_scale;
   }
 
-  auto SetTransmittanceMinLightElevationDeg(const float value) noexcept -> void
-  {
-    transmittance_min_light_elevation_deg_ = value;
-  }
   [[nodiscard]] auto GetTransmittanceMinLightElevationDeg() const noexcept
     -> float
   {
-    return transmittance_min_light_elevation_deg_;
+    return GetSettings().transmittance_min_light_elevation_deg;
   }
 
-  auto SetHoldout(const bool value) noexcept -> void { holdout_ = value; }
-  [[nodiscard]] auto GetHoldout() const noexcept -> bool { return holdout_; }
-
-  auto SetRenderInMainPass(const bool value) noexcept -> void
+  [[nodiscard]] auto GetHoldout() const noexcept -> bool
   {
-    render_in_main_pass_ = value;
+    return GetSettings().holdout;
   }
+
   [[nodiscard]] auto GetRenderInMainPass() const noexcept -> bool
   {
-    return render_in_main_pass_;
+    return GetSettings().render_in_main_pass;
   }
-
-private:
-  SkyAtmosphereTransformMode transform_mode_
-    = SkyAtmosphereTransformMode::kPlanetTopAtAbsoluteWorldOrigin;
-  float planet_radius_m_ = engine::atmos::kDefaultPlanetRadiusM;
-  float atmosphere_height_m_ = engine::atmos::kDefaultAtmosphereHeightM;
-
-  Vec3 ground_albedo_rgb_ { 0.4F, 0.4F, 0.4F };
-  Vec3 planet_anchor_position_ws_ { 0.0F, 0.0F, 0.0F };
-
-  // Earth-like baseline coefficients; treated as authorable parameters.
-  Vec3 rayleigh_scattering_rgb_ {
-    engine::atmos::kDefaultRayleighScatteringRgb
-  };
-  float rayleigh_scale_height_m_ = engine::atmos::kDefaultRayleighScaleHeightM;
-
-  Vec3 mie_scattering_rgb_ { engine::atmos::kDefaultMieScatteringRgb };
-  Vec3 mie_absorption_rgb_ { engine::atmos::kDefaultMieAbsorptionRgb };
-  float mie_scale_height_m_ = engine::atmos::kDefaultMieScaleHeightM;
-  float mie_g_ = engine::atmos::kDefaultMieAnisotropyG;
-
-  Vec3 absorption_rgb_ { engine::atmos::kDefaultOzoneAbsorptionRgb };
-  engine::atmos::DensityProfile ozone_density_
-    = engine::atmos::kDefaultOzoneDensityProfile;
-
-  float multi_scattering_factor_ = 1.0F;
-  Vec3 sky_luminance_factor_rgb_ { 1.0F, 1.0F, 1.0F };
-  Vec3 sky_and_aerial_perspective_luminance_factor_rgb_ {
-    1.0F,
-    1.0F,
-    1.0F,
-  };
-
-  bool sun_disk_enabled_ = true;
-
-  float aerial_perspective_distance_scale_ = 1.0F;
-  float aerial_perspective_start_depth_m_ = 100.0F;
-  float aerial_scattering_strength_ = 1.0F;
-  float height_fog_contribution_ = 1.0F;
-  float trace_sample_count_scale_ = 1.0F;
-  float transmittance_min_light_elevation_deg_ = -90.0F;
-  bool holdout_ = false;
-  bool render_in_main_pass_ = true;
 };
 
 } // namespace oxygen::scene::environment

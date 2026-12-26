@@ -32,8 +32,7 @@
 #include <Oxygen/Graphics/Common/Types/QueueRole.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Graphics/Common/Types/ResourceViewType.h>
-#include <Oxygen/Scene/Environment/Background.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Testing/GTest.h>
@@ -231,10 +230,8 @@ NOLINT_TEST_F(ExposureGpuTest,
   for (const auto& test_case : cases) {
     SCOPED_TRACE(test_case.name);
     auto scene = scene::Scene("CheckedResolveCoverage");
-    scene.SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-    scene.GetEnvironment()
-      ->AddSystem<scene::environment::Background>()
-      .SetEnabled(test_case.background);
+    EXPECT_TRUE(
+      scene.GetBackground().Attach({ .enabled = test_case.background }));
     ctx_.scene = observer_ptr {
       &scene,
     };

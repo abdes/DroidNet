@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
-#include <utility>
 #include <vector>
 
 #include "DemoShell/Runtime/SceneActivationPolicy.h"
@@ -24,6 +23,7 @@
 #include <Oxygen/Graphics/Common/Queues.h>
 #include <Oxygen/Graphics/Common/Types/QueueRole.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/PostProcessVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/ExposureSettings.h>
@@ -183,9 +183,7 @@ NOLINT_TEST(PostProcessAuthoringTest,
   saved->SetFloat("post_process.exposure.mode", 0.0F);
   saved->SetFloat("post_process.exposure.manual_ev", 4.0F);
   auto world = std::make_unique<scene::Scene>("Owned recipe");
-  auto environment = std::make_unique<scene::SceneEnvironment>();
-  auto& volume
-    = environment->AddSystem<scene::environment::PostProcessVolume>();
+  auto volume = world->GetPostProcessVolume();
   auto recipe = scene::ExposureSettings {};
   recipe.black_influence = 0.4F;
   recipe.transition_distance = 2.5F;
@@ -193,8 +191,7 @@ NOLINT_TEST(PostProcessAuthoringTest,
     { .metered_ev = -4.0F, .compensation_ev = 1.0F },
     { .metered_ev = 12.0F, .compensation_ev = -0.5F },
   };
-  volume.SetExposureSettings(recipe);
-  world->SetEnvironment(std::move(environment));
+  ASSERT_TRUE(volume.Attach({ .exposure = recipe }));
   ui::PostProcessSettingsService service;
   service.SetSceneActivationPolicy(SceneActivationPolicy::kExperimentOwned);
   service.BindScene(observer_ptr { world.get() });
@@ -205,9 +202,11 @@ NOLINT_TEST(PostProcessAuthoringTest,
   EXPECT_FALSE(
     saved->GetFloat("post_process.exposure.compensation").has_value());
   service.ResetToDefaults();
-  EXPECT_EQ(volume.GetExposureSettings(), recipe);
+  const auto settings = volume.GetSettings();
+  ASSERT_HAS_VALUE(settings);
+  EXPECT_EQ(settings->exposure, recipe);
   recipe.manual_ev = 10.0F;
-  volume.SetExposureSettings(recipe);
+  ASSERT_TRUE(volume.SetExposureSettings(recipe));
   service.OnFrameStart();
   EXPECT_EQ(service.GetExposureSettings(), recipe);
   service.BindScene(nullptr);
@@ -223,13 +222,9 @@ NOLINT_TEST(PostProcessAuthoringTest,
   static_cast<void>(saved->Remove("post_process"));
   const auto make_scene = [](const std::uint64_t mask) {
     auto world = std::make_unique<scene::Scene>("Mask owner");
-    auto environment = std::make_unique<scene::SceneEnvironment>();
-    auto& volume
-      = environment->AddSystem<scene::environment::PostProcessVolume>();
-    auto exposure = scene::ExposureSettings {};
-    exposure.metering_mask = content::ResourceKey { mask };
-    volume.SetExposureSettings(exposure);
-    world->SetEnvironment(std::move(environment));
+    EXPECT_TRUE(world->GetPostProcessVolume().Attach({
+      .exposure = { .metering_mask = content::ResourceKey { mask } },
+    }));
     return world;
   };
   auto first_scene = make_scene(41U);

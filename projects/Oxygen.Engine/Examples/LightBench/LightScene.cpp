@@ -35,9 +35,7 @@
 #include <Oxygen/Data/ShaderReference.h>
 #include <Oxygen/Data/Unorm16.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/ExposureSettings.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
@@ -104,17 +102,15 @@ auto LightScene::ResetReference() -> void
 auto LightScene::CreateScene() -> std::unique_ptr<scene::Scene>
 {
   auto result = std::make_unique<scene::Scene>(name_);
-  auto environment = std::make_unique<scene::SceneEnvironment>();
-  auto& post = environment->AddSystem<scene::environment::PostProcessVolume>();
-  auto exposure = scene::ExposureSettings {};
-  exposure.mode = engine::ExposureMode::kManual;
-  exposure.manual_ev = reference::kExposureEv;
-  exposure.key = reference::kExposureKey;
-  post.SetExposureSettings(exposure);
-  post.SetToneMapper(engine::ToneMapper::kNone);
-  post.SetDisplayGamma(reference::kDisplayGamma);
-  post.SetBloomIntensity(0.0F);
-  result->SetEnvironment(std::move(environment));
+  CHECK_F(result->GetPostProcessVolume().Attach({
+    .tone_mapper = engine::ToneMapper::kNone,
+    .exposure = {
+      .mode = engine::ExposureMode::kManual,
+      .manual_ev = reference::kExposureEv,
+      .key = reference::kExposureKey,
+    },
+    .display_gamma = reference::kDisplayGamma,
+  }));
   return result;
 }
 

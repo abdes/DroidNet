@@ -22,6 +22,7 @@
 #include <Oxygen/Scene/Camera/CameraExposure.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/PostProcessVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/ExposureSettings.h>
@@ -703,13 +704,12 @@ NOLINT_TEST_F(
   const auto geometry = mesh_node.GetRenderable().GetGeometry();
   const auto replace_world = [&](float emission) -> void {
     scene = std::make_shared<scene::Scene>("Replacement world");
-    scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-    auto& post = scene->GetEnvironment()
-                   ->AddSystem<scene::environment::PostProcessVolume>();
-    post.SetExposureSettings(settings);
-    post.SetToneMapper(engine::ToneMapper::kNone);
-    post.SetDisplayGamma(1);
-    post.SetBloomIntensity(0);
+    EXPECT_TRUE(scene->GetPostProcessVolume().Attach({
+      .tone_mapper = engine::ToneMapper::kNone,
+      .exposure = settings,
+      .bloom_intensity = 0,
+      .display_gamma = 1,
+    }));
     camera = scene->CreateNode("Camera");
     ASSERT_TRUE(camera.GetCamera<scene::PerspectiveCamera>().Attach({
       .viewport = view.viewport,

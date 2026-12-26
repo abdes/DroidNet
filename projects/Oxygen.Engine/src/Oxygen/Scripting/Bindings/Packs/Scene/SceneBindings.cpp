@@ -7,7 +7,6 @@
 #include <array>
 #include <cstddef>
 #include <exception>
-#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -19,7 +18,7 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scripting/Bindings/BindingTable.h>
@@ -444,7 +443,13 @@ namespace {
       lua_pushboolean(state, 0);
       return 1;
     }
-    scene_ref->ClearEnvironment();
+    scene_ref->GetBackground().Detach();
+    scene_ref->GetFog().Detach();
+    scene_ref->GetPostProcessVolume().Detach();
+    scene_ref->GetSkyAtmosphere().Detach();
+    scene_ref->GetSkyLight().Detach();
+    scene_ref->GetSkySphere().Detach();
+    scene_ref->GetVolumetricClouds().Detach();
     lua_pushboolean(state, 1);
     return 1;
   }
@@ -465,9 +470,6 @@ namespace {
     if (scene_ref == nullptr) {
       lua_pushnil(state);
       return 1;
-    }
-    if (!scene_ref->HasEnvironment()) {
-      scene_ref->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
     }
     return PushSceneEnvironment(state, scene_ref);
   }

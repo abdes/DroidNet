@@ -45,9 +45,12 @@
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/Fog.h>
 #include <Oxygen/Scene/Environment/LocalFogVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/SkyLight.h>
+#include <Oxygen/Scene/Environment/VolumetricClouds.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
@@ -573,6 +576,51 @@ NOLINT_TEST_F(SceneInstantiationTest, AppliesTheEnvironment)
   const auto scene_fog = environment->TryGetSystem<scene::environment::Fog>();
   ASSERT_NE(scene_fog, nullptr);
   EXPECT_FLOAT_EQ(scene_fog->GetExtinctionSigmaTPerMeter(), kFogExtinction);
+}
+
+//! A scene that is loaded into one that had another environment has its own
+//! afterwards, and nothing of the other one.
+NOLINT_TEST_F(SceneInstantiationTest, EnvironmentTakesThePlaceOfTheOldOne)
+{
+  ASSERT_TRUE(Scene().GetFog().Attach({ .holdout = true }));
+  ASSERT_TRUE(Scene().GetVolumetricClouds().Attach());
+  auto builder = SceneBuilder { "IceWorld" };
+  builder.Node("Root");
+  auto fog = world::FogEnvironmentRecord {};
+  fog.extinction_sigma_t_per_m = kFogExtinction;
+  builder.Environment(fog);
+
+  const auto instance = Run(Built(builder));
+
+  EXPECT_FALSE(HasIssue(instance, issue_codes::kEnvironmentInvalid));
+  const auto environment = Scene().GetEnvironment();
+  ASSERT_NE(environment, nullptr);
+  const auto scene_fog = environment->TryGetSystem<scene::environment::Fog>();
+  ASSERT_NE(scene_fog, nullptr);
+  EXPECT_EQ(scene_fog->GetSettings(),
+    (scene::environment::FogSettings {
+      .extinction_sigma_t_per_m = kFogExtinction,
+    }));
+  EXPECT_FALSE(environment->HasSystem<scene::environment::VolumetricClouds>());
+}
+
+//! What the scene refuses is an issue. The rest of the environment is applied.
+NOLINT_TEST_F(SceneInstantiationTest, RefusedSystemIsAnIssue)
+{
+  auto builder = SceneBuilder { "BrokenFog" };
+  builder.Node("Root");
+  auto fog = world::FogEnvironmentRecord {};
+  fog.extinction_sigma_t_per_m = -kFogExtinction;
+  builder.Environment(fog);
+  builder.Environment(world::SkyLightEnvironmentRecord {});
+
+  const auto instance = Run(Built(builder));
+
+  EXPECT_TRUE(HasIssue(instance, issue_codes::kEnvironmentInvalid));
+  const auto environment = Scene().GetEnvironment();
+  ASSERT_NE(environment, nullptr);
+  EXPECT_FALSE(environment->HasSystem<scene::environment::Fog>());
+  EXPECT_TRUE(environment->HasSystem<scene::environment::SkyLight>());
 }
 
 //! An instanced scene contributes its nodes, never its environment or start

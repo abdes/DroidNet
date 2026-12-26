@@ -31,6 +31,7 @@
 #include <Oxygen/Core/Transforms/NodeFrame.h>
 #include <Oxygen/Core/Types/PostProcess.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/PostProcessVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/ExposureSettings.h>
@@ -425,12 +426,10 @@ auto ApplySettings(const LightBenchSettings& s, LightScene& scene,
   CHECK_F(lens.SetExtents(s.camera_extents.at(0), s.camera_extents.at(1),
     s.camera_extents.at(2), s.camera_extents.at(3), s.camera_extents.at(4),
     s.camera_extents.at(5)));
-  const auto post = scene.GetScene()
-                      ->GetEnvironment()
-                      ->TryGetSystem<scene::environment::PostProcessVolume>();
-  post->SetExposureSettings(s.exposure);
-  post->SetToneMapper(s.tone_mapper);
-  post->SetDisplayGamma(s.gamma);
+  auto post = scene.GetScene()->GetPostProcessVolume();
+  CHECK_F(post.SetExposureSettings(s.exposure));
+  CHECK_F(post.SetToneMapper(s.tone_mapper));
+  CHECK_F(post.SetDisplayGamma(s.gamma));
   scene.Update();
 }
 

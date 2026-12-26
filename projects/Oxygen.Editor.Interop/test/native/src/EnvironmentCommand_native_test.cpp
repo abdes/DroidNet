@@ -21,6 +21,7 @@
 #include <Commands/ObserveEnvironmentCommand.h>
 #include <Commands/SetEnvironmentCommand.h>
 #include <EditorModule/EditorCommand.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Vortex/Environment/SceneBackground.h>
 
 using namespace oxygen::interop::module;
@@ -393,11 +394,12 @@ auto RunExistingAtmosphereCanBeDisabledAndReEnabled(
 
   CaptureNative(result, [&result] {
     auto scene = CreateTestScene("EnvironmentCommandTest");
-    scene->SetEnvironment(
-      std::make_unique<oxygen::scene::SceneEnvironment>());
     auto context = BuildContext(*scene);
-    auto environment = scene->GetEnvironment();
-    auto& authored_atmosphere = environment->AddSystem<env::SkyAtmosphere>();
+    if (!scene->GetSkyAtmosphere().Attach()) {
+      throw std::runtime_error("The scene took no atmosphere");
+    }
+    const auto authored_atmosphere
+      = scene->GetEnvironment()->TryGetSystem<env::SkyAtmosphere>();
 
     SkyAtmosphereParams disabled {};
     disabled.enabled = false;
@@ -405,9 +407,9 @@ auto RunExistingAtmosphereCanBeDisabledAndReEnabled(
     SetEnvironmentCommand disable_command(disabled, post_process);
     disable_command.Execute(context);
 
-    result.disabled_enabled_value = authored_atmosphere.IsEnabled();
+    result.disabled_enabled_value = authored_atmosphere->IsEnabled();
     result.disabled_planet_radius_m
-      = authored_atmosphere.GetPlanetRadiusMeters();
+      = authored_atmosphere->GetPlanetRadiusMeters();
 
     SkyAtmosphereParams enabled {};
     enabled.enabled = true;
@@ -416,15 +418,15 @@ auto RunExistingAtmosphereCanBeDisabledAndReEnabled(
     SetEnvironmentCommand enable_command(enabled, post_process);
     enable_command.Execute(context);
 
-    result.reenabled_value = authored_atmosphere.IsEnabled();
+    result.reenabled_value = authored_atmosphere->IsEnabled();
     result.reenabled_atmosphere_height_m
-      = authored_atmosphere.GetAtmosphereHeightMeters();
+      = authored_atmosphere->GetAtmosphereHeightMeters();
     result.reenabled_aerial_start_depth_m
-      = authored_atmosphere.GetAerialPerspectiveStartDepthMeters();
+      = authored_atmosphere->GetAerialPerspectiveStartDepthMeters();
     result.reenabled_transform_mode
-      = static_cast<int>(authored_atmosphere.GetTransformMode());
+      = static_cast<int>(authored_atmosphere->GetTransformMode());
     result.reenabled_render_in_main_pass
-      = authored_atmosphere.GetRenderInMainPass();
+      = authored_atmosphere->GetRenderInMainPass();
   });
 }
 

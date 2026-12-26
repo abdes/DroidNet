@@ -18,7 +18,6 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include <Oxygen/Base/Logging.h>
@@ -27,7 +26,10 @@
 #include <Oxygen/Base/ResourceHandle.h>
 #include <Oxygen/Base/ResourceTable.h>
 #include <Oxygen/Composition/ObjectMetadata.h>
+#include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Scene/Detail/Scene_safecall_impl.h> // IWYU pragma: keep
+#include <Oxygen/Scene/Detail/WriteKey.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/Internal/IMutationCollector.h>
 #include <Oxygen/Scene/Internal/MutationCollector.h>
@@ -40,6 +42,7 @@
 #include <Oxygen/Scene/SceneQuery.h>
 #include <Oxygen/Scene/Scripting/ScriptingComponent.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Scene/Types/Revisions.h>
 #include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
 
 using oxygen::scene::NodeHandle;
@@ -137,6 +140,7 @@ Scene::Scene(const std::string& name)
   : scene_id_(TakeSceneId())
   , nodes_(std::make_shared<NodeTable>(
       SceneNode::GetResourceType(), scene_id_, node_components_.Readers()))
+  , environment_(std::make_unique<SceneEnvironment>())
   , mutation_collector_(internal::CreateMutationCollector())
   , script_slot_processor_(internal::CreateScriptSlotMutationProcessor())
   , mutation_dispatcher_(internal::CreateMutationDispatcher(
@@ -249,13 +253,88 @@ auto Scene::IsOwnerOf(const SceneNode& node) const -> bool
   return !node.scene_weak_.expired() && node.scene_weak_.lock().get() == this;
 }
 
-auto Scene::SetEnvironment(
-  std::unique_ptr<SceneEnvironment> environment) noexcept -> void
+//------------------------------------------------------------------------------
+// Environment
+//------------------------------------------------------------------------------
+
+auto Scene::HasEnvironment() const noexcept -> bool
 {
-  environment_ = std::move(environment);
+  return environment_->HasComponents();
 }
 
-auto Scene::ClearEnvironment() noexcept -> void { environment_.reset(); }
+auto Scene::GetEnvironment() const noexcept
+  -> observer_ptr<const SceneEnvironment>
+{
+  if (!HasEnvironment()) {
+    return nullptr;
+  }
+  return observer_ptr<const SceneEnvironment> { environment_.get() };
+}
+
+auto Scene::GetBackground() & noexcept -> BackgroundInterface
+{
+  return BackgroundInterface(*this);
+}
+
+auto Scene::GetFog() & noexcept -> FogInterface { return FogInterface(*this); }
+
+auto Scene::GetPostProcessVolume() & noexcept -> PostProcessVolumeInterface
+{
+  return PostProcessVolumeInterface(*this);
+}
+
+auto Scene::GetSkyAtmosphere() & noexcept -> SkyAtmosphereInterface
+{
+  return SkyAtmosphereInterface(*this);
+}
+
+auto Scene::GetSkyLight() & noexcept -> SkyLightInterface
+{
+  return SkyLightInterface(*this);
+}
+
+auto Scene::GetSkySphere() & noexcept -> SkySphereInterface
+{
+  return SkySphereInterface(*this);
+}
+
+auto Scene::GetVolumetricClouds() & noexcept -> VolumetricCloudsInterface
+{
+  return VolumetricCloudsInterface(*this);
+}
+
+auto Scene::NoteChange(const SceneEnvironment& /*environment*/,
+  const detail::EnvironmentChange& change) -> void
+{
+  auto known = std::ranges::find(
+    environment_revisions_, change.system, &SystemRevision::system);
+  if (known == environment_revisions_.end()) {
+    known = environment_revisions_.insert(
+      known, SystemRevision { .system = change.system });
+  }
+  known->waits_for_update = true;
+}
+
+auto Scene::FindEnvironmentRevision(const TypeId system) const noexcept
+  -> EnvironmentRevision
+{
+  const auto known = std::ranges::find(
+    environment_revisions_, system, &SystemRevision::system);
+  return known != environment_revisions_.end() ? known->revision
+                                               : EnvironmentRevision {};
+}
+
+auto Scene::UpdateEnvironmentRevisions() noexcept -> void
+{
+  for (auto& system : environment_revisions_) {
+    if (system.waits_for_update) {
+      last_environment_revision_
+        = EnvironmentRevision { last_environment_revision_.get() + 1U };
+      system.revision = last_environment_revision_;
+      system.waits_for_update = false;
+    }
+  }
+}
 
 auto Scene::SetActiveCamera(SceneNode& node) noexcept -> bool
 {

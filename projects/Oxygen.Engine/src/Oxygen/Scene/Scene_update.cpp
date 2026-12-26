@@ -59,6 +59,7 @@ auto Scene::Update() noexcept -> void
     node.impl->GetComponent<GraphData>().SetWaitsForUpdate(false);
   }
   changed_nodes_.clear();
+  UpdateEnvironmentRevisions();
 
   // What was removed while somebody looked at it can go now.
   node_components_.Readers().Collect();

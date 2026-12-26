@@ -438,6 +438,21 @@ function on_scene_mutation()
   assert(pp:get().auto_exposure_metering_mask == "0")
   assert(#pp:get().auto_exposure_compensation_curve == 0)
 
+  assert(fog:set_model("volumetric") and fog:get_model() == "volumetric")
+  assert(not fog:set_model("smoke"))
+  assert(not fog:set_max_opacity(-1), "a value out of its range is refused")
+  assert(math.abs(fog:get_max_opacity() - 0.5) < 0.0001)
+  assert(not clouds:set({ coverage = 2, wind_speed_mps = 3 }))
+  assert(clouds:get().wind_speed_mps ~= 3, "a refused table sets nothing")
+
+  assert(#env:systems() == 6 and env:has_system("clouds"))
+  assert(env:remove_system("clouds") and not env:remove_system("clouds"))
+  assert(not env:has_system("clouds") and clouds:get() == nil)
+  assert(not clouds:set({ coverage = 0.1 }))
+  assert(scene.clear_environment())
+  assert(not scene.has_environment() and scene.get_environment() == nil)
+  assert(env:fog() == nil and env:ensure_fog() ~= nil)
+  assert(scene.has_environment())
 end
 )lua" },
     .chunk_name = ScriptChunkName { "scene_environment_roundtrip" },

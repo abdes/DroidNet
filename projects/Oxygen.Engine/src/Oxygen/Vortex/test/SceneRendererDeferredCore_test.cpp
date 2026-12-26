@@ -56,10 +56,7 @@
 #include <Oxygen/Graphics/Common/Types/QueueRole.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Graphics/Common/Types/ResourceViewType.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
-#include <Oxygen/Scene/Environment/SkyLight.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
 #include <Oxygen/Scene/Light/PointLight.h>
@@ -359,27 +356,20 @@ protected:
 
   void InstallAtmosphereEnvironment(const bool enable_volumetric_fog)
   {
-    auto environment = std::make_unique<oxygen::scene::SceneEnvironment>();
-    auto& atmosphere
-      = environment->AddSystem<oxygen::scene::environment::SkyAtmosphere>();
-    atmosphere.SetEnabled(true);
-    atmosphere.SetPlanetRadiusMeters(7000000.0F);
-    atmosphere.SetAtmosphereHeightMeters(120000.0F);
+    EXPECT_TRUE(scene_->GetSkyAtmosphere().Attach({
+      .planet_radius_m = 7000000.0F,
+      .atmosphere_height_m = 120000.0F,
+    }));
 
-    auto& fog = environment->AddSystem<oxygen::scene::environment::Fog>();
-    fog.SetEnabled(true);
-    fog.SetEnableHeightFog(true);
-    fog.SetEnableVolumetricFog(enable_volumetric_fog);
-    fog.SetExtinctionSigmaTPerMeter(0.05F);
-    fog.SetVolumetricFogDistance(96000.0F);
-    fog.SetVolumetricFogStartDistance(50.0F);
+    EXPECT_TRUE(scene_->GetFog().Attach({
+      .enable_volumetric_fog = enable_volumetric_fog,
+      .extinction_sigma_t_per_m = 0.05F,
+      .volumetric_fog_distance = 96000.0F,
+      .volumetric_fog_start_distance = 50.0F,
+    }));
 
-    auto& sky_light
-      = environment->AddSystem<oxygen::scene::environment::SkyLight>();
-    sky_light.SetEnabled(true);
-    sky_light.SetIntensityMul(1.25F);
+    EXPECT_TRUE(scene_->GetSkyLight().Attach({ .intensity_mul = 1.25F }));
 
-    scene_->SetEnvironment(std::move(environment));
     scene_->Update();
   }
 

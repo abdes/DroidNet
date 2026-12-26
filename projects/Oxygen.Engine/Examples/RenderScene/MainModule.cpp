@@ -48,8 +48,7 @@
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/Platform/Window.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyLight.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Vortex/CompositionView.h>
 
@@ -681,11 +680,7 @@ auto MainModule::ApplySkyLightLifecycleProofToggle(
 
   const auto toggle_sky_light
     = [&](const bool enabled, const char* action) -> void {
-    auto env = scene.GetEnvironment();
-    auto sky_light = env != nullptr
-      ? env->TryGetSystem<scene::environment::SkyLight>()
-      : observer_ptr<scene::environment::SkyLight> {};
-    if (sky_light == nullptr) {
+    if (!scene.GetSkyLight().SetEnabled(enabled)) {
       LOG_F(WARNING,
         "RenderScene: Static SkyLight lifecycle proof could not {} SkyLight "
         "at frame {} because the active scene has no SkyLight",
@@ -693,7 +688,6 @@ auto MainModule::ApplySkyLightLifecycleProofToggle(
       return;
     }
 
-    sky_light->SetEnabled(enabled);
     scene.Update();
     LOG_F(INFO,
       "RenderScene: Static SkyLight lifecycle proof {} SkyLight at frame {}",

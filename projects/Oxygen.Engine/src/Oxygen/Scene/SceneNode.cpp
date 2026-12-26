@@ -61,7 +61,7 @@ auto SceneNode::SafeCallReport::LogSafeCallError(
   static_assert(HasLogSafeCallError<SafeCallReport>);
   try {
     DLOG_F(ERROR, "Operation on SceneNode {} failed: {}",
-      nostd::to_string(*node), reason);
+      nostd::to_string(*owner), reason);
     if (error != nullptr) {
       *error = { .field = "node", .message = reason };
     }
@@ -79,7 +79,7 @@ auto SceneNode::NodeIsValid() const -> NodeIsValidValidator
   };
 }
 
-auto SceneNode::NodeIsValidAndInScene() const -> NodeIsValidAndInSceneValidator
+auto SceneNode::MustExist() const -> NodeIsValidAndInSceneValidator
 {
   // Cast away const to handle lazy invalidation (an internal detail).
   return NodeIsValidAndInSceneValidator {
@@ -163,8 +163,8 @@ auto SceneNode::GetImpl() const noexcept -> OptionalConstRefToImpl
 
 auto SceneNode::FindImpl() const noexcept -> observer_ptr<SceneNodeImpl>
 {
-  return SafeCall(NodeIsValidAndInScene(),
-    [](const SafeCallState& state) -> observer_ptr<SceneNodeImpl> {
+  return SafeCall(
+    MustExist(), [](const SafeCallState& state) -> observer_ptr<SceneNodeImpl> {
       return observer_ptr { state.node_impl };
     });
 }
@@ -191,7 +191,7 @@ auto SceneNode::GetFlags() const& noexcept -> NodeFlags
 */
 auto SceneNode::NodeFlags::Get() const noexcept -> std::optional<Flags>
 {
-  return node_->Read<detail::NodeData>().transform(
+  return owner_->Read<detail::NodeData>().transform(
     [](const auto& data) -> Flags { return data.get().GetFlags(); });
 }
 
@@ -201,8 +201,8 @@ auto SceneNode::NodeFlags::Get() const noexcept -> std::optional<Flags>
 auto SceneNode::NodeFlags::SetLocalValue(
   const SceneNodeFlags flag, const bool value) noexcept -> bool
 {
-  return Write(node_->NodeIsValidAndInScene(), &detail::NodeData::SetLocalValue,
-    flag, value);
+  return Write(
+    owner_->MustExist(), &detail::NodeData::SetLocalValue, flag, value);
 }
 
 /*!
@@ -211,8 +211,8 @@ auto SceneNode::NodeFlags::SetLocalValue(
 auto SceneNode::NodeFlags::SetInherited(
   const SceneNodeFlags flag, const bool inherited) noexcept -> bool
 {
-  return Write(node_->NodeIsValidAndInScene(), &detail::NodeData::SetInherited,
-    flag, inherited);
+  return Write(
+    owner_->MustExist(), &detail::NodeData::SetInherited, flag, inherited);
 }
 
 /*!
@@ -224,12 +224,11 @@ auto SceneNode::NodeFlags::SetInherited(
 auto SceneNode::NodeFlags::Replace(const Flags& flags) noexcept -> bool
 {
   const auto replaced
-    = Write(node_->NodeIsValidAndInScene(), &detail::NodeData::Replace, flags);
-  for (auto child = node_->GetFirstChild(); child.has_value();
+    = Write(owner_->MustExist(), &detail::NodeData::Replace, flags);
+  for (auto child = owner_->GetFirstChild(); child.has_value();
     child = child->GetNextSibling()) {
     auto flags_below = child->GetFlags();
-    flags_below.Write(
-      child->NodeIsValidAndInScene(), &detail::NodeData::InheritAnew);
+    flags_below.Write(child->MustExist(), &detail::NodeData::InheritAnew);
   }
   return replaced;
 }
@@ -242,8 +241,8 @@ auto SceneNode::IsAlive() const noexcept -> bool
 
 auto SceneNode::GetParent() noexcept -> std::optional<SceneNode>
 {
-  return SafeCall(NodeIsValidAndInScene(),
-    [&](const SafeCallState& state) -> std::optional<SceneNode> {
+  return SafeCall(
+    MustExist(), [&](const SafeCallState& state) -> std::optional<SceneNode> {
       DCHECK_EQ_F(state.node, this);
       DCHECK_NOTNULL_F(state.scene);
       DCHECK_NOTNULL_F(state.node_impl);
@@ -254,8 +253,8 @@ auto SceneNode::GetParent() noexcept -> std::optional<SceneNode>
 
 auto SceneNode::GetFirstChild() noexcept -> std::optional<SceneNode>
 {
-  return SafeCall(NodeIsValidAndInScene(),
-    [&](const SafeCallState& state) -> std::optional<SceneNode> {
+  return SafeCall(
+    MustExist(), [&](const SafeCallState& state) -> std::optional<SceneNode> {
       DCHECK_EQ_F(state.node, this);
       DCHECK_NOTNULL_F(state.scene);
       DCHECK_NOTNULL_F(state.node_impl);
@@ -266,8 +265,8 @@ auto SceneNode::GetFirstChild() noexcept -> std::optional<SceneNode>
 
 auto SceneNode::GetNextSibling() noexcept -> std::optional<SceneNode>
 {
-  return SafeCall(NodeIsValidAndInScene(),
-    [&](const SafeCallState& state) -> std::optional<SceneNode> {
+  return SafeCall(
+    MustExist(), [&](const SafeCallState& state) -> std::optional<SceneNode> {
       DCHECK_EQ_F(state.node, this);
       DCHECK_NOTNULL_F(state.scene);
       DCHECK_NOTNULL_F(state.node_impl);
@@ -278,8 +277,8 @@ auto SceneNode::GetNextSibling() noexcept -> std::optional<SceneNode>
 
 auto SceneNode::GetPrevSibling() noexcept -> std::optional<SceneNode>
 {
-  return SafeCall(NodeIsValidAndInScene(),
-    [&](const SafeCallState& state) -> std::optional<SceneNode> {
+  return SafeCall(
+    MustExist(), [&](const SafeCallState& state) -> std::optional<SceneNode> {
       DCHECK_EQ_F(state.node, this);
       DCHECK_NOTNULL_F(state.scene);
       DCHECK_NOTNULL_F(state.node_impl);
@@ -290,26 +289,24 @@ auto SceneNode::GetPrevSibling() noexcept -> std::optional<SceneNode>
 
 auto SceneNode::HasParent() noexcept -> bool
 {
-  return SafeCall(
-    NodeIsValidAndInScene(), [&](const SafeCallState& state) -> bool {
-      DCHECK_EQ_F(state.node, this);
-      DCHECK_NOTNULL_F(state.scene);
-      DCHECK_NOTNULL_F(state.node_impl);
+  return SafeCall(MustExist(), [&](const SafeCallState& state) -> bool {
+    DCHECK_EQ_F(state.node, this);
+    DCHECK_NOTNULL_F(state.scene);
+    DCHECK_NOTNULL_F(state.node_impl);
 
-      return state.scene->HasParentUnsafe(*this, state.node_impl);
-    });
+    return state.scene->HasParentUnsafe(*this, state.node_impl);
+  });
 }
 
 auto SceneNode::HasChildren() noexcept -> bool
 {
-  return SafeCall(
-    NodeIsValidAndInScene(), [&](const SafeCallState& state) -> bool {
-      DCHECK_EQ_F(state.node, this);
-      DCHECK_NOTNULL_F(state.scene);
-      DCHECK_NOTNULL_F(state.node_impl);
+  return SafeCall(MustExist(), [&](const SafeCallState& state) -> bool {
+    DCHECK_EQ_F(state.node, this);
+    DCHECK_NOTNULL_F(state.scene);
+    DCHECK_NOTNULL_F(state.node_impl);
 
-      return state.scene->HasChildrenUnsafe(*this, state.node_impl);
-    });
+    return state.scene->HasChildrenUnsafe(*this, state.node_impl);
+  });
 }
 
 auto SceneNode::IsRoot() noexcept -> bool { return !HasParent(); }
@@ -371,15 +368,14 @@ auto SceneNode::GetName() const noexcept -> std::string
 /*! Sets the name of this SceneNode. Returns true if successful. */
 auto SceneNode::SetName(const std::string& name) noexcept -> bool
 {
-  return SafeCall(
-    NodeIsValidAndInScene(), [&](const SafeCallState& state) -> bool {
-      DCHECK_EQ_F(state.node, this);
-      DCHECK_NOTNULL_F(state.scene);
-      DCHECK_NOTNULL_F(state.node_impl);
+  return SafeCall(MustExist(), [&](const SafeCallState& state) -> bool {
+    DCHECK_EQ_F(state.node, this);
+    DCHECK_NOTNULL_F(state.scene);
+    DCHECK_NOTNULL_F(state.node_impl);
 
-      state.node_impl->SetName(name);
-      return true;
-    });
+    state.node_impl->SetName(name);
+    return true;
+  });
 }
 
 auto SceneNode::NoteChange(SceneNodeImpl& impl,
@@ -431,17 +427,6 @@ auto SceneNode::NoteChange(SceneNodeImpl& /*impl*/,
   if (const auto scene = scene_weak_.lock()) {
     scene->NoteChange(GetHandle(), change);
   }
-}
-
-auto SceneNode::Refuse(EditError why, EditError* const error) const noexcept
-  -> bool
-{
-  LOG_F(WARNING, "Edit of {} refused: {}: {}", nostd::to_string(*this),
-    why.field, why.message);
-  if (error != nullptr) {
-    *error = std::move(why);
-  }
-  return false;
 }
 
 //=== Camera Attachment ===---------------------------------------------------//
@@ -523,75 +508,73 @@ auto SceneNode::HasScripting() const noexcept -> bool
 
 auto SceneNode::Scripting::Attach() noexcept -> bool
 {
-  return SafeCall(
-    node_->NodeIsValidAndInScene(), [&](const SafeCallState& state) -> bool {
-      if (state.node_impl->HasComponent<ScriptingComponent>()) {
-        return false;
-      }
-      AttachComponent<ScriptingComponent>(*state.node_impl);
-      return true;
-    });
+  return SafeCall(owner_->MustExist(), [&](const SafeCallState& state) -> bool {
+    if (state.node_impl->HasComponent<ScriptingComponent>()) {
+      return false;
+    }
+    AttachComponent<ScriptingComponent>(*state.node_impl);
+    return true;
+  });
 }
 
 auto SceneNode::Scripting::Detach() noexcept -> bool
 {
-  return SafeCall(
-    node_->NodeIsValidAndInScene(), [&](const SafeCallState& state) -> bool {
-      if (!state.node_impl->HasComponent<ScriptingComponent>()) {
-        return false;
-      }
-      node_->scene_weak_.lock()->NoteActiveSlots(node_->GetHandle(),
-        *state.node_impl, detail::SlotChange::Kind::kStopped);
-      DetachComponent<ScriptingComponent>(*state.node_impl);
-      return true;
-    });
+  return SafeCall(owner_->MustExist(), [&](const SafeCallState& state) -> bool {
+    if (!state.node_impl->HasComponent<ScriptingComponent>()) {
+      return false;
+    }
+    owner_->scene_weak_.lock()->NoteActiveSlots(owner_->GetHandle(),
+      *state.node_impl, detail::SlotChange::Kind::kStopped);
+    DetachComponent<ScriptingComponent>(*state.node_impl);
+    return true;
+  });
 }
 
 auto SceneNode::Scripting::AddSlot(
   std::shared_ptr<const data::ScriptAsset> asset,
   const int32_t execution_order) noexcept -> bool
 {
-  return Write(node_->NodeHas<ScriptingComponent>(),
+  return Write(owner_->MustHave<ScriptingComponent>(),
     &ScriptingComponent::AddSlot, std::move(asset), execution_order);
 }
 
 auto SceneNode::Scripting::RemoveSlot(const Slot& slot) noexcept -> bool
 {
-  return Write(node_->NodeHas<ScriptingComponent>(),
+  return Write(owner_->MustHave<ScriptingComponent>(),
     &ScriptingComponent::RemoveSlot, slot);
 }
 
 auto SceneNode::Scripting::Slots() const noexcept -> std::span<const Slot>
 {
-  const auto scripts = node_->Read<ScriptingComponent>();
+  const auto scripts = owner_->Read<ScriptingComponent>();
   return scripts ? scripts->get().Slots() : std::span<const Slot> {};
 }
 
 auto SceneNode::Scripting::SetParameter(const Slot& slot, std::string_view name,
   data::ScriptParam value) noexcept -> bool
 {
-  return Write(node_->NodeHas<ScriptingComponent>(),
+  return Write(owner_->MustHave<ScriptingComponent>(),
     &ScriptingComponent::SetParameter, slot, name, std::move(value));
 }
 
 auto SceneNode::Scripting::RemoveParameter(
   const Slot& slot, const std::string_view name) noexcept -> bool
 {
-  return Write(node_->NodeHas<ScriptingComponent>(),
+  return Write(owner_->MustHave<ScriptingComponent>(),
     &ScriptingComponent::RemoveParameter, slot, name);
 }
 
 auto SceneNode::Scripting::ReplaceSlotAsset(const Slot& slot,
   std::shared_ptr<const data::ScriptAsset> asset) noexcept -> bool
 {
-  return Write(node_->NodeHas<ScriptingComponent>(),
+  return Write(owner_->MustHave<ScriptingComponent>(),
     &ScriptingComponent::ReplaceSlotAsset, slot, std::move(asset));
 }
 
 auto SceneNode::Scripting::BindNodeParameter(const Slot& slot,
   const std::string_view name, const SceneNode& target) noexcept -> bool
 {
-  return Write(node_->NodeHas<ScriptingComponent>(),
+  return Write(owner_->MustHave<ScriptingComponent>(),
     &ScriptingComponent::BindNodeParameter, slot, name, target.GetHandle());
 }
 
@@ -599,7 +582,7 @@ auto SceneNode::Scripting::TryGetParameter(
   const Slot& slot, std::string_view name) const noexcept
   -> std::optional<std::reference_wrapper<const data::ScriptParam>>
 {
-  const auto scripts = node_->Read<ScriptingComponent>();
+  const auto scripts = owner_->Read<ScriptingComponent>();
   return scripts ? scripts->get().TryGetParameter(slot, name) : std::nullopt;
 }
 
@@ -616,7 +599,7 @@ auto SceneNode::Scripting::GetParameter(
 auto SceneNode::Scripting::Parameters(const Slot& slot) const noexcept
   -> EffectiveParametersView
 {
-  const auto scripts = node_->Read<ScriptingComponent>();
+  const auto scripts = owner_->Read<ScriptingComponent>();
   return scripts ? scripts->get().Parameters(slot) : EffectiveParametersView {};
 }
 
@@ -624,14 +607,14 @@ auto SceneNode::Scripting::MarkSlotReady(const Slot& slot,
   std::shared_ptr<const scripting::ScriptExecutable> executable) noexcept
   -> bool
 {
-  return Write(node_->NodeHas<ScriptingComponent>(),
+  return Write(owner_->MustHave<ScriptingComponent>(),
     &ScriptingComponent::MarkSlotReady, slot, std::move(executable));
 }
 
 auto SceneNode::Scripting::MarkSlotCompilationFailed(
   const Slot& slot, std::string diagnostic_message) noexcept -> bool
 {
-  return Write(node_->NodeHas<ScriptingComponent>(),
+  return Write(owner_->MustHave<ScriptingComponent>(),
     &ScriptingComponent::MarkSlotCompilationFailed, slot,
     std::move(diagnostic_message));
 }

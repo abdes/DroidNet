@@ -45,10 +45,7 @@
 #include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Data/Vertex.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
-#include <Oxygen/Scene/Environment/SkyLight.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/Flags.h>
@@ -653,55 +650,24 @@ auto AsyncScene::Populate(scene::Scene& scene) -> void
 
 auto AsyncScene::PopulateEnvironment(scene::Scene& scene) -> void
 {
-  scene.SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-
-  const auto environment = scene.GetEnvironment();
-  if (environment == nullptr) {
-    return;
-  }
-
-  auto& atmosphere
-    = environment->AddSystem<scene::environment::SkyAtmosphere>();
-  atmosphere.SetEnabled(true);
-  atmosphere.SetTransformMode(scene::environment::SkyAtmosphereTransformMode::
-      kPlanetTopAtAbsoluteWorldOrigin);
-  atmosphere.SetRenderInMainPass(true);
   constexpr float kAerialPerspectiveStartMeters = 30.0F;
   constexpr float kAerialScatteringStrength = 0.45F;
-  atmosphere.SetAerialPerspectiveStartDepthMeters(
-    kAerialPerspectiveStartMeters);
-  atmosphere.SetAerialScatteringStrength(kAerialScatteringStrength);
+  scene.GetSkyAtmosphere().Attach({
+    .aerial_perspective_start_depth_m = kAerialPerspectiveStartMeters,
+    .aerial_scattering_strength = kAerialScatteringStrength,
+  });
 
-  auto& sky_light = environment->AddSystem<scene::environment::SkyLight>();
-  sky_light.SetEnabled(true);
-  sky_light.SetSource(scene::environment::SkyLightSource::kCapturedScene);
-  sky_light.SetIntensityMul(1.0F);
-  sky_light.SetTintRgb({ 1.0F, 1.0F, 1.0F });
-  sky_light.SetDiffuseIntensity(1.0F);
-  sky_light.SetSpecularIntensity(1.0F);
-  sky_light.SetLowerHemisphereColor({ 0.0F, 0.0F, 0.0F });
-  sky_light.SetVolumetricScatteringIntensity(1.0F);
-  sky_light.SetAffectReflections(true);
+  scene.GetSkyLight().Attach();
 
-  auto& fog = environment->AddSystem<scene::environment::Fog>();
-  fog.SetEnabled(true);
-  fog.SetEnableHeightFog(true);
-  fog.SetEnableVolumetricFog(false);
-  fog.SetRenderInMainPass(true);
-  fog.SetVisibleInReflectionCaptures(true);
-  fog.SetVisibleInRealTimeSkyCaptures(true);
   constexpr float kFogExtinctionPerMeter = 0.0007F;
   constexpr float kFogFalloffPerMeter = 0.08F;
   constexpr float kFogMaxOpacity = 0.65F;
-  fog.SetExtinctionSigmaTPerMeter(kFogExtinctionPerMeter);
-  fog.SetHeightFalloffPerMeter(kFogFalloffPerMeter);
-  fog.SetHeightOffsetMeters(0.0F);
-  fog.SetStartDistanceMeters(0.0F);
-  fog.SetMaxOpacity(kFogMaxOpacity);
-  fog.SetFogInscatteringLuminance({ 0.0F, 0.0F, 0.0F });
-  fog.SetSkyAtmosphereAmbientContributionColorScale({ 1.0F, 1.0F, 1.0F });
-  fog.SetDirectionalInscatteringLuminance({ 0.0F, 0.0F, 0.0F });
-  fog.SetDirectionalInscatteringStartDistance(0.0F);
+  scene.GetFog().Attach({
+    .extinction_sigma_t_per_m = kFogExtinctionPerMeter,
+    .height_falloff_per_m = kFogFalloffPerMeter,
+    .max_opacity = kFogMaxOpacity,
+    .directional_inscattering_start_distance = 0.0F,
+  });
 }
 
 auto AsyncScene::Animate(const double elapsed_seconds) -> void

@@ -5,7 +5,6 @@
 //===----------------------------------------------------------------------===//
 
 #include <cmath>
-#include <memory>
 #include <string>
 
 #include "DemoShell/Services/DefaultSceneLighting.h"
@@ -16,10 +15,8 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <Oxygen/Base/Logging.h>
-#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Constants.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/SkyLight.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/DirectionalLightResolver.h>
@@ -60,32 +57,19 @@ namespace {
 
   auto EnsureSceneEnvironment(scene::Scene& scene) -> void
   {
-    auto env = scene.GetEnvironment();
-    if (!env) {
-      scene.SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-      env = scene.GetEnvironment();
-    }
-    CHECK_NOTNULL_F(env, "scene environment is required");
+    auto atmosphere = scene.GetSkyAtmosphere();
+    atmosphere.Ensure();
+    atmosphere.SetEnabled(true);
+    atmosphere.SetSunDiskEnabled(true);
 
-    auto atmosphere = env->TryGetSystem<scene::environment::SkyAtmosphere>();
-    if (!atmosphere) {
-      atmosphere
-        = observer_ptr { &env->AddSystem<scene::environment::SkyAtmosphere>() };
-    }
-    atmosphere->SetEnabled(true);
-    atmosphere->SetSunDiskEnabled(true);
-
-    auto sky_light = env->TryGetSystem<scene::environment::SkyLight>();
-    if (!sky_light) {
-      sky_light
-        = observer_ptr { &env->AddSystem<scene::environment::SkyLight>() };
-    }
-    sky_light->SetEnabled(true);
-    sky_light->SetSource(scene::environment::SkyLightSource::kCapturedScene);
-    sky_light->SetIntensityMul(1.0F);
-    sky_light->SetDiffuseIntensity(1.0F);
-    sky_light->SetSpecularIntensity(1.0F);
-    sky_light->SetTintRgb({ 1.0F, 1.0F, 1.0F });
+    auto sky_light = scene.GetSkyLight();
+    sky_light.Ensure();
+    sky_light.SetEnabled(true);
+    sky_light.SetSource(scene::environment::SkyLightSource::kCapturedScene);
+    sky_light.SetIntensityMul(1.0F);
+    sky_light.SetDiffuseIntensity(1.0F);
+    sky_light.SetSpecularIntensity(1.0F);
+    sky_light.SetTintRgb({ 1.0F, 1.0F, 1.0F });
   }
 
   auto CreateSceneSun(scene::Scene& scene, const DefaultSceneLightingDesc& desc)

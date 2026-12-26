@@ -8,19 +8,13 @@
 #include <limits>
 #include <utility>
 
-#include <Oxygen/Base/Logging.h>
 #include <Oxygen/Commands/Command.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Core/Types/PostProcess.h>
-#include <Oxygen/Data/GeometryAsset.h>
-#include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Data/MaterialDomain.h>
-#include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Graphics/Common/Framebuffer.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsService.h>
@@ -112,7 +106,7 @@ NOLINT_TEST_F(ExposureLightingGpuTest,
     EXPECT_EQ(InspectRequiredTransition(handle).phase,
       ExposureTransitionPhase::kQueued);
     diagnostics.SetHdrPrecisionControl(to);
-    Probe::RestoreExposureStatuses(service, handle, std::move(held));
+    Probe::RestoreExposureStatuses(service, handle, std::exchange(held, {}));
     ASSERT_NO_FATAL_FAILURE(RenderSurface(false, 0, 1));
     EXPECT_EQ(InspectRequiredTransition(handle).phase,
       ExposureTransitionPhase::kQueued);
@@ -122,7 +116,7 @@ NOLINT_TEST_F(ExposureLightingGpuTest,
     EXPECT_EQ(state.applied_generation.at(0), seed->generation);
     ASSERT_EQ(held.size(), 1U);
     hold = false;
-    Probe::RestoreExposureStatuses(service, handle, std::move(held));
+    Probe::RestoreExposureStatuses(service, handle, std::exchange(held, {}));
     ASSERT_NO_FATAL_FAILURE(RenderSurface(false, 0, 1));
     EXPECT_EQ(InspectRequiredTransition(handle).phase,
       ExposureTransitionPhase::kApplied);
@@ -256,28 +250,28 @@ NOLINT_TEST_F(ExposureLightingGpuTest, Fp32OnlyFixedModesAndZeroTarget)
   };
   for (const auto& test : {
          ModeCase {
-           engine::ExposureMode::kManual,
-           true,
-           .18F,
-           .0625,
+           .mode = engine::ExposureMode::kManual,
+           .enabled = true,
+           .target = .18F,
+           .expected = .0625,
          },
          ModeCase {
-           engine::ExposureMode::kManualCamera,
-           true,
-           .18F,
-           1.0 / (121.0 * 125.0),
+           .mode = engine::ExposureMode::kManualCamera,
+           .enabled = true,
+           .target = .18F,
+           .expected = 1.0 / (121.0 * 125.0),
          },
          ModeCase {
-           engine::ExposureMode::kManual,
-           false,
-           .18F,
-           1.0,
+           .mode = engine::ExposureMode::kManual,
+           .enabled = false,
+           .target = .18F,
+           .expected = 1.0,
          },
          ModeCase {
-           engine::ExposureMode::kAuto,
-           true,
-           0.0F,
-           0.0,
+           .mode = engine::ExposureMode::kAuto,
+           .enabled = true,
+           .target = 0.0F,
+           .expected = 0.0,
          },
        }) {
     settings.mode = test.mode;
@@ -312,34 +306,16 @@ NOLINT_TEST_F(ExposureLightingGpuTest,
   Fp32OnlyKeepsTemporalRenderingAndCurrentRangeProtection)
 {
   verify_manual_p = false;
-  auto& sky
-    = scene->GetEnvironment()->AddSystem<scene::environment::SkyAtmosphere>();
-  sky.SetEnabled(true);
-  sky.SetRayleighScatteringRgb({
-    0,
-    0,
-    0,
-  });
-  sky.SetMieScatteringRgb({
-    0,
-    0,
-    0,
-  });
-  sky.SetMieAbsorptionRgb({
-    0,
-    0,
-    0,
-  });
-  sky.SetOzoneAbsorptionRgb({
-    0,
-    0,
-    0,
-  });
-  auto& fog = scene->GetEnvironment()->AddSystem<scene::environment::Fog>();
-  fog.SetEnabled(true);
-  fog.SetEnableHeightFog(true);
-  fog.SetEnableVolumetricFog(true);
-  fog.SetExtinctionSigmaTPerMeter(0);
+  EXPECT_TRUE(scene->GetSkyAtmosphere().Attach({
+    .rayleigh_scattering_rgb = { 0, 0, 0 },
+    .mie_scattering_rgb = { 0, 0, 0 },
+    .mie_absorption_rgb = { 0, 0, 0 },
+    .ozone_absorption_rgb = { 0, 0, 0 },
+  }));
+  EXPECT_TRUE(scene->GetFog().Attach({
+    .enable_volumetric_fog = true,
+    .extinction_sigma_t_per_m = 0,
+  }));
   ASSERT_EQ(
     fixture_console.Execute("vtx.volumetric_fog.temporal_reprojection true")
       .status,

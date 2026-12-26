@@ -67,7 +67,7 @@ namespace {
     model.mie_absorption_rgb = atmosphere->GetMieAbsorptionRgb();
     model.mie_scale_height_m = atmosphere->GetMieScaleHeightMeters();
     model.mie_anisotropy = atmosphere->GetMieAnisotropy();
-    model.ozone_absorption_rgb = atmosphere->GetAbsorptionRgb();
+    model.ozone_absorption_rgb = atmosphere->GetOzoneAbsorptionRgb();
     model.ozone_density_profile = atmosphere->GetOzoneDensityProfile();
     model.multi_scattering_factor = atmosphere->GetMultiScatteringFactor();
     model.sky_luminance_factor_rgb = atmosphere->GetSkyLuminanceFactorRgb();

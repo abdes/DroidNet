@@ -37,6 +37,7 @@
 #include <Oxygen/Scene/Light/LightCommon.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
 #include <Oxygen/Scene/Scripting/ScriptingComponent.h>
+#include <Oxygen/Scene/SettingsInterface.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
 #include <Oxygen/Scene/Types/Strong.h>
@@ -61,7 +62,6 @@ class SceneNode;
 class SceneNodeImpl;
 struct SceneInstance;
 class SceneInstanceComponent;
-template <typename Derived, typename T> class SettingsInterface;
 
 namespace detail {
   class NodeData;
@@ -133,12 +133,13 @@ public:
   class Instance;
 
   // It notes the changes that the interfaces of the node make.
-  template <typename Derived> friend class SubInterfaceBase;
+  template <typename Derived, typename Owner> friend class SubInterfaceBase;
 
   // We make the Scene a friend, so it can invalidate a SceneNode when its
   // data is erased.
   friend class Scene;
-  template <typename Derived, typename T> friend class SettingsInterface;
+  template <typename Derived, typename Owner, typename T>
+  friend class SettingsInterface;
 
   //! Default constructor. Creates an \b invalid SceneNode with an \b invalid
   //! handle, and not associated with any scene.
@@ -388,10 +389,6 @@ private:
   {
   }
 
-  //! Says why an edit was refused, in the log and to who asked for it.
-  //! Returns false.
-  auto Refuse(EditError why, EditError* error) const noexcept -> bool;
-
   //! The SceneNodeImpl object, for the interfaces of the node.
   [[nodiscard]] auto FindImpl() const noexcept -> observer_ptr<SceneNodeImpl>;
 
@@ -405,6 +402,12 @@ private:
     const Scene* scene { nullptr };
     SceneNode* node = nullptr;
     SceneNodeImpl* node_impl = nullptr;
+
+    //! What has the components.
+    [[nodiscard]] auto GetHolder() const -> SceneNodeImpl&
+    {
+      return *node_impl;
+    }
   };
 
   //! The same for a call that works with one component of the node.
@@ -417,7 +420,7 @@ private:
 
   //! Hears from `SafeCall` why a call failed, for the log and for who asked.
   struct SafeCallReport {
-    observer_ptr<const SceneNode> node;
+    observer_ptr<const SceneNode> owner;
     EditError* error = nullptr; // may be null
 
     auto LogSafeCallError(const char* reason) const noexcept -> void;
@@ -426,7 +429,7 @@ private:
   template <typename Validator, typename Func>
   auto SafeCall(Validator&& validator, Func&& func) const noexcept
   {
-    const auto report = SafeCallReport { .node = observer_ptr { this } };
+    const auto report = SafeCallReport { .owner = observer_ptr { this } };
     return SafeCallWithState<SafeCallState>(
       report, std::forward<Validator>(validator), std::forward<Func>(func));
   }
@@ -439,180 +442,12 @@ private:
   template <typename T> class NodeHasValidator;
 
   [[nodiscard]] auto NodeIsValid() const -> NodeIsValidValidator;
-  [[nodiscard]] auto NodeIsValidAndInScene() const
-    -> NodeIsValidAndInSceneValidator;
+  [[nodiscard]] auto MustExist() const -> NodeIsValidAndInSceneValidator;
   template <typename T>
-  [[nodiscard]] auto NodeHas() const -> NodeHasValidator<T>;
+  [[nodiscard]] auto MustHave() const -> NodeHasValidator<T>;
 };
 
 OXGN_SCN_NDAPI auto to_string(const SceneNode& node) noexcept -> std::string;
-
-//==============================================================================
-// Base class for SceneNode sub-interfaces
-//==============================================================================
-
-template <typename Derived> class SubInterfaceBase {
-protected:
-  // Not private: `SettingsInterface` is between this class and `Derived`.
-  // NOLINTNEXTLINE(bugprone-crtp-constructor-accessibility)
-  explicit SubInterfaceBase(SceneNode& node) noexcept
-    : node_(&node)
-  {
-  }
-
-  // Access to owning node for derived classes
-  SceneNode* node_ { nullptr }; // NOLINT(*-non-private-member-*)
-
-  //! @param error Receives why it failed; may be null.
-  template <typename Validator, typename Func>
-  auto SafeCall(Validator&& validator, Func&& func,
-    EditError* const error = nullptr) const noexcept
-  {
-    if (error != nullptr) {
-      *error = {};
-    }
-    const auto report = SceneNode::SafeCallReport {
-      .node = observer_ptr<const SceneNode> { node_ },
-      .error = error,
-    };
-    return SafeCallWithState<typename Derived::SafeCallState>(
-      report, std::forward<Validator>(validator), std::forward<Func>(func));
-  }
-
-  //! Changes the component of the interface. This is the only way to do it.
-  /*!
-   Calls `edit`, a function of the component that asks for a `detail::WriteKey`,
-   and notes the change that it returns. An interface cannot make a key itself,
-   so none of its functions can forget to note what it did.
-
-   @param error Receives why it was refused; may be null.
-   @return False when the node is not valid any more, or the component refused.
-  */
-  template <typename Validator, typename Edited, typename Edit,
-    typename... Args>
-  auto TryWrite(Validator validator, EditError* const error,
-    Edit Edited::* const edit, Args&&... args) noexcept -> bool
-  {
-    using State = Derived::SafeCallState;
-    const auto write = [&](const State& state) -> bool {
-      const auto result = (state.GetComponent().*edit)(
-        detail::WriteKey {}, std::forward<Args>(args)...);
-      if (const auto& refusal = result.Refusal()) {
-        return node_->Refuse(*refusal, error);
-      }
-      if (const auto& change = result.GetChange()) {
-        node_->NoteChange(*state.node_impl, *change);
-      }
-      return true;
-    };
-    return SafeCall(std::move(validator), write, error);
-  }
-
-  //! The same for who does not ask why it was refused.
-  template <typename Validator, typename Edited, typename Edit,
-    typename... Args>
-  auto Write(Validator validator, Edit Edited::* const edit,
-    Args&&... args) noexcept -> bool
-  {
-    return TryWrite(
-      std::move(validator), nullptr, edit, std::forward<Args>(args)...);
-  }
-
-  //! Gives the node a component, and notes the change that it names.
-  template <detail::IsNoted T, typename... Args>
-  auto AttachComponent(SceneNodeImpl& impl, Args&&... args) -> void
-  {
-    impl.AddComponent<T>(detail::WriteKey {}, std::forward<Args>(args)...);
-    node_->NoteChange(impl, typename T::Change {});
-  }
-
-  //! Takes a component from the node, and notes the change that it names.
-  template <detail::IsNoted T> auto DetachComponent(SceneNodeImpl& impl) -> void
-  {
-    impl.RemoveComponent<T>(detail::WriteKey {});
-    node_->NoteChange(impl, typename T::Change {});
-  }
-
-  //! Takes a component from the node. False when it has none.
-  template <detail::IsNoted T> auto TryDetach() noexcept -> bool;
-
-  //! Exchanges a component of the node, and notes the change that the new one
-  //! names.
-  template <detail::IsNoted Old, detail::IsNoted New, typename... Args>
-  auto ReplaceComponent(SceneNodeImpl& impl, Args&&... args) -> void
-  {
-    impl.ReplaceComponent<Old, New>(
-      detail::WriteKey {}, std::forward<Args>(args)...);
-    node_->NoteChange(impl, typename New::Change {});
-  }
-};
-
-//==============================================================================
-// Base class for the interfaces that set a struct of settings
-//==============================================================================
-
-//! What the interfaces of lights, cameras and local fog have in common: the
-//! thing is given to the node, exchanged and changed here, and nowhere else.
-/*!
- The settings are checked together. When they are refused, the node is as it was
- before, and `error` says why.
-
- @tparam T The component, whose `Settings` can be set.
-*/
-template <typename Derived, typename T>
-class SettingsInterface : public SubInterfaceBase<Derived> {
-public:
-  using Settings = T::Settings;
-
-  //! Gives it to the node. Refused when the node has one, of whatever kind.
-  OXGN_SCN_API auto Attach(
-    const Settings& settings = {}, EditError* error = nullptr) noexcept -> bool;
-
-  //! Gives it to the node, in the place of the one that it has, if any.
-  OXGN_SCN_API auto Replace(
-    const Settings& settings, EditError* error = nullptr) noexcept -> bool;
-
-  //! Changes all settings of the one that the node has.
-  OXGN_SCN_API auto Set(
-    const Settings& settings, EditError* error = nullptr) noexcept -> bool;
-
-  //! Takes it from the node, if it has one of this kind.
-  OXGN_SCN_API auto Detach() noexcept -> bool;
-
-  using SafeCallState = SceneNode::ComponentCallState<T>;
-
-protected:
-  //! Sets what \p edit makes of the settings that it has now.
-  template <typename Edit>
-  auto Change(const Edit& edit, EditError* const error) noexcept -> bool
-  {
-    const auto now = this->node_->template Read<T>();
-    auto settings = now ? now->get().GetSettings() : Settings {};
-    edit(settings);
-    return Set(settings, error);
-  }
-
-  //! Sets one of the settings.
-  template <typename V>
-  auto Change(V Settings::* const setting, const std::type_identity_t<V>& value,
-    EditError* const error) noexcept -> bool
-  {
-    return Change(
-      [&](Settings& settings) -> void { settings.*setting = value; }, error);
-  }
-
-private:
-  friend Derived;
-
-  explicit SettingsInterface(SceneNode& node) noexcept
-    : SubInterfaceBase<Derived>(node)
-  {
-  }
-
-  //! Whether nothing else in the scene has what only one can have.
-  auto IsFree(const Settings& settings, EditError* error) const noexcept
-    -> bool;
-};
 
 //==============================================================================
 // SceneNode::NodeFlags Declaration
@@ -627,7 +462,8 @@ private:
  node.GetFlags().SetLocalValue(SceneNodeFlags::kVisible, false);
  ```
 */
-class SceneNode::NodeFlags : public SubInterfaceBase<SceneNode::NodeFlags> {
+class SceneNode::NodeFlags
+  : public SubInterfaceBase<SceneNode::NodeFlags, SceneNode> {
 public:
   explicit NodeFlags(SceneNode& node) noexcept
     : SubInterfaceBase(node)
@@ -705,7 +541,8 @@ public:
  @note This class is designed as a nested class of SceneNode to provide strong
  encapsulation while maintaining clean public APIs.
 */
-class SceneNode::Transform : public SubInterfaceBase<SceneNode::Transform> {
+class SceneNode::Transform
+  : public SubInterfaceBase<SceneNode::Transform, SceneNode> {
 public:
   //! Constructs a Transform interface for the given SceneNode.
   /*!
@@ -810,7 +647,8 @@ public:
 
  Thread-safety: same as SceneNode; not thread-safe by default.
 */
-class SceneNode::Renderable : public SubInterfaceBase<SceneNode::Renderable> {
+class SceneNode::Renderable
+  : public SubInterfaceBase<SceneNode::Renderable, SceneNode> {
 public:
   using GeometryAssetPtr = std::shared_ptr<const data::GeometryAsset>;
   using MaterialAssetPtr = std::shared_ptr<const data::MaterialAsset>;
@@ -902,7 +740,8 @@ public:
   type-safe access to a node's ScriptingComponent. It leverages C++20
   features like std::span and range-based iteration for efficient access.
 */
-class SceneNode::Scripting : public SubInterfaceBase<SceneNode::Scripting> {
+class SceneNode::Scripting
+  : public SubInterfaceBase<SceneNode::Scripting, SceneNode> {
 public:
   // Use the Slot structure from ScriptingComponent for consistency
   using Slot = ScriptingComponent::Slot;
@@ -1001,8 +840,9 @@ private:
  ```
 */
 template <LightType T>
-class SceneNode::Light : public SettingsInterface<SceneNode::Light<T>, T> {
-  using Base = SettingsInterface<SceneNode::Light<T>, T>;
+class SceneNode::Light
+  : public SettingsInterface<SceneNode::Light<T>, SceneNode, T> {
+  using Base = SettingsInterface<SceneNode::Light<T>, SceneNode, T>;
 
 public:
   using Settings = Base::Settings;
@@ -1148,8 +988,9 @@ private:
  ```
 */
 template <CameraType T>
-class SceneNode::Camera : public SettingsInterface<SceneNode::Camera<T>, T> {
-  using Base = SettingsInterface<SceneNode::Camera<T>, T>;
+class SceneNode::Camera
+  : public SettingsInterface<SceneNode::Camera<T>, SceneNode, T> {
+  using Base = SettingsInterface<SceneNode::Camera<T>, SceneNode, T>;
 
 public:
   using Settings = Base::Settings;
@@ -1232,8 +1073,8 @@ public:
 //==============================================================================
 
 //! The local fog volume of a node.
-class SceneNode::LocalFog
-  : public SettingsInterface<SceneNode::LocalFog, environment::LocalFogVolume> {
+class SceneNode::LocalFog : public SettingsInterface<SceneNode::LocalFog,
+                              SceneNode, environment::LocalFogVolume> {
 public:
   explicit LocalFog(SceneNode& node) noexcept
     : SettingsInterface(node)
@@ -1291,7 +1132,8 @@ public:
 //==============================================================================
 
 //! The scene an instance root instances (its `SceneInstanceComponent`).
-class SceneNode::Instance : public SubInterfaceBase<SceneNode::Instance> {
+class SceneNode::Instance
+  : public SubInterfaceBase<SceneNode::Instance, SceneNode> {
 public:
   explicit Instance(SceneNode& node) noexcept
     : SubInterfaceBase(node)

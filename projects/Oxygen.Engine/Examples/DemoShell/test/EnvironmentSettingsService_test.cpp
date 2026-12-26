@@ -15,7 +15,6 @@
 #include <string>
 #include <string_view>
 #include <system_error>
-#include <utility>
 #include <vector>
 
 #include "DemoShell/Services/DefaultSceneLighting.h"
@@ -35,6 +34,7 @@
 #include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Environment/Background.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/Fog.h>
 #include <Oxygen/Scene/Environment/LocalFogVolume.h>
 #include <Oxygen/Scene/Environment/PostProcessVolume.h>
@@ -727,13 +727,10 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
   SkyboxServiceCanFeedSkyLightWithoutEnablingVisualSkySphere)
 {
   auto scene = MakeScene("DemoShell.SkyboxSkylightOnly");
-  auto env = std::make_unique<scene::SceneEnvironment>();
-  auto& sky = env->AddSystem<scene::environment::SkySphere>();
-  sky.SetEnabled(false);
-  auto& sky_light = env->AddSystem<scene::environment::SkyLight>();
-  sky_light.SetEnabled(true);
-  sky_light.SetSource(scene::environment::SkyLightSource::kSpecifiedCubemap);
-  scene->SetEnvironment(std::move(env));
+  ASSERT_TRUE(scene->GetSkySphere().Attach({ .enabled = false }));
+  ASSERT_TRUE(scene->GetSkyLight().Attach({
+    .source = scene::environment::SkyLightSource::kSpecifiedCubemap,
+  }));
 
   SkyboxService skybox_service(nullptr, observer_ptr { scene.get() });
   const auto key = content::ResourceKey { 42U };
@@ -771,13 +768,11 @@ NOLINT_TEST_F(
 {
   ResetDemoSettings();
   auto scene = MakeScene("DemoShell.AtmosphereDisablesSkySphere");
-  auto environment = std::make_unique<scene::SceneEnvironment>();
-  auto& sky = environment->AddSystem<scene::environment::SkySphere>();
-  sky.SetEnabled(true);
-  sky.SetSource(scene::environment::SkySphereSource::kSolidColor);
-  sky.SetSolidColorRgb({ 0.1F, 0.2F, 0.3F });
-  sky.SetIntensity(100.0F);
-  scene->SetEnvironment(std::move(environment));
+  ASSERT_TRUE(scene->GetSkySphere().Attach({
+    .source = scene::environment::SkySphereSource::kSolidColor,
+    .solid_color_rgb = { 0.1F, 0.2F, 0.3F },
+    .intensity = 100.0F,
+  }));
 
   service_.SetRuntimeConfig(EnvironmentRuntimeConfig {
     .scene = observer_ptr { scene.get() },
@@ -1177,7 +1172,7 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
 
   service_.ApplyPendingChanges();
 
-  auto* updated_fog
+  const auto* updated_fog
     = scene->GetEnvironment()->TryGetSystem<scene::environment::Fog>().get();
   ASSERT_NE(updated_fog, nullptr);
   EXPECT_TRUE(updated_fog->IsEnabled());
@@ -1496,22 +1491,15 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
   ResetDemoSettings();
   auto scene = MakeScene("DemoShell.SceneAuthoredEnvironmentMode");
 
-  auto environment = std::make_unique<scene::SceneEnvironment>();
-  auto& atmosphere
-    = environment->AddSystem<scene::environment::SkyAtmosphere>();
-  atmosphere.SetEnabled(true);
-  atmosphere.SetAerialPerspectiveDistanceScale(700.0F);
-  atmosphere.SetAerialPerspectiveStartDepthMeters(40.0F);
-  atmosphere.SetAerialScatteringStrength(1.0F);
-
-  auto& fog = environment->AddSystem<scene::environment::Fog>();
-  fog.SetEnabled(true);
-  fog.SetEnableHeightFog(true);
-  fog.SetModel(scene::environment::FogModel::kVolumetric);
-  fog.SetRenderInMainPass(true);
-  fog.SetExtinctionSigmaTPerMeter(0.00028F);
-  fog.SetHeightFalloffPerMeter(0.02F);
-  scene->SetEnvironment(std::move(environment));
+  ASSERT_TRUE(scene->GetSkyAtmosphere().Attach({
+    .aerial_perspective_distance_scale = 700.0F,
+    .aerial_perspective_start_depth_m = 40.0F,
+  }));
+  ASSERT_TRUE(scene->GetFog().Attach({
+    .enable_volumetric_fog = true,
+    .extinction_sigma_t_per_m = 0.00028F,
+    .height_falloff_per_m = 0.02F,
+  }));
 
   auto local_fog_node = scene->CreateNode("SceneLocalFog");
   EXPECT_TRUE(local_fog_node.GetLocalFog().Attach({
@@ -1533,6 +1521,33 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
   EXPECT_TRUE(service_.GetHeightFogPassRequested());
   EXPECT_TRUE(service_.GetLocalFogPassRequested());
   EXPECT_EQ(service_.GetLocalFogVolumeCount(), 1);
+}
+
+//! The player goes from a sunny quay into a cave: the panel shows no sky.
+NOLINT_TEST_F(EnvironmentSettingsServiceTest,
+  SceneWithoutEnvironmentSwitchesOffWhatThePreviousOneHad)
+{
+  ResetDemoSettings();
+  auto quay = MakeScene("DemoShell.Quay");
+  ASSERT_TRUE(quay->GetSkyAtmosphere().Attach());
+  ASSERT_TRUE(quay->GetSkyLight().Attach());
+  ASSERT_TRUE(quay->GetFog().Attach());
+  service_.SetRuntimeConfig(EnvironmentRuntimeConfig {
+    .scene = observer_ptr { quay.get() },
+    .force_environment_override = false,
+  });
+  ASSERT_TRUE(service_.GetSkyAtmosphereEnabled());
+
+  auto cave = MakeScene("DemoShell.Cave");
+  service_.SetRuntimeConfig(EnvironmentRuntimeConfig {
+    .scene = observer_ptr { cave.get() },
+    .force_environment_override = false,
+  });
+
+  EXPECT_FALSE(service_.GetSkyAtmosphereEnabled());
+  EXPECT_FALSE(service_.GetSkyLightEnabled());
+  EXPECT_FALSE(service_.GetFogEnabled());
+  EXPECT_FALSE(cave->HasEnvironment());
 }
 
 NOLINT_TEST_F(EnvironmentSettingsServiceTest,
@@ -1719,12 +1734,13 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest, HydratesAuthoredMieAbsorption)
   auto builder = oxygen::cooker::testing::SceneBuilder { "MieAbsorption" };
   builder.Environment(atmosphere);
   const auto asset = builder.Build(data::AssetKey {});
-  auto environment = scene::SceneEnvironment {};
-  instantiation::HydrateEnvironment(environment, *asset, {});
-  const auto sky
-    = environment.TryGetSystem<scene::environment::SkyAtmosphere>();
-  ASSERT_TRUE(sky);
-  EXPECT_EQ(sky->GetMieAbsorptionRgb(), glm::vec3(1.1e-6F, 2.2e-6F, 3.3e-6F));
+  auto scene = scene::Scene { "MieAbsorption" };
+  EXPECT_TRUE(instantiation::HydrateEnvironment(
+    scene, *asset, instantiation::EnvironmentTextureKeys {})
+      .empty());
+  const auto sky = scene.GetSkyAtmosphere().GetSettings();
+  ASSERT_HAS_VALUE(sky);
+  EXPECT_EQ(sky->mie_absorption_rgb, glm::vec3(1.1e-6F, 2.2e-6F, 3.3e-6F));
 }
 
 NOLINT_TEST_F(
@@ -1778,15 +1794,19 @@ NOLINT_TEST_F(
   builder.Environment(post, std::as_bytes(std::span(keys)));
   builder.Environment(background);
   const auto asset = builder.Build(data::AssetKey {});
-  auto environment = scene::SceneEnvironment {};
-  EXPECT_THROW(instantiation::HydrateEnvironment(environment, *asset, {}),
+  auto scene = scene::Scene { "PostProcess" };
+  EXPECT_THROW(static_cast<void>(instantiation::HydrateEnvironment(
+                 scene, *asset, instantiation::EnvironmentTextureKeys {})),
     std::invalid_argument);
-  EXPECT_FALSE(environment.TryGetSystem<scene::environment::Background>());
+  EXPECT_FALSE(scene.HasEnvironment());
   const auto mask = content::ResourceKey { 0x0001000000000004ULL };
-  instantiation::HydrateEnvironment(
-    environment, *asset, { .metering_mask = mask });
+  EXPECT_TRUE(instantiation::HydrateEnvironment(scene, *asset,
+    instantiation::EnvironmentTextureKeys { .metering_mask = mask })
+      .empty());
+  const auto environment = scene.GetEnvironment();
+  ASSERT_NE(environment, nullptr);
   const auto volume
-    = environment.TryGetSystem<scene::environment::PostProcessVolume>();
+    = environment->TryGetSystem<scene::environment::PostProcessVolume>();
   ASSERT_TRUE(volume);
   EXPECT_EQ(volume->GetToneMapper(), engine::ToneMapper::kReinhard);
   EXPECT_EQ(volume->GetExposureMode(), engine::ExposureMode::kManualCamera);
@@ -1822,10 +1842,10 @@ NOLINT_TEST_F(
   EXPECT_FLOAT_EQ(volume->GetVignetteIntensity(), 0.3F);
   EXPECT_FLOAT_EQ(volume->GetDisplayGamma(), 2.4F);
   const auto backdrop
-    = environment.TryGetSystem<scene::environment::Background>();
+    = environment->TryGetSystem<scene::environment::Background>();
   ASSERT_TRUE(backdrop);
   EXPECT_EQ(backdrop->GetColorRgb(), Vec3(0.05F, 0.25F, 0.75F));
-  EXPECT_FALSE(environment.TryGetSystem<scene::environment::SkyAtmosphere>());
+  EXPECT_FALSE(environment->TryGetSystem<scene::environment::SkyAtmosphere>());
 }
 
 NOLINT_TEST_F(EnvironmentSettingsServiceTest,

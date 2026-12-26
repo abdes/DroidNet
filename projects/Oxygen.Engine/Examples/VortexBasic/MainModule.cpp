@@ -41,7 +41,6 @@
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/Transforms/NodeFrame.h>
 #include <Oxygen/Core/Types/AssetKey.h>
-#include <Oxygen/Core/Types/Atmosphere.h>
 #include <Oxygen/Core/Types/PostProcess.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Core/Types/ViewPort.h>
@@ -62,11 +61,8 @@
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/Platform/Window.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
-#include <Oxygen/Scene/Environment/SkyLight.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
+#include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
 #include <Oxygen/Scene/Light/PointLight.h>
@@ -468,112 +464,48 @@ auto MainModule::EnsureScene() -> void
   }
 
   CreateScene("VortexBasicScene");
-  scene_->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
+  CHECK_F(scene_->GetSkyAtmosphere().Attach({
+    .aerial_perspective_start_depth_m
+    = (std::max)(scene_options_.aerial_start_depth_m, 0.0F),
+    .aerial_scattering_strength
+    = (std::max)(scene_options_.aerial_scattering_strength, 0.0F),
+  }));
 
-  if (const auto environment = scene_->GetEnvironment();
-    environment != nullptr) {
-    auto* atmosphere
-      = environment->TryGetSystem<scene::environment::SkyAtmosphere>().get();
-    if (atmosphere == nullptr) {
-      atmosphere = &environment->AddSystem<scene::environment::SkyAtmosphere>();
-    }
-    atmosphere->SetEnabled(true);
-    atmosphere->SetTransformMode(scene::environment::
-        SkyAtmosphereTransformMode::kPlanetTopAtAbsoluteWorldOrigin);
-    atmosphere->SetRenderInMainPass(true);
-    atmosphere->SetPlanetRadiusMeters(engine::atmos::kDefaultPlanetRadiusM);
-    atmosphere->SetAtmosphereHeightMeters(
-      engine::atmos::kDefaultAtmosphereHeightM);
-    atmosphere->SetGroundAlbedoRgb({ 0.4F, 0.4F, 0.4F });
-    atmosphere->SetRayleighScatteringRgb(
-      engine::atmos::kDefaultRayleighScatteringRgb);
-    atmosphere->SetRayleighScaleHeightMeters(
-      engine::atmos::kDefaultRayleighScaleHeightM);
-    atmosphere->SetMieScatteringRgb(engine::atmos::kDefaultMieScatteringRgb);
-    atmosphere->SetMieAbsorptionRgb(engine::atmos::kDefaultMieAbsorptionRgb);
-    atmosphere->SetMieScaleHeightMeters(engine::atmos::kDefaultMieScaleHeightM);
-    atmosphere->SetMieAnisotropy(engine::atmos::kDefaultMieAnisotropyG);
-    atmosphere->SetOzoneAbsorptionRgb(
-      engine::atmos::kDefaultOzoneAbsorptionRgb);
-    atmosphere->SetOzoneDensityProfile(
-      engine::atmos::kDefaultOzoneDensityProfile);
-    atmosphere->SetMultiScatteringFactor(1.0F);
-    atmosphere->SetSkyLuminanceFactorRgb({ 1.0F, 1.0F, 1.0F });
-    atmosphere->SetSkyAndAerialPerspectiveLuminanceFactorRgb(
-      { 1.0F, 1.0F, 1.0F });
-    atmosphere->SetSunDiskEnabled(true);
-    atmosphere->SetAerialPerspectiveDistanceScale(1.0F);
-    atmosphere->SetAerialPerspectiveStartDepthMeters(
-      (std::max)(scene_options_.aerial_start_depth_m, 0.0F));
-    atmosphere->SetAerialScatteringStrength(
-      (std::max)(scene_options_.aerial_scattering_strength, 0.0F));
-    atmosphere->SetHeightFogContribution(1.0F);
-    atmosphere->SetTraceSampleCountScale(1.0F);
-    atmosphere->SetTransmittanceMinLightElevationDeg(-90.0F);
+  CHECK_F(scene_->GetSkyLight().Attach({
+    .lower_hemisphere_color = { 0.02F, 0.02F, 0.03F },
+    .volumetric_scattering_intensity
+    = scene_options_.sky_light_volumetric_scattering_intensity,
+  }));
 
-    auto* sky_light
-      = environment->TryGetSystem<scene::environment::SkyLight>().get();
-    if (sky_light == nullptr) {
-      sky_light = &environment->AddSystem<scene::environment::SkyLight>();
-    }
-    sky_light->SetEnabled(true);
-    sky_light->SetSource(scene::environment::SkyLightSource::kCapturedScene);
-    sky_light->SetIntensityMul(1.0F);
-    sky_light->SetTintRgb({ 1.0F, 1.0F, 1.0F });
-    sky_light->SetDiffuseIntensity(1.0F);
-    sky_light->SetSpecularIntensity(1.0F);
-    sky_light->SetLowerHemisphereColor({ 0.02F, 0.02F, 0.03F });
-    sky_light->SetVolumetricScatteringIntensity(
-      scene_options_.sky_light_volumetric_scattering_intensity);
-    sky_light->SetAffectReflections(true);
+  CHECK_F(scene_->GetPostProcessVolume().Attach({
+    .exposure = {
+      .mode = engine::ExposureMode::kManual,
+      .manual_ev = 13.0F,
+      .key = engine::kExposureCalibrationKey,
+    },
+  }));
 
-    auto* post_process
-      = environment->TryGetSystem<scene::environment::PostProcessVolume>()
-          .get();
-    if (post_process == nullptr) {
-      post_process
-        = &environment->AddSystem<scene::environment::PostProcessVolume>();
-    }
-    post_process->SetExposureEnabled(true);
-    post_process->SetExposureMode(engine::ExposureMode::kManual);
-    post_process->SetManualExposureEv(13.0F);
-    post_process->SetExposureCompensationEv(0.0F);
-    post_process->SetExposureKey(engine::kExposureCalibrationKey);
-    post_process->SetToneMapper(engine::ToneMapper::kAcesFitted);
-
-    auto* fog = environment->TryGetSystem<scene::environment::Fog>().get();
-    if (fog == nullptr) {
-      fog = &environment->AddSystem<scene::environment::Fog>();
-    }
-    fog->SetEnabled(
-      scene_options_.with_height_fog || scene_options_.with_volumetric_fog);
-    fog->SetEnableHeightFog(scene_options_.with_height_fog);
-    fog->SetEnableVolumetricFog(scene_options_.with_volumetric_fog);
-    fog->SetRenderInMainPass(true);
-    fog->SetVisibleInReflectionCaptures(true);
-    fog->SetVisibleInRealTimeSkyCaptures(true);
-    fog->SetExtinctionSigmaTPerMeter(0.02F);
-    fog->SetHeightFalloffPerMeter(0.12F);
-    fog->SetHeightOffsetMeters(0.0F);
-    fog->SetStartDistanceMeters(0.0F);
-    fog->SetMaxOpacity(1.0F);
-    fog->SetFogInscatteringLuminance({ 0.30F, 0.38F, 0.48F });
-    fog->SetSkyAtmosphereAmbientContributionColorScale({ 1.0F, 1.0F, 1.0F });
-    fog->SetDirectionalInscatteringLuminance({ 1.0F, 0.95F, 0.9F });
-    fog->SetDirectionalInscatteringExponent(8.0F);
-    fog->SetDirectionalInscatteringStartDistance(0.0F);
-    fog->SetVolumetricFogScatteringDistribution(0.20F);
-    fog->SetVolumetricFogAlbedo({ 0.62F, 0.70F, 0.82F });
-    const auto volumetric_emissive_scale
-      = std::max(scene_options_.volumetric_fog_emissive_scale, 0.0F);
-    fog->SetVolumetricFogEmissive({ 0.20F * volumetric_emissive_scale,
-      0.26F * volumetric_emissive_scale, 0.32F * volumetric_emissive_scale });
-    fog->SetVolumetricFogExtinctionScale(1.50F);
-    fog->SetVolumetricFogDistance(120.0F);
-    fog->SetVolumetricFogStartDistance(0.0F);
-    fog->SetVolumetricFogNearFadeInDistance(8.0F);
-    fog->SetVolumetricFogStaticLightingScatteringIntensity(1.0F);
-  }
+  const auto volumetric_emissive_scale
+    = std::max(scene_options_.volumetric_fog_emissive_scale, 0.0F);
+  CHECK_F(scene_->GetFog().Attach({
+    .enabled
+    = scene_options_.with_height_fog || scene_options_.with_volumetric_fog,
+    .enable_height_fog = scene_options_.with_height_fog,
+    .enable_volumetric_fog = scene_options_.with_volumetric_fog,
+    .extinction_sigma_t_per_m = 0.02F,
+    .height_falloff_per_m = 0.12F,
+    .fog_inscattering_luminance = { 0.30F, 0.38F, 0.48F },
+    .directional_inscattering_luminance = { 1.0F, 0.95F, 0.9F },
+    .directional_inscattering_exponent = 8.0F,
+    .directional_inscattering_start_distance = 0.0F,
+    .volumetric_fog_scattering_distribution = 0.20F,
+    .volumetric_fog_albedo = { 0.62F, 0.70F, 0.82F },
+    .volumetric_fog_emissive = { 0.20F * volumetric_emissive_scale,
+      0.26F * volumetric_emissive_scale, 0.32F * volumetric_emissive_scale },
+    .volumetric_fog_extinction_scale = 1.50F,
+    .volumetric_fog_distance = 120.0F,
+    .volumetric_fog_near_fade_in_distance = 8.0F,
+  }));
 
   auto cube_geo = BuildCubeGeometry("ValidationCube",
     { .rgba = kCubeColor, .roughness = 0.28F, .metalness = 0.85F });
@@ -722,15 +654,13 @@ auto MainModule::BuildSidednessScene() -> void
   namespace pak = d::pak;
 
   CreateScene("SidednessValidation");
-  scene_->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  auto& post = scene_->GetEnvironment()
-                 ->AddSystem<scene::environment::PostProcessVolume>();
-  post.SetExposureEnabled(true);
-  post.SetExposureMode(engine::ExposureMode::kManual);
-  post.SetManualExposureEv(13.0F);
-  post.SetExposureCompensationEv(0.0F);
-  post.SetExposureKey(engine::kExposureCalibrationKey);
-  post.SetToneMapper(engine::ToneMapper::kAcesFitted);
+  CHECK_F(scene_->GetPostProcessVolume().Attach({
+    .exposure = {
+      .mode = engine::ExposureMode::kManual,
+      .manual_ev = 13.0F,
+      .key = engine::kExposureCalibrationKey,
+    },
+  }));
 
   validation_root_ = scene_->CreateNode("SidednessChart");
   const auto make_child
@@ -915,24 +845,17 @@ auto MainModule::BuildSidednessScene() -> void
 auto MainModule::BuildExposureScene() -> void
 {
   CreateScene("FixedExposureFixture");
-  scene_->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  auto& post = scene_->GetEnvironment()
-                 ->AddSystem<scene::environment::PostProcessVolume>();
-  post.SetExposureEnabled(validation_.exposure_enabled);
-  post.SetExposureMode(validation_.camera_exposure
-      ? engine::ExposureMode::kManualCamera
-      : engine::ExposureMode::kManual);
-  post.SetManualExposureEv(validation_.fixed_exposure_ev);
-  post.SetExposureKey(validation_.exposure_key);
-  post.SetExposureCompensationEv(validation_.exposure_compensation);
-  post.SetToneMapper(engine::ToneMapper::kNone);
-  post.SetDisplayGamma(1.0F);
-  post.SetBloomIntensity(0.0F);
-
+  auto settings = scene::ExposureSettings {
+    .enabled = validation_.exposure_enabled,
+    .mode = validation_.camera_exposure ? engine::ExposureMode::kManualCamera
+                                        : engine::ExposureMode::kManual,
+    .manual_ev = validation_.fixed_exposure_ev,
+    .compensation_ev = validation_.exposure_compensation,
+    .key = validation_.exposure_key,
+  };
   const auto fixture = validation_.exposure_fixture;
   const bool automatic = fixture != ValidationOptions::ExposureFixture::kFixed;
   if (automatic) {
-    auto settings = post.GetExposureSettings();
     settings.mode = engine::ExposureMode::kAuto;
     settings.manual_ev = 9.7F;
     if (fixture == ValidationOptions::ExposureFixture::kLockedAuto) {
@@ -947,8 +870,12 @@ auto MainModule::BuildExposureScene() -> void
       // turn this cancellation check into a temporal-settling experiment.
       settings.min_ev = settings.max_ev = 0.0F;
     }
-    post.SetExposureSettings(settings);
   }
+  CHECK_F(scene_->GetPostProcessVolume().Attach({
+    .tone_mapper = engine::ToneMapper::kNone,
+    .exposure = settings,
+    .display_gamma = 1.0F,
+  }));
 
   // Exact binary16 input, no lights/environment. The front face fills the
   // camera so interior probes avoid silhouette and partial coverage.
@@ -1049,10 +976,12 @@ auto MainModule::UpdateValidationScene(
 {
   if (validation_.IsExposureFixture()) {
     if (validation_.inject_invalid_exposure && context != nullptr
-      && context->GetFrameSequenceNumber().get() >= 8U) {
-      scene_->GetEnvironment()
-        ->TryGetSystem<scene::environment::PostProcessVolume>()
-        ->SetExposureKey(-1.0F);
+      && context->GetFrameSequenceNumber().get() == 8U) {
+      auto post_process = scene_->GetPostProcessVolume();
+      if (auto settings = post_process.GetSettings()) {
+        settings->exposure.key = -1.0F;
+        post_process.Set(*settings);
+      }
     }
     return;
   }

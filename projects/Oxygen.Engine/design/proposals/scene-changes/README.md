@@ -328,6 +328,8 @@ So its functions do the work, and say what came of it:
 - **A light, and a system of the environment, is made by its interface**, and is
   then set like everything else. Nobody brings one along, so nobody needs a way
   to fill one before.
+- **A scene has an environment** when it has at least one system, and none
+  otherwise.
 - **Another environment** is one system after the other. Nobody sees the state
   in between, because the renderer compares after the update. When one value is
   refused, the others count, and who set it is told.

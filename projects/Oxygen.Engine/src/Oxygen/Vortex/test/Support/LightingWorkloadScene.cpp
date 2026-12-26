@@ -29,8 +29,7 @@
 #include <Oxygen/Data/Vertex.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
@@ -105,9 +104,8 @@ auto CreateLightingWorkloadScene(const LightingWorkload& workload)
 {
   auto result = LightingWorkloadScene {};
   result.scene = std::make_shared<scene::Scene>("Many-light baseline");
-  result.scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  auto& post = result.scene->GetEnvironment()
-                 ->AddSystem<scene::environment::PostProcessVolume>();
+  auto post = result.scene->GetPostProcessVolume();
+  post.Attach();
   auto exposure = scene::ExposureSettings {};
   exposure.mode = engine::ExposureMode::kManual;
   exposure.manual_ev = 0;

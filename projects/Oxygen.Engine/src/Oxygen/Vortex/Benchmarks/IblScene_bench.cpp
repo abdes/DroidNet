@@ -37,8 +37,7 @@
 #include <Oxygen/OxCo/Run.h>
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Environment/SkyLight.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Vortex/CompositionView.h>
@@ -125,19 +124,15 @@ namespace {
       .intensity_lux = 1000.0F,
       .atmosphere_light_slot = scene::AtmosphereLightSlot::kSecondary,
     }));
-    auto& sky
-      = *scene->GetEnvironment()->TryGetSystem<scene::environment::SkyLight>();
+    auto sky = scene->GetSkyLight();
     sky.SetSource(scene::environment::SkyLightSource::kCapturedScene);
     sky.SetSpecularIntensity(1.0F);
     sky.SetLowerHemisphereIsSolidColor(false);
-    auto& fog
-      = *scene->GetEnvironment()->TryGetSystem<scene::environment::Fog>();
+    auto fog = scene->GetFog();
     fog.SetEnableVolumetricFog(false);
     fog.SetVisibleInRealTimeSkyCaptures(true);
     settings.manual_ev = 12.0F;
-    scene->GetEnvironment()
-      ->TryGetSystem<scene::environment::PostProcessVolume>()
-      ->SetExposureSettings(settings);
+    scene->GetPostProcessVolume().SetExposureSettings(settings);
     auto target = CreateRegisteredTexture({
       .width = width,
       .height = height,
@@ -214,7 +209,8 @@ namespace {
         ASSERT_TRUE(
           second.GetTransform().SetLocalRotation(glm::quat(space::move::Forward,
             glm::normalize(glm::vec3(-0.4F, 0.1F, -0.5F)))));
-        fog.SetFogDensity(0.001F + (static_cast<float>(phase) * 0.0000001F));
+        fog.SetExtinctionSigmaTPerMeter(
+          0.001F + (static_cast<float>(phase) * 0.0000001F));
         if (mode == Mode::kAuthoring) {
           scene->NotifyEnvironmentAuthoringChange();
         }

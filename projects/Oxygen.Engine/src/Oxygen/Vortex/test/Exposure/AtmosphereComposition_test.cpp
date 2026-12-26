@@ -51,9 +51,7 @@
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Graphics/Common/Types/ResourceViewType.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/SkyLight.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
@@ -110,15 +108,8 @@ namespace {
         kPhase1DefaultRuntimeCapabilityFamilies
           | RendererCapabilityFamily::kEnvironmentLighting);
       scene_ = std::make_shared<scene::Scene>("Atmosphere composition");
-      scene_->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-      scene_->GetEnvironment()
-        ->AddSystem<scene::environment::SkyAtmosphere>()
-        .SetEnabled(true);
-      auto& authored_fog
-        = scene_->GetEnvironment()->AddSystem<scene::environment::Fog>();
-      authored_fog.SetEnabled(true);
-      authored_fog.SetEnableHeightFog(true);
-      authored_fog.SetEnableVolumetricFog(false);
+      EXPECT_TRUE(scene_->GetSkyAtmosphere().Attach());
+      EXPECT_TRUE(scene_->GetFog().Attach({}));
       ctx_.scene = observer_ptr { scene_.get() };
       ctx_.current_view.with_atmosphere = true;
       ctx_.current_view.with_height_fog = true;
@@ -193,12 +184,15 @@ namespace {
         EnsureTracked(*recorder, volume, ResourceStates::kCommon);
         recorder->RequireResourceState(*volume, ResourceStates::kCopyDest);
         recorder->FlushBarriers();
-        recorder->CopyBufferToTexture(*upload, {
-          .buffer_row_pitch = kRowPitch,
-          .buffer_slice_pitch = kRowPitch,
-          .dst_slice = { .width = 1U, .height = 1U,
-            .depth = static_cast<std::uint32_t>(slices.size()), },
-        }, *volume);
+        recorder->CopyBufferToTexture(*upload,
+          {
+            .buffer_row_pitch = kRowPitch,
+            .buffer_slice_pitch = kRowPitch,
+            .dst_slice = { .width = 1U,
+              .height = 1U,
+              .depth = static_cast<std::uint32_t>(slices.size()), },
+          },
+          *volume);
         recorder->RequireResourceStateFinal(
           *volume, ResourceStates::kShaderResource);
       }
@@ -653,15 +647,15 @@ NOLINT_TEST_F(
   ASSERT_TRUE(lens);
   camera.GetCamera<scene::PerspectiveCamera>().SetClipPlanes(
     lens->get().GetNearPlane(), 10000.0F);
-  auto& atmosphere
-    = scene->GetEnvironment()->AddSystem<scene::environment::SkyAtmosphere>();
-  atmosphere.SetEnabled(true);
-  atmosphere.SetRayleighScatteringRgb(glm::vec3 { 0.0F });
-  atmosphere.SetMieScatteringRgb(glm::vec3 { 0.0F });
-  atmosphere.SetOzoneAbsorptionRgb(glm::vec3 { 0.0F });
-  atmosphere.SetMieAbsorptionRgb(glm::vec3 { 0.0005F });
-  atmosphere.SetMieScaleHeightMeters(1.0e6F);
-  atmosphere.SetAerialPerspectiveStartDepthMeters(0.0F);
+  auto atmosphere = scene->GetSkyAtmosphere();
+  EXPECT_TRUE(atmosphere.Attach({
+    .rayleigh_scattering_rgb = glm::vec3 { 0.0F },
+    .mie_scattering_rgb = glm::vec3 { 0.0F },
+    .mie_absorption_rgb = glm::vec3 { 0.0005F },
+    .mie_scale_height_m = 1.0e6F,
+    .ozone_absorption_rgb = glm::vec3 { 0.0F },
+    .aerial_perspective_start_depth_m = 0.0F,
+  }));
   auto prepare = std::move(probe->prepare);
   probe->prepare
     = [prepare = std::move(prepare)](RenderContext& context) -> void {
@@ -750,22 +744,20 @@ NOLINT_TEST_F(
 NOLINT_TEST_F(
   ExposureLightingGpuTest, CapturedIblIgnoresAtmosphereAndFogHoldout)
 {
-  auto& sky
-    = scene->GetEnvironment()->AddSystem<scene::environment::SkyLight>();
-  sky.SetEnabled(true);
-  sky.SetSource(scene::environment::SkyLightSource::kCapturedScene);
-  sky.SetSpecularIntensity(0.0F);
-  auto& atmosphere
-    = scene->GetEnvironment()->AddSystem<scene::environment::SkyAtmosphere>();
-  atmosphere.SetEnabled(true);
-  auto& fog = scene->GetEnvironment()->AddSystem<scene::environment::Fog>();
-  fog.SetEnabled(true);
-  fog.SetEnableHeightFog(true);
-  fog.SetEnableVolumetricFog(false);
-  fog.SetFogDensity(0.001F);
-  fog.SetMaxOpacity(0.5F);
-  fog.SetFogInscatteringLuminance({ 0.2F, 0.4F, 0.6F });
-  fog.SetVisibleInRealTimeSkyCaptures(true);
+  auto sky = scene->GetSkyLight();
+  EXPECT_TRUE(sky.Attach({
+    .source = scene::environment::SkyLightSource::kCapturedScene,
+    .specular_intensity = 0.0F,
+  }));
+  auto atmosphere = scene->GetSkyAtmosphere();
+  EXPECT_TRUE(atmosphere.Attach());
+  auto fog = scene->GetFog();
+  EXPECT_TRUE(fog.Attach({
+    .extinction_sigma_t_per_m = 0.001F,
+    .max_opacity = 0.5F,
+    .fog_inscattering_luminance = { 0.2F, 0.4F, 0.6F },
+    .visible_in_real_time_sky_captures = true,
+  }));
   auto sun = scene->CreateNode("Holdout capture sun");
   ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Attach({
     .intensity_lux = 1000.0F,

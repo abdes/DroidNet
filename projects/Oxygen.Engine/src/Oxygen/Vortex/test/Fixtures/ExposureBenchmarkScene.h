@@ -33,10 +33,9 @@
 #include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Data/Unorm16.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/Fog.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/LocalFogVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
 #include <Oxygen/Scene/Environment/SkyLight.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/PointLight.h>
@@ -442,46 +441,29 @@ struct MixedExposureBenchmarkScene {
     glm::angleAxis(std::acos(glm::dot(space::move::Forward, sun_direction)),
       glm::normalize(glm::cross(space::move::Forward, sun_direction))));
 
-  if (!scene.GetEnvironment()) {
-    scene.SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  }
-  auto& environment = *scene.GetEnvironment();
-  auto& atmosphere = environment.AddSystem<scene::environment::SkyAtmosphere>();
-  atmosphere.SetEnabled(true);
-  atmosphere.SetAerialPerspectiveStartDepthMeters(0.0F);
-  atmosphere.SetAerialScatteringStrength(1.0F);
-  auto& sky_light = environment.AddSystem<scene::environment::SkyLight>();
-  sky_light.SetEnabled(true);
-  sky_light.SetDiffuseIntensity(1.0F);
-  sky_light.SetSpecularIntensity(0.0F);
-  sky_light.SetVolumetricScatteringIntensity(1.0F);
-  auto& fog = environment.AddSystem<scene::environment::Fog>();
-  fog.SetEnabled(true);
-  fog.SetEnableHeightFog(true);
-  fog.SetEnableVolumetricFog(true);
-  fog.SetExtinctionSigmaTPerMeter(.06F);
-  fog.SetHeightFalloffPerMeter(.12F);
-  fog.SetHeightOffsetMeters(0.0F);
-  fog.SetStartDistanceMeters(0.0F);
-  fog.SetFogInscatteringLuminance({
-    300.0F,
-    450.0F,
-    650.0F,
+  scene.GetSkyAtmosphere().Attach({
+    .aerial_perspective_start_depth_m = 0.0F,
+    .aerial_scattering_strength = 1.0F,
   });
-  fog.SetVolumetricFogAlbedo({
-    .4F,
-    .5F,
-    .6F,
+  scene.GetSkyLight().Attach({
+    .diffuse_intensity = 1.0F,
+    .specular_intensity = 0.0F,
+    .volumetric_scattering_intensity = 1.0F,
   });
-  fog.SetVolumetricFogEmissive({
-    0.0F,
-    0.0F,
-    0.0F,
+  scene.GetFog().Attach({
+    .enable_volumetric_fog = true,
+    .extinction_sigma_t_per_m = .06F,
+    .height_falloff_per_m = .12F,
+    .height_offset_m = 0.0F,
+    .start_distance_m = 0.0F,
+    .fog_inscattering_luminance = { 300.0F, 450.0F, 650.0F },
+    .volumetric_fog_scattering_distribution = .1F,
+    .volumetric_fog_albedo = { .4F, .5F, .6F },
+    .volumetric_fog_emissive = { 0.0F, 0.0F, 0.0F },
+    .volumetric_fog_distance = 40.0F,
+    .volumetric_fog_start_distance = 0.0F,
+    .volumetric_fog_near_fade_in_distance = 1.0F,
   });
-  fog.SetVolumetricFogDistance(40.0F);
-  fog.SetVolumetricFogStartDistance(0.0F);
-  fog.SetVolumetricFogNearFadeInDistance(1.0F);
-  fog.SetVolumetricFogScatteringDistribution(.1F);
 
   auto local_node = scene.CreateNode("VisualReviewLocalFog");
   CHECK_F(local_node.GetLocalFog().Attach({

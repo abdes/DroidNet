@@ -52,9 +52,7 @@
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Graphics/Common/Types/ResourceViewType.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/SkySphere.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Scene.h>
@@ -578,20 +576,18 @@ NOLINT_TEST_F(
   ASSERT_EQ(console.Execute("vtx.volumetric_fog.jitter false").status,
     commands::ExecutionStatus::kOk);
   auto scene = std::make_shared<scene::Scene>("Fog error bounds");
-  scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  auto& fog = scene->GetEnvironment()->AddSystem<scene::environment::Fog>();
-  fog.SetEnabled(true);
-  fog.SetEnableHeightFog(true);
-  fog.SetEnableVolumetricFog(true);
-  fog.SetExtinctionSigmaTPerMeter(.01F);
-  fog.SetHeightFalloffPerMeter(0.0F);
-  fog.SetVolumetricFogDistance(1000.0F);
-  auto& sky
-    = scene->GetEnvironment()->AddSystem<scene::environment::SkySphere>();
-  sky.SetEnabled(true);
-  sky.SetSource(scene::environment::SkySphereSource::kSolidColor);
-  auto& post = scene->GetEnvironment()
-                 ->AddSystem<scene::environment::PostProcessVolume>();
+  auto fog = scene->GetFog();
+  EXPECT_TRUE(fog.Attach({
+    .enable_volumetric_fog = true,
+    .extinction_sigma_t_per_m = .01F,
+    .height_falloff_per_m = 0.0F,
+    .volumetric_fog_distance = 1000.0F,
+  }));
+  auto sky = scene->GetSkySphere();
+  EXPECT_TRUE(
+    sky.Attach({ .source = scene::environment::SkySphereSource::kSolidColor }));
+  auto post = scene->GetPostProcessVolume();
+  EXPECT_TRUE(post.Attach());
   auto settings = scene::ExposureSettings {};
   settings.key = 12.5F;
   settings.mode = engine::ExposureMode::kManual;
@@ -810,9 +806,11 @@ NOLINT_TEST_F(
       942U,
     });
     auto facade = renderer_->ForOffscreenScene();
-    facade.SetFrameSession({ .frame_slot = slot,
-      .frame_sequence = frame::SequenceNumber { step, },
-      .delta_time_seconds = 0.0F, });
+    facade.SetFrameSession({
+      .frame_slot = slot,
+      .frame_sequence = frame::SequenceNumber { step },
+      .delta_time_seconds = 0.0F,
+    });
     facade.SetSceneSource({ .scene = observer_ptr {
                               scene.get(),
                             }, });

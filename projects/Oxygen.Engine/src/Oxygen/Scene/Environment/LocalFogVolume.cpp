@@ -6,11 +6,10 @@
 
 #include <optional>
 
-#include <Oxygen/Core/Constants.h>
 #include <Oxygen/Data/Schema/Generated.SceneComponents.h>
-#include <Oxygen/Data/Schema/PropertyRange.h>
 #include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Environment/LocalFogVolume.h>
+#include <Oxygen/Scene/Internal/SettingsRules.h>
 
 namespace oxygen::scene::environment {
 
@@ -22,41 +21,32 @@ namespace fog = data::schema::local_fog_volume;
 auto ValidateSettings(const LocalFogVolumeSettings& settings)
   -> std::optional<EditError>
 {
-  const auto refuse = [](const char* field) -> EditError {
-    return { .field = field, .message = "The value is out of its range" };
-  };
-  const auto holds = [](const data::schema::PropertyRange<float>& range,
-                       const Vec3& rgb) -> bool {
-    return range.Contains(rgb.x) && range.Contains(rgb.y)
-      && range.Contains(rgb.z);
-  };
-  if (!fog::kRadialFogExtinctionRange.Contains(
-        settings.radial_fog_extinction)) {
-    return refuse("radial_fog_extinction");
-  }
-  if (!fog::kHeightFogExtinctionRange.Contains(
-        settings.height_fog_extinction)) {
-    return refuse("height_fog_extinction");
-  }
-  if (!fog::kHeightFogFalloffRange.Contains(settings.height_fog_falloff)) {
-    return refuse("height_fog_falloff");
-  }
-  if (!fog::kHeightFogOffsetRange.Contains(settings.height_fog_offset)) {
-    return refuse("height_fog_offset");
-  }
-  if (!fog::kFogPhaseGRange.Contains(settings.fog_phase_g)) {
-    return refuse("fog_phase_g");
-  }
-  if (!holds(fog::kFogAlbedoRRange, settings.fog_albedo)) {
-    return refuse("fog_albedo");
-  }
-  if (!holds(fog::kFogEmissiveRRange, settings.fog_emissive)) {
-    return refuse("fog_emissive");
-  }
-  if (!fog::kSortPriorityRange.Contains(settings.sort_priority)) {
-    return refuse("sort_priority");
-  }
-  return {};
+  return internal::CheckRules({
+    {
+      "radial_fog_extinction",
+      settings.radial_fog_extinction,
+      fog::kRadialFogExtinctionRange,
+    },
+    {
+      "height_fog_extinction",
+      settings.height_fog_extinction,
+      fog::kHeightFogExtinctionRange,
+    },
+    {
+      "height_fog_falloff",
+      settings.height_fog_falloff,
+      fog::kHeightFogFalloffRange,
+    },
+    {
+      "height_fog_offset",
+      settings.height_fog_offset,
+      fog::kHeightFogOffsetRange,
+    },
+    { "fog_phase_g", settings.fog_phase_g, fog::kFogPhaseGRange },
+    { "fog_albedo", settings.fog_albedo, fog::kFogAlbedoRRange },
+    { "fog_emissive", settings.fog_emissive, fog::kFogEmissiveRRange },
+    { "sort_priority", settings.sort_priority, fog::kSortPriorityRange },
+  });
 }
 
 } // namespace oxygen::scene::environment

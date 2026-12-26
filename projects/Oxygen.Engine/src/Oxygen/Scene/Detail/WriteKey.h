@@ -11,19 +11,21 @@
 #include <utility>
 
 #include <Oxygen/Base/Macros.h>
+#include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
 
 namespace oxygen::scene {
 class Scene;
-template <typename Derived> class SubInterfaceBase;
+template <typename Derived, typename Owner> class SubInterfaceBase;
 } // namespace oxygen::scene
 
 namespace oxygen::scene::detail {
 
 //! What a function of a component asks for before it changes the component.
 /*!
- Only the scene, and the base class of the interfaces of a node, can make a key.
+ Only the scene, and the base class of the interfaces of a scene and its nodes,
+ can make a key.
  That base class makes one in a single place, `Write`, which also notes the
  change. So whoever has a component can read it, and nobody can change it
  without the scene knowing.
@@ -31,7 +33,8 @@ namespace oxygen::scene::detail {
  A key cannot be kept or passed on.
 */
 class WriteKey final {
-  template <typename Derived> friend class oxygen::scene::SubInterfaceBase;
+  template <typename Derived, typename Owner>
+  friend class oxygen::scene::SubInterfaceBase;
   friend class oxygen::scene::Scene;
 
   explicit constexpr WriteKey() noexcept = default;
@@ -56,6 +59,16 @@ struct SlotChange {
   };
   RuntimeScriptSlotId slot;
   Kind kind { Kind::kStarted };
+};
+struct EnvironmentChange {
+  TypeId system;
+};
+//! The change of one system of the environment.
+template <typename System> struct SystemChange : EnvironmentChange {
+  SystemChange()
+    : EnvironmentChange { .system = System::ClassTypeId() }
+  {
+  }
 };
 //! It has changed, and nobody has to be told.
 struct NotNoted { };

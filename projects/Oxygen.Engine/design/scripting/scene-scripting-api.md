@@ -276,11 +276,11 @@ is in [light](../vortex/lighting-properties.md).
 
 ### Environment
 
-A scene has none, or one. A script gets it with `get_environment`, or makes it
-with `ensure_environment`. The same pair exists for each of its systems: `fog()`
-answers `nil` when there is no fog, and `ensure_fog()` makes one with the usual
-values. A script that only wants to look uses the first, and leaves no fog
-behind.
+A scene has one when it has at least one system, such as fog. Until then
+`get_environment` answers `nil`, and `ensure_environment` gives it out to add
+the first system. The same pair exists for each of its systems: `fog()` answers
+`nil` when there is no fog, and `ensure_fog()` makes one with the usual values.
+A script that only wants to look uses the first, and leaves no fog behind.
 
 | System           | What it is                                     | Design                                          |
 | ---------------- | ---------------------------------------------- | ----------------------------------------------- |

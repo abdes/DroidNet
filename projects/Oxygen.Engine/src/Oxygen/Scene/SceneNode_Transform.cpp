@@ -28,7 +28,7 @@ using oxygen::scene::detail::TransformComponent;
 auto SceneNode::Transform::SetLocalTransform(const Vec3& position,
   const Quat& rotation, const Vec3& scale) noexcept -> bool
 {
-  return Write(node_->NodeHas<TransformComponent>(),
+  return Write(owner_->MustHave<TransformComponent>(),
     &TransformComponent::SetLocalTransform, position, rotation, scale);
 }
 
@@ -39,7 +39,7 @@ auto SceneNode::Transform::SetLocalTransform(const Vec3& position,
 auto SceneNode::Transform::SetLocalPosition(const Vec3& position) noexcept
   -> bool
 {
-  return Write(node_->NodeHas<TransformComponent>(),
+  return Write(owner_->MustHave<TransformComponent>(),
     &TransformComponent::SetLocalPosition, position);
 }
 
@@ -50,7 +50,7 @@ auto SceneNode::Transform::SetLocalPosition(const Vec3& position) noexcept
 auto SceneNode::Transform::SetLocalRotation(const Quat& rotation) noexcept
   -> bool
 {
-  return Write(node_->NodeHas<TransformComponent>(),
+  return Write(owner_->MustHave<TransformComponent>(),
     &TransformComponent::SetLocalRotation, rotation);
 }
 
@@ -60,7 +60,7 @@ auto SceneNode::Transform::SetLocalRotation(const Quat& rotation) noexcept
 */
 auto SceneNode::Transform::SetLocalScale(const Vec3& scale) noexcept -> bool
 {
-  return Write(node_->NodeHas<TransformComponent>(),
+  return Write(owner_->MustHave<TransformComponent>(),
     &TransformComponent::SetLocalScale, scale);
 }
 
@@ -71,7 +71,7 @@ auto SceneNode::Transform::SetLocalScale(const Vec3& scale) noexcept -> bool
 auto SceneNode::Transform::GetLocalPosition() const noexcept
   -> std::optional<Vec3>
 {
-  return node_->Read<TransformComponent>().transform(
+  return owner_->Read<TransformComponent>().transform(
     [](const auto& place) -> Vec3 { return place.get().GetLocalPosition(); });
 }
 
@@ -82,7 +82,7 @@ auto SceneNode::Transform::GetLocalPosition() const noexcept
 auto SceneNode::Transform::GetLocalRotation() const noexcept
   -> std::optional<Quat>
 {
-  return node_->Read<TransformComponent>().transform(
+  return owner_->Read<TransformComponent>().transform(
     [](const auto& place) -> Quat { return place.get().GetLocalRotation(); });
 }
 
@@ -92,7 +92,7 @@ auto SceneNode::Transform::GetLocalRotation() const noexcept
 */
 auto SceneNode::Transform::GetLocalScale() const noexcept -> std::optional<Vec3>
 {
-  return node_->Read<TransformComponent>().transform(
+  return owner_->Read<TransformComponent>().transform(
     [](const auto& place) -> Vec3 { return place.get().GetLocalScale(); });
 }
 
@@ -105,7 +105,7 @@ auto SceneNode::Transform::GetLocalScale() const noexcept -> std::optional<Vec3>
 auto SceneNode::Transform::Translate(
   const Vec3& offset, const bool local) noexcept -> bool
 {
-  return Write(node_->NodeHas<TransformComponent>(),
+  return Write(owner_->MustHave<TransformComponent>(),
     &TransformComponent::Translate, offset, local);
 }
 
@@ -118,7 +118,7 @@ auto SceneNode::Transform::Translate(
 auto SceneNode::Transform::Rotate(
   const Quat& rotation, const bool local) noexcept -> bool
 {
-  return Write(node_->NodeHas<TransformComponent>(),
+  return Write(owner_->MustHave<TransformComponent>(),
     &TransformComponent::Rotate, rotation, local);
 }
 
@@ -128,8 +128,8 @@ auto SceneNode::Transform::Rotate(
 */
 auto SceneNode::Transform::Scale(const Vec3& scale_factor) noexcept -> bool
 {
-  return Write(node_->NodeHas<TransformComponent>(), &TransformComponent::Scale,
-    scale_factor);
+  return Write(owner_->MustHave<TransformComponent>(),
+    &TransformComponent::Scale, scale_factor);
 }
 
 /*!
@@ -143,7 +143,7 @@ auto SceneNode::Transform::Scale(const Vec3& scale_factor) noexcept -> bool
 auto SceneNode::Transform::GetWorldMatrix() const noexcept
   -> std::optional<Mat4>
 {
-  return node_->Read<TransformComponent>().transform(
+  return owner_->Read<TransformComponent>().transform(
     [](const auto& place) -> Mat4 { return place.get().GetWorldMatrix(); });
 }
 
@@ -154,7 +154,7 @@ auto SceneNode::Transform::GetWorldMatrix() const noexcept
 auto SceneNode::Transform::GetWorldPosition() const noexcept
   -> std::optional<Vec3>
 {
-  return node_->Read<TransformComponent>().transform(
+  return owner_->Read<TransformComponent>().transform(
     [](const auto& place) -> Vec3 { return place.get().GetWorldPosition(); });
 }
 
@@ -165,7 +165,7 @@ auto SceneNode::Transform::GetWorldPosition() const noexcept
 auto SceneNode::Transform::GetWorldRotation() const noexcept
   -> std::optional<Quat>
 {
-  return node_->Read<TransformComponent>().transform(
+  return owner_->Read<TransformComponent>().transform(
     [](const auto& place) -> Quat { return place.get().GetWorldRotation(); });
 }
 
@@ -175,7 +175,7 @@ auto SceneNode::Transform::GetWorldRotation() const noexcept
 */
 auto SceneNode::Transform::GetWorldScale() const noexcept -> std::optional<Vec3>
 {
-  return node_->Read<TransformComponent>().transform(
+  return owner_->Read<TransformComponent>().transform(
     [](const auto& place) -> Vec3 { return place.get().GetWorldScale(); });
 }
 

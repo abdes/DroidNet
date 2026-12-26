@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -20,8 +21,13 @@
 #include <Oxygen/Base/ReadingDomain.h>
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Composition/ComponentStore.h>
+#include <Oxygen/Composition/Typed.h>
+#include <Oxygen/Scene/Detail/WriteKey.h>
+#include <Oxygen/Scene/EditError.h>
+#include <Oxygen/Scene/Environment/EnvironmentSystem.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Scene/Types/Revisions.h>
 #include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
 #include <Oxygen/Scene/api_export.h>
 
@@ -64,7 +70,14 @@ constexpr auto operator&(const SceneMutationMask lhs,
 }
 
 class SceneQuery;
+class BackgroundInterface;
+class FogInterface;
+class PostProcessVolumeInterface;
 class SceneEnvironment;
+class SkyAtmosphereInterface;
+class SkyLightInterface;
+class SkySphereInterface;
+class VolumetricCloudsInterface;
 class DirectionalLightResolver;
 class SceneTraversal;
 namespace internal {
@@ -197,38 +210,35 @@ public:
     return lifetime_id_;
   }
 
-  //=== Scene-Global Environment (Optional) ===------------------------------//
+  //=== Environment ===------------------------------------------------------//
 
-  //! Returns true if the scene has an environment attached.
-  OXGN_SCN_NDAPI auto HasEnvironment() const noexcept -> bool
-  {
-    return environment_ != nullptr;
-  }
+  //! Whether the environment has any system.
+  OXGN_SCN_NDAPI auto HasEnvironment() const noexcept -> bool;
 
-  //! Gets the scene environment (non-owning), or nullptr when absent.
-  OXGN_SCN_NDAPI auto GetEnvironment() noexcept
-    -> observer_ptr<SceneEnvironment>
-  {
-    return observer_ptr<SceneEnvironment>(environment_.get());
-  }
-
-  //! Gets the scene environment (non-owning), or nullptr when absent.
+  //! The environment, to read it; null when it has no system.
   OXGN_SCN_NDAPI auto GetEnvironment() const noexcept
-    -> observer_ptr<const SceneEnvironment>
+    -> observer_ptr<const SceneEnvironment>;
+
+  //! Gets the interface that gives the scene this system, or changes the one
+  //! that it has. They are in `Environment/EnvironmentInterfaces.h`.
+  OXGN_SCN_NDAPI auto GetBackground() & noexcept -> BackgroundInterface;
+  OXGN_SCN_NDAPI auto GetFog() & noexcept -> FogInterface;
+  OXGN_SCN_NDAPI auto GetPostProcessVolume() & noexcept
+    -> PostProcessVolumeInterface;
+  OXGN_SCN_NDAPI auto GetSkyAtmosphere() & noexcept -> SkyAtmosphereInterface;
+  OXGN_SCN_NDAPI auto GetSkyLight() & noexcept -> SkyLightInterface;
+  OXGN_SCN_NDAPI auto GetSkySphere() & noexcept -> SkySphereInterface;
+  OXGN_SCN_NDAPI auto GetVolumetricClouds() & noexcept
+    -> VolumetricCloudsInterface;
+
+  //! Another one after each update in which this system was changed, came or
+  //! went.
+  template <EnvironmentSystemType T>
+  [[nodiscard]] auto GetEnvironmentRevision() const noexcept
+    -> EnvironmentRevision
   {
-    return observer_ptr<const SceneEnvironment>(environment_.get());
+    return FindEnvironmentRevision(T::ClassTypeId());
   }
-
-  //! Sets (replaces) the scene environment, taking ownership.
-  /*!
-   @param environment The new environment. Passing nullptr clears the current
-     environment.
-  */
-  OXGN_SCN_API auto SetEnvironment(
-    std::unique_ptr<SceneEnvironment> environment) noexcept -> void;
-
-  //! Removes the current scene environment (if any).
-  OXGN_SCN_API auto ClearEnvironment() noexcept -> void;
 
   //! Makes `node` the camera the scene is viewed through.
   /*!
@@ -697,6 +707,33 @@ private:
   //! Those that changed since the last update, each of them once.
   std::vector<NodeHandle> changed_nodes_;
 
+  //! What the interfaces of the environment ask of the scene.
+  class EnvironmentIsThere;
+  template <EnvironmentSystemType T> class EnvironmentHas;
+  [[nodiscard]] auto MustExist() const -> EnvironmentIsThere;
+  template <EnvironmentSystemType T>
+  [[nodiscard]] auto MustHave() const -> EnvironmentHas<T>;
+  template <EnvironmentSystemType T> struct ComponentCallState;
+  //! The system, to read it.
+  template <EnvironmentSystemType T>
+  [[nodiscard]] auto Read() const noexcept
+    -> std::optional<std::reference_wrapper<const T>>;
+
+  //! Remembers for the next update that a system is another one.
+  auto NoteChange(const SceneEnvironment& environment,
+    const detail::EnvironmentChange& change) -> void;
+  OXGN_SCN_NDAPI auto FindEnvironmentRevision(TypeId system) const noexcept
+    -> EnvironmentRevision;
+  auto UpdateEnvironmentRevisions() noexcept -> void;
+
+  struct SystemRevision {
+    TypeId system { kInvalidTypeId };
+    EnvironmentRevision revision;
+    bool waits_for_update { false };
+  };
+  std::vector<SystemRevision> environment_revisions_;
+  EnvironmentRevision last_environment_revision_;
+  //! Always there. Others only see it when it has a system.
   std::unique_ptr<SceneEnvironment> environment_;
   //! Camera node the scene is viewed through; see ActiveCamera().
   NodeHandle active_camera_;
@@ -733,7 +770,9 @@ private:
   std::unique_ptr<DirectionalLightResolver> directional_light_resolver_;
 
   friend class SceneNode;
-  template <typename Derived, typename T> friend class SettingsInterface;
+  template <typename Derived, typename Owner> friend class SubInterfaceBase;
+  template <typename Derived, typename Owner, typename T>
+  friend class SettingsInterface;
 
   //=== Validation Helpers ===------------------------------------------------//
 
@@ -742,6 +781,14 @@ private:
   struct SafeCallState {
     SceneNode* node { nullptr };
     SceneNodeImpl* node_impl { nullptr };
+  };
+
+  //! Hears from `SafeCall` why an edit of the environment failed.
+  struct SafeCallReport {
+    observer_ptr<const Scene> owner;
+    EditError* error { nullptr }; // may be null
+
+    auto LogSafeCallError(const char* reason) const noexcept -> void;
   };
 
   //! Validates, and then runs an operation of the scene.

@@ -22,8 +22,7 @@
 #include <Oxygen/Data/PakFormat_render.h>
 #include <Oxygen/Data/ShaderReference.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/SkyLight.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/PointLight.h>
@@ -510,13 +509,13 @@ NOLINT_TEST_F(
 
 NOLINT_TEST_F(ExposureLightingGpuTest, StaticSkyDiffusePreservesSupportedRange)
 {
-  auto& sky
-    = scene->GetEnvironment()->AddSystem<scene::environment::SkyLight>();
-  sky.SetEnabled(true);
-  sky.SetSource(scene::environment::SkyLightSource::kSpecifiedCubemap);
-  sky.SetLowerHemisphereIsSolidColor(false);
-  sky.SetSpecularIntensity(0);
-  sky.SetDiffuseIntensity(1);
+  auto sky = scene->GetSkyLight();
+  EXPECT_TRUE(sky.Attach({
+    .source = scene::environment::SkyLightSource::kSpecifiedCubemap,
+    .diffuse_intensity = 1,
+    .specular_intensity = 0,
+    .lower_hemisphere_is_solid_color = false,
+  }));
   unsigned cases = 0;
   for (const Pixel source_color : {
          Pixel {
@@ -606,18 +605,15 @@ NOLINT_TEST_F(ExposureLightingGpuTest, StaticSkyDiffusePreservesSupportedRange)
 NOLINT_TEST_F(ExposureLightingGpuTest,
   EnabledSkyLightsLitSurfacesButLeavesUnlitMaterialsUnchanged)
 {
-  auto& sky
-    = scene->GetEnvironment()->AddSystem<scene::environment::SkyLight>();
-  sky.SetEnabled(true);
-  sky.SetLowerHemisphereIsSolidColor(false);
-  auto& fog = scene->GetEnvironment()->AddSystem<scene::environment::Fog>();
-  fog.SetEnabled(true);
-  fog.SetEnableHeightFog(true);
-  fog.SetFogDensity(0.01F);
-  fog.SetHeightFalloffPerMeter(0.0F);
-  fog.SetFogInscatteringLuminance(glm::vec3(1000.0F));
-  fog.SetRenderInMainPass(false);
-  fog.SetVisibleInRealTimeSkyCaptures(true);
+  auto sky = scene->GetSkyLight();
+  EXPECT_TRUE(sky.Attach({ .lower_hemisphere_is_solid_color = false }));
+  EXPECT_TRUE(scene->GetFog().Attach({
+    .extinction_sigma_t_per_m = 0.01F,
+    .height_falloff_per_m = 0.0F,
+    .fog_inscattering_luminance = glm::vec3(1000.0F),
+    .render_in_main_pass = false,
+    .visible_in_real_time_sky_captures = true,
+  }));
   const Pixel expected { 0.25F, 0.5F, 0.75F, 1.0F };
   for (const bool forward : { false, true }) {
     for (const bool unlit : { false, true }) {

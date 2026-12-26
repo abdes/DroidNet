@@ -56,8 +56,7 @@
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/Platform/Window.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
@@ -326,18 +325,13 @@ auto MainModule::OnAttachedImpl(
     } else {
       scene_bootstrapper_.ApplyConsumerVisualProof(VisualFogMode::kVolumetric);
     }
-    auto& environment = *staged_scene->GetEnvironment();
-    auto* post
-      = environment.TryGetSystem<scene::environment::PostProcessVolume>().get();
-    if (!post) {
-      post = &environment.AddSystem<scene::environment::PostProcessVolume>();
-    }
     auto exposure = scene::ExposureSettings {};
     exposure.key = 12.5F;
     exposure.metering_mode = IsMixedProof(config_.exposure_proof)
       ? engine::MeteringMode::kAverage
       : engine::MeteringMode::kSpot;
-    post->SetExposureSettings(exposure);
+    auto post = staged_scene->GetPostProcessVolume();
+    CHECK_F(post.Ensure() && post.SetExposureSettings(exposure));
   }
   if (config_.directional_array_proof) {
     scene_bootstrapper_.ApplyDirectionalArrayProof();

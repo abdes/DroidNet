@@ -2,7 +2,7 @@
 
 - **Purpose:** Deliver
   [scene changes](../design/proposals/scene-changes/README.md).
-- **Status:** In progress on the branch `feature/scene-changes`. S3 is next.
+- **Status:** In progress on the branch `feature/scene-changes`. S4 is next.
 - **Reviewed:** Not yet
 
 At the end, whatever changes in a scene is noted, because C++ refuses to change
@@ -28,7 +28,7 @@ The slicing is final.
 | ----------------- | -------------------------------------------------------------------------- | ----- | --------- | ----------- | ---------------------------------------------- |
 | S1                | Lights, flags and scripts change only through their interface              | -     | 1 session | Done        | [Tests](#s1-lights-flags-and-scripts)          |
 | S2                | So do cameras, fog volumes and instances, and a node is only to read       | S1    | 1 session | Done        | [Tests](#s2-cameras-fog-volumes-and-instances) |
-| S3                | So does the environment                                                    | S1    | 1 session | Not started | -                                              |
+| S3                | So does the environment                                                    | S1    | 1 session | Done        | [Tests](#s3-the-environment)                   |
 | S4                | The update counts revisions, the sun compares, and tools say who edits     | S2,S3 | 1 session | Not started | -                                              |
 | S5                | A teleport is no movement, and listeners hear exactly what the design says | S4    | 1 session | Not started | -                                              |
 | Full verification | Once, for the whole feature                                                | S5    | -         | Not started | -                                              |
@@ -96,8 +96,10 @@ changed, and is built with the full verification.
 
 **What changes.** `Scene` gets an interface for each system, on the same base
 class as those of a node. The systems check their values and return
-`EnvironmentChange`. Loading a scene, the bindings of scripts, the example shell
-and the commands of the interop use them.
+`EnvironmentChange`, and the update counts it: each system has its revision
+already here, because P21 cannot see otherwise what was noted. A scene has an
+environment when it has at least one system. Loading a scene, the bindings of
+scripts, the example shell and the commands of the interop use the interfaces.
 
 **What goes.** `SetEnvironment`, `ClearEnvironment`, and the functions of
 `SceneEnvironment` that add, remove and replace a system from outside.
@@ -108,14 +110,21 @@ and the commands of the interop use them.
 - A scene that is loaded has the environment that it had before, in the tests of
   scene instantiation.
 
+**Proof.** 114 test programs pass, all but those that need a GPU. P13 and P21:
+`Scene_environment_test.cpp`, for each setter of the seven systems. Loading:
+`SceneInstantiation_test.cpp`. Scripts: `Bindings_scene_test.cpp`. The player
+runs the script that changes the sky of `MultiScript`, and RenderScene switches
+fog, atmosphere and sky light of a city off and on. The interop is changed, and
+is built with the full verification.
+
 ## S4: revisions
 
 **What changes.** `Scene::NoteChange` is the only way in. `Scene::Update` counts
-the revisions, for each thing and for all of a kind, and takes no memory from
-the heap once it had its largest frame. A parent notes nothing when a child
-comes or goes. `DirectionalLightResolver` compares. `BeginAuthoring` takes the
-place of `NotifyEnvironmentAuthoringChange`, and the sky asks for revisions
-before it collects its values.
+the revisions of looks, places and lights too, for each thing and for all of a
+kind, and takes no memory from the heap once it had its largest frame. A parent
+notes nothing when a child comes or goes. `DirectionalLightResolver` compares.
+`BeginAuthoring` takes the place of `NotifyEnvironmentAuthoringChange`, and the
+sky asks for revisions before it collects its values.
 
 **What goes.** The two functions `NoteMoved`,
 `NotifyEnvironmentAuthoringChange`, and all that the sun listens to.

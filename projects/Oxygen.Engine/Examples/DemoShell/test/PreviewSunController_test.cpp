@@ -5,13 +5,14 @@
 //===----------------------------------------------------------------------===//
 
 #include <memory>
-#include <utility>
 
 #include "DemoShell/Services/PreviewSunController.h"
 #include <glm/geometric.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
 #include <Oxygen/Scene/Environment/SkyLight.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/DirectionalLightResolver.h>
@@ -572,12 +573,11 @@ NOLINT_TEST(PreviewSunController, PreservesLocalLightsAndEnvironment)
     },
     .luminous_flux_lm = 678.0F,
   }));
-  auto environment = std::make_unique<scene::SceneEnvironment>();
-  auto& sky = environment->AddSystem<scene::environment::SkyLight>();
-  sky.SetEnabled(false);
-  sky.SetIntensityMul(3.0F);
-  scene->SetEnvironment(std::move(environment));
-  const auto original_environment = scene->GetEnvironment();
+  const auto authored = scene::environment::SkyLightSettings {
+    .enabled = false,
+    .intensity_mul = 3.0F,
+  };
+  ASSERT_TRUE(scene->GetSkyLight().Attach(authored));
   auto controller = PreviewSunController {};
   controller.Update(*scene, true);
   controller.Update(*scene, false);
@@ -593,10 +593,9 @@ NOLINT_TEST(PreviewSunController, PreservesLocalLightsAndEnvironment)
   EXPECT_TRUE(spot_after.Common().affects_world);
   EXPECT_FALSE(spot_after.Common().casts_shadows);
   EXPECT_FLOAT_EQ(spot_after.GetLuminousFluxLm(), 678.0F);
-  EXPECT_EQ(scene->GetEnvironment(), original_environment);
-  EXPECT_EQ(original_environment->GetSystemCount(), 1U);
-  EXPECT_FALSE(sky.IsEnabled());
-  EXPECT_FLOAT_EQ(sky.GetIntensityMul(), 3.0F);
+  EXPECT_EQ(scene->GetSkyLight().GetSettings(), authored);
+  EXPECT_FALSE(
+    scene->GetEnvironment()->HasSystem<scene::environment::SkyAtmosphere>());
 }
 
 NOLINT_TEST(PreviewSunController, HandlesDestroyedReusedNodeAndSceneTransitions)

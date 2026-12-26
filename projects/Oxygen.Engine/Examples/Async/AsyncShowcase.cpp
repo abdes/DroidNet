@@ -31,9 +31,7 @@
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/Types/PostProcess.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyLight.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
@@ -128,17 +126,6 @@ struct AsyncShowcase::Impl {
     return component->get();
   }
 
-  [[nodiscard]] auto PostProcess() const
-    -> scene::environment::PostProcessVolume&
-  {
-    auto env = scene->GetEnvironment();
-    if (auto post
-      = env->TryGetSystem<scene::environment::PostProcessVolume>()) {
-      return *post;
-    }
-    return env->AddSystem<scene::environment::PostProcessVolume>();
-  }
-
   auto Capture() -> void
   {
     if (active) {
@@ -150,12 +137,8 @@ struct AsyncShowcase::Impl {
       throw std::logic_error("Showcase spotlight is unavailable");
     }
     original_spot = spot->get().GetSettings();
-    if (const auto post = scene->GetEnvironment()
-          ->TryGetSystem<scene::environment::PostProcessVolume>()) {
-      exposure = post->GetExposureSettings();
-    } else {
-      exposure.reset();
-    }
+    const auto post = scene->GetPostProcessVolume().GetSettings();
+    exposure = post ? std::optional { post->exposure } : std::nullopt;
     const auto camera_position = camera.GetTransform().GetLocalPosition();
     const auto camera_rotation = camera.GetTransform().GetLocalRotation();
     if (!camera_position || !camera_rotation) {
@@ -214,7 +197,8 @@ struct AsyncShowcase::Impl {
     settings.compensation_ev = 0.0F;
     settings.manual_ev
       = night ? kSpotlightEv : std::lerp(kDaylightEv, kSunsetEv, blend);
-    PostProcess().SetExposureSettings(settings);
+    auto post = scene->GetPostProcessVolume();
+    CHECK_F(post.Ensure() && post.SetExposureSettings(settings));
   }
 };
 
@@ -297,10 +281,9 @@ auto AsyncShowcase::Explore() -> void
       *impl_->original_spot));
   }
   if (const auto saved_exposure = impl_->exposure) {
-    impl_->PostProcess().SetExposureSettings(*saved_exposure);
+    impl_->scene->GetPostProcessVolume().SetExposureSettings(*saved_exposure);
   } else {
-    impl_->scene->GetEnvironment()
-      ->RemoveSystem<scene::environment::PostProcessVolume>();
+    impl_->scene->GetPostProcessVolume().Detach();
   }
   impl_->camera.GetTransform().SetLocalPosition(impl_->position);
   impl_->camera.GetTransform().SetLocalRotation(impl_->rotation);
@@ -366,8 +349,8 @@ auto AsyncShowcase::SetComparisonHeld(const bool held) -> void
     return;
   }
   const bool shadows = impl_->lighting == ShowcaseLighting::kSpotlight;
-  auto sky = impl_->scene->GetEnvironment()
-               ->TryGetSystem<scene::environment::SkyLight>();
+  auto sky = impl_->scene->GetSkyLight();
+  const auto sky_settings = sky.GetSettings();
   if (held) {
     impl_->comparison_resume = impl_->playing;
     impl_->playing = false;
@@ -376,15 +359,16 @@ auto AsyncShowcase::SetComparisonHeld(const bool held) -> void
     if (!spot) {
       throw std::logic_error("Showcase spotlight is unavailable");
     }
-    impl_->comparison_original
-      = shadows ? spot->get().Common().casts_shadows : sky && sky->IsEnabled();
+    impl_->comparison_original = shadows
+      ? spot->get().Common().casts_shadows
+      : sky_settings && sky_settings->enabled;
   }
   const bool value = held ? false : impl_->comparison_original;
   if (shadows) {
     CHECK_F(
       impl_->spotlight.GetLight<scene::SpotLight>().SetCastsShadows(value));
-  } else if (sky) {
-    sky->SetEnabled(value);
+  } else if (sky_settings) {
+    CHECK_F(sky.SetEnabled(value));
   }
   impl_->comparing = held;
   if (!held && impl_->comparison_resume) {

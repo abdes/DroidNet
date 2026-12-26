@@ -48,10 +48,7 @@
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Graphics/Direct3D12/CommandQueue.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/Background.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/SkySphere.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Scene.h>
@@ -116,13 +113,11 @@ NOLINT_TEST_F(ExposureGpuTest,
       | RendererCapabilityFamily::kEnvironmentLighting
       | RendererCapabilityFamily::kFinalOutputComposition);
   auto scene = std::make_shared<scene::Scene>("SceneDomainFixture");
-  scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  auto& sky
-    = scene->GetEnvironment()->AddSystem<scene::environment::SkySphere>();
-  sky.SetEnabled(true);
-  sky.SetSource(scene::environment::SkySphereSource::kSolidColor);
-  auto& post = scene->GetEnvironment()
-                 ->AddSystem<scene::environment::PostProcessVolume>();
+  auto sky = scene->GetSkySphere();
+  EXPECT_TRUE(
+    sky.Attach({ .source = scene::environment::SkySphereSource::kSolidColor }));
+  auto post = scene->GetPostProcessVolume();
+  EXPECT_TRUE(post.Attach());
   auto settings = scene::ExposureSettings {};
   settings.key = 12.5F;
   settings.mode = engine::ExposureMode::kManual;
@@ -207,10 +202,11 @@ NOLINT_TEST_F(ExposureGpuTest,
       });
       input.SetWithAtmosphere(true);
       auto facade = renderer_->ForOffscreenScene();
-      facade.SetFrameSession(
-        { .frame_slot = frame::Slot { (sequence - 1U) % 3U, },
-          .frame_sequence = frame::SequenceNumber { sequence, },
-          .delta_time_seconds = 0.0F, });
+      facade.SetFrameSession({
+        .frame_slot = frame::Slot { (sequence - 1U) % 3U },
+        .frame_sequence = frame::SequenceNumber { sequence },
+        .delta_time_seconds = 0.0F,
+      });
       facade.SetSceneSource({ .scene = observer_ptr {
                                 scene.get(),
                               }, });
@@ -968,20 +964,17 @@ NOLINT_TEST_F(
       | RendererCapabilityFamily::kEnvironmentLighting
       | RendererCapabilityFamily::kFinalOutputComposition);
   auto scene = std::make_shared<scene::Scene>("Fog-only sky");
-  scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  auto& fog = scene->GetEnvironment()->AddSystem<scene::environment::Fog>();
-  fog.SetEnabled(true);
-  fog.SetEnableHeightFog(true);
-  fog.SetEnableVolumetricFog(false);
-  fog.SetFogDensity(0.01F);
-  fog.SetHeightFalloffPerMeter(0.0F);
-  fog.SetMaxOpacity(0.5F);
-  fog.SetFogInscatteringLuminance({ 0.2F, 0.4F, 0.6F });
-  auto& background
-    = scene->GetEnvironment()->AddSystem<scene::environment::Background>();
-  background.SetColorRgb({ 0.1F, 0.2F, 0.3F });
-  auto& post = scene->GetEnvironment()
-                 ->AddSystem<scene::environment::PostProcessVolume>();
+  auto fog = scene->GetFog();
+  EXPECT_TRUE(fog.Attach({
+    .extinction_sigma_t_per_m = 0.01F,
+    .height_falloff_per_m = 0.0F,
+    .max_opacity = 0.5F,
+    .fog_inscattering_luminance = { 0.2F, 0.4F, 0.6F },
+  }));
+  auto background = scene->GetBackground();
+  EXPECT_TRUE(background.Attach({ .color_rgb = { 0.1F, 0.2F, 0.3F } }));
+  auto post = scene->GetPostProcessVolume();
+  EXPECT_TRUE(post.Attach());
   auto settings = scene::ExposureSettings {};
   settings.mode = engine::ExposureMode::kManual;
   settings.key = 12.5F;
