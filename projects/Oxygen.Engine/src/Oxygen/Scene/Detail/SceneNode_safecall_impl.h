@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -19,8 +20,8 @@
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
 
-// The validators that `SceneNode` and its interfaces give to `SafeCall`. Only
-// the sources of those need them.
+// The validators that `SceneNode` and its interfaces give to `SafeCall`, and
+// how they note a change. Only the sources of those need them.
 
 namespace oxygen::scene {
 
@@ -148,6 +149,15 @@ template <typename T> auto SceneNode::MustHave() const -> NodeHasValidator<T>
   return NodeHasValidator<T> {
     const_cast<SceneNode&>(*this), // NOLINT(*-const-cast)
   };
+}
+
+template <typename Change>
+auto SceneNode::NoteChange(
+  SceneNodeImpl& impl, const Change& change) const noexcept -> void
+{
+  if (const auto scene = std::const_pointer_cast<Scene>(scene_weak_.lock())) {
+    scene->NoteChange(GetHandle(), impl, change);
+  }
 }
 
 } // namespace oxygen::scene

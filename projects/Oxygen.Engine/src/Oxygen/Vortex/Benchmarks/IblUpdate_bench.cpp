@@ -46,6 +46,7 @@
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/OxCo/Run.h>
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
+#include <Oxygen/Scene/Types/Revisions.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsService.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsTypes.h>
@@ -348,7 +349,7 @@ namespace {
         = glm::normalize(glm::vec3(std::cos(angle), 0.0F, std::sin(angle)));
       state.light_revision = index + 1U;
       if (authoring) {
-        state.authoring_revision = index + 1U;
+        state.authored_revision = scene::AuthoredRevision { index + 1U };
       }
       if (scheduled) {
         state.view_products.atmosphere_lights.at(1).direction_to_light_ws

@@ -6,7 +6,11 @@
 
 #pragma once
 
+#include <bitset>
+#include <cstddef>
+#include <memory>
 #include <type_traits>
+#include <utility>
 
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Composition/Component.h>
@@ -15,6 +19,24 @@
 #include <Oxygen/Scene/Types/Flags.h>
 
 namespace oxygen::scene::detail {
+
+//! The flags whose value came out differently.
+class DifferentFlags {
+public:
+  auto Add(const SceneNodeFlags flag) noexcept -> void
+  {
+    flags_.set(static_cast<std::size_t>(flag));
+  }
+  [[nodiscard]] auto HasAny() const noexcept -> bool { return flags_.any(); }
+  template <typename... Flags>
+  [[nodiscard]] auto HasAnyOf(const Flags... flags) const noexcept -> bool
+  {
+    return (flags_[static_cast<std::size_t>(flags)] || ...);
+  }
+
+private:
+  std::bitset<static_cast<std::size_t>(SceneNodeFlags::kCount)> flags_;
+};
 
 class NodeData final : public Component {
   OXYGEN_COMPONENT(NodeData)
@@ -26,6 +48,7 @@ public:
 
   explicit NodeData(const Flags& flags)
     : flags_(flags)
+    , flags_of_last_update_(flags)
   {
   }
 
@@ -36,20 +59,11 @@ public:
   auto operator=(const NodeData&) -> NodeData& = delete;
   auto operator=(NodeData&&) -> NodeData& = delete;
 
-  //! Move constructor.
-  /*!
-   Although, classes in the class hierarchy may be well written, and do not
-   touch the fields of the derived classes, we opt for a safer move that
-   silences warnings with minimum risks and (theoretically) no performance
-   impact. The lambda helper functions will safely move and rest the \p other
-   fields, and ensure that it is left in a well-defined state. Compilers will
-   optimize out the boilerplate and it won't make a difference in release
-   builds, but the code is much more reliable this way.
-  */
+  //! Leaves \p other with flags that say nothing.
   NodeData(NodeData&& other) noexcept
-    : Component(std::move(other))
-    , flags_(
-        [](auto& src) { return std::exchange(src.flags_, kMovedFlags); }(other))
+    : Component(std::move(static_cast<Component&>(other)))
+    , flags_(std::exchange(other.flags_, kMovedFlags))
+    , flags_of_last_update_(other.flags_of_last_update_)
   {
   }
 
@@ -92,15 +106,26 @@ public:
     return WriteResult<FlagsChange>::Changed();
   }
 
-  //! Takes the inherited flags from the parent again, with the next update.
-  // NOLINTNEXTLINE(*-convert-member-functions-to-static)
-  auto InheritAnew(WriteKey /*key*/) noexcept -> WriteResult<FlagsChange>
-  {
-    return WriteResult<FlagsChange>::Changed();
-  }
-
-  //! For the update of the scene, which works out what the flags come to.
+  //! For the update of the scene, which works out what is inherited.
   auto EffectiveFlags(WriteKey /*key*/) noexcept -> Flags& { return flags_; }
+
+  //! Makes the flags that wait effective, and says which are others than after
+  //! the last update.
+  auto ApplyPending(WriteKey /*key*/) noexcept -> DifferentFlags
+  {
+    for (const auto flag : flags_.dirty_flags()) {
+      flags_.ProcessDirtyFlag(flag);
+    }
+    auto different = DifferentFlags {};
+    for (const auto& [flag, value] : flags_) {
+      if (value.GetEffectiveValue()
+        != flags_of_last_update_.GetEffectiveValue(flag)) {
+        different.Add(flag);
+      }
+    }
+    flags_of_last_update_ = flags_;
+    return different;
+  }
 
   [[nodiscard]] auto IsCloneable() const noexcept -> bool override
   {
@@ -116,6 +141,7 @@ private:
     SceneNodeFlags::kVisible, SceneFlag {}.SetEffectiveValueBit(false));
 
   Flags flags_;
+  Flags flags_of_last_update_;
 };
 
 } // namespace oxygen::scene::detail

@@ -46,8 +46,8 @@
 #include <Oxygen/OxCo/Event.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
-#include <Oxygen/Scene/Light/DirectionalLightResolver.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
@@ -208,21 +208,24 @@ namespace {
     };
   }
 
-  auto ApplyLocalFogVolume(
-    scene::SceneNode& node, const world::LocalFogVolumeRecord& rec) -> bool
+  auto ApplyLocalFogVolume(scene::SceneNode& node,
+    const world::LocalFogVolumeRecord& rec, scene::EditError& error) -> bool
   {
-    return node.GetLocalFog().Replace({
-      .enabled = rec.enabled != 0U,
-      .radial_fog_extinction = rec.radial_fog_extinction,
-      .height_fog_extinction = rec.height_fog_extinction,
-      .height_fog_falloff = rec.height_fog_falloff,
-      .height_fog_offset = rec.height_fog_offset,
-      .fog_phase_g = rec.fog_phase_g,
-      .fog_albedo = { rec.fog_albedo[0], rec.fog_albedo[1], rec.fog_albedo[2] },
-      .fog_emissive
-      = { rec.fog_emissive[0], rec.fog_emissive[1], rec.fog_emissive[2] },
-      .sort_priority = rec.sort_priority,
-    });
+    return node.GetLocalFog().Replace(
+      {
+        .enabled = rec.enabled != 0U,
+        .radial_fog_extinction = rec.radial_fog_extinction,
+        .height_fog_extinction = rec.height_fog_extinction,
+        .height_fog_falloff = rec.height_fog_falloff,
+        .height_fog_offset = rec.height_fog_offset,
+        .fog_phase_g = rec.fog_phase_g,
+        .fog_albedo
+        = { rec.fog_albedo[0], rec.fog_albedo[1], rec.fog_albedo[2] },
+        .fog_emissive
+        = { rec.fog_emissive[0], rec.fog_emissive[1], rec.fog_emissive[2] },
+        .sort_priority = rec.sort_priority,
+      },
+      &error);
   }
 
   //! Awaits a loader callback; the callback may run before the await.
@@ -248,37 +251,42 @@ namespace {
 
   //! Attaches or replaces the node's camera.
   auto ApplyCamera(scene::SceneNode& node,
-    const world::PerspectiveCameraRecord& record) -> bool
+    const world::PerspectiveCameraRecord& record, scene::EditError& error)
+    -> bool
   {
     return node.GetCamera<scene::PerspectiveCamera>().Replace(
-      MakePerspectiveCamera(record));
+      MakePerspectiveCamera(record), &error);
   }
 
   auto ApplyCamera(scene::SceneNode& node,
-    const world::OrthographicCameraRecord& record) -> bool
+    const world::OrthographicCameraRecord& record, scene::EditError& error)
+    -> bool
   {
     return node.GetCamera<scene::OrthographicCamera>().Replace(
-      MakeOrthographicCamera(record));
+      MakeOrthographicCamera(record), &error);
   }
 
   //! Attaches or replaces the node's light.
-  auto ApplyLight(
-    scene::SceneNode& node, const world::DirectionalLightRecord& record) -> bool
+  auto ApplyLight(scene::SceneNode& node,
+    const world::DirectionalLightRecord& record, scene::EditError& error)
+    -> bool
   {
     return node.GetLight<scene::DirectionalLight>().Replace(
-      MakeDirectionalLight(record));
+      MakeDirectionalLight(record), &error);
   }
 
-  auto ApplyLight(scene::SceneNode& node, const world::PointLightRecord& record)
-    -> bool
+  auto ApplyLight(scene::SceneNode& node, const world::PointLightRecord& record,
+    scene::EditError& error) -> bool
   {
-    return node.GetLight<scene::PointLight>().Replace(MakePointLight(record));
+    return node.GetLight<scene::PointLight>().Replace(
+      MakePointLight(record), &error);
   }
 
-  auto ApplyLight(scene::SceneNode& node, const world::SpotLightRecord& record)
-    -> bool
+  auto ApplyLight(scene::SceneNode& node, const world::SpotLightRecord& record,
+    scene::EditError& error) -> bool
   {
-    return node.GetLight<scene::SpotLight>().Replace(MakeSpotLight(record));
+    return node.GetLight<scene::SpotLight>().Replace(
+      MakeSpotLight(record), &error);
   }
 
   //! What a host's changes name, by position: live nodes and LOD policies.
@@ -646,11 +654,13 @@ namespace {
     {
       using data::schema::ComponentId;
       const auto& asset = SceneOf(occurrence);
+      auto error = scene::EditError {};
       const auto check
         = [&](const bool applied, const std::string_view kind) -> void {
         if (!applied) {
           Issue(asset, issue_codes::kComponentNotAttached, composed.index,
-            fmt::format("cannot attach the {}", kind));
+            fmt::format("cannot attach the {}: {}: {}", kind, error.field,
+              error.message));
         }
       };
       const auto wanted = [only](const ComponentId component) -> bool {
@@ -661,26 +671,27 @@ namespace {
       }
       if (wanted(ComponentId::kPerspectiveCamera)
         && composed.perspective_camera.has_value()) {
-        check(ApplyCamera(node, *composed.perspective_camera), "camera");
+        check(ApplyCamera(node, *composed.perspective_camera, error), "camera");
       }
       if (wanted(ComponentId::kOrthographicCamera)
         && composed.orthographic_camera.has_value()) {
-        check(ApplyCamera(node, *composed.orthographic_camera), "camera");
+        check(
+          ApplyCamera(node, *composed.orthographic_camera, error), "camera");
       }
       if (wanted(ComponentId::kDirectionalLight)
         && composed.directional_light.has_value()) {
-        check(ApplyLight(node, *composed.directional_light), "light");
+        check(ApplyLight(node, *composed.directional_light, error), "light");
       }
       if (wanted(ComponentId::kPointLight)
         && composed.point_light.has_value()) {
-        check(ApplyLight(node, *composed.point_light), "light");
+        check(ApplyLight(node, *composed.point_light, error), "light");
       }
       if (wanted(ComponentId::kSpotLight) && composed.spot_light.has_value()) {
-        check(ApplyLight(node, *composed.spot_light), "light");
+        check(ApplyLight(node, *composed.spot_light, error), "light");
       }
       if (wanted(ComponentId::kLocalFogVolume)
         && composed.local_fog_volume.has_value()) {
-        check(ApplyLocalFogVolume(node, *composed.local_fog_volume),
+        check(ApplyLocalFogVolume(node, *composed.local_fog_volume, error),
           "local fog volume");
       }
     }
@@ -1385,12 +1396,6 @@ auto Instantiate(SceneInstantiationRequest request,
   co_await instantiator.Compose(request.asset);
   instantiator.Build();
   result.nodes = instantiator.RootNodes();
-  try {
-    target.GetDirectionalLightResolver().Validate();
-  } catch (const std::exception& error) {
-    instantiator.Issue(
-      asset, issue_codes::kLightsInvalid, std::nullopt, error.what());
-  }
   ApplyStartingCamera(instantiator, asset, target);
   result.input_contexts
     = co_await LoadStartingInputContexts(instantiator, asset);
@@ -1438,12 +1443,6 @@ auto InstantiateUnder(InstanceRequest request, content::IAssetLoader& loader)
     std::move(changes), std::move(host), std::move(ancestors));
   instantiator.Build();
   result.nodes = instantiator.RootNodes();
-  try {
-    request.target->GetDirectionalLightResolver().Validate();
-  } catch (const std::exception& error) {
-    instantiator.Issue(
-      request.source, issue_codes::kLightsInvalid, std::nullopt, error.what());
-  }
   instantiator.AttachScripts();
   co_return result;
 }

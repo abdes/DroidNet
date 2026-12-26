@@ -25,6 +25,7 @@
 #include <stdlib.h>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -62,6 +63,7 @@
 #include <Oxygen/Scene/Environment/SkySphere.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
+#include <Oxygen/Scene/Types/Revisions.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsService.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsTypes.h>
@@ -577,8 +579,8 @@ namespace {
     auto AuthorFogLuminance(FogInterface& fog, const glm::vec3& luminance)
       -> void
     {
+      const auto authoring = scene->BeginAuthoring();
       fog.SetFogInscatteringLuminance(luminance);
-      scene->NotifyEnvironmentAuthoringChange();
     }
 
     auto AddSkySphere() -> SkySphereInterface
@@ -1049,6 +1051,7 @@ namespace {
     Sky().SetSource(SkyLightSource::kCapturedScene);
     Sky().SetSpecularIntensity(0.0F);
     Material(MaterialDomain::kOpaque, kRoughDielectric);
+    const auto authoring = scene->BeginAuthoring();
     auto sphere = AddSkySphere();
     sphere.SetSource(scene::environment::SkySphereSource::kSolidColor);
     sphere.SetSolidColorRgb(glm::vec3(1.0F));
@@ -1066,13 +1069,11 @@ namespace {
 
     sphere.SetIntensity(0.25F);
     sphere.SetTintRgb(glm::vec3(2.0F));
-    scene->NotifyEnvironmentAuthoringChange();
     ASSERT_NO_FATAL_FAILURE(RenderDeferred(1U));
     EXPECT_EQ(SkyState().published_revision, solid.published_revision);
 
     sphere.SetSource(scene::environment::SkySphereSource::kCubemap);
     sphere.SetCubemapResource(AddUniformCube({ 2, 2, 2, 1 }));
-    scene->NotifyEnvironmentAuthoringChange();
     ASSERT_NO_FATAL_FAILURE(RenderDeferred());
     const auto cube = SkyState();
     EXPECT_TRUE(cube.usable);
@@ -1084,7 +1085,6 @@ namespace {
     // The uniform cube delivers 2 pi lux upward; calibrating it to 4 pi lux
     // doubles the radiance that lights the scene.
     sphere.SetIlluminanceLux(4.0F * std::numbers::pi_v<float>);
-    scene->NotifyEnvironmentAuthoringChange();
     ASSERT_NO_FATAL_FAILURE(RenderDeferred());
     const auto calibrated = SkyState();
     EXPECT_EQ(calibrated.gpu_validation, SkyLightGpuValidation::kValid);
@@ -1124,8 +1124,8 @@ namespace {
     // LDR radiance never lights the scene, calibrated or not.
     EXPECT_TRUE(HasIssue("ibl.unavailable"));
 
+    const auto authoring = scene->BeginAuthoring();
     sphere.SetIlluminanceLux(0.0F);
-    scene->NotifyEnvironmentAuthoringChange();
     ASSERT_NO_FATAL_FAILURE(RenderDeferred(1U));
     EXPECT_FALSE(HasIssue("sky.uncalibrated"));
   }
@@ -1669,7 +1669,7 @@ namespace {
         EXPECT_NEAR(actual[c], component, component * 0.0001F);
       }
       EXPECT_EQ(published_->revision, previous + 1U);
-      EXPECT_EQ(scene->GetEnvironmentAuthoringRevision(), 2U * edit);
+      EXPECT_EQ(scene->GetAuthoredRevision().get(), edit);
     }
     RecordProperty("immediate_authoring_batches", kBatches);
   }
@@ -1753,7 +1753,11 @@ namespace {
   {
     auto fog = UseCapturedFogIrradiance();
     ASSERT_NO_FATAL_FAILURE(RenderDeferred());
-    scene->NotifyEnvironmentAuthoringChange();
+    {
+      // Of the kind that the sky does not care about.
+      const auto authoring = scene->BeginAuthoring();
+      std::ignore = scene->CreateNode("Crate");
+    }
     ASSERT_NO_FATAL_FAILURE(RenderDeferred(1U));
     fog.SetFogInscatteringLuminance(glm::vec3(4.0F));
     ASSERT_NO_FATAL_FAILURE(RenderDeferred(1U));
@@ -1864,7 +1868,7 @@ namespace {
       sky_light.source = environment::kSkyLightSourceSpecifiedCubemap;
       sky_light.cubemap_resource = cube;
       sky_light.source_cubemap_angle_radians = 0.25F;
-      state.authoring_revision = authoring ? 1U : 0U;
+      state.authored_revision = scene::AuthoredRevision { authoring ? 1U : 0U };
       use_frame(failure_frame);
       env::IblProcessor::RefreshState rejected;
       const auto failures = HeapAllocationFailure::RejectedCount();
@@ -2067,6 +2071,7 @@ namespace {
     // Each source adds to the previous one's environment.
     for (unsigned source = 0; source < 3; ++source) {
       auto ev = 0.0F;
+      const auto authoring = scene->BeginAuthoring();
       if (source == 0) {
         Sky().SetCubemapResource(AddCube(32U,
           [](const std::uint32_t face, const std::uint32_t x,
@@ -2094,7 +2099,6 @@ namespace {
       }
       Sky().SetDiffuseIntensity(1);
       Sky().SetSpecularIntensity(1);
-      scene->NotifyEnvironmentAuthoringChange();
       for (const float metallic : { 0.0F, 1.0F }) {
         for (const float roughness : { .2F, .6F, 1.0F }) {
           const auto capture = source == 2 && metallic == 1 && roughness == .6F

@@ -12,6 +12,7 @@
 #include <fstream>
 #include <ios>
 #include <memory>
+#include <optional>
 #include <ratio>
 #include <string>
 #include <thread>
@@ -201,6 +202,9 @@ namespace {
           renderer_->OnFrameEnd(observer_ptr { &frame });
           Backend().EndFrame(current, slot);
         });
+        const auto authoring = mode == Mode::kAuthoring
+          ? std::optional { scene->BeginAuthoring() }
+          : std::nullopt;
         const auto phase = mode == Mode::kStatic ? 0U : index;
         const auto angle = 0.2F + (static_cast<float>(phase) * 0.0003F);
         ASSERT_TRUE(recipe.sun.GetTransform().SetLocalRotation(
@@ -211,9 +215,6 @@ namespace {
             glm::normalize(glm::vec3(-0.4F, 0.1F, -0.5F)))));
         fog.SetExtinctionSigmaTPerMeter(
           0.001F + (static_cast<float>(phase) * 0.0000001F));
-        if (mode == Mode::kAuthoring) {
-          scene->NotifyEnvironmentAuthoringChange();
-        }
         scene->Update();
         scene->SyncObservers();
         if (index == 0U) {

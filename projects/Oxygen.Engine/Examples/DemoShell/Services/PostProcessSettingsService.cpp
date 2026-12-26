@@ -1127,6 +1127,8 @@ auto PostProcessSettingsService::SyncScenePostProcessState() -> void
   if (!scene_ || !state_initialized_) {
     return;
   }
+  // Whoever works with the panel is a person.
+  const auto authoring = scene_->BeginAuthoring();
   auto post = scene_->GetPostProcessVolume();
   post.Ensure();
   post.SetExposureSettings(state_.exposure);

@@ -22,9 +22,11 @@
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Composition/ComponentStore.h>
 #include <Oxygen/Composition/Typed.h>
+#include <Oxygen/Scene/Detail/RevisionCounter.h>
 #include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Environment/EnvironmentSystem.h>
+#include <Oxygen/Scene/Light/LightCommon.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/Revisions.h>
@@ -134,6 +136,23 @@ public:
   }
 };
 
+//! As long as it lives, all changes of the scene are noted as those of a
+//! person, and not of the game.
+class [[nodiscard]] AuthoringScope {
+public:
+  OXGN_SCN_API ~AuthoringScope();
+
+  OXYGEN_MAKE_NON_COPYABLE(AuthoringScope)
+  AuthoringScope(AuthoringScope&&) noexcept = default;
+  auto operator=(AuthoringScope&&) -> AuthoringScope& = delete;
+
+private:
+  friend class Scene;
+  explicit AuthoringScope(const std::shared_ptr<Scene>& scene) noexcept;
+
+  std::weak_ptr<Scene> scene_;
+};
+
 //! Root of the Oxygen scene graph.
 /*!
  Scene is the root of the Oxygen scene graph and the central manager for all
@@ -231,14 +250,45 @@ public:
   OXGN_SCN_NDAPI auto GetVolumetricClouds() & noexcept
     -> VolumetricCloudsInterface;
 
-  //! Another one after each update in which this system was changed, came or
-  //! went.
+  //=== Revisions ===--------------------------------------------------------//
+
+  // The update counts them. Each is another one when one of its kind is
+  // different, new or gone since the update before. Those of a single shape or
+  // light are in its component.
+
+  [[nodiscard]] auto GetLookRevision() const noexcept -> LookRevision
+  {
+    return looks_.Last();
+  }
+  [[nodiscard]] auto GetPlaceRevision() const noexcept -> PlaceRevision
+  {
+    return places_.Last();
+  }
+  template <LightType T>
+  [[nodiscard]] auto GetLightRevision() const noexcept -> LightRevision
+  {
+    return lights_.Last(T::ClassTypeId());
+  }
   template <EnvironmentSystemType T>
   [[nodiscard]] auto GetEnvironmentRevision() const noexcept
     -> EnvironmentRevision
   {
-    return FindEnvironmentRevision(T::ClassTypeId());
+    return systems_.Last(T::ClassTypeId());
   }
+
+  //! Whoever opens the scene for a person says so, once, around all that the
+  //! person does.
+  /*!
+   Such objects can be made inside of each other. When something was changed
+   meanwhile, the next update also gives another `GetAuthoredRevision()`.
+  */
+  OXGN_SCN_NDAPI auto BeginAuthoring() -> AuthoringScope;
+  [[nodiscard]] auto GetAuthoredRevision() const noexcept -> AuthoredRevision
+  {
+    return authored_.Last();
+  }
+
+  //=== Cameras ===----------------------------------------------------------//
 
   //! Makes `node` the camera the scene is viewed through.
   /*!
@@ -256,18 +306,6 @@ public:
    destroyed or no longer has a camera component.
   */
   OXGN_SCN_NDAPI auto ActiveCamera() const noexcept -> std::optional<SceneNode>;
-
-  //! Marks a native/editor environment edit after its scene mutations apply.
-  //! Transient, scene-thread metadata; runtime animation does not call this.
-  auto NotifyEnvironmentAuthoringChange() noexcept -> void
-  {
-    ++environment_authoring_revision_;
-  }
-  [[nodiscard]] auto GetEnvironmentAuthoringRevision() const noexcept
-    -> std::uint64_t
-  {
-    return environment_authoring_revision_;
-  }
 
   //=== Node Factories - Creation ===-----------------------------------------//
 
@@ -484,8 +522,6 @@ public:
    * preserving already queued mutations for the next observer sync.
   */
   OXGN_SCN_API auto CollectMutationsEnd() noexcept -> void;
-  OXGN_SCN_API auto GetDirectionalLightResolver() noexcept
-    -> DirectionalLightResolver&;
   OXGN_SCN_API auto GetDirectionalLightResolver() const noexcept
     -> const DirectionalLightResolver&;
 
@@ -520,14 +556,14 @@ public:
   // High-performance traversal access.
   OXGN_SCN_NDAPI auto Traverse() const -> SceneTraversal;
 
-  //! Makes the changed flags effective, and gives all that moved its place in
-  //! the world.
+  //! Makes the changed flags effective, gives all that moved its place in the
+  //! world, and all that is different another revision.
   OXGN_SCN_API auto Update() noexcept -> void;
 
   //! Whether something changed that the next `Update()` has to look at.
   [[nodiscard]] auto NeedsUpdate() const noexcept -> bool
   {
-    return !changed_nodes_.empty();
+    return needs_update_;
   }
 
   //=== Low-level Access ===--------------------------------------------------//
@@ -603,8 +639,7 @@ private:
   auto CloneNode(SceneNode& original, const std::string& new_name)
     -> std::optional<std::pair<NodeHandle, SceneNodeImpl*>>;
 
-  //! Makes a freshly cloned node part of this scene, and reports its light,
-  //! camera and active scripts.
+  //! Makes a freshly cloned node part of this scene, and notes that it is new.
   /*!
    Its scripts report under the handle of the clone, and their node bindings
    follow the clones; see `ScriptingComponent::RemapNodeBindings()`. A light
@@ -651,29 +686,54 @@ private:
   [[nodiscard]] auto WouldCreateCycle(
     const SceneNode& node, const SceneNode& new_parent) const noexcept -> bool;
 
-  //! Marks the transform as dirty for a node and all its descendants.
-  void MarkSubtreeTransformDirty(const NodeHandle& root_handle);
-
   //! A node of this scene, found.
   struct LiveNode {
     NodeHandle handle;
     SceneNodeImpl* impl { nullptr };
     std::size_t ancestors { 0 };
+    //! Its position among those that changed.
+    std::size_t position { 0 };
   };
 
-  //! Remembers for the next update that the flags or the parent of a node
-  //! changed. Whoever changes a node calls this, or `NoteMoved()`.
-  auto NoteChange(const NodeHandle& handle, SceneNodeImpl& impl) -> void;
-  //! Tells those who watch the scene that a script starts, changes or stops.
+  //! Notes what somebody has changed on a node. This and the one for the
+  //! environment are the only way in: whoever changes something calls one of
+  //! them, and nothing else.
+  template <typename Change>
   auto NoteChange(
-    const NodeHandle& handle, const detail::SlotChange& change) const -> void;
-  //! The same for all scripts of a node that run.
-  auto NoteActiveSlots(const NodeHandle& handle, const SceneNodeImpl& impl,
-    detail::SlotChange::Kind kind) const -> void;
-  //! Remembers for the next update that a node moved.
-  auto NoteMoved(const NodeHandle& handle, SceneNodeImpl& impl) -> void;
+    const NodeHandle& handle, SceneNodeImpl& impl, const Change& change) -> void
+  {
+    NoteWhoDidIt();
+    Remember(handle, impl, change);
+  }
+  auto NoteChange(const SceneEnvironment& environment,
+    const detail::EnvironmentChange& change) -> void;
+  auto NoteWhoDidIt() noexcept -> void;
 
-  [[nodiscard]] auto ChangedNodesParentsFirst() -> std::vector<LiveNode>;
+  // They put down what waits for the update, and what the listeners will hear.
+  // A kind of change that none of them takes does not compile.
+  auto Remember(const NodeHandle& handle, SceneNodeImpl& impl,
+    detail::CreatedChange change) -> void;
+  auto Remember(const NodeHandle& handle, SceneNodeImpl& impl,
+    detail::DestroyedChange change) -> void;
+  auto Remember(const NodeHandle& handle, SceneNodeImpl& impl,
+    detail::ParentChange change) -> void;
+  auto Remember(const NodeHandle& handle, SceneNodeImpl& impl,
+    detail::PlaceChange change) -> void;
+  auto Remember(const NodeHandle& handle, SceneNodeImpl& impl,
+    detail::FlagsChange change) -> void;
+  auto Remember(const NodeHandle& handle, SceneNodeImpl& impl,
+    detail::LookChange change) -> void;
+  auto Remember(const NodeHandle& handle, SceneNodeImpl& impl,
+    const detail::LightChange& change) -> void;
+  auto Remember(const NodeHandle& handle, SceneNodeImpl& impl,
+    const detail::SlotChange& change) -> void;
+  auto RememberActiveSlots(const NodeHandle& handle, SceneNodeImpl& impl,
+    detail::SlotChange::Kind kind) -> void;
+  auto RememberShapeIsGone() noexcept -> void;
+  auto RememberLightIsGone(TypeId light) -> void;
+  auto WaitForUpdate(const NodeHandle& handle, SceneNodeImpl& impl) -> void;
+
+  auto SortChangedNodes() -> void;
   [[nodiscard]] auto CountAncestors(const SceneNodeImpl& node) const
     -> std::size_t;
   template <typename Visit>
@@ -683,6 +743,10 @@ private:
   [[nodiscard]] auto ApplyFlags(const LiveNode& node) -> bool;
   auto InheritFlags(SceneNodeImpl& node) const -> void;
   auto UpdatePlaces(const LiveNode& changed) -> void;
+  auto CountNoted(const LiveNode& node) -> void;
+  auto CountLook(SceneNodeImpl& node) -> void;
+  auto CountPlace(SceneNodeImpl& node) -> void;
+  auto CountLight(SceneNodeImpl& node) -> void;
 
   //! Where a node stands in the world, with all edits made so far.
   struct WorldPlace;
@@ -706,6 +770,18 @@ private:
   std::vector<NodeHandle> root_nodes_;
   //! Those that changed since the last update, each of them once.
   std::vector<NodeHandle> changed_nodes_;
+  bool needs_update_ { false };
+
+  // The update works with these, and keeps them for their memory.
+  std::vector<LiveNode> sorted_nodes_;
+  std::vector<LiveNode> waiting_nodes_;
+
+  detail::RevisionCounter<LookRevision> looks_;
+  detail::RevisionCounter<PlaceRevision> places_;
+  detail::CountersByType<LightRevision> lights_;
+  detail::CountersByType<EnvironmentRevision> systems_;
+  detail::RevisionCounter<AuthoredRevision> authored_;
+  int open_authoring_scopes_ { 0 };
 
   //! What the interfaces of the environment ask of the scene.
   class EnvironmentIsThere;
@@ -719,25 +795,10 @@ private:
   [[nodiscard]] auto Read() const noexcept
     -> std::optional<std::reference_wrapper<const T>>;
 
-  //! Remembers for the next update that a system is another one.
-  auto NoteChange(const SceneEnvironment& environment,
-    const detail::EnvironmentChange& change) -> void;
-  OXGN_SCN_NDAPI auto FindEnvironmentRevision(TypeId system) const noexcept
-    -> EnvironmentRevision;
-  auto UpdateEnvironmentRevisions() noexcept -> void;
-
-  struct SystemRevision {
-    TypeId system { kInvalidTypeId };
-    EnvironmentRevision revision;
-    bool waits_for_update { false };
-  };
-  std::vector<SystemRevision> environment_revisions_;
-  EnvironmentRevision last_environment_revision_;
   //! Always there. Others only see it when it has a system.
   std::unique_ptr<SceneEnvironment> environment_;
   //! Camera node the scene is viewed through; see ActiveCamera().
   NodeHandle active_camera_;
-  std::uint64_t environment_authoring_revision_ { 0U };
 
   LifetimeId lifetime_id_ { 0U };
 
@@ -749,8 +810,8 @@ private:
 
   [[nodiscard]] auto AsMutationCollector() const noexcept
     -> observer_ptr<internal::IMutationCollector>;
-  auto NotifyLightFlagsChanged(const LiveNode& node) const -> void;
-  auto NotifyParentChanged(const NodeHandle& handle) const -> void;
+  auto NotifyLightChanged(
+    const NodeHandle& handle, const SceneNodeImpl& impl) const -> void;
   auto NotifyObservers(SceneMutationMask mutation_type,
     const NodeHandle& node_handle, RuntimeScriptSlotId slot_id,
     observer_ptr<const ScriptingComponent::Slot> slot, uint64_t sequence) const
@@ -769,6 +830,7 @@ private:
   std::unique_ptr<internal::IMutationDispatcher> mutation_dispatcher_;
   std::unique_ptr<DirectionalLightResolver> directional_light_resolver_;
 
+  friend class AuthoringScope;
   friend class SceneNode;
   template <typename Derived, typename Owner> friend class SubInterfaceBase;
   template <typename Derived, typename Owner, typename T>

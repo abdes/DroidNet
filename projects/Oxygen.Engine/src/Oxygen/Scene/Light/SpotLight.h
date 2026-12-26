@@ -70,8 +70,9 @@ OXGN_SCN_NDAPI auto ValidateSettings(const SpotLightSettings& settings)
 
  It is read here, and set through `SceneNode::GetLight<SpotLight>()`.
 */
-class SpotLight final : public Component,
-                        public detail::LightSettingsOwner<SpotLightSettings> {
+class SpotLight final
+  : public Component,
+    public detail::LightSettingsOwner<SpotLight, SpotLightSettings> {
   OXYGEN_COMPONENT(SpotLight)
   OXYGEN_COMPONENT_REQUIRES(detail::TransformComponent)
   OXYGEN_COMPONENT_LISTED
@@ -97,7 +98,7 @@ public:
   }
   [[nodiscard]] auto Clone() const -> std::unique_ptr<Component> override
   {
-    return std::make_unique<SpotLight>(*this);
+    return std::make_unique<SpotLight>(GetSettings());
   }
 
   //! Gets the effective range of the light in world units.

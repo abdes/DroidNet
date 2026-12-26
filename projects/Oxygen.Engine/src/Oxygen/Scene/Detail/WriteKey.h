@@ -47,10 +47,22 @@ public:
 };
 
 // What the scene notes.
+struct CreatedChange { };
+struct DestroyedChange { };
+struct ParentChange { };
 struct FlagsChange { };
 struct PlaceChange { };
 struct LookChange { };
-struct LightChange { };
+struct LightChange {
+  TypeId light;
+};
+//! The change of one kind of light.
+template <typename Light> struct LightKindChange : LightChange {
+  LightKindChange()
+    : LightChange { .light = Light::ClassTypeId() }
+  {
+  }
+};
 struct SlotChange {
   enum class Kind : std::uint8_t {
     kStarted,

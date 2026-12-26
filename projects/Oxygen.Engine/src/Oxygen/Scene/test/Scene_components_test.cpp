@@ -368,9 +368,7 @@ NOLINT_TEST(SceneComponentsTest, AllLampsOfASceneAreTurnedOff)
     [[maybe_unused]] const auto crate = harbour->CreateNode("crate");
   }
   harbour->Update();
-  harbour->SyncObservers();
-  const auto before
-    = harbour->GetMutationDispatchCounters().light_records_coalesced_in;
+  const auto before = harbour->GetLightRevision<PointLight>();
 
   harbour->ForEachNodeWith<PointLight>(
     [&](const NodeHandle& handle, const SceneNodeImpl& /*node*/,
@@ -383,9 +381,9 @@ NOLINT_TEST(SceneComponentsTest, AllLampsOfASceneAreTurnedOff)
   for (const auto& [handle, lamp] : ListedLights(*harbour)) {
     EXPECT_FALSE(lamp->Common().affects_world);
   }
-  harbour->SyncObservers();
-  EXPECT_EQ(harbour->GetMutationDispatchCounters().light_records_coalesced_in,
-    before + kLamps);
+  harbour->Update();
+  EXPECT_EQ(
+    harbour->GetLightRevision<PointLight>().get(), before.get() + kLamps);
 }
 
 } // namespace

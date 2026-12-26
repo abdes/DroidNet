@@ -238,6 +238,7 @@ NOLINT_TEST(PreviewSunController, ReusesAndRestoresAnUntaggedDirectionalExactly)
   EXPECT_FALSE(controller.IsInjected());
   EXPECT_EQ(controller.GetStatus(), PreviewSunStatus::kReusedDirectional);
   controller.Update(*scene, true);
+  scene->Update();
   EXPECT_TRUE(controller.CanEnable(*scene));
   EXPECT_EQ(scene->GetRootNodes().size(), 1U);
   const auto primary = scene->GetDirectionalLightResolver().ResolvePrimarySun();
@@ -270,6 +271,7 @@ NOLINT_TEST(PreviewSunController, ReusesAndRestoresAnUntaggedDirectionalExactly)
   EXPECT_EQ(node.GetTransform().GetLocalPosition(), position);
   EXPECT_EQ(node.GetTransform().GetLocalRotation(), rotation);
   EXPECT_EQ(node.GetTransform().GetLocalScale(), scale);
+  scene->Update();
   EXPECT_FALSE(scene->GetDirectionalLightResolver().ResolvePrimarySun());
 }
 
@@ -487,6 +489,7 @@ NOLINT_TEST(
     disabled.GetAtmosphereLightSlot() == scene::AtmosphereLightSlot::kPrimary);
   EXPECT_EQ(
     disabled.GetAtmosphereLightSlot(), scene::AtmosphereLightSlot::kNone);
+  scene->Update();
   EXPECT_FALSE(scene->GetDirectionalLightResolver().ResolvePrimarySun());
   const auto authored_light = authored.GetLightAs<scene::DirectionalLight>();
   ASSERT_HAS_VALUE(authored_light);

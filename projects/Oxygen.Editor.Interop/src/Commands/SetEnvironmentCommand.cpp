@@ -286,7 +286,6 @@ namespace oxygen::interop::module {
       Apply(scene.GetPostProcessVolume(), post);
       Apply(scene.GetFog(), fog);
       scene.Update();
-      scene.NotifyEnvironmentAuthoringChange();
     };
     auto sources = EnvironmentTextureSources {};
     sources.at(static_cast<std::size_t>(EnvironmentTextureSlot::kMeteringMask))

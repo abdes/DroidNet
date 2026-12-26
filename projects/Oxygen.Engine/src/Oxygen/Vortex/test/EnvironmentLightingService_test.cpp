@@ -1360,10 +1360,7 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
     light_state.source_nodes.at(0).Index(), primary.GetHandle().Index());
   EXPECT_EQ(
     light_state.source_nodes.at(1).Index(), secondary.GetHandle().Index());
-  EXPECT_TRUE(light_state.explicit_slot_claims.at(0));
-  EXPECT_TRUE(light_state.explicit_slot_claims.at(1));
   EXPECT_EQ(light_state.active_light_count, 2U);
-  EXPECT_EQ(light_state.conflict_count, 0U);
   EXPECT_TRUE(light_state.atmosphere_lights.at(0).use_per_pixel_transmittance);
   EXPECT_FALSE(light_state.atmosphere_lights.at(1).use_per_pixel_transmittance);
   EXPECT_NE(light_state.atmosphere_lights.at(0).direct_light_authority_flags
@@ -1552,8 +1549,6 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
   EXPECT_EQ(light_state.source_nodes.at(0).Index(), sun.GetHandle().Index());
   EXPECT_EQ(
     light_state.source_nodes.at(1).Index(), secondary.GetHandle().Index());
-  EXPECT_TRUE(light_state.explicit_slot_claims.at(0));
-  EXPECT_TRUE(light_state.explicit_slot_claims.at(1));
 }
 
 NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
@@ -1641,10 +1636,6 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
   EXPECT_EQ(
     light_state.source_nodes.at(0).Index(), traversal_order.front().Index());
   EXPECT_NE(first.GetHandle().Index(), second.GetHandle().Index());
-  EXPECT_EQ(light_state.conflict_count, 0U);
-  EXPECT_EQ(light_state.first_conflict_slot,
-    oxygen::vortex::environment::kInvalidAtmosphereLightSlot);
-  EXPECT_TRUE(light_state.explicit_slot_claims.at(0));
 }
 
 NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
@@ -1704,8 +1695,6 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
   EXPECT_TRUE(light_state.atmosphere_lights.at(0).enabled);
   EXPECT_FALSE(light_state.atmosphere_lights.at(1).enabled);
   EXPECT_EQ(light_state.source_nodes.at(0).Index(), sun.GetHandle().Index());
-  EXPECT_TRUE(light_state.explicit_slot_claims.at(0));
-  EXPECT_FALSE(light_state.explicit_slot_claims.at(1));
   EXPECT_EQ(light_state.active_light_count, 1U);
 }
 
@@ -1762,15 +1751,18 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
   const auto capture_key
     = oxygen::vortex::environment::internal::HashSkyCaptureInputs(
       service.InspectAtmosphereState());
-  scene->NotifyEnvironmentAuthoringChange();
-  scene->NotifyEnvironmentAuthoringChange();
+  {
+    const auto authoring = scene->BeginAuthoring();
+    std::ignore = scene->CreateNode("Crate");
+  }
+  scene->Update();
   std::ignore
     = oxygen::graphics::testing::SubmitCommands(*graphics_, "Authoring intent",
       [&](oxygen::graphics::CommandRecorder& recorder)
         -> oxygen::ShaderVisibleIndex {
         return service.PublishEnvironmentBindings(ctx, recorder);
       });
-  EXPECT_EQ(service.InspectAtmosphereState().authoring_revision, 2U);
+  EXPECT_EQ(service.InspectAtmosphereState().authored_revision.get(), 1U);
   EXPECT_EQ(
     service.InspectAtmosphereState().stable_revision, base_stable_revision);
   EXPECT_EQ(oxygen::vortex::environment::internal::HashSkyCaptureInputs(
@@ -1795,7 +1787,7 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
 
   ASSERT_TRUE(primary.GetLight<oxygen::scene::DirectionalLight>()
       .SetUsePerPixelAtmosphereTransmittance(true));
-  scene->SyncObservers();
+  scene->Update();
 
   std::ignore = oxygen::graphics::testing::SubmitCommands(*graphics_,
     "Vortex test", [&](oxygen::graphics::CommandRecorder& recorder) -> auto {
@@ -1812,6 +1804,7 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
 
   auto atmosphere = scene->GetSkyAtmosphere();
   atmosphere.SetTraceSampleCountScale(2.0F);
+  scene->Update();
 
   std::ignore = oxygen::graphics::testing::SubmitCommands(*graphics_,
     "Vortex test", [&](oxygen::graphics::CommandRecorder& recorder) -> auto {

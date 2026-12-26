@@ -130,6 +130,7 @@ m_gtest_program(
     "Scene_graph_test.cpp"
     "Scene_nodes_test.cpp"
     "Scene_reparent_test.cpp"
+    "Scene_revisions_test.cpp"
     "Scene_traversal_basic_test.cpp"
     "Scene_update_test.cpp"
 )

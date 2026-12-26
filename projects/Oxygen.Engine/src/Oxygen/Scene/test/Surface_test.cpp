@@ -20,13 +20,11 @@
 #include <Oxygen/Data/SourceOrigin.h>
 #include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Data/Vertex.h>
-#include <Oxygen/Scene/Detail/GraphData.h>
 #include <Oxygen/Scene/Detail/RenderableComponent.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
-#include <Oxygen/Scene/test/SceneTest.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace {
@@ -40,7 +38,6 @@ using oxygen::data::SurfaceId;
 using oxygen::data::pak::geometry::LodPolicyRecord;
 using oxygen::data::pak::geometry::LodPolicyType;
 using oxygen::data::pak::geometry::SurfaceDesc;
-using oxygen::scene::testing::Present;
 
 //! A two-LOD geometry binding one submesh per LOD to each surface of `order`.
 /*!
@@ -346,12 +343,9 @@ NOLINT_TEST(SurfaceTest, EachDifferenceOfTheLookIsNoted)
     MakeGeometry(AssetKey::FromVirtualPath("/mesh.ogeo"), ids));
   const auto material = MaterialAsset::CreateDebug();
   const auto is_noted = [&] -> bool {
-    const auto waits = Present(node.GetImpl())
-                         .get()
-                         .GetComponent<oxygen::scene::detail::GraphData>()
-                         .WaitsForUpdate();
+    const auto is_noted = scene->NeedsUpdate();
     scene->Update();
-    return waits;
+    return is_noted;
   };
   scene->Update();
 

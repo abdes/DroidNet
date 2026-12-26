@@ -79,7 +79,8 @@ OXGN_SCN_NDAPI auto ValidateSettings(const DirectionalLightSettings& settings)
 // ROADMAP.md#ev01-celestial-motion
 class DirectionalLight final
   : public Component,
-    public detail::LightSettingsOwner<DirectionalLightSettings> {
+    public detail::LightSettingsOwner<DirectionalLight,
+      DirectionalLightSettings> {
   OXYGEN_COMPONENT(DirectionalLight)
   OXYGEN_COMPONENT_REQUIRES(detail::TransformComponent)
   OXYGEN_COMPONENT_LISTED
@@ -105,7 +106,7 @@ public:
   }
   [[nodiscard]] auto Clone() const -> std::unique_ptr<Component> override
   {
-    return std::make_unique<DirectionalLight>(*this);
+    return std::make_unique<DirectionalLight>(GetSettings());
   }
 
   //! Gets the light source angle in radians.

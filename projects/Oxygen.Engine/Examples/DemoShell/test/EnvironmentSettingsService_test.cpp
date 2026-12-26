@@ -383,21 +383,21 @@ NOLINT_TEST_F(
     .force_environment_override = false,
   });
   service_.ApplyPendingChanges();
-  const auto before = scene->GetEnvironmentAuthoringRevision();
+  const auto before = scene->GetAuthoredRevision().get();
   service_.BeginUpdate();
   service_.SetSunAzimuthDeg(25.0F);
   service_.SetSunElevationDeg(15.0F);
   service_.SetFogExtinctionSigmaTPerMeter(0.01F);
   service_.EndUpdate();
-  EXPECT_EQ(scene->GetEnvironmentAuthoringRevision(), before);
+  EXPECT_EQ(scene->GetAuthoredRevision().get(), before);
   service_.ApplyPendingChanges();
-  EXPECT_EQ(scene->GetEnvironmentAuthoringRevision(), before + 1U);
+  EXPECT_EQ(scene->GetAuthoredRevision().get(), before + 1U);
   service_.ApplyPendingChanges();
-  EXPECT_EQ(scene->GetEnvironmentAuthoringRevision(), before + 1U);
+  EXPECT_EQ(scene->GetAuthoredRevision().get(), before + 1U);
   ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().SetIntensityLux(2500.0F));
   scene->Update();
   scene->SyncObservers();
-  EXPECT_EQ(scene->GetEnvironmentAuthoringRevision(), before + 1U);
+  EXPECT_EQ(scene->GetAuthoredRevision().get(), before + 1U);
 }
 
 NOLINT_TEST_F(EnvironmentSettingsServiceTest,
@@ -1875,13 +1875,13 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
   EXPECT_FALSE(RequireDirectionalLight(candidate).GetAtmosphereLightSlot()
     == scene::AtmosphereLightSlot::kPrimary);
 
-  const auto preview_authoring_before
-    = scene->GetEnvironmentAuthoringRevision();
+  scene->Update();
+  const auto preview_authored_before = scene->GetAuthoredRevision().get();
   service_.SetPreviewSunEnabled(true);
-  EXPECT_EQ(scene->GetEnvironmentAuthoringRevision(), preview_authoring_before);
+  EXPECT_EQ(scene->GetAuthoredRevision().get(), preview_authored_before);
   service_.ApplyPendingChanges();
-  EXPECT_EQ(
-    scene->GetEnvironmentAuthoringRevision(), preview_authoring_before + 1U);
+  scene->Update();
+  EXPECT_EQ(scene->GetAuthoredRevision().get(), preview_authored_before + 1U);
   EXPECT_EQ(service_.GetPresetIndex(), -2);
   EXPECT_TRUE(service_.IsPreviewSunActive());
   EXPECT_EQ(service_.GetSunSourceDescription(),
@@ -1895,8 +1895,8 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
 
   service_.SetPreviewSunEnabled(false);
   service_.ApplyPendingChanges();
-  EXPECT_EQ(
-    scene->GetEnvironmentAuthoringRevision(), preview_authoring_before + 2U);
+  scene->Update();
+  EXPECT_EQ(scene->GetAuthoredRevision().get(), preview_authored_before + 2U);
   EXPECT_EQ(service_.GetPresetIndex(), -2);
   EXPECT_FALSE(service_.IsPreviewSunActive());
   EXPECT_FALSE(RequireDirectionalLight(candidate).GetAtmosphereLightSlot()
@@ -2097,6 +2097,7 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
       scene::AtmosphereLightSlot::kPrimary);
     EXPECT_EQ(service_.GetSunAtmosphereLightSlot(),
       static_cast<int>(scene::AtmosphereLightSlot::kPrimary));
+    scene->Update();
     const auto primary
       = scene->GetDirectionalLightResolver().ResolvePrimarySun();
     if (!primary.has_value()) {
@@ -2238,6 +2239,7 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
       ASSERT_TRUE(
         authored.GetLight<scene::DirectionalLight>().SetAtmosphereLightSlot(
           scene::AtmosphereLightSlot::kPrimary));
+      scene->Update();
       scene->SyncObservers();
       const auto primary
         = scene->GetDirectionalLightResolver().ResolvePrimarySun();

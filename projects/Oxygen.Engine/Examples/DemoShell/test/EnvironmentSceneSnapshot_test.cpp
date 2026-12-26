@@ -178,6 +178,7 @@ NOLINT_TEST_F(EnvironmentSceneSnapshotTest,
   EXPECT_EQ(sun->GetTransform().GetLocalRotation(), original_rotation);
   EXPECT_EQ(
     sun->GetTransform().GetLocalPosition(), glm::vec3(3.0F, 4.0F, 5.0F));
+  scene_->Update();
   const auto after = scene_->GetDirectionalLightResolver().ResolvePrimarySun();
   ASSERT_HAS_VALUE(after);
   EXPECT_LT(

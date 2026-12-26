@@ -263,7 +263,6 @@ namespace oxygen::interop::module {
       }
       context.Scene->Update();
       context.Scene->SyncObservers();
-      context.Scene->NotifyEnvironmentAuthoringChange();
     }
 
   private:
@@ -284,10 +283,9 @@ namespace oxygen::interop::module {
       if (!context.Scene) return;
       auto node = context.Scene->GetNode(node_);
       if (!node || !node->IsAlive()) return;
-      const bool detached = node->DetachLight();
+      node->DetachLight();
       context.Scene->Update();
       context.Scene->SyncObservers();
-      if (detached) context.Scene->NotifyEnvironmentAuthoringChange();
     }
 
   private:

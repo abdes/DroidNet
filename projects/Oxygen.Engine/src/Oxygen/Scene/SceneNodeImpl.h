@@ -197,8 +197,9 @@ public:
   //! Checks whether the node's transform requires recalculation.
   OXGN_SCN_NDAPI auto IsTransformDirty() const noexcept -> bool;
 
-  //! Updates the node's world transformation matrices.
-  OXGN_SCN_API auto UpdateTransforms(const Scene& scene) -> void;
+  //! Updates the node's world transformation matrices. True when its place in
+  //! the world came out differently.
+  OXGN_SCN_API auto UpdateTransforms(const Scene& scene) -> bool;
 
   //=== Cloning Support ===---------------------------------------------------//
 

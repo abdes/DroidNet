@@ -2,7 +2,7 @@
 
 - **Purpose:** Deliver
   [scene changes](../design/proposals/scene-changes/README.md).
-- **Status:** In progress on the branch `feature/scene-changes`. S4 is next.
+- **Status:** In progress on the branch `feature/scene-changes`. S5 is next.
 - **Reviewed:** Not yet
 
 At the end, whatever changes in a scene is noted, because C++ refuses to change
@@ -29,7 +29,7 @@ The slicing is final.
 | S1                | Lights, flags and scripts change only through their interface              | -     | 1 session | Done        | [Tests](#s1-lights-flags-and-scripts)          |
 | S2                | So do cameras, fog volumes and instances, and a node is only to read       | S1    | 1 session | Done        | [Tests](#s2-cameras-fog-volumes-and-instances) |
 | S3                | So does the environment                                                    | S1    | 1 session | Done        | [Tests](#s3-the-environment)                   |
-| S4                | The update counts revisions, the sun compares, and tools say who edits     | S2,S3 | 1 session | Not started | -                                              |
+| S4                | The update counts revisions, the sun compares, and tools say who edits     | S2,S3 | 1 session | Done        | [Tests](#s4-revisions)                         |
 | S5                | A teleport is no movement, and listeners hear exactly what the design says | S4    | 1 session | Not started | -                                              |
 | Full verification | Once, for the whole feature                                                | S5    | -         | Not started | -                                              |
 
@@ -133,6 +133,15 @@ sky asks for revisions before it collects its values.
 
 - P1, P3 to P7, P10, P12 and P15 pass.
 - P16 has run, and its numbers are in the design.
+
+**Proof.** 114 test programs pass, all but those that need a GPU.
+`Scene_revisions_test.cpp` has P1, without teleports and slots, P3 to P5, P7,
+P10 and P12. P6: `Scene_reparent_test.cpp`. P15:
+`DirectionalLightResolver_test.cpp`. The sky in P10 is with the tests that need
+a GPU. P16: `SceneUpdate_bench.cpp`, whose numbers are in the design; in a debug
+build, the update takes nothing from the heap but for the label of the profiler.
+In RenderScene, the sun of a city turns, goes off and on, and comes back as the
+scene has it. The interop is changed, and is built with the full verification.
 
 ## S5: listeners and teleports
 

@@ -359,11 +359,7 @@ auto RunEnabledAtmosphereCreatesRuntimeEnvironmentWithAuthoredValues(
     post_process.display_gamma = 2.4F;
 
     SetEnvironmentCommand command(atmosphere, post_process);
-    const auto authoring_before = scene->GetEnvironmentAuthoringRevision();
     command.Execute(context);
-    if (scene->GetEnvironmentAuthoringRevision() != authoring_before + 1U) {
-      throw std::runtime_error("Environment command did not publish authoring intent");
-    }
 
     result = ReadEnvironmentSnapshot(*scene);
   });
@@ -619,7 +615,6 @@ auto RunSetPropertiesDirectionalLightEditInvalidatesResolvedSun(
 
     attach_command.Execute(context);
     PropertyApplierRegistry::Bootstrap();
-    const auto visibility_revision = scene->GetEnvironmentAuthoringRevision();
     const auto set_visible = [&](const bool visible) -> void {
       SetPropertiesCommand(node.GetHandle(),
         { { ComponentId::kNode, static_cast<std::uint16_t>(NodeField::kVisible),
@@ -629,9 +624,6 @@ auto RunSetPropertiesDirectionalLightEditInvalidatesResolvedSun(
     };
     set_visible(false);
     set_visible(true);
-    if (scene->GetEnvironmentAuthoringRevision() != visibility_revision + 2U) {
-      throw std::runtime_error("Visibility edits did not publish authoring intent");
-    }
 
     scene->Update();
     scene->SyncObservers();

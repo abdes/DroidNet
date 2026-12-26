@@ -71,8 +71,6 @@ namespace issue_codes {
   //! The environment cannot be applied.
   inline constexpr std::string_view kEnvironmentInvalid
     = "scene.environment.invalid";
-  //! The directional lights do not resolve.
-  inline constexpr std::string_view kLightsInvalid = "scene.lights.invalid";
   //! The authored starting camera does not resolve to a node with a camera;
   //! the first camera applies.
   inline constexpr std::string_view kStartingCameraUnresolved

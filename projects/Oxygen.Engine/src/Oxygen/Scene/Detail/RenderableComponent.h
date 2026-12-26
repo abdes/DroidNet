@@ -20,6 +20,7 @@
 #include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
+#include <Oxygen/Scene/Types/Revisions.h>
 #include <Oxygen/Scene/Types/Strong.h>
 #include <Oxygen/Scene/api_export.h>
 
@@ -64,6 +65,26 @@ public:
   // To assign would change it without the scene knowing.
   auto operator=(const RenderableComponent&) -> RenderableComponent& = delete;
   auto operator=(RenderableComponent&&) -> RenderableComponent& = delete;
+
+  // Revisions. The update of the scene counts, and sets them.
+  [[nodiscard]] auto GetLookRevision() const noexcept -> LookRevision
+  {
+    return look_revision_;
+  }
+  auto SetLookRevision(WriteKey /*key*/, const LookRevision revision) noexcept
+    -> void
+  {
+    look_revision_ = revision;
+  }
+  [[nodiscard]] auto GetPlaceRevision() const noexcept -> PlaceRevision
+  {
+    return place_revision_;
+  }
+  auto SetPlaceRevision(WriteKey /*key*/, const PlaceRevision revision) noexcept
+    -> void
+  {
+    place_revision_ = revision;
+  }
 
   // Geometry API
   OXGN_SCN_API auto SetGeometry(
@@ -189,6 +210,9 @@ public:
   [[nodiscard]] auto Clone() const -> std::unique_ptr<Component> override
   {
     auto copy = std::make_unique<RenderableComponent>(*this);
+    // The scene of the copy counts anew.
+    copy->look_revision_ = {};
+    copy->place_revision_ = {};
     return copy;
   }
 
@@ -247,6 +271,9 @@ private:
   template <typename Value>
   auto Override(data::SurfaceId surface, Value SurfaceOverrides::* which,
     Value value) noexcept -> WriteResult<LookChange>;
+
+  LookRevision look_revision_;
+  PlaceRevision place_revision_;
 
   // Preferred data
   std::shared_ptr<const data::GeometryAsset> geometry_asset_;

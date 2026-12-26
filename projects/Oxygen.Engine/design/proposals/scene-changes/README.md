@@ -555,10 +555,10 @@ whether it is still right is a question for a revision, and not for an event:
 
 Two places ask before the update, and need something else than the last picture:
 
-| Who                                      | What it needs                                    | From now on                                                                                                   |
-| ---------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| Loading a scene, or an instance into one | Whether two lights claim to be the same sun      | Goes over the directional lights itself, once for each loading. This finds it also in a scene that is running |
-| The preview sun of the examples          | Which node is the sun, after it has changed this | Asks which light has this role. This is a value of the light, and right at any time                           |
+| Who                                      | What it needs                                    | From now on                                                                                                                                       |
+| ---------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Loading a scene, or an instance into one | Whether two lights claim to be the same sun      | The second light is refused when it is attached, with the name of the first. The loader reports this as an issue, also in a scene that is running |
+| The preview sun of the examples          | Which node is the sun, after it has changed this | Asks which light has this role. This is a value of the light, and right at any time                                                               |
 
 ### Walk through
 
@@ -623,13 +623,12 @@ sequenceDiagram
 ## Limits
 
 It is made for scenes with 100,000 shapes, of which up to 10,000 move in a
-frame. This was not measured yet. [The proof](#proof) has the measurement.
+frame. On a Ryzen 9 9950X, in a release build, the update then takes 2.0 ms.
+With 1,000 that move it takes 0.2 ms, and with none less than 0.1 µs.
 
 - **The work of the update grows with what waits** and what is below it, and not
   with the scene. When nothing waits, it does nothing.
-- **It takes no memory from the heap** once it had its largest frame. Today, it
-  makes [a list for each node](../../../src/Oxygen/Scene/Scene_update.cpp) that
-  waits.
+- **It takes no memory from the heap** once it had its largest frame.
 - **A revision has 64 bits**, so it never starts again. For three on each of
   100,000 shapes, this is 2.4 MB.
 - **A node cannot always keep its place exactly** at another parent. When that
@@ -709,7 +708,7 @@ Around it:
 | Tools                                                     | Say once that a person edits. Their commands do not call for the sky any more, and write the environment, cameras and fog volumes through their interfaces. Two of them compute places in the world themselves, which only the update does from now on |
 | [Physics](../../../src/Oxygen/PhysicsModule)              | Listens to teleports, and puts the body at its new place without a way                                                                                                                                                                                 |
 | [Scripts](../../../src/Oxygen/Scripting)                  | The functions for the environment use its interfaces. `self.params` reads the slot                                                                                                                                                                     |
-| [Loading a scene](../../../src/Oxygen/SceneInstantiation) | Sets lights, cameras, fog volumes, the environment and the record of an instance through their interfaces. It checks the suns itself                                                                                                                   |
+| [Loading a scene](../../../src/Oxygen/SceneInstantiation) | Sets lights, cameras, fog volumes, the environment and the record of an instance through their interfaces, and says why one was refused                                                                                                                |
 | [Examples](../../../Examples)                             | All that write into the environment, cameras and fog volumes, and the panels of the example shell, which say that a person edits. The preview sun asks for the role of a light                                                                         |
 | The renderer                                              | The sky can ask for revisions first, and collects its values only when one is another                                                                                                                                                                  |
 

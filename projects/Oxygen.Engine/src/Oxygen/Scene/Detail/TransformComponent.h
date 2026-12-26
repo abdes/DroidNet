@@ -135,12 +135,13 @@ public:
   OXGN_SCN_NDAPI auto GetWorldMatrix() const -> const Mat4&;
 
   //! Updates world transform from parent's world matrix (used by scene
-  //! graph).
+  //! graph). True when it came out differently.
   OXGN_SCN_API auto UpdateWorldTransform(const Mat4& parent_world_matrix)
-    -> void;
+    -> bool;
 
-  //! Updates world transform for root nodes (no parent).
-  OXGN_SCN_API auto UpdateWorldTransformAsRoot() -> void;
+  //! Updates world transform for root nodes (no parent). True when it came out
+  //! differently.
+  OXGN_SCN_API auto UpdateWorldTransformAsRoot() -> bool;
 
   //! Extracts the world-space position from the world transformation matrix.
   OXGN_SCN_NDAPI auto GetWorldPosition() const -> Vec3;
@@ -195,6 +196,8 @@ protected:
   }
 
 private:
+  auto TakeWorldMatrix(const Mat4& world_matrix) -> bool;
+
   //! Local position (translation) component in local coordinate space.
   alignas(16) Vec3 local_position_ { 0.0F, 0.0F, 0.0F };
 

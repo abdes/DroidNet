@@ -7,6 +7,8 @@
 #pragma once
 #pragma managed(push, off)
 
+#include <tuple>
+
 #include <Oxygen/Core/PhaseRegistry.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
@@ -49,17 +51,14 @@ namespace oxygen::interop::module {
     if (parent_.IsValid()) {
       auto parentNode = context.Scene->GetNode(parent_);
       if (parentNode && parentNode->IsAlive()) {
-        if (context.Scene->ReparentNode(*sceneNode, *parentNode, preserve_)) {
-          context.Scene->NotifyEnvironmentAuthoringChange();
-        }
+        std::ignore
+          = context.Scene->ReparentNode(*sceneNode, *parentNode, preserve_);
       }
       return;
     }
 
     // Reparent to root
-    if (context.Scene->MakeNodeRoot(*sceneNode, preserve_)) {
-      context.Scene->NotifyEnvironmentAuthoringChange();
-    }
+    std::ignore = context.Scene->MakeNodeRoot(*sceneNode, preserve_);
   }
 
 } // namespace oxygen::interop::module

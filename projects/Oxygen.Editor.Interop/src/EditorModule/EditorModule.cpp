@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <optional>
 #include <thread>
 #include <tuple>
 
@@ -736,6 +737,12 @@ namespace oxygen::interop::module {
       .Instances = observer_ptr{instances_.get()},
       .Renderer = renderer ? observer_ptr{ &renderer->get() } : nullptr
     };
+    // All that they change, a person has asked for. The same holds for what
+    // waited for a file until now.
+    std::optional<scene::AuthoringScope> authoring;
+    if (scene_) {
+      authoring.emplace(scene_->BeginAuthoring());
+    }
     command_queue_.DrainIf(
       [](const std::unique_ptr<EditorCommand>& cmd) {
         return cmd &&
@@ -764,6 +771,7 @@ namespace oxygen::interop::module {
     if (co_await ApplyInstancesAsync()) {
       scene_changed_ = true;
     }
+    authoring.reset();
 
     if (active_roots_completion_ && (!asset_requests_ || !asset_requests_->IsRefreshPending())) {
       auto complete = std::move(active_roots_completion_);
@@ -1924,6 +1932,7 @@ namespace oxygen::interop::module {
       if (asset_loader_) {
         co_await asset_loader_->WaitForPendingLoadsAsync();
         if (scene_ && asset_requests_) {
+          const auto authoring = scene_->BeginAuthoring();
           asset_requests_->Drain(*scene_);
         }
       }

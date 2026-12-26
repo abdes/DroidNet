@@ -466,10 +466,24 @@ auto HashSkyCaptureInputs(const StableAtmosphereState& state) -> std::uint64_t
 auto AtmosphereState::Update(const scene::Scene& scene_ref,
   const ResolvedAtmosphereLightState& light_state) -> bool
 {
-  const auto* const environment_systems = scene_ref.GetEnvironment().get();
+  namespace env = scene::environment;
+  state_.authored_revision = scene_ref.GetAuthoredRevision();
+  const auto source = Source {
+    .scene = scene_ref.GetLifetimeId(),
+    .atmosphere = scene_ref.GetEnvironmentRevision<env::SkyAtmosphere>(),
+    .fog = scene_ref.GetEnvironmentRevision<env::Fog>(),
+    .sky_light = scene_ref.GetEnvironmentRevision<env::SkyLight>(),
+    .sky_sphere = scene_ref.GetEnvironmentRevision<env::SkySphere>(),
+    .lights = light_state.revision,
+  };
+  if (source_ == source) {
+    return false;
+  }
+  source_ = source;
 
+  const auto* const environment_systems = scene_ref.GetEnvironment().get();
   auto next = StableAtmosphereState {};
-  next.authoring_revision = scene_ref.GetEnvironmentAuthoringRevision();
+  next.authored_revision = state_.authored_revision;
   next.view_products.atmosphere = BuildAtmosphereModel(environment_systems);
   next.view_products.height_fog = BuildHeightFogModel(environment_systems);
   next.view_products.sky_light = BuildSkyLightModel(environment_systems);
@@ -500,7 +514,6 @@ auto AtmosphereState::Update(const scene::Scene& scene_ref,
     ? state_.stable_revision
     : state_.stable_revision + 1U;
   if (stable_hash == stable_hash_) {
-    state_.authoring_revision = next.authoring_revision;
     return false;
   }
 
@@ -511,6 +524,7 @@ auto AtmosphereState::Update(const scene::Scene& scene_ref,
 
 auto AtmosphereState::Reset() -> void
 {
+  source_.reset();
   stable_hash_ = 0U;
   state_ = StableAtmosphereState {};
 }

@@ -4,6 +4,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <array>
+#include <bit>
+#include <cstdint>
+
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/fwd.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -207,10 +211,10 @@ auto TransformComponent::GetWorldMatrix() const -> const Mat4&
  @param parent_world_matrix The parent object's world transformation matrix.
  @note Clears the dirty flag after computation.
  */
-void TransformComponent::UpdateWorldTransform(const Mat4& parent_world_matrix)
+auto TransformComponent::UpdateWorldTransform(const Mat4& parent_world_matrix)
+  -> bool
 {
-  world_matrix_ = parent_world_matrix * GetLocalMatrix();
-  is_dirty_ = false;
+  return TakeWorldMatrix(parent_world_matrix * GetLocalMatrix());
 }
 
 /*!
@@ -220,11 +224,23 @@ void TransformComponent::UpdateWorldTransform(const Mat4& parent_world_matrix)
 
  @note This should only be called for root nodes in the scene hierarchy.
  */
-void TransformComponent::UpdateWorldTransformAsRoot()
+auto TransformComponent::UpdateWorldTransformAsRoot() -> bool
 {
   // For root nodes, world matrix equals local matrix (identity parent)
-  world_matrix_ = GetLocalMatrix();
+  return TakeWorldMatrix(GetLocalMatrix());
+}
+
+/*!
+ The matrices are compared bit by bit, so that the slowest movement counts.
+*/
+auto TransformComponent::TakeWorldMatrix(const Mat4& world_matrix) -> bool
+{
+  using Bits = std::array<std::uint32_t, sizeof(Mat4) / sizeof(std::uint32_t)>;
+  const bool is_different
+    = std::bit_cast<Bits>(world_matrix) != std::bit_cast<Bits>(world_matrix_);
+  world_matrix_ = world_matrix;
   is_dirty_ = false;
+  return is_different;
 }
 
 /*!

@@ -137,13 +137,14 @@ protected:
     });
   }
 
-  //! Exchanges a component, and notes the change that the new one names.
+  //! Exchanges a component, and notes the changes that the two name.
   template <detail::IsNoted Old, detail::IsNoted New, typename Holder,
     typename... Args>
   auto ReplaceComponent(Holder& holder, Args&&... args) -> void
   {
     holder.template ReplaceComponent<Old, New>(
       detail::WriteKey {}, std::forward<Args>(args)...);
+    owner_->NoteChange(holder, typename Old::Change {});
     owner_->NoteChange(holder, typename New::Change {});
   }
 };

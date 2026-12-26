@@ -601,7 +601,6 @@ NOLINT_TEST_F(SceneCloningComponentTest, ClonedSunKeepsOnlyAFreeAtmosphereSlot)
   EXPECT_EQ(second->get().GetAtmosphereLightSlot(), AtmosphereLightSlot::kNone);
   EXPECT_EQ(
     other->get().GetAtmosphereLightSlot(), AtmosphereLightSlot::kPrimary);
-  EXPECT_TRUE(source_scene_->GetDirectionalLightResolver().IsValid());
 }
 
 //------------------------------------------------------------------------------

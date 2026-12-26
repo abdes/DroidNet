@@ -52,6 +52,7 @@
 #include <Oxygen/Scene/Environment/SkySphere.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Scene.h>
+#include <Oxygen/Scene/Types/Revisions.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Environment/Internal/AtmosphereLutCache.h>
 #include <Oxygen/Vortex/Environment/Internal/AtmosphereState.h>
@@ -96,6 +97,13 @@ namespace {
   auto Components(const glm::vec4& value) -> std::array<float, 4>
   {
     return std::bit_cast<std::array<float, 4>>(value);
+  }
+
+  //! As if a person had changed something in the scene.
+  auto NextAuthored(environment::internal::StableAtmosphereState& state) -> void
+  {
+    state.authored_revision
+      = scene::AuthoredRevision { state.authored_revision.get() + 1U };
   }
 } // namespace
 
@@ -1448,7 +1456,7 @@ NOLINT_TEST_F(
       2.0F, 0.001F);
     height_fog.fog_inscattering_luminance = glm::vec3(4.0F);
     fog.fog_inscattering_luminance_rgb = { 4, 4, 4 };
-    ++state.authoring_revision;
+    NextAuthored(state);
     SubmissionFaultTestAccess::FailNext(
       *GetQueue(), SubmissionFailurePoint::kBeforeIssue);
     EXPECT_FALSE(refresh(8U).probe_state.valid);
@@ -1582,7 +1590,7 @@ NOLINT_TEST_F(
       static_cast<float>(sequence),
     };
     if (authoring) {
-      ++state.authoring_revision;
+      NextAuthored(state);
     }
     last = processor.RefreshSkyLightProducts({}, ctx_, state, fog, {});
     ASSERT_TRUE(last.probe_state.valid);

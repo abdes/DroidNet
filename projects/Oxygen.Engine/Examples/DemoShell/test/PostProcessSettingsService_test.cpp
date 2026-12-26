@@ -141,7 +141,7 @@ NOLINT_TEST(PostProcessAuthoringTest, InvalidEditsDoNotMutateSceneOrPreferences)
   saved->SetPersistenceEnabled(false);
   static_cast<void>(saved->Remove("post_process"));
   saved->SetFloat("post_process.exposure.key", 12.5F);
-  auto world = std::make_unique<scene::Scene>("Exposure authoring");
+  auto world = std::make_shared<scene::Scene>("Exposure authoring");
   ui::PostProcessSettingsService service;
   service.BindScene(observer_ptr { world.get() });
   const auto original = service.GetExposureSettings();
@@ -182,7 +182,7 @@ NOLINT_TEST(PostProcessAuthoringTest,
   static_cast<void>(saved->Remove("post_process"));
   saved->SetFloat("post_process.exposure.mode", 0.0F);
   saved->SetFloat("post_process.exposure.manual_ev", 4.0F);
-  auto world = std::make_unique<scene::Scene>("Owned recipe");
+  auto world = std::make_shared<scene::Scene>("Owned recipe");
   auto volume = world->GetPostProcessVolume();
   auto recipe = scene::ExposureSettings {};
   recipe.black_influence = 0.4F;
@@ -221,7 +221,7 @@ NOLINT_TEST(PostProcessAuthoringTest,
   saved->SetPersistenceEnabled(false);
   static_cast<void>(saved->Remove("post_process"));
   const auto make_scene = [](const std::uint64_t mask) {
-    auto world = std::make_unique<scene::Scene>("Mask owner");
+    auto world = std::make_shared<scene::Scene>("Mask owner");
     EXPECT_TRUE(world->GetPostProcessVolume().Attach({
       .exposure = { .metering_mask = content::ResourceKey { mask } },
     }));

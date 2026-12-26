@@ -182,8 +182,6 @@ auto Scene::StandAt(SceneNodeImpl& node, const WorldPlace& place) const -> void
  - On success: Node becomes a root node with no parent, entire hierarchy moves
    to top level
  - On failure: Scene hierarchy remains unchanged, no nodes are modified
- - Transform dirty flags are updated for affected nodes when \p
-   preserve_world_transform is true
 
  @note This method will terminate the program if the \p node does not belong to
  this scene.
@@ -220,15 +218,6 @@ auto Scene::MakeNodeRoot(
         ? ComputeWorldPlace(*state.node_impl)
         : WorldPlace {};
 
-      // Mark the current parent's transform dirty since it's losing a child
-      auto parent_opt = node.GetParent();
-      if (parent_opt.has_value()) {
-        if (const auto parent_impl = FindToEdit(*parent_opt);
-          parent_impl != nullptr) {
-          NoteMoved(parent_opt->GetHandle(), *parent_impl);
-        }
-      }
-
       // Unlink the node from its current parent to make it an orphan
       UnlinkNode(node.GetHandle(), state.node_impl);
 
@@ -238,8 +227,7 @@ auto Scene::MakeNodeRoot(
       if (preserve_world_transform) {
         StandAt(*state.node_impl, place);
       }
-      MarkSubtreeTransformDirty(node.GetHandle());
-      NotifyParentChanged(node.GetHandle());
+      NoteChange(node.GetHandle(), *state.node_impl, detail::ParentChange {});
 
       return true;
     });
@@ -258,8 +246,8 @@ auto Scene::MakeNodeRoot(
 
  @param nodes Span of nodes to make root (each must be valid and belong to this
  scene)
- @param preserve_world_transform If true, maintains world transform; if false,
- marks transforms dirty for recalculation
+ @param preserve_world_transform If true, each node stands where it stood in the
+ world
  @return Vector where each element corresponds to a node: `1` for success, `0`
  for failure
 
@@ -310,7 +298,6 @@ auto Scene::MakeNodesRoot(std::span<SceneNode> nodes,
 
  - On success: Node becomes child of new parent, entire hierarchy moves as unit
  - On failure: Scene hierarchy remains unchanged, no nodes are modified
- - Transform dirty flags are updated for affected nodes
 
  @note This method will terminate the program if either node does not belong to
  this scene.
@@ -355,14 +342,6 @@ auto Scene::ReparentNode(SceneNode& node, SceneNode& new_parent,
           if (node.IsRoot()) {
             RemoveRootNode(node.GetHandle());
           } else {
-            // Mark old parent transform dirty since it's losing a child
-            auto old_parent_opt = node.GetParent();
-            if (old_parent_opt.has_value()) {
-              if (const auto old_parent_impl = FindToEdit(*old_parent_opt);
-                old_parent_impl != nullptr) {
-                NoteMoved(old_parent_opt->GetHandle(), *old_parent_impl);
-              }
-            }
             UnlinkNode(node.GetHandle(), node_state.node_impl);
           }
 
@@ -370,14 +349,11 @@ auto Scene::ReparentNode(SceneNode& node, SceneNode& new_parent,
           LinkChild(new_parent.GetHandle(), parent_state.node_impl,
             node.GetHandle(), node_state.node_impl);
 
-          // Mark new parent transform dirty since it's gaining a child
-          NoteMoved(new_parent.GetHandle(), *parent_state.node_impl);
-
           if (preserve_world_transform) {
             StandAt(*node_state.node_impl, place);
           }
-          MarkSubtreeTransformDirty(node.GetHandle());
-          NotifyParentChanged(node.GetHandle());
+          NoteChange(
+            node.GetHandle(), *node_state.node_impl, detail::ParentChange {});
 
           return true;
         });
@@ -399,8 +375,8 @@ auto Scene::ReparentNode(SceneNode& node, SceneNode& new_parent,
  @param nodes Span of nodes to reparent (each must be valid and belong to this
  scene)
  @param new_parent The new parent node (must be valid and belong to this scene)
- @param preserve_world_transform If true, maintains world transform; if false,
- marks transforms dirty for recalculation
+ @param preserve_world_transform If true, each node stands where it stood in the
+ world
  @return Vector where each element corresponds to a node: `1` for success, `0`
  for failure
 

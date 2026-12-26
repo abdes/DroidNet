@@ -6,6 +6,7 @@
 
 #include <memory>
 #include <string>
+#include <tuple>
 
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/ext/quaternion_trigonometric.hpp>
@@ -16,6 +17,7 @@
 #include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/DirectionalLightResolver.h>
+#include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/Flags.h>
@@ -26,6 +28,7 @@ namespace {
 using oxygen::scene::AtmosphereLightSlot;
 using oxygen::scene::DirectionalLight;
 using oxygen::scene::EditError;
+using oxygen::scene::PointLight;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneNode;
 using oxygen::scene::SceneNodeFlags;
@@ -37,11 +40,7 @@ protected:
   {
     scene_ = std::make_shared<Scene>("Directional lights");
   }
-  void Flush()
-  {
-    scene_->Update();
-    scene_->SyncObservers();
-  }
+  void Update() { scene_->Update(); }
   auto Add(const std::string& name,
     AtmosphereLightSlot slot = AtmosphereLightSlot::kNone) -> SceneNode
   {
@@ -49,7 +48,7 @@ protected:
     EXPECT_TRUE(node.GetLight<DirectionalLight>().Attach({
       .atmosphere_light_slot = slot,
     }));
-    Flush();
+    Update();
     return node;
   }
   std::shared_ptr<Scene> scene_;
@@ -92,11 +91,10 @@ NOLINT_TEST_F(DirectionalLightResolverTest,
   const auto secondary = Add("Secondary", AtmosphereLightSlot::kSecondary);
   Add("Fill");
   const auto primary = Add("Primary", AtmosphereLightSlot::kPrimary);
-  const auto& slots
+  const auto slots
     = scene_->GetDirectionalLightResolver().ResolveAtmosphereLights();
-  EXPECT_EQ(Present(slots.slots[0]).NodeHandle(), primary.GetHandle());
-  EXPECT_EQ(Present(slots.slots[1]).NodeHandle(), secondary.GetHandle());
-  EXPECT_EQ(slots.conflict_count, 0U);
+  EXPECT_EQ(Present(slots.at(0)).NodeHandle(), primary.GetHandle());
+  EXPECT_EQ(Present(slots.at(1)).NodeHandle(), secondary.GetHandle());
 }
 
 NOLINT_TEST_F(
@@ -105,7 +103,7 @@ NOLINT_TEST_F(
   auto owner = Add("Stored primary", AtmosphereLightSlot::kPrimary);
   owner.GetFlags().SetLocalValue(SceneNodeFlags::kVisible, false);
   ASSERT_TRUE(owner.GetLight<DirectionalLight>().SetAffectsWorld(false));
-  Flush();
+  Update();
   EXPECT_FALSE(scene_->GetDirectionalLightResolver().ResolvePrimarySun());
   auto other = Add("Candidate");
   EditError error;
@@ -125,13 +123,13 @@ NOLINT_TEST_F(
   DirectionalLightResolverTest, VisibilityOnlyEditsInvalidateResolvedSources)
 {
   auto primary = Add("Primary", AtmosphereLightSlot::kPrimary);
-  auto& resolver = scene_->GetDirectionalLightResolver();
+  const auto& resolver = scene_->GetDirectionalLightResolver();
   ASSERT_TRUE(resolver.ResolvePrimarySun());
   primary.GetFlags().SetLocalValue(SceneNodeFlags::kVisible, false);
-  Flush();
+  Update();
   EXPECT_FALSE(resolver.ResolvePrimarySun());
   primary.GetFlags().SetLocalValue(SceneNodeFlags::kVisible, true);
-  Flush();
+  Update();
   EXPECT_TRUE(resolver.ResolvePrimarySun());
 }
 
@@ -145,7 +143,7 @@ NOLINT_TEST_F(
   ASSERT_TRUE(child.GetLight<DirectionalLight>().Attach({
     .atmosphere_light_slot = AtmosphereLightSlot::kPrimary,
   }));
-  Flush();
+  Update();
   const auto source = scene_->GetDirectionalLightResolver().ResolvePrimarySun();
   EXPECT_EQ(Present(source).NodeHandle(), child.GetHandle());
 }
@@ -159,8 +157,8 @@ NOLINT_TEST_F(
   light.atmosphere_light_slot = AtmosphereLightSlot::kSecondary;
   light.common.exposure_compensation_ev = 1.0F;
   ASSERT_TRUE(primary.GetLight<DirectionalLight>().Set(light));
-  Flush();
-  auto& resolver = scene_->GetDirectionalLightResolver();
+  Update();
+  const auto& resolver = scene_->GetDirectionalLightResolver();
   EXPECT_FALSE(resolver.ResolvePrimarySun());
   EXPECT_EQ(Present(resolver.ResolveSecondarySun())
               .Light()
@@ -180,7 +178,7 @@ NOLINT_TEST_F(DirectionalLightResolverTest, SunTurnsWhenItGetsAnotherParent)
   const auto turn
     = glm::angleAxis(glm::radians(90.0F), glm::vec3 { 1.0F, 0.0F, 0.0F });
   ASSERT_TRUE(crane.GetTransform().SetLocalRotation(turn));
-  Flush();
+  Update();
   const auto& resolver = scene_->GetDirectionalLightResolver();
   const auto direction = [&resolver] -> glm::vec3 {
     return Present(resolver.ResolvePrimarySun()).EmittedRayDirectionWs();
@@ -190,20 +188,73 @@ NOLINT_TEST_F(DirectionalLightResolverTest, SunTurnsWhenItGetsAnotherParent)
   ASSERT_LT(glm::dot(before, turned), 0.5F);
 
   ASSERT_TRUE(scene_->ReparentNode(sun, crane, false));
-  Flush();
+  Update();
   EXPECT_NEAR(glm::dot(direction(), turned), 1.0F, 1.0e-5F);
 
   sun.GetFlags().SetLocalValue(SceneNodeFlags::kIgnoreParentTransform, true);
-  scene_->Update();
-  scene_->SyncObservers();
+  Update();
   EXPECT_NEAR(glm::dot(direction(), before), 1.0F, 1.0e-5F);
 
   sun.GetFlags().SetLocalValue(SceneNodeFlags::kIgnoreParentTransform, false);
-  Flush();
+  Update();
   EXPECT_NEAR(glm::dot(direction(), turned), 1.0F, 1.0e-5F);
 
   ASSERT_TRUE(scene_->MakeNodeRoot(sun, false));
-  Flush();
+  Update();
   EXPECT_NEAR(glm::dot(direction(), before), 1.0F, 1.0e-5F);
+}
+
+//! 5,000 crates and a lamp move. Nobody touches the sun, so its number stays,
+//! and with it what the resolver knows.
+NOLINT_TEST_F(DirectionalLightResolverTest, OtherThingsThatMoveDoNotConcernIt)
+{
+  constexpr auto kCrates = 5'000;
+  const auto sun = Add("Sun", AtmosphereLightSlot::kPrimary);
+  auto crane = scene_->CreateNode("Crane");
+  for (auto i = 0; i < kCrates; ++i) {
+    std::ignore = Present(scene_->CreateChildNode(crane, "Crate"));
+  }
+  auto lamp = Present(scene_->CreateChildNode(crane, "Lamp"));
+  ASSERT_TRUE(lamp.GetLight<PointLight>().Attach());
+  Update();
+  const auto seen = scene_->GetLightRevision<DirectionalLight>();
+  const auto lamps = scene_->GetLightRevision<PointLight>();
+
+  ASSERT_TRUE(crane.GetTransform().SetLocalPosition({ 4.0F, 0.0F, 0.0F }));
+  Update();
+  EXPECT_EQ(scene_->GetLightRevision<DirectionalLight>(), seen);
+  EXPECT_NE(scene_->GetLightRevision<PointLight>(), lamps);
+  EXPECT_EQ(Present(scene_->GetDirectionalLightResolver().ResolvePrimarySun())
+              .NodeHandle(),
+    sun.GetHandle());
+}
+
+//! Before the update one gets the sun of the last picture, and never one that
+//! is gone.
+NOLINT_TEST_F(DirectionalLightResolverTest, SunIsThatOfTheLastUpdate)
+{
+  auto sun = Add("Sun", AtmosphereLightSlot::kPrimary);
+  const auto& resolver = scene_->GetDirectionalLightResolver();
+  const auto before
+    = Present(resolver.ResolvePrimarySun()).EmittedRayDirectionWs();
+
+  ASSERT_TRUE(sun.GetTransform().SetLocalRotation(
+    glm::angleAxis(glm::radians(90.0F), glm::vec3 { 1.0F, 0.0F, 0.0F })));
+  EXPECT_EQ(
+    Present(resolver.ResolvePrimarySun()).EmittedRayDirectionWs(), before);
+  Update();
+  EXPECT_NE(
+    Present(resolver.ResolvePrimarySun()).EmittedRayDirectionWs(), before);
+
+  ASSERT_TRUE(scene_->DestroyNode(sun));
+  EXPECT_FALSE(resolver.ResolvePrimarySun());
+  EXPECT_TRUE(resolver.ResolveDirectionalLights().empty());
+  Update();
+  EXPECT_FALSE(resolver.ResolvePrimarySun());
+
+  auto next = Add("Next sun", AtmosphereLightSlot::kPrimary);
+  EXPECT_TRUE(resolver.ResolvePrimarySun());
+  ASSERT_TRUE(next.DetachLight());
+  EXPECT_FALSE(resolver.ResolvePrimarySun());
 }
 } // namespace

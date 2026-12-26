@@ -356,11 +356,10 @@ INSTANTIATE_TEST_SUITE_P(
   Seeds, SceneRandomEditsTest, ::testing::Range(1U, 17U));
 
 //! The flags wait for the next update when an edit makes a difference, and not
-//! when it makes none. When all are replaced, the children inherit anew.
+//! when it makes none.
 NOLINT_TEST_F(SceneUpdateTest, EachDifferenceOfTheFlagsIsNoted)
 {
   auto house = scene_->CreateNode("house");
-  auto lamp = Present(scene_->CreateChildNode(house, "lamp"));
   const auto waits = [](SceneNode& node) -> bool {
     return Present(node.GetImpl())
       .get()
@@ -387,7 +386,6 @@ NOLINT_TEST_F(SceneUpdateTest, EachDifferenceOfTheFlagsIsNoted)
   EXPECT_TRUE(flags.Replace(FlagsOf(house)));
   EXPECT_FALSE(waits(house));
   EXPECT_TRUE(flags.Replace(SceneNodeImpl::kDefaultRootFlags));
-  EXPECT_TRUE(waits(lamp));
   EXPECT_TRUE(is_noted());
 }
 

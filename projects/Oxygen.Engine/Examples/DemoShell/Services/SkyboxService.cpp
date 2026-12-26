@@ -305,6 +305,7 @@ auto SkyboxService::ApplyToScene(const SkyLightParams& params) -> void
     return;
   }
 
+  const auto authoring = scene->BeginAuthoring();
   if (params.enable_sky_sphere) {
     auto sky = scene->GetSkySphere();
     sky.Ensure();
@@ -320,7 +321,6 @@ auto SkyboxService::ApplyToScene(const SkyLightParams& params) -> void
     sky_light.SetSource(scene::environment::SkyLightSource::kSpecifiedCubemap);
     sky_light.SetCubemapResource(current_resource_key_);
     SetSkyLightColor(sky_light, params);
-    scene->NotifyEnvironmentAuthoringChange();
   }
 }
 
@@ -353,9 +353,9 @@ auto SkyboxService::UpdateSkyLightParams(const SkyLightParams& params) -> void
 
   const auto env = scene->GetEnvironment();
   if (env != nullptr && env->HasSystem<scene::environment::SkyLight>()) {
+    const auto authoring = scene->BeginAuthoring();
     auto sky_light = scene->GetSkyLight();
     SetSkyLightColor(sky_light, params);
-    scene->NotifyEnvironmentAuthoringChange();
   }
 }
 

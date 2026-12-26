@@ -31,7 +31,6 @@
 #include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Internal/ComponentKinds.h>
-#include <Oxygen/Scene/Internal/IMutationCollector.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
@@ -223,14 +222,7 @@ auto SceneNode::NodeFlags::SetInherited(
 */
 auto SceneNode::NodeFlags::Replace(const Flags& flags) noexcept -> bool
 {
-  const auto replaced
-    = Write(owner_->MustExist(), &detail::NodeData::Replace, flags);
-  for (auto child = owner_->GetFirstChild(); child.has_value();
-    child = child->GetNextSibling()) {
-    auto flags_below = child->GetFlags();
-    flags_below.Write(child->MustExist(), &detail::NodeData::InheritAnew);
-  }
-  return replaced;
+  return Write(owner_->MustExist(), &detail::NodeData::Replace, flags);
 }
 
 auto SceneNode::IsAlive() const noexcept -> bool
@@ -378,57 +370,6 @@ auto SceneNode::SetName(const std::string& name) noexcept -> bool
   });
 }
 
-auto SceneNode::NoteChange(SceneNodeImpl& impl,
-  const detail::FlagsChange /*change*/) const noexcept -> void
-{
-  if (const auto scene = std::const_pointer_cast<Scene>(scene_weak_.lock())) {
-    scene->NoteChange(GetHandle(), impl);
-  }
-}
-
-auto SceneNode::NoteChange(SceneNodeImpl& impl,
-  const detail::LookChange /*change*/) const noexcept -> void
-{
-  if (const auto scene = std::const_pointer_cast<Scene>(scene_weak_.lock())) {
-    scene->NoteChange(GetHandle(), impl);
-  }
-}
-
-auto SceneNode::NoteChange(SceneNodeImpl& impl,
-  const detail::PlaceChange /*change*/) const noexcept -> void
-{
-  const auto scene = std::const_pointer_cast<Scene>(scene_weak_.lock());
-  if (!scene) {
-    return;
-  }
-  scene->NoteMoved(GetHandle(), impl);
-  if (const auto collector = scene->AsMutationCollector();
-    collector != nullptr) {
-    collector->CollectTransformChanged(GetHandle());
-  }
-}
-
-auto SceneNode::NoteChange(SceneNodeImpl& /*impl*/,
-  const detail::LightChange /*change*/) const noexcept -> void
-{
-  const auto scene = scene_weak_.lock();
-  if (!scene) {
-    return;
-  }
-  if (const auto collector = scene->AsMutationCollector();
-    collector != nullptr) {
-    collector->CollectLightChanged(GetHandle());
-  }
-}
-
-auto SceneNode::NoteChange(SceneNodeImpl& /*impl*/,
-  const detail::SlotChange& change) const noexcept -> void
-{
-  if (const auto scene = scene_weak_.lock()) {
-    scene->NoteChange(GetHandle(), change);
-  }
-}
-
 //=== Camera Attachment ===---------------------------------------------------//
 
 /*!
@@ -523,8 +464,16 @@ auto SceneNode::Scripting::Detach() noexcept -> bool
     if (!state.node_impl->HasComponent<ScriptingComponent>()) {
       return false;
     }
-    owner_->scene_weak_.lock()->NoteActiveSlots(owner_->GetHandle(),
-      *state.node_impl, detail::SlotChange::Kind::kStopped);
+    auto& scripts = state.node_impl->GetComponent<ScriptingComponent>();
+    for (const auto& slot : scripts.Slots()) {
+      if (slot.IsActive()) {
+        owner_->NoteChange(*state.node_impl,
+          detail::SlotChange {
+            .slot = slot.Id(),
+            .kind = detail::SlotChange::Kind::kStopped,
+          });
+      }
+    }
     DetachComponent<ScriptingComponent>(*state.node_impl);
     return true;
   });

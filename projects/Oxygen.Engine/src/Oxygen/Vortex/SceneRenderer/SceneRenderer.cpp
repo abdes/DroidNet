@@ -558,12 +558,11 @@ namespace {
     const auto* const atmosphere = environment != nullptr
       ? environment->TryGetSystem<scene::environment::SkyAtmosphere>().get()
       : nullptr;
-    const auto& atmosphere_lights = resolver.ResolveAtmosphereLights();
+    const auto atmosphere_lights = resolver.ResolveAtmosphereLights();
     for (const auto& source : resolver.ResolveDirectionalLights()) {
       auto atmosphere_slot = kInvalidAtmosphereLightIndex.get();
-      for (std::uint32_t slot = 0U; slot < atmosphere_lights.slots.size();
-        ++slot) {
-        const auto& assigned = atmosphere_lights.slots.at(slot);
+      for (std::uint32_t slot = 0U; slot < atmosphere_lights.size(); ++slot) {
+        const auto& assigned = atmosphere_lights.at(slot);
         if (assigned && assigned->NodeHandle() == source.NodeHandle()) {
           atmosphere_slot = slot;
           break;
@@ -2166,10 +2165,8 @@ auto SceneRenderer::RenderCurrentView(
   if ((lighting_ != nullptr || shadows_ != nullptr) && wants_lighting_selection
     && lights_selected_sequence_ != ctx.frame_sequence) {
     if (const auto* const scene = ctx.GetScene().get(); scene != nullptr) {
-      const auto& resolver = scene->GetDirectionalLightResolver();
-      resolver.Validate();
-      BuildFrameLightSelection(
-        *scene, resolver, ctx.frame_sequence.get(), frame_light_selection_);
+      BuildFrameLightSelection(*scene, scene->GetDirectionalLightResolver(),
+        ctx.frame_sequence.get(), frame_light_selection_);
     } else {
       frame_light_selection_ = FrameLightSelection {
         .directional_lights = {},

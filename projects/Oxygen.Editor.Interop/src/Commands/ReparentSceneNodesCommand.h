@@ -7,6 +7,7 @@
 #pragma once
 #pragma managed(push, off)
 
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -45,9 +46,8 @@ namespace oxygen::interop::module {
           if (!sceneNode || !sceneNode->IsAlive())
             continue;
 
-          if (context.Scene->ReparentNode(*sceneNode, *parentNode, preserve_)) {
-            context.Scene->NotifyEnvironmentAuthoringChange();
-          }
+          std::ignore
+            = context.Scene->ReparentNode(*sceneNode, *parentNode, preserve_);
         }
       }
       else {
@@ -56,9 +56,7 @@ namespace oxygen::interop::module {
           if (!sceneNode || !sceneNode->IsAlive())
             continue;
 
-          if (context.Scene->MakeNodeRoot(*sceneNode, preserve_)) {
-            context.Scene->NotifyEnvironmentAuthoringChange();
-          }
+          std::ignore = context.Scene->MakeNodeRoot(*sceneNode, preserve_);
         }
       }
     }

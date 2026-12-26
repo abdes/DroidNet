@@ -43,10 +43,10 @@
 #include <Oxygen/Scene/Environment/SkyLight.h>
 #include <Oxygen/Scene/Environment/SkySphere.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
-#include <Oxygen/Scene/Light/DirectionalLightResolver.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneFlags.h>
+#include <Oxygen/Scene/SceneNodeImpl.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Vortex/Renderer.h>
@@ -191,41 +191,20 @@ namespace {
       ComputeLocalRotationForWorldDirection(node, direction_ws));
   }
 
-  auto FindTaggedSunLightNodeIncludingDisabled(scene::Scene& scene_ref)
+  //! The light that has the role of the sun, also when it is off.
+  auto FindPrimarySun(const scene::Scene& scene)
     -> std::optional<scene::SceneNode>
   {
-    std::optional<scene::SceneNode> candidate;
-    auto candidate_count = 0U;
-    auto stack = scene_ref.GetRootNodes();
-
-    while (!stack.empty()) {
-      auto node = stack.back();
-      stack.pop_back();
-      if (!node.IsAlive()) {
-        continue;
-      }
-
-      if (const auto light = node.GetLightAs<scene::DirectionalLight>();
-        light.has_value()
-        && light->get().GetAtmosphereLightSlot()
+    std::optional<scene::SceneNode> sun;
+    scene.ForEachNodeWith<scene::DirectionalLight>(
+      [&](const scene::NodeHandle& handle, const scene::SceneNodeImpl& /*node*/,
+        const scene::DirectionalLight& light) -> void {
+        if (light.GetAtmosphereLightSlot()
           == scene::AtmosphereLightSlot::kPrimary) {
-        candidate = candidate.value_or(node);
-        ++candidate_count;
-      }
-
-      auto child = node.GetFirstChild();
-      while (child.has_value()) {
-        stack.push_back(*child);
-        child = child->GetNextSibling();
-      }
-    }
-
-    if (candidate_count > 1U) {
-      throw scene::DirectionalLightContractError(
-        "scene has more than one Primary atmosphere light");
-    }
-
-    return candidate;
+          sun = scene.GetNode(handle);
+        }
+      });
+    return sun;
   }
 
   template <typename Record>
@@ -568,7 +547,6 @@ auto EnvironmentSettingsService::SetRuntimeConfig(
   NormalizeSkySystems();
 
   if (scene_changed) {
-    preview_authoring_pending_ = false;
     BindPreviewObserver(SupportsPreviewSun() ? config_.scene.get() : nullptr);
     preview_sun_.Reset();
     scene_snapshot_.Reset();
@@ -626,7 +604,6 @@ auto EnvironmentSettingsService::OnSceneActivated(scene::Scene& scene) -> void
   PersistSettingsIfDirty();
   BindPreviewObserver(nullptr);
   config_.scene = observer_ptr { &scene };
-  preview_authoring_pending_ = false;
   preview_sun_.Reset();
   last_logged_preview_sun_active_.reset();
   last_logged_preview_sun_requested_.reset();
@@ -847,7 +824,6 @@ auto EnvironmentSettingsService::SetPreviewSunEnabled(const bool enabled)
   }
   preview_sun_enabled_ = enabled;
   preview_reconcile_pending_ = true;
-  preview_authoring_pending_ = true;
   if (const auto settings = SettingsService::ForDemoApp()) {
     settings->SetBool("render_scene.preview_sun.enabled", enabled);
   }
@@ -923,9 +899,6 @@ auto EnvironmentSettingsService::ReconcilePreviewSun() -> void
   preview_sun_.Update(*config_.scene,
     SupportsPreviewSun() && config_.preview_scene_ready
       && preview_sun_enabled_);
-  if (std::exchange(preview_authoring_pending_, false)) {
-    config_.scene->NotifyEnvironmentAuthoringChange();
-  }
   UpdateSunLightCandidate();
   if (preset_index_ == kPresetUseScene) {
     BindSceneSun(true);
@@ -2998,17 +2971,19 @@ auto EnvironmentSettingsService::ApplyPendingChanges() -> void
   if (force_scene_rebind_ && config_.restore_environment_profile) {
     return;
   }
-  if (SupportsPreviewSun() && !config_.preview_scene_ready) {
+  if (!config_.scene
+    || (SupportsPreviewSun() && !config_.preview_scene_ready)) {
     return;
   }
-  if (restore_scene_pending_ && config_.scene) {
+  // Whoever works with the panel is a person.
+  const auto authoring = config_.scene->BeginAuthoring();
+  if (restore_scene_pending_) {
     {
       preview_reconciling_ = true;
       const ScopeGuard finish_restore(
         [this] noexcept { preview_reconciling_ = false; });
       preview_sun_.Update(*config_.scene, false);
       scene_snapshot_.Restore(*config_.scene);
-      config_.scene->NotifyEnvironmentAuthoringChange();
     }
     restore_scene_pending_ = false;
     preview_reconcile_pending_ = true;
@@ -3016,7 +2991,7 @@ auto EnvironmentSettingsService::ApplyPendingChanges() -> void
     SyncFromSceneIfNeeded();
   }
   ReconcilePreviewSun();
-  if (!pending_changes_ || !config_.scene) {
+  if (!pending_changes_) {
     return;
   }
   if (dirty_domains_ == ToMask(DirtyDomain::kNone)) {
@@ -3251,10 +3226,6 @@ auto EnvironmentSettingsService::ApplyPendingChanges() -> void
 
   config_.scene->Update();
 
-  if (apply_atmosphere || apply_sun || apply_sky_light
-    || HasDirty(dirty_domains_, DirtyDomain::kHeightFog)) {
-    config_.scene->NotifyEnvironmentAuthoringChange();
-  }
   settings_persist_dirty_ = true;
   applied_changes_this_frame_ = true;
   pending_changes_ = false;
@@ -4401,27 +4372,17 @@ auto EnvironmentSettingsService::BindSceneSun(const bool adopt_scene_values)
       sun_illuminance_lx_ = light->get().GetIntensityLux();
       sun_source_angle_deg_ = light->get().GetAngularSizeRadians() * kRadToDeg;
       sun_use_temperature_ = false;
-      const auto& resolver = config_.scene->GetDirectionalLightResolver();
-      std::optional<glm::vec3> direction_to_light;
-      if (const auto primary = resolver.ResolvePrimarySun(); primary.has_value()
-        && primary->NodeHandle() == sun_light_node_.GetHandle()) {
-        direction_to_light = primary->DirectionToLightWs();
-      } else if (const auto world_rotation
+      if (const auto world_rotation
         = WorldRotationFromLocalTransforms(sun_light_node_)) {
-        // Disabled tagged lights are excluded from the active resolver, but
-        // their authored orientation must survive selection and re-enabling.
-        direction_to_light
-          = glm::normalize(-(*world_rotation * space::move::Forward));
-      }
-      if (direction_to_light.has_value()) {
+        const auto direction_to_light
+          = glm::normalize(-(*world_rotation * space::node::Forward));
         sun_azimuth_deg_
-          = std::atan2(direction_to_light->y, direction_to_light->x)
-          * kRadToDeg;
+          = std::atan2(direction_to_light.y, direction_to_light.x) * kRadToDeg;
         if (sun_azimuth_deg_ < 0.0F) {
           sun_azimuth_deg_ += 360.0F;
         }
         sun_elevation_deg_
-          = std::asin(std::clamp(direction_to_light->z, -1.0F, 1.0F))
+          = std::asin(std::clamp(direction_to_light.z, -1.0F, 1.0F))
           * kRadToDeg;
       }
       CaptureSunShadowSettingsFromLight(light->get());
@@ -4445,27 +4406,7 @@ auto EnvironmentSettingsService::FindSunLightCandidate() const
     return preview;
   }
 
-  const auto& resolver = config_.scene->GetDirectionalLightResolver();
-  resolver.Validate();
-  if (const auto primary = resolver.ResolvePrimarySun(); primary.has_value()) {
-    DLOG_F(1, "resolved scene sun candidate '{}' in scene '{}'",
-      primary->Node().GetName(), config_.scene->GetName());
-    return config_.scene->GetNode(primary->NodeHandle());
-  }
-
-  if (const auto disabled_candidate
-    = FindTaggedSunLightNodeIncludingDisabled(*config_.scene);
-    disabled_candidate.has_value()) {
-    DLOG_F(1,
-      "resolved disabled scene sun candidate '{}' in scene '{}' for "
-      "environment-panel lifecycle control",
-      disabled_candidate->GetName(), config_.scene->GetName());
-    return disabled_candidate;
-  }
-
-  DLOG_F(1, "resolved no scene sun candidate in scene '{}'",
-    config_.scene->GetName());
-  return std::nullopt;
+  return FindPrimarySun(*config_.scene);
 }
 
 } // namespace oxygen::examples

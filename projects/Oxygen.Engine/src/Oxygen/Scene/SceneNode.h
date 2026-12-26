@@ -372,18 +372,10 @@ private:
     return std::cref(impl->get().GetComponent<T>());
   }
 
-  //! Notes a change for the next update of the scene, and a new place also for
-  //! those who watch the scene.
-  auto NoteChange(
-    SceneNodeImpl& impl, detail::FlagsChange change) const noexcept -> void;
-  auto NoteChange(
-    SceneNodeImpl& impl, detail::PlaceChange change) const noexcept -> void;
-  auto NoteChange(SceneNodeImpl& impl, detail::LookChange change) const noexcept
+  //! Tells the scene what an interface of the node has changed.
+  template <typename Change>
+  auto NoteChange(SceneNodeImpl& impl, const Change& change) const noexcept
     -> void;
-  auto NoteChange(
-    SceneNodeImpl& impl, detail::LightChange change) const noexcept -> void;
-  auto NoteChange(SceneNodeImpl& impl,
-    const detail::SlotChange& change) const noexcept -> void;
   auto NoteChange(
     SceneNodeImpl& /*impl*/, detail::NotNoted /*change*/) const noexcept -> void
   {

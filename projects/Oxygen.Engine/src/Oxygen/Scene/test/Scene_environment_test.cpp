@@ -166,7 +166,6 @@ NOLINT_TEST_F(SceneEnvironmentTest, EachSystemHasItsOwnRevision)
   ASSERT_TRUE(scene_->GetPostProcessVolume().Attach());
   const auto sky = Updated<SkyAtmosphere>();
   const auto post = scene_->GetEnvironmentRevision<PostProcessVolume>();
-  EXPECT_NE(sky, post);
 
   ASSERT_TRUE(scene_->GetPostProcessVolume().SetSaturation(0.5F));
   // It is counted by the update, and not before.
@@ -190,17 +189,6 @@ NOLINT_TEST_F(SceneEnvironmentTest, RefusedValueSaysWhy)
   // The scene cannot know the camera of a view, so this is valid here.
   EXPECT_TRUE(post.Attach(
     { .exposure = { .mode = engine::ExposureMode::kManualCamera } }));
-}
-
-NOLINT_TEST_F(SceneEnvironmentTest, AuthoringIntentIsExplicitAndTransient)
-{
-  EXPECT_EQ(scene_->GetEnvironmentAuthoringRevision(), 0U);
-  ASSERT_TRUE(scene_->GetFog().Attach());
-  scene_->Update();
-  EXPECT_EQ(scene_->GetEnvironmentAuthoringRevision(), 0U);
-  scene_->NotifyEnvironmentAuthoringChange();
-  scene_->NotifyEnvironmentAuthoringChange();
-  EXPECT_EQ(scene_->GetEnvironmentAuthoringRevision(), 2U);
 }
 
 NOLINT_TEST_F(SceneEnvironmentTest, FogModelFollowsFromItsSwitches)

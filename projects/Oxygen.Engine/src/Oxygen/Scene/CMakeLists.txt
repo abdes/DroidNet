@@ -98,6 +98,7 @@ set(
   "Detail/PathMatcher.h"
   "Detail/PathParser.h"
   "Detail/RenderableComponent.h"
+  "Detail/RevisionCounter.h"
   "Detail/SceneNode_safecall_impl.h"
   "Detail/Scene_safecall_impl.h"
   "Detail/SettingsOwner.h"

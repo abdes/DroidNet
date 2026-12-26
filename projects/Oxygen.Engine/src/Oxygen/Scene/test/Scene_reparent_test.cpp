@@ -360,8 +360,8 @@ NOLINT_TEST_F(SceneReparentTest, MakeNodeRoot_DeepHierarchy_EntireSubtreeMoved)
   EXPECT_TRUE(nodeC.HasParent());
 }
 
-NOLINT_TEST_F(SceneReparentTest,
-  MakeNodeRoot_WithoutTransformPreservation_MarksSubtreeDirty)
+NOLINT_TEST_F(
+  SceneReparentTest, MakeNodeRoot_WithoutTransformPreservation_MarksNodeDirty)
 {
   // Arrange: Create parent-child with transforms
   auto hierarchy = CreateSimpleParentChild();

@@ -58,8 +58,9 @@ OXGN_SCN_NDAPI auto ValidateSettings(const PointLightSettings& settings)
 
  It is read here, and set through `SceneNode::GetLight<PointLight>()`.
 */
-class PointLight final : public Component,
-                         public detail::LightSettingsOwner<PointLightSettings> {
+class PointLight final
+  : public Component,
+    public detail::LightSettingsOwner<PointLight, PointLightSettings> {
   OXYGEN_COMPONENT(PointLight)
   OXYGEN_COMPONENT_REQUIRES(detail::TransformComponent)
   OXYGEN_COMPONENT_LISTED
@@ -85,7 +86,7 @@ public:
   }
   [[nodiscard]] auto Clone() const -> std::unique_ptr<Component> override
   {
-    return std::make_unique<PointLight>(*this);
+    return std::make_unique<PointLight>(GetSettings());
   }
 
   //! Gets the effective range of the light in world units.

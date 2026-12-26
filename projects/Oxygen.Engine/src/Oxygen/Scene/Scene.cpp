@@ -26,9 +26,7 @@
 #include <Oxygen/Base/ResourceHandle.h>
 #include <Oxygen/Base/ResourceTable.h>
 #include <Oxygen/Composition/ObjectMetadata.h>
-#include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Scene/Detail/Scene_safecall_impl.h> // IWYU pragma: keep
-#include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/Internal/IMutationCollector.h>
@@ -42,9 +40,9 @@
 #include <Oxygen/Scene/SceneQuery.h>
 #include <Oxygen/Scene/Scripting/ScriptingComponent.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
-#include <Oxygen/Scene/Types/Revisions.h>
 #include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
 
+using oxygen::scene::AuthoringScope;
 using oxygen::scene::NodeHandle;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneNode;
@@ -146,7 +144,8 @@ Scene::Scene(const std::string& name)
   , mutation_dispatcher_(internal::CreateMutationDispatcher(
       observer_ptr<internal::IScriptSlotMutationProcessor>(
         script_slot_processor_.get())))
-  , directional_light_resolver_(std::make_unique<DirectionalLightResolver>())
+  , directional_light_resolver_(
+      std::make_unique<DirectionalLightResolver>(*this))
 {
   LOG_SCOPE_F(INFO, "Scene creation");
   LOG_F(2, "name: '{}'", name);
@@ -156,7 +155,6 @@ Scene::Scene(const std::string& name)
   lifetime_id_ = AllocateSceneLifetimeId();
 
   SetName(name);
-  directional_light_resolver_->Bind(observer_ptr<Scene> { this });
   UpdateMutationCollectionState(false);
   LOG_F(INFO, "mutation collection default state: enabled={}",
     mutation_collector_ != nullptr && mutation_collector_->IsEnabled());
@@ -165,9 +163,6 @@ Scene::Scene(const std::string& name)
 Scene::~Scene()
 {
   LOG_SCOPE_F(INFO, "Scene destruction");
-  if (directional_light_resolver_ != nullptr) {
-    directional_light_resolver_->Unbind();
-  }
   nodes_->Clear();
   // Release the scene ID for reuse
   SceneIdManager::Instance().ReleaseId(scene_id_);
@@ -176,12 +171,6 @@ Scene::~Scene()
 auto Scene::GetName() const noexcept -> std::string_view
 {
   return GetComponent<ObjectMetadata>().GetName();
-}
-
-auto Scene::GetDirectionalLightResolver() noexcept -> DirectionalLightResolver&
-{
-  DCHECK_NOTNULL_F(directional_light_resolver_.get());
-  return *directional_light_resolver_;
 }
 
 auto Scene::GetDirectionalLightResolver() const noexcept
@@ -303,37 +292,26 @@ auto Scene::GetVolumetricClouds() & noexcept -> VolumetricCloudsInterface
   return VolumetricCloudsInterface(*this);
 }
 
-auto Scene::NoteChange(const SceneEnvironment& /*environment*/,
-  const detail::EnvironmentChange& change) -> void
+//------------------------------------------------------------------------------
+// Who did it
+//------------------------------------------------------------------------------
+
+AuthoringScope::AuthoringScope(const std::shared_ptr<Scene>& scene) noexcept
+  : scene_(scene)
 {
-  auto known = std::ranges::find(
-    environment_revisions_, change.system, &SystemRevision::system);
-  if (known == environment_revisions_.end()) {
-    known = environment_revisions_.insert(
-      known, SystemRevision { .system = change.system });
-  }
-  known->waits_for_update = true;
+  ++scene->open_authoring_scopes_;
 }
 
-auto Scene::FindEnvironmentRevision(const TypeId system) const noexcept
-  -> EnvironmentRevision
+AuthoringScope::~AuthoringScope()
 {
-  const auto known = std::ranges::find(
-    environment_revisions_, system, &SystemRevision::system);
-  return known != environment_revisions_.end() ? known->revision
-                                               : EnvironmentRevision {};
+  if (const auto scene = scene_.lock()) {
+    --scene->open_authoring_scopes_;
+  }
 }
 
-auto Scene::UpdateEnvironmentRevisions() noexcept -> void
+auto Scene::BeginAuthoring() -> AuthoringScope
 {
-  for (auto& system : environment_revisions_) {
-    if (system.waits_for_update) {
-      last_environment_revision_
-        = EnvironmentRevision { last_environment_revision_.get() + 1U };
-      system.revision = last_environment_revision_;
-      system.waits_for_update = false;
-    }
-  }
+  return AuthoringScope { shared_from_this() };
 }
 
 auto Scene::SetActiveCamera(SceneNode& node) noexcept -> bool
@@ -618,8 +596,6 @@ void Scene::AddRootNode(const NodeHandle& node)
   DCHECK_F(std::ranges::find(root_nodes_, node) == root_nodes_.end(),
     "duplicate root node detected");
   root_nodes_.push_back(node);
-  // Without a parent, what it inherits is something else.
-  NoteChange(node, NodeToEdit(node));
 }
 
 void Scene::RemoveRootNode(const NodeHandle& node)
@@ -668,9 +644,8 @@ auto Scene::GetRootHandles() const -> std::span<const NodeHandle>
  The child node may have children though. In such case, its children will remain
  attached, and as result, the entire subtree will be preserved.
 
- @note Transform management is the responsibility of the caller. This method
- does NOT mark transforms as dirty - the caller should handle transform
- preservation or dirty marking as appropriate for their use case.
+ @note This method notes no change. The caller knows whether the node is new or
+ has another parent, and notes that.
 */
 void Scene::LinkChild(const NodeHandle& parent_handle,
   SceneNodeImpl* parent_impl, const NodeHandle& child_handle,
@@ -712,8 +687,6 @@ void Scene::LinkChild(const NodeHandle& parent_handle,
   child_impl->AsGraphNode().SetParent(parent_handle);
   // Set the parent's first child to the new child
   parent_impl->AsGraphNode().SetFirstChild(child_handle);
-  // What it inherits comes from another node now.
-  NoteChange(child_handle, *child_impl);
 }
 
 /*!
@@ -722,9 +695,8 @@ void Scene::LinkChild(const NodeHandle& parent_handle,
  be used after un-linking. If it is simply being detached, it needs to be added
  to the roots set using AddRootNode().
 
- @note Transform management is the responsibility of the caller. This method
- does NOT mark transforms as dirty - the caller should handle transform
- preservation or dirty marking as appropriate for their use case.
+ @note This method notes no change. The caller knows whether the node is new or
+ has another parent, and notes that.
 */
 void Scene::UnlinkNode(
   const NodeHandle& node_handle, SceneNodeImpl* node_impl) noexcept
@@ -777,25 +749,6 @@ void Scene::UnlinkNode(
   node_impl->AsGraphNode().SetPrevSibling({});
 
   LOG_F(3, "node unlinked from hierarchy");
-}
-
-/*!
- Each node below is marked, also one that ignores its parent: until the next
- update, none of their places in the world can be used.
-*/
-void Scene::MarkSubtreeTransformDirty(const NodeHandle& root_handle)
-{
-  std::vector<NodeHandle> waiting { root_handle };
-  while (!waiting.empty()) {
-    const auto handle = waiting.back();
-    waiting.pop_back();
-    auto& node = NodeToEdit(handle);
-    NoteMoved(handle, node);
-    for (auto child = node.AsGraphNode().GetFirstChild(); child.IsValid();
-      child = GetNodeImplRef(child).AsGraphNode().GetNextSibling()) {
-      waiting.push_back(child);
-    }
-  }
 }
 
 auto Scene::Traverse() const -> SceneTraversal
@@ -939,11 +892,6 @@ auto Scene::NotifyObservers(const SceneMutationMask mutation_type,
 
 auto Scene::SyncObservers() -> void
 {
-  if (observers_.empty() || !mutation_collector_ || !mutation_dispatcher_
-    || !script_slot_processor_) {
-    return;
-  }
-
   mutation_dispatcher_->Dispatch(*mutation_collector_,
     internal::IMutationDispatcher::DispatchContext {
       .resolve_script_slot

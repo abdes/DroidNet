@@ -385,10 +385,8 @@ NOLINT_TEST(
   ASSERT_TRUE(node.IsValid());
   ASSERT_TRUE(node.GetLight<DirectionalLight>().Attach());
   scene->SyncObservers();
-  const auto counters_without_observer = scene->GetMutationDispatchCounters();
-  // The scene-owned light resolver is already subscribed.
-  EXPECT_EQ(counters_without_observer.sync_calls, 1U);
-  EXPECT_EQ(counters_without_observer.drained_records, 1U);
+  // While nobody listens, nothing is kept.
+  EXPECT_EQ(scene->GetMutationDispatchCounters().drained_records, 0U);
 
   TestSceneObserver observer;
   ASSERT_TRUE(scene->RegisterObserver(

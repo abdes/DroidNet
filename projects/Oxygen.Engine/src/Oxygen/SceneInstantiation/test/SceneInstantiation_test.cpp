@@ -579,6 +579,30 @@ NOLINT_TEST_F(SceneInstantiationTest, AppliesTheEnvironment)
 }
 
 //! A scene that is loaded into one that had another environment has its own
+//! A level is streamed into a scene that has a sun already. Whoever made it is
+//! told whose the sky is.
+NOLINT_TEST_F(SceneInstantiationTest, SecondSunIsAnIssueThatNamesTheFirst)
+{
+  auto first = Scene().CreateNode("OldSun");
+  ASSERT_TRUE(first.GetLight<scene::DirectionalLight>().Attach({
+    .atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary,
+  }));
+  auto builder = SceneBuilder { "NextLevel" };
+  const auto sun = builder.Node("NewSun");
+  auto light = SceneBuilder::DefaultDirectionalLight();
+  light.atmosphere_light_slot
+    = std::to_underlying(data::schema::AtmosphereLightSlot::kPrimary);
+  builder.DirectionalLight(sun, light);
+
+  const auto instance = Run(Built(builder));
+
+  const auto* const issue
+    = FindIssue(instance, issue_codes::kComponentNotAttached);
+  ASSERT_NE(issue, nullptr);
+  EXPECT_EQ(issue->node_index, sun.Index());
+  EXPECT_NE(issue->message.find("OldSun"), std::string::npos);
+}
+
 //! afterwards, and nothing of the other one.
 NOLINT_TEST_F(SceneInstantiationTest, EnvironmentTakesThePlaceOfTheOldOne)
 {

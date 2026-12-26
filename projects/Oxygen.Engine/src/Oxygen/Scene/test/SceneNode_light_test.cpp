@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <cstdint>
 #include <limits>
 
 #include "./SceneNode_test.h"
@@ -203,12 +202,11 @@ NOLINT_TEST_F(SceneNodeLightTest, GetLightAs_ReturnsNullOptOnTypeMismatch)
 }
 
 NOLINT_TEST_F(
-  SceneNodeLightTest, InvalidWholeCandidatePreservesLightAndMutationSequence)
+  SceneNodeLightTest, InvalidWholeCandidatePreservesLightAndNotesNothing)
 {
   auto node = scene_->CreateNode("Atomic spot");
   ASSERT_TRUE(node.GetLight<SpotLight>().Attach());
-  scene_->SyncObservers();
-  const auto sequence = scene_->GetMutationDispatchCounters().drained_records;
+  scene_->Update();
   oxygen::scene::EditError error;
   auto light = Present(node.GetLightAs<SpotLight>()).get().GetSettings();
   light.range = 27.0F;
@@ -217,8 +215,7 @@ NOLINT_TEST_F(
   light.common.color_rgb = { 0.2F, 0.3F, 0.4F };
   EXPECT_FALSE(node.GetLight<SpotLight>().Set(light, &error));
   EXPECT_EQ(error.field, "cone_angles");
-  scene_->SyncObservers();
-  EXPECT_EQ(scene_->GetMutationDispatchCounters().drained_records, sequence);
+  EXPECT_FALSE(scene_->NeedsUpdate());
   const auto& accepted = Present(node.GetLightAs<SpotLight>()).get();
   EXPECT_EQ(accepted.GetRange(), 10.0F);
   EXPECT_EQ(accepted.Common().color_rgb, oxygen::Vec3(1.0F));
@@ -245,34 +242,29 @@ NOLINT_TEST_F(
   EXPECT_FALSE(node.GetLightAs<DirectionalLight>());
 }
 
-//! Edits lights, and says for each edit how often it was noted.
+//! Edits lights, and says for each edit whether it was noted.
 class SceneNodeLightEditTest : public SceneNodeLightTest {
 protected:
-  //! Another value is noted once, and the same one again is not.
+  //! Another value is noted, and the same one again is not.
   template <typename Set, typename Value>
   auto ExpectNoted(const Set& set, const Value& value) -> void
   {
-    EXPECT_EQ(TimesNoted([&] -> bool { return set(value); }, true), 1U);
-    EXPECT_EQ(TimesNoted([&] -> bool { return set(value); }, true), 0U);
+    EXPECT_TRUE(IsNoted([&] -> bool { return set(value); }, true));
+    EXPECT_FALSE(IsNoted([&] -> bool { return set(value); }, true));
   }
 
   template <typename Set, typename Value>
   auto ExpectRefused(const Set& set, const Value& value) -> void
   {
-    EXPECT_EQ(TimesNoted([&] -> bool { return set(value); }, false), 0U);
+    EXPECT_FALSE(IsNoted([&] -> bool { return set(value); }, false));
   }
 
   template <typename Edit>
-  auto TimesNoted(const Edit& edit, const bool accepted) -> std::uint64_t
+  auto IsNoted(const Edit& edit, const bool accepted) -> bool
   {
     scene_->Update();
-    scene_->SyncObservers();
-    const auto before
-      = scene_->GetMutationDispatchCounters().light_records_coalesced_in;
     EXPECT_EQ(edit(), accepted);
-    scene_->SyncObservers();
-    return scene_->GetMutationDispatchCounters().light_records_coalesced_in
-      - before;
+    return scene_->NeedsUpdate();
   }
 
   //! What all kinds of light have.
@@ -290,11 +282,9 @@ protected:
     ExpectNoted(color, Vec3 { 1.0F, 0.6F, 0.2F });
     ExpectRefused(color, Vec3 { -1.0F, 0.0F, 0.0F });
     // Only one kind of mobility is supported, and a light has it already.
-    EXPECT_EQ(
-      TimesNoted(
-        [&] -> bool { return light.SetMobility(LightMobility::kRealtime); },
-        true),
-      0U);
+    EXPECT_FALSE(IsNoted(
+      [&] -> bool { return light.SetMobility(LightMobility::kRealtime); },
+      true));
     ExpectRefused(
       [&](const LightMobility mobility) -> bool {
         return light.SetMobility(mobility);
@@ -414,14 +404,14 @@ NOLINT_TEST_F(SceneNodeLightEditTest, LightThatComesOrGoesIsNoted)
     = [&] -> bool { return node.GetLight<PointLight>().Attach(); };
   const auto detach = [&] -> bool { return node.DetachLight(); };
 
-  EXPECT_EQ(TimesNoted(attach_bulb, true), 1U);
-  EXPECT_EQ(TimesNoted(attach_bulb, false), 0U);
+  EXPECT_TRUE(IsNoted(attach_bulb, true));
+  EXPECT_FALSE(IsNoted(attach_bulb, false));
   ExpectNoted(replace, lamp);
   ExpectNoted(set, SpotLightSettings { .range = 8.0F });
   ExpectRefused(replace, SpotLightSettings { .range = -1.0F });
   ExpectRefused(set, SpotLightSettings { .range = -1.0F });
-  EXPECT_EQ(TimesNoted(detach, true), 1U);
-  EXPECT_EQ(TimesNoted(detach, false), 0U);
+  EXPECT_TRUE(IsNoted(detach, true));
+  EXPECT_FALSE(IsNoted(detach, false));
 }
 
 //! Who asks why gets the answer, and nothing has changed.
