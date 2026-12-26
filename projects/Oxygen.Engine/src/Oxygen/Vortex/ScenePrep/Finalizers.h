@@ -38,20 +38,6 @@ inline auto TransformUploadFinalizer(const ScenePrepState& state) -> void
   }
 }
 
-//! Ensure the materials are sent for this frame.
-/*!
- Calls EnsureFrameResources() on the material residency that ScenePrepState has.
- This corresponds to the call made in Renderer::PreExecute.
-
- @param state ScenePrep working state that has the material residency
- */
-inline auto MaterialUploadFinalizer(const ScenePrepState& state) -> void
-{
-  if (state.GetMaterialResidency()) {
-    state.GetMaterialResidency()->EnsureFrameResources();
-  }
-}
-
 //! Process draw metadata for a render item through the DrawMetadataEmitter.
 /*!
  Calls EmitDrawMetadata() on the draw metadata emitter stored in ScenePrepState.

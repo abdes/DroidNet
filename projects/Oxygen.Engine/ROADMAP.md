@@ -263,7 +263,6 @@ link named "Design" leads to it.
 | [VX-OFFSCREEN-01]                             | 🔍  | Unproven          | Headless lifecycle                                            |
 | [A view's depth prepass setting does nothing] | 🐞  | Fault             | `depth_prepass_mode` in `CompositionView.h:55` is never read. |
 | [VX-CPU-01]                                   | 💤  | Put&nbsp;off      | Exposure CPU cost                                             |
-| [VX-ATLAS-01]                                 | 💤  | Put&nbsp;off      | Multi-element atlas allocation                                |
 | [VX-UPLOAD-01]                                | ❔  | Choice            | UploadPlanner ownership                                       |
 | [VX-QUAL-01]                                  | 🔍  | Unproven          | Allocation-failure coverage                                   |
 | [VX-EVIDENCE-01]                              | 🔍  | Unproven          | Reproducible baselines                                        |
@@ -521,11 +520,11 @@ Belongs to: Scene preparation ·
 ### VX-SCENE-01
 
 **The GPU scene.** Shapes, draws and lights stay on the GPU, all views share
-them, and only what changed is written. The first five of its fourteen slices
-are done: the index pool of Nexus, lighting from clusters, the shadow maps of
-lamps in one job, and one owner for all textures, materials and meshes. The
-scene itself follows. The [plan][VX-SCENE-01] has all slices, with their order
-and state.
+them, and only what changed is written. The first six of its fourteen slices are
+done: the index pool of Nexus, lighting from clusters, the shadow maps of lamps
+in one job, one owner for all textures, materials and meshes, and the pass that
+writes only the rows that changed. The scene itself follows. The
+[plan][VX-SCENE-01] has all slices, with their order and state.
 
 VX-PERF-01 can start at any time after them, and [VX-VIEW-03], [VX-MATERIAL-01]
 and [VX-LIGHT-01] after this milestone: they change the same shaders and rows.
@@ -1225,13 +1224,6 @@ Belongs to: Exposure + Graphics ·
 [Budgets](src/Oxygen/Vortex/Benchmarks/results.md#budgets) ·
 [Results](src/Oxygen/Vortex/Benchmarks/results.md#sharing-command-recording-and-bindings)
 
-### VX-ATLAS-01
-
-**Multi-element atlas allocation.** Define and implement range allocation when a
-caller needs it; `Allocate` currently accepts one element.
-
-Belongs to: Upload · [Allocator](src/Oxygen/Vortex/Upload/AtlasBuffer.cpp)
-
 ### VX-UPLOAD-01
 
 **UploadPlanner ownership.** Decide whether the shared abstraction belongs in
@@ -1417,7 +1409,6 @@ original text is in Git:
 [A view's depth prepass setting does nothing]:
   #a-views-depth-prepass-setting-does-nothing
 [VX-CPU-01]: #vx-cpu-01
-[VX-ATLAS-01]: #vx-atlas-01
 [VX-UPLOAD-01]: #vx-upload-01
 [VX-QUAL-01]: #vx-qual-01
 [VX-EVIDENCE-01]: #vx-evidence-01

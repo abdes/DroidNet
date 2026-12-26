@@ -15,6 +15,7 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Vortex/RendererTag.h>
+#include <Oxygen/Vortex/Resources/ResidencyStats.h>
 #include <Oxygen/Vortex/Resources/ResidentMeshes.h>
 #include <Oxygen/Vortex/ScenePrep/Handles.h>
 #include <Oxygen/Vortex/Upload/UploadTicket.h>
@@ -105,6 +106,8 @@ public:
   OXGN_VRTX_API auto EnsureFrameResources() -> void;
 
   OXGN_VRTX_NDAPI auto Meshes() const noexcept -> const ResidentMeshes&;
+
+  OXGN_VRTX_NDAPI auto GetStats() const -> ResidencyStats;
 
   //! Of the pieces on their way.
   OXGN_VRTX_NDAPI auto GetPendingUploadCount() const -> std::size_t;

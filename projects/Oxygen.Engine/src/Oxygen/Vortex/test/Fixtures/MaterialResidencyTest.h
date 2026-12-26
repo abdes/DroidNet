@@ -7,9 +7,9 @@
 #pragma once
 
 #include <array>
-#include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -22,6 +22,7 @@
 #include <Oxygen/Data/MaterialTextureSlot.h>
 #include <Oxygen/Data/PakFormat_render.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/Resources/ITextureResidency.h>
 #include <Oxygen/Vortex/Resources/MaterialResidency.h>
 #include <Oxygen/Vortex/Resources/ResidentTextures.h>
@@ -98,8 +99,9 @@ protected:
   [[nodiscard]] auto GridOf(sceneprep::MaterialHandle handle) const
     -> const ProceduralGridMaterialConstants&;
 
-  //! Sends what waits, and gives how many bytes that were.
-  auto SendAndCount() -> std::size_t;
+  //! Sends the materials that changed, and gives how many that were. None when
+  //! they could not be sent.
+  auto SendAndCount() -> std::optional<std::uint32_t>;
 
   [[nodiscard]] auto Residency() const -> resources::MaterialResidency&
   {
@@ -117,6 +119,7 @@ private:
   std::shared_ptr<FakeGraphics> gfx_;
   std::unique_ptr<upload::UploadCoordinator> uploader_;
   std::shared_ptr<FakeStagingProvider> staging_;
+  std::unique_ptr<RowWritePass> row_write_pass_;
   FakeAssetLoader loader_;
   FakeTextureResidency textures_;
   std::unique_ptr<resources::MaterialResidency> residency_;

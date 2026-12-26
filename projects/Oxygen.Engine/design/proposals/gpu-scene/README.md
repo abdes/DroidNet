@@ -2,8 +2,8 @@
 
 - **Purpose:** How a change in the scene reaches the GPU, and why nothing else
   has to.
-- **Status:** Accepted. Nothing is built yet. The
-  [plan](../../../plan/VX-SCENE-01-gpu-scene.md) has the slices.
+- **Status:** Accepted. The [plan](../../../plan/VX-SCENE-01-gpu-scene.md) says
+  what is built.
 - **Reviewed:** Not yet
 
 [Why](#why) · [What happens](#what-happens) · [Today](#today) ·
@@ -90,17 +90,11 @@ different:
 | **What?** Is the content still what I saw?                      | Revision                     | For shapes and lights, [the scene](../../runtime/scene-changes.md#update) counts, and each kind of revision has a type. In the renderer, there is no common answer. Each owner has a counter of its own. Those of textures, materials and meshes have a type each, as [MeshRevision](../../../src/Oxygen/Vortex/Types/MeshRevision.h). The others are plain `uint64_t`, so the compiler lets anybody compare one with another |
 | **When?** May the GPU read the new data, and may the old go?    | Fence, or order of the queue | [Upload](../../vortex/upload.md#ordering-and-versioning). Meshes and textures are published when their ticket is complete. Materials are written over in place, and the order of the queue protects earlier frames                                                                                                                                                                                                            |
 
-For data that stays on the GPU and changes a little in each frame, upload has
-one user, the materials, and there the answers are doubled:
+For data that stays on the GPU and changes a little in each frame,
+[RowWritePass](../../../src/Oxygen/Vortex/Passes/RowWritePass.h) has one user,
+the [materials](../../../src/Oxygen/Vortex/Resources/MaterialResidency.cpp).
+Matrices do not use it, and look as if they could:
 
-- [AtlasBuffer](../../../src/Oxygen/Vortex/Upload/AtlasBuffer.h) allocates
-  indices, with a list of free ones for each frame, and without a generation.
-  Beside it, the
-  [MaterialResidency](../../../src/Oxygen/Vortex/Resources/MaterialResidency.cpp)
-  allocates indices of its own, and manages their life with Nexus. It sends with
-  its own only.
-- What has to be sent is known by `MaterialResidency`, in lists that it keeps by
-  hand. The buffer does not know it, so each new user would write them again.
 - The handle of a matrix has a generation that
   [never changes](../../../src/Oxygen/Vortex/Resources/TransformUploader.cpp).
   It looks safe, and protects nothing. There is nothing to protect either: the
@@ -660,7 +654,7 @@ flowchart LR
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
 | Who?     | [`IndexPool`](../../../src/Oxygen/Nexus/Docs/index-pool.md) and `VersionedIndex` of Nexus, for each kind of row of each scene, as materials and meshes use them |                                                                                                                                                | The pool itself, in Nexus                                 |
 | What?    | Revisions of shapes and lights, which the scene counts                                                                                                          | The revisions of meshes and textures get types of their own. Materials get a revision, which changes with their values and with their textures |                                                           |
-| When?    | `UploadCoordinator` for the graphics queue, with its planner, staging and tickets                                                                               | `AtlasBuffer` becomes `PersistentStructuredBuffer`. It no longer allocates indices, and a shader can write it. Materials use it too            | `RowWritePass`, which writes changed rows to their places |
+| When?    | `UploadCoordinator` for the graphics queue, with its planner, staging and tickets                                                                               | `PersistentStructuredBuffer`, which materials use already. It grows on the queue, and a shader can write it                                    | `RowWritePass`, which writes changed rows to their places |
 
 Nexus is made for this: something has an index, others remember it, and it may
 stand for something else only when nobody can use it for the old one any more.
@@ -897,12 +891,11 @@ sequenceDiagram
   Note over C: with the new row 40
 ```
 
-It is `AtlasBuffer`, changed. What stays is how it gets its memory, and how it
-grows: a new buffer, a copy on the queue, and the old one goes when the GPU has
-finished with it. What goes is that it allocates indices, since Nexus does this.
-What comes is that a shader can write it. There is no copy of the array on the
-CPU, and so nothing in it has to be marked, as `MaterialResidency` does by hand
-today.
+When it grows, there is a new buffer, a copy on the queue, and the old one goes
+when the GPU has finished with it. It does not allocate indices, since Nexus
+does this. Shaders can write it, as words of 32 bits, so one shader writes rows
+of all kinds. There is no copy of the array on the CPU, and so nothing in it has
+to be marked.
 
 It is written in one of two ways:
 
@@ -1009,6 +1002,11 @@ called:
   also looks at the result. If this fails, the scene is not drawn this time, and
   the next run makes them again.
 
+- **What they have can be asked**: how many are ready, on their way or failed,
+  the memory that they take, and how many came, went and were sent since the
+  start. It is the same `ResidencyStats` for all three. The console command
+  `vtx.residency.stats` shows it, and gives it to programs as data.
+
 #### What a material shows until its texture is there
 
 White is right for a picture. In other slots it would be a wrong value, which is
@@ -1074,7 +1072,6 @@ the next view, and what could not be made is tried again.
 | `EmitPerVisibleSubmesh`                 | Makes an item of each part, with its material                                                    | For each view, for all                                                              | For each view. Compares each part with the record of the shape, and passes on only what has to be made, changed or released |
 | `DrawMetadataEmitFinalizer`             | Has `DrawMetadataEmitter` make the records of draws                                              | For each view, all of them                                                          | Those that are missing or changed. Writes `DrawRows`, and puts them into their bins                                         |
 | `DrawMetadataSortAndPartitionFinalizer` | Puts the draws of a view in order for its passes                                                 | For each view, with the records                                                     | For each view, only what depends on its camera. Writes `ViewDraws`                                                          |
-| `MaterialUploadFinalizer`               | Has `MaterialResidency` send the materials                                                       | For each view, those that changed                                                   | Goes. `RowUploadFinalizer` does it                                                                                          |
 | `GeometryUploadFinalizer`               | Has `GeometryResidency` send the meshes                                                          | For each view, those that are new                                                   | Once, after the last view                                                                                                   |
 | `RowUploadFinalizer`                    | Writes places, draws, materials and lists to the GPU                                             | For each view, all, by `TransformUploadFinalizer` and `DrawMetadataUploadFinalizer` | Once, after the last view: the changed rows with `RowWritePass`, and the lists that changed with `UploadCoordinator`        |
 
@@ -1508,7 +1505,7 @@ sends the mesh again in the next frame, as today.
 | D11 | Directional lights are sent in each frame, as today                                                                                                        | There are one or two, and the sky changes what they give                                                                                                                                                                                         | Rows for them too                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | D12 | One draw for many equal shapes is not part of this, and [nothing here stands in its way](#what-later-ways-of-drawing-find-here)                            | It is about how to draw, and not about what the GPU knows. It can come later without a change of the rows                                                                                                                                        | To do it now: two subjects in one change. Or to leave it out silently: today shaders take the index of a draw from the command itself, each for itself, and an instance can differ only in its place                                                                                                                                                                                                                                             |
 | D13 | Nexus answers who, and gets an [index pool](../../../src/Oxygen/Nexus/Docs/index-pool.md) for it. Upload answers when, and is changed where it falls short | The questions are the same as for textures and materials. With the pool, Nexus is fast enough for thousands of rows in a frame, and materials, meshes and textures get simpler too                                                               | Nexus as it is: 150 ns and two blocks of memory for each index. Or a part of the renderer that works around this: it would keep free indices, as three others do today. Or a buffer and a generation of its own for the rows: a second place for the same faults                                                                                                                                                                                 |
-| D14 | `AtlasBuffer` becomes the buffer of all data that stays                                                                                                    | It has one user, which already works around its indices and keeps its marks by hand. With batches, nobody needs marks                                                                                                                            | To put a second class beside it, or on top of it. Two lists of free indices would stay                                                                                                                                                                                                                                                                                                                                                           |
+| D14 | One class holds all data that stays, `PersistentStructuredBuffer`. It gives out no indices, and does not know what changed                                 | Nexus gives out the indices, and the revisions say what changed. So nobody needs marks                                                                                                                                                           | A buffer that gives out indices itself, as `AtlasBuffer` did: there were two lists of free ones, and each user kept its marks by hand                                                                                                                                                                                                                                                                                                            |
 | D15 | Each kind of index and each revision has a type                                                                                                            | Draws, lights, shapes and materials are all counted from zero, so a mistaken index finds a wrong row and no error                                                                                                                                | Plain integers, as the revisions today. Short to write, and only a test or a wrong picture finds a mistake                                                                                                                                                                                                                                                                                                                                       |
 | D16 | Rows are data, and each kind has one writer                                                                                                                | All who draw find the same data in one place, without copies, and a wrong row has one place that can have made it wrong. What is decided stays visible as a stage with one job, which can be tested alone                                        | Classes that hold rows and also decide what is in them. The stages disappear in them. The lists of a view would also choose its LODs, which the draws need first, so data would go back and forth between the two. Or that each stage may write any row: nobody is responsible for one                                                                                                                                                           |
 | D17 | Draws are made, and meshes sent, only for LODs that are chosen for a view                                                                                  | The GPU gets what is needed for the picture, and nothing else. A wood that is always far away never sends its fine trees                                                                                                                         | Rows for all LODs from the start. A view could change its LOD without anything being made, but the meshes of all LODs would be sent, seen or not                                                                                                                                                                                                                                                                                                 |
@@ -1651,8 +1648,7 @@ material.
   `TextureBinder` that each had for itself.
 - **`DrawMetadataEmitter`** keeps the making of records, and writes them to
   `DrawRows`. Sorting goes to `DrawMetadataSortAndPartitionFinalizer`, and
-  sending to `RowUploadFinalizer`, which also takes the place of
-  `MaterialUploadFinalizer`.
+  sending to `RowUploadFinalizer`.
 - **`TransformUploader`** goes. `TransformResolveStage` writes its matrices and
   normals to `ShapeRows`, whose index replaces its handle, and
   `RowUploadFinalizer` sends them.
@@ -1668,9 +1664,6 @@ material.
   and material become one draw with several instances. They are at the same
   place, so it draws the same triangles more than once. Each part gets its row,
   as any other.
-- **`AtlasBuffer`** becomes `PersistentStructuredBuffer`. `Allocate`, `Release`,
-  `ElementRef` and the lists of free elements for each frame go.
-  **`MaterialResidency`** loses its lists of what is dirty.
 - **Revisions of textures, meshes and materials** have a type each, and one
   counter for all of a kind. So two meshes never have the same revision.
 - **`TransformHandle`** goes, since a shape has the handle of its row, and so
@@ -1763,9 +1756,26 @@ using LightIndices = nexus::IndexPool<LightIndex>;
 
 // Upload: data that stays on the GPU. A shader can write it
 template <typename Row, typename Index> class PersistentStructuredBuffer {
-  auto EnsureCapacity(std::uint32_t rows) -> bool; // grows on the queue
-  auto GetSrv() const -> ShaderVisibleIndex;
+  auto GetSrv() const -> ShaderVisibleIndex; // another one when it grew
   auto GetUav() const -> ShaderVisibleIndex;
+
+  // For who writes it: room for the rows, the commands, and how it ended
+  auto Reserve(std::uint32_t rows) -> bool;
+  auto BeginWrite(CommandRecorder& recorder) const -> void;
+  auto EndWrite(CommandRecorder& recorder) const -> void;
+  auto Commit() -> void;
+  auto Rollback() -> void;
+};
+
+// Renderer Core: writes the rows that changed
+class RowWritePass {
+public:
+  // In upload memory. None when there is no more of it
+  template <typename Row, typename Index, typename RowOf>
+  auto MakeBatch(PersistentStructuredBuffer<Row, Index>& target,
+    std::span<const Index> indices, RowOf row_of) -> std::optional<RowBatch>;
+  // In one command list. When it is false, no row was written
+  auto Write(std::span<const RowBatch> batches) -> bool;
 };
 
 // A shape or a light that is new, different or gone, and where it was before

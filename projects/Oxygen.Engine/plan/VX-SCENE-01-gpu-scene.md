@@ -2,7 +2,7 @@
 
 - **Purpose:** Deliver [the GPU scene](../design/proposals/gpu-scene/README.md)
   and the [index pool](../src/Oxygen/Nexus/Docs/index-pool.md) of Nexus.
-- **Status:** Active on the branch `feature/gpu-scene`. S6 is next.
+- **Status:** Active on the branch `feature/gpu-scene`. S7 is next.
 - **Reviewed:** Not yet
 
 At the end, a frame costs what changed in it, and not what is in the scene: on
@@ -37,23 +37,23 @@ the new one takes over:
 
 S14 comes last, since it needs both and the job of S3.
 
-| Slice             | Result                                                         | Needs   | Size      | State       | Proof                                         |
-| ----------------- | -------------------------------------------------------------- | ------- | --------- | ----------- | --------------------------------------------- |
-| S1                | Thousands of indices come and go in a frame for nearly nothing | -       | 1 session | Done        | [Tests](#s1-the-index-pool)                   |
-| S2                | One pass lights all opaque surfaces from clusters              | -       | 1 session | Done        | [Tests and times](#s2-lighting-from-clusters) |
-| S3                | 144 lamps with moving shadows run, all in one job              | -       | 1 session | Done        | [Tests and times](#s3-shadow-maps-in-one-job) |
-| S4                | Each texture is on the GPU once, with one owner                | S1      | 1 session | Done        | [Tests and memory](#s4-textures)              |
-| S5                | So is each material and each mesh                              | S4      | 1 session | Done        | [Tests](#s5-materials-and-meshes)             |
-| S6                | Only the materials that changed are sent, in one batch         | S5      | 1 session | Not started | -                                             |
-| S7                | Only the places that changed are sent                          | S6      | 1 session | Not started | -                                             |
-| S8                | One loop chooses the LODs of all shapes                        | S7      | 1 session | Not started | -                                             |
-| S9                | Draws are made once for the scene, and are those of today      | S8      | 1 session | Not started | -                                             |
-| S10               | All passes of a view draw from the GPU scene                   | S9      | 1 session | Not started | -                                             |
-| S11               | So do shadows, and the old way is gone                         | S3,S10  | 1 session | Not started | -                                             |
-| S12               | Lights are made once, and only those that changed are sent     | S2,S7   | 1 session | Not started | -                                             |
-| S13               | Nobody searches for outdated shadows                           | S11,S12 | 1 session | Not started | -                                             |
-| S14               | What stands still is not drawn into shadow maps again          | S13     | 1 session | Not started | -                                             |
-| Full verification | Once, for the whole feature                                    | S14     | -         | Not started | -                                             |
+| Slice             | Result                                                         | Needs   | Size      | State       | Proof                                                |
+| ----------------- | -------------------------------------------------------------- | ------- | --------- | ----------- | ---------------------------------------------------- |
+| S1                | Thousands of indices come and go in a frame for nearly nothing | -       | 1 session | Done        | [Tests](#s1-the-index-pool)                          |
+| S2                | One pass lights all opaque surfaces from clusters              | -       | 1 session | Done        | [Tests and times](#s2-lighting-from-clusters)        |
+| S3                | 144 lamps with moving shadows run, all in one job              | -       | 1 session | Done        | [Tests and times](#s3-shadow-maps-in-one-job)        |
+| S4                | Each texture is on the GPU once, with one owner                | S1      | 1 session | Done        | [Tests and memory](#s4-textures)                     |
+| S5                | So is each material and each mesh                              | S4      | 1 session | Done        | [Tests](#s5-materials-and-meshes)                    |
+| S6                | Only the materials that changed are sent, in one batch         | S5      | 1 session | Done        | [Tests and memory](#s6-only-what-changed-is-written) |
+| S7                | Only the places that changed are sent                          | S6      | 1 session | Not started | -                                                    |
+| S8                | One loop chooses the LODs of all shapes                        | S7      | 1 session | Not started | -                                                    |
+| S9                | Draws are made once for the scene, and are those of today      | S8      | 1 session | Not started | -                                                    |
+| S10               | All passes of a view draw from the GPU scene                   | S9      | 1 session | Not started | -                                                    |
+| S11               | So do shadows, and the old way is gone                         | S3,S10  | 1 session | Not started | -                                                    |
+| S12               | Lights are made once, and only those that changed are sent     | S2,S7   | 1 session | Not started | -                                                    |
+| S13               | Nobody searches for outdated shadows                           | S11,S12 | 1 session | Not started | -                                                    |
+| S14               | What stands still is not drawn into shadow maps again          | S13     | 1 session | Not started | -                                                    |
+| Full verification | Once, for the whole feature                                    | S14     | -         | Not started | -                                                    |
 
 **Where each part of the two documents of the GPU scene is built:**
 
@@ -252,12 +252,27 @@ again, its picture is complete.
 with `WriteRows`. Materials use both. When a write fails, it is tried again in
 the next frame.
 
-**What goes.** `AtlasBuffer`, and the lists of what is dirty.
+The three residencies also tell what they have, with `ResidencyStats` and the
+console command `vtx.residency.stats`.
+
+**What goes.** `AtlasBuffer`, and the lists of what is dirty. The
+`UploadCoordinator` of the graphics queue has no user until S9, whose lists need
+it.
 
 **Done when:**
 
 - P13, P19 and HC-P5 pass.
 - A frame in which no material changes opens no command list for them.
+
+**Proof.** In Release, on the GPU: `OnlyTheRowsOfABatchChange` (P13, HC-P5),
+`FailedWriteThatHadToGrowChangesNothing` (HC-P5) and
+`ViewWaitsForMaterialsThatCannotBeSent` (P19). On the CPU: the 7 tests of
+`Oxygen.Vortex.RowWritePass.Tests` and the 26 of
+`Oxygen.Vortex.MaterialResidency.Tests`, with `EachMaterialIsSentOnce` for the
+frame without a change. In RenderScene, New Sponza and the Bistro were opened,
+left and trimmed twice. The 142 materials, 1,411 meshes and 268 textures left
+the GPU each time, and both rounds sent the same number of bytes. While Sponza
+stood still, nothing was sent.
 
 ## S7: places
 

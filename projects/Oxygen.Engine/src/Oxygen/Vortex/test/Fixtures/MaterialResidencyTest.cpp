@@ -4,8 +4,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <cstddef>
+#include <cstdint>
+#include <cstring>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -19,8 +21,9 @@
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Data/MaterialAsset.h>
 #include <Oxygen/Data/ShaderReference.h>
-#include <Oxygen/Graphics/Common/Buffer.h>
 #include <Oxygen/Graphics/Common/Queues.h>
+#include <Oxygen/Vortex/Passes/Generated.RowWriteContracts.h>
+#include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/RendererTag.h>
 #include <Oxygen/Vortex/Resources/MaterialResidency.h>
 #include <Oxygen/Vortex/Resources/ResidentTextures.h>
@@ -54,6 +57,7 @@ namespace oxygen::vortex::testing {
 
 namespace {
   constexpr auto kFramesInFlight = 2U;
+  constexpr auto kStagingAlignment = 16U;
 } // namespace
 
 //=== FakeTextureResidency ==================================================//
@@ -108,17 +112,19 @@ auto MaterialResidencyTest::SetUp() -> void
   staging_ = std::make_shared<FakeStagingProvider>(
     upload::internal::UploaderTagFactory::Get(),
     uploader_->CreateRingBufferStaging(
-      frame::SlotCount { kFramesInFlight }, 4U));
+      frame::SlotCount { kFramesInFlight }, kStagingAlignment));
+  row_write_pass_ = std::make_unique<RowWritePass>(
+    observer_ptr { gfx_.get() }, *staging_, nullptr);
   residency_ = std::make_unique<resources::MaterialResidency>(
-    observer_ptr { gfx_.get() }, observer_ptr { uploader_.get() },
-    observer_ptr { staging_.get() }, observer_ptr { &textures_ },
-    observer_ptr { &loader_ }, Limits());
+    observer_ptr { gfx_.get() }, observer_ptr { row_write_pass_.get() },
+    observer_ptr { &textures_ }, observer_ptr { &loader_ }, Limits());
   BeginFrame();
 }
 
 auto MaterialResidencyTest::TearDown() -> void
 {
   residency_.reset();
+  row_write_pass_.reset();
   staging_.reset();
   uploader_.reset();
 }
@@ -126,8 +132,10 @@ auto MaterialResidencyTest::TearDown() -> void
 auto MaterialResidencyTest::BeginFrame() -> void
 {
   const auto tag = internal::RendererTagFactory::Get();
+  const auto sequence = frame::SequenceNumber { frame_ };
   const auto slot = frame::Slot { frame_++ % kFramesInFlight };
-  uploader_->OnFrameStart(tag, slot);
+  uploader_->OnFrameStart(tag, sequence, slot);
+  staging_->NotifyFrameStart(tag, sequence, slot);
   residency_->OnFrameStart(tag, slot);
 }
 
@@ -168,18 +176,24 @@ auto MaterialResidencyTest::GridOf(const sceneprep::MaterialHandle handle) const
   return residency_->Materials().GridConstants()[handle.get()];
 }
 
-auto MaterialResidencyTest::SendAndCount() -> std::size_t
+auto MaterialResidencyTest::SendAndCount() -> std::optional<std::uint32_t>
 {
-  auto& copies = gfx_->buffer_log_.copies;
-  copies.clear();
-  residency_->EnsureFrameResources();
-  auto bytes = std::size_t { 0U };
-  for (const auto& copy : copies) {
-    if (copy.src->GetMemoryType() == graphics::BufferMemory::kUpload) {
-      bytes += copy.size;
-    }
+  gfx_->command_lists_.clear();
+  if (!residency_->SendChanges()) {
+    return std::nullopt;
   }
-  return bytes;
+  if (gfx_->command_lists_.empty()) {
+    return 0U;
+  }
+  // The pass writes the description of its batches last. There is one for each
+  // of the two tables, with the same rows.
+  auto batch = RowWriteBatch {};
+  const auto bytes = staging_->LastBytes();
+  if (bytes.size() < 2U * sizeof(batch)) {
+    throw std::logic_error("these are not two batches");
+  }
+  std::memcpy(&batch, bytes.data(), sizeof(batch));
+  return batch.row_count;
 }
 
 } // namespace oxygen::vortex::testing

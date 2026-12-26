@@ -18,8 +18,10 @@
 #include <Oxygen/Data/ShaderReference.h>
 #include <Oxygen/Data/Unorm16.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureGpuFixture.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureLightingFixture.h>
+#include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureTestGraphics.h>
 #include <Oxygen/Vortex/test/Support/FirstSurface.h>
 
 namespace oxygen::vortex::testing::exposure {
@@ -114,6 +116,34 @@ NOLINT_TEST_F(ExposureLightingGpuTest, ProceduralGridMaterialColorsTheSurface)
     EXPECT_NEAR(plain.at(0), plain.at(1), 1.0e-4F * (1.0F + plain.at(0)));
     EXPECT_GT(grid.at(0), plain.at(0) + 0.25F);
   }
+}
+
+//! While its materials cannot be sent, a view is not drawn at all, rather than
+//! with a row that is not there. The next frame sends them again.
+NOLINT_TEST_F(ExposureLightingGpuTest, ViewWaitsForMaterialsThatCannotBeSent)
+{
+  settings.mode = engine::ExposureMode::kManual;
+  settings.manual_ev = 0.0F;
+  const auto wear = [&](const bool with_grid) -> void {
+    EXPECT_TRUE(
+      mesh_node.GetRenderable().SetMaterialOverride(FirstSurfaceOf(mesh_node),
+        MakeGridSurfaceMaterial(
+          with_grid, with_grid ? "WaitsForGrid" : "WaitsPlain")));
+  };
+  wear(false);
+  RenderSurface(false, 0.0F, 3U);
+  ASSERT_FALSE(HasFatalFailure());
+  const auto plain = ReadFloatTexture(*probe->color).at(0);
+
+  wear(true);
+  FailureBackend().fail_recorder_name = RowWritePass::kName;
+  RenderSurface(false, 0.0F, 1U, ExpectedViewOutcome::kRejected);
+  FailureBackend().fail_recorder_name.clear();
+  ASSERT_FALSE(HasFatalFailure());
+
+  RenderSurface(false, 0.0F, 1U);
+  ASSERT_FALSE(HasFatalFailure());
+  EXPECT_GT(ReadFloatTexture(*probe->color).at(0).at(0), plain.at(0) + 0.25F);
 }
 
 } // namespace oxygen::vortex::testing::exposure

@@ -203,10 +203,6 @@ public:
       finalization_.transform_upload(state);
     }
 
-    if constexpr (FinalizationCfg::has_material_upload) {
-      finalization_.material_upload(state);
-    }
-
     // Draw metadata emission per retained item
     if constexpr (FinalizationCfg::has_draw_md_emit) {
       for (const auto& item : state.RetainedItems()) {

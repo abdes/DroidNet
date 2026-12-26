@@ -11,6 +11,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 
 #if defined(_MSC_VER) && defined(_DEBUG)
 #  include <new>
@@ -279,6 +280,28 @@ NOLINT_TEST_F(TextureResidencyEvictionTest, HeldTextureStaysUntilTheLastLetsGo)
   mask.reset();
   BeginFrame();
   EXPECT_EQ(StateOf(key), State::kGone);
+}
+
+NOLINT_TEST_F(TextureResidencyEvictionTest, StatsCountWhatComesAndGoes)
+{
+  const auto payload = MakeCookedTexture1x1Rgba8Payload();
+  const auto key = Loader().PreloadCookedTexture(std::span(payload));
+  std::ignore = LoadResident(key);
+  auto stats = Residency().GetStats();
+  constexpr auto kTexelBytes = 4U;
+  EXPECT_EQ(stats.ready, 1U);
+  EXPECT_GE(stats.bytes, kTexelBytes);
+  EXPECT_EQ(stats.sent_bytes, stats.bytes);
+
+  Release(key);
+  Loader().EmitTextureEviction(key, EvictionReason::kTrim);
+  BeginFrame();
+  stats = Residency().GetStats();
+  EXPECT_EQ(stats.ready, 0U);
+  EXPECT_EQ(stats.bytes, 0U);
+  EXPECT_EQ(stats.added, 1U);
+  EXPECT_EQ(stats.evicted, 1U);
+  EXPECT_GT(stats.sent_bytes, 0U);
 }
 
 //! Materials let go of their textures only after the mounts are cleared.

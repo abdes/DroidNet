@@ -20,7 +20,6 @@ template < // clang-format off
   typename DrawMetadataSortFT = void,
   typename GeometryUploadFT = void,
   typename TransformUploadFT = void,
-  typename MaterialUploadFT = void,
   typename DrawMetadataUploadFT = void
 > // clang-format on
 struct FinalizationConfig {
@@ -38,7 +37,6 @@ struct FinalizationConfig {
   OXYGEN_NO_UNIQUE_ADDRESS StageOrDummy<DrawMetadataSortFT> draw_md_sort {};
   OXYGEN_NO_UNIQUE_ADDRESS StageOrDummy<GeometryUploadFT> geometry_upload {};
   OXYGEN_NO_UNIQUE_ADDRESS StageOrDummy<TransformUploadFT> transform_upload {};
-  OXYGEN_NO_UNIQUE_ADDRESS StageOrDummy<MaterialUploadFT> material_upload {};
   OXYGEN_NO_UNIQUE_ADDRESS StageOrDummy<DrawMetadataUploadFT> draw_md_upload {};
 
   // Presence checks for `if constexpr`
@@ -47,7 +45,6 @@ struct FinalizationConfig {
   static constexpr bool has_draw_md_sorter = !std::is_void_v<DrawMetadataSortFT>;
   static constexpr bool has_geometry_upload = !std::is_void_v<GeometryUploadFT>;
   static constexpr bool has_transform_upload = !std::is_void_v<TransformUploadFT>;
-  static constexpr bool has_material_upload = !std::is_void_v<MaterialUploadFT>;
   static constexpr bool has_draw_md_upload = !std::is_void_v<DrawMetadataUploadFT>;
   // clang-format on
 };
@@ -60,7 +57,6 @@ inline auto CreateStandardFinalizationConfig()
     decltype(&DrawMetadataSortAndPartitionFinalizer),
     decltype(&GeometryUploadFinalizer),
     decltype(&TransformUploadFinalizer),
-    decltype(&MaterialUploadFinalizer),
     decltype(&DrawMetadataUploadFinalizer)
   > // clang-format on
 {
@@ -68,7 +64,6 @@ inline auto CreateStandardFinalizationConfig()
   static_assert(DrawMetadataEmitter<decltype(DrawMetadataEmitFinalizer)>);
   static_assert(Finalizer<decltype(DrawMetadataSortAndPartitionFinalizer)>);
   static_assert(Uploader<decltype(TransformUploadFinalizer)>);
-  static_assert(Uploader<decltype(MaterialUploadFinalizer)>);
   static_assert(Uploader<decltype(GeometryUploadFinalizer)>);
   static_assert(Uploader<decltype(DrawMetadataUploadFinalizer)>);
 
@@ -77,7 +72,6 @@ inline auto CreateStandardFinalizationConfig()
     .draw_md_sort = &DrawMetadataSortAndPartitionFinalizer,
     .geometry_upload = &GeometryUploadFinalizer,
     .transform_upload = &TransformUploadFinalizer,
-    .material_upload = &MaterialUploadFinalizer,
     .draw_md_upload = &DrawMetadataUploadFinalizer,
   };
 }

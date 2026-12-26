@@ -27,13 +27,18 @@
 #include <vector>
 
 #include <fmt/format.h>
+#include <fmt/ranges.h>
 #include <glm/ext/vector_uint2.hpp>
 #include <glm/gtc/matrix_access.hpp>
+#include <nlohmann/json.hpp>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Result.h>
 #include <Oxygen/Base/ScopeGuard.h>
+#include <Oxygen/Commands/Command.h>
+#include <Oxygen/Commands/CommandRegistry.h>
+#include <Oxygen/Commands/Params.h>
 #include <Oxygen/Config/RendererConfig.h>
 #include <Oxygen/Console/CVar.h>
 #include <Oxygen/Console/Console.h>
@@ -80,6 +85,7 @@
 #include <Oxygen/Vortex/Internal/RenderContextPool.h>
 #include <Oxygen/Vortex/Internal/RigidTransformHistoryCache.h>
 #include <Oxygen/Vortex/Internal/SurfaceLayers.h>
+#include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/PostProcess/Passes/ExposurePass.h>
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/RenderMode.h>
@@ -88,6 +94,7 @@
 #include <Oxygen/Vortex/RendererTag.h>
 #include <Oxygen/Vortex/Resources/GeometryResidency.h>
 #include <Oxygen/Vortex/Resources/MaterialResidency.h>
+#include <Oxygen/Vortex/Resources/ResidencyStats.h>
 #include <Oxygen/Vortex/Resources/ResidentMeshes.h>
 #include <Oxygen/Vortex/Resources/ResidentTextures.h>
 #include <Oxygen/Vortex/Resources/TextureResidency.h>
@@ -205,6 +212,7 @@ namespace {
     = "vtx.sky_atmosphere.aerial_perspective_lut.depth_km";
   constexpr auto kCVarVortexAerialPerspectiveLutSampleCountMaxPerSlice
     = "vtx.sky_atmosphere.aerial_perspective_lut.sample_count_max_per_slice";
+  constexpr auto kCommandVortexResidencyStats = "vtx.residency.stats";
   constexpr auto kCVarVortexOcclusionEnabled = "vtx.occlusion.enable";
   constexpr auto kCVarVortexContactShadowsEnabled
     = "vtx.shadows.contact.enable";
@@ -1213,6 +1221,8 @@ Renderer::Renderer(std::weak_ptr<Graphics> graphics, RendererConfig config,
     graphics::AllocationBudgetTag { .owner = lighting_allocation_budget_ },
     kLightingStagingPartitionBytes);
   inline_transfers_->RegisterProvider(lighting_staging_provider_);
+  row_write_pass_ = std::make_unique<RowWritePass>(observer_ptr { gfx.get() },
+    *upload_staging_provider_, observer_ptr { inline_transfers_.get() });
 
   diagnostics_service_
     = std::make_unique<DiagnosticsService>(capability_families_);
@@ -1454,6 +1464,67 @@ auto Renderer::RegisterConsoleBindings(
   });
 }
 
+namespace {
+
+  auto ToJson(const resources::ResidencyStats& stats) -> nlohmann::json
+  {
+    return {
+      { "ready", stats.ready },
+      { "coming", stats.coming },
+      { "failed", stats.failed },
+      { "bytes", stats.bytes },
+      { "most", stats.most },
+      { "added", stats.added },
+      { "evicted", stats.evicted },
+      { "sent_bytes", stats.sent_bytes },
+    };
+  }
+
+} // namespace
+
+auto Renderer::RegisterCommands(
+  const observer_ptr<commands::CommandRegistry> commands) noexcept -> void
+{
+  if (commands == nullptr) {
+    return;
+  }
+  static_cast<void>(commands->Register(commands::CommandDefinition {
+    .name = std::string { kCommandVortexResidencyStats },
+    .label = "Residency Statistics",
+    .help
+    = "Tell which textures, materials and meshes are on the GPU, and what "
+      "was sent there",
+    .flags = commands::CommandFlags::kDevOnly,
+    .handler = [this](const commands::CommandArgs&,
+                 const commands::CommandContext&) -> commands::CommandResult {
+      return ReportResidency();
+    },
+  }));
+}
+
+auto Renderer::ReportResidency() const -> commands::CommandResult
+{
+  auto lines = std::vector<std::string> {};
+  auto data = nlohmann::json::object();
+  const auto add = [&](const char* const name,
+                     const resources::ResidencyStats& stats) -> void {
+    lines.push_back(fmt::format("{}: {}", name, to_string(stats)));
+    LOG_F(INFO, "{}", lines.back());
+    data[name] = ToJson(stats);
+  };
+  if (texture_residency_ != nullptr) {
+    add("textures", texture_residency_->GetStats());
+  }
+  if (material_residency_ != nullptr) {
+    add("materials", material_residency_->GetStats());
+  }
+  if (geometry_residency_ != nullptr) {
+    add("meshes", geometry_residency_->GetStats());
+  }
+  return commands::CommandResult::Success(
+    fmt::format("{}", fmt::join(lines, "\n")), std::move(data));
+}
+
 auto Renderer::ApplyConsoleCVars(
   observer_ptr<const console::Console> /*console*/) noexcept -> void
 {
@@ -1502,6 +1573,7 @@ auto Renderer::OnShutdown() noexcept -> void
   geometry_residency_.reset();
   material_residency_.reset();
   texture_residency_.reset();
+  row_write_pass_.reset();
   surface_layers_->Clear();
   if (uploader_) {
     [[maybe_unused]] const auto result = uploader_->Shutdown();
@@ -3628,8 +3700,7 @@ auto Renderer::GetMaterialResidency()
     if (textures != nullptr && loader != nullptr) {
       material_residency_ = std::make_unique<resources::MaterialResidency>(
         observer_ptr { GetGraphics().get() },
-        observer_ptr { &GetGraphicsUploadCoordinator() },
-        observer_ptr { &GetGraphicsStagingProvider() }, textures, loader);
+        observer_ptr { row_write_pass_.get() }, textures, loader);
     }
   }
   return observer_ptr { material_residency_.get() };

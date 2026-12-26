@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 #include <cstddef>
+#include <vector>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Vortex/Resources/ResidentMaterials.h>
@@ -18,6 +19,18 @@ auto ResidentMaterials::RevisionOf(
   const sceneprep::MaterialHandle handle) const noexcept -> MaterialRevision
 {
   return Contains(handle) ? revisions_[handle.get()] : MaterialRevision {};
+}
+
+auto ResidentMaterials::ChangedSince(const MaterialRevision revision) const
+  -> std::vector<sceneprep::MaterialHandle::Index>
+{
+  auto changed = std::vector<sceneprep::MaterialHandle::Index> {};
+  for (const auto handle : handles_) {
+    if (handle.IsValid() && revisions_[handle.get()] > revision) {
+      changed.push_back(handle.IndexValue());
+    }
+  }
+  return changed;
 }
 
 auto ResidentMaterials::Add(const sceneprep::MaterialHandle handle,

@@ -26,8 +26,6 @@
 #include <Oxygen/Vortex/Resources/MaterialResidency.h>
 #include <Oxygen/Vortex/Resources/ResidentMaterials.h>
 #include <Oxygen/Vortex/Resources/ResidentTextures.h>
-#include <Oxygen/Vortex/Types/MaterialShadingConstants.h>
-#include <Oxygen/Vortex/Types/ProceduralGridMaterialConstants.h>
 #include <Oxygen/Vortex/test/Fakes/Graphics.h>
 #include <Oxygen/Vortex/test/Fixtures/MaterialResidencyTest.h>
 
@@ -36,8 +34,6 @@ namespace {
 using oxygen::kInvalidShaderVisibleIndex;
 using oxygen::ShaderVisibleIndex;
 using oxygen::content::ResourceKey;
-using oxygen::vortex::MaterialShadingConstants;
-using oxygen::vortex::ProceduralGridMaterialConstants;
 using TextureState = oxygen::vortex::resources::ResidentTexture::State;
 
 constexpr auto kBaseColor = ResourceKey { 1001U };
@@ -218,6 +214,9 @@ NOLINT_TEST_F(MaterialValuesTest, GridHasItsOwnTable)
   EXPECT_FLOAT_EQ(GridOf(handle).grid_spacing.y, 4.0F);
   EXPECT_EQ(GridOf(handle).grid_major_every, 8U);
   EXPECT_FLOAT_EQ(GridOf(handle).grid_minor_color.w, 0.4F);
+  ASSERT_EQ(SendAndCount(), 1U);
+  EXPECT_TRUE(Residency().GetMaterialShadingSrvIndex().IsValid());
+  EXPECT_TRUE(Residency().GetProceduralGridMaterialsSrvIndex().IsValid());
   EXPECT_NE(Residency().GetProceduralGridMaterialsSrvIndex(),
     Residency().GetMaterialShadingSrvIndex());
 }
@@ -273,7 +272,7 @@ NOLINT_TEST_F(MaterialValuesTest, ArrivingTextureChangesItsMaterialsOnly)
   EXPECT_EQ(ShadingOf(handle).normal_texture_index, kInvalidShaderVisibleIndex);
   const auto before = materials.RevisionOf(handle);
   const auto other_before = materials.RevisionOf(other);
-  EXPECT_GT(SendAndCount(), 0U);
+  EXPECT_EQ(SendAndCount(), 2U);
 
   const auto normal = ShaderVisibleIndex { 501U };
   Textures().Show(kNormal, { .index = normal, .state = TextureState::kReady });
@@ -284,8 +283,7 @@ NOLINT_TEST_F(MaterialValuesTest, ArrivingTextureChangesItsMaterialsOnly)
   EXPECT_NE(materials.RevisionOf(handle), before);
   EXPECT_EQ(materials.LatestRevision(), materials.RevisionOf(handle));
   EXPECT_EQ(materials.RevisionOf(other), other_before);
-  EXPECT_EQ(SendAndCount(),
-    sizeof(MaterialShadingConstants) + sizeof(ProceduralGridMaterialConstants));
+  EXPECT_EQ(SendAndCount(), 1U);
 }
 
 NOLINT_TEST_F(MaterialValuesTest, TextureThatNoMaterialUsesSendsNothing)
@@ -293,7 +291,7 @@ NOLINT_TEST_F(MaterialValuesTest, TextureThatNoMaterialUsesSendsNothing)
   const auto material = MakeMaterial("a", {}, { kBaseColor });
   const auto handle = Ask(material);
   const auto revision = Residency().Materials().RevisionOf(handle);
-  EXPECT_GT(SendAndCount(), 0U);
+  EXPECT_EQ(SendAndCount(), 1U);
 
   Textures().Show(kNormal,
     { .index = ShaderVisibleIndex { 501U }, .state = TextureState::kReady });
@@ -323,52 +321,68 @@ NOLINT_TEST_F(MaterialValuesTest, TextureOfAnotherShapeShowsTheError)
 //! A material that a later view asks for is there for the draws of that view.
 NOLINT_TEST_F(MaterialValuesTest, EachMaterialIsSentOnce)
 {
-  constexpr auto kRowBytes = sizeof(MaterialShadingConstants)
-    + sizeof(ProceduralGridMaterialConstants);
   const auto first = MakeMaterial("a", {}, { kBaseColor });
   const auto second = MakeMaterial("b", {}, { kNormal });
   std::ignore = Ask(first);
-  EXPECT_EQ(SendAndCount(), kRowBytes);
+  EXPECT_EQ(SendAndCount(), 1U);
   EXPECT_EQ(SendAndCount(), 0U);
 
   std::ignore = Ask(second);
-  EXPECT_EQ(SendAndCount(), kRowBytes);
+  EXPECT_EQ(SendAndCount(), 1U);
   BeginFrame();
   EXPECT_EQ(SendAndCount(), 0U);
 }
 
 NOLINT_TEST_F(MaterialValuesTest, MaterialsThatCouldNotBeSentAreTriedAgain)
 {
-  const auto material = MakeMaterial("a", {}, { kBaseColor });
-  std::ignore = Ask(material);
+  const auto first = MakeMaterial("a", {}, { kBaseColor });
+  const auto second = MakeMaterial("b", {}, { kNormal });
+  std::ignore = Ask(first);
   Staging().SetFails(true);
-  EXPECT_EQ(SendAndCount(), 0U);
-
+  EXPECT_FALSE(SendAndCount().has_value());
   Staging().SetFails(false);
+
+  std::ignore = Ask(second);
+  Gfx().SetFailSubmission(true);
+  EXPECT_FALSE(SendAndCount().has_value());
+  Gfx().SetFailSubmission(false);
+
   BeginFrame();
-  EXPECT_GT(SendAndCount(), 0U);
+  EXPECT_EQ(SendAndCount(), 2U);
+  EXPECT_EQ(SendAndCount(), 0U);
 }
 
-//! The rows move to the larger buffer on the GPU, and are not sent again.
-NOLINT_TEST_F(MaterialValuesTest, GrowingKeepsWhatWasSent)
+//! The rows move to the larger table on the GPU, and are not sent again.
+NOLINT_TEST_F(MaterialValuesTest, GrowingSendsOnlyTheNewMaterials)
 {
-  std::ignore = Ask(MakeMaterial("first", {}, { kBaseColor }));
-  std::ignore = SendAndCount();
+  const auto first = MakeMaterial("first", {}, { kBaseColor });
+  std::ignore = Ask(first);
+  EXPECT_EQ(SendAndCount(), 1U);
+  const auto table = Residency().GetMaterialShadingSrvIndex();
 
   constexpr auto kMore = 200U;
+  auto more = std::vector<Material> {};
   for (auto i = 0U; i < kMore; ++i) {
     auto desc = Desc {};
     desc.normal_scale = static_cast<float>(i);
-    ASSERT_TRUE(Contains(Ask(MakeMaterial("more-" + std::to_string(i), desc))));
+    more.push_back(MakeMaterial("more-" + std::to_string(i), desc));
+    ASSERT_TRUE(Contains(Ask(more.back())));
   }
-  std::ignore = SendAndCount();
+  EXPECT_EQ(SendAndCount(), kMore);
+  EXPECT_NE(Residency().GetMaterialShadingSrvIndex(), table);
+}
 
-  EXPECT_TRUE(
-    std::ranges::any_of(Gfx().buffer_log_.copies, [](const auto& copy) -> bool {
-      return copy.src != nullptr && copy.dst != nullptr
-        && copy.src->GetName() == copy.dst->GetName()
-        && copy.size == copy.src->GetSize();
-    }));
+//! Nothing is sent for a material that has left.
+NOLINT_TEST_F(MaterialValuesTest, MaterialThatLeavesSendsNothing)
+{
+  auto material = MakeMaterial("a", {}, { kBaseColor });
+  const auto handle = Ask(material);
+  EXPECT_EQ(SendAndCount(), 1U);
+
+  material.reset();
+  BeginFrame();
+  ASSERT_FALSE(Contains(handle));
+  EXPECT_EQ(SendAndCount(), 0U);
 }
 
 } // namespace

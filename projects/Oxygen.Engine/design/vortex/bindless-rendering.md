@@ -131,7 +131,7 @@ shaders.
 
 - textures that `TextureResidency` gives
 - structured buffers exposed through frame bindings or global/material buffers
-- material atlases and metadata buffers
+- tables of materials and metadata buffers
 - semantic resources validated by generated macros such as global-domain checks
 
 ### Publish raw indices for
@@ -176,7 +176,7 @@ These indices may come from `AllocateRaw(...)`.
 The following renderer patterns are semantic bindless consumers:
 
 - texture binder outputs in the textures domain
-- transform/global metadata/material atlas structured buffers
+- transform/global metadata/material structured buffers
 - environment/global structured-buffer publications
 - light-culling shared structured SRVs
 - VSM projection/request structured SRVs

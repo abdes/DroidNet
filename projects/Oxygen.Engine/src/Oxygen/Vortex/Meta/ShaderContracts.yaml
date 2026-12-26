@@ -1179,6 +1179,31 @@ files:
           - { name: _pad1, type: uint }
           - { name: _pad2, type: uint }
 
+  # --- Rows that changed ------------------------------------------------------
+  - id: row_write
+    cpp: Oxygen/Vortex/Passes/Generated.RowWriteContracts.h
+    hlsl: Vortex/RendererCore/Generated.RowWriteContracts.hlsli
+    namespace: oxygen::vortex
+    structs:
+      - name: RowWriteBatch
+        doc: |-
+          Rows that go to one buffer. For each of them, the entries have its
+          index, and then its words.
+        layout: structured
+        size: 16
+        align: 4
+        loader: { domain: srv_global, array: true }
+        fields:
+          - { name: entries_srv, type: uint, slot: srv_global }
+          - {
+              name: rows_uav,
+              type: uint,
+              slot: any,
+              doc: "The buffer that the rows are in, as single words.",
+            }
+          - { name: row_words, type: uint, doc: "Words of 32 bits in a row." }
+          - { name: row_count, type: uint }
+
   # --- Occlusion --------------------------------------------------------------
   - id: occlusion
     cpp: Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/Generated.OcclusionContracts.h

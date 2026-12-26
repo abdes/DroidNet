@@ -123,9 +123,9 @@ Environment and post-process retirement run first, releasing their frame leases.
 
 Texture `OnFrameStart` accepts evictions, retires bounded resource/completion
 work and discards stale decoded uploads. `EnsureFrameResources` submits uploads
-and retries loads only when a view needs them. Geometry submission, transform,
-material and draw-atlas resets, and scene collection remain in view preparation.
-The sky-cubemap and exposure-mask binders use the same maintenance/demand split.
+and retries loads only when a view needs them. Geometry submission, transform
+and draw resets, and scene collection remain in view preparation. The
+sky-cubemap and exposure-mask binders use the same maintenance/demand split.
 
 | Work                                      | Default per-frame limit |
 | ----------------------------------------- | ----------------------: |
@@ -180,16 +180,22 @@ workflow.
 Data a frame reads is complete before the frame reads it and is never rewritten
 while an earlier frame may still read it.
 
-- **Material constants.** `MaterialResidency` records material and
-  procedural-grid uploads on the graphics-queue inline transfer path before the
-  frame's first pass. Queue order orders them before every reader, and D3D12
-  serializes separate submissions on one queue, so updating an element in place
-  cannot race an earlier frame. The transfer queue is reserved for producers
-  that publish only after their ticket completes (textures, geometry).
-- **Buffer growth.** Growth creates a new buffer and a new descriptor, copies
-  the old contents on the graphics queue, then publishes the new index. The old
-  buffer and its descriptor retire together through Graphics retirement. Callers
-  never re-upload after growth; the in-place `Replace` path does not exist.
+- **Rows that stay.** `MaterialResidency` hands the rows that changed to
+  [`RowWritePass`](../../src/Oxygen/Vortex/Passes/RowWritePass.h), once in a
+  frame, after all views are prepared. A shader writes them to their places, in
+  a command list of its own on the graphics queue, before the frame's first
+  pass. Queue order orders them before every reader, and D3D12 serializes
+  separate submissions on one queue, so writing a row in place cannot race an
+  earlier frame. When nothing changed there is no command list, and when the
+  rows cannot be written no view of the scene is drawn. The transfer queue is
+  reserved for producers that publish only after their ticket completes
+  (textures, geometry).
+- **Buffer growth.** `PersistentStructuredBuffer` grows into a new buffer with
+  new descriptors, which gets a copy of the old contents in the same command
+  list. The new index is published only when this list was submitted. The old
+  buffer and its descriptors retire together through Graphics retirement.
+  Callers never send rows again after growth; the in-place `Replace` path does
+  not exist.
 - **Texture versions.** Each loaded texture version has its own descriptor; a
   replaced version retires with its descriptor through Graphics retirement.
   Placeholder and error bindings are shared, one per shape (2D, cube, 2D array),

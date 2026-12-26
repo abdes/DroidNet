@@ -13,6 +13,7 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Content/ResourceKey.h>
 #include <Oxygen/Vortex/Resources/ITextureResidency.h>
+#include <Oxygen/Vortex/Resources/ResidencyStats.h>
 #include <Oxygen/Vortex/Resources/ResidentTextures.h>
 #include <Oxygen/Vortex/Types/TextureRevision.h>
 #include <Oxygen/Vortex/api_export.h>
@@ -119,6 +120,9 @@ public:
 
   OXGN_VRTX_NDAPI auto LatestRevision() const noexcept
     -> TextureRevision override;
+
+  //! Each stay of a texture is one that was added.
+  OXGN_VRTX_NDAPI auto GetStats() const -> ResidencyStats;
 
   OXGN_VRTX_NDAPI auto GetPendingUploadCount() const noexcept -> std::size_t;
   OXGN_VRTX_NDAPI auto GetPendingUploadBytes() const noexcept -> std::size_t;

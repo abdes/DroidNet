@@ -47,37 +47,12 @@ class MeshView; // fwd
 
 namespace oxygen::vortex::resources {
 
-//! Builds and uploads per-draw metadata using a dense, index-addressed SRV.
+//! Makes the records of the draws of a view, sorts them, and sends them.
 /*!
- Holds a CPU vector of DrawMetadata for the current frame, applies stable
- sorting and partitioning, then ensures an AtlasBuffer exists and uploads
- each record to the element with the same index as its sorted position
- (entry i is written to element i). The AtlasBuffer exposes a stable SRV
- across growth via ResourceRegistry::Replace.
-
- ### Key Points
-
- - **Dense, index-addressed uploads**: No per-element handle/indirection is
-   used for DrawMetadata. The shader reads the structured buffer by index,
-   so the emitter writes by index to match consumption exactly.
- - **No ElementRef management here**: We do not allocate or retire
-   per-element references for DrawMetadata. This avoids allocator free-list
-   permutations and guarantees that the CPU write order matches the GPU read
-   order every frame.
- - **Stable SRV, per-frame content**: Capacity is ensured with minimal
-   slack; content is fully rewritten each frame. UploadPlanner performs
-   packing/coalescing; the emitter need not batch adjacent writes.
- - **Dense indexing**: A frame counter assigns draw indices in deterministic
-   emit order. ResetViewData resets this counter for each view. There is no
-   per-draw allocation or retirement lifecycle.
-
- ### When to use ElementRef instead
-
- If a future design introduces handle-addressed or sparse updates for
- DrawMetadata, reintroduce per-element handles only together with a consumer
- indirection layer (handle -> element index/chunk). Until then, dense
- index-addressing is the intended contract for this buffer.
- */
+ The records are in a `TransientStructuredBuffer`, new in each frame and for
+ each view. Shaders read a record by the position of its draw after sorting, so
+ there are no handles, and `ResetViewData` starts the count again.
+*/
 class DrawMetadataEmitter {
 public:
   OXGN_VRTX_API DrawMetadataEmitter(observer_ptr<Graphics> gfx,

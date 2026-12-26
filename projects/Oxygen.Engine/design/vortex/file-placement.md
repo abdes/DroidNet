@@ -142,7 +142,7 @@ src/Oxygen/Vortex/
 │
 ├── ScenePrep/                         scene traversal → render items
 ├── Resources/                         geometry uploader, material/texture binders
-├── Upload/                            ring-buffer staging, atlas, upload coordinator
+├── Upload/                            ring-buffer staging, persistent rows, upload coordinator
 │
 │   ── Cross-Cutting Types ────────────────────────────────────────────────
 │

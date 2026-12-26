@@ -2,8 +2,8 @@
 
 - **Purpose:** How the renderer finds out what changed in a scene, and how only
   that is written to the GPU.
-- **Status:** Accepted. Nothing is built yet. The
-  [plan](../../../plan/VX-SCENE-01-gpu-scene.md) has the slices.
+- **Status:** Accepted. The [plan](../../../plan/VX-SCENE-01-gpu-scene.md) says
+  what is built.
 - **Reviewed:** Not yet
 
 [The problem](#the-problem) · [The idea](#the-idea) ·
@@ -431,13 +431,9 @@ HC2 and HC3 are behind D5 and D14 of [the GPU scene](README.md#decisions).
 - **New:** `RowWritePass`, with its two kernels beside the other shaders of
   Renderer Core.
 - **`RowUploadFinalizer`** hands batches to this pass, and no longer blocks to
-  `UploadCoordinator`. It does this for materials too, so
-  `MaterialUploadFinalizer` goes.
-- **`PersistentStructuredBuffer`** takes from
-  [AtlasBuffer](../../../src/Oxygen/Vortex/Upload/AtlasBuffer.h) how it grows,
-  and from
-  [StructuredGpuBuffer](../../../src/Oxygen/Vortex/Internal/StructuredGpuBuffer.h)
-  that a shader can write it.
+  `UploadCoordinator`. It also has the materials sent, as
+  [InitViewsModule](../../../src/Oxygen/Vortex/SceneRenderer/Stages/InitViews/InitViewsModule.cpp)
+  does until then.
 - **Batches** are written with
   [TransientStructuredBuffer](../../../src/Oxygen/Vortex/Upload/TransientStructuredBuffer.h),
   as it is.

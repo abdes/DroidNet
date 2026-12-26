@@ -88,6 +88,13 @@ public:
 private:
   //! Keeps their memory for the next frame.
   auto ForgetPreparedViews() -> void;
+  //! Sends the materials that changed, once all views have asked for theirs,
+  //! and tells the views where they are.
+  /*!
+   \throws std::runtime_error when they cannot be sent, so that no view is
+   drawn with materials that are not there.
+  */
+  auto PublishMaterials() -> void;
 
   std::uint64_t next_preparation_revision_ { 1 };
   Renderer& renderer_;

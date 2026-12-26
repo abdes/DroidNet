@@ -38,6 +38,7 @@
 #include <Oxygen/Nexus/IndexPool.h>
 #include <Oxygen/Vortex/RendererTag.h>
 #include <Oxygen/Vortex/Resources/GeometryResidency.h>
+#include <Oxygen/Vortex/Resources/ResidencyStats.h>
 #include <Oxygen/Vortex/Resources/ResidentMeshes.h>
 #include <Oxygen/Vortex/ScenePrep/GeometryRef.h>
 #include <Oxygen/Vortex/ScenePrep/Handles.h>
@@ -128,6 +129,7 @@ public:
   auto GetOrAllocate(const sceneprep::GeometryRef& geometry)
     -> sceneprep::GeometryHandle;
   auto EnsureFrameResources() -> void;
+  [[nodiscard]] auto GetStats() const -> ResidencyStats;
   [[nodiscard]] auto Meshes() const noexcept -> const ResidentMeshes&
   {
     return meshes_;
@@ -236,6 +238,7 @@ private:
   std::list<Piece> pieces_;
   std::uint64_t frame_ { 1U };
   std::size_t frame_bytes_ { 0U };
+  std::uint64_t sent_bytes_ { 0U };
   bool sending_fails_ { false };
 
   //! Those that leave when nobody needs them, each once. It has room for all
@@ -283,15 +286,44 @@ GeometryResidency::Impl::~Impl()
     const std::scoped_lock lock(callback_gate_->mutex);
     callback_gate_->alive = false;
   }
+  LOG_F(INFO, "Meshes: {}", to_string(GetStats()));
   for (auto& entry : entries_) {
     RetireBuffers(entry);
   }
+}
 
+auto GeometryResidency::Impl::GetStats() const -> ResidencyStats
+{
   const auto telemetry = indices_.GetTelemetrySnapshot();
-  LOG_SCOPE_F(INFO, "GeometryResidency Statistics");
-  LOG_F(INFO, "meshes added    : {}", telemetry.allocate_calls);
-  LOG_F(INFO, "meshes evicted  : {}", telemetry.release_calls);
-  LOG_F(INFO, "most at a time  : {}", entries_.size());
+  auto stats = ResidencyStats {
+    .most = entries_.size(),
+    .added = telemetry.allocate_calls,
+    .evicted = telemetry.release_calls,
+    .sent_bytes = sent_bytes_,
+  };
+  for (const auto& entry : entries_) {
+    const auto mesh = meshes_.Find(entry.handle);
+    if (mesh == nullptr) {
+      continue;
+    }
+    switch (mesh->state) {
+    case State::kComing:
+      ++stats.coming;
+      break;
+    case State::kReady:
+      ++stats.ready;
+      break;
+    case State::kFailed:
+      ++stats.failed;
+      break;
+    }
+    for (const auto* stream : { &entry.vertices, &entry.indices }) {
+      if (stream->buffer != nullptr) {
+        stats.bytes += stream->buffer->GetSize();
+      }
+    }
+  }
+  return stats;
 }
 
 auto GeometryResidency::Impl::OnFrameStart(const frame::Slot slot) -> void
@@ -557,6 +589,7 @@ auto GeometryResidency::Impl::SendPiece(Entry& entry, Stream& stream,
   ++entry.open_pieces;
   stream.sent += size;
   frame_bytes_ += size;
+  sent_bytes_ += size;
   return true;
 }
 
@@ -753,6 +786,11 @@ auto GeometryResidency::EnsureFrameResources() -> void
 auto GeometryResidency::Meshes() const noexcept -> const ResidentMeshes&
 {
   return impl_->Meshes();
+}
+
+auto GeometryResidency::GetStats() const -> ResidencyStats
+{
+  return impl_->GetStats();
 }
 
 auto GeometryResidency::GetPendingUploadCount() const -> std::size_t

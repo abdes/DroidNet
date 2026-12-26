@@ -43,6 +43,10 @@ public:
     return latest_revision_;
   }
 
+  //! The rows of all materials that are new or changed after `revision`.
+  OXGN_VRTX_NDAPI auto ChangedSince(MaterialRevision revision) const
+    -> std::vector<sceneprep::MaterialHandle::Index>;
+
   //! All rows. One that no material has is as a material without values.
   [[nodiscard]] auto ShadingConstants() const noexcept
     -> std::span<const MaterialShadingConstants>

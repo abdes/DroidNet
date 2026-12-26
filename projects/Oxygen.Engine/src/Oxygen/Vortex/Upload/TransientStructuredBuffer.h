@@ -36,7 +36,7 @@ class InlineTransfersCoordinator;
 
  ### Design Philosophy
  This class implements a "Direct Write" strategy for dynamic data, as opposed to
- the "Staging + Copy" strategy used by `AtlasBuffer`.
+ the copies in video memory of `PersistentStructuredBuffer`.
 
  - **Mechanism**: Allocates CPU-visible memory (Upload Heap) that is directly
    readable by the GPU over PCIe.

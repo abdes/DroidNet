@@ -55,6 +55,7 @@
 #include <Oxygen/Graphics/Common/Types/ResourceViewType.h>
 #include <Oxygen/Nexus/IndexPool.h>
 #include <Oxygen/Vortex/Resources/CubeIlluminance.h>
+#include <Oxygen/Vortex/Resources/ResidencyStats.h>
 #include <Oxygen/Vortex/Resources/ResidentTextures.h>
 #include <Oxygen/Vortex/Resources/TextureResidency.h>
 #include <Oxygen/Vortex/Types/TextureRevision.h>
@@ -391,6 +392,7 @@ public:
 
   auto OnFrameStart() -> void;
   auto Hold(const content::ResourceKey& key) -> TextureHold;
+  [[nodiscard]] auto GetStats() const -> ResidencyStats;
   [[nodiscard]] auto Textures() const noexcept -> const ResidentTextures&
   {
     return textures_;
@@ -427,6 +429,8 @@ private:
     std::shared_ptr<graphics::Texture> pending_texture;
     //! The one that is shown, which its retirement needs.
     std::shared_ptr<graphics::Texture> texture;
+    //! Of `texture`, or of `pending_texture`.
+    std::uint64_t bytes { 0U };
   };
 
   struct CallbackGate {
@@ -540,6 +544,7 @@ private:
 
   // Telemetry stats
   std::uint64_t total_upload_submissions_ { 0U };
+  std::uint64_t sent_bytes_ { 0U };
   std::uint64_t load_failures_ { 0U };
   std::uint64_t lifecycle_entry_retirements_ { 0U };
   std::uint64_t lifecycle_stale_discard_count_ { 0U };
@@ -580,6 +585,11 @@ auto TextureResidency::Textures() const noexcept -> const ResidentTextures&
 auto TextureResidency::LatestRevision() const noexcept -> TextureRevision
 {
   return impl_->Textures().LatestRevision();
+}
+
+auto TextureResidency::GetStats() const -> ResidencyStats
+{
+  return impl_->GetStats();
 }
 
 auto TextureResidency::GetPendingUploadCount() const noexcept -> std::size_t
@@ -709,6 +719,7 @@ TextureResidency::Impl::~Impl()
     callback_gate_->alive = false;
   }
 
+  LOG_F(INFO, "Textures: {}", to_string(GetStats()));
   for (auto& [key, entry] : texture_map_) {
     gfx_->RetireResource(entry.texture);
     gfx_->RetireResource(entry.pending_texture);
@@ -721,7 +732,6 @@ TextureResidency::Impl::~Impl()
   }
 
   LOG_SCOPE_F(INFO, "TextureResidency Statistics");
-  LOG_F(INFO, "lifecycle.entry_retirements: {}", lifecycle_entry_retirements_);
   LOG_F(
     INFO, "lifecycle.stale_discards   : {}", lifecycle_stale_discard_count_);
   LOG_F(INFO, "lifecycle.async_enqueued   : {}", lifecycle_async_enqueued_);
@@ -730,7 +740,6 @@ TextureResidency::Impl::~Impl()
   LOG_F(INFO, "lifecycle.async_retries    : {}", lifecycle_async_retries_);
   LOG_F(INFO, "upload submissions   : {}", total_upload_submissions_);
   LOG_F(INFO, "load failures  : {}", load_failures_);
-  LOG_F(INFO, "textures loaded: {}", texture_map_.size());
 }
 
 auto TextureResidency::Impl::OnFrameStart() -> void
@@ -1289,6 +1298,7 @@ auto TextureResidency::Impl::Evict(TextureEntry& entry) -> void
 {
   gfx_->RetireResource(entry.pending_texture);
   gfx_->RetireResource(entry.texture);
+  entry.bytes = 0U;
   entry.shown->texture.reset();
   RetireEntryHandle(entry);
   entry.pending_ticket.reset();
@@ -1322,6 +1332,11 @@ auto TextureResidency::Impl::SubmitTextureUpload(
   if (trailing_bytes != 0U) {
     LOG_F(INFO, "TextureResource had {} trailing bytes after planned upload",
       trailing_bytes);
+  }
+
+  auto bytes = std::uint64_t { 0U };
+  for (const auto& subresource : src_view.subresources) {
+    bytes += subresource.bytes.size();
   }
 
   vortex::upload::UploadRequest req {
@@ -1363,6 +1378,8 @@ auto TextureResidency::Impl::SubmitTextureUpload(
   }
 
   ++total_upload_submissions_;
+  sent_bytes_ += bytes;
+  entry.bytes = bytes;
 
   DLOG_F(3, "ticket: {}", upload_result->Id());
 
@@ -1392,8 +1409,36 @@ auto TextureResidency::Impl::HandleFailure(
   entry.shown->state = State::kFailed;
   entry.pending_ticket.reset();
   gfx_->RetireResource(entry.pending_texture);
+  entry.bytes = 0U;
   textures_.SetIndex(*entry.shown, FallbackIndex(FallbackKind::kError, entry));
   LOG_F(INFO, "Published the error texture for resource {}", resource_key);
+}
+
+auto TextureResidency::Impl::GetStats() const -> ResidencyStats
+{
+  auto stats = ResidencyStats {
+    .most = entry_indices_.IndexCount(),
+    .added = entry_indices_.GetTelemetrySnapshot().allocate_calls,
+    .evicted = lifecycle_entry_retirements_,
+    .sent_bytes = sent_bytes_,
+  };
+  for (const auto& [key, entry] : texture_map_) {
+    stats.bytes += entry.bytes;
+    switch (entry.shown->state) {
+    case State::kComing:
+      ++stats.coming;
+      break;
+    case State::kReady:
+      ++stats.ready;
+      break;
+    case State::kFailed:
+      ++stats.failed;
+      break;
+    case State::kGone:
+      break;
+    }
+  }
+  return stats;
 }
 
 auto TextureResidency::Impl::GetPendingUploadCount() const noexcept

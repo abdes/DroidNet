@@ -457,6 +457,12 @@ inline constexpr auto kEngineShaders = GenerateCatalog(
     .path="Ui/ImGui.hlsl",
     .entries=std::array { EntryPoint { .type=kVertex, .name="VS" }, EntryPoint { .type=kPixel, .name="PS" } },
   },
+  // Writes rows that changed (no permutations)
+  ShaderFileSpec {
+    .path="Vortex/RendererCore/RowWrite.hlsl",
+    .entries=std::array {
+      EntryPoint { .type=kCompute, .name="VortexWriteRowsCS" }, },
+  },
   // Compositing shaders (no permutations)
   ShaderFileSpec {
     .path="Vortex/RendererCore/Compositing/Compositing_VS.hlsl",

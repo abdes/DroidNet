@@ -351,7 +351,13 @@ m_gtest_program(
 
 m_gtest_program(UploadTracker SOURCES "Upload/UploadTracker_basic_test.cpp")
 
-m_gtest_program(AtlasBuffer SOURCES "Upload/AtlasBuffer_basic_test.cpp")
+m_gtest_program(
+  RowWritePass
+  SOURCES
+    "Fakes/Graphics.h"
+    "Fakes/StagingProvider.h"
+    "Passes/RowWritePass_test.cpp"
+)
 
 m_gtest_program(
   UploadPlanner
@@ -534,6 +540,8 @@ if(WIN32)
       "Exposure/ProducerPublication_test.cpp"
       "Exposure/QueuedConsumers_test.cpp"
       "Exposure/RangeGuards_test.cpp"
+      "Exposure/ResidencyStats_test.cpp"
+      "Exposure/RowWrite_test.cpp"
       "Exposure/SceneLifecycle_test.cpp"
       "Exposure/ScenePrecision_test.cpp"
       "Exposure/ScenePreparation_test.cpp"

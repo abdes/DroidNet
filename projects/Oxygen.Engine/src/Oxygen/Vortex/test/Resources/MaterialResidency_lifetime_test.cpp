@@ -201,4 +201,41 @@ NOLINT_TEST_F(MaterialEvictionLimitTest, EachFrameVisitsALimitedNumber)
   EXPECT_TRUE(Contains(held_handle));
 }
 
+NOLINT_TEST_F(MaterialLifetimeTest, StatsCountWhatComesAndGoes)
+{
+  auto stone = MakeMaterial("stone");
+  auto bright = Desc {};
+  bright.base_color[0] = 2.0F;
+  const auto lamp = MakeMaterial("lamp", bright);
+  auto broken = Desc {};
+  broken.base_color[0] = -1.0F;
+  std::ignore = Ask(stone);
+  std::ignore = Ask(lamp);
+  std::ignore = Ask(MakeMaterial("broken", broken));
+
+  auto stats = Residency().GetStats();
+  EXPECT_EQ(stats.coming, 2U);
+  EXPECT_EQ(stats.ready, 0U);
+  EXPECT_EQ(stats.failed, 1U);
+  EXPECT_EQ(stats.sent_bytes, 0U);
+
+  ASSERT_EQ(SendAndCount(), 2U);
+  stats = Residency().GetStats();
+  const auto sent = stats.sent_bytes;
+  EXPECT_EQ(stats.coming, 0U);
+  EXPECT_EQ(stats.ready, 2U);
+  EXPECT_GT(sent, 0U);
+  EXPECT_GE(stats.bytes, sent);
+
+  stone.reset();
+  BeginFrame();
+  ASSERT_EQ(SendAndCount(), 0U);
+  stats = Residency().GetStats();
+  EXPECT_EQ(stats.ready, 1U);
+  EXPECT_EQ(stats.added, 2U);
+  EXPECT_EQ(stats.evicted, 1U);
+  EXPECT_EQ(stats.most, 2U);
+  EXPECT_EQ(stats.sent_bytes, sent);
+}
+
 } // namespace

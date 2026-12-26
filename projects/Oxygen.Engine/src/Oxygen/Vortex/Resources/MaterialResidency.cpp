@@ -17,7 +17,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -41,28 +40,25 @@
 #include <Oxygen/Data/MaterialDomain.h>
 #include <Oxygen/Data/MaterialTextureSlot.h>
 #include <Oxygen/Data/PakFormat_render.h>
-#include <Oxygen/Graphics/Common/Graphics.h>
 #include <Oxygen/Nexus/IndexPool.h>
+#include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/RendererTag.h>
 #include <Oxygen/Vortex/Resources/ITextureResidency.h>
 #include <Oxygen/Vortex/Resources/MaterialResidency.h>
+#include <Oxygen/Vortex/Resources/ResidencyStats.h>
 #include <Oxygen/Vortex/Resources/ResidentMaterials.h>
 #include <Oxygen/Vortex/Resources/ResidentTextures.h>
 #include <Oxygen/Vortex/ScenePrep/Handles.h>
 #include <Oxygen/Vortex/ScenePrep/MaterialRef.h>
+#include <Oxygen/Vortex/Types/MaterialRevision.h>
 #include <Oxygen/Vortex/Types/MaterialShadingConstants.h>
 #include <Oxygen/Vortex/Types/ProceduralGridMaterialConstants.h>
 #include <Oxygen/Vortex/Types/TextureRevision.h>
-#include <Oxygen/Vortex/Upload/AtlasBuffer.h>
-#include <Oxygen/Vortex/Upload/StagingProvider.h>
-#include <Oxygen/Vortex/Upload/Types.h>
-#include <Oxygen/Vortex/Upload/UploadCoordinator.h>
+#include <Oxygen/Vortex/Upload/PersistentStructuredBuffer.h>
 
 namespace oxygen::vortex::resources {
 
 namespace {
-
-  using upload::AtlasBuffer;
 
   //! The slots of a material that shaders sample.
   enum class Slot : std::uint8_t {
@@ -376,9 +372,7 @@ namespace {
 
 class MaterialResidency::Impl {
 public:
-  Impl(observer_ptr<Graphics> gfx,
-    observer_ptr<upload::UploadCoordinator> uploader,
-    observer_ptr<upload::StagingProvider> provider,
+  Impl(observer_ptr<Graphics> gfx, observer_ptr<RowWritePass> row_write_pass,
     observer_ptr<ITextureResidency> textures,
     observer_ptr<content::IAssetLoader> asset_loader, Limits limits);
 
@@ -390,22 +384,27 @@ public:
   auto OnFrameStart(frame::Slot slot) -> void;
   auto GetOrAllocate(const sceneprep::MaterialRef& material)
     -> sceneprep::MaterialHandle;
-  auto EnsureFrameResources() -> void;
+  auto SendChanges() -> bool;
+  [[nodiscard]] auto GetStats() const -> ResidencyStats;
   [[nodiscard]] auto Materials() const noexcept -> const ResidentMaterials&
   {
     return materials_;
   }
-  [[nodiscard]] auto ShadingSrv() const -> ShaderVisibleIndex
+  [[nodiscard]] auto ShadingSrv() const noexcept -> ShaderVisibleIndex
   {
-    return SrvOf(*shading_buffer_);
+    return shading_buffer_.GetSrv();
   }
-  [[nodiscard]] auto GridSrv() const -> ShaderVisibleIndex
+  [[nodiscard]] auto GridSrv() const noexcept -> ShaderVisibleIndex
   {
-    return SrvOf(*grid_buffer_);
+    return grid_buffer_.GetSrv();
   }
 
 private:
   using IndexPool = nexus::IndexPool<bindless::HeapIndex>;
+  using RowIndex = sceneprep::MaterialHandle::Index;
+  //! Of a material in both tables.
+  static constexpr auto kRowBytes = sizeof(MaterialShadingConstants)
+    + sizeof(ProceduralGridMaterialConstants);
 
   struct CallbackGate {
     std::mutex mutex;
@@ -428,7 +427,6 @@ private:
     std::vector<User> users;
     //! Of the first asset, for the log. Its key when it has no name.
     std::string name;
-    bool dirty { false };
     bool given_up { false };
   };
 
@@ -438,7 +436,6 @@ private:
   }
   auto AddUser(Row& row,
     const std::shared_ptr<const data::MaterialAsset>& material) -> void;
-  auto MarkDirty(Row& row) -> void;
   auto ShowTextures() -> void;
   static auto ReportWrongShapes(const Row& row) -> void;
 
@@ -449,12 +446,10 @@ private:
   auto EvictUnneeded() -> void;
   auto Evict(Row& row) -> void;
 
-  [[nodiscard]] auto SrvOf(AtlasBuffer& buffer) const -> ShaderVisibleIndex;
-  [[nodiscard]] auto EnsureCapacity(AtlasBuffer& buffer) const -> bool;
+  //! Sends the rows at `indices`.
+  [[nodiscard]] auto Send(std::span<const RowIndex> indices) -> bool;
 
-  observer_ptr<Graphics> gfx_;
-  observer_ptr<upload::UploadCoordinator> uploader_;
-  observer_ptr<upload::StagingProvider> staging_;
+  observer_ptr<RowWritePass> row_write_pass_;
   observer_ptr<ITextureResidency> textures_;
   observer_ptr<content::IAssetLoader> loader_;
   Limits limits_;
@@ -476,10 +471,13 @@ private:
   //! Those with impossible values, so that each is reported once.
   std::unordered_set<data::AssetKey> refused_;
 
-  std::unique_ptr<AtlasBuffer> shading_buffer_;
-  std::unique_ptr<AtlasBuffer> grid_buffer_;
-  //! The rows that wait to be sent, each once.
-  std::vector<std::uint32_t> dirty_;
+  upload::PersistentStructuredBuffer<MaterialShadingConstants, RowIndex>
+    shading_buffer_;
+  upload::PersistentStructuredBuffer<ProceduralGridMaterialConstants, RowIndex>
+    grid_buffer_;
+  //! The GPU has all materials as they were at this revision.
+  MaterialRevision sent_;
+  std::uint64_t sent_bytes_ { 0U };
 
   //! Those that leave when nobody needs them, each once. It has room for all
   //! rows, so to give one up needs no memory.
@@ -488,30 +486,21 @@ private:
 };
 
 MaterialResidency::Impl::Impl(const observer_ptr<Graphics> gfx,
-  const observer_ptr<upload::UploadCoordinator> uploader,
-  const observer_ptr<upload::StagingProvider> provider,
+  const observer_ptr<RowWritePass> row_write_pass,
   const observer_ptr<ITextureResidency> textures,
   const observer_ptr<content::IAssetLoader> asset_loader, const Limits limits)
-  : gfx_(gfx)
-  , uploader_(uploader)
-  , staging_(provider)
+  : row_write_pass_(row_write_pass)
   , textures_(textures)
   , loader_(asset_loader)
   , limits_(limits)
+  , shading_buffer_(
+      gfx, "MaterialShading", bindless::generated::kMaterialsDomain)
+  , grid_buffer_(gfx, "MaterialGrids", bindless::generated::kMaterialsDomain)
 {
-  CHECK_NOTNULL_F(gfx_, "Graphics cannot be null");
-  CHECK_NOTNULL_F(uploader_, "UploadCoordinator cannot be null");
-  CHECK_NOTNULL_F(staging_, "StagingProvider cannot be null");
+  CHECK_NOTNULL_F(row_write_pass_, "RowWritePass cannot be null");
   CHECK_NOTNULL_F(textures_, "TextureResidency cannot be null");
   CHECK_NOTNULL_F(loader_, "IAssetLoader cannot be null");
   CHECK_GT_F(limits_.max_eviction_visits_per_frame, 0U);
-
-  shading_buffer_ = std::make_unique<AtlasBuffer>(gfx_,
-    std::uint32_t { sizeof(MaterialShadingConstants) }, "MaterialShading",
-    bindless::generated::kMaterialsDomain);
-  grid_buffer_ = std::make_unique<AtlasBuffer>(gfx_,
-    std::uint32_t { sizeof(ProceduralGridMaterialConstants) }, "MaterialGrids",
-    bindless::generated::kMaterialsDomain);
 
   callback_gate_ = std::make_shared<CallbackGate>();
   eviction_subscription_ = loader_->SubscribeResourceEvictions(
@@ -534,18 +523,12 @@ MaterialResidency::Impl::~Impl()
     const std::scoped_lock lock(callback_gate_->mutex);
     callback_gate_->alive = false;
   }
-  const auto telemetry = indices_.GetTelemetrySnapshot();
-  LOG_SCOPE_F(INFO, "MaterialResidency Statistics");
-  LOG_F(INFO, "materials added   : {}", telemetry.allocate_calls);
-  LOG_F(INFO, "materials evicted : {}", telemetry.release_calls);
-  LOG_F(INFO, "most at a time    : {}", rows_.size());
+  LOG_F(INFO, "Materials: {}", to_string(GetStats()));
 }
 
 auto MaterialResidency::Impl::OnFrameStart(const frame::Slot slot) -> void
 {
   indices_.OnBeginFrame(slot);
-  shading_buffer_->OnFrameStart(slot);
-  grid_buffer_->OnFrameStart(slot);
   TakeNotices();
   EvictUnneeded();
   ShowTextures();
@@ -611,7 +594,6 @@ auto MaterialResidency::Impl::GetOrAllocate(
     rows_.resize(indices_.IndexCount());
   }
   given_up_.reserve(rows_.capacity());
-  dirty_.reserve(rows_.capacity());
   row.users.reserve(1U);
   materials_.Add(
     handle, ShadingOf(row.values, row.textures, *textures_), row.values.grid);
@@ -621,7 +603,6 @@ auto MaterialResidency::Impl::GetOrAllocate(
   added = true;
 
   AddUser(kept, asset);
-  MarkDirty(kept);
   ReportWrongShapes(kept);
   return handle;
 }
@@ -644,14 +625,6 @@ auto MaterialResidency::Impl::AddUser(
   }
 }
 
-auto MaterialResidency::Impl::MarkDirty(Row& row) -> void
-{
-  if (!row.dirty) {
-    dirty_.push_back(row.handle.get());
-    row.dirty = true;
-  }
-}
-
 //! Has all rows show what their textures are now.
 auto MaterialResidency::Impl::ShowTextures() -> void
 {
@@ -667,7 +640,6 @@ auto MaterialResidency::Impl::ShowTextures() -> void
     const auto& shown = materials_.ShadingConstants()[row.handle.get()];
     if (!HaveSameTextures(shading, shown)) {
       materials_.SetShading(row.handle, shading);
-      MarkDirty(row);
       ReportWrongShapes(row);
     }
   }
@@ -753,9 +725,6 @@ auto MaterialResidency::Impl::EvictUnneeded() -> void
 auto MaterialResidency::Impl::Evict(Row& row) -> void
 {
   LOG_F(2, "Evicted material '{}'", row.name);
-  if (row.dirty) {
-    std::erase(dirty_, row.handle.get());
-  }
   by_values_.erase(row.values);
   materials_.Remove(row.handle);
   indices_.Release({
@@ -767,101 +736,73 @@ auto MaterialResidency::Impl::Evict(Row& row) -> void
 
 //=== Sending ===============================================================//
 
-auto MaterialResidency::Impl::EnsureCapacity(AtlasBuffer& buffer) const -> bool
+auto MaterialResidency::Impl::SendChanges() -> bool
 {
-  // A larger buffer gets a copy of the rows, so what was sent stays.
-  constexpr auto kSlack = 0.5F;
-  const auto rows = (std::max)(std::size_t { 1U }, rows_.size());
-  const auto result = buffer.EnsureCapacity({
-    .min_elements = static_cast<std::uint32_t>(rows),
-    .growth_slack = kSlack,
-  });
-  if (!result) {
-    LOG_F(ERROR, "The GPU has no room for {} materials: {}", rows,
-      result.error().message());
-  }
-  return result.has_value();
-}
-
-auto MaterialResidency::Impl::SrvOf(AtlasBuffer& buffer) const
-  -> ShaderVisibleIndex
-{
-  if (buffer.GetBinding().srv == kInvalidShaderVisibleIndex
-    && !EnsureCapacity(buffer)) {
-    return kInvalidShaderVisibleIndex;
-  }
-  return buffer.GetBinding().srv;
-}
-
-auto MaterialResidency::Impl::EnsureFrameResources() -> void
-{
-  if (!EnsureCapacity(*shading_buffer_) || !EnsureCapacity(*grid_buffer_)
-    || dirty_.empty()) {
-    return;
-  }
-
-  auto requests = std::vector<upload::UploadRequest> {};
-  requests.reserve(dirty_.size() * 2U);
-  const auto add
-    = [&](const AtlasBuffer& buffer, const auto& values,
-        const std::uint32_t index, const char* const name) -> bool {
-    const auto place = buffer.MakeUploadDescForIndex(index);
-    if (!place) {
-      LOG_F(ERROR, "Material row {} has no place in its buffer: {}", index,
-        place.error().message());
-      return false;
-    }
-    requests.push_back(upload::UploadRequest {
-      .kind = upload::UploadKind::kBuffer,
-      .debug_name = name,
-      .desc = *place,
-      .subresources = {},
-      .data
-      = upload::UploadDataView { std::as_bytes(values.subspan(index, 1U)) },
-    });
+  const auto latest = materials_.LatestRevision();
+  if (sent_ == latest) {
     return true;
-  };
-  for (const auto index : dirty_) {
-    if (!add(*shading_buffer_, materials_.ShadingConstants(), index,
-          "MaterialShading")
-      || !add(
-        *grid_buffer_, materials_.GridConstants(), index, "MaterialGrids")) {
-      return;
-    }
   }
+  const auto changed = materials_.ChangedSince(sent_);
+  if (!changed.empty() && !Send(changed)) {
+    LOG_F(ERROR, "{} materials cannot be sent, and are tried again",
+      changed.size());
+    return false;
+  }
+  sent_ = latest;
+  return true;
+}
 
-  const auto tickets = uploader_->SubmitMany(requests, *staging_);
-  if (!tickets || tickets->size() != requests.size()) {
-    const auto why = tickets ? std::string { "some were left out" }
-                             : std::error_code { tickets.error() }.message();
-    LOG_F(ERROR, "Materials cannot be sent, and are tried again: {}", why);
-    return;
+auto MaterialResidency::Impl::Send(const std::span<const RowIndex> indices)
+  -> bool
+{
+  const auto shading = row_write_pass_->MakeBatch(shading_buffer_, indices,
+    [&](const RowIndex index) -> const MaterialShadingConstants& {
+      return materials_.ShadingConstants()[index.get()];
+    });
+  const auto grids = row_write_pass_->MakeBatch(grid_buffer_, indices,
+    [&](const RowIndex index) -> const ProceduralGridMaterialConstants& {
+      return materials_.GridConstants()[index.get()];
+    });
+  if (!shading || !grids
+    || !row_write_pass_->Write(std::array { *shading, *grids })) {
+    return false;
   }
-  for (const auto index : dirty_) {
-    rows_.at(index).dirty = false;
-  }
-  dirty_.clear();
+  sent_bytes_ += indices.size() * kRowBytes;
+  return true;
+}
+
+auto MaterialResidency::Impl::GetStats() const -> ResidencyStats
+{
+  const auto telemetry = indices_.GetTelemetrySnapshot();
+  const auto coming = materials_.ChangedSince(sent_).size();
+  return {
+    .ready = by_values_.size() - coming,
+    .coming = coming,
+    .failed = refused_.size(),
+    .bytes = shading_buffer_.GetSize() + grid_buffer_.GetSize(),
+    .most = rows_.size(),
+    .added = telemetry.allocate_calls,
+    .evicted = telemetry.release_calls,
+    .sent_bytes = sent_bytes_,
+  };
 }
 
 //=== MaterialResidency =====================================================//
 
 MaterialResidency::MaterialResidency(const observer_ptr<Graphics> gfx,
-  const observer_ptr<upload::UploadCoordinator> uploader,
-  const observer_ptr<upload::StagingProvider> provider,
+  const observer_ptr<RowWritePass> row_write_pass,
   const observer_ptr<ITextureResidency> textures,
   const observer_ptr<content::IAssetLoader> asset_loader)
-  : MaterialResidency(
-      gfx, uploader, provider, textures, asset_loader, Limits {})
+  : MaterialResidency(gfx, row_write_pass, textures, asset_loader, Limits {})
 {
 }
 
 MaterialResidency::MaterialResidency(const observer_ptr<Graphics> gfx,
-  const observer_ptr<upload::UploadCoordinator> uploader,
-  const observer_ptr<upload::StagingProvider> provider,
+  const observer_ptr<RowWritePass> row_write_pass,
   const observer_ptr<ITextureResidency> textures,
   const observer_ptr<content::IAssetLoader> asset_loader, const Limits limits)
   : impl_(std::make_unique<Impl>(
-      gfx, uploader, provider, textures, asset_loader, limits))
+      gfx, row_write_pass, textures, asset_loader, limits))
 {
 }
 
@@ -879,9 +820,11 @@ auto MaterialResidency::GetOrAllocate(const sceneprep::MaterialRef& material)
   return impl_->GetOrAllocate(material);
 }
 
-auto MaterialResidency::EnsureFrameResources() -> void
+auto MaterialResidency::SendChanges() -> bool { return impl_->SendChanges(); }
+
+auto MaterialResidency::GetStats() const -> ResidencyStats
 {
-  impl_->EnsureFrameResources();
+  return impl_->GetStats();
 }
 
 auto MaterialResidency::Materials() const noexcept -> const ResidentMaterials&
@@ -889,12 +832,13 @@ auto MaterialResidency::Materials() const noexcept -> const ResidentMaterials&
   return impl_->Materials();
 }
 
-auto MaterialResidency::GetMaterialShadingSrvIndex() const -> ShaderVisibleIndex
+auto MaterialResidency::GetMaterialShadingSrvIndex() const noexcept
+  -> ShaderVisibleIndex
 {
   return impl_->ShadingSrv();
 }
 
-auto MaterialResidency::GetProceduralGridMaterialsSrvIndex() const
+auto MaterialResidency::GetProceduralGridMaterialsSrvIndex() const noexcept
   -> ShaderVisibleIndex
 {
   return impl_->GridSrv();

@@ -15,6 +15,7 @@
 #include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/Resources/GeometryResidency.h>
 #include <Oxygen/Vortex/Resources/MaterialResidency.h>
 #include <Oxygen/Vortex/Resources/TextureResidency.h>
@@ -126,15 +127,20 @@ protected:
       observer_ptr {
         texture_loader_.get(),
       });
+    row_write_pass_ = std::make_unique<oxygen::vortex::RowWritePass>(
+      observer_ptr {
+        gfx_.get(),
+      },
+      *staging_provider_,
+      observer_ptr {
+        inline_transfers_.get(),
+      });
     materials_ = std::make_unique<oxygen::vortex::resources::MaterialResidency>(
       observer_ptr {
         gfx_.get(),
       },
       observer_ptr {
-        uploader_.get(),
-      },
-      observer_ptr {
-        staging_provider_.get(),
+        row_write_pass_.get(),
       },
       observer_ptr {
         textures_.get(),
@@ -163,6 +169,7 @@ protected:
   std::shared_ptr<StagingProvider> staging_provider_;
   std::unique_ptr<oxygen::vortex::upload::InlineTransfersCoordinator>
     inline_transfers_;
+  std::unique_ptr<oxygen::vortex::RowWritePass> row_write_pass_;
   std::unique_ptr<oxygen::vortex::resources::TextureResidency> textures_;
   std::unique_ptr<oxygen::vortex::testing::FakeAssetLoader> texture_loader_;
   std::unique_ptr<oxygen::vortex::testing::FakeAssetLoader> geometry_loader_;

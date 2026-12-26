@@ -37,14 +37,6 @@ namespace oxygen::vortex::upload {
 
 //=== Types & strong aliases -------------------------------------------------//
 
-//! Result categories for EnsureCapacity.
-/*!
- - kUnchanged: Existing buffer already satisfies requested minimum.
- - kCreated: New buffer created (first call, previously absent).
- - kResized: Existing buffer replaced with a larger one.
-*/
-enum class EnsureBufferResult : uint8_t { kUnchanged, kCreated, kResized };
-
 using Priority = NamedType<int, struct PriorityTag,
   // clang-format off
   DefaultInitialized,

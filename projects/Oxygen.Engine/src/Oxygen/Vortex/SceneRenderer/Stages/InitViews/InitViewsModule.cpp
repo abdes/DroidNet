@@ -509,10 +509,6 @@ namespace {
 
     if (const auto materials = state.GetMaterialResidency();
       materials != nullptr) {
-      prepared_frame.bindless_material_shading_slot
-        = materials->GetMaterialShadingSrvIndex();
-      prepared_frame.bindless_procedural_grid_material_slot
-        = materials->GetProceduralGridMaterialsSrvIndex();
       const auto constants = materials->Materials().ShadingConstants();
       storage.shadow_materials.assign(constants.begin(), constants.end());
       prepared_frame.shadow_materials = storage.shadow_materials;
@@ -690,9 +686,27 @@ void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
       storage);
     storage.published = true;
   }
+  PublishMaterials();
 
   std::erase_if(prepared_views_,
     [](const auto& entry) -> bool { return !entry.second.published; });
+}
+
+auto InitViewsModule::PublishMaterials() -> void
+{
+  const auto materials = scene_prep_state_.GetMaterialResidency();
+  if (materials == nullptr) {
+    return;
+  }
+  if (!materials->SendChanges()) {
+    throw std::runtime_error("the materials that changed cannot be sent");
+  }
+  for (auto& [view, storage] : prepared_views_) {
+    storage.prepared_frame.bindless_material_shading_slot
+      = materials->GetMaterialShadingSrvIndex();
+    storage.prepared_frame.bindless_procedural_grid_material_slot
+      = materials->GetProceduralGridMaterialsSrvIndex();
+  }
 }
 
 auto InitViewsModule::RemoveViewState(const ViewId view_id) -> void

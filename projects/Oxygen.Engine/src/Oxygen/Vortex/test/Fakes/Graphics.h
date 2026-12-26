@@ -1396,6 +1396,7 @@ public:
     std::string_view command_list_name, graphics::SubmissionPolicy policy)
     -> graphics::CommandRecording override
   {
+    command_lists_.emplace_back(command_list_name);
     auto queue = GetCommandQueue(queue_key);
     auto list = std::make_shared<FakeCommandList>(
       command_list_name, queue ? queue->GetQueueRole() : QueueRole::kGraphics);
@@ -1408,6 +1409,8 @@ public:
       std::move(recorder), policy, RetainBackendOwner(), GetBackendLifetime());
   }
 
+  //! The names of all command lists that were opened.
+  std::vector<std::string> command_lists_;
   BufferCommandLog buffer_log_ {};
   mutable BufferViewCreationLog buffer_view_log_ {};
   TextureCommandLog texture_log_ {};

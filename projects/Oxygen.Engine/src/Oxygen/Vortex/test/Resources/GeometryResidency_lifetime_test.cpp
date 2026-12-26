@@ -211,4 +211,29 @@ NOLINT_TEST_F(MeshLifetimeTest, FailedEvictionIsDoneInTheNextFrame)
 }
 #endif
 
+NOLINT_TEST_F(MeshLifetimeTest, StatsCountWhatComesAndGoes)
+{
+  auto mesh = MakeMesh();
+  const auto key = MakeKey("rock");
+  std::ignore = Ask(key, mesh);
+  EXPECT_EQ(Residency().GetStats().coming, 1U);
+
+  const auto sent = SendAndCount();
+  BeginFrame();
+  auto stats = Residency().GetStats();
+  EXPECT_EQ(stats.coming, 0U);
+  EXPECT_EQ(stats.ready, 1U);
+  EXPECT_EQ(stats.bytes, sent);
+  EXPECT_EQ(stats.sent_bytes, sent);
+
+  mesh.reset();
+  BeginFrame();
+  stats = Residency().GetStats();
+  EXPECT_EQ(stats.ready, 0U);
+  EXPECT_EQ(stats.bytes, 0U);
+  EXPECT_EQ(stats.added, 1U);
+  EXPECT_EQ(stats.evicted, 1U);
+  EXPECT_EQ(stats.sent_bytes, sent);
+}
+
 } // namespace

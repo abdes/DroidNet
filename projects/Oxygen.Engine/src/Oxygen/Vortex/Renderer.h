@@ -97,6 +97,10 @@ class SurfaceLayers;
 template <typename RendererT> class BasicRenderContextMaterializer;
 } // namespace oxygen::vortex::internal
 
+namespace oxygen::commands {
+struct CommandResult;
+} // namespace oxygen::commands
+
 namespace oxygen::vortex::resources {
 class GeometryResidency;
 class MaterialResidency;
@@ -115,6 +119,7 @@ namespace testing {
   struct RendererPublicationProbe;
 }
 
+class RowWritePass;
 class SceneRenderer;
 struct RendererPublicationState;
 
@@ -576,6 +581,10 @@ public:
     -> bool override;
   OXGN_VRTX_API auto RegisterConsoleBindings(
     observer_ptr<console::Console> console) noexcept -> void override;
+  //! `vtx.residency.stats` tells what the residencies of textures, materials
+  //! and meshes have, as text and as data.
+  OXGN_VRTX_API auto RegisterCommands(
+    observer_ptr<commands::CommandRegistry> commands) noexcept -> void override;
   OXGN_VRTX_API auto ApplyConsoleCVars(
     observer_ptr<const console::Console> console) noexcept -> void override;
   OXGN_VRTX_API auto OnShutdown() noexcept -> void override;
@@ -1027,6 +1036,8 @@ private:
   //! Has the residencies take away and show what the frame changes. The
   //! materials come after the textures, whose revisions they read.
   auto BeginResidencyFrame() -> void;
+  //! What each residency has. One that nobody has used yet is left out.
+  [[nodiscard]] auto ReportResidency() const -> commands::CommandResult;
   //! False, after logging why, when the session does not fit the current
   //! frame.
   [[nodiscard]] auto BeginStandaloneFrameExecution(
@@ -1075,6 +1086,7 @@ private:
   std::shared_ptr<upload::StagingProvider> lighting_staging_provider_;
   std::shared_ptr<internal::CompositingPass> compositing_pass_;
   std::shared_ptr<internal::CompositingPassConfig> compositing_pass_config_;
+  std::unique_ptr<RowWritePass> row_write_pass_;
   std::unique_ptr<resources::TextureResidency> texture_residency_;
   std::unique_ptr<resources::MaterialResidency> material_residency_;
   std::unique_ptr<resources::GeometryResidency> geometry_residency_;

@@ -13,6 +13,7 @@
 #include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Vortex/RendererTag.h>
+#include <Oxygen/Vortex/Resources/ResidencyStats.h>
 #include <Oxygen/Vortex/Resources/ResidentMaterials.h>
 #include <Oxygen/Vortex/ScenePrep/Handles.h>
 #include <Oxygen/Vortex/api_export.h>
@@ -25,10 +26,9 @@ namespace oxygen::vortex::sceneprep {
 struct MaterialRef;
 } // namespace oxygen::vortex::sceneprep
 
-namespace oxygen::vortex::upload {
-class StagingProvider;
-class UploadCoordinator;
-} // namespace oxygen::vortex::upload
+namespace oxygen::vortex {
+class RowWritePass;
+} // namespace oxygen::vortex
 
 namespace oxygen::content {
 class IAssetLoader;
@@ -69,14 +69,12 @@ public:
   };
 
   OXGN_VRTX_API MaterialResidency(observer_ptr<Graphics> gfx,
-    observer_ptr<upload::UploadCoordinator> uploader,
-    observer_ptr<upload::StagingProvider> provider,
+    observer_ptr<RowWritePass> row_write_pass,
     observer_ptr<ITextureResidency> textures,
     observer_ptr<content::IAssetLoader> asset_loader);
 
   OXGN_VRTX_API MaterialResidency(observer_ptr<Graphics> gfx,
-    observer_ptr<upload::UploadCoordinator> uploader,
-    observer_ptr<upload::StagingProvider> provider,
+    observer_ptr<RowWritePass> row_write_pass,
     observer_ptr<ITextureResidency> textures,
     observer_ptr<content::IAssetLoader> asset_loader, Limits limits);
 
@@ -97,18 +95,27 @@ public:
   OXGN_VRTX_API auto GetOrAllocate(const sceneprep::MaterialRef& material)
     -> sceneprep::MaterialHandle;
 
-  //! Sends the materials that changed. It can be called again when more
-  //! materials were asked for.
-  OXGN_VRTX_API auto EnsureFrameResources() -> void;
+  //! Sends the materials that changed since the last time, and no others.
+  /*!
+   \return False when they could not be sent. The GPU then has all materials as
+   before, and the next call sends the same ones again.
+  */
+  OXGN_VRTX_NDAPI auto SendChanges() -> bool;
 
   OXGN_VRTX_NDAPI auto Materials() const noexcept -> const ResidentMaterials&;
 
-  //! Where shaders find the rows of `ResidentMaterials::ShadingConstants`.
-  OXGN_VRTX_NDAPI auto GetMaterialShadingSrvIndex() const -> ShaderVisibleIndex;
-
-  //! Where shaders find the rows of `ResidentMaterials::GridConstants`.
-  OXGN_VRTX_NDAPI auto GetProceduralGridMaterialsSrvIndex() const
+  //! Where shaders find the rows of `ResidentMaterials::ShadingConstants`. It
+  //! can become another one with `SendChanges`, and is invalid before the
+  //! first.
+  OXGN_VRTX_NDAPI auto GetMaterialShadingSrvIndex() const noexcept
     -> ShaderVisibleIndex;
+
+  //! The same for the rows of `ResidentMaterials::GridConstants`.
+  OXGN_VRTX_NDAPI auto GetProceduralGridMaterialsSrvIndex() const noexcept
+    -> ShaderVisibleIndex;
+
+  //! One with impossible values counts as failed from then on.
+  OXGN_VRTX_NDAPI auto GetStats() const -> ResidencyStats;
 
 private:
   class Impl;
