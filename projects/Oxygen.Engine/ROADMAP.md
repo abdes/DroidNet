@@ -122,10 +122,10 @@ the loader, dependencies and memory.
 
 The scene while it runs: nodes, transforms, components and their life.
 
-| Milestone |     | State            | What it brings                                                                                                            | Where to read about it |
-| --------- | --- | ---------------- | ------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| [SN-01] ¹ | ⬜  | Later            | Positions in double precision, in the scene, in physics and in the file                                                   | [Plan][SN-01]          |
-| [SN-02]   | 🚧  | In&nbsp;progress | Whatever changes in a scene is noted, and C++ refuses any other way. Who keeps something made from it compares one number | [Plan][SN-02]          |
+| Milestone |     | State | What it brings                                                                                                            | Where to read about it |
+| --------- | --- | ----- | ------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| [SN-01] ¹ | ⬜  | Later | Positions in double precision, in the scene, in physics and in the file                                                   | [Plan][SN-01]          |
+| [SN-02]   | ✅  | Done  | Whatever changes in a scene is noted, and C++ refuses any other way. Who keeps something made from it compares one number | [Plan][SN-02]          |
 
 1. It waits for visibility (VX-VIS-01), for a renderer that is precise far from
    the origin (VX-VIEW-03), and for the new format of materials and geometry

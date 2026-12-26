@@ -6,10 +6,6 @@
 
 #include "pch.h"
 
-#pragma managed(push, off)
-#include <Oxygen/Scene/Types/RenderablePolicies.h>
-#pragma managed(pop)
-
 #include <EditorModule/EditorView.h>
 #include <EditorModule/ViewFraming.h>
 
@@ -33,26 +29,12 @@ auto IsNear(const glm::vec3& a, const glm::vec3& b, const float tolerance)
   return glm::all(glm::epsilonEqual(a, b, tolerance));
 }
 
-//! A cube whose asset declares no bounds, as streamed or generated geometry
-//! can be before its bounds are known.
-auto MakeUnboundedCube() -> std::shared_ptr<oxygen::data::GeometryAsset> {
-  auto [vertices, indices] = *oxygen::data::MakeCubeMeshAsset();
-  oxygen::data::pak::geometry::MeshViewDesc view {};
-  view.vertex_count = static_cast<uint32_t>(vertices.size());
-  view.index_count = static_cast<uint32_t>(indices.size());
-  auto mesh = oxygen::data::MeshBuilder(oxygen::data::LodIndex {}, "/Cube")
-                .WithVertices(vertices)
-                .WithIndices(indices)
-                .BeginSubMesh("cube", oxygen::data::MaterialAsset::CreateDefault())
-                .WithMeshView(view)
-                .EndSubMesh()
-                .Build();
-  oxygen::data::pak::geometry::GeometryAssetDesc desc {};
-  desc.lod_count = 1;
-  std::vector<std::shared_ptr<oxygen::data::Mesh>> meshes;
-  meshes.push_back(std::move(mesh));
+//! Geometry without a mesh and without a box, so nobody knows its bounds.
+auto MakeUnboundedGeometry() -> std::shared_ptr<oxygen::data::GeometryAsset> {
   return std::make_shared<oxygen::data::GeometryAsset>(
-    oxygen::data::AssetKey::FromVirtualPath("/Cube"), desc, std::move(meshes));
+    oxygen::data::AssetKey::FromVirtualPath("/Unbounded"),
+    oxygen::data::pak::geometry::GeometryAssetDesc {},
+    std::vector<std::shared_ptr<oxygen::data::Mesh>> {});
 }
 
 //! Runs a framing move to its end.
@@ -121,9 +103,7 @@ public:
     auto far = scene->CreateNode("Far");
     (void)far.GetTransform().SetLocalPosition({ 500.0F, 0.0F, 0.0F });
     auto renderable = far.GetRenderable();
-    renderable.SetGeometry(MakeUnboundedCube());
-    // A distance policy has no LOD until a view evaluates it.
-    renderable.SetLodPolicyOverride(oxygen::scene::DistancePolicy {});
+    renderable.SetGeometry(MakeUnboundedGeometry());
     scene->Update();
     const auto reported = renderable.GetWorldBoundingSphere();
     Assert::AreEqual(0.0F, reported.w, L"the renderable must report unavailable bounds");

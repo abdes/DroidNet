@@ -846,7 +846,7 @@ namespace oxygen::interop::module {
                 ortho_half_height, view->GetCameraMovementSpeed(), dt_seconds);
               return;
             }
-            auto& camera
+            const auto& camera
               = piloted.GetCameraAs<scene::OrthographicCamera>()->get();
             auto projection = OrthographicCameraProjection::From(camera);
             float size = projection.orthographic_size;
@@ -856,7 +856,9 @@ namespace oxygen::interop::module {
             if (size != projection.orthographic_size) {
               projection.orthographic_size = size;
               if (projection.IsValid()) {
-                projection.ApplyTo(camera);
+                auto settings = camera.GetSettings();
+                projection.ApplyTo(settings);
+                piloted.GetCamera<scene::OrthographicCamera>().Set(settings);
               }
             }
           };

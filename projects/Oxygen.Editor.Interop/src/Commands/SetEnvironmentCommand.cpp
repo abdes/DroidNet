@@ -216,7 +216,7 @@ auto Edited(const Interface& system, const Params& params) ->
 }
 
 template <typename Interface, typename Settings>
-auto Apply(Interface system, const Settings& settings) -> void
+auto ReplaceSystem(Interface system, const Settings& settings) -> void
 {
   auto error = oxygen::scene::EditError {};
   if (!system.Replace(settings, &error)) {
@@ -276,15 +276,15 @@ namespace oxygen::interop::module {
 
       // An atmosphere that is off keeps its values, and is not made for that.
       if (enabled) {
-        Apply(scene.GetSkyAtmosphere(), atmosphere);
+        ReplaceSystem(scene.GetSkyAtmosphere(), atmosphere);
       } else if (scene.GetSkyAtmosphere().GetSettings()) {
         scene.GetSkyAtmosphere().SetEnabled(false);
       }
-      Apply(scene.GetSkySphere(), sphere);
-      Apply(scene.GetSkyLight(), light);
-      Apply(scene.GetBackground(), background);
-      Apply(scene.GetPostProcessVolume(), post);
-      Apply(scene.GetFog(), fog);
+      ReplaceSystem(scene.GetSkySphere(), sphere);
+      ReplaceSystem(scene.GetSkyLight(), light);
+      ReplaceSystem(scene.GetBackground(), background);
+      ReplaceSystem(scene.GetPostProcessVolume(), post);
+      ReplaceSystem(scene.GetFog(), fog);
       scene.Update();
     };
     auto sources = EnvironmentTextureSources {};
