@@ -38,7 +38,6 @@
 #include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
-#include <Oxygen/Scene/Types/Strong.h>
 
 using oxygen::scene::detail::RenderableComponent;
 
@@ -538,40 +537,6 @@ auto RenderableComponent::ResolveSubmeshMaterial(
     "(lod={}, sm={}). Using debug material.",
     lod, submesh);
   return data::MaterialAsset::CreateDebug();
-}
-
-//=== LOD evaluation with hysteresis ===-----------------------------------//
-
-template <typename Policy>
-auto RenderableComponent::SelectLodBy(const float measure,
-  std::optional<oxygen::data::LodIndex> shown) const noexcept
-  -> std::optional<oxygen::data::LodIndex>
-{
-  const auto* const policy = std::get_if<Policy>(&policy_);
-  const auto lod_count = EffectiveLodCount();
-  if (policy == nullptr || lod_count == 0) {
-    return std::nullopt;
-  }
-  if (shown.has_value() && shown->get() >= lod_count) {
-    // The view showed another geometry, with more levels.
-    shown.reset();
-  }
-  const auto base = policy->SelectBase(measure, lod_count);
-  return policy->ApplyHysteresis(shown, base, measure, lod_count);
-}
-
-auto RenderableComponent::SelectLod(const NormalizedDistance distance,
-  const std::optional<data::LodIndex> shown) const noexcept
-  -> std::optional<data::LodIndex>
-{
-  return SelectLodBy<DistancePolicy>(distance, shown);
-}
-
-auto RenderableComponent::SelectLod(const ScreenSpaceError error,
-  const std::optional<data::LodIndex> shown) const noexcept
-  -> std::optional<data::LodIndex>
-{
-  return SelectLodBy<ScreenSpaceErrorPolicy>(error, shown);
 }
 
 void RenderableComponent::OnWorldTransformUpdated(const glm::mat4& world)

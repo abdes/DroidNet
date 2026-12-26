@@ -2,7 +2,7 @@
 
 - **Purpose:** Deliver [the GPU scene](../design/proposals/gpu-scene/README.md)
   and the [index pool](../src/Oxygen/Nexus/Docs/index-pool.md) of Nexus.
-- **Status:** Active on the branch `feature/gpu-scene`. S8 is next.
+- **Status:** Active on the branch `feature/gpu-scene`. S9 is next.
 - **Reviewed:** Not yet
 
 At the end, a frame costs what changed in it, and not what is in the scene: on
@@ -46,7 +46,7 @@ S14 comes last, since it needs both and the job of S3.
 | S5                | So is each material and each mesh                              | S4      | 1 session | Done        | [Tests](#s5-materials-and-meshes)                    |
 | S6                | Only the materials that changed are sent, in one batch         | S5      | 1 session | Done        | [Tests and memory](#s6-only-what-changed-is-written) |
 | S7                | Only the places that changed are sent                          | S6      | 1 session | Done        | [Tests and rows](#s7-places)                         |
-| S8                | One loop chooses the LODs of all shapes                        | S7      | 1 session | Not started | -                                                    |
+| S8                | One loop chooses the LODs of all shapes                        | S7      | 1 session | Done        | [Tests, times and pictures](#s8-lods)                |
 | S9                | Draws are made once for the scene, and are those of today      | S8      | 1 session | Not started | -                                                    |
 | S10               | All passes of a view draw from the GPU scene                   | S9      | 1 session | Not started | -                                                    |
 | S11               | So do shadows, and the old way is gone                         | S3,S10  | 1 session | Not started | -                                                    |
@@ -322,11 +322,28 @@ shapes on to the views.
 [one loop](../design/proposals/gpu-scene/README.md#choosing-the-lods) that
 writes `ShownLods`. The pipeline of today takes the LOD of a shape from there.
 
-**What goes.** The choice in `MeshResolver`, one shape after the other, and
-`ViewSceneState`.
+When the mesh of a new LOD is not on the GPU yet, the view goes on with the last
+one.
+
+**What goes.** The choice in `MeshResolver`, one shape after the other,
+`ViewSceneState`, and the functions of the policies that chose a LOD.
+`MakeLodBorders` takes their place in the scene.
 
 **Done when:** P25 passes, and `ModelLods` of the Showcase changes its LODs
 where it did before.
+
+**Proof.** In Release, on the CPU: `EachShapeShowsWhatItsPolicySays` and
+`ShapeAtABorderStaysAtItsLod` in `ShownLodsTest` (P25), `LodBordersTest` in the
+scene, and `MeshResolverTest` for a mesh that comes late. `PreparedSceneTest`
+has two views of one scene, and a shape that moves, grows or gets another
+policy.
+
+In RenderScene, `ModelLods` was paused, and its field of view went from 15 to
+130 degrees and back in 36 steps, before and after. At each step, all models
+that stand still look the same, and the two that ride show the same LODs.
+
+`Oxygen.Vortex.ScenePrep.Benchmarks` measured 7.7 µs for 4,000 shapes and 206 µs
+for 100,000. No shader changed, so no GPU tests were run.
 
 ## S9: draws
 

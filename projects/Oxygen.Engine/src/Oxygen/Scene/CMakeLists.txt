@@ -111,7 +111,6 @@ set(
   "Types/Revisions.h"
   "Types/RuntimeScriptSlotId.h"
   "Types/SceneFlagEnum.h"
-  "Types/Strong.h"
   "Types/Traversal.h"
 )
 

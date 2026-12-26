@@ -57,13 +57,14 @@ below:
   - World-sphere bounds of any LOD, or of the whole asset.
   - On-demand per-submesh world AABB computation for any LOD via 8-corner
     transform.
-  - LOD evaluation helpers and hysteresis:
-    - Distance thresholds with simple hysteresis ratio.
-    - SSE enter/exit thresholds with directional hysteresis.
-  - Per-view dynamic LOD: scene preparation computes distance/SSE for each view,
-    and asks the component with `SelectLod(...)` for the next LOD, given the one
-    that this view shows. The renderer keeps it with the view, so views do not
-    influence each other, and nobody else knows it.
+  - `MakeLodBorders(...)` turns each LOD policy into the same numbers: for each
+    border between two LODs, the distance from which a shape goes to the coarser
+    one, and the one within which it comes back. Whoever chooses LODs reads
+    these, and knows no policies.
+  - Per-view dynamic LOD: the renderer chooses the LOD of each shape for each
+    view from these borders, given the one that this view shows, and keeps it
+    for the view. So views do not influence each other, and nobody else knows
+    it.
   - Surface overrides (material, visibility, shadow casting) and a LOD policy
     override, resolved per submesh.
 

@@ -18,9 +18,11 @@
 #include <Oxygen/Scene/SceneNodeImpl.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Scene/Types/RenderablePolicies.h>
 #include <Oxygen/Scene/Types/Revisions.h>
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/ScenePrep/ChangedRows.h>
+#include <Oxygen/Vortex/ScenePrep/LodInputs.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedShapes.h>
 #include <Oxygen/Vortex/ScenePrep/SceneStages.h>
 #include <Oxygen/Vortex/ScenePrep/ShapeRows.h>
@@ -168,6 +170,22 @@ auto TransformResolveStage(const SceneFrame& frame,
     }
   }
   return writes;
+}
+
+auto UpdateLodInputs(const OutdatedShapes& outdated,
+  const PreparedShapes& prepared, const ShapeRows& rows, LodInputs& lod_inputs)
+  -> void
+{
+  for (const auto& gone : outdated.gone) {
+    lod_inputs.Remove(gone.row.index);
+  }
+  for (const auto& now : outdated.different) {
+    const auto* const known = prepared.Find(now.handle);
+    CHECK_F(known != nullptr, "the shape has no row yet");
+    lod_inputs.Put(known->row.index, rows.At(known->row.index).sphere,
+      scene::MakeLodBorders(
+        now.shape->GetLodPolicy(), now.shape->EffectiveLodCount()));
+  }
 }
 
 } // namespace oxygen::vortex::sceneprep

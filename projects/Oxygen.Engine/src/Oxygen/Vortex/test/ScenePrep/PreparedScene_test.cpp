@@ -24,15 +24,20 @@
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Types/Frame.h>
+#include <Oxygen/Core/Types/View.h>
+#include <Oxygen/Data/GeometryAsset.h>
+#include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Graphics/Common/Queues.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Scene/Types/RenderablePolicies.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/RendererTag.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
+#include <Oxygen/Vortex/ScenePrep/ShownLods.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/Upload/UploadCoordinator.h>
 #include <Oxygen/Vortex/Upload/UploadPolicy.h>
@@ -246,6 +251,76 @@ namespace {
       EXPECT_THAT(harbour_.prepared->ChangedShapes(), IsEmpty());
     }
     EXPECT_EQ(RowOf(harbour_, crate).world[3].x, 3.0F);
+  }
+
+  //! What moves, grows or gets another policy is seen by the next choice.
+  NOLINT_TEST_F(PreparedSceneTest, LodsFollowTheShapeAsItIsNow)
+  {
+    geometry_
+      = MakeGeometryWithLods(2U, glm::vec3 { -1.0F }, glm::vec3 { 1.0F });
+    auto crate = AddCrate(harbour_, 0.0F);
+    crate.GetRenderable().SetLodPolicyOverride(scene::DistancePolicy {
+      .thresholds = { 10.0F },
+      .hysteresis_ratio = 0.1F,
+    });
+    constexpr auto kView = ViewId { 7U };
+    const auto shown = [&] -> data::LodIndex {
+      auto& lods = harbour_.prepared->LodsOf(kView);
+      lods.Choose(harbour_.prepared->GetLodInputs(), {});
+      return lods.At(harbour_.prepared->FindShape(crate.GetHandle()));
+    };
+    ASSERT_TRUE(Draw(harbour_));
+    EXPECT_EQ(shown(), data::LodIndex { 0U });
+
+    Move(crate, 100.0F);
+    ASSERT_TRUE(DrawNextFrame(harbour_));
+    EXPECT_EQ(shown(), data::LodIndex { 1U });
+
+    crate.GetTransform().SetLocalScale(glm::vec3 { 20.0F });
+    ASSERT_TRUE(DrawNextFrame(harbour_));
+    EXPECT_EQ(shown(), data::LodIndex { 0U });
+
+    crate.GetRenderable().SetLodPolicyOverride(
+      scene::FixedPolicy { .index = data::LodIndex { 1U } });
+    ASSERT_TRUE(DrawNextFrame(harbour_));
+    EXPECT_EQ(shown(), data::LodIndex { 1U });
+
+    crate.GetRenderable().SetGeometry(
+      MakeGeometryWithLods(1U, glm::vec3 { -1.0F }, glm::vec3 { 1.0F }));
+    ASSERT_TRUE(DrawNextFrame(harbour_));
+    EXPECT_EQ(shown(), data::LodIndex { 0U });
+  }
+
+  //! Two windows on one scene, one near a crate and one far from it.
+  NOLINT_TEST_F(PreparedSceneTest, EachViewHasItsOwnLodsUntilItIsGone)
+  {
+    geometry_
+      = MakeGeometryWithLods(2U, glm::vec3 { -1.0F }, glm::vec3 { 1.0F });
+    const auto policy = scene::DistancePolicy {
+      .thresholds = { 10.0F },
+      .hysteresis_ratio = 0.1F,
+    };
+    auto crate = AddCrate(harbour_, 0.0F);
+    crate.GetRenderable().SetLodPolicyOverride(policy);
+    ASSERT_TRUE(Draw(harbour_));
+    const auto shape = harbour_.prepared->FindShape(crate.GetHandle());
+    const auto radius = harbour_.prepared->Shapes().At(shape).sphere.w;
+    const auto look_from
+      = [&](const ViewId view, const float radii) -> data::LodIndex {
+      auto& lods = harbour_.prepared->LodsOf(view);
+      lods.Choose(harbour_.prepared->GetLodInputs(),
+        { .position = { radii * radius, 0.0F, 0.0F } });
+      return lods.At(shape);
+    };
+    constexpr auto kNear = ViewId { 1U };
+    constexpr auto kFar = ViewId { 2U };
+    EXPECT_EQ(look_from(kNear, 1.0F), data::LodIndex { 0U });
+    EXPECT_EQ(look_from(kFar, 50.0F), data::LodIndex { 1U });
+    EXPECT_EQ(look_from(kNear, 10.0F), data::LodIndex { 0U });
+    EXPECT_EQ(look_from(kFar, 10.0F), data::LodIndex { 1U });
+
+    harbour_.prepared->ForgetView(kFar);
+    EXPECT_EQ(look_from(kFar, 10.0F), data::LodIndex { 0U });
   }
 
   NOLINT_TEST_F(PreparedSceneTest, OnlyWhatMovedIsSentInOneBatch)

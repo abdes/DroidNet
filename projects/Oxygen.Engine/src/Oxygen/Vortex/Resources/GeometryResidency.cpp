@@ -128,6 +128,8 @@ public:
   auto OnFrameStart(frame::Slot slot) -> void;
   auto GetOrAllocate(const sceneprep::GeometryRef& geometry)
     -> sceneprep::GeometryHandle;
+  [[nodiscard]] auto IsReady(const sceneprep::GeometryRef& geometry) const
+    -> bool;
   auto EnsureFrameResources() -> void;
   [[nodiscard]] auto GetStats() const -> ResidencyStats;
   [[nodiscard]] auto Meshes() const noexcept -> const ResidentMeshes&
@@ -400,6 +402,21 @@ auto GeometryResidency::Impl::GetOrAllocate(
   }
   Begin(place, geometry.mesh);
   return handle;
+}
+
+auto GeometryResidency::Impl::IsReady(
+  const sceneprep::GeometryRef& geometry) const -> bool
+{
+  const auto asset = assets_.find(geometry.asset_key);
+  if (!geometry.IsValid() || asset == assets_.end()) {
+    return false;
+  }
+  const auto known = asset->second.find(geometry.lod_index);
+  if (known == asset->second.end()) {
+    return false;
+  }
+  return IsSameMesh(entries_.at(known->second.get()).mesh, geometry.mesh)
+    && meshes_.Find(known->second)->state == State::kReady;
 }
 
 auto GeometryResidency::Impl::Begin(
@@ -776,6 +793,12 @@ auto GeometryResidency::GetOrAllocate(const sceneprep::GeometryRef& geometry)
   -> sceneprep::GeometryHandle
 {
   return impl_->GetOrAllocate(geometry);
+}
+
+auto GeometryResidency::IsReady(const sceneprep::GeometryRef& geometry) const
+  -> bool
+{
+  return impl_->IsReady(geometry);
 }
 
 auto GeometryResidency::EnsureFrameResources() -> void

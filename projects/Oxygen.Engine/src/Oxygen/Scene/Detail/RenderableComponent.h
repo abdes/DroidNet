@@ -21,7 +21,6 @@
 #include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
 #include <Oxygen/Scene/Types/Revisions.h>
-#include <Oxygen/Scene/Types/Strong.h>
 #include <Oxygen/Scene/api_export.h>
 
 namespace oxygen::data {
@@ -125,23 +124,6 @@ public:
   OXGN_SCN_API auto ClearLodPolicyOverride(WriteKey key)
     -> WriteResult<LookChange>;
   OXGN_SCN_NDAPI auto HasLodPolicyOverride() const noexcept -> bool;
-
-  //! The LOD that a view should show, given the one it shows now.
-  /*!
-   Each view keeps its own LOD, so this changes nothing in the shape.
-
-   @param distance From the camera to the center, over the radius.
-   @param shown Empty when the view has not shown the shape yet.
-   @return Empty when the policy in effect does not go by distance.
-  */
-  OXGN_SCN_NDAPI auto SelectLod(NormalizedDistance distance,
-    std::optional<data::LodIndex> shown) const noexcept
-    -> std::optional<data::LodIndex>;
-  //! @param error The projected radius, in pixels.
-  //! @return Empty when the policy in effect does not go by this error.
-  OXGN_SCN_NDAPI auto SelectLod(
-    ScreenSpaceError error, std::optional<data::LodIndex> shown) const noexcept
-    -> std::optional<data::LodIndex>;
 
   //! The LOD that every view shows, because the policy says so or there is no
   //! other. Empty when each view chooses its own.
@@ -266,10 +248,6 @@ private:
   [[nodiscard]] auto ComputeWorldBoundingSphere(
     std::optional<data::LodIndex> lod) const noexcept -> Vec4;
   void RecomputeWorldBoundingSphere() noexcept;
-  template <typename Policy>
-  [[nodiscard]] auto SelectLodBy(
-    float measure, std::optional<data::LodIndex> shown) const noexcept
-    -> std::optional<data::LodIndex>;
   void InvalidateWorldAabbCache() const noexcept;
   void RebuildSubmeshStateCache(
     const data::GeometryAsset* previous_geometry = nullptr);

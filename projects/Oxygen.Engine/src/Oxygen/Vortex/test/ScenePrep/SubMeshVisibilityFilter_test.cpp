@@ -17,7 +17,6 @@
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/Flags.h>
-#include <Oxygen/Scene/Types/RenderablePolicies.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/ScenePrep/Extractors.h>
 #include <Oxygen/Vortex/ScenePrep/RenderItemProto.h>
@@ -39,7 +38,6 @@ using oxygen::data::LodIndex;
 using oxygen::data::MaterialAsset;
 using oxygen::data::SubmeshIndex;
 using oxygen::data::SurfaceId;
-using oxygen::scene::FixedPolicy;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneNode;
 using oxygen::scene::SceneNodeFlags;
@@ -136,7 +134,7 @@ NOLINT_TEST_F(SubMeshVisibilityFilterTest, AllVisible_CollectsAllIndices)
   SetGeometry(geom);
   SeedVisibilityAndTransform();
 
-  // Resolve via MeshResolver (fixed policy default to LOD0)
+  // Resolve via MeshResolver (LOD0, since the view has not chosen any)
   // Use a proper perspective view to keep the mesh in frustum
   ConfigurePerspectiveView(glm::vec3(0, 0, 5), glm::vec3(0, 0, 0));
   MeshResolver(Context(), State(), Proto());
@@ -210,13 +208,9 @@ NOLINT_TEST_F(SubMeshVisibilityFilterTest, MultiLOD_UsesActiveLODSubmeshes)
   });
   SetGeometry(geom);
   SeedVisibilityAndTransform();
-  // Force LOD1 (coarser) via fixed policy
-  Node().GetRenderable().SetLodPolicyOverride(
-    FixedPolicy { .index = oxygen::data::LodIndex { 1U } });
-  // Ensure LOD policy change is applied to the scene/component state
-  UpdateScene();
   ConfigurePerspectiveView(glm::vec3(0, 0, 5), glm::vec3(0, 0, 0));
-  MeshResolver(Context(), State(), Proto());
+  // The view shows LOD1 (coarser)
+  Proto().ResolveMesh(geom->MeshAt(LodIndex { 1U }), LodIndex { 1U });
 
   // Proto must be valid and have the resolved mesh for LOD1
   EXPECT_FALSE(Proto().IsDropped());

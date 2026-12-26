@@ -9,20 +9,24 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <unordered_map>
 #include <vector>
 
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Core/Types/Frame.h>
+#include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/Revisions.h>
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/Resources/ResidencyStats.h>
 #include <Oxygen/Vortex/ScenePrep/ChangedRows.h>
+#include <Oxygen/Vortex/ScenePrep/LodInputs.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedShapes.h>
 #include <Oxygen/Vortex/ScenePrep/SceneStages.h>
 #include <Oxygen/Vortex/ScenePrep/ShapeRows.h>
+#include <Oxygen/Vortex/ScenePrep/ShownLods.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/api_export.h>
 
@@ -95,6 +99,21 @@ public:
     return changed_;
   }
 
+  //! What the views choose their LODs from.
+  [[nodiscard]] auto GetLodInputs() const noexcept -> const LodInputs&
+  {
+    return lod_inputs_;
+  }
+
+  //! What a view shows of this scene. It is kept until `ForgetView`.
+  [[nodiscard]] auto LodsOf(const ViewId view) -> ShownLods&
+  {
+    return shown_lods_[view];
+  }
+
+  //! The view is gone.
+  auto ForgetView(const ViewId view) -> void { shown_lods_.erase(view); }
+
   OXGN_VRTX_NDAPI auto GetStats() const -> resources::ResidencyStats;
 
 private:
@@ -113,6 +132,8 @@ private:
   std::weak_ptr<const scene::Scene> scene_;
   ShapeRows rows_;
   PreparedShapes shapes_;
+  LodInputs lod_inputs_;
+  std::unordered_map<ViewId, ShownLods> shown_lods_;
   ChangedRows<ShapeIndex> changed_;
   //! None when the shapes have to be compared, whatever the scene says.
   std::optional<SceneRevisions> seen_;

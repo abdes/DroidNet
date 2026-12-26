@@ -52,6 +52,22 @@ if(WIN32)
     )
   endfunction()
 
+  find_package(benchmark CONFIG REQUIRED)
+  add_executable(Oxygen.Vortex.ScenePrep.Benchmarks "ShownLods_bench.cpp")
+  target_link_libraries(
+    Oxygen.Vortex.ScenePrep.Benchmarks
+    PRIVATE
+      benchmark::benchmark
+      benchmark::benchmark_main
+      oxygen::vortex
+  )
+  oxygen_benchmark_release_only(Oxygen.Vortex.ScenePrep.Benchmarks)
+  set_target_properties(
+    Oxygen.Vortex.ScenePrep.Benchmarks
+    PROPERTIES
+      FOLDER
+        "Benchmarks"
+  )
   gtest_program(
     "Oxygen.Vortex.Lighting.Benchmarks"
     NO_TEST

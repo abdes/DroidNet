@@ -22,7 +22,6 @@
 #include <Oxygen/Vortex/ScenePrep/ScenePrepContext.h>
 #include <Oxygen/Vortex/ScenePrep/ScenePrepState.h>
 #include <Oxygen/Vortex/ScenePrep/Types.h>
-#include <Oxygen/Vortex/ScenePrep/ViewSceneState.h>
 #include <Oxygen/Vortex/api_export.h>
 
 namespace oxygen {
@@ -30,6 +29,8 @@ class ResolvedView;
 } // namespace oxygen::core
 
 namespace oxygen::vortex::sceneprep {
+
+class ShownLods;
 
 class ScenePrepPipeline {
 public:
@@ -51,11 +52,11 @@ public:
     frame::SequenceNumber fseq, ScenePrepState& state) -> void;
 
   //! Reuses frame-shared caches to build the current view's transient items.
-  //! @param view_state What the view keeps from frame to frame. Without it, the
-  //! levels of detail follow from the distance alone.
+  //! @param shown_lods The LODs that were chosen for this view. Without them,
+  //! it shows the finest one of each shape.
   OXGN_VRTX_API auto PrepareView(const scene::Scene& scene,
     const ResolvedView& view, frame::SequenceNumber fseq, ScenePrepState& state,
-    observer_ptr<ViewSceneState> view_state = {}) -> void;
+    observer_ptr<ShownLods> shown_lods = {}) -> void;
 
   //! Finalizes the current view after PrepareView() populated transient state.
   OXGN_VRTX_API auto FinalizeView(ScenePrepState& state) -> void;

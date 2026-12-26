@@ -22,7 +22,6 @@
 #include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
 #include <Oxygen/Vortex/ScenePrep/RenderItemData.h>
 #include <Oxygen/Vortex/ScenePrep/ScenePrepState.h>
-#include <Oxygen/Vortex/ScenePrep/ViewSceneState.h>
 #include <Oxygen/Vortex/api_export.h>
 
 namespace oxygen::vortex {
@@ -126,7 +125,6 @@ private:
   std::unique_ptr<sceneprep::ScenePrepPipeline> scene_prep_;
   sceneprep::ScenePrepState scene_prep_state_;
   std::unordered_map<ViewId, PreparedSceneViewStorage> prepared_views_;
-  std::unordered_map<ViewId, sceneprep::ViewSceneState> view_scene_states_;
 };
 
 } // namespace oxygen::vortex

@@ -46,7 +46,7 @@
 #include <Oxygen/Vortex/ScenePrep/RenderItemData.h>
 #include <Oxygen/Vortex/ScenePrep/ScenePrepPipeline.h>
 #include <Oxygen/Vortex/ScenePrep/ScenePrepState.h>
-#include <Oxygen/Vortex/ScenePrep/ViewSceneState.h>
+#include <Oxygen/Vortex/ScenePrep/ShownLods.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/InitViews/InitViewsModule.h>
 #include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
@@ -627,10 +627,19 @@ void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
 
     const bool keeps_state = view_entry.view_state_handle
       != CompositionView::kInvalidViewStateHandle;
+    auto anew = sceneprep::ShownLods {};
+    auto shown_lods = observer_ptr<sceneprep::ShownLods> {};
+    if (prepared_scene != nullptr) {
+      shown_lods.reset(
+        keeps_state ? &prepared_scene->LodsOf(view_entry.view_id) : &anew);
+      shown_lods->Choose(prepared_scene->GetLodInputs(),
+        {
+          .position = view_entry.resolved_view->CameraPosition(),
+          .focal_length = view_entry.resolved_view->FocalLengthPixels(),
+        });
+    }
     scene_prep_->PrepareView(*scene, *view_entry.resolved_view,
-      ctx.frame_sequence, scene_prep_state_,
-      keeps_state ? observer_ptr { &view_scene_states_[view_entry.view_id] }
-                  : observer_ptr<sceneprep::ViewSceneState> {});
+      ctx.frame_sequence, scene_prep_state_, shown_lods);
     scene_prep_->FinalizeView(scene_prep_state_);
     if (next_preparation_revision_
       == std::numeric_limits<std::uint64_t>::max()) {
@@ -703,7 +712,9 @@ auto InitViewsModule::GetShapeStats() const -> resources::ResidencyStats
 
 auto InitViewsModule::RemoveViewState(const ViewId view_id) -> void
 {
-  view_scene_states_.erase(view_id);
+  for (const auto& [_, scene] : prepared_scenes_) {
+    scene->ForgetView(view_id);
+  }
 }
 
 auto InitViewsModule::GetPreparedSceneFrame(const ViewId view_id) const

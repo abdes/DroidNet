@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -34,9 +35,9 @@ namespace scn_detail = oxygen::scene::detail;
 //! Facade for the node's RenderableComponent used during ScenePrep collection.
 /*!
  Provides a minimal, view of the RenderableComponent used by the ScenePrep
- extractors. The facade forwards a small set of operations (LOD selection,
- visibility queries, material resolution and geometry access) without exposing
- the full component API. It holds a non-owning pointer to the underlying
+ extractors. The facade forwards a small set of operations (visibility
+ queries, material resolution and geometry access) without exposing the full
+ component API. It holds a non-owning pointer to the underlying
  component and is safe to use for the duration of the collection phase where the
  owning SceneNodeImpl outlives the facade.
 
@@ -46,34 +47,6 @@ struct RenderableFacade {
   explicit RenderableFacade(const scn_detail::RenderableComponent& c) noexcept
     : comp_(&c)
   {
-  }
-
-  [[nodiscard]] auto UsesDistancePolicy() const noexcept -> bool
-  {
-    return comp_->UsesDistancePolicy();
-  }
-  [[nodiscard]] auto UsesScreenSpaceErrorPolicy() const noexcept -> bool
-  {
-    return comp_->UsesScreenSpaceErrorPolicy();
-  }
-
-  [[nodiscard]] auto SelectLod(scn::NormalizedDistance distance,
-    std::optional<data::LodIndex> shown) const noexcept
-    -> std::optional<data::LodIndex>
-  {
-    return comp_->SelectLod(distance, shown);
-  }
-  [[nodiscard]] auto SelectLod(scn::ScreenSpaceError error,
-    std::optional<data::LodIndex> shown) const noexcept
-    -> std::optional<data::LodIndex>
-  {
-    return comp_->SelectLod(error, shown);
-  }
-  //! The LOD that every view shows; empty when they choose.
-  [[nodiscard]] auto GetFixedLod() const noexcept
-    -> std::optional<data::LodIndex>
-  {
-    return comp_->GetFixedLod();
   }
 
   [[nodiscard]] auto IsSubmeshVisible(

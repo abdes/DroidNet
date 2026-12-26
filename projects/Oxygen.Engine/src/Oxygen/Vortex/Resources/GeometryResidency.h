@@ -101,6 +101,10 @@ public:
   OXGN_VRTX_API auto GetOrAllocate(const sceneprep::GeometryRef& geometry)
     -> sceneprep::GeometryHandle;
 
+  //! Whether this mesh can be drawn now. To find out does not ask for it.
+  OXGN_VRTX_NDAPI auto IsReady(const sceneprep::GeometryRef& geometry) const
+    -> bool;
+
   //! Sends what waits, as far as the limit of the frame allows. It can be
   //! called again when more meshes were asked for.
   OXGN_VRTX_API auto EnsureFrameResources() -> void;

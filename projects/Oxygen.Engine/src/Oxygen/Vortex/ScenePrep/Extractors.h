@@ -16,17 +16,18 @@
 #include <glm/matrix.hpp>
 
 #include <Oxygen/Base/Logging.h>
-#include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/Types/ResolvedView.h>
 #include <Oxygen/Data/GeometryAsset.h>
 #include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Data/MaterialAsset.h>
 #include <Oxygen/Scene/Types/Flags.h>
+#include <Oxygen/Vortex/Resources/GeometryResidency.h>
 #include <Oxygen/Vortex/ScenePrep/Concepts.h>
+#include <Oxygen/Vortex/ScenePrep/GeometryRef.h>
 #include <Oxygen/Vortex/ScenePrep/RenderItemProto.h>
 #include <Oxygen/Vortex/ScenePrep/ScenePrepContext.h>
+#include <Oxygen/Vortex/ScenePrep/ShownLods.h>
 #include <Oxygen/Vortex/ScenePrep/Types.h>
-#include <Oxygen/Vortex/ScenePrep/ViewSceneState.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 
 namespace oxygen::vortex::sceneprep {
@@ -81,69 +82,73 @@ inline auto VisibleShapeFilter(const ScenePrepContext& /*ctx*/,
 }
 static_assert(RenderItemDataExtractor<decltype(VisibleShapeFilter)>);
 
-//! The LOD that the view of `ctx` shows of a shape from now on.
+//! The LOD that the view of `ctx` shows of a shape in this frame.
 /*!
- It follows the policy of the shape, from the LOD that this view shows now. A
- shape whose policy gives no answer keeps it, or starts with the finest one.
+ When the mesh of the LOD that was chosen is not on the GPU yet, it is asked
+ for, and the view goes on with the last one, as long as it has something to
+ show with it.
 */
-[[nodiscard]] inline auto SelectViewLod(
-  const ScenePrepContext& ctx, const RenderItemProto& item) -> data::LodIndex
+[[nodiscard]] inline auto ResolveShownLod(const ScenePrepContext& ctx,
+  const ScenePrepState& state, const RenderItemProto& item) -> data::LodIndex
 {
-  const auto& shape = item.Renderable();
-  if (const auto fixed = shape.GetFixedLod()) {
-    return *fixed;
+  const auto lods = ctx.GetShownLods();
+  if (lods == nullptr) {
+    return {};
+  }
+  const auto& geometry = *item.Geometry();
+  auto chosen = lods->At(item.GetShape());
+  if (chosen.get() >= geometry.LodCount()) {
+    // It got another geometry after the update of the scene, with fewer LODs.
+    // The next update chooses for it.
+    chosen = {};
+  }
+  const auto last = lods->LastAt(item.GetShape());
+  const auto residency = state.GetGeometryResidency();
+  if (chosen == last || residency == nullptr) {
+    return chosen;
   }
 
-  const auto view_state = ctx.GetViewState();
-  const auto shown = view_state != nullptr
-    ? view_state->FindLod(item.GetNodeHandle())
-    : std::nullopt;
-  const auto sphere = shape.GetWorldBoundingSphere(shown);
-  const auto radius = std::max(sphere.w, oxygen::math::Epsilon);
-  const auto distance
-    = glm::length(ctx.GetView().CameraPosition() - glm::vec3(sphere));
-
-  auto selected = std::optional<data::LodIndex> {};
-  if (shape.UsesDistancePolicy()) {
-    selected
-      = shape.SelectLod(scn::NormalizedDistance { distance / radius }, shown);
-  } else if (const auto focal_length = ctx.GetView().FocalLengthPixels();
-    focal_length > 0.0F) {
-    const auto error
-      = focal_length * radius / std::max(distance, oxygen::math::Epsilon);
-    selected = shape.SelectLod(scn::ScreenSpaceError { error }, shown);
+  const auto is_ready = [&](const data::LodIndex lod) -> bool {
+    return residency->IsReady({
+      .asset_key = geometry.GetAssetKey(),
+      .lod_index = lod,
+      .mesh = geometry.MeshAt(lod),
+    });
+  };
+  if (is_ready(chosen) || !is_ready(last)) {
+    return chosen;
   }
-  const auto lod = selected.value_or(shown.value_or(data::LodIndex {}));
-
-  if (view_state != nullptr) {
-    view_state->ShowLod(item.GetNodeHandle(), lod);
-  }
-  return lod;
+  residency->GetOrAllocate({
+    .asset_key = geometry.GetAssetKey(),
+    .lod_index = chosen,
+    .mesh = geometry.MeshAt(chosen),
+  });
+  lods->KeepLast(item.GetShape());
+  return last;
 }
 
 //! Resolve the mesh that the view shows of a shape.
 /*!
- The view chooses the LOD, and the mesh is that of `item.Geometry()` at this
- LOD. On failure, marks the item as dropped.
+ The LOD was chosen for all shapes before, and the mesh is that of
+ `item.Geometry()` at this LOD. On failure, marks the item as dropped.
 
- @param ctx Scene preparation context: the camera and the state of the view.
- @param state Scene preparation state (unused).
+ @param ctx Scene preparation context: the LODs of the view.
+ @param state Scene preparation state: the meshes that are on the GPU.
  @param item Item to update with resolved mesh and LOD index.
 
  ### Performance Characteristics
  - Time Complexity: O(1)
  - Memory: O(1)
 
- @see SelectViewLod, VisibleShapeFilter, SubMeshVisibilityFilter
+ @see ShownLods, VisibleShapeFilter, SubMeshVisibilityFilter
 */
-inline auto MeshResolver(const ScenePrepContext& ctx,
-  [[maybe_unused]] ScenePrepState& state, RenderItemProto& item) noexcept
-  -> void
+inline auto MeshResolver(const ScenePrepContext& ctx, ScenePrepState& state,
+  RenderItemProto& item) noexcept -> void
 {
   CHECK_F(!item.IsDropped());
   CHECK_NOTNULL_F(item.Geometry());
 
-  // Defensive: MeshResolver is view-dependent (needs camera position).
+  // Defensive: MeshResolver is view-dependent (each view has its own LODs).
   // If called without a view (frame-phase), bail out early to avoid
   // dereferencing a null observer_ptr. The collection pipeline should
   // normally skip mesh resolution in frame-phase, but this guard protects
@@ -153,7 +158,7 @@ inline auto MeshResolver(const ScenePrepContext& ctx,
   }
 
   try {
-    const auto lod = SelectViewLod(ctx, item);
+    const auto lod = ResolveShownLod(ctx, state, item);
     item.ResolveMesh(item.Geometry()->MeshAt(lod), lod);
   } catch (...) {
     item.MarkDropped();

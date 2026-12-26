@@ -69,9 +69,9 @@ NOLINT_TEST(RenderItemProtoTest, ConstructorWithRenderable_Succeeds)
   // Act
   RenderItemProto proto(node);
 
-  // Assert Renderable facade is usable; default policy is not distance/SSE.
-  EXPECT_FALSE(proto.Renderable().UsesDistancePolicy());
-  EXPECT_FALSE(proto.Renderable().UsesScreenSpaceErrorPolicy());
+  // Assert Renderable facade is usable: it gives what the component has.
+  EXPECT_EQ(proto.Renderable().GetGeometry(),
+    node.GetComponent<scn_detail::RenderableComponent>().GetGeometry());
 
   // Both facades must refer to the same node-owned transform.
   EXPECT_EQ(&proto.Transform().GetWorldMatrix(),

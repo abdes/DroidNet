@@ -570,6 +570,7 @@ What holds for all of them:
   | `LightRows`, of the scene   | `LightingService`                                                |
   | `ChangedRows`, of the scene | `TransformResolveStage` for shapes, `LightingService` for lights |
   | `DrawBins`, of the scene    | `DrawMetadataEmitter`                                            |
+  | `LodInputs`, of the scene   | `UpdateLodInputs`, after `TransformResolveStage`                 |
   | `ShownLods`, of a view      | `MeshResolver`                                                   |
 
 - **One direction.** A writer reads the scene and what was written before it,
@@ -1059,17 +1060,17 @@ and then goes itself. After each run, the records are brought up to date with
 the rows that are there now. So what was made for one view is not made again for
 the next view, and what could not be made is tried again.
 
-| Stage                                   | Its job                                                                                          | Today                                                                                                                             | From now on                                                                                                                 |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `ExtractionPreFilter`                   | Compares the revisions of the shapes, and passes on only those of which something has to be made | Once for the scene, for the places. `VisibleShapeFilter` passes on all that can be seen, for the draws of the views               | Once for the scene                                                                                                          |
-| `TransformResolveStage`                 | Resolves the place of a shape                                                                    | As from now on                                                                                                                    | Once for the scene. Makes the changed rows of `ShapeRows`, also of shapes that have stopped                                 |
-| `MeshResolver`                          | Chooses the LOD that a view shows                                                                | For each view, one shape after the other                                                                                          | For each view, [all shapes in one loop](#choosing-the-lods). Passes on those whose LOD has no draws yet                     |
-| `SubMeshVisibilityFilter`               | Takes the parts that are not hidden                                                              | For each view, and tests them against its camera                                                                                  | For each view, without the test against the camera, which the GPU does                                                      |
-| `EmitPerVisibleSubmesh`                 | Makes an item of each part, with its material                                                    | For each view, for all                                                                                                            | For each view. Compares each part with the record of the shape, and passes on only what has to be made, changed or released |
-| `DrawMetadataEmitFinalizer`             | Has `DrawMetadataEmitter` make the records of draws                                              | For each view, all of them                                                                                                        | Those that are missing or changed. Writes `DrawRows`, and puts them into their bins                                         |
-| `DrawMetadataSortAndPartitionFinalizer` | Puts the draws of a view in order for its passes                                                 | For each view, with the records                                                                                                   | For each view, only what depends on its camera. Writes `ViewDraws`                                                          |
-| `GeometryUploadFinalizer`               | Has `GeometryResidency` send the meshes                                                          | For each view, those that are new                                                                                                 | Once, after the last view                                                                                                   |
-| `RowUploadFinalizer`                    | Writes places, draws, materials and lists to the GPU                                             | Places and materials as from now on, by `InitViewsModule::UploadRows`. Draws for each view, all, by `DrawMetadataUploadFinalizer` | Once, after the last view: the changed rows with `RowWritePass`, and the lists that changed with `UploadCoordinator`        |
+| Stage                                   | Its job                                                                                          | Today                                                                                                                                 | From now on                                                                                                                 |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `ExtractionPreFilter`                   | Compares the revisions of the shapes, and passes on only those of which something has to be made | Once for the scene, for the places. `VisibleShapeFilter` passes on all that can be seen, for the draws of the views                   | Once for the scene                                                                                                          |
+| `TransformResolveStage`                 | Resolves the place of a shape                                                                    | As from now on                                                                                                                        | Once for the scene. Makes the changed rows of `ShapeRows`, also of shapes that have stopped                                 |
+| `MeshResolver`                          | Chooses the LOD that a view shows                                                                | For each view. `ShownLods` chooses for all shapes in one loop before it, and it takes the LOD of one shape after the other from there | For each view, [all shapes in one loop](#choosing-the-lods). Passes on those whose LOD has no draws yet                     |
+| `SubMeshVisibilityFilter`               | Takes the parts that are not hidden                                                              | For each view, and tests them against its camera                                                                                      | For each view, without the test against the camera, which the GPU does                                                      |
+| `EmitPerVisibleSubmesh`                 | Makes an item of each part, with its material                                                    | For each view, for all                                                                                                                | For each view. Compares each part with the record of the shape, and passes on only what has to be made, changed or released |
+| `DrawMetadataEmitFinalizer`             | Has `DrawMetadataEmitter` make the records of draws                                              | For each view, all of them                                                                                                            | Those that are missing or changed. Writes `DrawRows`, and puts them into their bins                                         |
+| `DrawMetadataSortAndPartitionFinalizer` | Puts the draws of a view in order for its passes                                                 | For each view, with the records                                                                                                       | For each view, only what depends on its camera. Writes `ViewDraws`                                                          |
+| `GeometryUploadFinalizer`               | Has `GeometryResidency` send the meshes                                                          | For each view, those that are new                                                                                                     | Once, after the last view                                                                                                   |
+| `RowUploadFinalizer`                    | Writes places, draws, materials and lists to the GPU                                             | Places and materials as from now on, by `InitViewsModule::UploadRows`. Draws for each view, all, by `DrawMetadataUploadFinalizer`     | Once, after the last view: the changed rows with `RowWritePass`, and the lists that changed with `UploadCoordinator`        |
 
 - Each stage gets only the data that it needs, only to read, and can write only
   what comes out of it. The [diagram](#each-fact-in-one-place) shows which.
@@ -1092,18 +1093,22 @@ loop as all others.
 **The data.** `LodInputs` has one array for each number, and the index in all of
 them is `ShapeIndex`:
 
-| Array                              | What it has                                                                                                                   | Written when                 |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| `center_x`, `center_y`, `center_z` | The middle of the shape in the world                                                                                          | Its place is new             |
-| `coarser_beyond[k]`                | From LOD `k` to the next coarser one: beyond this distance, squared                                                           | Its look or its scale is new |
-| `finer_within[k]`                  | Back to LOD `k`: within this distance, squared. It is less than the one above, so that a shape at the border does not flicker | The same                     |
-| `by_size`                          | 1 when the distances grow with the resolution of the view, as with a policy by screen size, else 0                            | The same                     |
+| Array                              | What it has                                                                                                                   |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `center_x`, `center_y`, `center_z` | The middle of the shape in the world                                                                                          |
+| `coarser_beyond[k]`                | From LOD `k` to the next coarser one: from this distance on, squared                                                          |
+| `finer_within[k]`                  | Back to LOD `k`: within this distance, squared. It is less than the one above, so that a shape at the border does not flicker |
+| `by_size`                          | 1 when the distances grow with the resolution of the view, as with a policy by screen size, else 0                            |
+
+The numbers of a shape are written when its place or its look is new. All
+distances are counted in the size of the whole shape, and not in the one of the
+LOD that is shown. So a border stays where it is when the LOD changes.
 
 `k` goes from 0 to 6, since a geometry has at most
 [8 LODs](../../../src/Oxygen/Data/GeometryAsset.h). Where a shape has no further
 LOD, `coarser_beyond` is infinite. A fixed LOD is written with 0 and infinite.
-So each policy becomes the same numbers, once, when the look of the shape
-changes, and the loop knows no policies.
+So each policy becomes the same numbers, and the loop knows no policies. The
+scene makes them, with `MakeLodBorders`, because the policies are its own.
 
 Each view has `ShownLods`: one byte for each shape, at the same index.
 
@@ -1114,19 +1119,26 @@ divided by the square of the focal length where `by_size` is 1:
 lod = 0
 for k in 0..6:
     border = k < shown ? finer_within[k] : coarser_beyond[k]
-    lod += d > border ? 1 : 0
+    lod += d >= border ? 1 : 0
 ```
 
-It has no branch and no pointer, so the compiler makes SIMD code of it, and
-nobody writes any by hand. With 8 LODs, the borders and the search for what
-changed, it takes 4 µs for 4,000 shapes and 118 µs for 100,000, on one thread.
-When this is too much one day, it is cut into parts for several threads, since
-no shape depends on another.
+A camera that jumps over several borders gets the LOD for where it is now, since
+each border counts for itself. A shape that a view has not shown yet starts at
+LOD 0.
+
+The loop has no branch and no pointer, so the compiler makes SIMD code of it,
+and nobody writes any by hand. For that, the code compares with both borders,
+since the compiler gives up on a choice between two. With 8 LODs, it takes 8 µs
+for 4,000 shapes and 0.2 ms for 100,000, on one thread. When this is too much
+one day, it is cut into parts for several threads, since no shape depends on
+another.
 
 **What follows.** Where the result is not the byte in `ShownLods`:
 
 1. When the mesh of the new LOD is not there, it is asked for, and the byte
-   stays (S8).
+   stays (S8). So the view goes on with the last LOD, as long as the mesh of
+   that one is there. When it is not, as with a new shape, there is nothing to
+   go on with, and the byte is written.
 2. Otherwise the byte is written. When this LOD has no draws yet, the shape
    becomes an item of the pipeline, and they are made.
 
@@ -1509,7 +1521,7 @@ sends the mesh again in the next frame, as today.
 | D19 | The renderer looks whether a scene is still there, and is not told when it ends                                                                            | It is one look for each scene in a frame. The scene does not know the renderer, and nobody who ends a scene can forget to say so                                                                                                                 | That the scene tells it, or whoever ends it: each host and each preview would have to. Or that the renderer keeps the scene alive: then a scene that nobody needs stays                                                                                                                                                                                                                                                                          |
 | D20 | A hidden shape and a hidden light keep their rows. The draws of the shape are taken out of the bins, and the light out of the list of active ones          | To hide and to show costs a few entries, and the index stays. Games do it all the time                                                                                                                                                           | To release the rows, as if the thing were gone: each time it is shown, its draws are made again under other indices, and a view no longer knows whether they were hidden                                                                                                                                                                                                                                                                         |
 | D21 | Opaque draws are in 8 bins, by pipeline, and are not sorted. Bins with holes come last                                                                     | The pipeline is the only thing that costs when it changes between two draws: [measured](#drawbins), a frame with 1,199 runs takes 20.3 ms, and with 8 it takes 12.9 ms. To put one in or take one out takes 2 ns, whatever the size of the scene | From near to far, as today: it breaks up the runs, and what it saves is already left out as hidden. By pipeline and then by distance: it gains 0.08 ms where all has holes, and costs more than that on the CPU, for each view. One order by look, made again when a draw comes or goes: 0.3 ms for 12,000 draws and 13 ms for 300,000. Or bins by mesh and material: thousands of them, for a state that does not exist with bindless resources |
-| D22 | The CPU chooses the LOD of each shape for each view, in each frame, in one loop over plain arrays                                                          | 100,000 shapes take 0.1 ms. The residency of meshes and the shadows need the answer on the CPU, in the same frame                                                                                                                                | The GPU, in the culling shader, as [others do](https://github.com/zeux/niagara/blob/master/src/shaders/drawcull.comp.glsl). It would cost the CPU nothing, but the CPU would learn which meshes are needed some frames later. Or to look only at shapes with several LODs, or only when something moved: a list and a condition more to keep right, to save microseconds                                                                         |
+| D22 | The CPU chooses the LOD of each shape for each view, in each frame, in one loop over plain arrays                                                          | 100,000 shapes take 0.2 ms. The residency of meshes and the shadows need the answer on the CPU, in the same frame                                                                                                                                | The GPU, in the culling shader, as [others do](https://github.com/zeux/niagara/blob/master/src/shaders/drawcull.comp.glsl). It would cost the CPU nothing, but the CPU would learn which meshes are needed some frames later. Or to look only at shapes with several LODs, or only when something moved: a list and a condition more to keep right, to save microseconds                                                                         |
 | D23 | A grid over the ground finds the lights that a changed shape touches                                                                                       | It grows with what moved, and not with lights times shapes                                                                                                                                                                                       | Each pair: enough for 100 lights, and 2 ms for 4,000. A tree over the lights: better for very uneven ranges, but it has to be kept in balance, and a scene has few very large lights                                                                                                                                                                                                                                                             |
 | D24 | A part of a shape keeps its index while it is there, also with another look                                                                                | One row is written in place, and the draw stays in its bin. It is a quarter faster than a new index, and sends less                                                                                                                              | New rows for each new look. Everything that remembers the draw would forget it, for nothing                                                                                                                                                                                                                                                                                                                                                      |
 | D25 | A mesh and a material leave the GPU when the asset loader no longer has them and nobody holds them                                                         | Either alone is wrong. A thing that is held is still drawn, and one that the loader has is likely asked for again. What a script has made is never in the loader, and stayed on the GPU forever                                                  | To follow the loader alone, as before. To follow the holders alone: a scene that is left and entered again would be sent again each time                                                                                                                                                                                                                                                                                                         |
@@ -1565,7 +1577,7 @@ shape. It does less than the engine will.
 - **The stages of scene preparation** were not in the prototype. They still go
   over all shapes, once for the scene and once for each view, to compare
   revisions and to choose LODs. When nothing changed, these two loops take 1.2
-  and 4 µs for 4,000 shapes, in a program with only them.
+  and 8 µs for 4,000 shapes, in a program with only them.
 - **Each further view** was not measured. Its times of today follow from the
   work that the code does again for it.
 - **The rows do not make the lighting pass itself much faster.** They save 0.7
@@ -1582,7 +1594,7 @@ shape. It does less than the engine will.
   it is. This also holds for the first draws of a LOD: when the camera jumps and
   10,000 shapes need some, this takes about 2 ms, once.
 - **With 100,000 shapes**, comparing takes 0.06 ms for each view, the choice of
-  LODs 0.12 ms, and a new place for all 2.6 ms.
+  LODs 0.2 ms, and a new place for all 2.6 ms.
 - **Shadows**: for each light with a shadow, the question is asked for each
   shape that changed. With 100 such lights and 100 shapes that move, these are
   10,000 tests of a box and a sphere. The answer is for all views. Today, each
@@ -1621,7 +1633,7 @@ shape. It does less than the engine will.
 | P22 | S1, S8, D17 | Given a shape with three LODs, when only the coarse one is chosen for all views, then only its draws are made and only its mesh is asked for. When a view comes near, then the finer ones follow, and the shape is in the picture in every frame                                                                                       | Unit test                                          |
 | P23 | D18         | Given a texture that a material, the metering mask and the sky use, then it is loaded and sent once, and all get the same index. It is evicted only when nobody holds it. Given uploads that fail, or whose thing is replaced or evicted on its way, then each of the three does what [the table](#textures-materials-and-meshes) says | Unit test                                          |
 | P24 | S8, S9      | Given a shape whose new draw cannot be made, or whose mesh is not there, then its record does not say that it is. In the next run it is tried again, and nothing that was made before is lost                                                                                                                                          | Unit test                                          |
-| P25 | D22         | Given shapes with each LOD policy and 1 to 8 LODs, when a camera moves to them and away, then each shows the LOD that its policy says, and one at the border does not change with each frame                                                                                                                                           | Unit test, against the functions of the policies   |
+| P25 | D22         | Given shapes with each LOD policy and 1 to 8 LODs, when a camera moves to them and away, then each shows the LOD that its policy says, and one at the border does not change with each frame                                                                                                                                           | Unit test, against the rule of each policy         |
 | P26 | D21         | Given a scene with all 8 pipelines, when a view is drawn, then each pass sets each pipeline once at most, gives one command for it, and draws those with holes last                                                                                                                                                                    | Unit test, by counting                             |
 | P27 | D23         | Given shapes and lights at random, when the shapes move, then the grid finds the same lights as a test of each pair                                                                                                                                                                                                                    | Unit test, 16 seeds                                |
 
@@ -1635,7 +1647,7 @@ material.
   of them does from now on is [above](#scene-preparation). `ScenePrepState`,
   which holds data, helpers and caches of all phases today, goes. The data that
   goes from phase to phase takes its place, and `PreparedShapes`, once for each
-  scene, in place of what it caches of each node. `ViewSceneState` becomes
+  scene, in place of what it caches of each node. `ViewSceneState` has become
   `ShownLods`.
 - **`TextureBinder`, `MaterialBinder` and `GeometryUploader`** have become
   `TextureResidency`, `MaterialResidency` and `GeometryResidency`, one of each,

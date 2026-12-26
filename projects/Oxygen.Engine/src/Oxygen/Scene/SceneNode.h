@@ -40,7 +40,6 @@
 #include <Oxygen/Scene/SettingsInterface.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
-#include <Oxygen/Scene/Types/Strong.h>
 #include <Oxygen/Scene/api_export.h>
 
 namespace oxygen::data {

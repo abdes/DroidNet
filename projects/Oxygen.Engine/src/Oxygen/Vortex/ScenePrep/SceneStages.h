@@ -14,6 +14,7 @@
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/ScenePrep/ChangedRows.h>
+#include <Oxygen/Vortex/ScenePrep/LodInputs.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedShapes.h>
 #include <Oxygen/Vortex/ScenePrep/ShapeRows.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
@@ -75,5 +76,15 @@ OXGN_VRTX_NDAPI auto TransformResolveStage(const SceneFrame& frame,
   std::span<const ChangedRow<ShapeIndex>> changed_last,
   PreparedShapes& prepared, ShapeRows& rows, ChangedRows<ShapeIndex>& changed)
   -> std::vector<PlaceWrite>;
+
+//! Brings what the choice of LODs reads up to date.
+/*!
+ It is the only writer of `LodInputs`.
+
+ \param prepared, rows As `TransformResolveStage` has left them.
+*/
+OXGN_VRTX_API auto UpdateLodInputs(const OutdatedShapes& outdated,
+  const PreparedShapes& prepared, const ShapeRows& rows, LodInputs& lod_inputs)
+  -> void;
 
 } // namespace oxygen::vortex::sceneprep

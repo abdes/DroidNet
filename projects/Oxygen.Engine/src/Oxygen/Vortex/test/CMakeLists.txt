@@ -442,6 +442,17 @@ target_link_libraries(
 )
 
 m_gtest_program(
+  MeshResolver
+  SOURCES
+    "Fakes/Graphics.h"
+    "Fakes/StagingProvider.h"
+    "Fixtures/GeometryResidencyTest.cpp"
+    "Fixtures/GeometryResidencyTest.h"
+    "ScenePrep/MeshResolver_test.cpp"
+    "ScenePrep/ScenePrepHelpers.h"
+)
+
+m_gtest_program(
   ScenePrep
   SOURCES
     "Fakes/Graphics.h"
@@ -450,11 +461,11 @@ m_gtest_program(
     "Fixtures/ScenePrepTestFixture.h"
     "ScenePrep/CollectionConfig_test.cpp"
     "ScenePrep/EmitPerVisibleSubmesh_test.cpp"
-    "ScenePrep/MeshResolver_test.cpp"
     "ScenePrep/PreparedScene_test.cpp"
     "ScenePrep/RenderItemProto_test.cpp"
     "ScenePrep/ScenePrepPipeline_collection_test.cpp"
     "ScenePrep/ShapeRows_test.cpp"
+    "ScenePrep/ShownLods_test.cpp"
     "ScenePrep/SubMeshVisibilityFilter_test.cpp"
     "ScenePrep/VisibleShapeFilter_test.cpp"
 )

@@ -9,7 +9,6 @@
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Types/Frame.h>
-#include <Oxygen/Vortex/ScenePrep/ViewSceneState.h>
 
 namespace oxygen::scene {
 class Scene;
@@ -20,6 +19,8 @@ class ResolvedView;
 } // namespace oxygen
 
 namespace oxygen::vortex::sceneprep {
+
+class ShownLods;
 
 //! Shared context passed to ScenePrep algorithms.
 /*!
@@ -32,14 +33,14 @@ public:
   //! Construct a ScenePrepContext that borrows the provided references.
   //! The view argument is optional; a null observer_ptr indicates Frame-phase
   //! invocation where no specific view is available.
-  //! Without a state, the view chooses all levels of detail anew.
+  //! Without LODs, the view shows the finest one of each shape.
   ScenePrepContext(frame::SequenceNumber fseq,
     oxygen::observer_ptr<const ResolvedView> v, const scene::Scene& s,
-    oxygen::observer_ptr<ViewSceneState> view_state = {}) noexcept
+    oxygen::observer_ptr<ShownLods> shown_lods = {}) noexcept
     : frame_seq_number { fseq }
     , view_ { v }
     , scene_ { std::ref(s) }
-    , view_state_ { view_state }
+    , shown_lods_ { shown_lods }
   {
   }
 
@@ -62,11 +63,11 @@ public:
     return *view_;
   }
   [[nodiscard]] auto GetScene() const noexcept -> auto& { return scene_.get(); }
-  //! What the view knows about the scene; may be null.
-  [[nodiscard]] auto GetViewState() const noexcept
-    -> oxygen::observer_ptr<ViewSceneState>
+  //! The LOD that was chosen for each shape in this view; may be null.
+  [[nodiscard]] auto GetShownLods() const noexcept
+    -> oxygen::observer_ptr<ShownLods>
   {
-    return view_state_;
+    return shown_lods_;
   }
   // NOTE: RenderContext removed; reintroduce if extractors require GPU ops.
 
@@ -81,7 +82,7 @@ private:
   //! Scene graph being processed.
   std::reference_wrapper<const scene::Scene> scene_;
 
-  oxygen::observer_ptr<ViewSceneState> view_state_;
+  oxygen::observer_ptr<ShownLods> shown_lods_;
 };
 
 } // namespace oxygen::vortex::sceneprep

@@ -56,8 +56,10 @@ auto PreparedScene::Prepare(const frame::SequenceNumber frame) -> void
       .follows_last = frame_ && frame_->number.get() + 1U == frame.get(),
     };
   }
+  const auto outdated = FindOutdated(*scene);
   writes_ = TransformResolveStage(
-    *frame_, FindOutdated(*scene), changed_last, shapes_, rows_, changed_);
+    *frame_, outdated, changed_last, shapes_, rows_, changed_);
+  UpdateLodInputs(outdated, shapes_, rows_, lod_inputs_);
 }
 
 auto PreparedScene::FindOutdated(const scene::Scene& scene) -> OutdatedShapes

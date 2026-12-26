@@ -133,14 +133,14 @@ class InitViewsModule {
 
 ### 2.3 Ownership and Lifetime
 
-| Owner                                                            | Owned By                       | Lifetime                                                               |
-| ---------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------- |
-| `InitViewsModule`                                                | `SceneRenderer` (unique_ptr)   | Same as SceneRenderer                                                  |
-| `ScenePrepPipeline`                                              | `InitViewsModule` (unique_ptr) | Same as InitViewsModule                                                |
-| `ScenePrepState`                                                 | `InitViewsModule`              | Persistent across frames                                               |
-| `PreparedScene`: the rows of the shapes of a scene               | `InitViewsModule`              | From the first frame in which the scene is drawn, until the scene ends |
-| per-view prepared-scene storage                                  | `InitViewsModule`              | Reused across frames, isolated per view                                |
-| `ViewSceneState`: the level of detail a view shows of each shape | `InitViewsModule`              | Per `ViewId`, until `RemoveViewState`; nobody else reads it            |
+| Owner                                                               | Owned By                       | Lifetime                                                               |
+| ------------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------- |
+| `InitViewsModule`                                                   | `SceneRenderer` (unique_ptr)   | Same as SceneRenderer                                                  |
+| `ScenePrepPipeline`                                                 | `InitViewsModule` (unique_ptr) | Same as InitViewsModule                                                |
+| `ScenePrepState`                                                    | `InitViewsModule`              | Persistent across frames                                               |
+| `PreparedScene`: the rows of the shapes of a scene, and `LodInputs` | `InitViewsModule`              | From the first frame in which the scene is drawn, until the scene ends |
+| per-view prepared-scene storage                                     | `InitViewsModule`              | Reused across frames, isolated per view                                |
+| `ShownLods`: the LOD that a view shows of each shape of a scene     | `PreparedScene`                | Per `ViewId`, until `RemoveViewState` or until the scene ends          |
 
 ## 3. Data Flow and Dependencies
 
