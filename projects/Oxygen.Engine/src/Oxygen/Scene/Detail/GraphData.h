@@ -66,6 +66,7 @@ public:
     //! The scene has it on its list.
     bool waits { false };
     bool look { false };
+    bool teleport { false };
     bool light { false };
   };
   [[nodiscard]] auto WaitsForUpdate() const noexcept -> bool

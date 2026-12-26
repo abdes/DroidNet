@@ -6,8 +6,12 @@
 
 #include <vector>
 
+#include <Oxygen/Core/Constants.h>
 #include <Oxygen/Physics/Body/BodyDesc.h>
+#include <Oxygen/Physics/Handles.h>
+#include <Oxygen/Physics/Shape.h>
 #include <Oxygen/Physics/Shape/ShapeDesc.h>
+#include <Oxygen/Physics/System/IWorldApi.h>
 #include <Oxygen/Physics/World/WorldDesc.h>
 #include <Oxygen/Physics/test/Jolt/Jolt_test_fixture.h>
 #include <Oxygen/Testing/GTest.h>
@@ -232,6 +236,60 @@ NOLINT_TEST_F(JoltBodyDomainTest, DeferredStructuralFlushAppliesQueuedRebuilds)
 
   EXPECT_TRUE(shapes.DestroyShape(shape_id).has_value());
   EXPECT_TRUE(bodies.DestroyBody(world_id, body_id).has_value());
+  EXPECT_TRUE(worlds.DestroyWorld(world_id).has_value());
+}
+
+//! A crate rests on a lift. When the lift is teleported away, the crate has
+//! nothing to lie on, and falls.
+NOLINT_TEST_F(JoltBodyDomainTest, TeleportWakesWhatLayOnTheBody)
+{
+  RequireBackend();
+
+  constexpr auto kStep = 1.0F / 60.0F;
+  constexpr auto kElsewhere = Vec3 { 50.0F, 0.0F, 0.0F };
+  auto& worlds = System().Worlds();
+  auto& bodies = System().Bodies();
+  const auto world_result = worlds.CreateWorld(world::WorldDesc {});
+  ASSERT_TRUE(world_result.has_value());
+  const auto world_id = world_result.value();
+  const auto step = [&](const int steps) -> void {
+    for (int i = 0; i < steps; ++i) {
+      ASSERT_TRUE(worlds.Step(world_id, kStep, 1, kStep).has_value());
+    }
+  };
+  const auto add = [&](const body::BodyType type, const float z) -> BodyId {
+    auto desc = body::BodyDesc {};
+    desc.type = type;
+    desc.shape = BoxShape { .extents = Vec3 { 0.5F, 0.5F, 0.5F } };
+    desc.initial_position = Vec3 { 0.0F, 0.0F, z };
+    const auto body = bodies.CreateBody(world_id, desc);
+    EXPECT_TRUE(body.has_value());
+    return body.value_or(kInvalidBodyId);
+  };
+  const auto lift = add(body::BodyType::kKinematic, 0.0F);
+  const auto crate = add(body::BodyType::kDynamic, 1.0F);
+  step(180);
+  auto awake = std::vector<system::ActiveBodyTransform>(4U);
+  ASSERT_EQ(worlds.GetActiveBodyTransforms(world_id, awake).value_or(9U), 0U);
+
+  ASSERT_TRUE(
+    bodies.SetLinearVelocity(world_id, lift, Vec3 { 0.0F, 3.0F, 0.0F })
+      .has_value());
+  ASSERT_TRUE(bodies
+      .TeleportBody(world_id, lift, kElsewhere, Quat { 1.0F, 0.0F, 0.0F, 0.0F })
+      .has_value());
+  step(30);
+
+  const auto lift_position = bodies.GetBodyPosition(world_id, lift);
+  const auto crate_position = bodies.GetBodyPosition(world_id, crate);
+  ASSERT_TRUE(lift_position.has_value());
+  ASSERT_TRUE(crate_position.has_value());
+  EXPECT_EQ(lift_position.value(), kElsewhere);
+  EXPECT_LT(crate_position.value().z, 0.5F);
+  EXPECT_FALSE(bodies
+      .TeleportBody(
+        world_id, kInvalidBodyId, kElsewhere, Quat { 1.0F, 0.0F, 0.0F, 0.0F })
+      .has_value());
   EXPECT_TRUE(worlds.DestroyWorld(world_id).has_value());
 }
 

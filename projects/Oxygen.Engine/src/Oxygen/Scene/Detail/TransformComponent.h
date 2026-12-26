@@ -95,6 +95,10 @@ public:
   OXGN_SCN_API auto SetLocalScale(WriteKey key, const Vec3& scale) noexcept
     -> WriteResult<PlaceChange>;
 
+  //! Puts it at another place without having moved there. The scale stays.
+  OXGN_SCN_API auto Teleport(WriteKey key, const Vec3& position,
+    const Quat& rotation) noexcept -> WriteResult<TeleportChange>;
+
   //=== Local Transform Getters ===----------------------------------------//
 
   //! Gets the local position (translation component).
@@ -196,6 +200,10 @@ protected:
   }
 
 private:
+  //! Takes a place over, unless it has a number that is not finite.
+  template <typename NotedChange>
+  auto Take(const Vec3& position, const Quat& rotation,
+    const Vec3& scale) noexcept -> WriteResult<NotedChange>;
   auto TakeWorldMatrix(const Mat4& world_matrix) -> bool;
 
   //! Local position (translation) component in local coordinate space.

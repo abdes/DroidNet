@@ -38,6 +38,7 @@ struct LightMutation {
 
 enum class TransformMutationType : uint8_t {
   kChanged,
+  kTeleported,
 };
 
 struct TransformMutation {

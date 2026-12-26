@@ -2,21 +2,20 @@
 
 - **Purpose:** What can change in a scene, how each change is noted, and how
   others learn of it.
-- **Status:** Accepted. [Five parts](#what-is-built-already) are built already,
-  and the [plan](../../../plan/SN-02-scene-changes.md) builds the rest.
+- **Status:** Built.
 - **Reviewed:** 2026-12-26
 
-[Why](#why) · [What happens](#what-happens) · [Today](#today) ·
-[The idea](#the-idea) · [Terms](#terms) · [Design](#design) ·
-[Decisions](#decisions) · [Limits](#limits) ·
+[Why](#why) · [What happens](#what-happens) ·
+[What it replaced](#what-it-replaced) · [The idea](#the-idea) · [Terms](#terms)
+· [Design](#design) · [Decisions](#decisions) · [Limits](#limits) ·
 [What it does not solve](#what-it-does-not-solve) · [Proof](#proof) ·
 [Impact](#impact) · [Reference](#reference)
 
 A script turns a crane, somebody paints a crate in a tool, and the fog gets
-thicker. All of these change the scene. From now on, the scene is told of each
-of them in one way, and works out what follows. Others learn of it in one of two
-ways: they are told, or they look whether something is different. What they do
-then is their own matter, and the scene knows none of them.
+thicker. All of these change the scene. The scene is told of each of them in one
+way, and works out what follows. Others learn of it in one of two ways: they are
+told, or they look whether something is different. What they do then is their
+own matter, and the scene knows none of them.
 
 ## Why
 
@@ -62,44 +61,39 @@ until then. Once in each frame, the scene also computes where everything is.
 | S18 | A crate or a lift is teleported                                                                | Listeners hear that it was teleported, and not that it moved. It is drawn at the new place, it pushes nobody on the way, and nothing takes the way for a movement |
 | S19 | The crate is moved, and in the same frame hung on another crane, where it is to keep its place | It stays where it was moved to                                                                                                                                    |
 
-## Today
+## What it replaced
 
-Some changes are told to the scene, some to listeners, some to both, and some to
-nobody:
+Before, some changes were told to the scene, some to listeners, some to both,
+and some to nobody:
 
-| Change                                  | Who is told                                                                                                                                                                                  |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Place of a node                         | The scene, [by two functions](../../../src/Oxygen/Scene/Scene_update.cpp), and listeners                                                                                                     |
-| Flags                                   | The scene                                                                                                                                                                                    |
-| Lights, cameras, nodes that are gone    | Listeners, by 15 calls in [three](../../../src/Oxygen/Scene/SceneNode.cpp) [different](../../../src/Oxygen/Scene/Scene_node_factory.cpp) [files](../../../src/Oxygen/Scene/Scene_update.cpp) |
-| Slots of scripts                        | Listeners, by the [component](../../../src/Oxygen/Scene/Scripting/ScriptingComponent.cpp) itself                                                                                             |
-| Another parent                          | Listeners, by [the scene](../../../src/Oxygen/Scene/Scene_reparent.cpp)                                                                                                                      |
-| Look of a shape                         | [Nobody](../../../src/Oxygen/Scene/SceneNode_Renderable.cpp)                                                                                                                                 |
-| Sky, fog, sky light and post-processing | Nobody. The scene [gives them out](../../../src/Oxygen/Scene/Scene.h) for everybody to write into                                                                                            |
-| That a person changed something         | The scene, when a command of a tool remembers to call `NotifyEnvironmentAuthoringChange()`                                                                                                   |
+| Change                                  | Who was told                                                                                |
+| --------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Place of a node                         | The scene, by two functions, and listeners                                                  |
+| Flags                                   | The scene                                                                                   |
+| Lights, cameras, nodes that are gone    | Listeners, by 15 calls in three different files                                             |
+| Slots of scripts                        | Listeners, by the component itself                                                          |
+| Another parent                          | Listeners, by the scene                                                                     |
+| Look of a shape                         | Nobody                                                                                      |
+| Sky, fog, sky light and post-processing | Nobody. The scene gave them out for everybody to write into                                 |
+| That a person changed something         | The scene, when a command of a tool remembered to call `NotifyEnvironmentAuthoringChange()` |
 
-What follows from it:
+What followed from it:
 
-- **The renderer looks at everything in each frame**, because it cannot know.
-  For the sky, it
-  [collects all values](../../../src/Oxygen/Vortex/Environment/Internal/AtmosphereState.cpp)
-  and computes a hash of them.
-- **A parent counts as moved when a child comes or goes.** The places of all
-  below it are computed again, for nothing.
+- **The renderer looked at everything in each frame**, because it could not
+  know. For the sky, it collected all values and computed a hash of them.
+- **A parent counted as moved when a child came or went.** The places of all
+  below it were computed again, for nothing.
 
-### What is built already
+### What was there before
 
-These parts of the design exist, and stay as they are:
+These parts of the design are older than the rest:
 
 - **Another parent has an event of its own**, `OnParentChanged` (S8).
 - **A slot has an id** that stays the same, and its events have this id (S11).
 - **A node keeps its place at another parent**, also when one of them was
-  [moved in the same frame](../../../src/Oxygen/Scene/Scene_reparent.cpp) (S19).
+  [moved in the same frame](../../src/Oxygen/Scene/Scene_reparent.cpp) (S19).
 - **The update looks only at the nodes that were changed**, and
-  [at those below them](../../../src/Oxygen/Scene/Scene_update.cpp). It counts
-  no revisions yet.
-- **A place and a shape can only be changed through their interface**, as in
-  [who may write](#who-may-write).
+  [at those below them](../../src/Oxygen/Scene/Scene_update.cpp).
 
 ## The idea
 
@@ -144,7 +138,7 @@ There are two ways to learn of a change, because there are two questions:
   atmosphere, the fog, the sky light or the post-processing.
 - **Slot**: a place on a node for one script, with its values.
 - **Update**: `Scene::Update()`. The engine loop runs it
-  [once in a frame](../../engine/frame.md#places-are-computed-once).
+  [once in a frame](../engine/frame.md#places-are-computed-once).
 - **Listener**: an `ISceneObserver` that is registered with the scene.
 - **Revision**: a number on a thing, which is another one when the thing is
   different from before.
@@ -214,8 +208,8 @@ only work after a new start of the script, which forgets all it knew. So
 `self.params` reads the slot. When the slot is gone, `on_destroy` still reads
 the last values.
 
-**To teleport a node is new.** It says that a node is at another place without
-having moved there. Who calls it depends on who moves the node:
+**To teleport a node** says that it is at another place without having moved
+there. Who calls it depends on who moves the node:
 
 | The node                                   | Who calls it                      |
 | ------------------------------------------ | --------------------------------- |
@@ -233,8 +227,8 @@ the lift would sweep through the whole harbour in one frame.
 any other way.** Nobody has to remember to tell the scene.
 
 An interface is a small handle: a pointer to its node, and functions.
-`SceneNode` has [several today](../../../src/Oxygen/Scene/SceneNode.h), and the
-environment gets the same kind, with a pointer to the scene:
+`SceneNode` has [several](../../src/Oxygen/Scene/SceneNode.h), and the
+environment has the same kind, with a pointer to the scene:
 
 ```cpp
 crane.GetTransform().SetLocalPosition({ 4.0F, 0.0F, 0.0F });
@@ -421,6 +415,9 @@ It goes over what waits, nodes near a root first:
   not use the places in the world, which are those of the last update. A node
   that ignores its parent keeps what it has. Where a parent has the scale zero,
   the scene leaves out the division.
+- **A camera has no start revision** until it starts anew for the first time.
+  The scene notes nothing of a camera that comes, and whoever keeps pictures of
+  a camera knows which one it is.
 - **There is one more revision for all looks, for all places, for all that start
   anew, and for all lights of each kind** in the scene. It takes the next number
   when one of them did, or when one is gone. Whoever keeps something for the
@@ -504,7 +501,7 @@ sequenceDiagram
   R->>S: which revisions?
 ```
 
-Events are handed out three times in a frame, at the same moments as today:
+Events are handed out three times in a frame:
 
 | When                                               | What for                                      |
 | -------------------------------------------------- | --------------------------------------------- |
@@ -513,27 +510,27 @@ Events are handed out three times in a frame, at the same moments as today:
 | In `kTransformPropagation`, right after the update | What the update found, and what is left       |
 
 The modules of a phase
-[run at the same time](../../engine/execution-model.md#the-turn-of-a-module).
-What one of them changes after the events of its phase were handed out goes out
-the next time. The third time has everything, because `kTransformPropagation`
-begins only when all modules have finished the phase before. So a listener that
-needs all changes of a frame does its work in a later phase, or in the next
-frame, and not in the phase in which they are made.
+[run at the same time](../engine/execution-model.md#the-turn-of-a-module). What
+one of them changes after the events of its phase were handed out goes out the
+next time. The third time has everything, because `kTransformPropagation` begins
+only when all modules have finished the phase before. So a listener that needs
+all changes of a frame does its work in a later phase, or in the next frame, and
+not in the phase in which they are made.
 
 What is changed after the third time waits, with its event, for the next frame
 (S14). Who needs the listeners to know at once, as a command of a tool, can call
-`SyncObservers` itself, as today.
+`SyncObservers` itself.
 
 ### What each listener gets
 
-These are all that listen today. None of them loses anything:
+These are all that listen. None of them lost anything:
 
-| Listener                                                                                       | Today                                                           | From now on                                                                           |
-| ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| [Physics](../../../src/Oxygen/PhysicsModule/PhysicsModule.cpp)                                 | Moves, new parents, and nodes that are gone                     | The same, and teleports, which push nothing. It takes them right before its next step |
-| [The sun](../../../src/Oxygen/Scene/Light/DirectionalLightResolver.cpp)                        | Lights, each move of any node, new parents, nodes that are gone | It does not listen any more, [it compares](#the-sun-compares)                         |
-| [Scripts](../../../src/Oxygen/Scripting/Module/ScriptingModule.cpp)                            | Slots by id. It is called for all else too, and does nothing    | The same, in the same order, and nothing else                                         |
-| [The sun of the examples](../../../Examples/DemoShell/Services/EnvironmentSettingsService.cpp) | Lights, nodes that are gone                                     | The same                                                                              |
+| Listener                                                                                    | Today                                                           | From now on                                                                           |
+| ------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [Physics](../../src/Oxygen/PhysicsModule/PhysicsModule.cpp)                                 | Moves, new parents, and nodes that are gone                     | The same, and teleports, which push nothing. It takes them right before its next step |
+| [The sun](../../src/Oxygen/Scene/Light/DirectionalLightResolver.cpp)                        | Lights, each move of any node, new parents, nodes that are gone | It does not listen any more, [it compares](#the-sun-compares)                         |
+| [Scripts](../../src/Oxygen/Scripting/Module/ScriptingModule.cpp)                            | Slots by id. It is called for all else too, and does nothing    | The same, in the same order, and nothing else                                         |
+| [The sun of the examples](../../Examples/DemoShell/Services/EnvironmentSettingsService.cpp) | Lights, nodes that are gone                                     | The same                                                                              |
 
 ### The sun compares
 
@@ -549,7 +546,7 @@ whether it is still right is a question for a revision, and not for an event:
   own. The update finds that the light came out differently, and that is all.
 - **It is right after the update**, like all places in the world. Before it, one
   gets the sun of the
-  [last picture](../../engine/frame.md#places-are-computed-once).
+  [last picture](../engine/frame.md#places-are-computed-once).
 - **It keeps handles, and no references.** A light that was destroyed since is
   then not found, instead of being read where it was.
 
@@ -703,24 +700,28 @@ In the scene:
 
 Around it:
 
-| Who                                                       | What changes                                                                                                                                                                                                                                           |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Tools                                                     | Say once that a person edits. Their commands do not call for the sky any more, and write the environment, cameras and fog volumes through their interfaces. Two of them compute places in the world themselves, which only the update does from now on |
-| [Physics](../../../src/Oxygen/PhysicsModule)              | Listens to teleports, and puts the body at its new place without a way                                                                                                                                                                                 |
-| [Scripts](../../../src/Oxygen/Scripting)                  | The functions for the environment use its interfaces. `self.params` reads the slot                                                                                                                                                                     |
-| [Loading a scene](../../../src/Oxygen/SceneInstantiation) | Sets lights, cameras, fog volumes, the environment and the record of an instance through their interfaces, and says why one was refused                                                                                                                |
-| [Examples](../../../Examples)                             | All that write into the environment, cameras and fog volumes, and the panels of the example shell, which say that a person edits. The preview sun asks for the role of a light                                                                         |
-| The renderer                                              | The sky can ask for revisions first, and collects its values only when one is another                                                                                                                                                                  |
+| Who                                                    | What changes                                                                                                                                                                                                                                           |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Tools                                                  | Say once that a person edits. Their commands do not call for the sky any more, and write the environment, cameras and fog volumes through their interfaces. Two of them compute places in the world themselves, which only the update does from now on |
+| [Physics](../../src/Oxygen/PhysicsModule)              | Listens to teleports, and puts the body at its new place without a way                                                                                                                                                                                 |
+| [Scripts](../../src/Oxygen/Scripting)                  | The functions for the environment use its interfaces. `self.params` reads the slot                                                                                                                                                                     |
+| [Loading a scene](../../src/Oxygen/SceneInstantiation) | Sets lights, cameras, fog volumes, the environment and the record of an instance through their interfaces, and says why one was refused                                                                                                                |
+| [Examples](../../Examples)                             | All that write into the environment, cameras and fog volumes, and the panels of the example shell, which say that a person edits. The preview sun asks for the role of a light                                                                         |
+| The renderer                                           | The sky can ask for revisions first, and collects its values only when one is another                                                                                                                                                                  |
 
-The design of the [scene graph](../../runtime/scene-graph.md) changes with it.
+The design of the [scene graph](scene-graph.md) changes with it.
 
 ## Reference
 
 ```cpp
 // What the scene notes, or `NotNoted`.
 struct CreatedChange, DestroyedChange, ParentChange, PlaceChange;
-struct TeleportChange, FlagsChange, LookChange, LightChange;
+struct TeleportChange, FlagsChange, LookChange;
 struct NotNoted;
+
+struct LightChange {
+  TypeId light;
+};
 
 struct SlotChange {
   enum class Kind : std::uint8_t { kStarted, kChanged, kStopped };
@@ -777,10 +778,11 @@ public:
 
 private:
   // The only way in. A kind of change that it does not know does not compile.
-  auto NoteChange(const NodeHandle& node, PlaceChange change) -> void;
-  auto NoteChange(const NodeHandle& node, SlotChange change) -> void;
-  auto NoteChange(EnvironmentChange change) -> void;
-  // ...
+  template <typename Change>
+  auto NoteChange(const NodeHandle& node, SceneNodeImpl& impl,
+    const Change& change) -> void;
+  auto NoteChange(const SceneEnvironment& environment,
+    const EnvironmentChange& change) -> void;
 };
 
 class ISceneObserver {
@@ -789,6 +791,7 @@ class ISceneObserver {
   virtual auto OnScriptSlotActivated(const NodeHandle& node,
     RuntimeScriptSlotId id, const ScriptingComponent::Slot& slot) noexcept
     -> void;
-  // The other two of a slot in the same way. The rest is as today.
+  // The other two of a slot in the same way.
+  // ...
 };
 ```

@@ -11,6 +11,7 @@
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/fwd.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <glm/vector_relational.hpp>
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/matrix_decompose.hpp>
 
@@ -33,11 +34,7 @@ auto TransformComponent::SetLocalTransform(WriteKey /*key*/,
   const Vec3& position, const Quat& rotation, const Vec3& scale) noexcept
   -> WriteResult<PlaceChange>
 {
-  local_position_ = position;
-  local_rotation_ = rotation;
-  local_scale_ = scale;
-  MarkDirty();
-  return WriteResult<PlaceChange>::Changed();
+  return Take<PlaceChange>(position, rotation, scale);
 }
 
 /*!
@@ -49,9 +46,7 @@ auto TransformComponent::SetLocalTransform(WriteKey /*key*/,
 auto TransformComponent::SetLocalPosition(
   WriteKey /*key*/, const Vec3& position) noexcept -> WriteResult<PlaceChange>
 {
-  local_position_ = position;
-  MarkDirty();
-  return WriteResult<PlaceChange>::Changed();
+  return Take<PlaceChange>(position, local_rotation_, local_scale_);
 }
 
 /*!
@@ -63,9 +58,7 @@ auto TransformComponent::SetLocalPosition(
 auto TransformComponent::SetLocalRotation(
   WriteKey /*key*/, const Quat& rotation) noexcept -> WriteResult<PlaceChange>
 {
-  local_rotation_ = rotation;
-  MarkDirty();
-  return WriteResult<PlaceChange>::Changed();
+  return Take<PlaceChange>(local_position_, rotation, local_scale_);
 }
 
 /*!
@@ -79,9 +72,7 @@ auto TransformComponent::SetLocalRotation(
 auto TransformComponent::SetLocalScale(
   WriteKey /*key*/, const Vec3& scale) noexcept -> WriteResult<PlaceChange>
 {
-  local_scale_ = scale;
-  MarkDirty();
-  return WriteResult<PlaceChange>::Changed();
+  return Take<PlaceChange>(local_position_, local_rotation_, scale);
 }
 
 /*!
@@ -95,16 +86,10 @@ auto TransformComponent::SetLocalScale(
 auto TransformComponent::Translate(WriteKey /*key*/, const Vec3& offset,
   const bool local) noexcept -> WriteResult<PlaceChange>
 {
-  if (local) {
-    // Transform offset by current rotation for local-space translation
-    const Vec3 world_offset = local_rotation_ * offset;
-    local_position_ += world_offset;
-  } else {
-    // World-space translation
-    local_position_ += offset;
-  }
-  MarkDirty();
-  return WriteResult<PlaceChange>::Changed();
+  // A local offset is turned as the object is.
+  const auto moved = local ? local_rotation_ * offset : offset;
+  return Take<PlaceChange>(
+    local_position_ + moved, local_rotation_, local_scale_);
 }
 
 /*!
@@ -118,15 +103,10 @@ auto TransformComponent::Translate(WriteKey /*key*/, const Vec3& offset,
 auto TransformComponent::Rotate(WriteKey /*key*/, const Quat& rotation,
   const bool local) noexcept -> WriteResult<PlaceChange>
 {
-  if (local) {
-    // Local rotation: apply after current rotation
-    local_rotation_ = local_rotation_ * rotation;
-  } else {
-    // World rotation: apply before current rotation
-    local_rotation_ = rotation * local_rotation_;
-  }
-  MarkDirty();
-  return WriteResult<PlaceChange>::Changed();
+  // A local rotation comes after the one that it has, another one before.
+  const auto turned
+    = local ? local_rotation_ * rotation : rotation * local_rotation_;
+  return Take<PlaceChange>(local_position_, turned, local_scale_);
 }
 
 /*!
@@ -140,9 +120,45 @@ auto TransformComponent::Rotate(WriteKey /*key*/, const Quat& rotation,
 auto TransformComponent::Scale(WriteKey /*key*/,
   const Vec3& scale_factor) noexcept -> WriteResult<PlaceChange>
 {
-  local_scale_ *= scale_factor;
+  return Take<PlaceChange>(
+    local_position_, local_rotation_, local_scale_ * scale_factor);
+}
+
+/*!
+ The way in between does not exist: nothing is pushed on it, and nobody may take
+ it for a movement. All that is noted for a place holds here too.
+*/
+auto TransformComponent::Teleport(WriteKey /*key*/, const Vec3& position,
+  const Quat& rotation) noexcept -> WriteResult<TeleportChange>
+{
+  return Take<TeleportChange>(position, rotation, local_scale_);
+}
+
+template <typename NotedChange>
+auto TransformComponent::Take(const Vec3& position, const Quat& rotation,
+  const Vec3& scale) noexcept -> WriteResult<NotedChange>
+{
+  const auto is_finite = [](const auto& value) -> bool {
+    return !glm::any(glm::isnan(value)) && !glm::any(glm::isinf(value));
+  };
+  const auto refuse = [](const char* const field) -> WriteResult<NotedChange> {
+    return WriteResult<NotedChange>::Refused(
+      { .field = field, .message = "The value is not finite" });
+  };
+  if (!is_finite(position)) {
+    return refuse("position");
+  }
+  if (!is_finite(rotation)) {
+    return refuse("rotation");
+  }
+  if (!is_finite(scale)) {
+    return refuse("scale");
+  }
+  local_position_ = position;
+  local_rotation_ = rotation;
+  local_scale_ = scale;
   MarkDirty();
-  return WriteResult<PlaceChange>::Changed();
+  return WriteResult<NotedChange>::Changed();
 }
 
 /*!

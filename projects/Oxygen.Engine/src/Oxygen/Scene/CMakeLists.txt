@@ -92,6 +92,7 @@ set(
   "Light/LightCommon.h"
   "Light/PointLight.h"
   "Light/SpotLight.h"
+  "Detail/CameraSettingsOwner.h"
   "Detail/GraphData.h"
   "Detail/LightSettingsOwner.h"
   "Detail/NodeData.h"

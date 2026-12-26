@@ -36,6 +36,7 @@ public:
   virtual auto CollectLightChanged(const NodeHandle& node_handle) -> void = 0;
   virtual auto CollectTransformChanged(const NodeHandle& node_handle) -> void
     = 0;
+  virtual auto CollectTeleported(const NodeHandle& node_handle) -> void = 0;
   virtual auto CollectParentChanged(const NodeHandle& node_handle) -> void = 0;
   virtual auto CollectNodeDestroyed(const NodeHandle& node_handle) -> void = 0;
 

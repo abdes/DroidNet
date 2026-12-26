@@ -12,6 +12,8 @@
 #include <utility>
 #include <vector>
 
+#include <glm/geometric.hpp>
+
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/EngineTag.h>
@@ -91,7 +93,7 @@ namespace {
       auto heights = std::vector<float> {};
       frame_.SetCurrentPhase(core::PhaseId::kFixedSimulation, Tag::Get());
       for (std::uint32_t step = 0U; step < steps; ++step) {
-        co::Run(loop_, [&]() -> co::Co<> {
+        co::Run(loop_, [&] -> co::Co<> {
           co_await module_->OnFixedSimulation(
             observer_ptr<engine::FrameContext> { &frame_ });
         });
@@ -109,7 +111,50 @@ namespace {
       scene_->SyncObservers();
     }
 
+    auto TeleportLiftTo(const float height) -> void
+    {
+      EXPECT_TRUE(lift_.GetTransform().Teleport(
+        { 0.0F, 0.0F, height }, Quat { 1.0F, 0.0F, 0.0F, 0.0F }));
+      scene_->Update();
+      scene_->SyncObservers();
+    }
+
+    //! Puts a crate that does not fall into the way of the lift.
+    auto AddCrate(const Vec3& position) -> std::optional<BodyId>
+    {
+      auto crate = scene_->CreateNode("crate");
+      EXPECT_TRUE(crate.GetTransform().SetLocalPosition(position));
+      scene_->Update();
+      auto desc = body::BodyDesc {};
+      desc.type = body::BodyType::kDynamic;
+      desc.gravity_factor = 0.0F;
+      desc.initial_position = position;
+      return ScenePhysics::AttachRigidBody(
+        observer_ptr<PhysicsModule> { module_.get() }, crate, desc);
+    }
+
+    auto PositionOf(const BodyId body) -> Vec3
+    {
+      const auto position
+        = module_->Bodies().GetBodyPosition(module_->GetWorldId(), body);
+      EXPECT_TRUE(position.has_value());
+      return position.value_or(Vec3 { 0.0F });
+    }
+
+    auto SpeedOfLift() -> float
+    {
+      const auto speed = module_->Bodies().GetLinearVelocity(
+        module_->GetWorldId(), Present(body_));
+      EXPECT_TRUE(speed.has_value());
+      return glm::length(speed.value_or(Vec3 { 0.0F }));
+    }
+
   private:
+    static auto Present(const std::optional<BodyId>& body) -> BodyId
+    {
+      return body.value_or(kInvalidBodyId);
+    }
+
     [[nodiscard]] auto BodyHeight() -> float
     {
       if (!body_.has_value()) {
@@ -124,9 +169,9 @@ namespace {
     std::shared_ptr<scene::Scene> scene_;
     std::unique_ptr<PhysicsModule> module_;
     engine::FrameContext frame_ {};
-    co::testing::TestEventLoop loop_ {};
+    co::testing::TestEventLoop loop_;
     scene::SceneNode lift_ {};
-    std::optional<BodyId> body_ {};
+    std::optional<BodyId> body_;
   };
 
 } // namespace
@@ -166,6 +211,29 @@ NOLINT_TEST_F(KinematicMotionTest, KeepsUpWhileItIsWritten)
       EXPECT_NEAR(heights.back(), written, kTolerance);
     }
   }
+}
+
+//! A crate stands halfway. The lift that is teleported to the other side has no
+//! way, and the one that is moved there has.
+NOLINT_TEST_F(KinematicMotionTest, TeleportedLiftPushesNobody)
+{
+  constexpr auto kHalfway = Vec3 { 0.0F, 0.1F, 2.0F };
+  constexpr auto kOtherSide = 4.0F;
+  const auto crate = AddCrate(kHalfway);
+  ASSERT_HAS_VALUE(crate);
+
+  // It is moved in the same frame, which does not count.
+  MoveLiftTo(kHalfway.z);
+  TeleportLiftTo(kOtherSide);
+  for (const auto height : RunFrame(8U)) {
+    EXPECT_NEAR(height, kOtherSide, kTolerance);
+  }
+  EXPECT_EQ(SpeedOfLift(), 0.0F);
+  EXPECT_NEAR(glm::distance(PositionOf(*crate), kHalfway), 0.0F, kTolerance);
+
+  MoveLiftTo(0.0F);
+  std::ignore = RunFrame(8U);
+  EXPECT_GT(glm::distance(PositionOf(*crate), kHalfway), 0.1F);
 }
 
 } // namespace oxygen::physics::test

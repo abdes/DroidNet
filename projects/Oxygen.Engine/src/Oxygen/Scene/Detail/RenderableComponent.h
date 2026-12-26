@@ -86,6 +86,16 @@ public:
     place_revision_ = revision;
   }
 
+  [[nodiscard]] auto GetStartRevision() const noexcept -> StartRevision
+  {
+    return start_revision_;
+  }
+  auto SetStartRevision(WriteKey /*key*/, const StartRevision revision) noexcept
+    -> void
+  {
+    start_revision_ = revision;
+  }
+
   // Geometry API
   OXGN_SCN_API auto SetGeometry(
     WriteKey key, std::shared_ptr<const data::GeometryAsset> geometry)
@@ -213,6 +223,7 @@ public:
     // The scene of the copy counts anew.
     copy->look_revision_ = {};
     copy->place_revision_ = {};
+    copy->start_revision_ = {};
     return copy;
   }
 
@@ -274,6 +285,7 @@ private:
 
   LookRevision look_revision_;
   PlaceRevision place_revision_;
+  StartRevision start_revision_;
 
   // Preferred data
   std::shared_ptr<const data::GeometryAsset> geometry_asset_;

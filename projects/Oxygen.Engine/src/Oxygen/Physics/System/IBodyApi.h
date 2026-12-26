@@ -62,6 +62,11 @@ public:
     const Quat& rotation) -> PhysicsResult<void> = 0;
   virtual auto SetBodyPose(WorldId world_id, BodyId body_id,
     const Vec3& position, const Quat& rotation) -> PhysicsResult<void> = 0;
+  //! Puts a body at another place, at rest and without a way there. The body
+  //! wakes up, and so do those that touched it. They have nothing to lie on any
+  //! more.
+  virtual auto TeleportBody(WorldId world_id, BodyId body_id,
+    const Vec3& position, const Quat& rotation) -> PhysicsResult<void> = 0;
   virtual auto GetBodyPoses(WorldId world_id, std::span<const BodyId> body_ids,
     std::span<Vec3> out_positions, std::span<Quat> out_rotations) const
     -> PhysicsResult<size_t> = 0;

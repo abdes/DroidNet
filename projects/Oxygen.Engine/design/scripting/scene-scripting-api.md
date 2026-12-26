@@ -154,6 +154,7 @@ follows from it and from all parents.
 | `set_local_position`, `…_rotation`, `…_scale`, `…_transform` | `get_local_position`, `…_rotation`, `…_scale` |
 | `translate`, `rotate`, `scale_by`                            | `get_world_position`, `…_rotation`, `…_scale` |
 | `look_at` a point in the world                               |                                               |
+| `teleport` to a position, and a rotation if you like         |                                               |
 
 **A place in the world is the one of the last update.** The scene computes all
 of them together, once in each frame, when the engine loop
@@ -175,6 +176,13 @@ the last picture.
 Who needs the places of this frame listens to `frame.end` in the phase
 [`frame_end`](script-events.md#names). It comes after the update, and is for
 reading only.
+
+**`teleport` puts a node somewhere without a way there.** A lift that is written
+to another place
+[moves there](../physics/scene-and-simulation.md#the-game-moves-the-lift) and
+pushes what is in between. One that is teleported is there at once, at rest, and
+pushes nobody. The place is relative to the parent, like the other local ones.
+It is for nodes that the game moves, and not for what the simulation moves.
 
 `translate` and `rotate` go along the axes of the node itself, unless the script
 says otherwise.

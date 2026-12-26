@@ -29,7 +29,7 @@ for future enhancement.
 | Mesh/Renderable Component   | ✅ Phase 1 Complete | See renderable-component.md                |
 | Light Component             | 🚧 In Progress      | **Next priority: implement for rendering** |
 | Scene Serialization         | ❌ Not Started      | Deferred until after rendering components  |
-| Scene Events/Notifications  | ❌ Not Started      | No observer/callback system                |
+| Scene Events/Notifications  | ✅ Complete         | [Events and revisions](scene-changes.md)   |
 | Culling/Visibility System   | ❌ Not Started      | No spatial partitioning                    |
 | Multi-threaded Update       | ❌ Not Started      | Single-threaded only (tests exist)         |
 | Physics/Collider Component  | ❌ Not Started      | No physics integration                     |
@@ -451,8 +451,8 @@ class TransformComponent {
 The scene keeps a list of the nodes that changed since the last update. Four
 things put a node on it:
 
-- its flags were set, through `SceneNode::GetFlags()`;
-- it was moved, through `SceneNode::GetTransform()`;
+- its flags, shape or light were set, through their interface on `SceneNode`;
+- it was moved or teleported, through `SceneNode::GetTransform()`;
 - it got another parent, or none;
 - it is new.
 
@@ -465,13 +465,16 @@ things put a node on it:
 2. **Places.** A node that moved gets its place in the world, and so does
    everything below it that follows its parent.
 
+What came out differently gets another [revision](scene-changes.md#update), so
+that others find it without looking at everything.
+
 A node is on the list once, however often it changes. One that is destroyed
 before the update is skipped.
 
 **Why the flags are not handed out for writing:** a change that the scene does
 not hear of would never be applied. `GetFlags()` therefore gives a small
 interface, as `GetTransform()` does, and `GetFlags().Get()` gives a copy to
-read.
+read. The same holds for [all that can change](scene-changes.md#who-may-write).
 
 **Who watches the scene** hears of a light whose flags changed with the next
 `SyncObservers()`. The renderer
@@ -603,10 +606,8 @@ not from the size of the scene.
    - **Impact**: Performance limitations for complex scenes with many objects
 
 5. Event System Architecture
-   - **Missing Infrastructure**: Node change notifications, hierarchy
-     modification events, property change callbacks, observer pattern
-     implementation
-   - **Impact**: Difficult to build reactive systems on top of scene graph
+   - **Built since**: [events and revisions](scene-changes.md) tell others what
+     has changed
 
 ### Design Limitations
 
@@ -688,7 +689,6 @@ API, data mapping, renderer bridge, and trackable tasks.
 
 - Multi-threading support for update and traversal (after rendering is in
   place).
-- Event system for notifications and editor integration.
 - Spatial partitioning and culling systems for rendering optimization.
 - Animation system bridge for transform/scene animation.
 - Quality-of-life tools and utility extensions.

@@ -52,6 +52,7 @@ struct DestroyedChange { };
 struct ParentChange { };
 struct FlagsChange { };
 struct PlaceChange { };
+struct TeleportChange { };
 struct LookChange { };
 struct LightChange {
   TypeId light;

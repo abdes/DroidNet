@@ -15,9 +15,8 @@
 #include <Oxygen/Core/Types/CameraAspectMode.h>
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Scene/Camera/CameraExposure.h>
-#include <Oxygen/Scene/Detail/SettingsOwner.h>
+#include <Oxygen/Scene/Detail/CameraSettingsOwner.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
-#include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/api_export.h>
 
@@ -92,14 +91,14 @@ OXGN_SCN_NDAPI auto ValidateSettings(const PerspectiveCameraSettings& settings)
 */
 class PerspectiveCamera final
   : public Component,
-    public detail::SettingsOwner<PerspectiveCameraSettings, detail::NotNoted> {
+    public detail::CameraSettingsOwner<PerspectiveCameraSettings> {
   OXYGEN_COMPONENT(PerspectiveCamera)
   OXYGEN_COMPONENT_REQUIRES(detail::TransformComponent)
 
 public:
   PerspectiveCamera() = default;
   explicit PerspectiveCamera(const PerspectiveCameraSettings& settings)
-    : SettingsOwner(settings)
+    : CameraSettingsOwner(settings)
   {
   }
 
@@ -117,7 +116,7 @@ public:
   }
   [[nodiscard]] auto Clone() const -> std::unique_ptr<Component> override
   {
-    return std::make_unique<PerspectiveCamera>(*this);
+    return std::make_unique<PerspectiveCamera>(GetSettings());
   }
 
   //! Gets the vertical field of view (FOV) in radians.

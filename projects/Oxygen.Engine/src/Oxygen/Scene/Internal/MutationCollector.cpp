@@ -107,6 +107,18 @@ namespace {
       });
     }
 
+    auto CollectTeleported(const NodeHandle& node_handle) -> void override
+    {
+      if (!enabled_) {
+        return;
+      }
+      mutations_.push_back(MutationRecord {
+        .sequence = next_sequence_++,
+        .payload = TransformMutation { .type = TransformMutationType::kTeleported,
+          .node_handle = node_handle, },
+      });
+    }
+
     auto CollectParentChanged(const NodeHandle& node_handle) -> void override
     {
       if (!enabled_) {

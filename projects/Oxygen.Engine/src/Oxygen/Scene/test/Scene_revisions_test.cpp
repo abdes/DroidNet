@@ -29,6 +29,7 @@
 #include <Oxygen/Data/GeometryAsset.h>
 #include <Oxygen/Data/PakFormat_geometry.h>
 #include <Oxygen/Data/ProceduralMeshes.h>
+#include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Detail/RenderableComponent.h>
 #include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/Fog.h>
@@ -96,6 +97,7 @@ namespace {
   struct SceneRevisions {
     LookRevision looks;
     PlaceRevision places;
+    StartRevision starts;
     LightRevision lamps;
     LightRevision suns;
     EnvironmentRevision fog;
@@ -106,6 +108,7 @@ namespace {
       return {
         .looks = scene.GetLookRevision(),
         .places = scene.GetPlaceRevision(),
+        .starts = scene.GetStartRevision(),
         .lamps = scene.GetLightRevision<PointLight>(),
         .suns = scene.GetLightRevision<DirectionalLight>(),
         .fog = scene.GetEnvironmentRevision<Fog>(),
@@ -121,6 +124,7 @@ namespace {
   public:
     struct Events {
       int moved { 0 };
+      int teleported { 0 };
       int lights { 0 };
       int parents { 0 };
       int destroyed { 0 };
@@ -132,6 +136,10 @@ namespace {
       -> void override
     {
       ++events.moved;
+    }
+    auto OnTeleported(const NodeHandle& /*node*/) noexcept -> void override
+    {
+      ++events.teleported;
     }
     auto OnLightChanged(const NodeHandle& /*node*/) noexcept -> void override
     {
@@ -151,9 +159,9 @@ namespace {
 
   auto PrintTo(const Listener::Events& events, std::ostream* const out) -> void
   {
-    *out << "moved " << events.moved << ", lights " << events.lights
-         << ", parents " << events.parents << ", destroyed "
-         << events.destroyed;
+    *out << "moved " << events.moved << ", teleported " << events.teleported
+         << ", lights " << events.lights << ", parents " << events.parents
+         << ", destroyed " << events.destroyed;
   }
 
   class SceneRevisionsTest : public SceneTest {
@@ -317,6 +325,44 @@ NOLINT_TEST_F(SceneRevisionsTest, CopyIsNewInItsScene)
   EXPECT_LT(NodeRevisions::Of(copy).place, NodeRevisions::Of(crate).place);
 }
 
+//! The player falls into the abyss, and is back at the checkpoint. The camera
+//! follows, so its last pictures do not count.
+NOLINT_TEST_F(SceneRevisionsTest, CameraStartsAnewWithWhatItFollows)
+{
+  auto player = scene_->CreateNode("player");
+  auto head = Present(scene_->CreateChildNode(player, "head"));
+  ASSERT_TRUE(head.GetCamera<PerspectiveCamera>().Attach());
+  const auto start = [&] -> StartRevision {
+    scene_->Update();
+    return Present(head.GetCameraAs<PerspectiveCamera>())
+      .get()
+      .GetStartRevision();
+  };
+  const auto first = start();
+
+  ASSERT_TRUE(player.GetTransform().SetLocalPosition({ 0.0F, 0.0F, -9.0F }));
+  ASSERT_TRUE(head.GetCamera<PerspectiveCamera>().SetFieldOfView(0.5F));
+  EXPECT_EQ(start(), first);
+
+  const auto teleport = [](SceneNode& node) -> bool {
+    return node.GetTransform().Teleport({ 3.0F, 0.0F, 0.0F }, QuarterTurn());
+  };
+  ASSERT_TRUE(teleport(player));
+  const auto back = start();
+  EXPECT_NE(back, first);
+  EXPECT_EQ(start(), back);
+
+  ASSERT_TRUE(teleport(head));
+  const auto again = start();
+  EXPECT_NE(again, back);
+
+  // It does not follow any more.
+  ASSERT_TRUE(head.GetFlags().SetLocalValue(
+    SceneNodeFlags::kIgnoreParentTransform, true));
+  ASSERT_TRUE(teleport(player));
+  EXPECT_EQ(start(), again);
+}
+
 NOLINT_TEST_F(SceneRevisionsTest, OnlyThePersonGivesAnotherAuthoredRevision)
 {
   auto sun = scene_->CreateNode("sun");
@@ -380,6 +426,7 @@ namespace {
   struct Different {
     bool looks { false };
     bool places { false };
+    bool starts { false };
     bool lamps { false };
     bool suns { false };
     bool fog { false };
@@ -405,8 +452,12 @@ namespace {
 
   auto EditCases() -> std::vector<EditCase>
   {
-    constexpr auto kAll
-      = Different { .looks = true, .places = true, .lamps = true };
+    constexpr auto kAll = Different {
+      .looks = true,
+      .places = true,
+      .starts = true,
+      .lamps = true,
+    };
     return {
       {
         .name = "CreateNode",
@@ -472,6 +523,24 @@ namespace {
         .events = { .moved = 1 },
       },
       {
+        .name = "Teleport",
+        .edit = [](Village& at) -> bool {
+          return at.house.GetTransform().Teleport(
+            { 9.0F, 0.0F, 0.0F }, QuarterTurn());
+        },
+        .different = { .places = true, .starts = true, .lamps = true },
+        .events = { .teleported = 1 },
+      },
+      {
+        .name = "TeleportToWhereItStands",
+        .edit = [](Village& at) -> bool {
+          return at.house.GetTransform().Teleport(
+            { 1.0F, 0.0F, 0.0F }, glm::quat { 1.0F, 0.0F, 0.0F, 0.0F });
+        },
+        .different = { .starts = true },
+        .events = { .teleported = 1 },
+      },
+      {
         .name = "IgnoreParent",
         .edit = [](Village& at) -> bool {
           return SetFlag(at.room, SceneNodeFlags::kIgnoreParentTransform, true);
@@ -532,7 +601,7 @@ namespace {
         .name = "DetachGeometry",
         .edit
         = [](Village& at) -> bool { return at.room.GetRenderable().Detach(); },
-        .different = { .looks = true, .places = true },
+        .different = { .looks = true, .places = true, .starts = true },
         .events = {},
       },
       {
@@ -541,7 +610,7 @@ namespace {
           at.shed.GetRenderable().SetGeometry(at.other_geometry);
           return true;
         },
-        .different = { .looks = true, .places = true },
+        .different = { .looks = true, .places = true, .starts = true },
         .events = {},
       },
       {
@@ -620,6 +689,7 @@ NOLINT_TEST_P(SceneEditTest, GivesItsEventsAndRevisions)
   const auto& different = GetParam().different;
   EXPECT_EQ(after.looks != before.looks, different.looks);
   EXPECT_EQ(after.places != before.places, different.places);
+  EXPECT_EQ(after.starts != before.starts, different.starts);
   EXPECT_EQ(after.lamps != before.lamps, different.lamps);
   EXPECT_EQ(after.suns != before.suns, different.suns);
   EXPECT_EQ(after.fog != before.fog, different.fog);

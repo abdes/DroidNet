@@ -88,7 +88,8 @@ namespace internal {
  - `body::BodyType::kStatic`: scene transform writes are ignored by the sync
    bridge after attach; no automatic pull from active-body stream.
  - `body::BodyType::kKinematic`: scene owns motion. Deferred transform mutations
-   are pushed to physics in `kFixedSimulation`, right before a step.
+   are pushed to physics in `kFixedSimulation`, right before a step. When its
+   node was teleported, the body is put there at rest, and pushes nothing.
  - `body::BodyType::kDynamic`: physics owns motion. Active body transforms are
    pulled from physics in `kSceneMutation`.
  - Characters move when `ScenePhysics::MoveCharacter` is called. The result is
@@ -167,9 +168,9 @@ public:
     -> void override;
 
   /*! Fixed simulation authority:
-      - Right before a step, make the structural changes that wait, and push the
-        places of kinematic bodies that the scene has reported since the last
-        step.
+      - Right before a step, make the structural changes that wait, put
+        kinematic bodies that were teleported at their nodes, and push the
+        places of the others that the scene has reported since the last step.
       - Step the physics world once per fixed-simulation substep.
       - No scene graph transform writes in this phase. */
   OXGN_PHSYNC_API auto OnFixedSimulation(
@@ -184,6 +185,8 @@ public:
 
   // ISceneObserver implementation
   auto OnTransformChanged(const scene::NodeHandle& node_handle) noexcept
+    -> void override;
+  auto OnTeleported(const scene::NodeHandle& node_handle) noexcept
     -> void override;
   auto OnParentChanged(const scene::NodeHandle& node_handle) noexcept
     -> void override;
@@ -311,6 +314,12 @@ private:
   //! has no such body.
   [[nodiscard]] auto ResolveKinematicTarget(scene::Scene& scene,
     const scene::NodeHandle& node_handle) -> std::optional<KinematicTarget>;
+  //! Puts the kinematic bodies whose nodes were teleported at their nodes.
+  auto PlaceTeleportedBodies(scene::Scene& scene) -> void;
+  //! Whether somebody else than this module has written the node of a
+  //! character, which nobody may do.
+  [[nodiscard]] auto IsWriteToCharacter(
+    const scene::NodeHandle& node_handle) const noexcept -> bool;
   //! Sends kinematic bodies on the way to their nodes, and stops those that
   //! have arrived.
   /*!
@@ -382,6 +391,7 @@ private:
   std::unordered_map<AggregateId, ResourceHandle> aggregate_to_binding_;
   std::unordered_set<scene::NodeHandle> expected_character_transform_updates_;
   std::unordered_set<scene::NodeHandle> pending_transform_updates_;
+  std::unordered_set<scene::NodeHandle> teleported_nodes_;
   //! Nodes whose kinematic bodies have a speed.
   std::unordered_set<scene::NodeHandle> moving_kinematic_nodes_;
   //! Steps until the bodies of `moving_kinematic_nodes_` are at their nodes.

@@ -18,9 +18,8 @@
 #include <Oxygen/Core/Types/CameraAspectMode.h>
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Scene/Camera/CameraExposure.h>
-#include <Oxygen/Scene/Detail/SettingsOwner.h>
+#include <Oxygen/Scene/Detail/CameraSettingsOwner.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
-#include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/api_export.h>
 
@@ -83,14 +82,14 @@ OXGN_SCN_NDAPI auto ValidateSettings(const OrthographicCameraSettings& settings)
 */
 class OrthographicCamera final
   : public Component,
-    public detail::SettingsOwner<OrthographicCameraSettings, detail::NotNoted> {
+    public detail::CameraSettingsOwner<OrthographicCameraSettings> {
   OXYGEN_COMPONENT(OrthographicCamera)
   OXYGEN_COMPONENT_REQUIRES(detail::TransformComponent)
 
 public:
   OrthographicCamera() = default;
   explicit OrthographicCamera(const OrthographicCameraSettings& settings)
-    : SettingsOwner(settings)
+    : CameraSettingsOwner(settings)
   {
   }
 
@@ -108,7 +107,7 @@ public:
   }
   [[nodiscard]] auto Clone() const -> std::unique_ptr<Component> override
   {
-    return std::make_unique<OrthographicCamera>(*this);
+    return std::make_unique<OrthographicCamera>(GetSettings());
   }
 
   //! Gets the orthographic extents as (left, right, bottom, top, near, far).

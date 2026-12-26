@@ -30,6 +30,7 @@ using oxygen::scene::PlaceRevision;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneNodeImpl;
 using oxygen::scene::ScriptingComponent;
+using oxygen::scene::StartRevision;
 using oxygen::scene::detail::CreatedChange;
 using oxygen::scene::detail::DestroyedChange;
 using oxygen::scene::detail::EnvironmentChange;
@@ -42,6 +43,8 @@ using oxygen::scene::detail::ParentChange;
 using oxygen::scene::detail::PlaceChange;
 using oxygen::scene::detail::RenderableComponent;
 using oxygen::scene::detail::SlotChange;
+using oxygen::scene::detail::TeleportChange;
+using oxygen::scene::internal::CameraKinds;
 using oxygen::scene::internal::LightKinds;
 
 //------------------------------------------------------------------------------
@@ -82,6 +85,7 @@ auto Scene::Update() noexcept -> void
 
     looks_.CountNoted();
     places_.CountNoted();
+    starts_.CountNoted();
     lights_.CountNoted();
     systems_.CountNoted();
     authored_.CountNoted();
@@ -151,6 +155,16 @@ auto Scene::Remember(const NodeHandle& handle, SceneNodeImpl& impl,
   WaitForUpdate(handle, impl);
   if (const auto collector = AsMutationCollector(); collector != nullptr) {
     collector->CollectTransformChanged(handle);
+  }
+}
+
+auto Scene::Remember(const NodeHandle& handle, SceneNodeImpl& impl,
+  const TeleportChange /*change*/) -> void
+{
+  impl.GetComponent<GraphData>().Noted().teleport = true;
+  WaitForUpdate(handle, impl);
+  if (const auto collector = AsMutationCollector(); collector != nullptr) {
+    collector->CollectTeleported(handle);
   }
 }
 
@@ -226,6 +240,7 @@ auto Scene::RememberShapeIsGone() noexcept -> void
 {
   looks_.Note();
   places_.Note();
+  starts_.Note();
   needs_update_ = true;
 }
 
@@ -364,7 +379,11 @@ auto Scene::UpdatePlaces(const LiveNode& changed) -> void
     // Only its flags changed, or it has moved together with its parent.
     return;
   }
+  const auto is_teleported = [](SceneNodeImpl& node) -> bool {
+    return node.GetComponent<GraphData>().Noted().teleport;
+  };
   waiting_nodes_.assign(1U, changed);
+  waiting_nodes_.back().starts_anew = is_teleported(*changed.impl);
   while (!waiting_nodes_.empty()) {
     const auto node = waiting_nodes_.back();
     waiting_nodes_.pop_back();
@@ -372,8 +391,12 @@ auto Scene::UpdatePlaces(const LiveNode& changed) -> void
       CountPlace(*node.impl);
       CountLight(*node.impl);
     }
-    ForEachChild(*node.impl, [&](const LiveNode& child) -> void {
+    if (node.starts_anew) {
+      CountStart(*node.impl);
+    }
+    ForEachChild(*node.impl, [&](LiveNode child) -> void {
       if (!child.impl->ShouldIgnoreParentTransform()) {
+        child.starts_anew = node.starts_anew || is_teleported(*child.impl);
         waiting_nodes_.push_back(child);
       }
     });
@@ -392,6 +415,9 @@ auto Scene::CountNoted(const LiveNode& node) -> void
     }
     if (shape.GetPlaceRevision() == PlaceRevision {}) {
       CountPlace(impl);
+    }
+    if (shape.GetStartRevision() == StartRevision {}) {
+      CountStart(impl);
     }
   }
   bool is_new_light = false;
@@ -419,6 +445,18 @@ auto Scene::CountPlace(SceneNodeImpl& node) -> void
     node.GetComponent<RenderableComponent>().SetPlaceRevision(
       detail::WriteKey {}, places_.Next());
   }
+}
+
+auto Scene::CountStart(SceneNodeImpl& node) -> void
+{
+  if (node.HasComponent<RenderableComponent>()) {
+    node.GetComponent<RenderableComponent>().SetStartRevision(
+      detail::WriteKey {}, starts_.Next());
+  }
+  CameraKinds::VisitOn(node, [&]<typename T> -> void {
+    node.GetComponent<T>().SetStartRevision(
+      detail::WriteKey {}, starts_.Next());
+  });
 }
 
 auto Scene::CountLight(SceneNodeImpl& node) -> void

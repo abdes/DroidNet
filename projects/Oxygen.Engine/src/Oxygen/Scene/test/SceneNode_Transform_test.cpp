@@ -250,6 +250,11 @@ public:
   {
     ++calls;
   }
+  auto OnTeleported(const oxygen::scene::NodeHandle& /*node_handle*/) noexcept
+    -> void override
+  {
+    ++calls;
+  }
 
   int calls { 0 };
 };
@@ -273,6 +278,8 @@ NOLINT_TEST_F(SceneNodeTransformTest, EachChangeOfThePlaceIsNoted)
     [&](Transform& it) -> bool { return it.Rotate(kNoTurn); },
     [&](Transform& it) -> bool { return it.Scale(kOne); },
     [](Transform& it) -> bool { return it.LookAt({ 9.0F, 0.0F, 0.0F }); },
+    [&](Transform& it) -> bool { return it.Teleport(kOne, kNoTurn); },
+    [&](Transform& it) -> bool { return it.Teleport(kOne, kNoTurn); },
   };
   auto node = scene_->CreateNode("node");
   const auto waits = [&] -> bool {
@@ -284,7 +291,8 @@ NOLINT_TEST_F(SceneNodeTransformTest, EachChangeOfThePlaceIsNoted)
   auto observer = PlaceObserver {};
   ASSERT_TRUE(scene_->RegisterObserver(
     oxygen::observer_ptr<oxygen::scene::ISceneObserver> { &observer },
-    oxygen::scene::SceneMutationMask::kTransformChanged));
+    oxygen::scene::SceneMutationMask::kTransformChanged
+      | oxygen::scene::SceneMutationMask::kTeleported));
 
   auto transform = node.GetTransform();
   auto expected_calls = 0;

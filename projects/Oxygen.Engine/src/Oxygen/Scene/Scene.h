@@ -51,10 +51,12 @@ enum class SceneMutationMask : uint32_t {
   kNodeDestroyed = 1U << 5U,
   // Coalesced by node during dispatch.
   kParentChanged = 1U << 6U,
+  // Coalesced by node during dispatch, together with kTransformChanged.
+  kTeleported = 1U << 7U,
   kAllScriptSlotMutations = kScriptSlotActivated | kScriptSlotChanged
     | kScriptSlotDeactivated,
   kAllMutations = kAllScriptSlotMutations | kLightChanged | kTransformChanged
-    | kNodeDestroyed | kParentChanged,
+    | kNodeDestroyed | kParentChanged | kTeleported,
 };
 
 constexpr auto operator|(const SceneMutationMask lhs,
@@ -120,6 +122,12 @@ public:
 
   virtual auto OnTransformChanged(const NodeHandle& /*node_handle*/) noexcept
     -> void
+  {
+  }
+
+  //! The node is at another place without having moved there. Then there is no
+  //! `OnTransformChanged` for it, also when it was moved before or after.
+  virtual auto OnTeleported(const NodeHandle& /*node_handle*/) noexcept -> void
   {
   }
 
@@ -263,6 +271,10 @@ public:
   [[nodiscard]] auto GetPlaceRevision() const noexcept -> PlaceRevision
   {
     return places_.Last();
+  }
+  [[nodiscard]] auto GetStartRevision() const noexcept -> StartRevision
+  {
+    return starts_.Last();
   }
   template <LightType T>
   [[nodiscard]] auto GetLightRevision() const noexcept -> LightRevision
@@ -499,7 +511,7 @@ public:
    - Script slot mutations are dispatched in collected order.
    - Non-coalesced domain mutations (for example node destroyed) are dispatched
      during drain in collected order.
-   - Coalesced domain mutations (parent/transform/light/camera) are dispatched
+   - Coalesced domain mutations (parent/transform/light) are dispatched
      during flush after drain and are ordered by first-seen node key within
      domain.
    - Therefore, in a mixed frame, non-coalesced domains may be observed before
@@ -693,6 +705,8 @@ private:
     std::size_t ancestors { 0 };
     //! Its position among those that changed.
     std::size_t position { 0 };
+    //! It was teleported, or one above it that it follows.
+    bool starts_anew { false };
   };
 
   //! Notes what somebody has changed on a node. This and the one for the
@@ -720,6 +734,8 @@ private:
   auto Remember(const NodeHandle& handle, SceneNodeImpl& impl,
     detail::PlaceChange change) -> void;
   auto Remember(const NodeHandle& handle, SceneNodeImpl& impl,
+    detail::TeleportChange change) -> void;
+  auto Remember(const NodeHandle& handle, SceneNodeImpl& impl,
     detail::FlagsChange change) -> void;
   auto Remember(const NodeHandle& handle, SceneNodeImpl& impl,
     detail::LookChange change) -> void;
@@ -746,6 +762,7 @@ private:
   auto CountNoted(const LiveNode& node) -> void;
   auto CountLook(SceneNodeImpl& node) -> void;
   auto CountPlace(SceneNodeImpl& node) -> void;
+  auto CountStart(SceneNodeImpl& node) -> void;
   auto CountLight(SceneNodeImpl& node) -> void;
 
   //! Where a node stands in the world, with all edits made so far.
@@ -778,6 +795,7 @@ private:
 
   detail::RevisionCounter<LookRevision> looks_;
   detail::RevisionCounter<PlaceRevision> places_;
+  detail::RevisionCounter<StartRevision> starts_;
   detail::CountersByType<LightRevision> lights_;
   detail::CountersByType<EnvironmentRevision> systems_;
   detail::RevisionCounter<AuthoredRevision> authored_;
@@ -821,7 +839,9 @@ private:
     -> observer_ptr<const ScriptingComponent::Slot>;
   auto UpdateMutationCollectionState(bool log_transition = true) -> void;
 
+  //! While events are handed out, one that does not listen any more is null.
   std::vector<ObserverSubscription> observers_;
+  bool is_handing_out_events_ { false };
   bool hydration_mutation_collection_enabled_ { false };
   std::optional<uint64_t> hydration_first_sequence_;
   std::unique_ptr<internal::IMutationCollector> mutation_collector_;

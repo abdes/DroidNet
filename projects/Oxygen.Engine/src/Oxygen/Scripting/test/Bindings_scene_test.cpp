@@ -1051,6 +1051,49 @@ end
   }
 }
 
+NOLINT_TEST_F(SceneBindingsTest, OnSceneMutationNodeCanBeTeleported)
+{
+  auto module = MakeModule();
+  ASSERT_TRUE(AttachModule(module));
+
+  const auto hook_result = module.ExecuteScript(ScriptExecutionRequest {
+    .source_text = ScriptSourceText { R"lua(
+function on_scene_mutation()
+  local vec3 = oxygen.math.vec3
+  local node = oxygen.scene.create_node("Lift", nil)
+  local turned = oxygen.math.quat_from_euler_xyz(0.0, 0.0, 1.0)
+
+  assert(node:teleport(vec3(1, 2, 3), turned))
+  assert(node:get_local_position() == vec3(1, 2, 3))
+  assert(math.abs(node:get_local_rotation().z - turned.z) < 0.0001)
+
+  -- Without a rotation, it keeps the one that it has.
+  assert(node:teleport(vec3(4, 5, 6)))
+  assert(node:get_local_position() == vec3(4, 5, 6))
+  assert(math.abs(node:get_local_rotation().z - turned.z) < 0.0001)
+
+  assert(not node:teleport(vec3(0, 0, 0), "turned"))
+  assert(not node:teleport(vec3(0 / 0, 0, 0)))
+  assert(node:get_local_position() == vec3(4, 5, 6))
+end
+)lua" },
+    .chunk_name = ScriptChunkName { "scene_node_teleport" },
+  });
+  ASSERT_TRUE(hook_result.ok) << hook_result.message;
+
+  auto scene = std::make_shared<scene::Scene>("teleport");
+  engine::FrameContext context;
+  context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
+  context.SetScene(observer_ptr<scene::Scene> { scene.get() });
+  RunSceneMutationPhase(
+    module, observer_ptr<engine::FrameContext> { &context });
+  if (context.HasErrors()) {
+    const auto errors = context.GetErrors();
+    FAIL() << (errors.empty() ? std::string("unknown scripting error")
+                              : errors.front().message);
+  }
+}
+
 NOLINT_TEST_F(SceneBindingsTest,
   OnSceneMutationSceneNodeMetatableExposesRequiredComponentMethods)
 {

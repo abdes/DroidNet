@@ -1067,7 +1067,8 @@ auto ScriptingModule::EnsureSceneObservation(
 
   if (scene != nullptr) {
     const bool subscribed
-      = scene->RegisterObserver(observer_ptr<scene::ISceneObserver> { this });
+      = scene->RegisterObserver(observer_ptr<scene::ISceneObserver> { this },
+        scene::SceneMutationMask::kAllScriptSlotMutations);
     LOG_F(INFO, "scene mutation observer {}",
       subscribed ? "subscribed" : "already subscribed");
 

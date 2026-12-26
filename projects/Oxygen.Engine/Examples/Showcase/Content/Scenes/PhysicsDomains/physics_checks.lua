@@ -21,6 +21,11 @@ local script = oxygen.script {
     parcel_lamp = oxygen.param.node {},
     twins = oxygen.param.node { description = "Has two scripts" },
     twins_lamp = oxygen.param.node {},
+    teleported_lift = oxygen.param.node {
+      description = "Kinematic platform that is teleported" },
+    bystander = oxygen.param.node {
+      description = "Crate halfway between the two places of that platform" },
+    teleport_lamp = oxygen.param.node {},
     passed = oxygen.param.asset { kind = "material" },
     failed = oxygen.param.asset { kind = "material" },
     turn_sun = oxygen.param.asset { kind = "input_action",
@@ -46,6 +51,8 @@ local LIFT_SAMPLES = 120
 local SHELF_AT_SECONDS = 3.0
 local HAND_OVER_AT_SECONDS = 4.0
 local REMOVE_SCRIPT_AT_SECONDS = 9.0
+local TELEPORT_AFTER_SECONDS = 2.0
+local TELEPORTS_TO_CHECK = 4
 
 local time = 0.0
 --- Fixed steps since the last turn in gameplay.
@@ -225,6 +232,52 @@ local function check_twins(self)
   end
 end
 
+-- The teleported lift ----------------------------------------------------------
+
+-- It goes from one side of a crate to the other. In the same frame it is moved to
+-- the crate first, which must not count.
+local teleport = { places = { vec3(10.0, 14.0, 0.3), vec3(18.0, 14.0, 0.3) },
+  at = 1, next = TELEPORT_AFTER_SECONDS, waits = false, count = 0, off = 0.0,
+  speed = 0.0, bystander = nil, pushed = 0.0, reported = false }
+
+local function check_teleport(self)
+  local body = physics.body.get(self.params.teleported_lift)
+  if body == nil then
+    return
+  end
+  local nowhere = vec3(0.0, 0.0, 0.0)
+  if teleport.waits and steps > 0 then
+    teleport.waits = false
+    teleport.count = teleport.count + 1
+    teleport.off = math.max(teleport.off,
+      distance(body:get_position(), teleport.places[teleport.at]))
+    teleport.speed = math.max(teleport.speed,
+      distance(body:get_linear_velocity(), nowhere))
+  end
+  local place = self.params.bystander:get_world_position()
+  if teleport.bystander ~= nil then
+    teleport.pushed = math.max(teleport.pushed,
+      distance(place, teleport.bystander))
+  end
+  if teleport.count == TELEPORTS_TO_CHECK and not teleport.reported then
+    teleport.reported = true
+    report(self, self.params.teleport_lamp, teleport.off < MOVED
+      and teleport.speed < MOVED and teleport.pushed < MOVED, string.format(
+        "a teleported lift is there after the next step, at rest, and pushes "
+          .. "nobody on the way (off by %.4f m, speed %.4f m/s, crate pushed %.4f m)",
+        teleport.off, teleport.speed, teleport.pushed))
+  end
+  if time < teleport.next then
+    return
+  end
+  teleport.next = time + TELEPORT_AFTER_SECONDS
+  teleport.bystander = teleport.bystander or place
+  teleport.at = 3 - teleport.at
+  teleport.waits = true
+  self.params.teleported_lift:set_local_position(teleport.bystander)
+  self.params.teleported_lift:teleport(teleport.places[teleport.at])
+end
+
 -- Hooks ------------------------------------------------------------------------
 
 function script.on_start(self)
@@ -281,8 +334,10 @@ function script.on_gameplay(self, dt)
   if first_handle ~= nil then
     move_on(first, first_handle, dt)
     if is_done(first) then
-      report(self, params.first_lamp, first.late == 0,
-        "a script makes a body in the first frame of a scene, and moves it")
+      report(self, params.first_lamp, first.late == 0, string.format(
+        "a script makes a body in the first frame of a scene, and moves it "
+          .. "(%d of %d late, off by %.4f m at most)", first.late, first.samples,
+        first.largest))
     end
   end
 
@@ -295,6 +350,7 @@ function script.on_gameplay(self, dt)
     remove_script(self)
   end
   check_twins(self)
+  check_teleport(self)
   steps = 0
 end
 

@@ -1,8 +1,8 @@
 # SN-02: scene changes
 
-- **Purpose:** Deliver
-  [scene changes](../design/proposals/scene-changes/README.md).
-- **Status:** In progress on the branch `feature/scene-changes`. S5 is next.
+- **Purpose:** Deliver [scene changes](../design/runtime/scene-changes.md).
+- **Status:** In progress on the branch `feature/scene-changes`. The full
+  verification is next.
 - **Reviewed:** Not yet
 
 At the end, whatever changes in a scene is noted, because C++ refuses to change
@@ -30,7 +30,7 @@ The slicing is final.
 | S2                | So do cameras, fog volumes and instances, and a node is only to read       | S1    | 1 session | Done        | [Tests](#s2-cameras-fog-volumes-and-instances) |
 | S3                | So does the environment                                                    | S1    | 1 session | Done        | [Tests](#s3-the-environment)                   |
 | S4                | The update counts revisions, the sun compares, and tools say who edits     | S2,S3 | 1 session | Done        | [Tests](#s4-revisions)                         |
-| S5                | A teleport is no movement, and listeners hear exactly what the design says | S4    | 1 session | Not started | -                                              |
+| S5                | A teleport is no movement, and listeners hear exactly what the design says | S4    | 1 session | Done        | [Tests](#s5-listeners-and-teleports)           |
 | Full verification | Once, for the whole feature                                                | S5    | -         | Not started | -                                              |
 
 In each slice, the callers in the engine, the examples and the interop of the
@@ -161,3 +161,11 @@ can teleport a node.
   [physics](../design/physics/scene-and-simulation.md) on new parents and
   teleports, and of the [captured sky](../design/vortex/captured-sky-ibl.md) on
   who tells of a person agree with it.
+
+**Proof.** 116 test programs pass, all but those that need a GPU. P8 and P11:
+`Scene_listeners_test.cpp`. P9: `RemovedScriptLeavesTheOthersRunning`. P14:
+`SceneObserverSyncModule_test.cpp`. P17: the tests of physics, scripts and the
+sun. P18: `TeleportedLiftPushesNobody`. P20:
+`CameraStartsAnewWithWhatItFollows`. In RenderScene, the lift of PhysicsDomains
+is at its new place after the next step, at rest, and the crate halfway is not
+pushed. The player has no physics, so only RenderScene shows this.

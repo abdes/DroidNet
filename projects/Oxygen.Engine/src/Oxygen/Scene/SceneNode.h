@@ -567,6 +567,10 @@ public:
   //! Sets the local scale (scale component).
   OXGN_SCN_API auto SetLocalScale(const Vec3& scale) noexcept -> bool;
 
+  //! Puts the node at another place without having moved there.
+  OXGN_SCN_API auto Teleport(
+    const Vec3& position, const Quat& rotation) noexcept -> bool;
+
   //=== Local Transform Getters ===-------------------------------------------//
 
   //! Gets the local position (translation component).

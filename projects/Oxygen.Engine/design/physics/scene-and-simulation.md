@@ -2,9 +2,9 @@
 
 - **Purpose:** Who moves an object of a running scene, the game or the
   simulation, and when each of them does it.
-- **Status:** Partly built. Smooth motion, the refusal of a wrong write,
-  teleport, and bodies that follow their parents are missing. Each missing part
-  says so where it stands.
+- **Status:** Partly built. Smooth motion, the refusal of a wrong write, the
+  teleport of what the simulation moves, and bodies that follow their parents
+  are missing. Each missing part says so where it stands.
 - **Reviewed:** 2026-12-23
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
@@ -253,16 +253,16 @@ made. The body wakes up, and so do the ones that lay on it. Nothing is pushed on
 the way, because there is no way.
 
 _Not built_ ([#180](https://github.com/abdes/DroidNet/issues/180)). The
-simulation can
-[set a place and a speed](../../src/Oxygen/Physics/System/IBodyApi.h), but it
-does not wake the body, so a crate at rest would hang in the air.
+simulation can [teleport a body](../../src/Oxygen/Physics/System/IBodyApi.h) and
+wakes those that lay on it, but the module offers no call for a crate.
 
 **What the game moves is teleported by its node.** The game calls `Teleport` on
 the node of a lift, and the scene tells the module
-[that it was teleported](../proposals/scene-changes/README.md#what-can-change),
-and not that it moved. So the lift does not go there in the steps of the frame,
-as it does [when it is moved](#the-game-moves-the-lift). Its body is at the new
-place before the next step, at rest, and pushes nobody on the way.
+[that it was teleported](../runtime/scene-changes.md#what-can-change), and not
+that it moved. So the lift does not go there in the steps of the frame, as it
+does [when it is moved](#the-game-moves-the-lift). Its body is at the new place
+before the next step, at rest, and pushes nobody on the way. The bodies that lay
+on it wake up.
 
 **A node that the simulation moves is not teleported this way.** The module
 compares each new place with the one that it wrote itself. So it knows its own
@@ -348,8 +348,9 @@ steps. For a soft body only the node is known: its form
 _Not built_ ([#179](https://github.com/abdes/DroidNet/issues/179)): all of this.
 Objects are drawn at their last step. The clock
 [computes the part of a step](../../src/Oxygen/Core/Time/SimulationClock.cpp),
-but gives zero while the game is paused. The renderer cannot be told that one
-object starts anew.
+but gives zero while the game is paused. The scene
+[says which objects start anew](../runtime/scene-changes.md#update), and the
+renderer does not ask yet.
 
 ### At rest
 

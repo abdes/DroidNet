@@ -68,9 +68,10 @@ A program and those who drive it:
 
 The scene while it runs:
 
-| Subject                                       | It says                                              |
-| --------------------------------------------- | ---------------------------------------------------- |
-| [Scene graph](scene-graph.md)                 | What nodes are, and how they hang together           |
-| [Scene instantiation](scene-instantiation.md) | How a cooked scene becomes nodes, scripts and lights |
-| [Scene composition](scene-composition.md)     | How scenes that contain others become one            |
-| [Live instances](live-instances.md)           | How a game adds and removes instances while it runs  |
+| Subject                                       | It says                                                |
+| --------------------------------------------- | ------------------------------------------------------ |
+| [Scene graph](scene-graph.md)                 | What nodes are, and how they hang together             |
+| [Scene changes](scene-changes.md)             | What can change in a scene, and how others learn of it |
+| [Scene instantiation](scene-instantiation.md) | How a cooked scene becomes nodes, scripts and lights   |
+| [Scene composition](scene-composition.md)     | How scenes that contain others become one              |
+| [Live instances](live-instances.md)           | How a game adds and removes instances while it runs    |

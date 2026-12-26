@@ -806,20 +806,24 @@ auto Scene::RegisterObserver(
 auto Scene::UnregisterObserver(
   const observer_ptr<ISceneObserver> observer) noexcept -> bool
 {
-  const auto previous_size = observers_.size();
-  std::erase_if(
-    observers_, [observer](const ObserverSubscription& subscription) -> bool {
-      return subscription.observer == observer;
-    });
-  const auto changed = observers_.size() != previous_size;
-  if (changed && observers_.empty() && mutation_collector_
-    && !hydration_mutation_collection_enabled_) {
+  const auto listening
+    = std::ranges::find(observers_, observer, &ObserverSubscription::observer);
+  if (observer == nullptr || listening == observers_.end()) {
+    return false;
+  }
+  if (is_handing_out_events_) {
+    // Somebody goes over them just now.
+    listening->observer = nullptr;
+    return true;
+  }
+  observers_.erase(listening);
+  if (observers_.empty() && !hydration_mutation_collection_enabled_) {
     // Contract: new observers receive only future mutations unless hydration
     // collection was explicitly enabled.
     mutation_collector_->ClearMutations();
   }
   UpdateMutationCollectionState();
-  return changed;
+  return true;
 }
 
 auto Scene::AsMutationCollector() const noexcept
@@ -847,7 +851,10 @@ auto Scene::NotifyObservers(const SceneMutationMask mutation_type,
   observer_ptr<const ScriptingComponent::Slot> slot,
   const uint64_t sequence) const -> void
 {
-  for (const auto& subscription : observers_) {
+  // Who is called may let others listen, and stop to listen itself.
+  // NOLINTNEXTLINE(modernize-loop-convert)
+  for (std::size_t i = 0; i < observers_.size(); ++i) {
+    const auto subscription = observers_[i];
     if (subscription.observer == nullptr
       || sequence < subscription.first_sequence) {
       continue;
@@ -876,6 +883,9 @@ auto Scene::NotifyObservers(const SceneMutationMask mutation_type,
     case SceneMutationMask::kTransformChanged:
       subscription.observer->OnTransformChanged(node_handle);
       break;
+    case SceneMutationMask::kTeleported:
+      subscription.observer->OnTeleported(node_handle);
+      break;
     case SceneMutationMask::kParentChanged:
       subscription.observer->OnParentChanged(node_handle);
       break;
@@ -890,8 +900,26 @@ auto Scene::NotifyObservers(const SceneMutationMask mutation_type,
   }
 }
 
+/*!
+ Each listener hears once of each node and kind of event, however often it
+ happened since the last time. Of slots and nodes that are gone it hears
+ everything, in the order in which it happened, and before the rest. Then come
+ new parents, places with teleports, and lights, each in the order in which they
+ were changed first.
+
+ What a listener changes is handed out the next time, also when it calls this
+ itself. It may start or stop to listen while it is called.
+*/
 auto Scene::SyncObservers() -> void
 {
+  if (is_handing_out_events_) {
+    return;
+  }
+  if (!hydration_mutation_collection_enabled_) {
+    // Who begins to listen from here on hears what comes.
+    hydration_first_sequence_.reset();
+  }
+  is_handing_out_events_ = true;
   mutation_dispatcher_->Dispatch(*mutation_collector_,
     internal::IMutationDispatcher::DispatchContext {
       .resolve_script_slot
@@ -914,7 +942,10 @@ auto Scene::SyncObservers() -> void
       .notify_transform_mutation
       = [this](const internal::TransformMutation& mutation,
           const uint64_t sequence) -> void {
-        NotifyObservers(SceneMutationMask::kTransformChanged,
+        NotifyObservers(
+          mutation.type == internal::TransformMutationType::kTeleported
+            ? SceneMutationMask::kTeleported
+            : SceneMutationMask::kTransformChanged,
           mutation.node_handle, RuntimeScriptSlotId {}, nullptr, sequence);
       },
       .notify_parent_mutation = [this](const internal::ParentMutation& mutation,
@@ -929,9 +960,12 @@ auto Scene::SyncObservers() -> void
           RuntimeScriptSlotId {}, nullptr, sequence);
       },
     });
-  if (!hydration_mutation_collection_enabled_) {
-    hydration_first_sequence_.reset();
-  }
+  is_handing_out_events_ = false;
+  std::erase_if(
+    observers_, [](const ObserverSubscription& subscription) -> bool {
+      return subscription.observer == nullptr;
+    });
+  UpdateMutationCollectionState();
 }
 
 auto Scene::GetMutationDispatchCounters() const noexcept

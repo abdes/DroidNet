@@ -26,6 +26,12 @@ using LookRevision = NamedType<std::uint64_t, struct LookRevisionTag,
 using PlaceRevision = NamedType<std::uint64_t, struct PlaceRevisionTag,
   Comparable, Printable, DefaultInitialized>;
 
+//! Of where a shape or a camera starts anew: it is there without having moved
+//! there, so its last place does not count. A camera has none until it does so
+//! for the first time.
+using StartRevision = NamedType<std::uint64_t, struct StartRevisionTag,
+  Comparable, Printable, DefaultInitialized>;
+
 //! Of a light: its settings, its place, and whether it is visible.
 using LightRevision = NamedType<std::uint64_t, struct LightRevisionTag,
   Comparable, Printable, DefaultInitialized>;

@@ -65,6 +65,22 @@ auto SceneNode::Transform::SetLocalScale(const Vec3& scale) noexcept -> bool
 }
 
 /*!
+ The node is there at once, without having moved there: physics takes no way for
+ it, and a picture shows no streak. The same holds for all below it that follow
+ it. For a node that the game moves, or that has no body.
+
+ @param position Relative to the parent, as with SetLocalPosition().
+ @param rotation Relative to the parent. The scale stays as it is.
+ @return True if the operation succeeded, false if the node is no longer valid.
+*/
+auto SceneNode::Transform::Teleport(
+  const Vec3& position, const Quat& rotation) noexcept -> bool
+{
+  return Write(owner_->MustHave<TransformComponent>(),
+    &TransformComponent::Teleport, position, rotation);
+}
+
+/*!
  @return Optional local position vector, or std::nullopt if the node is no
  longer valid.
 */
