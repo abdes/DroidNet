@@ -181,22 +181,22 @@ namespace {
     const bool is_joint_handle = lua_rawequal(state, mt_index, -1) != 0;
     lua_pop(state, 1);
     if (is_joint_handle) {
-      const auto* handle = CheckJointHandle(state, index);
+      const auto& handle = CheckJointHandle(state, index);
       lua_pop(state, 1);
-      return { handle->world_id, handle->joint_id };
+      return { handle.world_id, handle.joint_id };
     }
 
     luaL_getmetatable(state, kPhysicsJointIdMetatable);
     const bool is_joint_id = lua_rawequal(state, mt_index, -1) != 0;
     lua_pop(state, 1);
     if (is_joint_id) {
-      const auto* id = CheckJointId(state, index);
+      const auto& id = CheckJointId(state, index);
       lua_pop(state, 1);
       const auto world_id_opt = GetPhysicsWorldId(state);
       if (!world_id_opt.has_value()) {
-        return { physics::kInvalidWorldId, id->joint_id };
+        return { physics::kInvalidWorldId, id.joint_id };
       }
-      return { *world_id_opt, id->joint_id };
+      return { *world_id_opt, id.joint_id };
     }
 
     lua_pop(state, 1);
@@ -211,7 +211,7 @@ namespace {
     if (RejectMutationOutsideGameplayWithNil(state, "create")) {
       return 1;
     }
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     const auto world_id_opt = GetPhysicsWorldId(state);
     if (physics_module == nullptr || !world_id_opt.has_value()) {
       lua_pushnil(state);
@@ -235,7 +235,7 @@ namespace {
     if (RejectMutationOutsideGameplayWithBool(state, "destroy")) {
       return 1;
     }
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     const auto [world_id, joint_id] = ParseJointIdOrHandle(state, 1);
     if (physics_module == nullptr || !physics::IsValid(world_id)) {
       lua_pushboolean(state, 0);
@@ -258,7 +258,7 @@ namespace {
     const auto [world_id, joint_id] = ParseJointIdOrHandle(state, 1);
     luaL_checktype(state, 2, LUA_TBOOLEAN);
     const bool enabled = lua_toboolean(state, 2) != 0;
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr || !physics::IsValid(world_id)) {
       lua_pushboolean(state, 0);
       return 1;

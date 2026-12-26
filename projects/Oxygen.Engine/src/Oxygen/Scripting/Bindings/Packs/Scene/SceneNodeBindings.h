@@ -19,7 +19,8 @@ auto RegisterSceneNodeMetatable(lua_State* state) -> void;
 auto DescribeSceneNodeBindings()
   -> std::span<const BindingNamespaceDescription>;
 
-auto TryCheckSceneNode(lua_State* state, int index) -> scene::SceneNode*;
+auto TryCheckSceneNode(lua_State* state, int index)
+  -> observer_ptr<scene::SceneNode>;
 auto PushSceneNode(lua_State* state, scene::SceneNode node) -> int;
 auto GetScene(lua_State* state) -> observer_ptr<scene::Scene>;
 

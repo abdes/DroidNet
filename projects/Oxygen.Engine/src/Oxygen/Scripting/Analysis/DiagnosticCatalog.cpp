@@ -15,6 +15,7 @@
 #include <string_view>
 #include <system_error>
 
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Scripting/Analysis/DiagnosticCatalog.h>
 #include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
 
@@ -526,11 +527,13 @@ auto DiagnosticCatalog() noexcept -> std::span<const DiagnosticInfo>
   return kCatalog;
 }
 
-auto Describe(const DiagnosticCode code) noexcept -> const DiagnosticInfo*
+auto Describe(const DiagnosticCode code) noexcept
+  -> observer_ptr<const DiagnosticInfo>
 {
   const auto it
     = std::ranges::lower_bound(kCatalog, code, {}, &DiagnosticInfo::code);
-  return it != kCatalog.end() && it->code == code ? &*it : nullptr;
+  return it != kCatalog.end() && it->code == code ? observer_ptr { &*it }
+                                                  : nullptr;
 }
 
 auto ParseDiagnosticCode(const std::string_view text) noexcept

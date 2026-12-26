@@ -73,7 +73,7 @@ namespace {
     if ((lua_gettop(state) < arg) || lua_isnil(state, arg)) {
       return true;
     }
-    auto* scope_node = TryCheckSceneNode(state, arg);
+    const auto scope_node = TryCheckSceneNode(state, arg);
     if ((scope_node == nullptr) || !scope_node->IsAlive()) {
       return false;
     }
@@ -118,7 +118,7 @@ namespace {
     }
 
     scene::SceneNode new_node;
-    scene::SceneNode* parent = nullptr;
+    observer_ptr<scene::SceneNode> parent;
     if ((lua_gettop(state) >= 2) && !lua_isnil(state, 2)) {
       parent = TryCheckSceneNode(state, 2);
       if ((parent == nullptr) || !parent->IsAlive()
@@ -164,7 +164,7 @@ namespace {
       return 1;
     }
 
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     auto scene_ref = GetScene(state);
     if ((scene_ref == nullptr) || (node == nullptr) || !node->IsAlive()) {
       LOG_F(INFO, "scene.destroy_node rejected: scene_ref={} alive={}",
@@ -197,7 +197,7 @@ namespace {
       return 1;
     }
 
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     auto scene_ref = GetScene(state);
     if ((scene_ref == nullptr) || (node == nullptr) || !node->IsAlive()) {
       lua_pushboolean(state, 0);
@@ -214,14 +214,14 @@ namespace {
       return 1;
     }
 
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     auto scene_ref = GetScene(state);
     if ((scene_ref == nullptr) || (node == nullptr) || !node->IsAlive()
       || lua_isnil(state, 2)) {
       lua_pushboolean(state, 0);
       return 1;
     }
-    auto* new_parent = TryCheckSceneNode(state, 2);
+    const auto new_parent = TryCheckSceneNode(state, 2);
     if ((new_parent == nullptr) || !new_parent->IsAlive()) {
       lua_pushboolean(state, 0);
       return 1;
@@ -419,7 +419,7 @@ namespace {
   auto LuaSceneSetActiveCamera(lua_State* state) -> int
   {
     const auto scene_ref = GetScene(state);
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr || !IsNodeInActiveScene(*node, scene_ref)) {
       lua_pushboolean(state, 0);
       return 1;

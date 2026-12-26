@@ -29,8 +29,8 @@
 namespace oxygen::scenesync {
 
 struct RuntimeMaterialMotionKey {
-  scene::NodeHandle node_handle {};
-  data::AssetKey geometry_asset_key {};
+  scene::NodeHandle node_handle;
+  data::AssetKey geometry_asset_key;
   data::LodIndex lod_index;
   data::SubmeshIndex submesh_index;
 
@@ -58,9 +58,9 @@ struct MaterialMotionCapabilityFlags {
 };
 
 struct PublishedSkinnedPoseState {
-  scene::NodeHandle node_handle {};
-  data::AssetKey geometry_asset_key {};
-  data::AssetKey skeleton_asset_key {};
+  scene::NodeHandle node_handle;
+  data::AssetKey geometry_asset_key;
+  data::AssetKey skeleton_asset_key;
   std::uint64_t contract_hash { 0U };
   // TODO(vortex/skinned-morph): replace this placeholder-only bridge field
   // with real frozen joint-palette publication once skeleton/animation runtime
@@ -69,8 +69,8 @@ struct PublishedSkinnedPoseState {
 };
 
 struct PublishedMorphDeformationState {
-  scene::NodeHandle node_handle {};
-  data::AssetKey geometry_asset_key {};
+  scene::NodeHandle node_handle;
+  data::AssetKey geometry_asset_key;
   std::uint64_t contract_hash { 0U };
   // TODO(vortex/skinned-morph): replace this placeholder-only bridge field
   // with real frozen morph/deformation publication once the engine exposes an
@@ -80,7 +80,7 @@ struct PublishedMorphDeformationState {
 
 struct PublishedRuntimeMaterialMotionState {
   RuntimeMaterialMotionKey key {};
-  data::AssetKey resolved_material_asset_key {};
+  data::AssetKey resolved_material_asset_key;
   std::uint64_t contract_hash { 0U };
   bool has_runtime_wpo_input { false };
   bool has_runtime_motion_vector_input { false };
@@ -91,7 +91,7 @@ struct PublishedRuntimeMaterialMotionState {
 
 struct RuntimeMaterialMotionInputState {
   RuntimeMaterialMotionKey key {};
-  data::AssetKey resolved_material_asset_key {};
+  data::AssetKey resolved_material_asset_key;
   std::uint64_t contract_hash { 0U };
   bool has_runtime_wpo_input { false };
   bool has_runtime_motion_vector_input { false };
@@ -102,23 +102,23 @@ struct RuntimeMaterialMotionInputState {
 
 struct PublishedRuntimeMotionSnapshot {
   frame::SequenceNumber frame_sequence { 0U };
-  std::vector<PublishedSkinnedPoseState> skinned_pose_states {};
-  std::vector<PublishedMorphDeformationState> morph_deformation_states {};
-  std::vector<PublishedRuntimeMaterialMotionState> material_motion_states {};
+  std::vector<PublishedSkinnedPoseState> skinned_pose_states;
+  std::vector<PublishedMorphDeformationState> morph_deformation_states;
+  std::vector<PublishedRuntimeMaterialMotionState> material_motion_states;
   std::unordered_map<RuntimeMaterialMotionKey, std::size_t,
     RuntimeMaterialMotionKeyHash>
-    material_motion_index {};
+    material_motion_index;
 
   [[nodiscard]] auto FindMaterialMotionState(
     const RuntimeMaterialMotionKey& key) const noexcept
-    -> const PublishedRuntimeMaterialMotionState*
+    -> observer_ptr<const PublishedRuntimeMaterialMotionState>
   {
     const auto it = material_motion_index.find(key);
     if (it == material_motion_index.end()
       || it->second >= material_motion_states.size()) {
       return nullptr;
     }
-    return &material_motion_states[it->second];
+    return observer_ptr { &material_motion_states[it->second] };
   }
 };
 
@@ -160,7 +160,7 @@ public:
 
   [[nodiscard]] OXGN_SCNSYNC_API auto GetPublishedSnapshot(
     observer_ptr<const scene::Scene> scene) const
-    -> const PublishedRuntimeMotionSnapshot*;
+    -> observer_ptr<const PublishedRuntimeMotionSnapshot>;
   OXGN_SCNSYNC_API auto UpsertMaterialMotionInput(
     observer_ptr<const scene::Scene> scene,
     const RuntimeMaterialMotionInputState& state) -> void;
@@ -179,12 +179,12 @@ private:
   engine::ModulePriority priority_;
   mutable std::shared_mutex published_snapshots_mutex_;
   std::unordered_map<const scene::Scene*, PublishedRuntimeMotionSnapshot>
-    published_snapshots_ {};
+    published_snapshots_;
   mutable std::shared_mutex runtime_material_inputs_mutex_;
   std::unordered_map<const scene::Scene*,
     std::unordered_map<RuntimeMaterialMotionKey,
       RuntimeMaterialMotionInputState, RuntimeMaterialMotionKeyHash>>
-    runtime_material_inputs_ {};
+    runtime_material_inputs_;
 };
 
 } // namespace oxygen::scenesync

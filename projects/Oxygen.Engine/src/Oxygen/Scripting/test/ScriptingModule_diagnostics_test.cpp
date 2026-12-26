@@ -150,7 +150,7 @@ NOLINT_TEST_F(ScriptDiagnosticsTest, NestedRuntimeErrorReportsLineAndSlot)
   const auto& diagnostic = Diagnostics().front();
   EXPECT_EQ(diagnostic.code, DiagnosticCode::kRuntimeError);
   EXPECT_EQ(diagnostic.message, "boom from helper");
-  const auto* const span = diagnostic.PrimarySpan();
+  const auto span = diagnostic.PrimarySpan();
   ASSERT_NE(span, nullptr);
   EXPECT_EQ(span->source_name, kScriptName);
   EXPECT_EQ(span->begin.line, kRaiseLine);
@@ -186,7 +186,7 @@ NOLINT_TEST_F(ScriptDiagnosticsTest, UnsetNodeParameterGetsHelp)
   ASSERT_EQ(Diagnostics().size(), 1U);
   const auto& diagnostic = Diagnostics().front();
   EXPECT_EQ(diagnostic.code, DiagnosticCode::kRuntimeError);
-  const auto* const span = diagnostic.PrimarySpan();
+  const auto span = diagnostic.PrimarySpan();
   ASSERT_NE(span, nullptr);
   EXPECT_EQ(span->begin.line, kIndexLine);
   EXPECT_EQ(span->begin.column, 3U);
@@ -234,7 +234,7 @@ NOLINT_TEST_F(ScriptDiagnosticsTest, ChunkErrorIsRuntimeDiagnosticOfLoad)
   ASSERT_EQ(Diagnostics().size(), 1U);
   const auto& diagnostic = Diagnostics().front();
   EXPECT_EQ(diagnostic.code, DiagnosticCode::kRuntimeError);
-  const auto* const span = diagnostic.PrimarySpan();
+  const auto span = diagnostic.PrimarySpan();
   ASSERT_NE(span, nullptr);
   EXPECT_EQ(span->source_name, kScriptName);
   EXPECT_EQ(span->begin.line, 2U);

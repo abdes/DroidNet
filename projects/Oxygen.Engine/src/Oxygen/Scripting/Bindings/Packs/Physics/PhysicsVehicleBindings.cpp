@@ -12,6 +12,7 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <lua.h>
@@ -83,12 +84,17 @@ namespace {
     return true;
   }
 
-  auto ParseClampedFinite(lua_State* state, const int table_index,
-    const char* field_name, const float min_value, const float max_value,
-    const float fallback) -> float
+  struct InputRange {
+    float min;
+    float max;
+  };
+
+  //! Reads one control, which is 0 when the script does not give it.
+  auto ParseControl(lua_State* state, const int table_index,
+    const char* field_name, const InputRange range) -> float
   {
     lua_getfield(state, table_index, field_name);
-    float value = fallback;
+    float value = 0.0F;
     if (lua_isnil(state, -1) == 0) {
       value = static_cast<float>(luaL_checknumber(state, -1));
     }
@@ -96,7 +102,7 @@ namespace {
     if (!std::isfinite(value)) {
       luaL_error(state, "vehicle input field '%s' must be finite", field_name);
     }
-    return std::clamp(value, min_value, max_value);
+    return std::clamp(value, range.min, range.max);
   }
 
   auto IsKnownVehicleInputField(const std::string_view field_name) -> bool
@@ -130,10 +136,12 @@ namespace {
     }
   }
 
-  auto ParseVehicleWheelSide(lua_State* state, const int wheel_index,
-    const int side_stack_index) -> physics::vehicle::VehicleWheelSide
+  //! Reads the side of a wheel from the top of the stack. Scripts count wheels
+  //! from 1.
+  auto ParseVehicleWheelSide(lua_State* state, const int wheel_number)
+    -> physics::vehicle::VehicleWheelSide
   {
-    const auto* side_text = luaL_checkstring(state, side_stack_index);
+    const auto* side_text = luaL_checkstring(state, -1);
     const auto side = std::string_view(side_text == nullptr ? "" : side_text);
     if (side == "left") {
       return physics::vehicle::VehicleWheelSide::kLeft;
@@ -142,7 +150,7 @@ namespace {
       return physics::vehicle::VehicleWheelSide::kRight;
     }
     luaL_error(
-      state, "vehicle.wheels[%d].side must be 'left'|'right'", wheel_index + 1);
+      state, "vehicle.wheels[%d].side must be 'left'|'right'", wheel_number);
   }
 
   auto ParseVehicleDesc(lua_State* state, const int arg_index,
@@ -169,7 +177,8 @@ namespace {
     wheel_descs_storage.clear();
     wheel_descs_storage.reserve(wheel_count);
     for (size_t i = 0; i < wheel_count; ++i) {
-      lua_rawgeti(state, wheels_index, static_cast<int>(i + 1U));
+      const auto wheel_number = static_cast<int>(i + 1U);
+      lua_rawgeti(state, wheels_index, wheel_number);
       const auto wheel_index = lua_absindex(state, -1);
       luaL_checktype(state, wheel_index, LUA_TTABLE);
 
@@ -181,14 +190,14 @@ namespace {
       const auto axle_index_raw = luaL_checkinteger(state, -1);
       lua_pop(state, 1);
       if (axle_index_raw < 0
-        || axle_index_raw
-          > static_cast<lua_Integer>(std::numeric_limits<uint16_t>::max())) {
-        luaL_error(
-          state, "vehicle.wheels[%d].axle_index must be in [0, 65535]", i + 1);
+        || std::cmp_greater(
+          axle_index_raw, std::numeric_limits<uint16_t>::max())) {
+        luaL_error(state, "vehicle.wheels[%d].axle_index must be in [0, 65535]",
+          wheel_number);
       }
 
       lua_getfield(state, wheel_index, "side");
-      const auto side = ParseVehicleWheelSide(state, static_cast<int>(i), -1);
+      const auto side = ParseVehicleWheelSide(state, wheel_number);
       lua_pop(state, 1);
 
       wheel_descs_storage.push_back(physics::vehicle::VehicleWheelDesc {
@@ -205,8 +214,8 @@ namespace {
     size_t blob_size = 0U;
     const auto* blob_data
       = luaL_checklstring(state, blob_stack_index, &blob_size);
-    constraint_blob_storage.assign(reinterpret_cast<const uint8_t*>(blob_data),
-      reinterpret_cast<const uint8_t*>(blob_data) + blob_size);
+    const auto blob = std::string_view(blob_data, blob_size);
+    constraint_blob_storage.assign(blob.begin(), blob.end());
     lua_pop(state, 1);
     if (constraint_blob_storage.empty()) {
       luaL_error(state, "vehicle.constraint_settings_blob must not be empty");
@@ -228,14 +237,14 @@ namespace {
     luaL_checktype(state, input_index, LUA_TTABLE);
     ValidateVehicleInputKeys(state, input_index);
     return physics::vehicle::VehicleControlInput {
-      .forward
-      = ParseClampedFinite(state, input_index, "forward", -1.0F, 1.0F, 0.0F),
+      .forward = ParseControl(
+        state, input_index, "forward", { .min = -1.0F, .max = 1.0F }),
       .brake
-      = ParseClampedFinite(state, input_index, "brake", 0.0F, 1.0F, 0.0F),
-      .steering
-      = ParseClampedFinite(state, input_index, "steering", -1.0F, 1.0F, 0.0F),
-      .hand_brake
-      = ParseClampedFinite(state, input_index, "hand_brake", 0.0F, 1.0F, 0.0F),
+      = ParseControl(state, input_index, "brake", { .min = 0.0F, .max = 1.0F }),
+      .steering = ParseControl(
+        state, input_index, "steering", { .min = -1.0F, .max = 1.0F }),
+      .hand_brake = ParseControl(
+        state, input_index, "hand_brake", { .min = 0.0F, .max = 1.0F }),
     };
   }
 
@@ -248,7 +257,7 @@ namespace {
       return 1;
     }
 
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     const auto world_id_opt = GetPhysicsWorldId(state);
     if (physics_module == nullptr || !world_id_opt.has_value()) {
       lua_pushnil(state);
@@ -276,14 +285,14 @@ namespace {
     if (RejectMutationOutsideGameplayWithBool(state, "destroy")) {
       return 1;
     }
-    const auto* handle = CheckAggregateHandle(state, 1);
-    auto* physics_module = GetPhysicsModule(state);
+    const auto& handle = CheckAggregateHandle(state, 1);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
     }
     const auto result = physics_module->Vehicles().DestroyVehicle(
-      handle->world_id, handle->aggregate_id);
+      handle.world_id, handle.aggregate_id);
     lua_pushboolean(state, result.has_value() ? 1 : 0);
     return 1;
   }
@@ -314,13 +323,13 @@ namespace {
       return 1;
     }
 
-    const auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
     }
 
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     const auto world_id_opt = GetPhysicsWorldId(state);
     if (physics_module == nullptr || !world_id_opt.has_value()) {
       lua_pushnil(state);
@@ -337,13 +346,13 @@ namespace {
       return 1;
     }
 
-    const auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr || !node->IsAlive()) {
       lua_pushnil(state);
       return 1;
     }
 
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     const auto world_id_opt = GetPhysicsWorldId(state);
     if (physics_module == nullptr || !world_id_opt.has_value()) {
       lua_pushnil(state);
@@ -381,14 +390,14 @@ namespace {
       return 1;
     }
     const auto input = ParseVehicleControlInput(state, 2);
-    const auto* handle = CheckAggregateHandle(state, 1);
-    auto* physics_module = GetPhysicsModule(state);
+    const auto& handle = CheckAggregateHandle(state, 1);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
     }
     const auto result = physics_module->Vehicles().SetControlInput(
-      handle->world_id, handle->aggregate_id, input);
+      handle.world_id, handle.aggregate_id, input);
     lua_pushboolean(state, result.has_value() ? 1 : 0);
     return 1;
   }
@@ -398,14 +407,14 @@ namespace {
     if (RejectFixedSimulationWithNil(state, "get_state")) {
       return 1;
     }
-    const auto* handle = CheckAggregateHandle(state, 1);
-    auto* physics_module = GetPhysicsModule(state);
+    const auto& handle = CheckAggregateHandle(state, 1);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushnil(state);
       return 1;
     }
     const auto result = physics_module->Vehicles().GetState(
-      handle->world_id, handle->aggregate_id);
+      handle.world_id, handle.aggregate_id);
     if (!result.has_value()) {
       lua_pushnil(state);
       return 1;
@@ -424,14 +433,14 @@ namespace {
     if (RejectFixedSimulationWithNil(state, "get_authority")) {
       return 1;
     }
-    const auto* handle = CheckAggregateHandle(state, 1);
-    auto* physics_module = GetPhysicsModule(state);
+    const auto& handle = CheckAggregateHandle(state, 1);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushnil(state);
       return 1;
     }
     const auto result = physics_module->Vehicles().GetAuthority(
-      handle->world_id, handle->aggregate_id);
+      handle.world_id, handle.aggregate_id);
     if (!result.has_value()) {
       lua_pushnil(state);
       return 1;
@@ -450,7 +459,7 @@ namespace {
           state, "flush_structural_changes")) {
       return 1;
     }
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     const auto world_id_opt = GetPhysicsWorldId(state);
     if (physics_module == nullptr || !world_id_opt.has_value()) {
       lua_pushnil(state);

@@ -104,7 +104,7 @@ namespace {
       return 1;
     }
 
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_createtable(state, 0, 0);
       return 1;

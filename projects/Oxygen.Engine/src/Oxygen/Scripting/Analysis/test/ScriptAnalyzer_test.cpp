@@ -174,7 +174,7 @@ NOLINT_TEST_F(ScriptAnalyzerTest, SyntaxErrorIsReported)
   EXPECT_FALSE(analysis.has_declaration);
   EXPECT_TRUE(analysis.HasErrors());
   ASSERT_THAT(Codes(analysis), ElementsAre(DiagnosticCode::kSyntaxError));
-  const auto* const span = analysis.diagnostics.front().PrimarySpan();
+  const auto span = analysis.diagnostics.front().PrimarySpan();
   ASSERT_NE(span, nullptr);
   EXPECT_EQ(span->source_name, kSourceName);
   EXPECT_GE(span->begin.line, 1U);
@@ -199,7 +199,7 @@ NOLINT_TEST_F(ScriptAnalyzerTest, ComputedValueIsRejectedAtTheExpression)
   ASSERT_THAT(Codes(analysis), ElementsAre(DiagnosticCode::kValueNotLiteral));
   const auto& diagnostic = analysis.diagnostics.front();
   EXPECT_EQ(diagnostic.message, "parameter default must be a literal value");
-  const auto* const span = diagnostic.PrimarySpan();
+  const auto span = diagnostic.PrimarySpan();
   ASSERT_NE(span, nullptr);
   const auto column = static_cast<uint32_t>(kLine.find("base")) + 1U;
   EXPECT_EQ(span->begin, (SourcePosition { .line = 4, .column = column }));

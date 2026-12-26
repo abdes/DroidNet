@@ -550,10 +550,10 @@ namespace {
     //! The scene that supplied a value: an occurrence's scene; null for a
     //! host, which supplies no scene (`data::kRequester`).
     [[nodiscard]] auto SupplierOf(const data::ChangeSupplier supplier) const
-      -> const data::SceneAsset*
+      -> observer_ptr<const data::SceneAsset>
     {
       return supplier < composed_.occurrences.size()
-        ? composed_.occurrences.at(supplier).scene.get()
+        ? observer_ptr { composed_.occurrences.at(supplier).scene.get() }
         : nullptr;
     }
 
@@ -588,7 +588,7 @@ namespace {
           issue.node_index, std::move(message));
       }
       for (const auto& unresolved : composed_.unresolved) {
-        const auto* supplier = SupplierOf(unresolved.supplier);
+        const auto supplier = SupplierOf(unresolved.supplier);
         Issue(supplier != nullptr ? supplier->GetAssetKey() : data::AssetKey {},
           issue_codes::kChangeUnresolved,
           supplier != nullptr ? std::optional { unresolved.instance_root }
@@ -726,7 +726,7 @@ namespace {
     {
       using data::schema::OverrideId;
       const auto& record = entry.record;
-      const auto* supplier = SupplierOf(entry.supplier);
+      const auto supplier = SupplierOf(entry.supplier);
       const auto* property
         = data::schema::FindOverrideProperty(record.override_id);
       DCHECK_NOTNULL_F(property);

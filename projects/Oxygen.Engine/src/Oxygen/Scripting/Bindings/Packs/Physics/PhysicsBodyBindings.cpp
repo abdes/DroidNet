@@ -122,9 +122,9 @@ namespace {
 
     lua_getfield(state, desc_index, "shape_id");
     if (lua_isnil(state, -1) == 0) {
-      const auto* shape_id = CheckShapeId(state, -1);
+      const auto& shape_id = CheckShapeId(state, -1);
       const auto shape_result
-        = physics_module.Shapes().GetShapeDesc(shape_id->shape_id);
+        = physics_module.Shapes().GetShapeDesc(shape_id.shape_id);
       if (!shape_result.has_value()) {
         lua_pop(state, 1);
         luaL_error(state, "invalid shape_id in body descriptor");
@@ -290,22 +290,22 @@ namespace {
       return 1;
     }
 
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     const auto world_id_opt = GetPhysicsWorldId(state);
     if (physics_module == nullptr || !world_id_opt.has_value()) {
       lua_pushnil(state);
       return 1;
     }
 
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
     }
     const auto desc = ParseBodyDesc(state, 2, *physics_module);
 
-    const auto body = physics::ScenePhysics::AttachRigidBody(
-      observer_ptr<physics::PhysicsModule> { physics_module }, *node, desc);
+    const auto body
+      = physics::ScenePhysics::AttachRigidBody(physics_module, *node, desc);
     if (!body.has_value()) {
       lua_pushnil(state);
       return 1;
@@ -321,22 +321,21 @@ namespace {
     if (RejectFixedSimulationWithNil(state, "get")) {
       return 1;
     }
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
     }
 
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     const auto world_id_opt = GetPhysicsWorldId(state);
     if (physics_module == nullptr || !world_id_opt.has_value()) {
       lua_pushnil(state);
       return 1;
     }
 
-    const auto body = physics::ScenePhysics::GetRigidBody(
-      observer_ptr<physics::PhysicsModule> { physics_module },
-      node->GetHandle());
+    const auto body
+      = physics::ScenePhysics::GetRigidBody(physics_module, node->GetHandle());
     if (!body.has_value()) {
       lua_pushnil(state);
       return 1;
@@ -352,8 +351,8 @@ namespace {
     if (RejectFixedSimulationWithNil(state, "get_id")) {
       return 1;
     }
-    const auto* handle = CheckBodyHandle(state, 1);
-    return PushBodyId(state, handle->body_id);
+    const auto& handle = CheckBodyHandle(state, 1);
+    return PushBodyId(state, handle.body_id);
   }
 
   auto LuaBodyHandleGetBodyType(lua_State* state) -> int
@@ -361,8 +360,8 @@ namespace {
     if (RejectFixedSimulationWithNil(state, "get_body_type")) {
       return 1;
     }
-    const auto* handle = CheckBodyHandle(state, 1);
-    lua_pushstring(state, physics::body::to_string(handle->body_type));
+    const auto& handle = CheckBodyHandle(state, 1);
+    lua_pushstring(state, physics::body::to_string(handle.body_type));
     return 1;
   }
 
@@ -371,15 +370,15 @@ namespace {
     if (RejectFixedSimulationWithNil(state, "get_position")) {
       return 1;
     }
-    const auto* handle = CheckBodyHandle(state, 1);
-    auto* physics_module = GetPhysicsModule(state);
+    const auto& handle = CheckBodyHandle(state, 1);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushnil(state);
       return 1;
     }
     return PushBodyResultOrNil(state,
       physics_module->Bodies().GetBodyPosition(
-        handle->world_id, handle->body_id));
+        handle.world_id, handle.body_id));
   }
 
   auto LuaBodyHandleGetRotation(lua_State* state) -> int
@@ -387,14 +386,14 @@ namespace {
     if (RejectFixedSimulationWithNil(state, "get_rotation")) {
       return 1;
     }
-    const auto* handle = CheckBodyHandle(state, 1);
-    auto* physics_module = GetPhysicsModule(state);
+    const auto& handle = CheckBodyHandle(state, 1);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushnil(state);
       return 1;
     }
     const auto result = physics_module->Bodies().GetBodyRotation(
-      handle->world_id, handle->body_id);
+      handle.world_id, handle.body_id);
     if (!result.has_value()) {
       lua_pushnil(state);
       return 1;
@@ -408,15 +407,15 @@ namespace {
     if (RejectFixedSimulationWithNil(state, "get_linear_velocity")) {
       return 1;
     }
-    const auto* handle = CheckBodyHandle(state, 1);
-    auto* physics_module = GetPhysicsModule(state);
+    const auto& handle = CheckBodyHandle(state, 1);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushnil(state);
       return 1;
     }
     return PushBodyResultOrNil(state,
       physics_module->Bodies().GetLinearVelocity(
-        handle->world_id, handle->body_id));
+        handle.world_id, handle.body_id));
   }
 
   auto LuaBodyHandleGetAngularVelocity(lua_State* state) -> int
@@ -424,15 +423,15 @@ namespace {
     if (RejectFixedSimulationWithNil(state, "get_angular_velocity")) {
       return 1;
     }
-    const auto* handle = CheckBodyHandle(state, 1);
-    auto* physics_module = GetPhysicsModule(state);
+    const auto& handle = CheckBodyHandle(state, 1);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushnil(state);
       return 1;
     }
     return PushBodyResultOrNil(state,
       physics_module->Bodies().GetAngularVelocity(
-        handle->world_id, handle->body_id));
+        handle.world_id, handle.body_id));
   }
 
   auto PushBoolResult(
@@ -443,13 +442,13 @@ namespace {
   }
 
   auto RejectStaticMutation(lua_State* state, const char* op_name,
-    const PhysicsBodyHandleUserdata* handle) -> bool
+    const PhysicsBodyHandleUserdata& handle) -> bool
   {
-    if (handle->body_type != physics::body::BodyType::kStatic) {
+    if (handle.body_type != physics::body::BodyType::kStatic) {
       return false;
     }
     LOG_F(WARNING, "physics.body.{} rejected for static body {}", op_name,
-      handle->body_id);
+      handle.body_id);
     lua_pushboolean(state, 0);
     return true;
   }
@@ -463,7 +462,7 @@ namespace {
       lua_pushboolean(state, 0);
       return 1;
     }
-    const auto* handle = CheckBodyHandle(state, 1);
+    const auto& handle = CheckBodyHandle(state, 1);
     if (RejectStaticMutation(state, "set_linear_velocity", handle)) {
       return 1;
     }
@@ -472,14 +471,14 @@ namespace {
       luaL_error(
         state, "physics.body_handle.set_linear_velocity expects vec3 velocity");
     }
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
     }
     return PushBoolResult(state,
       physics_module->Bodies().SetLinearVelocity(
-        handle->world_id, handle->body_id, velocity));
+        handle.world_id, handle.body_id, velocity));
   }
 
   auto LuaBodyHandleSetAngularVelocity(lua_State* state) -> int
@@ -491,7 +490,7 @@ namespace {
       lua_pushboolean(state, 0);
       return 1;
     }
-    const auto* handle = CheckBodyHandle(state, 1);
+    const auto& handle = CheckBodyHandle(state, 1);
     if (RejectStaticMutation(state, "set_angular_velocity", handle)) {
       return 1;
     }
@@ -500,14 +499,14 @@ namespace {
       luaL_error(state,
         "physics.body_handle.set_angular_velocity expects vec3 velocity");
     }
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
     }
     return PushBoolResult(state,
       physics_module->Bodies().SetAngularVelocity(
-        handle->world_id, handle->body_id, velocity));
+        handle.world_id, handle.body_id, velocity));
   }
 
   auto LuaBodyHandleAddForce(lua_State* state) -> int
@@ -519,7 +518,7 @@ namespace {
       lua_pushboolean(state, 0);
       return 1;
     }
-    const auto* handle = CheckBodyHandle(state, 1);
+    const auto& handle = CheckBodyHandle(state, 1);
     if (RejectStaticMutation(state, "add_force", handle)) {
       return 1;
     }
@@ -527,14 +526,14 @@ namespace {
     if (!TryCheckVec3(state, 2, force)) {
       luaL_error(state, "physics.body_handle.add_force expects vec3 force");
     }
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
     }
     return PushBoolResult(state,
       physics_module->Bodies().AddForce(
-        handle->world_id, handle->body_id, force));
+        handle.world_id, handle.body_id, force));
   }
 
   auto LuaBodyHandleAddImpulse(lua_State* state) -> int
@@ -546,7 +545,7 @@ namespace {
       lua_pushboolean(state, 0);
       return 1;
     }
-    const auto* handle = CheckBodyHandle(state, 1);
+    const auto& handle = CheckBodyHandle(state, 1);
     if (RejectStaticMutation(state, "add_impulse", handle)) {
       return 1;
     }
@@ -554,14 +553,14 @@ namespace {
     if (!TryCheckVec3(state, 2, impulse)) {
       luaL_error(state, "physics.body_handle.add_impulse expects vec3 impulse");
     }
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
     }
     return PushBoolResult(state,
       physics_module->Bodies().AddImpulse(
-        handle->world_id, handle->body_id, impulse));
+        handle.world_id, handle.body_id, impulse));
   }
 
   auto LuaBodyHandleAddTorque(lua_State* state) -> int
@@ -573,7 +572,7 @@ namespace {
       lua_pushboolean(state, 0);
       return 1;
     }
-    const auto* handle = CheckBodyHandle(state, 1);
+    const auto& handle = CheckBodyHandle(state, 1);
     if (RejectStaticMutation(state, "add_torque", handle)) {
       return 1;
     }
@@ -581,14 +580,14 @@ namespace {
     if (!TryCheckVec3(state, 2, torque)) {
       luaL_error(state, "physics.body_handle.add_torque expects vec3 torque");
     }
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
     }
     return PushBoolResult(state,
       physics_module->Bodies().AddTorque(
-        handle->world_id, handle->body_id, torque));
+        handle.world_id, handle.body_id, torque));
   }
 
   auto LuaBodyHandleAddShape(lua_State* state) -> int
@@ -605,8 +604,8 @@ namespace {
       return 1;
     }
 
-    const auto* handle = CheckBodyHandle(state, 1);
-    const auto* shape_id = CheckShapeId(state, 2);
+    const auto& handle = CheckBodyHandle(state, 1);
+    const auto& shape_id = CheckShapeId(state, 2);
     Vec3 local_position { 0.0F, 0.0F, 0.0F };
     Quat local_rotation { 1.0F, 0.0F, 0.0F, 0.0F };
     if (lua_isnoneornil(state, 3) == 0) {
@@ -616,7 +615,7 @@ namespace {
       }
     }
     if (lua_isnoneornil(state, 4) == 0) {
-      const auto* q = TryCheckQuat(state, 4);
+      const auto q = TryCheckQuat(state, 4);
       if (q == nullptr) {
         luaL_error(
           state, "physics.body_handle.add_shape local_rotation must be quat");
@@ -624,14 +623,14 @@ namespace {
       local_rotation = Quat { q->w, q->x, q->y, q->z };
     }
 
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushnil(state);
       return 1;
     }
 
-    const auto result = physics_module->Bodies().AddBodyShape(handle->world_id,
-      handle->body_id, shape_id->shape_id, local_position, local_rotation);
+    const auto result = physics_module->Bodies().AddBodyShape(handle.world_id,
+      handle.body_id, shape_id.shape_id, local_position, local_rotation);
     if (!result.has_value()) {
       lua_pushnil(state);
       return 1;
@@ -653,16 +652,16 @@ namespace {
       return 1;
     }
 
-    const auto* handle = CheckBodyHandle(state, 1);
-    const auto* shape_instance = CheckShapeInstanceId(state, 2);
-    auto* physics_module = GetPhysicsModule(state);
+    const auto& handle = CheckBodyHandle(state, 1);
+    const auto& shape_instance = CheckShapeInstanceId(state, 2);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
     }
 
     const auto result = physics_module->Bodies().RemoveBodyShape(
-      handle->world_id, handle->body_id, shape_instance->shape_instance_id);
+      handle.world_id, handle.body_id, shape_instance.shape_instance_id);
     lua_pushboolean(state, result.has_value() ? 1 : 0);
     return 1;
   }

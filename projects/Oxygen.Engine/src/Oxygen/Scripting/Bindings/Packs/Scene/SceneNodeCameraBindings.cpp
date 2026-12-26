@@ -190,7 +190,7 @@ namespace {
 
   auto SceneNodeCamera(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -205,7 +205,7 @@ namespace {
 
   auto SceneNodeAttachPerspectiveCamera(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     auto camera = scene::PerspectiveCameraSettings {};
     const bool valid = node != nullptr
       && (lua_istable(state, 2) == 0 || TryReadPerspective(state, 2, camera));
@@ -217,7 +217,7 @@ namespace {
 
   auto SceneNodeAttachOrthographicCamera(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     auto camera = scene::OrthographicCameraSettings {};
     if (lua_istable(state, 2) != 0) {
       (void)TryReadExtents(state, 2, camera);
@@ -230,7 +230,7 @@ namespace {
 
   auto SceneNodeDetachCamera(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -241,7 +241,7 @@ namespace {
 
   auto SceneNodeHasCamera(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -252,7 +252,7 @@ namespace {
 
   auto SceneNodeCameraType(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -271,7 +271,7 @@ namespace {
 
   auto SceneNodeCameraGetPerspective(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -299,7 +299,7 @@ namespace {
 
   auto SceneNodeCameraSetPerspective(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     bool accepted = false;
     if (node != nullptr && lua_istable(state, 2) != 0) {
       if (const auto camera = node->GetCameraAs<scene::PerspectiveCamera>()) {
@@ -314,7 +314,7 @@ namespace {
 
   auto SceneNodeCameraGetOrthographic(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -343,7 +343,7 @@ namespace {
 
   auto SceneNodeCameraSetOrthographic(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     bool accepted = false;
     if (node != nullptr && lua_istable(state, 2) != 0) {
       if (const auto camera = node->GetCameraAs<scene::OrthographicCamera>()) {
@@ -358,7 +358,7 @@ namespace {
 
   auto SceneNodeCameraGetViewport(lua_State* state) -> int
   {
-    const auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     const bool pushed = node != nullptr
       && node->VisitCamera([state](auto /*camera*/, const auto& now) -> bool {
            const auto& viewport = now.GetViewport();
@@ -372,7 +372,7 @@ namespace {
 
   auto SceneNodeCameraSetViewport(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     auto viewport = std::optional<ViewPort> {};
     bool valid = node != nullptr;
     if (lua_isnil(state, 2) == 0) {
@@ -389,7 +389,7 @@ namespace {
 
   auto SceneNodeCameraGetExposure(lua_State* state) -> int
   {
-    const auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     const bool pushed = node != nullptr
       && node->VisitCamera([state](auto /*camera*/, const auto& now) -> bool {
            return PushExposure(state, now.Exposure()) == 1;
@@ -402,7 +402,7 @@ namespace {
 
   auto SceneNodeCameraSetExposure(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     const bool accepted = node != nullptr && lua_type(state, 2) == LUA_TTABLE
       && node->VisitCamera([state](auto camera, const auto& now) -> bool {
            auto exposure = now.Exposure();
@@ -415,7 +415,7 @@ namespace {
 
   template <auto Getter> auto CameraGetPerspectiveFloat(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -431,7 +431,7 @@ namespace {
 
   template <auto Field> auto CameraSetPerspectiveFloat(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;

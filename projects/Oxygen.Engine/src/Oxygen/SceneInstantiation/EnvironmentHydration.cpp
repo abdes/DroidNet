@@ -12,6 +12,7 @@
 #include <vector>
 
 #include <Oxygen/Base/Logging.h>
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Content/IAssetLoader.h>
 #include <Oxygen/Content/ResourceKey.h>
 #include <Oxygen/Core/Constants.h>
@@ -41,9 +42,12 @@ namespace {
 
   //! The record, when it is present and enabled.
   template <typename Record>
-  auto Enabled(const std::optional<Record>& record) -> const Record*
+  auto Enabled(const std::optional<Record>& record)
+    -> observer_ptr<const Record>
   {
-    return record.has_value() && record->enabled != 0U ? &*record : nullptr;
+    return record.has_value() && record->enabled != 0U
+      ? observer_ptr { &*record }
+      : nullptr;
   }
 
   auto ToVec3(const float (&rgb)[3]) -> Vec3 // NOLINT(*-avoid-c-arrays)
@@ -291,7 +295,7 @@ auto HydrateEnvironment(scene::Scene& target,
   auto refusals = std::vector<scene::EditError> {};
   // Gives the scene the system of an enabled record, and otherwise none.
   const auto apply
-    = [&](auto system, const auto* record, const auto&... bindings) -> void {
+    = [&](auto system, const auto record, const auto&... bindings) -> void {
     if (record == nullptr) {
       system.Detach();
       return;
@@ -305,8 +309,8 @@ auto HydrateEnvironment(scene::Scene& target,
   const auto background = source_asset.TryGetBackgroundEnvironment();
   const auto atmosphere = source_asset.TryGetSkyAtmosphereEnvironment();
   const auto clouds = source_asset.TryGetVolumetricCloudsEnvironment();
-  const auto* const atmosphere_record = Enabled(atmosphere);
-  const auto* sky_sphere_record = Enabled(sky_sphere_binding);
+  const auto atmosphere_record = Enabled(atmosphere);
+  auto sky_sphere_record = Enabled(sky_sphere_binding);
   if (atmosphere_record != nullptr && sky_sphere_record != nullptr) {
     LOG_F(WARNING,
       "Both SkyAtmosphere and SkySphere are enabled in the scene. They are "
@@ -321,7 +325,7 @@ auto HydrateEnvironment(scene::Scene& target,
   apply(target.GetSkyLight(), Enabled(sky_light_binding),
     textures.sky_light_cubemap);
   apply(target.GetVolumetricClouds(), Enabled(clouds));
-  const auto* const post = Enabled(post_record);
+  const auto post = Enabled(post_record);
   apply(target.GetPostProcessVolume(), post,
     source_asset.GetPostProcessCompensationCurve(), textures.metering_mask);
   if (post != nullptr) {

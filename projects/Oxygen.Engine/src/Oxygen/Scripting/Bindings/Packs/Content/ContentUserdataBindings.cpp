@@ -24,23 +24,23 @@ namespace oxygen::scripting::bindings {
 namespace {
 
   auto CheckTextureResourceUserdata(lua_State* state, const int arg_index)
-    -> TextureResourceUserdata*
+    -> TextureResourceUserdata&
   {
-    return static_cast<TextureResourceUserdata*>(
+    return *static_cast<TextureResourceUserdata*>(
       luaL_checkudata(state, arg_index, kTextureResourceMetatableName));
   }
 
   auto CheckBufferResourceUserdata(lua_State* state, const int arg_index)
-    -> BufferResourceUserdata*
+    -> BufferResourceUserdata&
   {
-    return static_cast<BufferResourceUserdata*>(
+    return *static_cast<BufferResourceUserdata*>(
       luaL_checkudata(state, arg_index, kBufferResourceMetatableName));
   }
 
   auto CheckAssetUserdata(lua_State* state, const int arg_index,
-    const char* metatable_name) -> AssetUserdata*
+    const char* metatable_name) -> AssetUserdata&
   {
-    return static_cast<AssetUserdata*>(
+    return *static_cast<AssetUserdata*>(
       luaL_checkudata(state, arg_index, metatable_name));
   }
 
@@ -64,15 +64,15 @@ namespace {
 
   auto TextureIsValid(lua_State* state) -> int
   {
-    const auto* userdata = CheckTextureResourceUserdata(state, 1);
-    lua_pushboolean(state, userdata->resource != nullptr ? 1 : 0);
+    const auto& userdata = CheckTextureResourceUserdata(state, 1);
+    lua_pushboolean(state, userdata.resource != nullptr ? 1 : 0);
     return 1;
   }
 
   auto TextureKey(lua_State* state) -> int
   {
-    const auto* userdata = CheckTextureResourceUserdata(state, 1);
-    lua_pushinteger(state, static_cast<lua_Integer>(userdata->key.get()));
+    const auto& userdata = CheckTextureResourceUserdata(state, 1);
+    lua_pushinteger(state, static_cast<lua_Integer>(userdata.key.get()));
     return 1;
   }
 
@@ -84,23 +84,23 @@ namespace {
 
   auto TextureToString(lua_State* state) -> int
   {
-    const auto* userdata = CheckTextureResourceUserdata(state, 1);
-    const auto text = ResourceToString("TextureResource", userdata->key);
+    const auto& userdata = CheckTextureResourceUserdata(state, 1);
+    const auto text = ResourceToString("TextureResource", userdata.key);
     lua_pushlstring(state, text.c_str(), text.size());
     return 1;
   }
 
   auto BufferIsValid(lua_State* state) -> int
   {
-    const auto* userdata = CheckBufferResourceUserdata(state, 1);
-    lua_pushboolean(state, userdata->resource != nullptr ? 1 : 0);
+    const auto& userdata = CheckBufferResourceUserdata(state, 1);
+    lua_pushboolean(state, userdata.resource != nullptr ? 1 : 0);
     return 1;
   }
 
   auto BufferKey(lua_State* state) -> int
   {
-    const auto* userdata = CheckBufferResourceUserdata(state, 1);
-    lua_pushinteger(state, static_cast<lua_Integer>(userdata->key.get()));
+    const auto& userdata = CheckBufferResourceUserdata(state, 1);
+    lua_pushinteger(state, static_cast<lua_Integer>(userdata.key.get()));
     return 1;
   }
 
@@ -112,29 +112,29 @@ namespace {
 
   auto BufferToString(lua_State* state) -> int
   {
-    const auto* userdata = CheckBufferResourceUserdata(state, 1);
-    const auto text = ResourceToString("BufferResource", userdata->key);
+    const auto& userdata = CheckBufferResourceUserdata(state, 1);
+    const auto text = ResourceToString("BufferResource", userdata.key);
     lua_pushlstring(state, text.c_str(), text.size());
     return 1;
   }
 
   auto MaterialIsValid(lua_State* state) -> int
   {
-    const auto* userdata
+    const auto& userdata
       = CheckAssetUserdata(state, 1, kMaterialAssetMetatableName);
-    lua_pushboolean(state, userdata->material != nullptr ? 1 : 0);
+    lua_pushboolean(state, userdata.material != nullptr ? 1 : 0);
     return 1;
   }
 
   auto MaterialGuid(lua_State* state) -> int
   {
-    const auto* userdata
+    const auto& userdata
       = CheckAssetUserdata(state, 1, kMaterialAssetMetatableName);
-    if (userdata->material == nullptr) {
+    if (userdata.material == nullptr) {
       lua_pushnil(state);
       return 1;
     }
-    const auto guid = data::to_string(userdata->material->GetAssetKey());
+    const auto guid = data::to_string(userdata.material->GetAssetKey());
     lua_pushlstring(state, guid.c_str(), guid.size());
     return 1;
   }
@@ -147,35 +147,35 @@ namespace {
 
   auto MaterialToString(lua_State* state) -> int
   {
-    const auto* userdata
+    const auto& userdata
       = CheckAssetUserdata(state, 1, kMaterialAssetMetatableName);
-    if (userdata->material == nullptr) {
+    if (userdata.material == nullptr) {
       lua_pushliteral(state, "MaterialAsset(nil)");
       return 1;
     }
     const auto text
-      = AssetToString("MaterialAsset", userdata->material->GetAssetKey());
+      = AssetToString("MaterialAsset", userdata.material->GetAssetKey());
     lua_pushlstring(state, text.c_str(), text.size());
     return 1;
   }
 
   auto GeometryIsValid(lua_State* state) -> int
   {
-    const auto* userdata
+    const auto& userdata
       = CheckAssetUserdata(state, 1, kGeometryAssetMetatableName);
-    lua_pushboolean(state, userdata->geometry != nullptr ? 1 : 0);
+    lua_pushboolean(state, userdata.geometry != nullptr ? 1 : 0);
     return 1;
   }
 
   auto GeometryGuid(lua_State* state) -> int
   {
-    const auto* userdata
+    const auto& userdata
       = CheckAssetUserdata(state, 1, kGeometryAssetMetatableName);
-    if (userdata->geometry == nullptr) {
+    if (userdata.geometry == nullptr) {
       lua_pushnil(state);
       return 1;
     }
-    const auto guid = data::to_string(userdata->geometry->GetAssetKey());
+    const auto guid = data::to_string(userdata.geometry->GetAssetKey());
     lua_pushlstring(state, guid.c_str(), guid.size());
     return 1;
   }
@@ -188,35 +188,35 @@ namespace {
 
   auto GeometryToString(lua_State* state) -> int
   {
-    const auto* userdata
+    const auto& userdata
       = CheckAssetUserdata(state, 1, kGeometryAssetMetatableName);
-    if (userdata->geometry == nullptr) {
+    if (userdata.geometry == nullptr) {
       lua_pushliteral(state, "GeometryAsset(nil)");
       return 1;
     }
     const auto text
-      = AssetToString("GeometryAsset", userdata->geometry->GetAssetKey());
+      = AssetToString("GeometryAsset", userdata.geometry->GetAssetKey());
     lua_pushlstring(state, text.c_str(), text.size());
     return 1;
   }
 
   auto ScriptIsValid(lua_State* state) -> int
   {
-    const auto* userdata
+    const auto& userdata
       = CheckAssetUserdata(state, 1, kScriptAssetMetatableName);
-    lua_pushboolean(state, userdata->script != nullptr ? 1 : 0);
+    lua_pushboolean(state, userdata.script != nullptr ? 1 : 0);
     return 1;
   }
 
   auto ScriptGuid(lua_State* state) -> int
   {
-    const auto* userdata
+    const auto& userdata
       = CheckAssetUserdata(state, 1, kScriptAssetMetatableName);
-    if (userdata->script == nullptr) {
+    if (userdata.script == nullptr) {
       lua_pushnil(state);
       return 1;
     }
-    const auto guid = data::to_string(userdata->script->GetAssetKey());
+    const auto guid = data::to_string(userdata.script->GetAssetKey());
     lua_pushlstring(state, guid.c_str(), guid.size());
     return 1;
   }
@@ -229,35 +229,35 @@ namespace {
 
   auto ScriptToString(lua_State* state) -> int
   {
-    const auto* userdata
+    const auto& userdata
       = CheckAssetUserdata(state, 1, kScriptAssetMetatableName);
-    if (userdata->script == nullptr) {
+    if (userdata.script == nullptr) {
       lua_pushliteral(state, "ScriptAsset(nil)");
       return 1;
     }
     const auto text
-      = AssetToString("ScriptAsset", userdata->script->GetAssetKey());
+      = AssetToString("ScriptAsset", userdata.script->GetAssetKey());
     lua_pushlstring(state, text.c_str(), text.size());
     return 1;
   }
 
   auto InputActionIsValid(lua_State* state) -> int
   {
-    const auto* userdata
+    const auto& userdata
       = CheckAssetUserdata(state, 1, kInputActionAssetMetatableName);
-    lua_pushboolean(state, userdata->input_action != nullptr ? 1 : 0);
+    lua_pushboolean(state, userdata.input_action != nullptr ? 1 : 0);
     return 1;
   }
 
   auto InputActionGuid(lua_State* state) -> int
   {
-    const auto* userdata
+    const auto& userdata
       = CheckAssetUserdata(state, 1, kInputActionAssetMetatableName);
-    if (userdata->input_action == nullptr) {
+    if (userdata.input_action == nullptr) {
       lua_pushnil(state);
       return 1;
     }
-    const auto guid = data::to_string(userdata->input_action->GetAssetKey());
+    const auto guid = data::to_string(userdata.input_action->GetAssetKey());
     lua_pushlstring(state, guid.c_str(), guid.size());
     return 1;
   }
@@ -270,36 +270,36 @@ namespace {
 
   auto InputActionToString(lua_State* state) -> int
   {
-    const auto* userdata
+    const auto& userdata
       = CheckAssetUserdata(state, 1, kInputActionAssetMetatableName);
-    if (userdata->input_action == nullptr) {
+    if (userdata.input_action == nullptr) {
       lua_pushliteral(state, "InputActionAsset(nil)");
       return 1;
     }
-    const auto text = AssetToString(
-      "InputActionAsset", userdata->input_action->GetAssetKey());
+    const auto text
+      = AssetToString("InputActionAsset", userdata.input_action->GetAssetKey());
     lua_pushlstring(state, text.c_str(), text.size());
     return 1;
   }
 
   auto InputMappingContextIsValid(lua_State* state) -> int
   {
-    const auto* userdata
+    const auto& userdata
       = CheckAssetUserdata(state, 1, kInputMappingContextAssetMetatableName);
-    lua_pushboolean(state, userdata->input_mapping_context != nullptr ? 1 : 0);
+    lua_pushboolean(state, userdata.input_mapping_context != nullptr ? 1 : 0);
     return 1;
   }
 
   auto InputMappingContextGuid(lua_State* state) -> int
   {
-    const auto* userdata
+    const auto& userdata
       = CheckAssetUserdata(state, 1, kInputMappingContextAssetMetatableName);
-    if (userdata->input_mapping_context == nullptr) {
+    if (userdata.input_mapping_context == nullptr) {
       lua_pushnil(state);
       return 1;
     }
     const auto guid
-      = data::to_string(userdata->input_mapping_context->GetAssetKey());
+      = data::to_string(userdata.input_mapping_context->GetAssetKey());
     lua_pushlstring(state, guid.c_str(), guid.size());
     return 1;
   }
@@ -312,14 +312,14 @@ namespace {
 
   auto InputMappingContextToString(lua_State* state) -> int
   {
-    const auto* userdata
+    const auto& userdata
       = CheckAssetUserdata(state, 1, kInputMappingContextAssetMetatableName);
-    if (userdata->input_mapping_context == nullptr) {
+    if (userdata.input_mapping_context == nullptr) {
       lua_pushliteral(state, "InputMappingContextAsset(nil)");
       return 1;
     }
     const auto text = AssetToString("InputMappingContextAsset",
-      userdata->input_mapping_context->GetAssetKey());
+      userdata.input_mapping_context->GetAssetKey());
     lua_pushlstring(state, text.c_str(), text.size());
     return 1;
   }

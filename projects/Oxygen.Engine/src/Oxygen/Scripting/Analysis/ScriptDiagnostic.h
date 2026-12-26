@@ -12,6 +12,7 @@
 #include <string_view>
 #include <vector>
 
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Scripting/Analysis/api_export.h>
 
 namespace oxygen::scripting {
@@ -172,7 +173,7 @@ struct ScriptDiagnostic {
   std::optional<SlotContext> slot;
 
   //! Returns the primary label's span, if any.
-  OXGN_SCAN_NDAPI auto PrimarySpan() const -> const SourceSpan*;
+  OXGN_SCAN_NDAPI auto PrimarySpan() const -> observer_ptr<const SourceSpan>;
 
   auto operator==(const ScriptDiagnostic&) const -> bool = default;
 };

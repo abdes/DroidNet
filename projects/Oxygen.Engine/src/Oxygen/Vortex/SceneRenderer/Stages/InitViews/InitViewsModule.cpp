@@ -230,7 +230,8 @@ namespace {
   };
 
   auto PublishVelocityPublications(Renderer& renderer,
-    const scenesync::PublishedRuntimeMotionSnapshot* const snapshot,
+    const observer_ptr<const scenesync::PublishedRuntimeMotionSnapshot>
+      snapshot,
     const observer_ptr<resources::DrawMetadataEmitter> draw_emitter,
     const VelocityPublicationBuffers& buffers,
     InitViewsModule::PreparedSceneViewStorage& storage) -> void
@@ -284,7 +285,7 @@ namespace {
         continue;
       }
 
-      const auto* const current_state = snapshot->FindMaterialMotionState(
+      const auto current_state = snapshot->FindMaterialMotionState(
         scenesync::RuntimeMaterialMotionKey {
           .node_handle = source.node_handle,
           .geometry_asset_key = source.geometry_asset_key,
@@ -663,7 +664,7 @@ void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
     *scene, ctx.frame_sequence, scene_prep_state_);
   const auto runtime_motion_producer
     = renderer_.GetRuntimeMotionProducerModule();
-  const auto* runtime_motion_snapshot = runtime_motion_producer != nullptr
+  const auto runtime_motion_snapshot = runtime_motion_producer != nullptr
     ? runtime_motion_producer->GetPublishedSnapshot(
         observer_ptr { scene.get() })
     : nullptr;

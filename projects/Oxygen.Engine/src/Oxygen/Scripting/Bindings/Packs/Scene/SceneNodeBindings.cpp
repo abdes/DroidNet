@@ -58,7 +58,7 @@ namespace {
 
   auto SceneNodeToString(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr || !node->IsAlive()) {
       lua_pushliteral(state, "SceneNode(Invalid)");
       return 1;
@@ -70,8 +70,8 @@ namespace {
 
   auto SceneNodeEq(lua_State* state) -> int
   {
-    auto* n1 = TryCheckSceneNode(state, 1);
-    auto* n2 = TryCheckSceneNode(state, 2);
+    const auto n1 = TryCheckSceneNode(state, 1);
+    const auto n2 = TryCheckSceneNode(state, 2);
     lua_pushboolean(state,
       (n1 != nullptr && n2 != nullptr && n1->GetHandle() == n2->GetHandle())
         ? 1
@@ -81,14 +81,14 @@ namespace {
 
   auto SceneNodeIsAlive(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     lua_pushboolean(state, (node != nullptr && node->IsAlive()) ? 1 : 0);
     return 1;
   }
 
   auto SceneNodeRuntimeId(lua_State* state) -> int
   {
-    const auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -105,7 +105,7 @@ namespace {
 
   auto SceneNodeGetName(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr || !node->IsAlive()) {
       lua_pushnil(state);
       return 1;
@@ -117,7 +117,7 @@ namespace {
 
   auto SceneNodeSetName(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -138,7 +138,7 @@ namespace {
 
   auto SceneNodeGetParent(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr || !node->IsAlive()) {
       lua_pushnil(state);
       return 1;
@@ -162,7 +162,7 @@ namespace {
       return 1;
     }
 
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr || !node->IsAlive()) {
       lua_pushboolean(state, 0);
       return 1;
@@ -173,7 +173,7 @@ namespace {
       return 1;
     }
 
-    auto* new_parent = TryCheckSceneNode(state, 2);
+    const auto new_parent = TryCheckSceneNode(state, 2);
     if (new_parent == nullptr || !new_parent->IsAlive()) {
       lua_pushboolean(state, 0);
       return 1;
@@ -198,7 +198,7 @@ namespace {
 
   auto SceneNodeIsRoot(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -210,7 +210,7 @@ namespace {
 
   auto SceneNodeHasParent(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -222,7 +222,7 @@ namespace {
 
   auto SceneNodeHasChildren(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -234,7 +234,7 @@ namespace {
 
   auto SceneNodeGetFirstChild(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -253,7 +253,7 @@ namespace {
 
   auto SceneNodeGetNextSibling(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -272,7 +272,7 @@ namespace {
 
   auto SceneNodeGetPrevSibling(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -291,7 +291,7 @@ namespace {
 
   auto SceneNodeGetChildren(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -324,7 +324,7 @@ namespace {
       return 1;
     }
 
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -340,7 +340,7 @@ namespace {
 
   auto SceneNodeGetLocalPosition(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -355,7 +355,7 @@ namespace {
 
   auto SceneNodeSetLocalPosition(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     Vec3 v {};
     if (node == nullptr || !TryCheckVec3(state, 2, v)) {
       lua_pushboolean(state, 0);
@@ -367,7 +367,7 @@ namespace {
 
   auto SceneNodeGetLocalRotation(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -382,8 +382,8 @@ namespace {
 
   auto SceneNodeSetLocalRotation(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
-    const auto* q = TryCheckQuat(state, 2);
+    const auto node = TryCheckSceneNode(state, 1);
+    const auto q = TryCheckQuat(state, 2);
     if (node == nullptr || q == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -396,7 +396,7 @@ namespace {
 
   auto SceneNodeGetLocalScale(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -411,7 +411,7 @@ namespace {
 
   auto SceneNodeSetLocalScale(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     Vec3 v {};
     if (node == nullptr || !TryCheckVec3(state, 2, v)) {
       lua_pushboolean(state, 0);
@@ -423,9 +423,9 @@ namespace {
 
   auto SceneNodeSetLocalTransform(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     Vec3 pos {};
-    const auto* rot = TryCheckQuat(state, 3);
+    const auto rot = TryCheckQuat(state, 3);
     Vec3 scale {};
     if (node == nullptr || !TryCheckVec3(state, 2, pos) || rot == nullptr
       || !TryCheckVec3(state, 4, scale)) {
@@ -442,7 +442,7 @@ namespace {
 
   auto SceneNodeTeleport(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     Vec3 position {};
     if (node == nullptr || !TryCheckVec3(state, 2, position)) {
       lua_pushboolean(state, 0);
@@ -450,7 +450,7 @@ namespace {
     }
     auto rotation = node->GetTransform().GetLocalRotation();
     if (!lua_isnoneornil(state, 3)) {
-      const auto* rot = TryCheckQuat(state, 3);
+      const auto rot = TryCheckQuat(state, 3);
       rotation = rot != nullptr
         ? std::optional { Quat(rot->w, rot->x, rot->y, rot->z) }
         : std::nullopt;
@@ -463,7 +463,7 @@ namespace {
 
   auto SceneNodeTranslate(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     Vec3 offset {};
     if (node == nullptr || !TryCheckVec3(state, 2, offset)) {
       lua_pushboolean(state, 0);
@@ -480,8 +480,8 @@ namespace {
 
   auto SceneNodeRotate(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
-    const auto* delta = TryCheckQuat(state, 2);
+    const auto node = TryCheckSceneNode(state, 1);
+    const auto delta = TryCheckQuat(state, 2);
     if (node == nullptr || delta == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -500,7 +500,7 @@ namespace {
 
   auto SceneNodeScaleBy(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     Vec3 factor {};
     if (node == nullptr || !TryCheckVec3(state, 2, factor)) {
       lua_pushboolean(state, 0);
@@ -512,7 +512,7 @@ namespace {
 
   auto SceneNodeGetWorldPosition(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -527,7 +527,7 @@ namespace {
 
   auto SceneNodeGetWorldRotation(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -542,7 +542,7 @@ namespace {
 
   auto SceneNodeGetWorldScale(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -557,7 +557,7 @@ namespace {
 
   auto SceneNodeLookAt(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     Vec3 target {};
     if (node == nullptr || !TryCheckVec3(state, 2, target)) {
       lua_pushboolean(state, 0);
@@ -929,7 +929,8 @@ auto DescribeSceneNodeBindings() -> std::span<const BindingNamespaceDescription>
   return kSceneNodeDescription;
 }
 
-auto TryCheckSceneNode(lua_State* state, const int index) -> scene::SceneNode*
+auto TryCheckSceneNode(lua_State* state, const int index)
+  -> observer_ptr<scene::SceneNode>
 {
   if (lua_type(state, index) != LUA_TUSERDATA) {
     return nullptr;
@@ -941,7 +942,7 @@ auto TryCheckSceneNode(lua_State* state, const int index) -> scene::SceneNode*
   if (ud == nullptr) {
     return nullptr;
   }
-  return &ud->node;
+  return observer_ptr { &ud->node };
 }
 
 auto PushSceneNode(lua_State* state, scene::SceneNode node) -> int

@@ -4,10 +4,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <algorithm>
 #include <array>
 #include <cstdint>
-#include <cstring>
 #include <memory>
 #include <string>
 #include <utility>
@@ -161,7 +159,7 @@ NOLINT_TEST(RuntimeMotionProducerModuleTest,
   RuntimeMotionProducerModule module {};
   PublishSnapshot(module, frame, frame::SequenceNumber { 7U });
 
-  const auto* snapshot
+  const auto snapshot
     = module.GetPublishedSnapshot(observer_ptr<scene::Scene> { scene.get() });
   ASSERT_NE(snapshot, nullptr);
   EXPECT_EQ(snapshot->frame_sequence, frame::SequenceNumber { 7U });
@@ -185,7 +183,7 @@ NOLINT_TEST(RuntimeMotionProducerModuleTest,
     (std::array<float, 4U> { 0.0F, 0.0F, 0.0F, 0.0F }));
   EXPECT_NE(state.contract_hash, 0U);
 
-  const auto* found = snapshot->FindMaterialMotionState(state.key);
+  const auto found = snapshot->FindMaterialMotionState(state.key);
   ASSERT_NE(found, nullptr);
   EXPECT_EQ(found->contract_hash, state.contract_hash);
 }
@@ -208,7 +206,7 @@ NOLINT_TEST(RuntimeMotionProducerModuleTest,
 
   RuntimeMotionProducerModule module {};
   PublishSnapshot(module, frame, frame::SequenceNumber { 9U });
-  const auto* before
+  const auto before
     = module.GetPublishedSnapshot(observer_ptr<scene::Scene> { scene.get() });
   ASSERT_NE(before, nullptr);
   ASSERT_EQ(before->material_motion_states.size(), 1U);
@@ -221,7 +219,7 @@ NOLINT_TEST(RuntimeMotionProducerModuleTest,
   scene->Update();
 
   PublishSnapshot(module, frame, frame::SequenceNumber { 10U });
-  const auto* after
+  const auto after
     = module.GetPublishedSnapshot(observer_ptr<scene::Scene> { scene.get() });
   ASSERT_NE(after, nullptr);
   ASSERT_EQ(after->material_motion_states.size(), 1U);
@@ -274,7 +272,7 @@ NOLINT_TEST(RuntimeMotionProducerModuleTest,
     });
 
   PublishSnapshot(module, frame, frame::SequenceNumber { 11U });
-  const auto* snapshot
+  const auto snapshot
     = module.GetPublishedSnapshot(observer_ptr<scene::Scene> { scene.get() });
   ASSERT_NE(snapshot, nullptr);
   ASSERT_EQ(snapshot->material_motion_states.size(), 1U);

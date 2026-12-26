@@ -93,7 +93,7 @@ NOLINT_TEST(DiagnosticCatalogTest, CatalogMatchesCodes)
   const auto catalog = DiagnosticCatalog();
   ASSERT_EQ(catalog.size(), kAllCodes.size());
   for (const auto code : kAllCodes) {
-    const auto* const info = Describe(code);
+    const auto info = Describe(code);
     ASSERT_NE(info, nullptr) << to_string(code);
     EXPECT_EQ(info->code, code);
     EXPECT_FALSE(info->title.empty()) << to_string(code);

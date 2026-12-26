@@ -360,8 +360,9 @@ private:
     observer_ptr<engine::FrameContext> context) -> ScriptExecutionResult;
   auto RunInstances(
     observer_ptr<engine::FrameContext> context, InstanceHook hook) -> void;
-  auto PrepareInstance(const SlotRuntimeKey& key,
-    observer_ptr<engine::FrameContext> context) -> SlotRuntimeState*;
+  auto PrepareInstance(
+    const SlotRuntimeKey& key, observer_ptr<engine::FrameContext> context)
+    -> observer_ptr<SlotRuntimeState>;
   //! Loads the slot's chunk and creates `self`; returns why it failed.
   auto CreateInstance(const SlotRuntimeKey& key, SlotRuntimeState& state,
     scene::SceneNode& node, const scene::ScriptingComponent::Slot& slot)
@@ -396,7 +397,8 @@ private:
   auto CallLoadFunction(const SlotRuntimeState& state,
     const ScriptLoadCallback& load) -> std::optional<ScriptDiagnostic>;
   //! The running instance with this event owner, or null.
-  [[nodiscard]] auto FindInstance(uint64_t event_owner_id) -> SlotRuntimeState*;
+  [[nodiscard]] auto FindInstance(uint64_t event_owner_id)
+    -> observer_ptr<SlotRuntimeState>;
   auto RegisterDefaultBindingPacks() -> bool;
   auto ReportHookError(observer_ptr<engine::FrameContext> context,
     std::string_view hook_name, const ScriptExecutionResult& result) const

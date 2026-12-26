@@ -129,7 +129,7 @@ namespace {
 
   template <typename Fn> auto WithDirectional(lua_State* state, Fn&& fn) -> bool
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       return false;
     }
@@ -143,7 +143,7 @@ namespace {
 
   template <typename Fn> auto WithPoint(lua_State* state, Fn&& fn) -> bool
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       return false;
     }
@@ -157,7 +157,7 @@ namespace {
 
   template <typename Fn> auto WithSpot(lua_State* state, Fn&& fn) -> bool
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       return false;
     }
@@ -171,7 +171,7 @@ namespace {
 
   template <typename Fn> auto WithAny(lua_State* state, Fn&& fn) -> bool
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       return false;
     }
@@ -196,7 +196,7 @@ namespace {
   template <typename T, typename Fn>
   auto EditTyped(lua_State* state, Fn&& fn) -> bool
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       return false;
     }
@@ -229,7 +229,7 @@ namespace {
   }
   template <typename Fn> auto EditAny(lua_State* state, Fn&& fn) -> bool
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (!node) {
       return false;
     }
@@ -579,7 +579,7 @@ namespace {
 
   auto SceneNodeLight(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -594,7 +594,7 @@ namespace {
 
   template <typename T> auto AttachLight(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     auto settings = typename T::Settings {};
     const auto type = lua_type(state, 2);
     const bool valid = type == LUA_TNONE || type == LUA_TNIL
@@ -622,7 +622,7 @@ namespace {
 
   auto SceneNodeDetachLight(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -633,7 +633,7 @@ namespace {
 
   auto SceneNodeHasLight(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -644,7 +644,7 @@ namespace {
 
   auto SceneNodeLightType(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;

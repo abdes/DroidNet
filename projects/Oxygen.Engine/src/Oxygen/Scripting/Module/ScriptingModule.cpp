@@ -887,8 +887,8 @@ auto ScriptingModule::DeliverLoads(
   // Outside of instances there is nobody to stop, only an error to report.
   auto no_instance = SlotRuntimeState {};
   for (const auto& load : load_queue_.Take()) {
-    auto* const instance
-      = load.owner == 0 ? &no_instance : FindInstance(load.owner);
+    const auto instance = load.owner == 0 ? observer_ptr { &no_instance }
+                                          : FindInstance(load.owner);
     if (instance != nullptr) {
       if (auto failure = CallLoadFunction(*instance, load)) {
         FaultInstance(
@@ -922,12 +922,13 @@ auto ScriptingModule::CallLoadFunction(const SlotRuntimeState& state,
 }
 
 auto ScriptingModule::FindInstance(const uint64_t event_owner_id)
-  -> SlotRuntimeState*
+  -> observer_ptr<SlotRuntimeState>
 {
   for (auto& [key, state] : slot_runtimes_) {
     if (state.event_owner_id == event_owner_id) {
-      return !state.faulted && IsCurrentSlotRuntime(key, state) ? &state
-                                                                : nullptr;
+      return !state.faulted && IsCurrentSlotRuntime(key, state)
+        ? observer_ptr { &state }
+        : nullptr;
     }
   }
   return nullptr;
@@ -1235,7 +1236,7 @@ auto ScriptingModule::RunInstances(
   if (hook == InstanceHook::kGameplay) {
     // Every instance ready this phase starts before any on_gameplay runs.
     for (const auto& key : keys) {
-      auto* runtime = PrepareInstance(key, context);
+      const auto runtime = PrepareInstance(key, context);
       if (runtime == nullptr || runtime->started) {
         continue;
       }
@@ -1259,7 +1260,7 @@ auto ScriptingModule::RunInstances(
     return {};
   }();
   for (const auto& key : keys) {
-    auto* runtime = PrepareInstance(key, context);
+    const auto runtime = PrepareInstance(key, context);
     if (runtime == nullptr || !runtime->started) {
       continue;
     }
@@ -1269,8 +1270,9 @@ auto ScriptingModule::RunInstances(
   }
 }
 
-auto ScriptingModule::PrepareInstance(const SlotRuntimeKey& key,
-  const observer_ptr<engine::FrameContext> context) -> SlotRuntimeState*
+auto ScriptingModule::PrepareInstance(
+  const SlotRuntimeKey& key, const observer_ptr<engine::FrameContext> context)
+  -> observer_ptr<SlotRuntimeState>
 {
   const auto scene = context->GetScene();
   auto node = scene->GetNode(key.node_handle);
@@ -1305,7 +1307,7 @@ auto ScriptingModule::PrepareInstance(const SlotRuntimeKey& key,
       FaultInstance(runtime, context, "load", std::move(*failure));
     }
   }
-  return runtime.faulted ? nullptr : &runtime;
+  return runtime.faulted ? nullptr : observer_ptr { &runtime };
 }
 
 auto ScriptingModule::CreateInstance(const SlotRuntimeKey& key,

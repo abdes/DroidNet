@@ -40,9 +40,9 @@ namespace {
 
     lua_getfield(state, desc_index, "shape_id");
     if (lua_isnil(state, -1) == 0) {
-      const auto* shape_id = CheckShapeId(state, -1);
+      const auto& shape_id = CheckShapeId(state, -1);
       const auto shape_result
-        = physics_module.Shapes().GetShapeDesc(shape_id->shape_id);
+        = physics_module.Shapes().GetShapeDesc(shape_id.shape_id);
       if (!shape_result.has_value()) {
         lua_pop(state, 1);
         luaL_error(state, "invalid shape_id in character descriptor");
@@ -185,22 +185,22 @@ namespace {
       return 1;
     }
 
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     const auto world_id_opt = GetPhysicsWorldId(state);
     if (physics_module == nullptr || !world_id_opt.has_value()) {
       lua_pushnil(state);
       return 1;
     }
 
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
     }
     const auto desc = ParseCharacterDesc(state, 2, *physics_module);
 
-    const auto character = physics::ScenePhysics::AttachCharacter(
-      observer_ptr<physics::PhysicsModule> { physics_module }, *node, desc);
+    const auto character
+      = physics::ScenePhysics::AttachCharacter(physics_module, *node, desc);
     if (!character.has_value()) {
       lua_pushnil(state);
       return 1;
@@ -214,21 +214,20 @@ namespace {
     if (RejectFixedSimulationWithNil(state, "get")) {
       return 1;
     }
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
     }
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     const auto world_id_opt = GetPhysicsWorldId(state);
     if (physics_module == nullptr || !world_id_opt.has_value()) {
       lua_pushnil(state);
       return 1;
     }
 
-    const auto character = physics::ScenePhysics::GetCharacter(
-      observer_ptr<physics::PhysicsModule> { physics_module },
-      node->GetHandle());
+    const auto character
+      = physics::ScenePhysics::GetCharacter(physics_module, node->GetHandle());
     if (!character.has_value()) {
       lua_pushnil(state);
       return 1;
@@ -242,8 +241,8 @@ namespace {
     if (RejectFixedSimulationWithNil(state, "get_id")) {
       return 1;
     }
-    const auto* handle = CheckCharacterHandle(state, 1);
-    return PushCharacterId(state, handle->character_id);
+    const auto& handle = CheckCharacterHandle(state, 1);
+    return PushCharacterId(state, handle.character_id);
   }
 
   // `move` is replaced by `walk` once the engine moves characters in the fixed
@@ -258,7 +257,7 @@ namespace {
       return 1;
     }
 
-    const auto* handle = CheckCharacterHandle(state, 1);
+    const auto& handle = CheckCharacterHandle(state, 1);
     Vec3 velocity {};
     if (!TryCheckVec3(state, 2, velocity)) {
       luaL_error(state, "character:move expects velocity vector");
@@ -282,7 +281,7 @@ namespace {
       luaL_error(state, "character:move dt must be a positive finite number");
     }
 
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -293,8 +292,7 @@ namespace {
       .keeps_to_ground = !jump_pressed,
     };
     const auto result = physics::ScenePhysics::MoveCharacter(
-      observer_ptr<physics::PhysicsModule> { physics_module },
-      handle->character_id, input, dt);
+      physics_module, handle.character_id, input, dt);
     if (!result.has_value()) {
       lua_pushnil(state);
       return 1;

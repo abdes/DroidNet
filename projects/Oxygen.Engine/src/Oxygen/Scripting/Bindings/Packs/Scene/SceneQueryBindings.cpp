@@ -15,6 +15,7 @@
 #include <lualib.h>
 
 #include <Oxygen/Base/Logging.h>
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/SceneQuery.h>
 #include <Oxygen/Scripting/Bindings/BindingTable.h>
@@ -35,7 +36,7 @@ namespace {
   };
 
   auto TryCheckSceneQuery(lua_State* state, const int index)
-    -> SceneQueryUserdata*
+    -> observer_ptr<SceneQueryUserdata>
   {
     if (lua_type(state, index) != LUA_TUSERDATA) {
       return nullptr;
@@ -43,7 +44,8 @@ namespace {
     if (lua_userdatatag(state, index) != kTagSceneQuery) {
       return nullptr;
     }
-    return static_cast<SceneQueryUserdata*>(lua_touserdata(state, index));
+    return observer_ptr { static_cast<SceneQueryUserdata*>(
+      lua_touserdata(state, index)) };
   }
 
   auto ApplyScope(SceneQueryUserdata& q) -> void
@@ -62,7 +64,7 @@ namespace {
 
   auto SceneQueryToString(lua_State* state) -> int
   {
-    auto* q = TryCheckSceneQuery(state, 1);
+    const auto q = TryCheckSceneQuery(state, 1);
     if (q == nullptr) {
       lua_pushliteral(state, "SceneQuery(invalid)");
       return 1;
@@ -74,12 +76,12 @@ namespace {
 
   auto SceneQueryScope(lua_State* state) -> int
   {
-    auto* q = TryCheckSceneQuery(state, 1);
+    const auto q = TryCheckSceneQuery(state, 1);
     if (q == nullptr) {
       lua_settop(state, 1);
       return 1;
     }
-    auto* node = TryCheckSceneNode(state, 2);
+    const auto node = TryCheckSceneNode(state, 2);
     if ((node != nullptr) && node->IsAlive()) {
       q->scope.push_back(*node);
     }
@@ -89,7 +91,7 @@ namespace {
 
   auto SceneQueryScopeMany(lua_State* state) -> int
   {
-    auto* q = TryCheckSceneQuery(state, 1);
+    const auto q = TryCheckSceneQuery(state, 1);
     if (q == nullptr) {
       lua_settop(state, 1);
       return 1;
@@ -103,7 +105,7 @@ namespace {
     for (int i = 1; i <= count; ++i) {
       lua_rawgeti(state, 2, i);
       if (!lua_isnil(state, -1)) {
-        auto* node = TryCheckSceneNode(state, -1);
+        const auto node = TryCheckSceneNode(state, -1);
         if ((node != nullptr) && node->IsAlive()) {
           q->scope.push_back(*node);
         }
@@ -116,7 +118,7 @@ namespace {
 
   auto SceneQueryClearScope(lua_State* state) -> int
   {
-    auto* q = TryCheckSceneQuery(state, 1);
+    const auto q = TryCheckSceneQuery(state, 1);
     if (q == nullptr) {
       lua_settop(state, 1);
       return 1;
@@ -128,7 +130,7 @@ namespace {
 
   auto SceneQueryFirst(lua_State* state) -> int
   {
-    auto* q = TryCheckSceneQuery(state, 1);
+    const auto q = TryCheckSceneQuery(state, 1);
     if (q == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -153,7 +155,7 @@ namespace {
 
   auto SceneQueryAll(lua_State* state) -> int
   {
-    auto* q = TryCheckSceneQuery(state, 1);
+    const auto q = TryCheckSceneQuery(state, 1);
     if (q == nullptr) {
       lua_newtable(state);
       return 1;
@@ -184,7 +186,7 @@ namespace {
 
   auto SceneQueryCount(lua_State* state) -> int
   {
-    auto* q = TryCheckSceneQuery(state, 1);
+    const auto q = TryCheckSceneQuery(state, 1);
     if (q == nullptr) {
       lua_pushinteger(state, 0);
       return 1;
@@ -208,7 +210,7 @@ namespace {
 
   auto SceneQueryAny(lua_State* state) -> int
   {
-    auto* q = TryCheckSceneQuery(state, 1);
+    const auto q = TryCheckSceneQuery(state, 1);
     if (q == nullptr) {
       lua_pushboolean(state, 0);
       return 1;

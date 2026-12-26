@@ -11,6 +11,7 @@
 #include <span>
 #include <string_view>
 
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
 #include <Oxygen/Scripting/Analysis/api_export.h>
 
@@ -50,7 +51,7 @@ OXGN_SCAN_NDAPI auto DiagnosticCatalog() noexcept
 
 //! Returns the catalog entry of `code`, or null when it is not cataloged.
 OXGN_SCAN_NDAPI auto Describe(DiagnosticCode code) noexcept
-  -> const DiagnosticInfo*;
+  -> observer_ptr<const DiagnosticInfo>;
 
 //! Parses a code as written in diagnostics, for example `S0302`.
 /*!

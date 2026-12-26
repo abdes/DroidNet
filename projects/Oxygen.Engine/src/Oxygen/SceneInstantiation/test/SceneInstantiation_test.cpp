@@ -319,11 +319,11 @@ namespace {
   };
 
   auto FindIssue(const InstantiationResult& instance,
-    const std::string_view code) -> const SceneInstantiationIssue*
+    const std::string_view code) -> observer_ptr<const SceneInstantiationIssue>
   {
     const auto found = std::ranges::find(
       instance.issues, code, &SceneInstantiationIssue::code);
-    return found != instance.issues.end() ? &*found : nullptr;
+    return found != instance.issues.end() ? observer_ptr { &*found } : nullptr;
   }
 
   auto HasIssue(
@@ -596,8 +596,7 @@ NOLINT_TEST_F(SceneInstantiationTest, SecondSunIsAnIssueThatNamesTheFirst)
 
   const auto instance = Run(Built(builder));
 
-  const auto* const issue
-    = FindIssue(instance, issue_codes::kComponentNotAttached);
+  const auto issue = FindIssue(instance, issue_codes::kComponentNotAttached);
   ASSERT_NE(issue, nullptr);
   EXPECT_EQ(issue->node_index, sun.Index());
   EXPECT_NE(issue->message.find("OldSun"), std::string::npos);
@@ -748,7 +747,7 @@ NOLINT_TEST_F(SceneInstantiationTest, StaleMaterialOverrideIsAnIssue)
   ASSERT_EQ(instance.nodes.size(), 1U);
   EXPECT_EQ(
     instance.nodes.at(mesh.Index()).GetRenderable().GetGeometry(), geometry);
-  const auto* stale = FindIssue(instance, issue_codes::kOverrideNotApplied);
+  const auto stale = FindIssue(instance, issue_codes::kOverrideNotApplied);
   ASSERT_NE(stale, nullptr);
   EXPECT_EQ(stale->node_index, mesh.Index());
 }
@@ -874,7 +873,7 @@ NOLINT_TEST_F(SceneInstantiationTest, UnresolvedChangeIsAnIssue)
 
   const auto instance = Run(Built(builder));
 
-  const auto* issue = FindIssue(instance, issue_codes::kChangeUnresolved);
+  const auto issue = FindIssue(instance, issue_codes::kChangeUnresolved);
   ASSERT_NE(issue, nullptr);
   EXPECT_EQ(issue->node_index, holder.Index());
   EXPECT_EQ(issue->node_path, std::vector { stranger });

@@ -87,7 +87,7 @@ namespace {
       return 1;
     }
 
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     const auto world_id_opt = GetPhysicsWorldId(state);
     if (physics_module == nullptr || !world_id_opt.has_value()) {
       lua_pushnil(state);
@@ -112,14 +112,14 @@ namespace {
       return 1;
     }
 
-    const auto* handle = CheckAggregateHandle(state, 1);
-    auto* physics_module = GetPhysicsModule(state);
+    const auto& handle = CheckAggregateHandle(state, 1);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
     }
     const auto result = physics_module->Aggregates().DestroyAggregate(
-      handle->world_id, handle->aggregate_id);
+      handle.world_id, handle.aggregate_id);
     lua_pushboolean(state, result.has_value() ? 1 : 0);
     return 1;
   }
@@ -133,15 +133,15 @@ namespace {
       return 1;
     }
 
-    const auto* handle = CheckAggregateHandle(state, 1);
+    const auto& handle = CheckAggregateHandle(state, 1);
     const auto body_id = ParseBodyIdOrHandle(state, 2);
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
     }
     const auto result = physics_module->Aggregates().AddMemberBody(
-      handle->world_id, handle->aggregate_id, body_id);
+      handle.world_id, handle.aggregate_id, body_id);
     lua_pushboolean(state, result.has_value() ? 1 : 0);
     return 1;
   }
@@ -155,15 +155,15 @@ namespace {
       return 1;
     }
 
-    const auto* handle = CheckAggregateHandle(state, 1);
+    const auto& handle = CheckAggregateHandle(state, 1);
     const auto body_id = ParseBodyIdOrHandle(state, 2);
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
     }
     const auto result = physics_module->Aggregates().RemoveMemberBody(
-      handle->world_id, handle->aggregate_id, body_id);
+      handle.world_id, handle.aggregate_id, body_id);
     lua_pushboolean(state, result.has_value() ? 1 : 0);
     return 1;
   }
@@ -174,8 +174,8 @@ namespace {
       return 1;
     }
 
-    const auto* handle = CheckAggregateHandle(state, 1);
-    auto* physics_module = GetPhysicsModule(state);
+    const auto& handle = CheckAggregateHandle(state, 1);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -185,8 +185,8 @@ namespace {
     for (int i = 0; i < 8; ++i) {
       std::vector<physics::BodyId> members(capacity, physics::kInvalidBodyId);
       auto result
-        = physics_module->Aggregates().GetMemberBodies(handle->world_id,
-          handle->aggregate_id, std::span<physics::BodyId> { members });
+        = physics_module->Aggregates().GetMemberBodies(handle.world_id,
+          handle.aggregate_id, std::span<physics::BodyId> { members });
       if (!result.has_value()) {
         if (result.error() == physics::PhysicsError::kBufferTooSmall) {
           capacity = (std::min)(capacity * 2U, size_t { 4096 });
@@ -219,7 +219,7 @@ namespace {
       return 1;
     }
 
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     const auto world_id_opt = GetPhysicsWorldId(state);
     if (physics_module == nullptr || !world_id_opt.has_value()) {
       lua_pushnil(state);

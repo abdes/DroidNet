@@ -121,7 +121,7 @@ namespace {
     if (RejectMutationOutsideGameplayWithNil(state, "create")) {
       return 1;
     }
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     const auto world_id_opt = GetPhysicsWorldId(state);
     if (physics_module == nullptr || !world_id_opt.has_value()) {
       lua_pushnil(state);
@@ -146,14 +146,14 @@ namespace {
     if (RejectMutationOutsideGameplayWithBool(state, "destroy")) {
       return 1;
     }
-    const auto* handle = CheckAggregateHandle(state, 1);
-    auto* physics_module = GetPhysicsModule(state);
+    const auto& handle = CheckAggregateHandle(state, 1);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
     }
     const auto result = physics_module->Articulations().DestroyArticulation(
-      handle->world_id, handle->aggregate_id);
+      handle.world_id, handle.aggregate_id);
     lua_pushboolean(state, result.has_value() ? 1 : 0);
     return 1;
   }
@@ -166,15 +166,15 @@ namespace {
     if (RejectMutationOutsideGameplayWithBool(state, "add_link")) {
       return 1;
     }
-    const auto* handle = CheckAggregateHandle(state, 1);
+    const auto& handle = CheckAggregateHandle(state, 1);
     const auto desc = ParseLinkDesc(state, 2);
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
     }
     const auto result = physics_module->Articulations().AddLink(
-      handle->world_id, handle->aggregate_id, desc);
+      handle.world_id, handle.aggregate_id, desc);
     lua_pushboolean(state, result.has_value() ? 1 : 0);
     return 1;
   }
@@ -187,15 +187,15 @@ namespace {
     if (RejectMutationOutsideGameplayWithBool(state, "remove_link")) {
       return 1;
     }
-    const auto* handle = CheckAggregateHandle(state, 1);
+    const auto& handle = CheckAggregateHandle(state, 1);
     const auto child_body_id = ParseBodyIdOrHandle(state, 2);
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
     }
     const auto result = physics_module->Articulations().RemoveLink(
-      handle->world_id, handle->aggregate_id, child_body_id);
+      handle.world_id, handle.aggregate_id, child_body_id);
     lua_pushboolean(state, result.has_value() ? 1 : 0);
     return 1;
   }
@@ -205,14 +205,14 @@ namespace {
     if (RejectFixedSimulationWithNil(state, "get_root_body")) {
       return 1;
     }
-    const auto* handle = CheckAggregateHandle(state, 1);
-    auto* physics_module = GetPhysicsModule(state);
+    const auto& handle = CheckAggregateHandle(state, 1);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushnil(state);
       return 1;
     }
     const auto result = physics_module->Articulations().GetRootBody(
-      handle->world_id, handle->aggregate_id);
+      handle.world_id, handle.aggregate_id);
     if (!result.has_value()) {
       lua_pushnil(state);
       return 1;
@@ -225,8 +225,8 @@ namespace {
     if (RejectFixedSimulationWithNil(state, "get_link_bodies")) {
       return 1;
     }
-    const auto* handle = CheckAggregateHandle(state, 1);
-    auto* physics_module = GetPhysicsModule(state);
+    const auto& handle = CheckAggregateHandle(state, 1);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -236,8 +236,8 @@ namespace {
     for (int i = 0; i < 8; ++i) {
       std::vector<physics::BodyId> bodies(capacity, physics::kInvalidBodyId);
       const auto result
-        = physics_module->Articulations().GetLinkBodies(handle->world_id,
-          handle->aggregate_id, std::span<physics::BodyId> { bodies });
+        = physics_module->Articulations().GetLinkBodies(handle.world_id,
+          handle.aggregate_id, std::span<physics::BodyId> { bodies });
       if (!result.has_value()) {
         if (result.error() == physics::PhysicsError::kBufferTooSmall) {
           capacity = (std::min)(capacity * 2U, size_t { 4096 });
@@ -265,14 +265,14 @@ namespace {
     if (RejectFixedSimulationWithNil(state, "get_authority")) {
       return 1;
     }
-    const auto* handle = CheckAggregateHandle(state, 1);
-    auto* physics_module = GetPhysicsModule(state);
+    const auto& handle = CheckAggregateHandle(state, 1);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushnil(state);
       return 1;
     }
     const auto result = physics_module->Articulations().GetAuthority(
-      handle->world_id, handle->aggregate_id);
+      handle.world_id, handle.aggregate_id);
     if (!result.has_value()) {
       lua_pushnil(state);
       return 1;
@@ -291,7 +291,7 @@ namespace {
           state, "flush_structural_changes")) {
       return 1;
     }
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     const auto world_id_opt = GetPhysicsWorldId(state);
     if (physics_module == nullptr || !world_id_opt.has_value()) {
       lua_pushnil(state);

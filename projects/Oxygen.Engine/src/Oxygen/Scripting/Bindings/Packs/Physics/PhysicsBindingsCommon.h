@@ -9,6 +9,7 @@
 #include <optional>
 #include <vector>
 
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Physics/Body/BodyDesc.h>
 #include <Oxygen/Physics/Handles.h>
 #include <Oxygen/Physics/Shape.h>
@@ -99,48 +100,48 @@ auto RegisterPhysicsShapeInstanceIdMetatable(lua_State* state) -> void;
 
 auto PushBodyHandle(lua_State* state, physics::WorldId world_id,
   physics::BodyId body_id, physics::body::BodyType body_type) -> int;
-auto CheckBodyHandle(lua_State* state, int index) -> PhysicsBodyHandleUserdata*;
+auto CheckBodyHandle(lua_State* state, int index) -> PhysicsBodyHandleUserdata&;
 
 auto PushCharacterHandle(lua_State* state, physics::WorldId world_id,
   physics::CharacterId character_id) -> int;
 auto CheckCharacterHandle(lua_State* state, int index)
-  -> PhysicsCharacterHandleUserdata*;
+  -> PhysicsCharacterHandleUserdata&;
 
 auto PushBodyId(lua_State* state, physics::BodyId body_id) -> int;
-auto CheckBodyId(lua_State* state, int index) -> PhysicsBodyIdUserdata*;
+auto CheckBodyId(lua_State* state, int index) -> PhysicsBodyIdUserdata&;
 
 auto PushCharacterId(lua_State* state, physics::CharacterId character_id)
   -> int;
 auto CheckCharacterId(lua_State* state, int index)
-  -> PhysicsCharacterIdUserdata*;
+  -> PhysicsCharacterIdUserdata&;
 
 auto PushAggregateHandle(lua_State* state, physics::WorldId world_id,
   physics::AggregateId aggregate_id) -> int;
 auto CheckAggregateHandle(lua_State* state, int index)
-  -> PhysicsAggregateHandleUserdata*;
+  -> PhysicsAggregateHandleUserdata&;
 
 auto PushAggregateId(lua_State* state, physics::AggregateId aggregate_id)
   -> int;
 auto CheckAggregateId(lua_State* state, int index)
-  -> PhysicsAggregateIdUserdata*;
+  -> PhysicsAggregateIdUserdata&;
 
 auto PushJointHandle(lua_State* state, physics::WorldId world_id,
   physics::JointId joint_id) -> int;
 auto CheckJointHandle(lua_State* state, int index)
-  -> PhysicsJointHandleUserdata*;
+  -> PhysicsJointHandleUserdata&;
 
 auto PushJointId(lua_State* state, physics::JointId joint_id) -> int;
-auto CheckJointId(lua_State* state, int index) -> PhysicsJointIdUserdata*;
+auto CheckJointId(lua_State* state, int index) -> PhysicsJointIdUserdata&;
 
 auto PushShapeId(lua_State* state, physics::ShapeId shape_id) -> int;
-auto CheckShapeId(lua_State* state, int index) -> PhysicsShapeIdUserdata*;
+auto CheckShapeId(lua_State* state, int index) -> PhysicsShapeIdUserdata&;
 
 auto PushShapeInstanceId(
   lua_State* state, physics::ShapeInstanceId shape_instance_id) -> int;
 auto CheckShapeInstanceId(lua_State* state, int index)
-  -> PhysicsShapeInstanceIdUserdata*;
+  -> PhysicsShapeInstanceIdUserdata&;
 
-auto GetPhysicsModule(lua_State* state) -> physics::PhysicsModule*;
+auto GetPhysicsModule(lua_State* state) -> observer_ptr<physics::PhysicsModule>;
 auto GetPhysicsWorldId(lua_State* state) -> std::optional<physics::WorldId>;
 
 auto IsPhysicsScriptablePhase(lua_State* state) -> bool;

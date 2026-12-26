@@ -187,7 +187,7 @@ auto RuntimeMotionProducerModule::OnShutdown() noexcept -> void
 
 auto RuntimeMotionProducerModule::GetPublishedSnapshot(
   const observer_ptr<const scene::Scene> scene) const
-  -> const PublishedRuntimeMotionSnapshot*
+  -> observer_ptr<const PublishedRuntimeMotionSnapshot>
 {
   if (scene == nullptr) {
     return nullptr;
@@ -198,7 +198,7 @@ auto RuntimeMotionProducerModule::GetPublishedSnapshot(
   if (it == published_snapshots_.end()) {
     return nullptr;
   }
-  return &it->second;
+  return observer_ptr { &it->second };
 }
 
 auto RuntimeMotionProducerModule::UpsertMaterialMotionInput(
