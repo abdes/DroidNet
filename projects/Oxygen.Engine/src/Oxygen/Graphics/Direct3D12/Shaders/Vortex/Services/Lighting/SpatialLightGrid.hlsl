@@ -15,12 +15,6 @@ cbuffer RootConstants : register(b2, space0)
     uint g_PassConstantsIndex;
 }
 
-uint2 AddCount(uint2 a, uint2 b)
-{
-    uint lo = a.x + b.x;
-    return uint2(lo, a.y + b.y + (lo < a.x ? 1u : 0u));
-}
-
 float SliceDepth(uint slice, LightGridMetadata grid)
 {
     float fraction = (float)slice / (float)grid.grid_size.z;
@@ -30,182 +24,307 @@ float SliceDepth(uint slice, LightGridMetadata grid)
     return lerp(grid.near_depth_m, grid.far_depth_m, saturate(fraction));
 }
 
-bool CellBounds(uint cell, LightGridMetadata grid, LightGridPassConstants pass,
-    out float3 lower, out float3 upper)
+struct Box
 {
-    uint z = cell / (grid.grid_size.x * grid.grid_size.y);
-    uint xy = cell % (grid.grid_size.x * grid.grid_size.y);
-    uint2 tile = uint2(xy % grid.grid_size.x, xy / grid.grid_size.x);
-    float2 first = float2(tile << grid.pixel_size_shift);
-    float2 last = min(float2((tile + 1u) << grid.pixel_size_shift), grid.content_extent_px);
-    float2 ndc_first = first / grid.content_extent_px * float2(2.0f, -2.0f) + float2(-1.0f, 1.0f);
-    float2 ndc_last = last / grid.content_extent_px * float2(2.0f, -2.0f) + float2(-1.0f, 1.0f);
-    lower = 3.402823466e+38f.xxx;
-    upper = -lower;
-    [unroll] for (uint corner = 0u; corner < 8u; ++corner)
-    {
-        float view_z = -SliceDepth(z + ((corner >> 2u) & 1u), grid);
-        float clip_z = (pass.depth_projection.x * view_z + pass.depth_projection.y)
+    float3 lower;
+    float3 upper;
+};
+
+// The box around the cells from `first` up to, and without, `end`, seen from
+// the camera. False when a corner is not a number.
+bool TryMakeBox(uint3 first, uint3 end, LightGridMetadata grid,
+    LightGridPassConstants pass, out Box box)
+{
+    const float2 first_pixel = float2(first.xy << grid.pixel_size_shift);
+    const float2 end_pixel = min(
+        float2(end.xy << grid.pixel_size_shift), grid.content_extent_px);
+    const float2 to_ndc = float2(2.0f, -2.0f) / grid.content_extent_px;
+    const float2 ndc_first = first_pixel * to_ndc + float2(-1.0f, 1.0f);
+    const float2 ndc_end = end_pixel * to_ndc + float2(-1.0f, 1.0f);
+    box.lower = 3.402823466e+38f.xxx;
+    box.upper = -box.lower;
+    [unroll] for (uint corner = 0u; corner < 8u; ++corner) {
+        const float view_z
+            = -SliceDepth((corner & 4u) != 0u ? end.z : first.z, grid);
+        const float clip_z
+            = (pass.depth_projection.x * view_z + pass.depth_projection.y)
             / (pass.depth_projection.z * view_z + pass.depth_projection.w);
-        float4 p = mul(pass.inverse_projection, float4(
-            (corner & 1u) ? ndc_last.x : ndc_first.x,
-            (corner & 2u) ? ndc_last.y : ndc_first.y, clip_z, 1.0f));
-        p.xyz /= p.w;
-        if (!all(isfinite(p.xyz))) return false;
-        lower = min(lower, p.xyz);
-        upper = max(upper, p.xyz);
+        float4 position = mul(pass.inverse_projection, float4(
+            (corner & 1u) != 0u ? ndc_end.x : ndc_first.x,
+            (corner & 2u) != 0u ? ndc_end.y : ndc_first.y, clip_z, 1.0f));
+        position.xyz /= position.w;
+        if (!all(isfinite(position.xyz))) {
+            return false;
+        }
+        box.lower = min(box.lower, position.xyz);
+        box.upper = max(box.upper, position.xyz);
     }
     return true;
 }
 
-float4 PrepareLightBounds(ForwardLocalLightRecord light, LightGridPassConstants pass)
+bool Touches(float4 sphere, Box box)
 {
-    if (light.range_m <= 0.0f || !any(light.intensity_rgb_cd > 0.0f))
-        return float4(0.0f, 0.0f, 0.0f, -1.0f);
-    float3 center = mul(pass.view_matrix, float4(light.position_ws, 1.0f)).xyz;
-    // The row-sum bound on A*A^T covers non-rigid view transforms as well.
-    float3 a = pass.view_matrix[0].xyz;
-    float3 b = pass.view_matrix[1].xyz;
-    float3 c = pass.view_matrix[2].xyz;
-    float scale2 = max(dot(a, a) + abs(dot(a, b)) + abs(dot(a, c)),
-        max(dot(b, b) + abs(dot(a, b)) + abs(dot(b, c)),
-            dot(c, c) + abs(dot(a, c)) + abs(dot(b, c))));
-    float radius = light.range_m * sqrt(max(scale2, 0.0f));
-    radius += 1.0e-4f * max(1.0f, max(radius, max(abs(center.x), max(abs(center.y), abs(center.z)))));
-    return float4(center, radius);
+    const float3 delta
+        = sphere.xyz - clamp(sphere.xyz, box.lower, box.upper);
+    return sphere.w >= 0.0f && dot(delta, delta) <= sphere.w * sphere.w;
 }
 
-groupshared float4 g_LocalLightBounds[64];
-groupshared uint g_ActiveCells;
-
-uint VisitLocalLights(StructuredBuffer<ForwardLocalLightRecord> lights,
-    LightingFrameBindings lighting, LightGridPassConstants pass,
-    uint group_index, bool active, float3 lower, float3 upper,
-    bool emit_indices, uint output_offset)
+// The range of a light around its middle, seen from the camera, and made larger
+// by the error of the computation. A light that lights nothing has a radius of
+// -1, which touches nothing.
+float4 MakeLightSphere(ForwardLocalLightRecord light, float4x4 view)
 {
-    if (group_index == 0u) g_ActiveCells = 0u;
-    GroupMemoryBarrierWithGroupSync();
-    if (active) InterlockedOr(g_ActiveCells, 1u);
-    GroupMemoryBarrierWithGroupSync();
-    // This decision is uniform for the group, including partially filled groups.
-    if (g_ActiveCells == 0u) return 0u;
+    if (light.range_m <= 0.0f || !any(light.intensity_rgb_cd > 0.0f)) {
+        return float4(0.0f, 0.0f, 0.0f, -1.0f);
+    }
+    const float3 center = mul(view, float4(light.position_ws, 1.0f)).xyz;
+    // The row-sum bound on A*A^T covers non-rigid view transforms as well.
+    const float3 a = view[0].xyz;
+    const float3 b = view[1].xyz;
+    const float3 c = view[2].xyz;
+    const float scale2 = max(dot(a, a) + abs(dot(a, b)) + abs(dot(a, c)),
+        max(dot(b, b) + abs(dot(a, b)) + abs(dot(b, c)),
+            dot(c, c) + abs(dot(a, c)) + abs(dot(b, c))));
+    const float radius = light.range_m * sqrt(max(scale2, 0.0f));
+    const float magnitude = max(max(1.0f, radius),
+        max(abs(center.x), max(abs(center.y), abs(center.z))));
+    return float4(center, radius + 1.0e-4f * magnitude);
+}
 
-    uint count = 0u;
-    for (uint first = 0u; first < lighting.local_count;) {
-        const uint batch_count = min(64u, lighting.local_count - first);
-        if (group_index < batch_count)
-            g_LocalLightBounds[group_index] = PrepareLightBounds(lights[first + group_index], pass);
-        GroupMemoryBarrierWithGroupSync();
-        if (active) {
-            for (uint i = 0u; i < batch_count; ++i) {
-                const float4 bound = g_LocalLightBounds[i];
-                const float3 delta = bound.xyz - clamp(bound.xyz, lower, upper);
-                if (bound.w >= 0.0f && dot(delta, delta) <= bound.w * bound.w) {
-                    if (emit_indices) {
-                        RWStructuredBuffer<uint> indices = ResourceDescriptorHeap[pass.indices_uav];
-                        indices[output_offset + count] = first + i;
-                    }
-                    ++count;
-                }
+// Starts the status of the view, and writes the sphere of each light.
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void LightBoundsCS(uint3 dispatch_id : SV_DispatchThreadID)
+{
+    StructuredBuffer<LightGridPassConstants> passes
+        = ResourceDescriptorHeap[g_PassConstantsIndex];
+    const LightGridPassConstants pass = passes[0];
+    const LightingFrameBindings lighting
+        = LoadLightingFrameBindings(pass.lighting_bindings_srv);
+    const uint light = dispatch_id.x;
+    if (light == 0u) {
+        RWStructuredBuffer<LightGridBuildStatus> status
+            = ResourceDescriptorHeap[pass.status_uav];
+        LightGridBuildStatus initial = (LightGridBuildStatus)0;
+        // A block that cannot be built raises it to failed.
+        initial.state = LIGHT_GRID_BUILD_VALID;
+        initial.selection_revision = lighting.selection_revision;
+        status[0] = initial;
+    }
+    if (light >= lighting.local_count) {
+        return;
+    }
+    StructuredBuffer<ForwardLocalLightRecord> lights
+        = ResourceDescriptorHeap[lighting.local_records_srv];
+    RWStructuredBuffer<float4> spheres
+        = ResourceDescriptorHeap[pass.spheres_uav];
+    spheres[light] = MakeLightSphere(lights[light], pass.view_matrix);
+}
+
+// One group fills a block of 4 x 4 x 4 cells, one thread for each cell.
+static const uint BLOCK_SIDE = 4u;
+static const uint BLOCK_CELLS = BLOCK_SIDE * BLOCK_SIDE * BLOCK_SIDE;
+// The masks have room for this many lights. More are done in lots.
+static const uint LOT_LIGHTS = 65536u;
+static const uint LOT_WORDS = LOT_LIGHTS / 32u;
+static const uint NO_ROOM = 0xffffffffu;
+
+groupshared uint g_BlockLights[LOT_WORDS]; // one bit for each light of the lot
+groupshared uint g_UsedWords[LOT_WORDS / 32u]; // one bit for each word above
+groupshared uint g_BlockLightCount; // of all lots
+groupshared uint g_BlockIsShared; // a cell uses the list of the block
+groupshared uint g_ListCounts[BLOCK_CELLS]; // entries of the cell's own list
+groupshared uint g_FirstEntry; // of the lists of the block, or NO_ROOM
+
+// Sets the bits of the lights of a lot that touch the block. Returns how many
+// this thread has found.
+uint FindBlockLights(RWStructuredBuffer<float4> spheres, uint first_light,
+    uint light_count, Box block, bool block_is_valid, uint thread)
+{
+    // The bits of the lot before are not needed any more.
+    GroupMemoryBarrierWithGroupSync();
+    const uint word_count = (light_count + 31u) / 32u;
+    for (uint word = thread; word < word_count; word += BLOCK_CELLS) {
+        g_BlockLights[word] = 0u;
+    }
+    if (thread < LOT_WORDS / 32u) {
+        g_UsedWords[thread] = 0u;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    uint found = 0u;
+    if (block_is_valid) {
+        for (uint light = thread; light < light_count; light += BLOCK_CELLS) {
+            if (Touches(spheres[first_light + light], block)) {
+                InterlockedOr(g_BlockLights[light / 32u], 1u << (light % 32u));
+                InterlockedOr(
+                    g_UsedWords[light / 1024u], 1u << ((light / 32u) % 32u));
+                ++found;
             }
         }
-        // No lane may overwrite a batch while another cell still consumes it.
-        GroupMemoryBarrierWithGroupSync();
-        first += batch_count;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    return found;
+}
+
+// Goes over the lights of the block in their order, counts those that touch the
+// cell, or all of them, and writes them from `entry` on when asked to.
+uint VisitBlockLights(LightGridPassConstants pass,
+    RWStructuredBuffer<float4> spheres, uint first_light, uint light_count,
+    Box cell, bool all_lights, bool writes, uint entry)
+{
+    uint count = 0u;
+    const uint used_count = (light_count + 1023u) / 1024u;
+    for (uint used = 0u; used < used_count; ++used) {
+        for (uint words = g_UsedWords[used]; words != 0u; words &= words - 1u) {
+            const uint word = used * 32u + firstbitlow(words);
+            for (uint bits = g_BlockLights[word]; bits != 0u;
+                 bits &= bits - 1u) {
+                const uint light
+                    = first_light + word * 32u + firstbitlow(bits);
+                if (!all_lights && !Touches(spheres[light], cell)) {
+                    continue;
+                }
+                if (writes) {
+                    RWStructuredBuffer<uint> indices
+                        = ResourceDescriptorHeap[pass.indices_uav];
+                    indices[entry + count] = light;
+                }
+                ++count;
+            }
+        }
     }
     return count;
 }
 
-[shader("compute")]
-[numthreads(64, 1, 1)]
-void SpatialLightGridCS(uint3 dispatch_id : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
+// Takes the memory for the lists of one block, all or nothing.
+uint TakeEntries(RWStructuredBuffer<LightGridBuildStatus> status,
+    uint entry_count, uint capacity)
 {
-    StructuredBuffer<LightGridPassConstants> passes = ResourceDescriptorHeap[g_PassConstantsIndex];
-    LightGridPassConstants pass = passes[0];
-    LightingFrameBindings lighting = LoadLightingFrameBindings(pass.lighting_bindings_srv);
-    RWStructuredBuffer<LightGridBuildStatus> status = ResourceDescriptorHeap[pass.status_uav];
-    uint cell = dispatch_id.x;
-    if (pass.subpass == 0u)
-    {
-        if (cell == 0u)
-        {
-            LightGridBuildStatus initial = (LightGridBuildStatus)0;
-            initial.selection_revision = lighting.selection_revision;
-            status[0] = initial;
-        }
-        return;
+    if (entry_count == 0u) {
+        return 0u;
     }
-    RWStructuredBuffer<uint2> source = ResourceDescriptorHeap[pass.offsets_uav];
-    if (pass.subpass == 4u)
-    {
-        if (cell == 0u)
-        {
-            status[0].required_index_count = source[pass.work_count - 1u];
-            if (status[0].state != LIGHT_GRID_BUILD_FAILED)
-                status[0].state = LIGHT_GRID_BUILD_VALID;
-        }
-        return;
+    // Pages, and not entries, so that the counter does not run over.
+    uint first_page = 0u;
+    InterlockedAdd(status[0].required_page_count,
+        (entry_count + LIGHT_GRID_PAGE_ENTRIES - 1u) / LIGHT_GRID_PAGE_ENTRIES,
+        first_page);
+    if (first_page > capacity / LIGHT_GRID_PAGE_ENTRIES
+        || entry_count > capacity - first_page * LIGHT_GRID_PAGE_ENTRIES) {
+        return NO_ROOM;
     }
-    if (pass.subpass == 2u)
-    {
-        if (cell >= pass.work_count) return;
-        RWStructuredBuffer<uint2> destination = ResourceDescriptorHeap[pass.scan_destination_uav];
-        uint2 sum = source[cell];
-        if (cell >= pass.scan_stride) sum = AddCount(sum, source[cell - pass.scan_stride]);
-        destination[cell] = sum;
-        return;
-    }
+    InterlockedAdd(status[0].written_index_count, entry_count);
+    return first_page * LIGHT_GRID_PAGE_ENTRIES;
+}
 
-    StructuredBuffer<LightGridMetadata> metadata = ResourceDescriptorHeap[lighting.grid_metadata_srv];
-    StructuredBuffer<ForwardLocalLightRecord> lights = ResourceDescriptorHeap[lighting.local_records_srv];
-    RWStructuredBuffer<uint> counts = ResourceDescriptorHeap[pass.counts_uav];
-    const bool owns_cell = cell < pass.work_count;
-    float3 lower = 0.0f.xxx, upper = 0.0f.xxx;
-    bool valid = false;
-    if (owns_cell) valid = CellBounds(cell, metadata[0], pass, lower, upper);
-    if (pass.subpass == 1u)
-    {
-        if (owns_cell && !valid)
-        {
+// Writes the lists of the cells of one block.
+[shader("compute")]
+[numthreads(BLOCK_SIDE, BLOCK_SIDE, BLOCK_SIDE)]
+void LightBlocksCS(uint3 block_id : SV_GroupID, uint3 cell : SV_DispatchThreadID,
+    uint thread : SV_GroupIndex)
+{
+    StructuredBuffer<LightGridPassConstants> passes
+        = ResourceDescriptorHeap[g_PassConstantsIndex];
+    const LightGridPassConstants pass = passes[0];
+    const LightingFrameBindings lighting
+        = LoadLightingFrameBindings(pass.lighting_bindings_srv);
+    StructuredBuffer<LightGridMetadata> metadata
+        = ResourceDescriptorHeap[lighting.grid_metadata_srv];
+    const LightGridMetadata grid = metadata[0];
+    RWStructuredBuffer<float4> spheres
+        = ResourceDescriptorHeap[pass.spheres_uav];
+    RWStructuredBuffer<LightGridBuildStatus> status
+        = ResourceDescriptorHeap[pass.status_uav];
+
+    const uint3 first_cell = block_id * BLOCK_SIDE;
+    Box block_box;
+    const bool block_is_valid = TryMakeBox(first_cell,
+        min(first_cell + BLOCK_SIDE, grid.grid_size), grid, pass, block_box);
+    // Blocks at the edge of the picture have fewer cells.
+    const bool has_cell = all(cell < grid.grid_size);
+    Box cell_box = block_box;
+    bool cell_is_valid = false;
+    if (has_cell) {
+        cell_is_valid = TryMakeBox(cell, cell + 1u, grid, pass, cell_box);
+        if (!block_is_valid || !cell_is_valid) {
             InterlockedMax(status[0].state, LIGHT_GRID_BUILD_FAILED);
             InterlockedOr(status[0].reason, LIGHT_GRID_REASON_INVALID_BOUNDS);
         }
-        const uint count = VisitLocalLights(lights, lighting, pass,
-            group_index, valid, lower, upper, false, 0u);
-        if (owns_cell) {
-            counts[cell] = count;
-            source[cell] = uint2(count, 0u);
-        }
-        return;
     }
 
-    RWStructuredBuffer<ClusterLightRange> ranges = ResourceDescriptorHeap[pass.ranges_uav];
-    ClusterLightRange range = (ClusterLightRange)0;
+    if (thread == 0u) {
+        g_BlockLightCount = 0u;
+        g_BlockIsShared = 0u;
+    }
+    GroupMemoryBarrierWithGroupSync();
     uint count = 0u;
-    uint2 offset = 0u.xx;
-    bool emit_indices = false;
-    if (owns_cell) {
-        count = counts[cell];
-        if (count != 0u) {
-            const uint2 end = source[cell];
-            offset = uint2(end.x - count, end.y - (end.x < count ? 1u : 0u));
-            if (offset.y != 0u || offset.x > lighting.index_capacity
-                || count > lighting.index_capacity - offset.x) {
-                range.offset = COMPLETE_LIGHT_LIST_OFFSET;
-                range.count = lighting.local_count;
-                InterlockedAdd(status[0].fallback_cell_count, 1u);
-                if (status[0].state != LIGHT_GRID_BUILD_FAILED)
-                    InterlockedOr(status[0].reason, LIGHT_GRID_REASON_CAPACITY);
-            } else {
-                range.offset = offset.x;
-                range.count = count;
-                emit_indices = valid;
-            }
+    uint first = 0u;
+    for (first = 0u; first < lighting.local_count; first += LOT_LIGHTS) {
+        const uint lot = min(LOT_LIGHTS, lighting.local_count - first);
+        const uint found = FindBlockLights(
+            spheres, first, lot, block_box, block_is_valid, thread);
+        InterlockedAdd(g_BlockLightCount, found);
+        if (cell_is_valid) {
+            count += VisitBlockLights(
+                pass, spheres, first, lot, cell_box, false, false, 0u);
         }
     }
-    // Empty/fallback/padded cells cannot return before the group's barriers.
-    VisitLocalLights(lights, lighting, pass, group_index, emit_indices,
-        lower, upper, true, offset.x);
-    if (owns_cell) ranges[cell] = range;
-    if (emit_indices) InterlockedAdd(status[0].written_index_count, count);
+    GroupMemoryBarrierWithGroupSync();
+
+    // Cells that have all lights of the block use one list together.
+    const bool shares = count != 0u && count == g_BlockLightCount;
+    if (shares) {
+        InterlockedOr(g_BlockIsShared, 1u);
+    }
+    g_ListCounts[thread] = shares ? 0u : count;
+    GroupMemoryBarrierWithGroupSync();
+    uint entry = g_BlockIsShared != 0u ? g_BlockLightCount : 0u;
+    for (uint before = 0u; before < thread; ++before) {
+        entry += g_ListCounts[before];
+    }
+    if (thread == BLOCK_CELLS - 1u) {
+        g_FirstEntry = TakeEntries(
+            status, entry + g_ListCounts[thread], lighting.index_capacity);
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    const bool has_room = g_FirstEntry != NO_ROOM;
+    entry = shares ? g_FirstEntry : g_FirstEntry + entry;
+    if (has_cell) {
+        ClusterLightRange range = (ClusterLightRange)0;
+        if (count != 0u && has_room) {
+            range.offset = entry;
+            range.count = count;
+        } else if (count != 0u) {
+            range.offset = COMPLETE_LIGHT_LIST_OFFSET;
+            range.count = lighting.local_count;
+            InterlockedAdd(status[0].fallback_cell_count, 1u);
+            if (status[0].state != LIGHT_GRID_BUILD_FAILED) {
+                InterlockedOr(status[0].reason, LIGHT_GRID_REASON_CAPACITY);
+            }
+        }
+        RWStructuredBuffer<ClusterLightRange> ranges
+            = ResourceDescriptorHeap[pass.ranges_uav];
+        ranges[cell.x + grid.grid_size.x * (cell.y + grid.grid_size.y * cell.z)]
+            = range;
+    }
+
+    const bool writes_block = thread == 0u && g_BlockIsShared != 0u && has_room;
+    const bool writes_cell = count != 0u && !shares && has_room;
+    uint block_entry = g_FirstEntry;
+    for (first = 0u; first < lighting.local_count; first += LOT_LIGHTS) {
+        const uint lot = min(LOT_LIGHTS, lighting.local_count - first);
+        // With one lot, its bits are still there.
+        if (lighting.local_count > LOT_LIGHTS) {
+            FindBlockLights(
+                spheres, first, lot, block_box, block_is_valid, thread);
+        }
+        if (writes_block) {
+            block_entry += VisitBlockLights(pass, spheres, first, lot, cell_box,
+                true, true, block_entry);
+        }
+        if (writes_cell) {
+            entry += VisitBlockLights(
+                pass, spheres, first, lot, cell_box, false, true, entry);
+        }
+    }
 }

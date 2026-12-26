@@ -30,8 +30,6 @@
 #include <glm/ext/quaternion_trigonometric.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <glm/ext/vector_uint2.hpp>
-#include <glm/geometric.hpp>
-#include <glm/gtc/matrix_access.hpp>
 #include <glm/trigonometric.hpp>
 
 #include <Oxygen/Base/ObserverPtr.h>
@@ -69,8 +67,6 @@
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsTypes.h>
 #include <Oxygen/Vortex/Diagnostics/ShaderDebugModeRegistry.h>
-#include <Oxygen/Vortex/Lighting/Internal/DeferredLightProxyGeometry.h>
-#include <Oxygen/Vortex/Lighting/Types/DeferredLightConstants.h>
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/RenderContext.h>
 #include <Oxygen/Vortex/RenderMode.h>
@@ -143,24 +139,6 @@ auto DrawIndices(const std::span<const DrawCommand> commands)
     indices.push_back(command.draw_index);
   }
   return indices;
-}
-
-auto TriangleWindsOutwardFromOrigin(const std::array<glm::vec4, 3>& triangle)
-  -> bool
-{
-  const auto& [a, b, c] = triangle;
-  const auto p0 = glm::vec3 {
-    a,
-  };
-  const auto p1 = glm::vec3 {
-    b,
-  };
-  const auto p2 = glm::vec3 {
-    c,
-  };
-  const auto normal = glm::cross(p1 - p0, p2 - p0);
-  const auto center = (p0 + p1 + p2) / 3.0F;
-  return glm::dot(normal, center) > 0.0F;
 }
 
 auto FindDiagnosticsPass(
@@ -297,6 +275,16 @@ auto MakeOrthographicResolvedView(const float width, const float height)
 
 class SceneRendererDeferredCoreTest : public ::testing::Test {
 protected:
+  //! How often the compute pipeline of this name was bound.
+  [[nodiscard]] auto CountComputeBinds(const std::string_view name) const
+    -> std::size_t
+  {
+    return static_cast<std::size_t>(std::ranges::count_if(
+      graphics_->compute_pipeline_log_.binds, [name](const auto& bind) -> bool {
+        return bind.desc.GetName() == name;
+      }));
+  }
+
   void SetUp() override
   {
     graphics_ = std::make_shared<FakeGraphics>();
@@ -1871,6 +1859,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
     SCOPED_TRACE(std::string(to_string(debug_case.mode)));
     graphics_->draw_log_.draws.clear();
     graphics_->graphics_pipeline_log_.binds.clear();
+    graphics_->compute_pipeline_log_.binds.clear();
 
     std::ignore
       = RenderForView(first_view_id_, first_resolved_view_, debug_case.mode);
@@ -1882,16 +1871,12 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
       [&debug_case](const auto& bind) -> bool {
         return bind.desc.GetName() == debug_case.pipeline_name;
       }));
-    EXPECT_FALSE(std::ranges::any_of(
-      graphics_->graphics_pipeline_log_.binds, [](const auto& bind) -> bool {
-        return bind.desc.GetName().starts_with("Vortex.DeferredLight.");
-      }));
+    EXPECT_EQ(CountComputeBinds("Vortex.DeferredLighting"), 0U);
   }
 }
 
-//! The mode list alone decides which lights are drawn.
-NOLINT_TEST_F(
-  SceneRendererDeferredCoreTest, DebugLightingDrawsTheTermsOfTheMode)
+//! The mode list alone decides which lights the surfaces get.
+NOLINT_TEST_F(SceneRendererDeferredCoreTest, DebugLightingHasTheTermsOfTheMode)
 {
   std::ignore = AddDirectionalLight("Sun");
   auto lamp = AddPointLight("Lamp");
@@ -1911,7 +1896,7 @@ NOLINT_TEST_F(
 
     const auto& state = scene_renderer_->GetLastDeferredLightingState();
     EXPECT_EQ(state.directional_light_count, terms.directional ? 1U : 0U);
-    EXPECT_EQ(state.direct_local_light_pass_count, terms.local ? 1U : 0U);
+    EXPECT_EQ(state.local_light_count, terms.local ? 1U : 0U);
   }
 }
 
@@ -1920,8 +1905,7 @@ NOLINT_TEST_F(
 {
   std::ignore = AddDirectionalLight("KeyLight");
 
-  graphics_->draw_log_.draws.clear();
-  graphics_->graphics_pipeline_log_.binds.clear();
+  graphics_->compute_pipeline_log_.binds.clear();
   std::ignore = RenderForView(first_view_id_, first_resolved_view_);
 
   const auto& state = scene_renderer_->GetLastDeferredLightingState();
@@ -1937,11 +1921,7 @@ NOLINT_TEST_F(
   for (std::size_t i = 0; i < state.consumed_gbuffer_srvs.size(); ++i) {
     EXPECT_EQ(state.consumed_gbuffer_srvs.at(i), bindings.gbuffer_srvs.at(i));
   }
-  EXPECT_EQ(graphics_->draw_log_.draws.size(), 1U);
-  EXPECT_TRUE(std::ranges::any_of(
-    graphics_->graphics_pipeline_log_.binds, [](const auto& bind) -> bool {
-      return bind.desc.GetName() == "Vortex.DeferredLight.Directional";
-    }));
+  EXPECT_EQ(CountComputeBinds("Vortex.DeferredLighting"), 1U);
 }
 
 NOLINT_TEST_F(SceneRendererDeferredCoreTest,
@@ -1963,38 +1943,6 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   EXPECT_NE(second->frame_exposure_slot, first->frame_exposure_slot);
   EXPECT_FALSE(
     scene_renderer_->GetPublishedViewFrameBindings(first_view_id_).has_value());
-}
-
-NOLINT_TEST_F(SceneRendererDeferredCoreTest,
-  DeferredConstantsRemainImmutableAcrossQueuedViews)
-{
-  using oxygen::vortex::DeferredLightConstants;
-  constexpr float kFirstPosition = 1.0F;
-  constexpr float kSecondPosition = 2.0F;
-  auto point = AddPointLight("MovingPoint");
-  point.GetTransform().SetLocalPosition({ kFirstPosition, 0.0F, 0.0F });
-  graphics_->buffer_view_log_.events.clear();
-  std::ignore = RenderForView(first_view_id_, first_resolved_view_);
-  const std::byte* first_constants = nullptr;
-  // Local-light records are one structured array per recording.
-  for (const auto& event : graphics_->buffer_view_log_.events) {
-    if (event.stride != sizeof(DeferredLightConstants)) {
-      continue;
-    }
-    auto value = DeferredLightConstants {};
-    std::memcpy(&value, event.data, sizeof(value));
-    if (value.light_type == 1U
-      && glm::column(value.light_world_matrix, 3).x == kFirstPosition) {
-      first_constants = event.data;
-      break;
-    }
-  }
-  ASSERT_NE(first_constants, nullptr);
-  point.GetTransform().SetLocalPosition({ kSecondPosition, 0.0F, 0.0F });
-  std::ignore = RenderForView(second_view_id_, second_resolved_view_);
-  auto retained = DeferredLightConstants {};
-  std::memcpy(&retained, first_constants, sizeof(retained));
-  EXPECT_EQ(glm::column(retained.light_world_matrix, 3).x, kFirstPosition);
 }
 
 NOLINT_TEST_F(
@@ -2186,8 +2134,7 @@ NOLINT_TEST_F(
 {
   std::ignore = AddDirectionalLight("Sun");
 
-  graphics_->draw_log_.draws.clear();
-  graphics_->graphics_pipeline_log_.binds.clear();
+  graphics_->compute_pipeline_log_.binds.clear();
   std::ignore = RenderForView(first_view_id_, first_resolved_view_);
 
   const auto& state = scene_renderer_->GetLastDeferredLightingState();
@@ -2196,13 +2143,7 @@ NOLINT_TEST_F(
   EXPECT_TRUE(state.accumulated_into_scene_color);
   EXPECT_EQ(state.consumed_scene_color_uav, bindings.scene_color_uav);
   EXPECT_EQ(state.directional_light_count, 1U);
-  EXPECT_EQ(graphics_->draw_log_.draws.size(), 1U);
-  EXPECT_EQ(std::ranges::count_if(graphics_->graphics_pipeline_log_.binds,
-              [](const auto& bind) -> bool {
-                return bind.desc.GetName()
-                  == "Vortex.DeferredLight.Directional";
-              }),
-    1);
+  EXPECT_EQ(CountComputeBinds("Vortex.DeferredLighting"), 1U);
 }
 
 NOLINT_TEST_F(SceneRendererDeferredCoreTest,
@@ -2531,136 +2472,48 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
     oxygen::kInvalidShaderVisibleIndex);
 }
 
-NOLINT_TEST_F(
-  SceneRendererDeferredCoreTest, DeferredLightingUsesOutsideVolumeLocalLights)
+//! However many lights there are, and wherever the camera is, one dispatch
+//! lights the surfaces, and two fill the cells of each view.
+NOLINT_TEST_F(SceneRendererDeferredCoreTest, DeferredLightingIsOneDispatch)
 {
-  const auto outside_view = MakePerspectiveResolvedView(64.0F, 64.0F);
-  auto point = AddPointLight("PointFill");
-  auto spot = AddSpotLight("SpotRim");
-  point.GetTransform().SetLocalPosition({
-    0.0F,
-    0.0F,
-    -20.0F,
-  });
-  spot.GetTransform().SetLocalPosition({
-    0.0F,
-    0.0F,
-    -20.0F,
-  });
-  PrepareSceneForDrawing();
-
-  graphics_->draw_log_.draws.clear();
-  graphics_->graphics_pipeline_log_.binds.clear();
-  std::ignore = RenderForView(first_view_id_, outside_view);
-
-  const auto& state = scene_renderer_->GetLastDeferredLightingState();
-
-  EXPECT_TRUE(state.used_outside_volume_local_lights);
-  EXPECT_FALSE(state.used_camera_inside_local_lights);
-  EXPECT_FALSE(state.used_non_perspective_local_lights);
-  EXPECT_EQ(state.point_light_count, 1U);
-  EXPECT_EQ(state.spot_light_count, 1U);
-  EXPECT_EQ(state.local_light_count, 2U);
-  EXPECT_EQ(state.outside_volume_local_light_count, state.local_light_count);
-  EXPECT_EQ(state.camera_inside_local_light_count, 0U);
-  EXPECT_EQ(state.direct_local_light_pass_count, state.local_light_count);
-  EXPECT_EQ(state.non_perspective_local_light_count, 0U);
-  EXPECT_EQ(graphics_->draw_log_.draws.size(), 2U);
-  EXPECT_EQ(std::ranges::count_if(graphics_->graphics_pipeline_log_.binds,
-              [](const auto& bind) -> bool {
-                return bind.desc.GetName()
-                  == "Vortex.DeferredLight.Point.Lighting";
-              }),
-    1);
-  EXPECT_EQ(std::ranges::count_if(graphics_->graphics_pipeline_log_.binds,
-              [](const auto& bind) -> bool {
-                return bind.desc.GetName()
-                  == "Vortex.DeferredLight.Spot.Lighting";
-              }),
-    1);
-  EXPECT_TRUE(state.used_service_owned_local_light_geometry);
-}
-
-NOLINT_TEST_F(SceneRendererDeferredCoreTest,
-  DeferredLightingUsesInsideVolumePathWhenCameraStartsInsideLocalLights)
-{
-  const auto inside_view = MakePerspectiveResolvedView(64.0F, 64.0F);
-  std::ignore = AddPointLight("PointFill");
-  std::ignore = AddSpotLight("SpotRim");
-
-  graphics_->draw_log_.draws.clear();
-  graphics_->graphics_pipeline_log_.binds.clear();
-  std::ignore = RenderForView(first_view_id_, inside_view);
-
-  const auto& state = scene_renderer_->GetLastDeferredLightingState();
-
-  EXPECT_FALSE(state.used_outside_volume_local_lights);
-  EXPECT_TRUE(state.used_camera_inside_local_lights);
-  EXPECT_FALSE(state.used_non_perspective_local_lights);
-  EXPECT_EQ(state.point_light_count, 1U);
-  EXPECT_EQ(state.spot_light_count, 1U);
-  EXPECT_EQ(state.local_light_count, 2U);
-  EXPECT_EQ(state.outside_volume_local_light_count, 0U);
-  EXPECT_EQ(state.camera_inside_local_light_count, state.local_light_count);
-  EXPECT_EQ(state.direct_local_light_pass_count, state.local_light_count);
-  EXPECT_EQ(state.non_perspective_local_light_count, 0U);
-  EXPECT_EQ(graphics_->draw_log_.draws.size(), 2U);
-  EXPECT_EQ(std::ranges::count_if(graphics_->graphics_pipeline_log_.binds,
-              [](const auto& bind) -> bool {
-                return bind.desc.GetName()
-                  == "Vortex.DeferredLight.Point.InsideVolumeLighting";
-              }),
-    1);
-  EXPECT_EQ(std::ranges::count_if(graphics_->graphics_pipeline_log_.binds,
-              [](const auto& bind) -> bool {
-                return bind.desc.GetName()
-                  == "Vortex.DeferredLight.Spot.InsideVolumeLighting";
-              }),
-    1);
-}
-
-NOLINT_TEST_F(SceneRendererDeferredCoreTest,
-  SpotVolumeClassificationUsesOuterAngleRatherThanPenumbraWidth)
-{
-  const auto view = MakePerspectiveResolvedView(64.0F, 64.0F);
-  auto spot = AddSpotLight("OutsideCone");
-  spot.GetTransform().SetLocalPosition({ 2.0F, 2.0F, 0.0F });
-  PrepareSceneForDrawing();
-  for (const auto inner : { 0.35F, 0.65F }) {
-    const auto current = spot.GetLightAs<SpotLight>();
-    ASSERT_HAS_VALUE(current);
-    auto light = current->get().GetSettings();
-    light.inner_cone_angle_radians = inner;
-    ASSERT_TRUE(spot.GetLight<SpotLight>().Set(light));
-    std::ignore = RenderForView(first_view_id_, view);
-    const auto& state = scene_renderer_->GetLastDeferredLightingState();
-    EXPECT_EQ(state.spot_light_count, 1U);
-    EXPECT_EQ(state.outside_volume_local_light_count, 1U);
-    EXPECT_EQ(state.camera_inside_local_light_count, 0U);
-  }
-}
-
-NOLINT_TEST_F(SceneRendererDeferredCoreTest,
-  FrustumCullingKeepsOverlappingInfluenceAndDoesNotAlterSelection)
-{
-  auto overlapping = AddPointLight("OffscreenOverlapping");
-  auto distant = AddSpotLight("OffscreenDistant");
-  overlapping.GetTransform().SetLocalPosition({ 2.0F, 0.0F, -1.0F });
-  distant.GetTransform().SetLocalPosition({ 100.0F, 0.0F, -1.0F });
+  // The frame of this fixture has two views.
+  constexpr auto kViewCount = 2U;
+  std::ignore = AddDirectionalLight("Sun");
+  std::ignore = AddPointLight("AtTheCamera");
+  std::ignore = AddSpotLight("AlsoAtTheCamera");
+  auto distant = AddPointLight("BeforeTheCamera");
+  distant.GetTransform().SetLocalPosition({ 0.0F, 0.0F, -20.0F });
   PrepareSceneForDrawing();
   for (const auto& view : {
          MakePerspectiveResolvedView(64.0F, 64.0F),
          MakePerspectiveResolvedView(64.0F, 64.0F, false),
          MakeOrthographicResolvedView(64.0F, 64.0F),
        }) {
+    graphics_->compute_pipeline_log_.binds.clear();
     std::ignore = RenderForView(first_view_id_, view);
+
     const auto& state = scene_renderer_->GetLastDeferredLightingState();
-    EXPECT_EQ(state.point_light_count, 1U);
-    EXPECT_EQ(state.spot_light_count, 0U);
-    EXPECT_EQ(RendererPublicationProbe::GetFrameLightSelection(*scene_renderer_)
-                .local_lights.size(),
-      2U);
+    EXPECT_EQ(state.directional_light_count, 1U);
+    EXPECT_EQ(state.local_light_count, 3U);
+    EXPECT_EQ(CountComputeBinds("Vortex.DeferredLighting"), 1U);
+    EXPECT_EQ(CountComputeBinds("Vortex.Lighting.LightBounds"), kViewCount);
+    EXPECT_EQ(CountComputeBinds("Vortex.Lighting.LightBlocks"), kViewCount);
   }
+}
+
+//! Without a lamp, nothing is spent on cells.
+NOLINT_TEST_F(SceneRendererDeferredCoreTest, NoLocalLightMeansNoCells)
+{
+  std::ignore = AddDirectionalLight("Sun");
+  graphics_->compute_pipeline_log_.binds.clear();
+  std::ignore = RenderForView(first_view_id_, first_resolved_view_);
+
+  const auto& state = scene_renderer_->GetLastDeferredLightingState();
+  EXPECT_EQ(state.directional_light_count, 1U);
+  EXPECT_EQ(state.local_light_count, 0U);
+  EXPECT_EQ(CountComputeBinds("Vortex.DeferredLighting"), 1U);
+  EXPECT_EQ(CountComputeBinds("Vortex.Lighting.LightBounds"), 0U);
+  EXPECT_EQ(CountComputeBinds("Vortex.Lighting.LightBlocks"), 0U);
 }
 
 NOLINT_TEST_F(
@@ -2761,61 +2614,6 @@ NOLINT_TEST_F(
         snapshot.expected.begin(), snapshot.expected.end(), snapshot.data));
     }
   }
-}
-
-NOLINT_TEST(SceneRendererDeferredCoreMeshProcessorTest,
-  PointLightProxySphereUsesConsistentOutwardWinding)
-{
-  const auto vertices = oxygen::vortex::lighting::internal::
-    GeneratePointLightProxySphereVertices();
-
-  ASSERT_FALSE(vertices.empty());
-  ASSERT_EQ(vertices.size() % 3U, 0U);
-  for (std::size_t i = 0; i < vertices.size(); i += 3U) {
-    EXPECT_TRUE(TriangleWindsOutwardFromOrigin({
-      vertices.at(i),
-      vertices.at(i + 1U),
-      vertices.at(i + 2U),
-    }))
-      << "triangle " << (i / 3U);
-  }
-}
-
-NOLINT_TEST_F(SceneRendererDeferredCoreTest,
-  DeferredLightingUsesNonPerspectiveLocalLightModeForNonPerspectiveViews)
-{
-  std::ignore = AddPointLight("PointFill");
-  std::ignore = AddSpotLight("SpotRim");
-
-  graphics_->draw_log_.draws.clear();
-  graphics_->graphics_pipeline_log_.binds.clear();
-  std::ignore = RenderForView(first_view_id_, first_resolved_view_);
-
-  const auto& state = scene_renderer_->GetLastDeferredLightingState();
-
-  EXPECT_FALSE(state.used_outside_volume_local_lights);
-  EXPECT_FALSE(state.used_camera_inside_local_lights);
-  EXPECT_TRUE(state.used_non_perspective_local_lights);
-  EXPECT_EQ(state.point_light_count, 1U);
-  EXPECT_EQ(state.spot_light_count, 1U);
-  EXPECT_EQ(state.local_light_count, 2U);
-  EXPECT_EQ(state.outside_volume_local_light_count, 0U);
-  EXPECT_EQ(state.camera_inside_local_light_count, 0U);
-  EXPECT_EQ(state.direct_local_light_pass_count, state.local_light_count);
-  EXPECT_EQ(state.non_perspective_local_light_count, state.local_light_count);
-  EXPECT_EQ(graphics_->draw_log_.draws.size(), 2U);
-  EXPECT_EQ(std::ranges::count_if(graphics_->graphics_pipeline_log_.binds,
-              [](const auto& bind) -> bool {
-                return bind.desc.GetName()
-                  == "Vortex.DeferredLight.Point.NonPerspectiveLighting";
-              }),
-    1);
-  EXPECT_EQ(std::ranges::count_if(graphics_->graphics_pipeline_log_.binds,
-              [](const auto& bind) -> bool {
-                return bind.desc.GetName()
-                  == "Vortex.DeferredLight.Spot.NonPerspectiveLighting";
-              }),
-    1);
 }
 
 NOLINT_TEST_F(SceneRendererDeferredCoreTest,
@@ -4198,8 +3996,8 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   }
 }
 
-NOLINT_TEST_F(SceneRendererDeferredCoreTest,
-  Fp32SceneFamilyPublishesMatchingPipelineAndResolvedArtifact)
+NOLINT_TEST_F(
+  SceneRendererDeferredCoreTest, Fp32SceneFamilyPublishesResolvedArtifact)
 {
   scene_renderer_ = std::make_unique<SceneRenderer>(*renderer_, *graphics_,
     SceneTexturesConfig {
@@ -4216,12 +4014,6 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   ASSERT_NE(extracts.resolved_scene_color.texture, nullptr);
   EXPECT_EQ(extracts.resolved_scene_color.texture->GetDescriptor().format,
     oxygen::Format::kRGBA32Float);
-  EXPECT_TRUE(std::ranges::any_of(
-    graphics_->graphics_pipeline_log_.binds, [](const auto& bind) -> auto {
-      const auto& formats = bind.desc.FramebufferLayout().color_target_formats;
-      return !formats.empty()
-        && formats.front() == oxygen::Format::kRGBA32Float;
-    }));
 }
 
 } // namespace

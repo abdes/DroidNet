@@ -14,6 +14,8 @@
 #include <unordered_map>
 #include <utility>
 
+#include <glm/ext/vector_float4.hpp>
+#include <glm/ext/vector_uint3.hpp>
 #include <glm/gtc/matrix_access.hpp>
 
 #include <Oxygen/Base/Logging.h>
@@ -61,17 +63,39 @@ namespace {
     std::uint32_t count { 0U };
   };
 
-  auto MakePipeline() -> graphics::ComputePipelineDesc
+  //! The groups that `count` of something need, with `size` in each.
+  constexpr auto GroupsFor(const std::uint32_t count, const std::uint32_t size)
+    -> std::uint32_t
+  {
+    return (count / size) + (count % size != 0U ? 1U : 0U);
+  }
+
+  //! Threads of a group of `LightBoundsCS`, one for each light.
+  constexpr auto kLightsPerGroup = 64U;
+
+  //! The groups of `LightBlocksCS`: one fills 4 x 4 x 4 cells.
+  constexpr auto BlocksOf(const glm::uvec3 grid_size) -> glm::uvec3
+  {
+    constexpr auto kBlockSide = 4U;
+    return {
+      GroupsFor(grid_size.x, kBlockSide),
+      GroupsFor(grid_size.y, kBlockSide),
+      GroupsFor(grid_size.z, kBlockSide),
+    };
+  }
+
+  auto MakePipeline(const char* entry_point, const char* debug_name)
+    -> graphics::ComputePipelineDesc
   {
     const auto roots = vortex::internal::BuildVortexRootBindings();
     return graphics::ComputePipelineDesc::Builder {}
       .SetComputeShader({
         .stage = ShaderType::kCompute,
         .source_path = "Vortex/Services/Lighting/SpatialLightGrid.hlsl",
-        .entry_point = "SpatialLightGridCS",
+        .entry_point = entry_point,
       })
       .SetRootBindings(roots)
-      .SetDebugName("Vortex.Lighting.SpatialGrid")
+      .SetDebugName(debug_name)
       .Build();
   }
 } // namespace
@@ -80,8 +104,7 @@ struct SpatialLightGrid::Impl {
   struct FrameResources {
     GridBuffer ranges;
     GridBuffer indices;
-    GridBuffer counts;
-    std::array<GridBuffer, 2> scan;
+    GridBuffer spheres;
     GridBuffer status;
     vortex::internal::GpuFeedbackReservation feedback;
     frame::SequenceNumber feedback_sequence { 0U };
@@ -128,9 +151,7 @@ struct SpatialLightGrid::Impl {
     for (auto& [frame_slot, resources] : view.frames) {
       Retire(resources.ranges);
       Retire(resources.indices);
-      Retire(resources.counts);
-      Retire(resources.scan.at(0));
-      Retire(resources.scan.at(1));
+      Retire(resources.spheres);
       Retire(resources.status);
     }
   }
@@ -191,9 +212,8 @@ struct SpatialLightGrid::Impl {
         if (status.state == kLightGridBuildValid
           && (!view.have_demand
             || resources.feedback_sequence > view.feedback_sequence)) {
-          view.measured_demand = status.required_index_count.at(0)
-            | (static_cast<std::uint64_t>(status.required_index_count.at(1))
-              << 32U);
+          view.measured_demand = std::uint64_t { status.required_page_count }
+            * kLightGridPageEntries;
           view.feedback_sequence = resources.feedback_sequence;
           view.have_demand = true;
         }
@@ -330,20 +350,22 @@ auto SpatialLightGrid::Prepare(
   const auto count = bindings.cluster_count;
   impl_->Ensure(resources.ranges, count, sizeof(ClusterLightRange),
     "LightingService.GridRanges");
-  impl_->Ensure(resources.counts, count, sizeof(std::uint32_t),
-    "LightingService.GridCounts");
-  impl_->Ensure(resources.scan.at(0), count, 2U * sizeof(std::uint32_t),
-    "LightingService.GridScanA");
-  impl_->Ensure(resources.scan.at(1), count, 2U * sizeof(std::uint32_t),
-    "LightingService.GridScanB");
+  impl_->Ensure(resources.spheres, bindings.local_count, sizeof(glm::vec4),
+    "LightingService.LightSpheres");
   impl_->Ensure(resources.status, 1U, sizeof(LightGridBuildStatus),
     "LightingService.GridStatus");
   // Cold allocations reserve a small occupancy estimate. Completed GPU counts
   // drive growth; a scene-count worst case must not consume every slot's
   // budget.
-  const auto maximum = static_cast<std::uint64_t>(count) * bindings.local_count;
+  // Each block of cells can leave the last page of its lists unfilled.
+  const auto blocks = BlocksOf(view.metadata.grid_size);
+  const auto unfilled
+    = std::uint64_t { blocks.x } * blocks.y * blocks.z * kLightGridPageEntries;
+  const auto maximum
+    = (std::uint64_t { count } * bindings.local_count) + unfilled;
   const auto seed
-    = static_cast<std::uint64_t>(count) * (std::min)(bindings.local_count, 4U);
+    = (std::uint64_t { count } * (std::min)(bindings.local_count, 4U))
+    + unfilled;
   const auto measured = state.have_demand
     ? (std::min)(state.measured_demand, maximum)
       + ((std::min)(state.measured_demand, maximum) / 4U)
@@ -433,9 +455,7 @@ auto SpatialLightGrid::Record(
     const auto buffers = std::array {
       &resources.ranges,
       &resources.indices,
-      &resources.counts,
-      resources.scan.data(),
-      &resources.scan.at(1),
+      &resources.spheres,
       &resources.status,
     };
     for (auto* item : buffers) {
@@ -444,27 +464,32 @@ auto SpatialLightGrid::Record(
           *item->buffer, graphics::ResourceStates::kCommon, true);
       }
     }
-    static const auto pipeline = MakePipeline();
-    recording->SetPipelineState(pipeline);
     const auto depth_column = glm::column(view.projection, 2);
     const auto translation_column = glm::column(view.projection, 3);
-    auto pass = LightGridPassConstants {
+    const auto pass = LightGridPassConstants {
       .lighting_bindings_srv = header,
       .ranges_uav = resources.ranges.uav,
       .indices_uav = resources.indices.uav,
       .status_uav = resources.status.uav,
-      .counts_uav = resources.counts.uav,
-      .offsets_uav = resources.scan.at(0).uav,
-      .work_count = view.bindings.cluster_count,
-      .scan_destination_uav = resources.scan.at(1).uav,
+      .spheres_uav = resources.spheres.uav,
       .view_matrix = view.view_matrix,
       .inverse_projection = view.inverse_projection,
       .depth_projection = { depth_column.z, translation_column.z,
         depth_column.w, translation_column.w, },
     };
-    const auto dispatch
-      = [&](std::uint32_t phase, std::uint32_t groups) -> bool {
-      pass.subpass = phase;
+    auto constants = impl_->constants.Allocate(1U);
+    if (!constants || !constants->TryWriteObject(pass)) {
+      recording.Discard();
+      return false;
+    }
+    const auto dispatch = [&](const graphics::ComputePipelineDesc& pipeline,
+                            const glm::uvec3 groups) -> void {
+      recording->SetPipelineState(pipeline);
+      recording->SetComputeRoot32BitConstant(
+        static_cast<std::uint32_t>(
+          bindless::generated::d3d12::RootParam::kRootConstants),
+        constants->srv.get(), 1U);
+      // The blocks read the spheres and the status of the step before.
       for (auto* item : buffers) {
         if (item->buffer) {
           recording->RequireResourceState(
@@ -472,38 +497,15 @@ auto SpatialLightGrid::Record(
         }
       }
       recording->FlushBarriers();
-      auto allocation = impl_->constants.Allocate(1U);
-      if (!allocation || !allocation->TryWriteObject(pass)) {
-        return false;
-      }
-      recording->SetComputeRoot32BitConstant(
-        static_cast<std::uint32_t>(
-          bindless::generated::d3d12::RootParam::kRootConstants),
-        allocation->srv.get(), 1U);
-      recording->Dispatch(groups, 1U, 1U);
-      return true;
+      recording->Dispatch(groups.x, groups.y, groups.z);
     };
-    const auto groups = (pass.work_count + 63U) / 64U;
-    if (!dispatch(0U, 1U) || !dispatch(1U, groups)) {
-      recording.Discard();
-      return false;
-    }
-    for (std::uint32_t stride = 1U; stride < pass.work_count;) {
-      pass.scan_stride = stride;
-      if (!dispatch(2U, groups)) {
-        recording.Discard();
-        return false;
-      }
-      std::swap(pass.offsets_uav, pass.scan_destination_uav);
-      if (stride > pass.work_count / 2U) {
-        break;
-      }
-      stride *= 2U;
-    }
-    if (!dispatch(3U, groups) || !dispatch(4U, 1U)) {
-      recording.Discard();
-      return false;
-    }
+    static const auto kBoundsPipeline
+      = MakePipeline("LightBoundsCS", "Vortex.Lighting.LightBounds");
+    static const auto kBlocksPipeline
+      = MakePipeline("LightBlocksCS", "Vortex.Lighting.LightBlocks");
+    dispatch(kBoundsPipeline,
+      { GroupsFor(view.bindings.local_count, kLightsPerGroup), 1U, 1U });
+    dispatch(kBlocksPipeline, BlocksOf(view.metadata.grid_size));
     if (state.feedback_pool && !resources.feedback) {
       auto feedback = state.feedback_pool->Reserve();
       if (feedback

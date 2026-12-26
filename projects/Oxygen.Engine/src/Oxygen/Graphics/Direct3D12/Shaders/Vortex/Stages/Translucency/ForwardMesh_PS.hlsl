@@ -112,10 +112,20 @@ static ForwardLightingTerms ComputeForwardLightingTerms(VSOutput input,
     = AccumulateDirectionalLights(input.world_pos, input.position.xy,
       env_state.atmosphere,
       shadow_normal, N, V, NdotV, F0, base_rgb, surf.metalness, surf.roughness, surf.receives_shadows);
-  terms.positional_direct
-    = AccumulateLocalLightsClustered(input.world_pos, input.position.xy,
-      -mul(view_matrix, float4(input.world_pos, 1.0)).z, shadow_normal, N, V, NdotV,
-      F0, base_rgb, surf.metalness, surf.roughness, surf.receives_shadows);
+
+  LightReceiver receiver;
+  receiver.world_position = input.world_pos;
+  receiver.normal = N;
+  receiver.geometric_normal = shadow_normal;
+  receiver.view_direction = V;
+  receiver.receives_shadows = surf.receives_shadows;
+  const LightingFrameBindings lighting = LoadResolvedLightingFrameBindings();
+  terms.positional_direct = AccumulateLocalLights(lighting, receiver,
+    input.position.xy, -mul(view_matrix, float4(input.world_pos, 1.0)).z,
+    PrepareGgxDirect(N, V, F0, base_rgb * (1.0 - surf.metalness),
+      surf.roughness, lighting));
+  RecordForwardHdrSource(terms.positional_direct);
+
   terms.ibl = ComputeForwardIblTerm(
     env_state, surf, base_rgb, NdotV, F0, linear_sampler);
   return terms;

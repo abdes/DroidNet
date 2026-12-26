@@ -10,9 +10,8 @@ the
 [canonical indexed ABI](lighting-gpu-abi.md#shadow-association-and-deferred-draws)
 and
 [production BRDF model 2](physically-based-rendering.md#production-local-lighting-and-brdf-model-2).
-Physical light records are shared with forward shading; 80-byte per-draw
-constants carry geometry and indices. Source attenuation, analytic source
-response and energy compensation are shared helpers.
+Physical light records are shared with forward shading. Source attenuation,
+analytic source response and energy compensation are shared helpers.
 
 Accumulate P-scaled radiance into the existing pre-exposed emissive SceneColor.
 Missing required inputs fail the view; valid disabled or empty direct lighting
@@ -25,10 +24,10 @@ Exposure history remains owned by PostProcessService.
 ### 1.1 What This Covers
 
 `LightingService::RenderDeferredLighting` invokes `DeferredLightPass` for each
-view. One fullscreen draw evaluates all directional sources, reusing GBuffer
-reconstruction and material/view preparation. Each local light uses one bounded
-volume draw. Static sky diffuse, when enabled, uses a separate fullscreen draw.
-All draws add to SceneColor.
+view. One compute dispatch lights all opaque surfaces: each pixel is read once,
+gets the light of all directional lights and of all lights of its
+[cell](../proposals/gpu-scene/lighting-from-clusters.md), and is written once.
+The light of the sky is added by stage 13.
 
 ### 1.2 Stage Position
 
@@ -62,85 +61,52 @@ This module must preserve the following invariants from
 command recorder, SceneTextures, immutable frame selection and one
 `DeferredShadowInputs`: the view's shadow data, null when the view published
 none, and the shadow surfaces by light kind. Its boolean result propagates
-recording failure. The service owns publication and dispatch;
-`DeferredLightPass` owns draw preparation, PSOs, framebuffers and persistent
-sphere/cone geometry.
+recording failure. The service owns publication; `DeferredLightPass` owns the
+constants of the view, the pipeline and the dispatch.
 
-Each recording publishes its local-light constants as one Upload transient
-structured array; a local draw passes the array as its inputs record and its
-element as the draw index. Directional draws read no inputs record. Light
-records, per-view bindings and shadow references retain their published
-frame/view identity until GPU use completes. The exact interface and lifetimes
-are defined by the
+Each recording publishes one `DeferredLightingPassConstants`: the pixels that
+the view covers, its viewport, and which kinds of lights the view mode wants.
+Light records, cells, per-view bindings and shadow references retain their
+published frame/view identity until GPU use completes. The exact interface and
+lifetimes are defined by the
 [service contract](lighting-service.md#2-canonical-data-and-interfaces) and
 [GPU ABI](lighting-gpu-abi.md).
 
-## 3. Light Types and Rendering Strategy
+## 3. One pass for all lights
 
-### 3.1 Rendering approach
+`DeferredLightingCS` works in groups of 8 x 8 pixels. For each pixel it:
 
-| Source              | Geometry                       | Draw policy                                                                    |
-| ------------------- | ------------------------------ | ------------------------------------------------------------------------------ |
-| Directional array   | Procedural fullscreen triangle | One draw per view; one shared surface/BRDF preparation and a loop over sources |
-| Point               | Persistent sphere proxy        | One bounded-volume draw per light                                              |
-| Ordinary spot       | Persistent cone proxy          | One bounded-volume draw per light, regardless of source radius                 |
-| 90-degree soft spot | Persistent sphere proxy        | One bounded-volume draw; center-cone shader still rejects the back hemisphere  |
+1. reads the depth, and stops where nothing was drawn;
+2. reads the surface once, and stops where it is unlit: the base pass has
+   already written its base color and its emission;
+3. prepares what is the same for all lights;
+4. adds the directional lights, in a loop;
+5. looks up its cell, and adds the lights of its list, in a loop;
+6. multiplies by the pre-exposure once, reads the scene color, adds, and writes.
 
-### 3.2 Local-light volume modes
-
-- Camera outside: render front faces with `GREATER_EQUAL` for reversed Z or
-  `LESS_EQUAL` for ordinary Z.
-- Camera inside or near-plane overlap: render back faces with `ALWAYS` depth.
-- Non-perspective views: use back faces and `ALWAYS`; this is a conservative
-  raster policy, not a claim that the camera lies inside the volume.
-
-There is no stencil-mark pass. Depth writes and stencil are disabled. Proxy Z
-clipping is disabled so an exit surface beyond the far plane cannot remove
-visible receivers; XY/W clipping, culling and depth policy remain. The pixel
-shader reconstructs the receiver and checks actual center-based range/cone
-support before expensive shading.
-
-### 3.3 Per-Light Data Access
-
-Draws use bindless-selected constant-buffer views. The per-draw geometry/index
-contract is `DeferredLightConstants`; shaders do not receive it through a fixed
-`register(b1)` pass binding. Instead:
-
-1. `LightingService` uploads one geometry/index `DeferredLightConstants` record
-   per draw into `Vortex.DeferredLight.Constants`
-2. it creates one shader-visible CBV view per record
-3. it passes the selected CBV index through the root constant
-   `g_PassConstantsIndex`
-4. the shader reads
-   `ConstantBuffer<DeferredLightConstants> light_constants = ResourceDescriptorHeap[g_PassConstantsIndex];`
-
-The obsolete physical-light constant payload is removed from this interface. Use
-the canonical shared evaluation record plus the
-[80-byte geometry/index constants](lighting-gpu-abi.md#shadow-association-and-deferred-draws);
-no second intensity/cone authority.
-
-This preserves bindless pass routing while removing duplicated physical values.
-Stage 12 remains owned by LightingService; spatial-evaluation optimization must
-preserve that owner and the same canonical physical source model.
+No light has geometry, so the place of the camera, the projection and the size
+of a source are no special cases. The CPU gives the same commands for any number
+of lights. Without lights, or in a view mode that wants none, nothing is
+recorded.
 
 ## 4. Data Flow and Dependencies
 
 ### 4.1 Inputs
 
-| Source                                                   | Data                                                  | Purpose                                              |
-| -------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------- |
-| Published `SceneTextureBindings` via `ViewFrameBindings` | GBufferNormal/Material/BaseColor/CustomData (SRV)     | Material data for BRDF evaluation                    |
-| Published `SceneTextureBindings` via `ViewFrameBindings` | SceneDepth (SRV)                                      | Position reconstruction                              |
-| SceneTextures                                            | SceneColor (RTV)                                      | Accumulation target                                  |
-| Scene                                                    | Light list (position, color, type, radius, etc.)      | Per-light parameters                                 |
-| `ViewConstants.hlsli` globals                            | `view_matrix`, `projection_matrix`, `camera_position` | View-space transforms and camera data                |
-| Root constants                                           | `g_PassConstantsIndex`                                | Selects the current light's CBV in the bindless heap |
+| Source                                                   | Data                                                  | Purpose                                                |
+| -------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------ |
+| Published `SceneTextureBindings` via `ViewFrameBindings` | GBufferNormal/Material/BaseColor/CustomData (SRV)     | Material data for BRDF evaluation                      |
+| Published `SceneTextureBindings` via `ViewFrameBindings` | SceneDepth (SRV)                                      | Position reconstruction                                |
+| SceneTextures                                            | SceneColor (UAV)                                      | Read, added to, and written                            |
+| `LightingFrameBindings`                                  | Records of the lights, cells and their lists          | What lights the pixel                                  |
+| `ViewConstants.hlsli` globals                            | `view_matrix`, `projection_matrix`, `camera_position` | View-space transforms and camera data                  |
+| Root constants                                           | `g_PassConstantsIndex`                                | Selects the constants of the view in the bindless heap |
 
 ### 4.2 Outputs
 
-| Product    | Target                         | Blend Mode          |
-| ---------- | ------------------------------ | ------------------- |
-| SceneColor | SceneTextures::GetSceneColor() | Additive (ONE, ONE) |
+| Product    | Target                         | Blend Mode                      |
+| ---------- | ------------------------------ | ------------------------------- |
+| SceneColor | SceneTextures::GetSceneColor() | Added in the shader, alpha kept |
 
 ### 4.3 SceneTextures State
 
@@ -155,141 +121,45 @@ After stage 12:
   SceneColor    = emissive + direct lighting accumulated
 ```
 
-### 4.4 Execution Flow
-
-1. Load current-view scene and lighting bindings and prepare draw packets.
-2. Ensure service-owned local proxy buffers and matching framebuffers exist.
-3. Emit one directional-array fullscreen draw when direct directionals are
-   active.
-4. Emit one sphere/cone draw per local packet with the appropriate volume mode.
-5. Emit the separate static-sky diffuse draw when available and enabled.
-6. Accumulate with additive blending, retaining existing emissive and coverage.
+A compute shader reads the scene color before it writes it, in both of its
+formats. In Direct3D 12 this is `TypedUAVLoadAdditionalFormats`, which is one of
+the [requirements](../../src/Oxygen/Graphics/README.md) of a device.
 
 ## 5. Shader Contracts
 
-### 5.1 Directional array
+### 5.1 Directional lights
 
-`DeferredLightDirectional.hlsl` reconstructs a covered surface once and prepares
-`GgxDirectContext` once. It loops over
-`LightingFrameBindings.directional_count`, retaining each source's indexed
-shadow visibility, atmosphere transport and illuminance. It accumulates
-unexposed contributions and applies pre-exposure once. The static-sky draw uses
-its separate diffuse branch.
+`AccumulateDirectionalLights` in `DeferredLighting.hlsl` loops over
+`LightingFrameBindings.directional_count`, with each source's indexed shadow
+visibility, atmosphere transport and illuminance. The view modes that show one
+term of these lights are variants of the shader, which replace the sum here.
 
 ### 5.2 Point and spot lights
 
-`DeferredLightPoint.hlsl` and `DeferredLightSpot.hlsl` share this sequence:
+`AccumulateLocalLights` in `LocalLights.hlsli` is the loop over the lights of a
+cell, for opaque and for transparent surfaces. For each light, the cheapest test
+comes first:
 
-1. Reject invalid bindings and background depth; reconstruct world position.
-2. Resolve the canonical local record using the draw's selection index.
-3. `PrepareLocalEmitterInput` computes center direction, inverse distance and
-   range/cone attenuation once; reject zero contribution before material work.
-4. Decode the material and reject surfaces outside the analytic source horizon.
-5. Resolve indexed shadow visibility once; reject fully shadowed receivers.
-6. Prepare shared GGX terms, evaluate analytic source lobes, multiply visibility
-   and apply pre-exposure once.
+1. `PrepareLocalEmitterInput` computes the direction to the center, the inverse
+   distance and the attenuation by range and cone, and rejects a light that does
+   not reach the place.
+2. A light behind the horizon of the surface is rejected.
+3. `ComputeLocalLightVisibility` reads the shadow map of the light, and traces
+   its contact shadow only where the map leaves light.
+4. `EvaluatePreparedLocalEmitterLobes` evaluates the response of the surface.
 
-The source family is specialized per shader. There is no runtime quadrature or
-shadow lookup inside a source-sampling loop. Ordinary spots use projected shadow
-records; points and 90-degree soft spots use cube records. Source radius changes
-analytic diffuse/specular response without expanding range or cone support.
+There is no runtime quadrature or shadow lookup inside a source-sampling loop.
+Ordinary spots use projected shadow records; points and 90-degree soft spots use
+cube records. Source radius changes the analytic diffuse/specular response
+without expanding range or cone support.
 
 ### 5.3 Shared helpers and data
 
-`DeferredLightingCommon.hlsli` owns deferred geometry/binding access;
 `DeferredShadingCommon.hlsli` owns deferred surface reconstruction and material
-decoding. `FiniteEmitter.hlsli` and `LocalLightAttenuation.hlsli` supply the
-same source evaluation used by forward lighting. `Shared/BRDFCommon.hlsli` owns
-the shared direct/indirect BRDF and compact energy lookup.
-
-View transforms and perspective/orthographic view directions use the standard
-Vortex view contract. Draw constants contain no duplicate intensity or cone
-parameters; their exact layout is in the
-[80-byte geometry/index ABI](lighting-gpu-abi.md#shadow-association-and-deferred-draws).
-
-### 5.4 Shader entrypoints
-
-| Entrypoint                   | Responsibility                                                  |
-| ---------------------------- | --------------------------------------------------------------- |
-| `DeferredLightDirectionalVS` | Procedural fullscreen triangle                                  |
-| `DeferredLightDirectionalPS` | Directional-array shading or static-sky diffuse                 |
-| `DeferredLightPointVS`       | Load and transform stored sphere proxy vertices                 |
-| `DeferredLightPointPS`       | Shared analytic point-source shading                            |
-| `DeferredLightSpotVS`        | Load and transform stored cone/sphere proxy vertices            |
-| `DeferredLightSpotPS`        | Shared analytic spot-source shading and center-cone attenuation |
-
-## 6. Light Volume Geometry
-
-### 6.1 Sphere proxy
-
-`DeferredLightPass` lazily generates the sphere vertices on the CPU and retains
-a structured buffer/SRV for reuse. Point and hemispherical spot draws select
-this buffer and transform it to the light's center/range influence volume.
-Vertex shaders load stored positions using `SV_VertexID`.
-
-### 6.2 Cone proxy
-
-Ordinary spots use the same service-owned persistent-buffer pattern for the cone
-(currently 144 vertices). Its transform derives from center range, direction and
-outer cone angle. Increasing source radius does not change the proxy. No proxy
-vertices are regenerated per pixel or per frame.
-
-### 6.3 Fullscreen Triangle (Directional)
-
-Generated procedurally from `SV_VertexID` — no vertex buffer needed. Uses
-`FullscreenTriangle.hlsli` from Shared/.
-
-## 7. PSO Configuration
-
-### 7.1 Directional Light PSO
-
-```text
-RasterizerState:  CullNone (fullscreen triangle)
-DepthStencil:     Depth test DISABLED (fullscreen, always shade)
-                  Stencil DISABLED
-BlendState:       SrcBlend=ONE, DestBlend=ONE (additive)
-RTV:              SceneColor (its published HDR format)
-DSV:              None (no depth test)
-```
-
-### 7.2 Outside-Volume Lighting PSO (Point/Spot)
-
-```text
-RasterizerState:  CullBack (render front faces)
-DepthStencil:     Depth test LESS_EQUAL / GREATER_EQUAL
-                  Stencil DISABLED
-                  Depth write DISABLED
-BlendState:       SrcBlend=ONE, DestBlend=ONE (additive)
-RTV:              SceneColor (its published HDR format)
-DSV:              SceneDepth (depth read)
-```
-
-### 7.3 Inside-Volume Lighting PSO (Point/Spot)
-
-```text
-RasterizerState:  CullFront (render back faces)
-DepthStencil:     Depth test ALWAYS
-                  Stencil DISABLED
-                  Depth write DISABLED
-BlendState:       SrcBlend=ONE, DestBlend=ONE (additive)
-RTV:              SceneColor (its published HDR format)
-DSV:              SceneDepth (depth read)
-```
-
-### 7.4 Non-Perspective Bounded-Volume PSO (Point/Spot)
-
-```text
-RasterizerState:  CullFront (render back faces)
-DepthStencil:     Depth test ALWAYS
-                  Stencil DISABLED
-                  Depth write DISABLED
-BlendState:       SrcBlend=ONE, DestBlend=ONE (additive)
-RTV:              SceneColor (its published HDR format)
-DSV:              SceneDepth (depth read)
-```
-
-Local-light PSOs disable proxy Z clipping as described in section 3.2.
-Non-perspective mode does not imply a geometrically inside camera.
+decoding. `FiniteEmitter.hlsli` and `LocalLightAttenuation.hlsli` evaluate the
+sources. `Shared/BRDFCommon.hlsli` owns the shared direct/indirect BRDF and
+compact energy lookup. View transforms and perspective/orthographic view
+directions use the standard Vortex view contract.
 
 ## 8. Stage Integration
 
@@ -300,8 +170,8 @@ the current view and published products in `RenderContext`.
 
 ### 8.2 Null-Safe Behavior
 
-If no active direct or static-sky draws remain, the pass emits no lighting
-draws. SceneColor retains the existing emissive contribution from BasePass.
+If there is no light, or the view mode wants none, the pass records nothing.
+SceneColor retains the existing emissive contribution from BasePass.
 
 ### 8.3 Capability Gate
 
@@ -312,40 +182,37 @@ Requires `kDeferredShading` + `kLightingData`. If capabilities are absent, stage
 
 ### 9.1 GPU resources
 
-| Resource                                | Lifetime and ownership                                                                    |
-| --------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Sphere/cone structured buffers and SRVs | Persistent, service-owned through DeferredLightPass; lazy initialization                  |
-| Draw constants and CBVs                 | Per frame/draw; retained through GPU completion                                           |
-| Directional/local PSOs                  | Cached, keyed by formats, depth convention, volume mode and shader variants               |
-| Framebuffers                            | Rebuilt when referenced scene attachments change                                          |
-| Energy LUT                              | One immutable 32x32 RG32F texture shared across views through LightingService publication |
+| Resource              | Lifetime and ownership                                                                    |
+| --------------------- | ----------------------------------------------------------------------------------------- |
+| Constants of the view | One transient record per recording; retained through GPU completion                       |
+| Pipelines             | Cached, one for the picture and one for each view mode that shows a term                  |
+| Energy LUT            | One immutable 32x32 RG32F texture shared across views through LightingService publication |
 
 ### 9.2 Performance considerations
 
-Directional batching avoids repeated surface reconstruction and material/view
-preparation across sources covering the same pixels. Local volume rasterization,
-center-attenuation rejection and horizon rejection precede expensive BRDF work.
-Source evaluation has fixed work; shadow filtering occurs once per receiver.
-Local draw/submission and shaded-overlap cost still scale with relevant lights.
+A pixel is reconstructed and prepared once, however many lights it has, and its
+light is rounded once. Range, cone and horizon are tested before shadows, and
+shadows before the BRDF. The cost follows the number of lights that reach a
+pixel, not the number of lights in the scene.
 
 The
 [PBR rationale](physically-based-rendering.md#design-tradeoffs-and-rejected-alternatives)
 explains the approximation and LUT choices. The
 [benchmark results](../../src/Oxygen/Vortex/Benchmarks/results.md#many-lights)
-have the measured improvements. Clusters take the place of the volumes of local
-lights, as [D7](lighting-decisions.md#d7--how-lights-are-found) decides.
+have the measured improvements. Lights are found through clusters, as
+[D7](lighting-decisions.md#d7--how-lights-are-found) decides.
 
 ### 9.3 Compared with Unreal Engine 5.7
 
 Read in the source of version 5.7.4 (change 51494982).
 
-| Subject                  | Unreal Engine 5.7.4                                                                                                                                                                                 | Oxygen                                                                                                                            |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Batching deferred lights | `LightRendering.cpp:1380-1400` leaves out lights with features it does not support. `DeferredShadingRenderer.cpp:2257-2259` needs virtual shadow maps, projected in one pass, for a shadowed light. | Lights are drawn one by one. Conventional shadows can move to clusters as they are: transparent surfaces read them there already. |
-| Shader variants          | `LightRendering.cpp:905-936` has variants for each feature and source shape.                                                                                                                        | Point, spot and directional have their own entry points, and a point light without a size has its own shader.                     |
-| Point shadows            | `ShadowProjectionCommon.ush:153-237` compares in hardware on a cube.                                                                                                                                | The same method since the [hardware filter](point-shadow-filtering.md).                                                           |
-| Depth of point shadows   | The cube compares projected depth and scales its bias by clip W. `ShadowRendering.cpp:83-92,1876-1881` derives the bias from 0.02 and the resolution.                                               | The same, with the bias scaled by the near plane, because Oxygen counts in metres and Unreal in centimetres.                      |
-| Depth of spot shadows    | `ShadowDepthPixelShader.usf:97-103` writes linear depth.                                                                                                                                            | Linear reversed depth along the axis of the spot. Do not apply the cube's rule to it.                                             |
+| Subject                  | Unreal Engine 5.7.4                                                                                                                                                                                 | Oxygen                                                                                                       |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Batching deferred lights | `LightRendering.cpp:1380-1400` leaves out lights with features it does not support. `DeferredShadingRenderer.cpp:2257-2259` needs virtual shadow maps, projected in one pass, for a shadowed light. | All lights are in one pass, with their conventional shadows, which it reads for each light of the cell.      |
+| Shader variants          | `LightRendering.cpp:905-936` has variants for each feature and source shape.                                                                                                                        | One shader for all, with a branch for the kind of a light and one for a source with a size.                  |
+| Point shadows            | `ShadowProjectionCommon.ush:153-237` compares in hardware on a cube.                                                                                                                                | The same method since the [hardware filter](point-shadow-filtering.md).                                      |
+| Depth of point shadows   | The cube compares projected depth and scales its bias by clip W. `ShadowRendering.cpp:83-92,1876-1881` derives the bias from 0.02 and the resolution.                                               | The same, with the bias scaled by the near plane, because Oxygen counts in metres and Unreal in centimetres. |
+| Depth of spot shadows    | `ShadowDepthPixelShader.usf:97-103` writes linear depth.                                                                                                                                            | Linear reversed depth along the axis of the spot. Do not apply the cube's rule to it.                        |
 
 A constant copied from Unreal needs its unit and its depth format checked. The
 same name is not enough.
@@ -356,11 +223,10 @@ same name is not enough.
    white directional light. Verify SceneColor shows correct diffuse+specular
    shading. Compare the shared model with independent diffuse/specular
    references.
-2. **Point light bounded volume:** Place a point light with small range. Verify
-   that pixels outside the light range show zero lighting contribution (only
+2. **Range of a point light:** Place a point light with small range. Verify that
+   pixels outside the light range show zero lighting contribution (only
    emissive).
 3. **Multi-light accumulation:** Add 3 colored lights (red, green, blue). Verify
    additive accumulation produces expected color mixing.
 4. **RenderDoc validation:** Inspect SceneColor after stage 12. Verify correct
-   light accumulation, no banding, and correct outside-volume / inside-volume
-   local-light products.
+   light accumulation and no banding.

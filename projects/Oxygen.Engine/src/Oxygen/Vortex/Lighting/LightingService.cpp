@@ -17,7 +17,6 @@
 #include <Oxygen/Graphics/Common/AllocationBudget.h>
 #include <Oxygen/Profiling/CpuProfileScope.h>
 #include <Oxygen/Profiling/ProfileScope.h>
-#include <Oxygen/Vortex/Lighting/Internal/DeferredLightPacketBuilder.h>
 #include <Oxygen/Vortex/Lighting/Internal/ForwardLightPublisher.h>
 #include <Oxygen/Vortex/Lighting/Internal/LightGridBuilder.h>
 #include <Oxygen/Vortex/Lighting/LightingService.h>
@@ -41,8 +40,6 @@ LightingService::LightingService(Renderer& renderer)
       std::make_unique<lighting::internal::LightGridBuilder>())
   , publisher_(
       std::make_unique<lighting::internal::ForwardLightPublisher>(renderer))
-  , deferred_packets_(
-      std::make_unique<lighting::internal::DeferredLightPacketBuilder>())
   , deferred_pass_(std::make_unique<lighting::DeferredLightPass>(renderer))
 {
 }
@@ -161,59 +158,18 @@ auto LightingService::RenderDeferredLighting(RenderContext& ctx,
     last_deferred_lighting_state_ = {};
     return false;
   }
-  const auto packets
-    = deferred_packets_->Build(frame_light_set, prepared_lighting_->evaluation);
-  auto pass_state = lighting::DeferredLightPass::ExecutionState {};
   try {
-    pass_state
-      = deferred_pass_->Record(ctx, recorder, scene_textures, packets, shadows);
+    auto lit = deferred_pass_->Record(
+      ctx, recorder, scene_textures, prepared_lighting_->evaluation, shadows);
+    if (!lit) {
+      last_deferred_lighting_state_ = {};
+      return false;
+    }
+    last_deferred_lighting_state_ = std::move(*lit);
   } catch (const std::exception&) {
     last_deferred_lighting_state_ = {};
     return false;
   }
-  if (!pass_state.recording_succeeded) {
-    last_deferred_lighting_state_ = {};
-    return false;
-  }
-  last_deferred_lighting_state_ = {
-    .consumed_packets = pass_state.consumed_packets,
-    .accumulated_into_scene_color = pass_state.accumulated_into_scene_color,
-    .used_service_owned_geometry = pass_state.used_service_owned_geometry,
-    .used_outside_volume_local_lights
-    = pass_state.used_outside_volume_local_lights,
-    .used_camera_inside_local_lights
-    = pass_state.used_camera_inside_local_lights,
-    .used_non_perspective_local_lights
-    = pass_state.used_non_perspective_local_lights,
-    .directional_draw_count = pass_state.directional_draw_count,
-    .point_light_count = pass_state.point_light_count,
-    .spot_light_count = pass_state.spot_light_count,
-    .local_light_count = pass_state.local_light_count,
-    .outside_volume_local_light_count
-    = pass_state.outside_volume_local_light_count,
-    .camera_inside_local_light_count
-    = pass_state.camera_inside_local_light_count,
-    .local_light_draw_count = pass_state.local_light_draw_count,
-    .punctual_point_light_draw_count
-    = pass_state.punctual_point_light_draw_count,
-    .pipeline_bind_count = pass_state.pipeline_bind_count,
-    .non_perspective_local_light_count
-    = pass_state.non_perspective_local_light_count,
-    .consumed_directional_shadow_product
-    = pass_state.consumed_directional_shadow_product,
-    .directional_shadow_vsm_active = pass_state.directional_shadow_vsm_active,
-    .directional_shadow_cascade_count
-    = pass_state.directional_shadow_cascade_count,
-    .directional_shadow_surface_srvs
-    = pass_state.directional_shadow_surface_srvs,
-    .consumed_spot_shadow_product = pass_state.consumed_spot_shadow_product,
-    .spot_shadow_count = pass_state.spot_shadow_count,
-    .spot_shadow_surface_srv = pass_state.spot_shadow_surface_srv,
-    .consumed_point_shadow_product = pass_state.consumed_point_shadow_product,
-    .point_shadow_count = pass_state.point_shadow_count,
-    .point_shadow_surface_srv = pass_state.point_shadow_surface_srv,
-    .selection_epoch = packets.selection_epoch,
-  };
   return true;
 }
 

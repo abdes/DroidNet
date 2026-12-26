@@ -243,44 +243,25 @@ inline constexpr auto kEngineShaders = GenerateCatalog(
       EntryPoint { .type=kVertex, .name="VortexContactShadowCasterDepthVS" }, },
     .permutations=std::array<std::string_view, 1> { "ALPHA_TEST" },
   },
-  // VortexDeferredLightDirectionalVS / VortexDeferredLightDirectionalPS
-  ShaderFileSpec {
-    .path="Vortex/Services/Lighting/DeferredLightDirectional.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="DeferredLightDirectionalPS", .view_binding=kCamera }, EntryPoint { .type=kVertex, .name="DeferredLightDirectionalVS", .view_binding=kCamera } },
-  },
-  RequiredDefineShaderFileSpec<1, 1> {
-    .path="Vortex/Services/Lighting/DeferredLightDirectional.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="DeferredLightDirectionalPS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1> { "DEBUG_DIRECT_LIGHT_GATES" },
-  },
-  RequiredDefineShaderFileSpec<1, 1> {
-    .path="Vortex/Services/Lighting/DeferredLightDirectional.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="DeferredLightDirectionalPS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1> { "DEBUG_DIRECT_BRDF_CORE" },
-  },
-  // VortexDeferredLightPointVS / VortexDeferredLightPointPS
   ShaderFileSpec {
     .path="Vortex/Services/Lighting/SpatialLightGrid.hlsl",
     .entries=std::array {
-      EntryPoint { .type=kCompute, .name="SpatialLightGridCS" }, },
+      EntryPoint { .type=kCompute, .name="LightBoundsCS" },
+      EntryPoint { .type=kCompute, .name="LightBlocksCS" }, },
   },
   ShaderFileSpec {
-    .path="Vortex/Services/Lighting/DeferredLightPoint.hlsl",
-    .entries=std::array {
-      EntryPoint { .type=kPixel, .name="DeferredLightPointPS", .view_binding=kCamera },
-      EntryPoint { .type=kVertex, .name="DeferredLightPointVS", .view_binding=kCamera }, },
+    .path="Vortex/Services/Lighting/DeferredLighting.hlsl",
+    .entries=std::array { EntryPoint { .type=kCompute, .name="DeferredLightingCS", .view_binding=kCamera } },
   },
   RequiredDefineShaderFileSpec<1, 1> {
-    .path="Vortex/Services/Lighting/DeferredLightPoint.hlsl",
-    .entries=std::array { EntryPoint { .type=kPixel, .name="DeferredLightPointPS", .view_binding=kCamera } },
-    .required_defines=std::array<std::string_view, 1> { "PUNCTUAL_POINT" },
+    .path="Vortex/Services/Lighting/DeferredLighting.hlsl",
+    .entries=std::array { EntryPoint { .type=kCompute, .name="DeferredLightingCS", .view_binding=kCamera } },
+    .required_defines=std::array<std::string_view, 1> { "DEBUG_DIRECT_LIGHT_GATES" },
   },
-  // VortexDeferredLightSpotVS / VortexDeferredLightSpotPS
-  ShaderFileSpec {
-    .path="Vortex/Services/Lighting/DeferredLightSpot.hlsl",
-    .entries=std::array {
-      EntryPoint { .type=kPixel, .name="DeferredLightSpotPS", .view_binding=kCamera },
-      EntryPoint { .type=kVertex, .name="DeferredLightSpotVS", .view_binding=kCamera }, },
+  RequiredDefineShaderFileSpec<1, 1> {
+    .path="Vortex/Services/Lighting/DeferredLighting.hlsl",
+    .entries=std::array { EntryPoint { .type=kCompute, .name="DeferredLightingCS", .view_binding=kCamera } },
+    .required_defines=std::array<std::string_view, 1> { "DEBUG_DIRECT_BRDF_CORE" },
   },
   ShaderFileSpec {
     .path="Vortex/Services/Environment/Sky.hlsl",

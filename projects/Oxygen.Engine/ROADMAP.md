@@ -204,7 +204,6 @@ link named "Design" leads to it.
 
 | Item               |     | Kind         | What it is                                      |
 | ------------------ | --- | ------------ | ----------------------------------------------- |
-| [#152]             | 🐞  | Bug          | Unlit opaque materials are lit                  |
 | [#156]             | 🐞  | Bug          | Nearly equal materials share their values       |
 | [VX-CULL-01]       | 💤  | Put&nbsp;off | Culling stability                               |
 | [VX-GEOMETRY-01]   | 💤  | Put&nbsp;off | Geometry-free renderables                       |
@@ -526,12 +525,12 @@ Belongs to: Scene preparation ·
 ### VX-SCENE-01
 
 **The GPU scene.** Shapes, draws and lights stay on the GPU, all views share
-them, and only what changed is written. The first of its fourteen slices, the
-index pool of Nexus, is done. Lighting from clusters and shadow maps in one job
-follow, since they are what costs most and work with the renderer of today. The
+them, and only what changed is written. The first two of its fourteen slices are
+done: the index pool of Nexus, and lighting from clusters. Shadow maps in one
+job follow, since they cost most and work with the renderer of today. The
 [plan][VX-SCENE-01] has all of them, with their order and state.
 
-VX-PERF-01 follows after S2 at the earliest, and [VX-VIEW-03], [VX-MATERIAL-01]
+VX-PERF-01 can start at any time after them, and [VX-VIEW-03], [VX-MATERIAL-01]
 and [VX-LIGHT-01] after this milestone: they change the same shaders and rows.
 
 It does what [VX-VIEW-01](#vx-view-01) asks for, and S3 settles
@@ -1489,7 +1488,6 @@ original text is in Git:
 [#147]: https://github.com/abdes/DroidNet/issues/147
 [#148]: https://github.com/abdes/DroidNet/issues/148
 [#150]: https://github.com/abdes/DroidNet/issues/150
-[#152]: https://github.com/abdes/DroidNet/issues/152
 [#153]: https://github.com/abdes/DroidNet/issues/153
 [#154]: https://github.com/abdes/DroidNet/issues/154
 [#155]: https://github.com/abdes/DroidNet/issues/155

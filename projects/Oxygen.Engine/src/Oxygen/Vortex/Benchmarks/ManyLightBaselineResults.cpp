@@ -15,6 +15,8 @@
 #include <utility>
 #include <vector>
 
+#include <d3d12.h>
+
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Graphics/Common/CommandQueue.h>
@@ -54,7 +56,9 @@ auto ManyLightBaseline::SnapshotResources() -> nlohmann::json
   const auto* shadows
     = RendererPublicationProbe::GetShadowService(*scene_renderer);
   const auto sharing = shadows->InspectLocalSharing();
-  std::uint64_t shadow_bytes = 0, pending_bytes = 0, spare_bytes = 0;
+  std::uint64_t shadow_bytes = 0;
+  std::uint64_t pending_bytes = 0;
+  std::uint64_t spare_bytes = 0;
   for (const auto& backing : sharing.backings) {
     const auto desc = backing.texture->GetNativeResource()
                         ->AsPointer<ID3D12Resource>()
@@ -184,11 +188,13 @@ auto ManyLightBaseline::Capture(const unsigned motion_frame) -> void
       ASSERT_EQ(status.reason,
         reference_ && options_.light_count > 0U ? kLightGridReasonCapacity
                                                 : kLightGridReasonNone);
-      ASSERT_EQ(status.required_index_count.at(1), 0U);
       grid = {
         { "state", status.state },
         { "reason", status.reason },
-        { "required_indices", status.required_index_count.at(0) },
+        {
+          "required_indices",
+          std::uint64_t { status.required_page_count } * kLightGridPageEntries,
+        },
         { "written_indices", status.written_index_count },
         { "fallback_cells", status.fallback_cell_count },
         { "index_capacity", captured.bindings.index_capacity },
@@ -204,15 +210,16 @@ auto ManyLightBaseline::Capture(const unsigned motion_frame) -> void
             static_cast<std::uint64_t>(captured.bindings.cluster_count)
               * sizeof(ClusterLightRange) });
       ASSERT_TRUE(bytes.has_value());
-      auto occupancy
-        = std::vector<std::uint32_t>(captured.bindings.cluster_count);
+      auto ranges
+        = std::vector<ClusterLightRange>(captured.bindings.cluster_count);
+      ASSERT_EQ(bytes->size(), ranges.size() * sizeof(ClusterLightRange));
+      std::memcpy(ranges.data(), bytes->data(), bytes->size());
+      auto occupancy = std::vector<std::uint32_t> {};
+      occupancy.reserve(ranges.size());
       std::uint64_t references = 0U;
-      for (std::size_t cell = 0; cell < occupancy.size(); ++cell) {
-        auto range = ClusterLightRange {};
-        std::memcpy(
-          &range, bytes->data() + cell * sizeof(range), sizeof(range));
+      for (const auto& range : ranges) {
         // Complete-list ranges use the invalid offset and the full count.
-        occupancy.at(cell) = range.count;
+        occupancy.push_back(range.count);
         references += range.count;
       }
       std::ranges::sort(occupancy);
@@ -252,7 +259,7 @@ auto ManyLightBaseline::Capture(const unsigned motion_frame) -> void
       { "height", recipe.height },
       { "pre_exposure", domain.pre_exposure },
       { "lit_pixels", lit_pixels },
-      { "mean_red", sum / pixels.size() },
+      { "mean_red", sum / static_cast<double>(pixels.size()) },
       { "maximum_rgb", maximum },
       { "guaranteed_visible_unshadowed_contributors", contributors },
       { "local_count", captured.bindings.local_count },

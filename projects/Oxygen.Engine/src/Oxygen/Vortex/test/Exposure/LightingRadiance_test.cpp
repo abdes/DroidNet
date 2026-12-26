@@ -10,6 +10,7 @@
 #include <limits>
 #include <memory>
 #include <numbers>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -658,6 +659,75 @@ NOLINT_TEST_F(ExposureLightingGpuTest,
       }
     }
   }
+}
+
+//! An unlit surface shows its base color and its emission, whatever light falls
+//! on it, and in each of the ways to shade it.
+NOLINT_TEST_F(
+  ExposureLightingGpuTest, UnlitSurfaceShowsBaseColorAndEmissionInAnyLight)
+{
+  const Pixel base { 0.25F, 0.5F, 0.75F, 1.0F };
+  constexpr auto kEmission = 0.5F;
+  const auto set_unlit_surface
+    = [&](const data::MaterialDomain domain) -> void {
+    auto material = data::pak::render::MaterialAssetDesc {};
+    material.material_domain = static_cast<std::uint8_t>(domain);
+    material.flags = data::pak::render::kMaterialFlag_NoTextureSampling
+      | data::pak::render::kMaterialFlag_DoubleSided
+      | data::pak::render::kMaterialFlag_Unlit;
+    if (domain == data::MaterialDomain::kMasked) {
+      material.flags |= data::pak::render::kMaterialFlag_AlphaTest;
+    }
+    for (unsigned c = 0U; c < 4U; ++c) {
+      material.base_color[c] = base[c];
+    }
+    for (auto& value : material.emissive_factor) {
+      value = kEmission;
+    }
+    material.roughness = data::Unorm16 { 1.0F };
+    material.ambient_occlusion = data::Unorm16 { 1.0F };
+    material.normal_scale = 1.0F;
+    ASSERT_TRUE(
+      mesh_node.GetRenderable().SetMaterialOverride(FirstSurfaceOf(mesh_node),
+        std::make_shared<data::MaterialAsset>(
+          data::AssetKey::FromVirtualPath("/test/Lighting/Unlit-"
+            + std::to_string(++material_sequence) + ".omat"),
+          material, std::vector<data::ShaderReference> {})));
+  };
+  auto own_light = std::optional<float> {};
+  const auto expect_own_light = [&](const char* light) -> void {
+    for (const auto domain :
+      { data::MaterialDomain::kOpaque, data::MaterialDomain::kMasked }) {
+      for (const bool forward : { false, true }) {
+        SCOPED_TRACE(::testing::Message()
+          << light << " domain=" << static_cast<int>(domain)
+          << " forward=" << forward);
+        ASSERT_NO_FATAL_FAILURE(set_unlit_surface(domain));
+        ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0.0F));
+        const auto pixel = ReadFloatTexture(*probe->color).at(0);
+        for (unsigned c = 0U; c < 3U; ++c) {
+          EXPECT_NEAR(pixel[c] / pixel[2],
+            (base[c] + kEmission) / (base[2] + kEmission), 1.0e-4F);
+        }
+        if (!own_light) {
+          own_light = pixel[2];
+        }
+        EXPECT_NEAR(pixel[2], *own_light, *own_light * 1.0e-4F);
+      }
+    }
+  };
+  expect_own_light("no light");
+  auto lamp = scene->CreateNode("Lamp");
+  ASSERT_TRUE(lamp.GetLight<scene::PointLight>().Attach({
+    .range = 10.0F,
+    .luminous_flux_lm = 1000.0F,
+  }));
+  expect_own_light("lamp");
+  auto sun = scene->CreateNode("Sun");
+  ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Attach({
+    .intensity_lux = 1000.0F,
+  }));
+  expect_own_light("lamp and sun");
 }
 
 } // namespace oxygen::vortex::testing::exposure

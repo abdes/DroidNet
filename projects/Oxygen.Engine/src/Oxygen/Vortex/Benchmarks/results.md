@@ -717,6 +717,37 @@ ms** for Instancing.
 
 ### What each change brought
 
+#### Lighting from clusters
+
+[One pass that lights from cells](../../../../design/proposals/gpu-scene/lighting-from-clusters.md)
+replaced one volume for each light. GPU time of the whole frame, median of three
+runs of 240 frames each, or 480 for sparse-1024, native Release on a Radeon RX
+9070 XT, on the same day and machine. The volumes are those of commit
+`15455627e`.
+
+| Recipe            |  Volumes | Clusters | Change |
+| ----------------- | -------: | -------: | -----: |
+| sparse-64         | 0.711 ms | 0.746 ms |    +5% |
+| dense-64          | 0.720 ms | 0.731 ms |    +2% |
+| sparse-256        | 0.994 ms | 0.844 ms |   -15% |
+| dense-256         | 0.977 ms | 0.938 ms |    -4% |
+| sparse-1024       | 1.532 ms | 1.054 ms |   -31% |
+| sparse-4096       | 2.006 ms | 1.193 ms |   -41% |
+| orthographic-1024 | 1.455 ms | 1.001 ms |   -31% |
+| shadows-4-8       | 1.536 ms | 1.065 ms |   -31% |
+| 4k-1024           | 5.344 ms | 4.028 ms |   -25% |
+| 4k-4096           | 5.921 ms | 4.178 ms |   -29% |
+
+- **With 64 lights** the frame is 0.01 to 0.04 ms slower: the pass goes over all
+  pixels, also where no light reaches.
+- **The picture** of three of the recipes was compared with that of the same
+  pass without cells, which gives each pixel all lights. It is the same, bit for
+  bit. That of the volumes was off by more than 0.5% in 110 to 208 of 2 million
+  pixels.
+- **New Sponza** in RenderScene went from 71 frames per second to between 70
+  and 80. Its work on the GPU takes 12 to 13 ms, of which lighting is 5.2 to 5.7
+  ms. What swings is the time that the GPU waits between frames.
+
 #### Reading the shadow matrices from the buffer
 
 The shader copied the six matrices of a cube shadow to a local array. It now

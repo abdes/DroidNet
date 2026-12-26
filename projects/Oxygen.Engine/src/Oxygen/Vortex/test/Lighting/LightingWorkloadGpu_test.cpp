@@ -138,31 +138,53 @@ namespace {
       const auto status = Read<LightGridBuildStatus>(
         *resources.status, graphics::ResourceStates::kShaderResource);
       EXPECT_EQ(status.state, kLightGridBuildValid);
-      EXPECT_EQ(status.required_index_count.at(1), 0U);
-      EXPECT_GT(status.required_index_count.at(0), 0U);
-      EXPECT_LT(status.required_index_count.at(0),
-        bindings.cluster_count * bindings.local_count);
+      EXPECT_GT(status.required_page_count, 0U);
       if (fallback) {
         EXPECT_EQ(bindings.index_capacity, 0U);
         EXPECT_GT(status.fallback_cell_count, 0U);
         EXPECT_EQ(status.written_index_count, 0U);
-      } else {
-        ASSERT_NE(resources.indices, nullptr);
-        EXPECT_EQ(status.fallback_cell_count, 0U);
-        ASSERT_EQ(
-          status.written_index_count, status.required_index_count.at(0));
-        const auto values
-          = GetReadbackManager()->ReadBufferNow(*resources.indices,
-            { 0U,
-              static_cast<std::uint64_t>(status.written_index_count)
-                * sizeof(std::uint32_t) });
-        ASSERT_TRUE(values.has_value());
-        for (std::uint32_t index = 0U; index < status.written_index_count;
-          ++index) {
-          const auto value
-            = ReadElement<std::uint32_t>(std::span { *values }, index);
-          EXPECT_EQ(value, near_light_index)
-            << "An out-of-frustum light entered a compact cell";
+        return;
+      }
+      EXPECT_EQ(status.fallback_cell_count, 0U);
+      auto lists = std::vector<std::vector<std::uint32_t>> {};
+      ASSERT_NO_FATAL_FAILURE(ReadCellLists(lists));
+      auto lit_cells = 0U;
+      for (const auto& list : lists) {
+        if (list.empty()) {
+          continue;
+        }
+        ++lit_cells;
+        EXPECT_THAT(list, ::testing::ElementsAre(near_light_index))
+          << "An out-of-frustum light entered a cell";
+      }
+      EXPECT_GT(lit_cells, 0U);
+    }
+    //! The list of each cell, all of which have one of their own or of their
+    //! block.
+    void ReadCellLists(std::vector<std::vector<std::uint32_t>>& lists)
+    {
+      ASSERT_NE(grid_resources.ranges, nullptr);
+      ASSERT_NE(grid_resources.indices, nullptr);
+      const auto ranges
+        = GetReadbackManager()->ReadBufferNow(*grid_resources.ranges,
+          { 0U, grid_bindings.cluster_count * sizeof(ClusterLightRange) });
+      const auto indices
+        = GetReadbackManager()->ReadBufferNow(*grid_resources.indices,
+          { 0U,
+            std::uint64_t { grid_bindings.index_capacity }
+              * sizeof(std::uint32_t) });
+      ASSERT_TRUE(ranges.has_value());
+      ASSERT_TRUE(indices.has_value());
+      lists.assign(grid_bindings.cluster_count, {});
+      for (std::size_t cell = 0U; cell < lists.size(); ++cell) {
+        const auto range
+          = ReadElement<ClusterLightRange>(std::span { *ranges }, cell);
+        ASSERT_LE(range.offset.get(), grid_bindings.index_capacity);
+        ASSERT_LE(
+          range.count, grid_bindings.index_capacity - range.offset.get());
+        for (std::uint32_t entry = 0U; entry < range.count; ++entry) {
+          lists.at(cell).push_back(ReadElement<std::uint32_t>(
+            std::span { *indices }, range.offset.get() + entry));
         }
       }
     }
@@ -231,31 +253,6 @@ namespace {
     EXPECT_GT(contributing_slices, 0U);
   }
 
-  NOLINT_TEST_F(SpatialLightGridGpuTest, CompletedCountsGrowEveryFrameSlot)
-  {
-    for (unsigned i = 0U; i < 8U; ++i) {
-      auto node = scene->CreateNode("Dense grid light " + std::to_string(i));
-      ASSERT_TRUE(node.GetLight<scene::PointLight>().Attach({
-        .range = 10000.0F,
-        .luminous_flux_lm = 100.0F,
-      }));
-    }
-    SetSurface(data::MaterialDomain::kOpaque, 1.0F);
-    ASSERT_NO_FATAL_FAILURE(RenderSurface(true, 0.0F, 9U));
-    for (unsigned slot = 0U; slot < 3U; ++slot) {
-      ASSERT_NO_FATAL_FAILURE(RenderSurface(true, 0.0F, 1U));
-      const auto& bindings = grid_bindings;
-      const auto resources = grid_resources;
-      ASSERT_NE(resources.status, nullptr);
-      const auto status = Read<LightGridBuildStatus>(
-        *resources.status, graphics::ResourceStates::kShaderResource);
-      EXPECT_EQ(status.state, kLightGridBuildValid);
-      EXPECT_GT(status.required_index_count.at(0), bindings.cluster_count * 4U);
-      EXPECT_LE(status.required_index_count.at(0), bindings.index_capacity);
-      EXPECT_EQ(status.fallback_cell_count, 0U);
-    }
-  }
-
   NOLINT_TEST_F(SpatialLightGridGpuTest,
     LightBatchTailPreservesCompleteOrderedListsAfterMove)
   {
@@ -274,8 +271,7 @@ namespace {
       }
     }
     SetSurface(data::MaterialDomain::kOpaque, 1.0F);
-    // The fixture's single XY tile has 32 depth cells, exercising a partial
-    // 64-thread group as well as the second, single-light batch.
+    // The picture is one cell wide and high, so each block has 4 cells of 64.
     ASSERT_NO_FATAL_FAILURE(RenderSurface(true, 0.0F, 9U));
     ASSERT_EQ(grid_bindings.cluster_count, LightCullingConfig::kLightGridSizeZ);
     for (const bool moved : { false, true }) {
@@ -289,39 +285,22 @@ namespace {
       ASSERT_EQ(grid_bindings.local_count, light_count);
       ASSERT_LT(near_light_index, light_count);
       ASSERT_NE(grid_resources.status, nullptr);
-      ASSERT_NE(grid_resources.ranges, nullptr);
-      ASSERT_NE(grid_resources.indices, nullptr);
-      const auto expected_count = light_count - static_cast<unsigned>(moved);
+      auto expected = std::vector<std::uint32_t> {};
+      for (unsigned light = 0U; light < light_count; ++light) {
+        if (!moved || light != near_light_index) {
+          expected.push_back(light);
+        }
+      }
       const auto status = Read<LightGridBuildStatus>(
         *grid_resources.status, graphics::ResourceStates::kShaderResource);
       ASSERT_EQ(status.state, kLightGridBuildValid);
       ASSERT_EQ(status.fallback_cell_count, 0U);
+      // The cells of a block have the same lights, and one list.
       ASSERT_EQ(status.written_index_count,
-        grid_bindings.cluster_count * expected_count);
-      const auto ranges
-        = GetReadbackManager()->ReadBufferNow(*grid_resources.ranges,
-          { 0U, grid_bindings.cluster_count * sizeof(ClusterLightRange) });
-      const auto indices
-        = GetReadbackManager()->ReadBufferNow(*grid_resources.indices,
-          { 0U, status.written_index_count * sizeof(std::uint32_t) });
-      ASSERT_TRUE(ranges.has_value());
-      ASSERT_TRUE(indices.has_value());
-      for (unsigned cell = 0U; cell < grid_bindings.cluster_count; ++cell) {
-        const auto range
-          = ReadElement<ClusterLightRange>(std::span { *ranges }, cell);
-        ASSERT_EQ(range.count, expected_count);
-        ASSERT_LE(range.offset.get() + range.count, status.written_index_count);
-        unsigned ordinal = 0U;
-        for (unsigned selected = 0U; selected < light_count; ++selected) {
-          if (moved && selected == near_light_index) {
-            continue;
-          }
-          const auto actual = ReadElement<std::uint32_t>(
-            std::span { *indices }, range.offset.get() + ordinal);
-          EXPECT_EQ(actual, selected) << "cell " << cell;
-          ++ordinal;
-        }
-      }
+        LightCullingConfig::kLightGridSizeZ / 4U * expected.size());
+      auto lists = std::vector<std::vector<std::uint32_t>> {};
+      ASSERT_NO_FATAL_FAILURE(ReadCellLists(lists));
+      EXPECT_THAT(lists, ::testing::Each(expected));
     }
   }
 
@@ -438,34 +417,22 @@ namespace {
     });
     framebuffer = Backend().CreateFramebuffer(
       graphics::FramebufferDesc {}.AddColorAttachment(output));
-    auto observed_counts = std::array<std::uint32_t, 5> {};
+    auto selected_count = 0U;
+    auto offered_count = 0U;
     probe->inspect = [&](const auto&, const auto&, unsigned) -> void {
       const auto* lighting
         = RendererPublicationProbe::GetLightingService(*renderer_);
       ASSERT_NE(lighting, nullptr);
-      observed_counts = {
-        lighting->GetLastGridBuildState().local_light_count,
-        lighting->GetLastDeferredLightingState().point_light_count,
-        lighting->GetLastDeferredLightingState().spot_light_count,
-        lighting->GetLastDeferredLightingState().pipeline_bind_count,
-        lighting->GetLastDeferredLightingState().local_light_draw_count,
-      };
+      selected_count = lighting->GetLastGridBuildState().local_light_count;
+      offered_count
+        = lighting->GetLastDeferredLightingState().local_light_count;
     };
     for (const bool forward : { false, true }) {
       SCOPED_TRACE(forward);
       ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0.0F, 3U));
-      EXPECT_EQ(observed_counts.at(0), 1024U);
+      EXPECT_EQ(selected_count, 1024U);
       if (!forward) {
-        EXPECT_LE(observed_counts.at(3), 11U);
-        EXPECT_LT(observed_counts.at(3), observed_counts.at(4));
-        RecordProperty("deferred_pipeline_binds", observed_counts.at(3));
-        RecordProperty("deferred_local_draws", observed_counts.at(4));
-        EXPECT_LE(observed_counts.at(1), 512U);
-        EXPECT_LE(observed_counts.at(2), 512U);
-        const auto drawn = observed_counts.at(1) + observed_counts.at(2);
-        EXPECT_GE(drawn,
-          CountGuaranteedVisibleContributors(workload, workload.views.front()));
-        EXPECT_LT(drawn, workload.lights.size());
+        EXPECT_EQ(offered_count, 1024U);
       }
       const auto image = ReadFloatTexture(*probe->color);
       ASSERT_EQ(image.size(), width * height);
@@ -484,6 +451,39 @@ namespace {
     RecordProperty("source_lights", workload.lights.size());
     RecordProperty("guaranteed_visible_contributors",
       CountGuaranteedVisibleContributors(workload, workload.views.front()));
+  }
+
+  //! What many lamps add to a surface is the sum of what each adds.
+  NOLINT_TEST_F(LightingWorkloadGpuTest, ManyLampsOnOneSurfaceAddUp)
+  {
+    constexpr auto kLampCount = 256U;
+    constexpr auto kFlux = 0.5F;
+    SetSurface(data::MaterialDomain::kOpaque);
+    auto lamps = std::vector<scene::SceneNode> {};
+    const auto add_lamp = [&](const float flux) -> void {
+      auto node = scene->CreateNode("Lamp " + std::to_string(lamps.size()));
+      ASSERT_TRUE(node.GetLight<scene::PointLight>().Attach({
+        .common = { .casts_shadows = false },
+        .range = 10.0F,
+        .luminous_flux_lm = flux,
+      }));
+      lamps.push_back(node);
+    };
+    ASSERT_NO_FATAL_FAILURE(add_lamp(kFlux * kLampCount));
+    ASSERT_NO_FATAL_FAILURE(RenderSurface(false, 0.0F, 3U));
+    const auto one = ReadFloatTexture(*probe->color).front();
+
+    ASSERT_TRUE(
+      lamps.front().GetLight<scene::PointLight>().SetLuminousFluxLm(kFlux));
+    while (lamps.size() < kLampCount) {
+      ASSERT_NO_FATAL_FAILURE(add_lamp(kFlux));
+    }
+    ASSERT_NO_FATAL_FAILURE(RenderSurface(false, 0.0F, 9U));
+    const auto many = ReadFloatTexture(*probe->color).front();
+    for (std::size_t channel = 0U; channel < 3U; ++channel) {
+      ASSERT_GT(one.at(channel), 0.0F);
+      EXPECT_NEAR(many.at(channel), one.at(channel), one.at(channel) * 1.0e-4F);
+    }
   }
 } // namespace
 } // namespace oxygen::vortex::testing

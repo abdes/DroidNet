@@ -131,7 +131,6 @@ not ask it. So everything after it starts from nothing too.
 | Work                                                                                           | Done for  | Time or size                    | Where                                                                                                                                                                                |
 | ---------------------------------------------------------------------------------------------- | --------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Gather them from the scene, compute their records, send these                                  | The scene | 0.4 ms, 84 KB                   | [SceneRenderer.cpp](../../../src/Oxygen/Vortex/SceneRenderer/SceneRenderer.cpp), [ForwardLightPublisher.cpp](../../../src/Oxygen/Vortex/Lighting/Internal/ForwardLightPublisher.cpp) |
-| Send a second record for each, with a matrix, for the deferred pass                            | Each view | 84 KB                           | [DeferredLightPass.cpp](../../../src/Oxygen/Vortex/Lighting/Passes/DeferredLightPass.cpp)                                                                                            |
 | Send which shadow belongs to which light                                                       | Each view | 17 KB                           | [ShadowReferenceBuilder.cpp](../../../src/Oxygen/Vortex/Shadows/Internal/ShadowReferenceBuilder.cpp)                                                                                 |
 | For each light with a shadow, look at all casters, to see whether its shadow map is still good | Each view | grows with lights times casters | [LocalShadowRequest.cpp](../../../src/Oxygen/Vortex/Shadows/Internal/LocalShadowRequest.cpp)                                                                                         |
 
@@ -1605,9 +1604,8 @@ material.
   normals to `ShapeRows`, whose index replaces its handle, and
   `RowUploadFinalizer` sends them.
 - **Gone from Vortex:** `RigidTransformHistoryCache`, since the last place is in
-  `ShapeRows` on the GPU, `HistorySlotAllocator`, `ShadowCasterDependencies`,
-  `DeferredLightPacketBuilder` and `DeferredLightConstants`. Their tests become
-  those of what takes their place.
+  `ShapeRows` on the GPU, `HistorySlotAllocator` and `ShadowCasterDependencies`.
+  Their tests become those of what takes their place.
 - **The lists of draws for the GPU** lose their counts of vertices and
   instances. All six shaders that draw meshes take their index from
   `ResolveDrawIndex`.

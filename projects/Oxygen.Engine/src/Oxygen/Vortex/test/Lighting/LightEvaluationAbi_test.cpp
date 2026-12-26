@@ -10,11 +10,8 @@
 #include <span>
 #include <vector>
 
-#include <glm/ext/vector_float4.hpp>
-
 #include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Testing/GTest.h>
-#include <Oxygen/Vortex/Lighting/Types/DeferredLightConstants.h>
 #include <Oxygen/Vortex/Lighting/Types/DirectionalLightForwardData.h>
 #include <Oxygen/Vortex/Lighting/Types/ForwardLocalLightRecord.h>
 #include <Oxygen/Vortex/Types/Generated.ViewContracts.h>
@@ -264,60 +261,6 @@ namespace {
                 .decoded_words = 24U,
                 .first_element = 1U,
                 .count = 2U }),
-      expected);
-  }
-
-  NOLINT_TEST_F(
-    LightingGpuAbiTest, DeferredDrawDecodesNonsymmetricMatrixAndTypedIndices)
-  {
-    const auto matrix = glm::mat4 {
-      glm::vec4 { 1, 2, 3, 4 },
-      glm::vec4 { 5, 6, 7, 8 },
-      glm::vec4 { 9, 10, 11, 12 },
-      glm::vec4 { 13, 14, 15, 16 },
-    };
-    const auto records = std::array {
-      DeferredLightConstants {},
-      DeferredLightConstants {
-        .light_world_matrix = matrix,
-        .light_type = 1U,
-        .selection_index = LightSelectionIndex { 0x01000001U },
-        .light_geometry_vertices_srv = kInvalidShaderVisibleIndex,
-        .light_geometry_vertex_count = 0x80000003U,
-      },
-      DeferredLightConstants {
-        .light_world_matrix = matrix * 2.0F,
-        .light_type = 3U,
-        .selection_index = kInvalidLightSelectionIndex,
-        .light_geometry_vertices_srv = ShaderVisibleIndex { 0x80000002U },
-        .light_geometry_vertex_count = 0U,
-      },
-    };
-    const auto expected = std::vector<std::uint32_t> {
-      Word(151),
-      Word(166),
-      Word(181),
-      Word(196),
-      1U,
-      0x01000001U,
-      0xFFFFFFFFU,
-      0x80000003U,
-      Word(302),
-      Word(332),
-      Word(362),
-      Word(392),
-      3U,
-      0xFFFFFFFFU,
-      0x80000002U,
-      0U,
-    };
-    EXPECT_EQ(Decode({ .records = std::as_bytes(std::span(records)),
-                .stride = 80U,
-                .record_kind = 11U,
-                .decoded_words = 8U,
-                .first_element = 1U,
-                .count = 2U,
-                .constant_buffer_records = true }),
       expected);
   }
 

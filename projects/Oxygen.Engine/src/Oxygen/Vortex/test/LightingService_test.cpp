@@ -215,7 +215,7 @@ NOLINT_TEST_F(LightingServiceBehaviorTest,
   ASSERT_TRUE(result.has_value());
   ASSERT_EQ(result->per_view.size(), 1U);
   const auto& metadata = result->per_view.front().metadata;
-  EXPECT_EQ(metadata.grid_size, (glm::uvec3 { 1U, 2U, 32U }));
+  EXPECT_EQ(metadata.grid_size, (glm::uvec3 { 1U, 2U, 64U }));
   EXPECT_EQ(metadata.content_origin_px, (glm::vec2 { 13.0F, 7.0F }));
   EXPECT_EQ(metadata.content_extent_px, (glm::vec2 { 63.0F, 65.0F }));
   EXPECT_EQ(metadata.projection_kind, oxygen::vortex::kLightGridOrthographic);

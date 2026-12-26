@@ -81,16 +81,16 @@ for a later lit view without publishing its required products.
 C++ paths are under `src/Oxygen/Vortex/`; shaders are under
 `src/Oxygen/Graphics/Direct3D12/Shaders/Vortex/`.
 
-| Owner                                                                                      | Responsibility                                                                               |
-| ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| `SceneRenderer/SceneRenderer.*`, `Types/FrameLightSelection.h`                             | Resolve eligibility and capture the immutable frame selection.                               |
-| `Lighting/LightingService.*`, `Lighting/Types/FrameLightingInputs.h`                       | Prepare shared data, schedule per-view GPU work and expose valid publications/results.       |
-| `Lighting/Internal/LightGridBuilder.*`                                                     | Derive grid metadata and conservative assignment inputs; own no scene state.                 |
-| `Lighting/Internal/ForwardLightPublisher.*`, `Types/LightingFrameBindings.h`               | Own light/list allocations and per-view binding publication.                                 |
-| `Lighting/Types/{DirectionalLightForwardData,ForwardLocalLightRecord,LightGridMetadata}.h` | Canonical records/grid semantics and matching CPU/HLSL ABI.                                  |
-| `Lighting/Internal/DeferredLightPacketBuilder.*`, `Lighting/Passes/DeferredLightPass.*`    | Derive deferred work from the selection; own service geometry, PSOs and direct accumulation. |
-| `Shadows/`, `Shadows/Types/Generated.ShadowContracts.h`                                    | Indexed per-light shadow products, status and lifetime.                                      |
-| `Contracts/Lighting/`, `Services/Lighting/`                                                | Matching decoders, culling, physical evaluation and shader entry points.                     |
+| Owner                                                                                      | Responsibility                                                                         |
+| ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| `SceneRenderer/SceneRenderer.*`, `Types/FrameLightSelection.h`                             | Resolve eligibility and capture the immutable frame selection.                         |
+| `Lighting/LightingService.*`, `Lighting/Types/FrameLightingInputs.h`                       | Prepare shared data, schedule per-view GPU work and expose valid publications/results. |
+| `Lighting/Internal/LightGridBuilder.*`                                                     | Derive grid metadata and conservative assignment inputs; own no scene state.           |
+| `Lighting/Internal/ForwardLightPublisher.*`, `Types/LightingFrameBindings.h`               | Own light/list allocations and per-view binding publication.                           |
+| `Lighting/Types/{DirectionalLightForwardData,ForwardLocalLightRecord,LightGridMetadata}.h` | Canonical records/grid semantics and matching CPU/HLSL ABI.                            |
+| `Lighting/Passes/DeferredLightPass.*`                                                      | Light all opaque surfaces of a view from the records and the cells.                    |
+| `Shadows/`, `Shadows/Types/Generated.ShadowContracts.h`                                    | Indexed per-light shadow products, status and lifetime.                                |
+| `Contracts/Lighting/`, `Services/Lighting/`                                                | Matching decoders, culling, physical evaluation and shader entry points.               |
 
 Extend these owners in place; add a service-owned grid-recording pass where
 needed for actual GPU work. There is no second public forward-light package
@@ -196,10 +196,9 @@ Stage 12 may reuse validated spatial products as derived data. Canonical
 selection and Stage 12 retain authority; Stage 6 does not become a second
 deferred renderer. Stage 12 consumes the matching published GBuffer
 material/normal/base-color/custom products, scene depth, view reconstruction and
-shadow bindings. Preserve prior SceneColor contributions such as emissive:
-volume draws use additive ONE/ONE accumulation, and a measured alternative must
-preserve the same radiance sum. Missing required inputs fail the view instead of
-producing successful black output.
+shadow bindings. Preserve prior SceneColor contributions such as emissive: the
+pass reads it, adds the sum of all lights once, and writes it back. Missing
+required inputs fail the view instead of producing successful black output.
 
 ### 2.6 Operation and API boundaries
 
@@ -228,8 +227,8 @@ culling.
    uploads.
 2. Record per-view grid/list work on the existing graphics queue initially.
    Reset grid/status outputs or publish valid empty zero-count bindings without
-   dispatch when no local lights require a grid. Count/scan/scatter or overflow
-   subpasses have explicit UAV ordering.
+   dispatch when no local lights require a grid. Two dispatches fill the cells,
+   with explicit UAV ordering between them.
 3. Transition outputs to first-consumer states. Establish producer fence/waits
    for cross-queue uploads. Async compute is a measured optimization with
    explicit ownership/dependencies, not an assumed free overlap.
@@ -293,17 +292,25 @@ in a stable family order independent of command-recording order, and fail only
 affected views unless a shared product fails. Unused cached allocations are
 reclaimable only after their fences permit it.
 
-The spatial producer uses GPU count/scan/scatter and conservative light-sphere
-intersection with view-space cell bounds. Point and spot spheres retain boundary
-contributors; perspective uses logarithmic depth slices and orthographic uses
-signed linear slices. CPU storage starts at up to four indices per cell, bounded
-by the light count. Completed GPU status readbacks drive subsequent growth with
-25% headroom; allocation is capped by a fair share across active views and frame
-slots, actual demand, available aggregate budget and the wire limit. Oversized
-storage is retired through the existing reclaimer. Never reserve the full
-`cluster_count * local_count` product as the cold allocation. A cell whose full
-list does not fit uses the complete-list sentinel; it never publishes a partial
-list. Readbacks use the existing manager and do not stall the CPU for sizing.
+[Two dispatches](../proposals/gpu-scene/lighting-from-clusters.md#filling-the-cells)
+fill the cells. `LightBoundsCS` writes the sphere of each light, seen from the
+camera and made larger by the error of the computation. `LightBlocksCS` has one
+group for a block of 4 x 4 x 4 cells: it finds the lights that touch the block,
+tests them against each cell, and takes the memory for its lists from one
+counter. Cells that have all lights of the block share one list. Point and spot
+lights are spheres for the cells; perspective uses logarithmic depth slices and
+orthographic uses signed linear slices.
+
+Memory is given out in pages of 64 entries, to a block as a whole. A block whose
+lists do not fit writes none of them: its cells use the complete-list sentinel,
+and no list is ever partial. The counter goes on past the end, so it says how
+much was needed. Completed GPU status readbacks drive subsequent growth with 25%
+headroom, from a start of up to four indices per cell and a page per block;
+allocation is capped by a fair share across active views and frame slots, actual
+demand, available aggregate budget and the wire limit. Oversized storage is
+retired through the existing reclaimer. Never reserve the full
+`cluster_count * local_count` product as the cold allocation. Readbacks use the
+existing manager and do not stall the CPU for sizing.
 
 All counts/byte products/offsets are checked in uint64 before GPU narrowing. The
 uint32 index sentinel reserves 0xffffffff: valid element indices are at most
@@ -452,16 +459,16 @@ qualified Test reference into `Lighting/Data/GgxEnergy.bin` and its
 measured-error manifest. Its `embed` command generates the private build header.
 Never edit generated bytes. The common evaluator returns cosine-weighted lobes.
 Finite-source response is analytic; cone/range masks are evaluated once from the
-center. Ordinary spots use cone proxies and projected shadows, while hemispheres
-retain multi-face coverage. Current equations and the approved
-quality/performance policy are in the PBR owner.
+center. Ordinary spots use projected shadows, while hemispheres retain
+multi-face coverage. Current equations and the approved quality/performance
+policy are in the PBR owner.
 
 Records and per-view grids/maps/constants use existing upload/frame allocators,
 immutable in-flight generations and fence retirement. Growth cannot overwrite an
-older frame or unregister a live descriptor. Retain service-owned sphere/cone
-proxy geometry and PSO caches. Cache derived data only with complete light/view/
-scene invalidation. Account for live, in-flight, retired and cached memory and
-require stable warmed allocation behavior.
+older frame or unregister a live descriptor. Retain PSO caches. Cache derived
+data only with complete light/view/ scene invalidation. Account for live,
+in-flight, retired and cached memory and require stable warmed allocation
+behavior.
 
 Register actual culling/lighting entry points, profiles and ABI with
 `EngineShaderCatalog`/ShaderBake. Update existing culling, forward and deferred

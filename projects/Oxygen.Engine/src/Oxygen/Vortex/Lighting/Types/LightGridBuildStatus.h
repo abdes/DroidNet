@@ -24,13 +24,19 @@ inline constexpr std::uint32_t kLightGridReasonInvalidIndex = 2U;
 inline constexpr std::uint32_t kLightGridReasonCapacity = 3U;
 inline constexpr std::uint32_t kLightGridReasonGenerationMismatch = 4U;
 
-//! GPU completion product. Each two-word quantity stores low word first.
+//! The memory for the lists of cells is given out in pages of this many
+//! entries.
+inline constexpr std::uint32_t kLightGridPageEntries = 64U;
+
+//! What the GPU reports of a build. The revision has its low word first.
 struct alignas(16) LightGridBuildStatus {
   std::uint32_t state { kLightGridBuildPending };
   std::uint32_t reason { kLightGridReasonNone };
   std::uint32_t written_index_count { 0U };
   std::uint32_t fallback_cell_count { 0U };
-  std::array<std::uint32_t, 2> required_index_count {};
+  //! Pages for the lists of all cells, those without room counted in.
+  std::uint32_t required_page_count { 0U };
+  std::uint32_t reserved { 0U };
   std::array<std::uint32_t, 2> selection_revision {};
 };
 
@@ -42,7 +48,7 @@ static_assert(offsetof(LightGridBuildStatus, state) == 0U);
 static_assert(offsetof(LightGridBuildStatus, reason) == 4U);
 static_assert(offsetof(LightGridBuildStatus, written_index_count) == 8U);
 static_assert(offsetof(LightGridBuildStatus, fallback_cell_count) == 12U);
-static_assert(offsetof(LightGridBuildStatus, required_index_count) == 16U);
+static_assert(offsetof(LightGridBuildStatus, required_page_count) == 16U);
 static_assert(offsetof(LightGridBuildStatus, selection_revision) == 24U);
 
 } // namespace oxygen::vortex

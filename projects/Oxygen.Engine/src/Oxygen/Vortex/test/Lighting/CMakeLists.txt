@@ -37,6 +37,7 @@ gtest_program(
     "Reference/Photometry.cpp"
     "Reference/Photometry.h"
     "MaterialRasterReference_test.cpp"
+    "LightBlocksGpu_test.cpp"
     "LightingWorkloadGpu_test.cpp"
     "Reference/MaterialEvaluation.cpp"
     "Reference/MaterialEvaluation.h"

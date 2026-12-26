@@ -75,7 +75,6 @@
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureLightingFixture.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureTestTags.h>
 #include <Oxygen/Vortex/test/Fixtures/RendererPublicationProbe.h>
-#include <Oxygen/Vortex/test/Support/CpuAllocationCounter.h>
 #include <Oxygen/Vortex/test/Support/FirstSurface.h>
 
 namespace oxygen::vortex::testing {
@@ -824,8 +823,7 @@ namespace {
       if (!is_forward) {
         const auto& state = RendererPublicationProbe::GetLightingService(*owner)
                               ->GetLastDeferredLightingState();
-        EXPECT_EQ(state.point_light_count, is_spot ? 0U : 1U);
-        EXPECT_EQ(state.spot_light_count, is_spot ? 1U : 0U);
+        EXPECT_EQ(state.local_light_count, 1U);
       }
     };
     for (const bool spot : { false, true }) {

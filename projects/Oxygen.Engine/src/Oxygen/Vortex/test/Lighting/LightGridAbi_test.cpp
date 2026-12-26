@@ -10,9 +10,12 @@
 #include <span>
 #include <vector>
 
+#include <glm/ext/matrix_float4x4.hpp>
+
 #include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Lighting/Types/ClusterLightRange.h>
+#include <Oxygen/Vortex/Lighting/Types/DeferredLightingPassConstants.h>
 #include <Oxygen/Vortex/Lighting/Types/LightGridBuildStatus.h>
 #include <Oxygen/Vortex/Lighting/Types/LightGridMetadata.h>
 #include <Oxygen/Vortex/Lighting/Types/LightGridPassConstants.h>
@@ -60,7 +63,8 @@ namespace {
         .reason = kLightGridReasonNone,
         .written_index_count = 0x01000003U,
         .fallback_cell_count = 0x80000005U,
-        .required_index_count = { 0xFFFFFFFDU, 0x12345678U },
+        .required_page_count = 0xFFFFFFFDU,
+        .reserved = 0x12345678U,
         .selection_revision = { 0x87654321U, 0xFEDCBA98U },
       },
       LightGridBuildStatus {
@@ -68,7 +72,8 @@ namespace {
         .reason = kLightGridReasonGenerationMismatch,
         .written_index_count = 31U,
         .fallback_cell_count = 64U,
-        .required_index_count = { 0U, 1U },
+        .required_page_count = 0U,
+        .reserved = 1U,
         .selection_revision = { 0x11111111U, 0x99999999U },
       },
     };
@@ -101,8 +106,10 @@ namespace {
       expected);
   }
 
-  NOLINT_TEST_F(LightingGpuAbiTest, GridDispatchDecodesDescriptorsAndOffset)
+  NOLINT_TEST_F(LightingGpuAbiTest, GridPassDecodesDescriptorsAndMatrices)
   {
+    auto view = glm::mat4 { 1.0F };
+    view[3] = { 5.0F, 6.0F, 7.0F, 1.0F };
     const auto records = std::array {
       LightGridPassConstants {},
       LightGridPassConstants {
@@ -110,41 +117,28 @@ namespace {
         .ranges_uav = ShaderVisibleIndex { 0x80000002U },
         .indices_uav = kInvalidShaderVisibleIndex,
         .status_uav = ShaderVisibleIndex { 0x10000004U },
-        .counts_uav = ShaderVisibleIndex { 0x20000005U },
-        .offsets_uav = ShaderVisibleIndex { 0x40000006U },
-        .subpass = 2U,
-        .work_count = 0xABCD0123U,
-        .work_offset = { 0xFFFFFFFEU, 3U },
-        .scan_stride = 16U,
-        .scan_phase = 1U,
+        .spheres_uav = ShaderVisibleIndex { 0x20000005U },
+        .view_matrix = view,
+        .depth_projection = { 1.0F, 2.0F, 3.0F, 4.0F },
       },
-      LightGridPassConstants {},
     };
+    const auto bits = [](const float value) -> std::uint32_t {
+      return std::bit_cast<std::uint32_t>(value);
+    };
+    // The view moves the origin to its translation.
     const auto expected = std::vector<std::uint32_t> {
       0x01000001U,
       0x80000002U,
       0xFFFFFFFFU,
       0x10000004U,
       0x20000005U,
-      0x40000006U,
-      2U,
-      0xABCD0123U,
-      0xFFFFFFFEU,
-      3U,
-      16U,
-      1U,
-      0xFFFFFFFFU,
-      0xFFFFFFFFU,
-      0xFFFFFFFFU,
-      0xFFFFFFFFU,
-      0xFFFFFFFFU,
-      0xFFFFFFFFU,
-      0U,
-      0U,
-      0U,
-      0U,
-      0U,
-      0U,
+      bits(5.0F),
+      bits(6.0F),
+      bits(7.0F),
+      bits(1.0F),
+      bits(2.0F),
+      bits(3.0F),
+      bits(4.0F),
     };
     EXPECT_EQ(Decode({
                 .records = std::as_bytes(std::span(records)),
@@ -152,7 +146,49 @@ namespace {
                 .record_kind = 2U,
                 .decoded_words = 12U,
                 .first_element = 1U,
-                .count = 2U,
+                .count = 1U,
+              }),
+      expected);
+  }
+
+  NOLINT_TEST_F(LightingGpuAbiTest, DeferredLightingPassDecodesItsArea)
+  {
+    const auto records = std::array {
+      DeferredLightingPassConstants {},
+      DeferredLightingPassConstants {
+        .first_pixel = { 13U, 7U },
+        .pixel_count = { 1919U, 1079U },
+        .viewport_origin_px = { 13.5F, 7.25F },
+        .viewport_extent_px = { 1918.5F, 1078.75F },
+        .inverse_texture_extent = { 0.5F, 0.25F },
+        .directional_lights = 1U,
+        .local_lights = 0x80000001U,
+      },
+    };
+    const auto bits = [](const float value) -> std::uint32_t {
+      return std::bit_cast<std::uint32_t>(value);
+    };
+    const auto expected = std::vector<std::uint32_t> {
+      13U,
+      7U,
+      1919U,
+      1079U,
+      bits(13.5F),
+      bits(7.25F),
+      bits(1918.5F),
+      bits(1078.75F),
+      bits(0.5F),
+      bits(0.25F),
+      1U,
+      0x80000001U,
+    };
+    EXPECT_EQ(Decode({
+                .records = std::as_bytes(std::span(records)),
+                .stride = sizeof(DeferredLightingPassConstants),
+                .record_kind = 11U,
+                .decoded_words = 12U,
+                .first_element = 1U,
+                .count = 1U,
               }),
       expected);
   }

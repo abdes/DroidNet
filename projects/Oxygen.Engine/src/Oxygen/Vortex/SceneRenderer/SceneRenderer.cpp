@@ -3896,30 +3896,9 @@ auto SceneRenderer::RenderDeferredLighting(RenderContext& ctx,
   }
   const auto& lighting_state = lighting_->GetLastDeferredLightingState();
   deferred_lighting_state_.owned_by_lighting_service = true;
-  deferred_lighting_state_.used_service_owned_local_light_geometry
-    = lighting_state.used_service_owned_geometry;
   deferred_lighting_state_.directional_light_count
-    = lighting_state.directional_draw_count != 0U
-    ? static_cast<std::uint32_t>(
-        frame_light_selection_.directional_lights.size())
-    : 0U;
-  deferred_lighting_state_.point_light_count = lighting_state.point_light_count;
-  deferred_lighting_state_.spot_light_count = lighting_state.spot_light_count;
+    = lighting_state.directional_light_count;
   deferred_lighting_state_.local_light_count = lighting_state.local_light_count;
-  deferred_lighting_state_.outside_volume_local_light_count
-    = lighting_state.outside_volume_local_light_count;
-  deferred_lighting_state_.camera_inside_local_light_count
-    = lighting_state.camera_inside_local_light_count;
-  deferred_lighting_state_.direct_local_light_pass_count
-    = lighting_state.local_light_draw_count;
-  deferred_lighting_state_.non_perspective_local_light_count
-    = lighting_state.non_perspective_local_light_count;
-  deferred_lighting_state_.used_outside_volume_local_lights
-    = lighting_state.used_outside_volume_local_lights;
-  deferred_lighting_state_.used_camera_inside_local_lights
-    = lighting_state.used_camera_inside_local_lights;
-  deferred_lighting_state_.used_non_perspective_local_lights
-    = lighting_state.used_non_perspective_local_lights;
   deferred_lighting_state_.accumulated_into_scene_color
     = lighting_state.accumulated_into_scene_color;
   deferred_lighting_state_.consumed_directional_shadow_product

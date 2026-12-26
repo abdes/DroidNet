@@ -344,9 +344,7 @@ Slice F implementation evidence:
 - `DirectionalShadowCommon.hlsli` implements point face selection, 3x3 PCF over
   the point shadow surface, and receiver-depth comparison in the same axial
   reversed-depth convention as the point depth pass.
-- `DeferredLightProxyGeometry` owns service point/spot proxy geometry. The point
-  sphere winding regression is covered so the outside-volume point-light path
-  does not reintroduce the solid-shell failure.
+
 - `PointShadowValidation` is the focused no-sun validation scene, and
   `ProbeRenderDocPointShadow.py` proves Stage 8/Stage 12 point-shadow bindings
   and SceneColor contribution in a capture.

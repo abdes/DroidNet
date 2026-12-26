@@ -220,7 +220,7 @@ namespace {
                 .record_kind = 6U,
                 .decoded_words = 1U,
                 .count = static_cast<std::uint32_t>(cases.size()) }),
-      (std::vector<std::uint32_t> { 0U, 31U, 0U, 31U, 0U, 31U }));
+      (std::vector<std::uint32_t> { 0U, 63U, 0U, 63U, 0U, 63U }));
   }
 
   NOLINT_TEST_F(LightingGpuAbiTest,
@@ -235,15 +235,15 @@ namespace {
     };
     auto cases = std::vector<GridLookupProbeInput> {};
     auto expected = std::vector<std::uint32_t> {};
-    // Independent double reference for the documented 32-slice, 4.05 mapping.
-    constexpr auto kSliceScale = static_cast<double>(4.05F);
-    const double curve = std::exp2(32.0 / kSliceScale) - 1.0;
+    // Independent double reference for the documented 64-slice, 8.1 mapping.
+    constexpr auto kSliceScale = static_cast<double>(8.1F);
+    const double curve = std::exp2(64.0 / kSliceScale) - 1.0;
     for (const auto clip : clips) {
       const auto params
         = LightCullingConfig::ComputeLightGridZParams(clip.x, clip.y);
       ASSERT_TRUE(params.has_value());
       const auto grid = LightGridMetadata {
-        .grid_size = { 1U, 1U, 32U },
+        .grid_size = { 1U, 1U, 64U },
         .pixel_size_shift = 6U,
         .content_extent_px = { 64.0F, 64.0F },
         .grid_z_params
@@ -253,7 +253,7 @@ namespace {
         .projection_kind = kLightGridPerspective,
       };
       const double span = static_cast<double>(clip.y) - clip.x;
-      for (unsigned index = 0U; index < 32U; ++index) {
+      for (unsigned index = 0U; index < 64U; ++index) {
         const double unit
           = (std::exp2((static_cast<double>(index) + 0.5) / kSliceScale) - 1.0)
           / curve;
@@ -264,7 +264,7 @@ namespace {
         cases.push_back(
           GridLookupProbeInput { .grid = grid, .view_depth = depth });
         expected.push_back(
-          static_cast<std::uint32_t>(std::clamp(slice, 0.0, 31.0)));
+          static_cast<std::uint32_t>(std::clamp(slice, 0.0, 63.0)));
       }
       cases.push_back(GridLookupProbeInput {
         .grid = grid,
@@ -275,7 +275,7 @@ namespace {
         .grid = grid,
         .view_depth = std::numeric_limits<float>::max(),
       });
-      expected.push_back(31U);
+      expected.push_back(63U);
     }
     EXPECT_EQ(Decode({ .records = std::as_bytes(std::span(cases)),
                 .stride = 80U,

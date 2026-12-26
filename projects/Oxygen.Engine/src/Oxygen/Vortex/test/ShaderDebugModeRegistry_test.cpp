@@ -166,7 +166,7 @@ NOLINT_TEST(ShaderDebugModeRegistryTest, DebugPathMatchesCatalogShaderFamily)
     case DiagnosticsDebugPath::kServicePass:
       EXPECT_TRUE(CatalogContainsDefineForPath({
         .define = info.shader_define,
-        .path = "Vortex/Services/Lighting/DeferredLightDirectional.hlsl",
+        .path = "Vortex/Services/Lighting/DeferredLighting.hlsl",
       }))
         << info.canonical_name << " define=" << info.shader_define;
       break;

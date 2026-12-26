@@ -100,10 +100,9 @@ src/Oxygen/Graphics/Direct3D12/Shaders/Vortex/
 │       └── BasePassGBuffer.hlsl       (entrypoint)
 └── Services/
     └── Lighting/
-        ├── DeferredLightDirectional.hlsl   (entrypoint)
-        ├── DeferredLightPoint.hlsl         (entrypoint)
-        ├── DeferredLightSpot.hlsl          (entrypoint)
-        ├── DeferredLightingCommon.hlsli    (family-local helper)
+        ├── DeferredLighting.hlsl           (entrypoint)
+        ├── SpatialLightGrid.hlsl           (entrypoints)
+        ├── LocalLights.hlsli               (loop of opaque and transparent surfaces)
         └── DeferredShadingCommon.hlsli     (family-local helper)
 ```
 
@@ -929,7 +928,8 @@ ABI. The milestone owns migration and qualification status.
 [`Vortex/Shared/GroupReduction.hlsli`](../../src/Oxygen/Graphics/Direct3D12/Shaders/Vortex/Shared/GroupReduction.hlsli).
 It supplies the 64-lane tree for IBL's SH sum, max/validity and precision-min
 reductions, the distant-sky sum, and exposure's three suitability reductions.
-Exposure's histogram, wave operations and the light-grid scan remain separate.
+Exposure's histogram, wave operations and the lists of the light grid remain
+separate.
 
 Define a barrier-free `Combine(left, right)` function beside the caller-owned
 shared arrays, then generate its tree with `OXYGEN_DEFINE_GROUP_REDUCTION_64`.

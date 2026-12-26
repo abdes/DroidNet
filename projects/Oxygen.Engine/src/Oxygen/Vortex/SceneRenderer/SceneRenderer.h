@@ -94,9 +94,6 @@ public:
   struct DeferredLightingState {
     bool consumed_published_scene_textures { false };
     bool accumulated_into_scene_color { false };
-    bool used_outside_volume_local_lights { false };
-    bool used_camera_inside_local_lights { false };
-    bool used_non_perspective_local_lights { false };
     ShaderVisibleIndex consumed_scene_depth_srv { kInvalidShaderVisibleIndex };
     ShaderVisibleIndex consumed_scene_color_uav { kInvalidShaderVisibleIndex };
     std::array<ShaderVisibleIndex, 4> consumed_gbuffer_srvs {
@@ -106,15 +103,8 @@ public:
       kInvalidShaderVisibleIndex,
     };
     std::uint32_t directional_light_count { 0U };
-    std::uint32_t point_light_count { 0U };
-    std::uint32_t spot_light_count { 0U };
     std::uint32_t local_light_count { 0U };
-    std::uint32_t outside_volume_local_light_count { 0U };
-    std::uint32_t camera_inside_local_light_count { 0U };
-    std::uint32_t direct_local_light_pass_count { 0U };
-    std::uint32_t non_perspective_local_light_count { 0U };
     bool owned_by_lighting_service { false };
-    bool used_service_owned_local_light_geometry { false };
     ViewId published_view_id { kInvalidViewId };
     ShaderVisibleIndex published_view_frame_bindings_slot {
       kInvalidShaderVisibleIndex

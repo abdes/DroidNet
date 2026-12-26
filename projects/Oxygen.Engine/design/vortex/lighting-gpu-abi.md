@@ -226,35 +226,25 @@ description.
 
 ## Complete lists and GPU validity
 
-The service-owned grid recorder uses **208-byte**, 16-aligned structured pass
-constants. Each dispatch has immutable control values and resolved-view
-matrices:
+The service-owned grid recorder uses **176-byte**, 16-aligned structured pass
+constants. Both of its dispatches read the same record:
 
 |   Offset | Type / member                                  | Meaning                                                                      |
 | -------: | ---------------------------------------------- | ---------------------------------------------------------------------------- |
 |        0 | uint `lighting_bindings_srv`                   | Current view's canonical input package                                       |
 | 4, 8, 12 | uint `ranges_uav`, `indices_uav`, `status_uav` | Outputs; indices may be invalid only when capacity is zero                   |
-|   16, 20 | uint `counts_uav`, `offsets_uav`               | Per-cell uint counts and uint2 checked prefix offsets                        |
-|       24 | uint `subpass`                                 | Reset=0, Count=1, Scan=2, Scatter=3, Finalize=4                              |
-|       28 | uint `work_count`                              | Bounded logical work in this dispatch                                        |
-|       32 | uint2 `work_offset`                            | Low/high logical starting element                                            |
-|       40 | uint `scan_stride`                             | Positive scan step where applicable, otherwise zero                          |
-|       44 | uint `scan_phase`                              | Reserved zero; source/destination descriptors identify scan ping-pong        |
-|       48 | uint `scan_destination_uav`                    | Output of the current bounded prefix-scan step                               |
-|       52 | uint3 `reserved`                               | Zero                                                                         |
-|       64 | float4x4 `view_matrix`                         | Current resolved world-to-view transform                                     |
-|      128 | float4x4 `inverse_projection`                  | Inverse of the same resolved projection used for rasterization               |
-|      192 | float4 `depth_projection`                      | Projection row-2/row-3 Z/W coefficients for signed view-depth reconstruction |
+|       16 | uint `spheres_uav`                             | One float4 per light: its middle, seen from the camera, and its radius       |
+|       20 | uint3 `reserved`                               | Zero                                                                         |
+|       32 | float4x4 `view_matrix`                         | Current resolved world-to-view transform                                     |
+|       96 | float4x4 `inverse_projection`                  | Inverse of the same resolved projection used for rasterization               |
+|      160 | float4 `depth_projection`                      | Projection row-2/row-3 Z/W coefficients for signed view-depth reconstruction |
 
 Matrices are copied from each immutable `ResolvedView` when shared lighting is
 prepared, so recording another view cannot change their meaning. They introduce
 no independently configurable camera state. Rectangle and depth-slice mapping
 remain solely in `LightGridMetadata`. Each grid uses separate resources per
-view/frame slot. Validate each subpass's resource domains and dispatch bounds.
-Reset/count/scan/scatter/ readiness transitions have explicit UAV ordering; a
-scan cannot rely on an unbounded inter-workgroup spin. Count/offset scratch is
-charged to the same resource budget. Spatial algorithm improvements may refine
-implementation, but must update this owner before changing a wire contract.
+view/frame slot. The spheres are ordered before the blocks with an explicit UAV
+barrier, and are charged to the same resource budget.
 
 `ClusterLightRange`: stride **8**, alignment **4**; `uint offset` at 0,
 `uint count` at 4. A normal range addresses `[offset, offset+count)` in the
@@ -270,22 +260,23 @@ when a complete compact range will not fit; never publish its partial prefix.
 
 GPU `LightGridBuildStatus`: target stride **32**, alignment **16**:
 
-| Offset | Type / member                | Meaning                                                                   |
-| -----: | ---------------------------- | ------------------------------------------------------------------------- |
-|      0 | uint `state`                 | Pending=0, Valid=1, Failed=2                                              |
-|      4 | uint `reason`                | None=0, InvalidBounds=1, InvalidIndex=2, Capacity=3, GenerationMismatch=4 |
-|      8 | uint `written_index_count`   | Actual bounded compact index elements                                     |
-|     12 | uint `fallback_cell_count`   | Complete-list cells, not lost-light count                                 |
-|     16 | uint2 `required_index_count` | Exact logical requirement, low/high words; checked carry, no uint32 wrap  |
-|     24 | uint2 `selection_revision`   | Must match immutable bindings                                             |
+| Offset | Type / member              | Meaning                                                                   |
+| -----: | -------------------------- | ------------------------------------------------------------------------- |
+|      0 | uint `state`               | Pending=0, Valid=1, Failed=2                                              |
+|      4 | uint `reason`              | None=0, InvalidBounds=1, InvalidIndex=2, Capacity=3, GenerationMismatch=4 |
+|      8 | uint `written_index_count` | Actual bounded compact index elements                                     |
+|     12 | uint `fallback_cell_count` | Complete-list cells, not lost-light count                                 |
+|     16 | uint `required_page_count` | Pages of 64 entries for all lists, those without room counted in          |
+|     20 | uint `reserved`            | Zero                                                                      |
+|     24 | uint2 `selection_revision` | Must match immutable bindings                                             |
 
-Status starts Pending and becomes Valid only after every cell and other required
-lighting/shadow input is ready for the same generation. Failure is sticky; the
-final readiness operation must not overwrite an earlier producer failure. UAV
-ordering separates reset, build subpasses, final status and read consumers.
-Bounds/index/generation errors produce Failed, not a normal fallback. CPU-owned
-failure records also carry the full scene/frame/view identity and required/
-available byte quantities. GPU readback is asynchronous diagnostics only.
+The first dispatch writes Valid, and a block that cannot be built raises it to
+Failed, which nothing lowers. So the status counts from the end of the command
+list on, and consumers are ordered after it. Other required lighting and shadow
+input must be ready for the same generation. Bounds/index/generation errors
+produce Failed, not a normal fallback. CPU-owned failure records also carry the
+full scene/frame/view identity and required/ available byte quantities. GPU
+readback is asynchronous diagnostics only.
 
 Output must consult this validity in the same command dependency chain. Invalid
 SceneColor is neither metered nor inserted into reusable radiance histories. CPU
@@ -439,14 +430,22 @@ and contact products remain view-specific. Tables and resources retain leases
 through every queued consumer and submitted upload, even if a later recorder is
 discarded. Retired resources count against the budget until safe release.
 
-Deferred packets carry the selection index plus proxy transform/geometry, not
-another physical-light authority. Per-draw constants: matrix at 0 (64 bytes);
-uint kind at 64 (Directional=0, Point=1, Spot=2), selection index at 68,
-geometry SRV at 72, vertex count at 76. Payload stride **80**, allocation
-alignment **256**. No repeated intensity/cone/shadow counter. Both forward and
-deferred load the same record and view shadow map. Stage 13 sky IBL consumes
-Environment bindings and never loads a physical light at an invalid selection
-index.
+The deferred pass has one record for each view, `DeferredLightingPassConstants`,
+stride **48**, alignment **16**:
+
+| Offset | Type / member                   | Meaning                                            |
+| -----: | ------------------------------- | -------------------------------------------------- |
+|      0 | uint2 `first_pixel`             | Of the scene textures, that the view covers        |
+|      8 | uint2 `pixel_count`             | Width and height of what it covers                 |
+|     16 | float2 `viewport_origin_px`     | Origin of the viewport, which can have a fraction  |
+|     24 | float2 `viewport_extent_px`     | Extent of the viewport                             |
+|     32 | float2 `inverse_texture_extent` | From a pixel to a coordinate of the scene textures |
+|     40 | uint `directional_lights`       | 0 leaves the directional lights out                |
+|     44 | uint `local_lights`             | 0 leaves the point and spot lights out             |
+
+No physical value of a light is repeated in it. Both forward and deferred load
+the same record and view shadow map. Stage 13 sky IBL consumes Environment
+bindings and never loads a physical light at an invalid selection index.
 
 ## Sentinel gate and migration obligations
 

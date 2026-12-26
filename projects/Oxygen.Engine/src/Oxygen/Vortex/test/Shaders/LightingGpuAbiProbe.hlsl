@@ -7,7 +7,7 @@
 #include "Vortex/Shared/CubemapGeometry.hlsli"
 #include "Vortex/Contracts/Lighting/LightGridData.hlsli"
 #include "Vortex/Contracts/Lighting/LightingFrameBindings.hlsli"
-#include "Vortex/Contracts/Lighting/DeferredLightConstants.hlsli"
+#include "Vortex/Contracts/Lighting/DeferredLightingPassConstants.hlsli"
 #include "Vortex/Contracts/View/ViewFrameBindings.hlsli"
 #include "Vortex/Contracts/Shadows/Generated.ShadowContracts.hlsli"
 #include "Vortex/Contracts/Lighting/LightingIndices.hlsli"
@@ -279,17 +279,16 @@ void CS(uint3 thread : SV_DispatchThreadID) {
         LightGridBuildStatus value = inputs[element];
         output.Store4(address, uint4(value.state, value.reason,
             value.written_index_count, value.fallback_cell_count));
-        output.Store2(address + 16, value.required_index_count);
+        output.Store2(address + 16, uint2(value.required_page_count, value.reserved));
         output.Store2(address + 24, value.selection_revision);
     } else if (g_RecordKind == 2) {
         StructuredBuffer<LightGridPassConstants> inputs = ResourceDescriptorHeap[args.x];
         LightGridPassConstants value = inputs[element];
         output.Store4(address, uint4(value.lighting_bindings_srv, value.ranges_uav,
             value.indices_uav, value.status_uav));
-        output.Store4(address + 16, uint4(value.counts_uav, value.offsets_uav,
-            value.subpass, value.work_count));
-        output.Store2(address + 32, value.work_offset);
-        output.Store2(address + 40, uint2(value.scan_stride, value.scan_phase));
+        output.Store4(address + 16, uint4(value.spheres_uav,
+            asuint(mul(value.view_matrix, float4(0, 0, 0, 1)).xyz)));
+        output.Store4(address + 32, asuint(value.depth_projection));
     } else if (g_RecordKind == 3) {
         StructuredBuffer<LightShadowReference> inputs = ResourceDescriptorHeap[args.x];
         LightShadowReference value = inputs[element];
@@ -361,12 +360,13 @@ void CS(uint3 thread : SV_DispatchThreadID) {
         output.Store4(address + 80, uint4(value.publication_state, value.brdf_energy_srv,
             value.brdf_model_revision, value.reserved));
     } else if (g_RecordKind == 11) {
-        StructuredBuffer<uint> cbv_slots = ResourceDescriptorHeap[args.x];
-        ConstantBuffer<DeferredLightConstants> value = ResourceDescriptorHeap[cbv_slots[element]];
-        // Matrix-vector multiplication independently proves upload orientation.
-        output.Store4(address, asuint(mul(value.light_world_matrix, float4(1, 2, 4, 8))));
-        output.Store4(address + 16, uint4(value.light_type, value.selection_index,
-            value.light_geometry_vertices_srv, value.light_geometry_vertex_count));
+        StructuredBuffer<DeferredLightingPassConstants> inputs = ResourceDescriptorHeap[args.x];
+        DeferredLightingPassConstants value = inputs[element];
+        output.Store4(address, uint4(value.first_pixel, value.pixel_count));
+        output.Store4(address + 16, asuint(float4(value.viewport_origin_px,
+            value.viewport_extent_px)));
+        output.Store4(address + 32, uint4(asuint(value.inverse_texture_extent),
+            value.directional_lights, value.local_lights));
     } else if (g_RecordKind == 12) {
         StructuredBuffer<ViewFrameBindings> inputs = ResourceDescriptorHeap[args.x];
         ViewFrameBindings value = inputs[element];

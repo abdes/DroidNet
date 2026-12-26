@@ -63,13 +63,12 @@ adapters.
 lights, independently of atmosphere membership. Each record carries native light
 identity, direction-to-source, colour/lux, effective light compensation, shadow
 settings/flags and explicit atmosphere assignment. LightingService's forward
-publication and deferred packets consume this same collection; neither elects
+publication and deferred lighting consume this same collection; neither elects
 another light. Do not retain an optional single primary record as a parallel
 fallback authority.
 
 Publish an explicitly counted directional GPU array; forward consumers iterate
-it and deferred lighting emits a fullscreen contribution per eligible
-directional. Retain existing bounded-volume point/spot paths. Validate
+it, and deferred lighting adds all of them in its one pass. Validate
 counts/allocation limits; resource failure cannot silently discard a second
 source or promote another. V0.1 qualification requires two simultaneous shadowed
 atmospheric sources and ordinary role-None directional illumination, not
@@ -97,10 +96,9 @@ expansion.
 
 Targets: `Scene/Light/DirectionalLight.*` and resolver;
 `Vortex/Types/FrameLightSelection.h`; `Lighting/Internal/LightGridBuilder`,
-`ForwardLightPublisher`, `DeferredLightPacketBuilder`;
-`Lighting/Passes/DeferredLightPass`;
+`ForwardLightPublisher`; `Lighting/Passes/DeferredLightPass`;
 `Lighting/Types/DirectionalLightForwardData`; HLSL LightingFrameBindings and
-`ForwardDirectLighting.hlsli` / `DeferredLightDirectional.hlsl`;
+`ForwardDirectLighting.hlsli` / `DeferredLighting.hlsl`;
 `Environment/Internal/AtmosphereLightState` and atmosphere/fog consumers.
 
 ## 4. Conventional shadows and receiver control

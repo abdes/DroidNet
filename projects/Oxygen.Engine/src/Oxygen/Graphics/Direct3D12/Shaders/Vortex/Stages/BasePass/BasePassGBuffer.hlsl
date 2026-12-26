@@ -191,6 +191,8 @@ void BasePassValidateRadiancePS(
     const MaterialSurface surface = EvaluateBasePassSurface(material,
         input.world_pos, input.world_normal, input.world_tangent,
         input.world_bitangent, input.uv, is_front_face);
-    CheckHdrStoreRange(float4(surface.emissive, 1.0f), 1u,
-        GetExposureStatusUav(), 0u, 1.0f);
+    const float3 radiance
+        = ResolveSelfLitRadiance(surface, ResolveVortexShadingModel(material));
+    CheckHdrStoreRange(
+        float4(radiance, 1.0f), 1u, GetExposureStatusUav(), 0u, 1.0f);
 }

@@ -21,7 +21,7 @@ namespace oxygen::graphics::d3d12 {
 
 //! What a D3D12 device supports, queried once when the device is created.
 /*!
- The first four fields are what `DeviceRequirements` can demand; the tiers
+ The first five fields are what `DeviceRequirements` can demand; the tiers
  after them describe optional features the engine does not require.
 */
 struct DeviceFeatures {
@@ -31,6 +31,7 @@ struct DeviceFeatures {
     D3D12_RESOURCE_BINDING_TIER_1,
   };
   bool wave_ops { false };
+  bool typed_uav_loads { false };
   MemoryArchitecture memory_architecture { MemoryArchitecture::kDedicated };
   D3D12_RAYTRACING_TIER raytracing_tier {
     D3D12_RAYTRACING_TIER_NOT_SUPPORTED,
@@ -59,6 +60,9 @@ struct DeviceRequirements {
   };
   //! Exposure, occlusion and shadow analysis shaders use wave intrinsics.
   bool wave_ops { true };
+  //! Direct light is added to the scene color, in either of its formats, by a
+  //! compute shader that reads it first.
+  bool typed_uav_loads { true };
 };
 
 //! One requirement of `DeviceRequirements`.
@@ -67,6 +71,7 @@ enum class DeviceRequirement : std::uint8_t {
   kShaderModel,
   kResourceBindingTier,
   kWaveOps,
+  kTypedUavLoads,
 };
 
 //! The requirements `features` does not meet, in declaration order; empty
@@ -80,7 +85,8 @@ OXGN_D3D12_NDAPI auto DescribeShortfall(DeviceRequirement requirement,
   const DeviceFeatures& features, const DeviceRequirements& requirements)
   -> std::string;
 
-//! A one-line summary, e.g. `FL 12_2, SM 6.8, tier 3, wave ops, dedicated,
+//! A one-line summary, e.g. `FL 12_2, SM 6.8, tier 3, wave ops, typed UAV
+//! loads, dedicated,
 //! RT 1.1, VRS 2, mesh 1, sampler 1.0`; optional features the device lacks
 //! are left out.
 OXGN_D3D12_NDAPI auto to_string(const DeviceFeatures& features) -> std::string;

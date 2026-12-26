@@ -186,17 +186,16 @@ with an absolute eye; it builds the rotation and records the eye as the origin.
 
 **Per-view records** (CR-D4) are built in double from the view origin:
 
-| Record                                                      | Translated field                                                |
-| ----------------------------------------------------------- | --------------------------------------------------------------- |
-| `ForwardLocalLightRecord`                                   | `position_ws` becomes `translated_position`                     |
-| Deferred light volume matrix (`DeferredLightPacketBuilder`) | `translate(position − O_v)`                                     |
-| Light grid inputs                                           | `translated_world_to_view` replaces `view_matrix`               |
-| Local fog volume instances and culling spheres              | translated position, translated culling sphere                  |
-| Local fog tiled-culling frustum planes                      | planes of the translated frustum                                |
-| Camera aerial perspective (`camera_planet_position_km`)     | camera position relative to the planet center, in double        |
-| `EnvironmentViewData` (`BuildAtmosphereViewData`)           | translated planet center and camera altitude computed in double |
-| Height fog                                                  | fog heights relative to `O_v.z` (§9)                            |
-| Editor overlays and CPU-built debug geometry                | vertices translated per view                                    |
+| Record                                                  | Translated field                                                |
+| ------------------------------------------------------- | --------------------------------------------------------------- |
+| `ForwardLocalLightRecord`                               | `position_ws` becomes `translated_position`                     |
+| Light grid inputs                                       | `translated_world_to_view` replaces `view_matrix`               |
+| Local fog volume instances and culling spheres          | translated position, translated culling sphere                  |
+| Local fog tiled-culling frustum planes                  | planes of the translated frustum                                |
+| Camera aerial perspective (`camera_planet_position_km`) | camera position relative to the planet center, in double        |
+| `EnvironmentViewData` (`BuildAtmosphereViewData`)       | translated planet center and camera altitude computed in double |
+| Height fog                                              | fog heights relative to `O_v.z` (§9)                            |
+| Editor overlays and CPU-built debug geometry            | vertices translated per view                                    |
 
 **CPU visibility.** Frustum, LOD distance and sort-distance tests run in
 translated space: the frustum is built from the double translated matrices, and
@@ -211,9 +210,9 @@ The layouts below are entries in the
 [generated contract schema](../../vortex/shader-contracts.md#410-generated-shared-contracts);
 C++ and HLSL mirrors are generated. Records this design changes that are still
 hand-written move into the schema in the slice that changes them: the light grid
-constants, deferred light constants, `ForwardLocalLightRecord`,
-`EnvironmentViewData`, ground-grid constants, local fog instances,
-`IblSkySnapshot` and the transform buffers (`WorldTransform`).
+constants, `ForwardLocalLightRecord`, `EnvironmentViewData`, ground-grid
+constants, local fog instances, `IblSkySnapshot` and the transform buffers
+(`WorldTransform`).
 
 ### 5.1 World Transform Record
 
@@ -353,24 +352,24 @@ boxes (`EmitDrawBounds`) are emitted in `T`.
 
 ## 6. Consumers
 
-| Family                              | Files                                                                                                                                                                                                      | Change                                                                                                      |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Mesh vertex shaders                 | `BasePassGBuffer.hlsl`, `BasePassVelocityAux.hlsl`, `DepthPrepass.hlsl`, `ForwardMesh_VS.hlsl`, `DirectionalShadowDepth.hlsl`, `ContactShadowCasterDepth.hlsl`                                             | §5.1 helper; current and previous clip positions per §8                                                     |
-| GPU culling                         | `OcclusionCull.hlsl`                                                                                                                                                                                       | §5.6                                                                                                        |
-| Depth reconstruction                | `Shared/PositionReconstruction.hlsli` and its callers in deferred lighting, IBL, fog, sky, atmosphere, local fog, volumetric fog and debug views                                                           | Reconstruct `T` with `clip_to_translated_world`                                                             |
-| View vectors                        | `ResolveSurfaceViewDirection`, `DeferredShadingCommon.hlsli`, `DeferredLightDirectional/Point/Spot.hlsl`, `DeferredIbl.hlsl`, `ForwardMesh_PS.hlsl`, `ForwardMaterialEval.hlsli`, `BasePassDebugView.hlsl` | `−T` (perspective) or the view forward axis (orthographic)                                                  |
-| Deferred and forward local lighting | `DeferredLightPoint.hlsl`, `DeferredLightSpot.hlsl`, `ForwardDirectLighting.hlsli`, `DeferredLightingCommon.hlsli`                                                                                         | Translated light positions and volume matrices (§4)                                                         |
-| Light grid                          | `SpatialLightGrid.hlsl`                                                                                                                                                                                    | `translated_world_to_view`                                                                                  |
-| Conventional shadows                | `DirectionalShadowCommon.hlsli` (cascade, spot and point receiver math), shadow depth pass                                                                                                                 | §7                                                                                                          |
-| Contact shadows                     | `ContactShadow.hlsli`                                                                                                                                                                                      | `translated_world_to_view`                                                                                  |
-| Shadow surface normal               | `ShadowSurfaceNormal.hlsli`                                                                                                                                                                                | Derivatives of `T`; no change in code, the precision comes from the input                                   |
-| Height and volumetric fog           | `Fog.hlsl`, `HeightFog.hlsli`, `VolumetricFog.hlsl`                                                                                                                                                        | Translated fog heights (§9); froxel positions in `T`; reprojection with `translated_world_to_previous_clip` |
-| Sky and atmosphere                  | `Sky.hlsl`, `AtmosphereCompose.hlsl`, `AerialPerspective.hlsli`, `AtmosphereCameraAerialPerspective.hlsl`, `EnvironmentViewData.hlsli`                                                                     | Translated planet center; absolute planet-center field removed                                              |
-| Local fog volumes                   | `LocalFogVolumeCommon.hlsli`, `LocalFogVolumeTiledCulling.hlsl`, `LocalFogVolumeCompose.hlsl`                                                                                                              | Culling spheres translated (positions already are)                                                          |
-| Materials                           | `ForwardMaterialEval.hlsli`, `GBufferMaterialOutput.hlsli`                                                                                                                                                 | Translated world position by default; `MakeStableGridPlane` uses `DFPeriodic` (§9)                          |
-| Editor and debug                    | `GroundGrid.hlsl`, `ViewOverlay.hlsl`, `GpuDebugDraw.hlsl`, `GpuDebug.hlsli`, `GpuDebugView.hlsli`, selection outline and pick                                                                             | §9                                                                                                          |
-| Conventional receiver analysis      | `ShadowReceiverCommon.hlsli`, `ConventionalShadowReceiverAnalysis.hlsl`, `ConventionalShadowReceiverMask.hlsl`                                                                                             | Reconstruct `T`; translucent receiver boxes through `WorldTransform`; bounds in shadow-translated space     |
-| VSM                                 | `Services/Shadows/Vsm/*`                                                                                                                                                                                   | Rewritten by VX-SHADOW-01 on this convention                                                                |
+| Family                              | Files                                                                                                                                                                                   | Change                                                                                                      |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Mesh vertex shaders                 | `BasePassGBuffer.hlsl`, `BasePassVelocityAux.hlsl`, `DepthPrepass.hlsl`, `ForwardMesh_VS.hlsl`, `DirectionalShadowDepth.hlsl`, `ContactShadowCasterDepth.hlsl`                          | §5.1 helper; current and previous clip positions per §8                                                     |
+| GPU culling                         | `OcclusionCull.hlsl`                                                                                                                                                                    | §5.6                                                                                                        |
+| Depth reconstruction                | `Shared/PositionReconstruction.hlsli` and its callers in deferred lighting, IBL, fog, sky, atmosphere, local fog, volumetric fog and debug views                                        | Reconstruct `T` with `clip_to_translated_world`                                                             |
+| View vectors                        | `ResolveSurfaceViewDirection`, `DeferredShadingCommon.hlsli`, `DeferredLighting.hlsl`, `DeferredIbl.hlsl`, `ForwardMesh_PS.hlsl`, `ForwardMaterialEval.hlsli`, `BasePassDebugView.hlsl` | `−T` (perspective) or the view forward axis (orthographic)                                                  |
+| Deferred and forward local lighting | `DeferredLighting.hlsl`, `LocalLights.hlsli`, `ForwardDirectLighting.hlsli`                                                                                                             | Translated light positions and volume matrices (§4)                                                         |
+| Light grid                          | `SpatialLightGrid.hlsl`                                                                                                                                                                 | `translated_world_to_view`                                                                                  |
+| Conventional shadows                | `DirectionalShadowCommon.hlsli` (cascade, spot and point receiver math), shadow depth pass                                                                                              | §7                                                                                                          |
+| Contact shadows                     | `ContactShadow.hlsli`                                                                                                                                                                   | `translated_world_to_view`                                                                                  |
+| Shadow surface normal               | `ShadowSurfaceNormal.hlsli`                                                                                                                                                             | Derivatives of `T`; no change in code, the precision comes from the input                                   |
+| Height and volumetric fog           | `Fog.hlsl`, `HeightFog.hlsli`, `VolumetricFog.hlsl`                                                                                                                                     | Translated fog heights (§9); froxel positions in `T`; reprojection with `translated_world_to_previous_clip` |
+| Sky and atmosphere                  | `Sky.hlsl`, `AtmosphereCompose.hlsl`, `AerialPerspective.hlsli`, `AtmosphereCameraAerialPerspective.hlsl`, `EnvironmentViewData.hlsli`                                                  | Translated planet center; absolute planet-center field removed                                              |
+| Local fog volumes                   | `LocalFogVolumeCommon.hlsli`, `LocalFogVolumeTiledCulling.hlsl`, `LocalFogVolumeCompose.hlsl`                                                                                           | Culling spheres translated (positions already are)                                                          |
+| Materials                           | `ForwardMaterialEval.hlsli`, `GBufferMaterialOutput.hlsli`                                                                                                                              | Translated world position by default; `MakeStableGridPlane` uses `DFPeriodic` (§9)                          |
+| Editor and debug                    | `GroundGrid.hlsl`, `ViewOverlay.hlsl`, `GpuDebugDraw.hlsl`, `GpuDebug.hlsli`, `GpuDebugView.hlsli`, selection outline and pick                                                          | §9                                                                                                          |
+| Conventional receiver analysis      | `ShadowReceiverCommon.hlsli`, `ConventionalShadowReceiverAnalysis.hlsl`, `ConventionalShadowReceiverMask.hlsl`                                                                          | Reconstruct `T`; translucent receiver boxes through `WorldTransform`; bounds in shadow-translated space     |
+| VSM                                 | `Services/Shadows/Vsm/*`                                                                                                                                                                | Rewritten by VX-SHADOW-01 on this convention                                                                |
 
 ## 7. Shadows
 

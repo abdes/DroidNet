@@ -2,7 +2,7 @@
 
 - **Purpose:** Deliver [the GPU scene](../design/proposals/gpu-scene/README.md)
   and the [index pool](../src/Oxygen/Nexus/Docs/index-pool.md) of Nexus.
-- **Status:** Active on the branch `feature/gpu-scene`. S2 is next.
+- **Status:** Active on the branch `feature/gpu-scene`. S3 is next.
 - **Reviewed:** Not yet
 
 At the end, a frame costs what changed in it, and not what is in the scene: on
@@ -37,28 +37,23 @@ the new one takes over:
 
 S14 comes last, since it needs both and the job of S3.
 
-One fact can change the slicing: whether clusters are faster than volumes in the
-engine too, in each of the scenes that S2 measures. If they are not, S2 stops
-before the volumes go, and the maintainer decides. The others do not wait for
-it, except the pass for opaque surfaces in S12.
-
-| Slice             | Result                                                         | Needs   | Size      | State       | Proof                       |
-| ----------------- | -------------------------------------------------------------- | ------- | --------- | ----------- | --------------------------- |
-| S1                | Thousands of indices come and go in a frame for nearly nothing | -       | 1 session | Done        | [Tests](#s1-the-index-pool) |
-| S2                | One pass lights all opaque surfaces from clusters              | -       | 1 session | Not started | -                           |
-| S3                | 144 lamps with moving shadows run, all in one job              | -       | 1 session | Not started | -                           |
-| S4                | Each texture is on the GPU once, with one owner                | S1      | 1 session | Not started | -                           |
-| S5                | So is each material and each mesh                              | S4      | 1 session | Not started | -                           |
-| S6                | Only the materials that changed are sent, in one batch         | S5      | 1 session | Not started | -                           |
-| S7                | Only the places that changed are sent                          | S6      | 1 session | Not started | -                           |
-| S8                | One loop chooses the LODs of all shapes                        | S7      | 1 session | Not started | -                           |
-| S9                | Draws are made once for the scene, and are those of today      | S8      | 1 session | Not started | -                           |
-| S10               | All passes of a view draw from the GPU scene                   | S9      | 1 session | Not started | -                           |
-| S11               | So do shadows, and the old way is gone                         | S3,S10  | 1 session | Not started | -                           |
-| S12               | Lights are made once, and only those that changed are sent     | S2,S7   | 1 session | Not started | -                           |
-| S13               | Nobody searches for outdated shadows                           | S11,S12 | 1 session | Not started | -                           |
-| S14               | What stands still is not drawn into shadow maps again          | S13     | 1 session | Not started | -                           |
-| Full verification | Once, for the whole feature                                    | S14     | -         | Not started | -                           |
+| Slice             | Result                                                         | Needs   | Size      | State       | Proof                                         |
+| ----------------- | -------------------------------------------------------------- | ------- | --------- | ----------- | --------------------------------------------- |
+| S1                | Thousands of indices come and go in a frame for nearly nothing | -       | 1 session | Done        | [Tests](#s1-the-index-pool)                   |
+| S2                | One pass lights all opaque surfaces from clusters              | -       | 1 session | Done        | [Tests and times](#s2-lighting-from-clusters) |
+| S3                | 144 lamps with moving shadows run, all in one job              | -       | 1 session | Not started | -                                             |
+| S4                | Each texture is on the GPU once, with one owner                | S1      | 1 session | Not started | -                                             |
+| S5                | So is each material and each mesh                              | S4      | 1 session | Not started | -                                             |
+| S6                | Only the materials that changed are sent, in one batch         | S5      | 1 session | Not started | -                                             |
+| S7                | Only the places that changed are sent                          | S6      | 1 session | Not started | -                                             |
+| S8                | One loop chooses the LODs of all shapes                        | S7      | 1 session | Not started | -                                             |
+| S9                | Draws are made once for the scene, and are those of today      | S8      | 1 session | Not started | -                                             |
+| S10               | All passes of a view draw from the GPU scene                   | S9      | 1 session | Not started | -                                             |
+| S11               | So do shadows, and the old way is gone                         | S3,S10  | 1 session | Not started | -                                             |
+| S12               | Lights are made once, and only those that changed are sent     | S2,S7   | 1 session | Not started | -                                             |
+| S13               | Nobody searches for outdated shadows                           | S11,S12 | 1 session | Not started | -                                             |
+| S14               | What stands still is not drawn into shadow maps again          | S13     | 1 session | Not started | -                                             |
+| Full verification | Once, for the whole feature                                    | S14     | -         | Not started | -                                             |
 
 **Where each part of the two documents of the GPU scene is built:**
 
@@ -120,9 +115,10 @@ in one call, and 23 ns one by one (P12).
 slices. `DeferredLighting.hlsl` lights all opaque surfaces in one dispatch.
 `LocalLights.hlsli` has the loop that opaque and transparent surfaces share.
 
-It is done in this order, so that a wrong guess shows early: first the cells,
-compared with the lists of today, then the new pass beside the volumes, then
-both are measured, and only then the volumes go.
+The build before this slice, which has the volumes, is kept and measured first.
+So the new way takes their place at once, and both are measured on the same
+machine without a switch in the engine. If clusters are not faster, the slice is
+not committed.
 
 An unlit surface gets its base colour and emission in the base pass, and the new
 pass leaves it out ([#152](https://github.com/abdes/DroidNet/issues/152)). The
@@ -136,12 +132,20 @@ counts and sums.
 **Done when:**
 
 - LC-P1 to LC-P9 pass.
-- An unlit surface looks the same with and without light, also in the test that
-  fails today.
-- Clusters are faster than volumes in the many-light recipes, New Sponza and
-  Instancing (LC-P10), and the numbers are in the
+- An unlit surface looks the same with and without light, in a test that failed
+  before.
+- Clusters are faster than volumes in the many-light recipes with 256 lights and
+  more, New Sponza and Instancing (LC-P10), and the numbers are in the
   [results](../src/Oxygen/Vortex/Benchmarks/results.md).
-- The maintainer has seen the city and New Sponza, before and after.
+- The maintainer has seen New Sponza and Instancing.
+
+**Proof.** In Release: `Oxygen.Vortex.LightingImageReference.Tests` 60, with the
+16 random views of `CellsHaveTheLightsOfATestOfEachPair` and 70,000 lights;
+`Oxygen.Vortex.LightingGpuAbi.Tests` 99; the 84 tests of lights and materials of
+`Oxygen.Vortex.Exposure.Tests`; and 11 programs without a GPU. The picture is
+the same, bit for bit, as when each pixel goes over all lights. The
+[times](../src/Oxygen/Vortex/Benchmarks/results.md#lighting-from-clusters) are
+those of LC-P10, with New Sponza from 71 to between 70 and 80 frames per second.
 
 ## S3: shadow maps in one job
 

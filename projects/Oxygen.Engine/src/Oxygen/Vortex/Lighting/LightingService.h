@@ -15,6 +15,7 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Graphics/Common/Texture.h>
+#include <Oxygen/Vortex/Lighting/Types/DeferredLightingState.h>
 #include <Oxygen/Vortex/Lighting/Types/DeferredShadowInputs.h>
 #include <Oxygen/Vortex/Lighting/Types/FrameLightingInputs.h>
 #include <Oxygen/Vortex/Lighting/Types/LightGridResources.h>
@@ -38,7 +39,6 @@ class SceneTextures;
 namespace lighting {
   class DeferredLightPass;
   namespace internal {
-    class DeferredLightPacketBuilder;
     class ForwardLightPublisher;
     class LightGridBuilder;
     struct BuiltLightGridFrame;
@@ -54,36 +54,6 @@ public:
     std::uint32_t published_view_count { 0U };
     std::uint32_t directional_light_count { 0U };
     std::uint32_t local_light_count { 0U };
-    std::uint64_t selection_epoch { 0U };
-  };
-
-  struct DeferredLightingState {
-    bool consumed_packets { false };
-    bool accumulated_into_scene_color { false };
-    bool used_service_owned_geometry { false };
-    bool used_outside_volume_local_lights { false };
-    bool used_camera_inside_local_lights { false };
-    bool used_non_perspective_local_lights { false };
-    std::uint32_t directional_draw_count { 0U };
-    std::uint32_t point_light_count { 0U };
-    std::uint32_t spot_light_count { 0U };
-    std::uint32_t local_light_count { 0U };
-    std::uint32_t outside_volume_local_light_count { 0U };
-    std::uint32_t camera_inside_local_light_count { 0U };
-    std::uint32_t local_light_draw_count { 0U };
-    std::uint32_t punctual_point_light_draw_count { 0U };
-    std::uint32_t pipeline_bind_count { 0U };
-    std::uint32_t non_perspective_local_light_count { 0U };
-    bool consumed_directional_shadow_product { false };
-    bool directional_shadow_vsm_active { false };
-    std::uint32_t directional_shadow_cascade_count { 0U };
-    std::vector<ShaderVisibleIndex> directional_shadow_surface_srvs;
-    bool consumed_spot_shadow_product { false };
-    std::uint32_t spot_shadow_count { 0U };
-    ShaderVisibleIndex spot_shadow_surface_srv { kInvalidShaderVisibleIndex };
-    bool consumed_point_shadow_product { false };
-    std::uint32_t point_shadow_count { 0U };
-    ShaderVisibleIndex point_shadow_surface_srv { kInvalidShaderVisibleIndex };
     std::uint64_t selection_epoch { 0U };
   };
 
@@ -139,8 +109,6 @@ private:
   std::unique_ptr<lighting::internal::LightGridBuilder> light_grid_builder_;
   std::unique_ptr<lighting::internal::BuiltLightGridFrame> prepared_lighting_;
   std::unique_ptr<lighting::internal::ForwardLightPublisher> publisher_;
-  std::unique_ptr<lighting::internal::DeferredLightPacketBuilder>
-    deferred_packets_;
   std::unique_ptr<lighting::DeferredLightPass> deferred_pass_;
 };
 
