@@ -58,7 +58,7 @@
 #include <Oxygen/Graphics/Common/Types/QueueRole.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Graphics/Common/Types/ResourceViewType.h>
-#include <Oxygen/Nexus/IndexReuse.h>
+#include <Oxygen/Nexus/IndexPool.h>
 #include <Oxygen/Vortex/Resources/CubeIlluminance.h>
 #include <Oxygen/Vortex/Resources/TextureBinder.h>
 #include <Oxygen/Vortex/Upload/Errors.h>
@@ -489,7 +489,8 @@ public:
 private:
   //! Entry identity. Async work captures it; an eviction retires it, so late
   //! callbacks for an earlier load cannot touch the reloaded entry.
-  using EntryHandle = nexus::VersionedIndex<std::uint32_t>;
+  using EntryPool = nexus::IndexPool<std::uint32_t>;
+  using EntryHandle = EntryPool::Handle;
 
   enum class FailurePolicy : uint8_t {
     kBindErrorTexture,
@@ -570,7 +571,6 @@ private:
   //! Throws on failure, leaving nothing registered.
   auto RegisterVersion(graphics::Texture& texture) -> ShaderVisibleIndex;
   auto Publish(TextureEntry& entry, ShaderVisibleIndex srv) -> void;
-  auto ActivateEntry() -> EntryHandle;
   auto RetireEntryHandle(TextureEntry& entry) noexcept -> void;
   [[nodiscard]] auto IsCurrent(
     const TextureEntry& entry, EntryHandle handle) const noexcept -> bool;
@@ -612,11 +612,9 @@ private:
   std::shared_ptr<CallbackGate> callback_gate_;
 
   std::unordered_map<content::ResourceKey, TextureEntry> texture_map_;
-  // Entry identities are CPU-only: no GPU work reads them, so a retired
-  // identity is finalized at once and its index reused immediately.
-  nexus::IndexReuse<std::uint32_t> entry_reuse_;
-  std::vector<std::uint32_t> free_entry_indices_;
-  std::uint32_t next_entry_index_ { 0U };
+  // Entry identities are CPU-only: no GPU work reads them, so their indices are
+  // released for use at once.
+  EntryPool entry_indices_;
 
   std::unordered_map<ShaderVisibleIndex, std::uint64_t> content_revisions_;
   // Source of descriptor revisions. A recycled descriptor slot never repeats
@@ -884,7 +882,7 @@ auto TextureBinder::Impl::GetOrAllocate(
     if (entry.evicted) {
       LOG_F(INFO, "Reloading evicted resource {} (reason={})", resource_key,
         entry.last_eviction_reason);
-      entry.handle = ActivateEntry();
+      entry.handle = entry_indices_.Allocate();
       entry.evicted = false;
       entry.load_failed = false;
       InitiateAsyncLoad(resource_key, entry, "evicted_entry");
@@ -896,7 +894,7 @@ auto TextureBinder::Impl::GetOrAllocate(
   DLOG_F(4, "resource: {}", resource_key);
 
   TextureEntry entry;
-  entry.handle = ActivateEntry();
+  entry.handle = entry_indices_.Allocate();
   entry.srv_index
     = Fallback(FallbackKind::kPlaceholder, FallbackShape::k2D).srv;
 
@@ -982,7 +980,6 @@ TextureBinder::Impl::~Impl()
     std::scoped_lock lock(callback_gate_->mutex);
     callback_gate_->alive = false;
   }
-  entry_reuse_.Close();
 
   for (auto& [key, entry] : texture_map_) {
     gfx_->RetireResource(entry.texture);
@@ -1175,39 +1172,10 @@ auto TextureBinder::Impl::Publish(TextureEntry& entry, ShaderVisibleIndex srv)
   ++resident_content_revision_;
 }
 
-auto TextureBinder::Impl::ActivateEntry() -> EntryHandle
-{
-  std::uint32_t index = next_entry_index_;
-  if (free_entry_indices_.empty()) {
-    if (free_entry_indices_.capacity() <= index) {
-      free_entry_indices_.reserve(
-        (std::max)(free_entry_indices_.capacity() * 2U,
-          std::size_t { index } + 1U));
-    }
-    ++next_entry_index_;
-  } else {
-    index = free_entry_indices_.back();
-    free_entry_indices_.pop_back();
-  }
-  try {
-    return entry_reuse_.ActivateSlot(index);
-  } catch (...) {
-    // Capacity for this push was reserved above or freed by the pop.
-    free_entry_indices_.push_back(index);
-    throw;
-  }
-}
-
 auto TextureBinder::Impl::RetireEntryHandle(TextureEntry& entry) noexcept
   -> void
 {
-  if (auto ticket = entry_reuse_.TryRetire(entry.handle)) {
-    const auto result = ticket->Finalize();
-    if (result.disposition == nexus::FinalizeDisposition::kReusable
-      && result.index.has_value()) {
-      // Never reallocates: capacity covers every index ever activated.
-      free_entry_indices_.push_back(*result.index);
-    }
+  if (entry_indices_.ReleaseNow(entry.handle)) {
     ++lifecycle_entry_retirements_;
   }
   entry.handle = {};

@@ -106,8 +106,8 @@ descriptor allocator.
   - Full-frame rewritten buffers (for example draw metadata streams) where
     indices are rewritten densely each frame and no slot release/reuse occurs.
   - CPU-only identities that no GPU work reads (for example TextureBinder
-    entries, which async loads validate). Use the `IndexReuse` core directly and
-    finalize a retired identity at once; frame deferral protects nothing.
+    entries, which async loads validate). Use `IndexPool` and `ReleaseNow`;
+    frame deferral protects nothing.
 
 #### Tracking scope
 
@@ -189,9 +189,8 @@ the headers for full APIs, invariants, and usage examples.
 - **oxygen::nexus::DomainIndexMapper** — Immutable mapper between DomainKey and
   absolute heap ranges with reverse lookup from handle→domain; constructed from
   DescriptorAllocator state. See src/Oxygen/Nexus/DomainIndexMapper.h
-- **oxygen::nexus::FrameDrivenSlotReuse** — Frame-driven deferred reuse strategy
-  with generation tracking and thread-safe operations. See
-  src/Oxygen/Nexus/FrameDrivenSlotReuse.h
+- **oxygen::nexus::IndexPool** — Gives out indices and takes them back, for use
+  after the frames on their way or at once. See src/Oxygen/Nexus/IndexPool.h
 
 Practical domain mental model:
 
@@ -201,37 +200,12 @@ Practical domain mental model:
 - Nexus strategies must treat those boundaries as authoritative and never invent
   domain ranges independently.
 
-## Strategy A — Frame lifecycle driven (implemented)
+## Strategy A — Frame lifecycle driven: the index pool
 
-> The [index pool](index-pool.md) takes the place of `FrameDrivenIndexReuse` and
-> `FrameDrivenSlotReuse`. It is accepted, and not built yet. This section
-> describes what is there until then.
-
-Strategy A is the frame-slot reuse policy for resources whose safe reclaim point
-is aligned to frame-slot cycling.
-
-Source of truth:
-
-- `src/Oxygen/Nexus/FrameDrivenSlotReuse.h`
-- `src/Oxygen/Nexus/FrameDrivenSlotReuse.cpp`
-- `src/Oxygen/Nexus/FrameDrivenIndexReuse.h`
-
-How it works:
-
-- `Allocate(domain)` gets an index from the injected allocate callback and
-  returns a `VersionedBindlessHandle` stamped from current generation.
-- `Release(domain, handle)` validates staleness/double-release via generation +
-  pending state and registers deferred reclaim through `DeferredReclaimer`.
-- Reclaim executes when the owning code drives frame-slot progression
-  (`OnBeginFrame(frame::Slot)`), where generation is bumped before free callback
-  execution.
-
-Operational expectations:
-
-- Owner must call `OnBeginFrame(frame::Slot)` consistently for this strategy to
-  make progress.
-- Best fit: frame-local/transient resources with lifecycle naturally tied to
-  frame boundaries.
+Strategy A is for what ends with a frame: its index can be used again when the
+frames on their way are done. [`IndexPool`](index-pool.md) gives out the
+indices, has the free ones, and refuses a handle whose life is over. Materials,
+meshes and the entries of textures use it.
 
 ## Strategy B — TimelineGatedSlotReuse (Implemented)
 
@@ -348,8 +322,8 @@ On Allocate(domain, …) [both strategies]:
 
 On Release(domain, h):
 
-- Strategy A enqueues a lambda into the current frame’s bucket to be executed at
-  the next cycle of this frame index.
+- Strategy A ends the life of the handle, and puts the index into the list of
+  the current frame slot. It is free at the next cycle of this slot.
 - Strategy B enqueues a PendingFree keyed by (queue, FenceValue) to be reclaimed
   during Process() once `queue->GetCompletedValue() >= fenceValue.get()`.
 
@@ -394,9 +368,7 @@ Atomicity guarantees:
 Source of truth for integration usage:
 
 - `src/Oxygen/Nexus/test/TimelineGatedSlotReuse_test.cpp`
-- `src/Oxygen/Nexus/test/FrameDrivenSlotReuse_test.cpp`
 - `src/Oxygen/Nexus/TimelineGatedSlotReuse.h`
-- `src/Oxygen/Nexus/FrameDrivenSlotReuse.h`
 
 Notes:
 
@@ -417,15 +389,10 @@ callbacks and fakes (no real GPU submission).
   - `AllocateBackend` and `FreeBackend` simulate slot allocation/reclaim paths.
   - `FakeCommandQueue` simulates queue timeline APIs (`Signal`,
     `QueueSignalCommand`, `GetCompletedValue`).
-- Strategy A (`FrameDrivenSlotReuse`):
-  - Tests drive reclaim by advancing `DeferredReclaimer` with
-    `OnBeginFrame(frame::Slot{...})`.
-  - Assertions verify: no early reuse, generation increment on reclaim,
-    stale-handle rejection, double-release protection, and concurrent release
-    behavior.
-  - Source tests:
-    - `src/Oxygen/Nexus/test/FrameDrivenSlotReuse_test.cpp`
-    - `src/Oxygen/Nexus/test/FrameDrivenIndexReuse_test.cpp`
+- Strategy A (`IndexPool`):
+  - Tests begin frames with `OnBeginFrame(frame::Slot{...})`, and compare the
+    pool with a model made of sets.
+  - Source test: `src/Oxygen/Nexus/test/IndexPool_test.cpp`
 - Strategy B (`TimelineGatedSlotReuse`):
   - Tests enqueue with explicit queue/fence and drive reclaim by advancing fake
     queue completion then calling `Process()` / `ProcessFor(...)`.

@@ -21,13 +21,11 @@ under the caller's lock; admission and GPU completion remain caller decisions. A
 graphics caller obtains completion from Graphics. Nexus owns no GPU resources
 and inspects no fences.
 
-The implementation extracts the lifecycle code from
-[`FrameDrivenIndexReuse.h`](../FrameDrivenIndexReuse.h) into `IndexReuse.h` and
-retains `FrameDrivenIndexReuse` as its frame-reclamation adapter.
-[`GenerationTracker`](../GenerationTracker.h) remains the generation storage.
-[`FrameDrivenSlotReuse`](../FrameDrivenSlotReuse.h) remains the
-descriptor-domain adapter. `TimelineGatedSlotReuse` keeps its current API and
-behavior.
+The implementation extracts the lifecycle code from `FrameDrivenIndexReuse.h`
+into `IndexReuse.h` and retains `FrameDrivenIndexReuse` as its frame-reclamation
+adapter. [`GenerationTracker`](../GenerationTracker.h) remains the generation
+storage. `FrameDrivenSlotReuse` remains the descriptor-domain adapter.
+`TimelineGatedSlotReuse` keeps its current API and behavior.
 
 The rendering integration is specified in
 [Conventional shadow sharing](../../../../design/vortex/conventional-shadow-sharing.md).
@@ -174,10 +172,9 @@ closes its resources through its own lifetime contract.
 
 ## 4. Frame-driven adapter
 
-> The [index pool](index-pool.md) takes the place of this adapter, and of the
-> use that `GeometryUploader`, `MaterialBinder` and `TextureBinder` make of
-> Nexus. It is accepted, and not built yet. Tickets stay for shadow maps and the
-> products of the sky.
+> **Replaced.** The [index pool](index-pool.md) has taken the place of this
+> adapter, and of the use that `GeometryUploader`, `MaterialBinder` and
+> `TextureBinder` made of Nexus. This section keeps how it worked.
 
 `FrameDrivenIndexReuse<IndexType, ContextType>` retains `ActivateSlot`,
 `Release`, `IsHandleCurrent`, `OnBeginFrame`, and its telemetry interface.
@@ -296,15 +293,14 @@ indices back to the lost device.
 
 ## 6. Existing callers
 
-| Caller                              | Required integration                                                                                                                                                        |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GeometryUploader`                  | Keep real slot activation/release; reserve free-index capacity when growing entries; retain its shared free-list callback target and destructor drain                       |
-| `MaterialBinder`                    | Same treatment as geometry; retain frame-start eviction processing                                                                                                          |
-| `ConventionalShadowTargetAllocator` | Use the core retirement ticket for shared physical slots; stable pool state owns slot metadata/free indices                                                                 |
-| `TransformUploader`                 | Use its dense counter and `GenerationTracker` directly; preserve current generation stamps and validity checks; remove frame-slot retirement machinery that has no releases |
-| `DrawMetadataEmitter`               | Use its existing dense counter directly; it does not consume the generated handle generation; remove its unused reuse strategy                                              |
-| `TextureBinder`                     | Use the `IndexReuse` core for CPU-only entry identities and stale upload rejection; keep resident texture leases; give each texture version its own descriptor              |
-| `TimelineGatedSlotReuse`            | Keep its existing API and scheduling; do not route managed shadow use through it                                                                                            |
+| Caller                               | Required integration                                                                                                                                                        |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GeometryUploader`, `MaterialBinder` | They use the [index pool](index-pool.md)                                                                                                                                    |
+| `ConventionalShadowTargetAllocator`  | Use the core retirement ticket for shared physical slots; stable pool state owns slot metadata/free indices                                                                 |
+| `TransformUploader`                  | Use its dense counter and `GenerationTracker` directly; preserve current generation stamps and validity checks; remove frame-slot retirement machinery that has no releases |
+| `DrawMetadataEmitter`                | Use its existing dense counter directly; it does not consume the generated handle generation; remove its unused reuse strategy                                              |
+| `TextureBinder`                      | It uses the [index pool](index-pool.md) for its entries, and releases them for use at once; keep resident texture leases; give each texture version its own descriptor      |
+| `TimelineGatedSlotReuse`             | Keep its existing API and scheduling; do not route managed shadow use through it                                                                                            |
 
 Update the two dense publishers' statistics to describe emitted records and
 stamps. Do not retain synthetic Nexus allocation/release telemetry for

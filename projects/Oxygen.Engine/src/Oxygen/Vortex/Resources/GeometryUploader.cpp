@@ -20,7 +20,6 @@
 #include <system_error>
 #include <unordered_map>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include <Oxygen/Base/Logging.h>
@@ -35,11 +34,9 @@
 #include <Oxygen/Data/GeometryAsset.h>
 #include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Graphics/Common/Buffer.h>
-#include <Oxygen/Graphics/Common/Detail/DeferredReclaimer.h>
 #include <Oxygen/Graphics/Common/Graphics.h>
 #include <Oxygen/Graphics/Common/ResourceRegistry.h>
-#include <Oxygen/Nexus/FrameDrivenIndexReuse.h>
-#include <Oxygen/Nexus/IndexReuse.h>
+#include <Oxygen/Nexus/IndexPool.h>
 #include <Oxygen/Vortex/RendererTag.h>
 #include <Oxygen/Vortex/Resources/GeometryUploader.h>
 #include <Oxygen/Vortex/ScenePrep/GeometryRef.h>
@@ -168,12 +165,11 @@ public:
     -> std::vector<vortex::upload::UploadTicket>;
 
 private:
-  using ReuseStrategy = nexus::FrameDrivenIndexReuse<bindless::HeapIndex>;
-  using VersionedIndex = nexus::VersionedIndex<bindless::HeapIndex>;
+  using IndexPool = nexus::IndexPool<bindless::HeapIndex>;
   struct GeometryEntry;
 
-  [[nodiscard]] static auto ToVersionedIndex_(
-    vortex::sceneprep::GeometryHandle handle) -> VersionedIndex;
+  [[nodiscard]] static auto ToPoolHandle_(
+    vortex::sceneprep::GeometryHandle handle) -> IndexPool::Handle;
   [[nodiscard]] auto TryGetCurrentEntry_(
     vortex::sceneprep::GeometryHandle handle) -> GeometryEntry*;
   [[nodiscard]] auto TryGetCurrentEntry_(
@@ -259,10 +255,7 @@ private:
   std::list<PendingAssetEviction> reclaiming_assets_;
   content::IAssetLoader::EvictionSubscription eviction_subscription_;
 
-  std::uint32_t next_handle_index_ { 0U };
-  std::shared_ptr<std::vector<bindless::HeapIndex>> free_indices_;
-  graphics::detail::DeferredReclaimer slot_reclaimer_;
-  ReuseStrategy slot_reuse_;
+  IndexPool indices_;
   std::uint64_t frames_started_count_ { 0U };
   bool has_started_frame_ { false };
   bool frame_resources_ensured_ { false };
@@ -302,14 +295,6 @@ GeometryUploader::Impl::Impl(observer_ptr<Graphics> gfx,
   , uploader_(uploader)
   , staging_provider_(provider)
   , asset_loader_(asset_loader)
-  , free_indices_(std::make_shared<std::vector<bindless::HeapIndex>>())
-  , slot_reuse_(slot_reclaimer_,
-      [free_indices = free_indices_](
-        bindless::HeapIndex index, std::monostate /*unused*/) noexcept -> void {
-        if (free_indices) {
-          free_indices->push_back(index);
-        }
-      })
   , limits_(limits)
 {
   CHECK_GT_F(limits_.max_pending_upload_visits_per_frame, 0U);
@@ -355,10 +340,7 @@ GeometryUploader::Impl::Impl(observer_ptr<Graphics> gfx,
 
 GeometryUploader::Impl::~Impl()
 {
-  // Drain Nexus deferred recycle callbacks before final telemetry snapshot.
-  slot_reclaimer_.ProcessAllDeferredReleases();
-
-  const auto telemetry = slot_reuse_.GetTelemetrySnapshot();
+  const auto telemetry = indices_.GetTelemetrySnapshot();
   const auto expected_zero_marker = [](const uint64_t value) -> const char* {
     return value == 0U ? " \u2713" : " (expected 0) !";
   };
@@ -372,8 +354,7 @@ GeometryUploader::Impl::~Impl()
     telemetry.duplicate_reject_count,
     expected_zero_marker(telemetry.duplicate_reject_count));
   LOG_F(INFO, "nexus.reclaimed_count     : {}", telemetry.reclaimed_count);
-  LOG_F(INFO, "nexus.pending_count       : {}{}", telemetry.pending_count,
-    expected_zero_marker(telemetry.pending_count));
+  LOG_F(INFO, "nexus.pending_count       : {}", telemetry.pending_count);
   LOG_F(INFO, "peak geometry slots       : {}", geometry_entries_.size());
 
   if (callback_gate_) {
@@ -424,8 +405,8 @@ auto GeometryUploader::GetOrAllocate(
   return impl_->GetOrAllocate(geometry, is_critical);
 }
 
-auto GeometryUploader::Impl::ToVersionedIndex_(
-  vortex::sceneprep::GeometryHandle handle) -> VersionedIndex
+auto GeometryUploader::Impl::ToPoolHandle_(
+  vortex::sceneprep::GeometryHandle handle) -> IndexPool::Handle
 {
   return {
     .index = bindless::HeapIndex { handle.get() },
@@ -439,7 +420,7 @@ auto GeometryUploader::Impl::TryGetCurrentEntry_(
   if (!handle.IsValid()) {
     return nullptr;
   }
-  if (!slot_reuse_.IsHandleCurrent(ToVersionedIndex_(handle))) {
+  if (!indices_.IsHandleCurrent(ToPoolHandle_(handle))) {
     return nullptr;
   }
   const auto idx = static_cast<std::size_t>(handle.get());
@@ -470,7 +451,7 @@ auto GeometryUploader::Impl::TryGetCurrentEntry_(
   if (!handle.IsValid()) {
     return nullptr;
   }
-  if (!slot_reuse_.IsHandleCurrent(ToVersionedIndex_(handle))) {
+  if (!indices_.IsHandleCurrent(ToPoolHandle_(handle))) {
     return nullptr;
   }
   const auto idx = static_cast<std::size_t>(handle.get());
@@ -605,34 +586,18 @@ auto GeometryUploader::Impl::GetOrAllocate(
       lods.erase(inserted_lod);
     }
   });
-  bindless::HeapIndex handle_index {};
-  if (free_indices_->empty()) {
-    if (free_indices_->capacity() <= next_handle_index_) {
-      free_indices_->reserve((std::max)(free_indices_->capacity() * 2U,
-        static_cast<std::size_t>(next_handle_index_) + 1U));
+  const auto pool_handle = indices_.Allocate();
+  const ScopeGuard return_index([&] noexcept -> void {
+    if (!admitted) {
+      indices_.ReleaseNow(pool_handle);
     }
-    handle_index = bindless::HeapIndex { next_handle_index_++ };
-  } else {
-    handle_index = free_indices_->back();
-    free_indices_->pop_back();
+  });
+  if (geometry_entries_.size() < indices_.IndexCount()) {
+    geometry_entries_.resize(indices_.IndexCount());
   }
-  const auto versioned_handle = [&] -> VersionedIndex {
-    try {
-      if (geometry_entries_.size() <= handle_index.get()) {
-        geometry_entries_.resize(
-          static_cast<std::size_t>(handle_index.get()) + 1U);
-      }
-      return slot_reuse_.ActivateSlot(handle_index);
-    } catch (...) {
-      free_indices_->push_back(handle_index);
-      throw;
-    }
-  }();
   const auto handle = vortex::sceneprep::GeometryHandle {
-    vortex::sceneprep::GeometryHandle::Index { versioned_handle.index.get() },
-    vortex::sceneprep::GeometryHandle::Generation {
-      versioned_handle.generation.get(),
-    },
+    vortex::sceneprep::GeometryHandle::Index { pool_handle.index.get() },
+    pool_handle.generation,
   };
   DLOG_F(3, "new handle : {}", handle);
   const auto u_handle = handle.get();
@@ -743,7 +708,7 @@ auto GeometryUploader::OnFrameStart(
 
 auto GeometryUploader::Impl::OnFrameStart(frame::Slot slot) -> void
 {
-  slot_reuse_.OnBeginFrame(slot);
+  indices_.OnBeginFrame(slot);
   ++frames_started_count_;
   has_started_frame_ = true;
 
@@ -847,7 +812,7 @@ auto GeometryUploader::Impl::ReclaimEvictedGeometry() -> void
       // Keep the detached handle until all releases succeed, so a failed
       // admission can be retried without losing the reclamation owner.
       ReleaseEntryBuffers(entry);
-      slot_reuse_.Release(ToVersionedIndex_(handle));
+      indices_.Release(ToPoolHandle_(handle));
       entry.evicted = true;
       entry.handle_generation = 0U;
       ++entry.content_revision;

@@ -41,7 +41,7 @@ The new renderer replaces the old ones, and is precise in large worlds.
 | [VX-FOG-02]        | ⬜  | Later            | Volumetric fog without flicker, bands or blocky shafts, and without temporal anti-aliasing                                                    | [#20]                                     |
 | [VX-VIS-01] ¹      | 🚧  | In&nbsp;progress | A shown light works under a hidden parent, and a view can hide objects. The first works, and lacks tests                                      | [Plan][VX-VIS-01]                         |
 | [VX-VIEW-03]       | ⬜  | Later            | Precise far from the origin, with the double-precision scene of [SN-01]                                                                       | [Camera-relative rendering]               |
-| [VX-SCENE-01]      | ⬜  | Next             | 10,000 meshes and thousands of lights: only what changed is prepared and sent. The first slice is urgent                                      | [Plan][VX-SCENE-01], [GPU scene]          |
+| [VX-SCENE-01]      | 🚧  | In&nbsp;progress | 10,000 meshes and thousands of lights: only what changed is prepared and sent.                                                                | [Plan][VX-SCENE-01], [GPU scene]          |
 | [VX-PERF-01]       | ⬜  | Later            | Each pass and each shader is measured, and made as fast as the hardware allows, by every trick that keeps the picture. Three slices, in order | [In full][VX-PERF-01]                     |
 | [VX-MATERIAL-01] ² | ⬜  | Later            | Glass, cloth and lacquer are drawn as authored: transmission, thickness, specular colour, sheen, clearcoat and anisotropy                     | [#111], format in [CP-01]                 |
 | [VX-LIGHT-01]      | ⬜  | Later            | Area lights are drawn, with their highlights and shadows                                                                                      | [#116], format in [CP-01]                 |
@@ -527,9 +527,9 @@ Belongs to: Scene preparation ·
 
 **The GPU scene.** Shapes, draws and lights stay on the GPU, all views share
 them, and only what changed is written. The first of its fourteen slices, the
-index pool of Nexus, is urgent and next. Lighting from clusters and shadow maps
-in one job follow, since they are what costs most and work with the renderer of
-today. The [plan][VX-SCENE-01] has all of them, with their order and state.
+index pool of Nexus, is done. Lighting from clusters and shadow maps in one job
+follow, since they are what costs most and work with the renderer of today. The
+[plan][VX-SCENE-01] has all of them, with their order and state.
 
 VX-PERF-01 follows after S2 at the earliest, and [VX-VIEW-03], [VX-MATERIAL-01]
 and [VX-LIGHT-01] after this milestone: they change the same shaders and rows.

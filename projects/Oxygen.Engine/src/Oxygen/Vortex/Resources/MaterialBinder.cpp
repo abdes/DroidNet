@@ -17,7 +17,6 @@
 #include <string>
 #include <unordered_map>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include <Oxygen/Base/Hash.h>
@@ -37,10 +36,8 @@
 #include <Oxygen/Data/MaterialDomain.h>
 #include <Oxygen/Data/MaterialTextureSlot.h>
 #include <Oxygen/Data/PakFormat_render.h>
-#include <Oxygen/Graphics/Common/Detail/DeferredReclaimer.h>
 #include <Oxygen/Graphics/Common/Graphics.h>
-#include <Oxygen/Nexus/FrameDrivenIndexReuse.h>
-#include <Oxygen/Nexus/IndexReuse.h>
+#include <Oxygen/Nexus/IndexPool.h>
 #include <Oxygen/Vortex/RendererTag.h>
 #include <Oxygen/Vortex/Resources/IResourceBinder.h>
 #include <Oxygen/Vortex/Resources/MaterialBinder.h>
@@ -503,11 +500,10 @@ public:
     -> ShaderVisibleIndex;
 
 private:
-  using ReuseStrategy = nexus::FrameDrivenIndexReuse<bindless::HeapIndex>;
-  using VersionedIndex = nexus::VersionedIndex<bindless::HeapIndex>;
+  using IndexPool = nexus::IndexPool<bindless::HeapIndex>;
 
-  [[nodiscard]] static auto ToVersionedIndex_(
-    vortex::sceneprep::MaterialHandle handle) -> VersionedIndex;
+  [[nodiscard]] static auto ToPoolHandle_(
+    vortex::sceneprep::MaterialHandle handle) -> IndexPool::Handle;
   [[nodiscard]] auto TryGetCurrentIndex_(
     vortex::sceneprep::MaterialHandle handle) const
     -> std::optional<std::uint32_t>;
@@ -553,8 +549,7 @@ private:
   //! Nonzero while the element waits for an upload submission.
   std::vector<std::uint8_t> dirty_pending_;
   std::vector<std::uint32_t> dirty_indices_;
-  std::uint32_t next_handle_index_ { 0U };
-  std::shared_ptr<std::vector<bindless::HeapIndex>> free_indices_;
+  IndexPool indices_;
 
   // Statistics tracking
   std::uint64_t frames_started_count_ { 0U };
@@ -583,8 +578,6 @@ private:
 
   // Current frame slot for atlas element retirement
   frame::Slot current_frame_slot_ { frame::kInvalidSlot };
-  graphics::detail::DeferredReclaimer slot_reclaimer_;
-  ReuseStrategy slot_reuse_;
 
   // Frame resource tracking
 };
@@ -661,19 +654,11 @@ MaterialBinder::Impl::Impl(const observer_ptr<Graphics> gfx,
   const observer_ptr<vortex::upload::StagingProvider> provider,
   const observer_ptr<IResourceBinder> texture_binder,
   const observer_ptr<content::IAssetLoader> asset_loader)
-  : free_indices_(std::make_shared<std::vector<bindless::HeapIndex>>())
-  , gfx_(gfx)
+  : gfx_(gfx)
   , uploader_(uploader)
   , staging_provider_(provider)
   , texture_binder_(texture_binder)
   , asset_loader_(asset_loader)
-  , slot_reuse_(slot_reclaimer_,
-      [free_indices = free_indices_](
-        bindless::HeapIndex index, std::monostate /*unused*/) noexcept -> void {
-        if (free_indices) {
-          free_indices->push_back(index);
-        }
-      })
 {
   DCHECK_NOTNULL_F(gfx_, "Graphics cannot be null");
   DCHECK_NOTNULL_F(uploader_, "UploadCoordinator cannot be null");
@@ -726,9 +711,7 @@ MaterialBinder::Impl::~Impl()
     callback_gate_->alive = false;
   }
 
-  slot_reclaimer_.ProcessAllDeferredReleases();
-
-  const auto telemetry = slot_reuse_.GetTelemetrySnapshot();
+  const auto telemetry = indices_.GetTelemetrySnapshot();
   const auto expected_zero_marker = [](const uint64_t value) -> const char* {
     return value == 0U ? " ✓" : " (expected 0) !";
   };
@@ -743,8 +726,7 @@ MaterialBinder::Impl::~Impl()
     telemetry.duplicate_reject_count,
     expected_zero_marker(telemetry.duplicate_reject_count));
   LOG_F(INFO, "nexus.reclaimed_count     : {}", telemetry.reclaimed_count);
-  LOG_F(INFO, "nexus.pending_count       : {}{}", telemetry.pending_count,
-    expected_zero_marker(telemetry.pending_count));
+  LOG_F(INFO, "nexus.pending_count       : {}", telemetry.pending_count);
   LOG_F(INFO, "total calls       : {}", total_calls_);
   LOG_F(INFO, "cache hits        : {}", cache_hits_);
   LOG_F(INFO, "total allocations : {}", total_allocations_);
@@ -777,7 +759,7 @@ MaterialBinder::Impl::~Impl()
 auto MaterialBinder::Impl::OnFrameStart(
   RendererTag /*tag*/, const frame::Slot slot) -> void
 {
-  slot_reuse_.OnBeginFrame(slot);
+  indices_.OnBeginFrame(slot);
   ++frames_started_count_;
 
   // Dirty elements stay pending until a submission takes them, so a failed
@@ -793,8 +775,8 @@ auto MaterialBinder::Impl::OnFrameStart(
   ProcessEvictions();
 }
 
-auto MaterialBinder::Impl::ToVersionedIndex_(
-  const vortex::sceneprep::MaterialHandle handle) -> VersionedIndex
+auto MaterialBinder::Impl::ToPoolHandle_(
+  const vortex::sceneprep::MaterialHandle handle) -> IndexPool::Handle
 {
   return {
     .index = bindless::HeapIndex { handle.get() },
@@ -809,7 +791,7 @@ auto MaterialBinder::Impl::TryGetCurrentIndex_(
   if (!handle.IsValid()) {
     return std::nullopt;
   }
-  if (!slot_reuse_.IsHandleCurrent(ToVersionedIndex_(handle))) {
+  if (!indices_.IsHandleCurrent(ToPoolHandle_(handle))) {
     return std::nullopt;
   }
   const auto u_index = handle.get();
@@ -1012,21 +994,12 @@ auto MaterialBinder::Impl::GetOrAllocate(
     }
   }
 
-  std::uint32_t index = 0U;
-  if (free_indices_->empty()) {
-    if (free_indices_->capacity() <= next_handle_index_) {
-      free_indices_->reserve((std::max)(free_indices_->capacity() * 2U,
-        static_cast<std::size_t>(next_handle_index_) + 1U));
-    }
-    index = next_handle_index_++;
-  } else {
-    index = free_indices_->back().get();
-    free_indices_->pop_back();
-  }
-  bool activated = false;
-  const auto restore_index = ScopeGuard([&] noexcept -> void {
-    if (!activated) {
-      free_indices_->emplace_back(index);
+  const auto pool_handle = indices_.Allocate();
+  const auto index = pool_handle.index.get();
+  bool material_made = false;
+  const auto return_index = ScopeGuard([&] noexcept -> void {
+    if (!material_made) {
+      indices_.ReleaseNow(pool_handle);
     }
   });
   const auto constants
@@ -1065,23 +1038,11 @@ auto MaterialBinder::Impl::GetOrAllocate(
     return vortex::sceneprep::kInvalidMaterialHandle;
   }
 
-  const auto versioned_handle
-    = [&] -> nexus::VersionedIndex<bindless::HeapIndex> {
-    try {
-      return slot_reuse_.ActivateSlot(bindless::HeapIndex { index });
-    } catch (...) {
-      materials_atlas_->Release(*ref, current_frame_slot_);
-      procedural_grid_materials_atlas_->Release(*grid_ref, current_frame_slot_);
-      throw;
-    }
-  }();
   const auto handle = vortex::sceneprep::MaterialHandle {
-    vortex::sceneprep::MaterialHandle::Index { versioned_handle.index.get() },
-    vortex::sceneprep::MaterialHandle::Generation {
-      versioned_handle.generation.get() },
+    vortex::sceneprep::MaterialHandle::Index { index },
+    pool_handle.generation,
   };
-
-  activated = true;
+  material_made = true;
 
   materials_.at(index) = material.resolved_asset;
   material_shading_constants_.at(index) = constants;
@@ -1207,7 +1168,7 @@ auto MaterialBinder::Impl::ProcessEvictions() -> void
               static_cast<std::uint32_t>(entry_index) },
             vortex::sceneprep::MaterialHandle::Generation { generation },
           };
-          slot_reuse_.Release(ToVersionedIndex_(handle));
+          indices_.Release(ToPoolHandle_(handle));
         }
         material_handle_generations_.at(entry_index) = 0U;
       }

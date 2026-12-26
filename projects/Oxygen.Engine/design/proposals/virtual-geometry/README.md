@@ -223,18 +223,18 @@ handle frameworks.
 
 ### Existing capabilities to use
 
-| Concern                 | Reuse                                                                                                                                                                                      |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Outcomes and rollback   | Base `Result`, `ScopeGuard` (nonthrowing cleanup), RAII, existing module error families.                                                                                                   |
-| Ownership               | `observer_ptr` for borrows, standard unique/shared ownership by lifetime, Base `Macros.h` for special members.                                                                             |
-| Strong scalars          | Base `NamedType`; Core `SizeBytes`, `OffsetBytes`, `Alignment`, `Epoch`, frame and view types, bindless types.                                                                             |
-| Identity                | Core `AssetKey`, Data `SourceKey` and `SurfaceId`, Content `ResourceKey` (opaque, never serialized). No page-specific UUID or key replacement.                                             |
-| CPU identity retirement | Nexus `IndexReuse`, `RetirementTicket` and `RetirementState`, and `FrameDrivenIndexReuse` where release must not allocate. GPU physical-slot state is the new execution-domain capability. |
-| Hashing and binary I/O  | Base `Hash`, SHA-256, Serio reader/writer and the Data packing rules. `HashCombine` is for in-memory keys, not portable content digests.                                                   |
-| Async loading           | Content request lifetimes and OxCo; Cooker import jobs and JSON-schema validation. No second I/O worker, decoder registry or cancellation protocol.                                        |
-| Upload and feedback     | `UploadCoordinator`, `TransientStructuredBuffer`, `GpuFeedbackPool`/`GpuFeedbackReservation`.                                                                                              |
-| Native GPU execution    | Managed registrations, `RecordingUseBatch`, `CompletionReceipt`, `AllocationBudget`, `CommandRecorder`, profiling.                                                                         |
-| Culling and draw lists  | The occlusion module's `DrawCullRecord`, visibility history, `IndirectListBuilder` and two-phase structure.                                                                                |
+| Concern                 | Reuse                                                                                                                                                                          |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Outcomes and rollback   | Base `Result`, `ScopeGuard` (nonthrowing cleanup), RAII, existing module error families.                                                                                       |
+| Ownership               | `observer_ptr` for borrows, standard unique/shared ownership by lifetime, Base `Macros.h` for special members.                                                                 |
+| Strong scalars          | Base `NamedType`; Core `SizeBytes`, `OffsetBytes`, `Alignment`, `Epoch`, frame and view types, bindless types.                                                                 |
+| Identity                | Core `AssetKey`, Data `SourceKey` and `SurfaceId`, Content `ResourceKey` (opaque, never serialized). No page-specific UUID or key replacement.                                 |
+| CPU identity retirement | Nexus `IndexReuse`, `RetirementTicket` and `RetirementState`, and `IndexPool` where release must not allocate. GPU physical-slot state is the new execution-domain capability. |
+| Hashing and binary I/O  | Base `Hash`, SHA-256, Serio reader/writer and the Data packing rules. `HashCombine` is for in-memory keys, not portable content digests.                                       |
+| Async loading           | Content request lifetimes and OxCo; Cooker import jobs and JSON-schema validation. No second I/O worker, decoder registry or cancellation protocol.                            |
+| Upload and feedback     | `UploadCoordinator`, `TransientStructuredBuffer`, `GpuFeedbackPool`/`GpuFeedbackReservation`.                                                                                  |
+| Native GPU execution    | Managed registrations, `RecordingUseBatch`, `CompletionReceipt`, `AllocationBudget`, `CommandRecorder`, profiling.                                                             |
+| Culling and draw lists  | The occlusion module's `DrawCullRecord`, visibility history, `IndirectListBuilder` and two-phase structure.                                                                    |
 
 Reuse must keep semantics. `StaticVector` range construction can truncate, so
 validate external counts first. Base `ResourceHandle` has a 12-bit generation;

@@ -2,11 +2,10 @@
 
 - **Purpose:** How Nexus gives out indices, takes them back, and lets them be
   used again when the GPU has finished with them.
-- **Status:** Accepted. Nothing is built yet. It is
-  [S1 of VX-SCENE-01](../../../../plan/VX-SCENE-01-gpu-scene.md#s1-the-index-pool).
+- **Status:** Built.
 - **Reviewed:** Not yet
 
-[Why](#why) · [What happens](#what-happens) · [Today](#today) ·
+[Why](#why) · [What happens](#what-happens) · [Before](#before) ·
 [The idea](#the-idea) · [Terms](#terms) · [Design](#design) ·
 [Decisions](#decisions) · [Limits](#limits) · [Proof](#proof) ·
 [Impact](#impact) · [Reference](#reference)
@@ -25,10 +24,10 @@ An explosion replaces a street of 10,000 walls with debris. Each wall has three
 draws, and each draw has a row on the GPU. In this one frame, 30,000 indices end
 and 30,000 begin.
 
-Today, the bookkeeping for this takes more than 10 ms, which is a frame. Nothing
-of it is about walls or debris. For each index, two blocks of memory are taken
-from the heap, a function is prepared that will run three frames later, and some
-locks are taken.
+Without the pool, the bookkeeping for this took more than 10 ms, which is a
+frame. Nothing of it is about walls or debris. For each index, two blocks of
+memory were taken from the heap, a function was prepared that would run three
+frames later, and some locks were taken.
 
 In scope: indices of things on the CPU and in tables on the GPU, which end with
 a frame or at once. Not in scope: descriptors, whose indices belong to the
@@ -51,23 +50,25 @@ who waits for the GPU and how, which is for Graphics to say.
 | S10 | An index was used 4 billion times                                         | It is not given out any more                                                                                      |
 | S11 | The owner ends while indices still wait                                   | Nothing. The pool is gone, and nobody calls into it later                                                         |
 
-## Today
+## Before
+
+This is what the pool took the place of.
 
 - [`IndexReuse`](../IndexReuse.h) has a generation and a state for each index.
   It gives a ticket for one that is released, and the ticket gives the index
   back. It does not know which indices are free.
-- [`FrameDrivenIndexReuse`](../FrameDrivenIndexReuse.h) puts the frames on top.
-  So that a release cannot fail, it makes everything that a release needs when
-  the index is given out: a block with the ticket, and a function in a node of
-  the `DeferredReclaimer`. These are 176 bytes in all, in two blocks of the heap
-  and two arrays. When the frame is done, each function runs by itself.
-- **Each owner has the free indices itself**, and code around them for when
+- `FrameDrivenIndexReuse` put the frames on top. So that a release could not
+  fail, it made everything that a release needs when the index was given out: a
+  block with the ticket, and a function in a node of the `DeferredReclaimer`.
+  These were 176 bytes in all, in two blocks of the heap and two arrays. When
+  the frame was done, each function ran by itself.
+- **Each owner had the free indices itself**, and code around them for when
   something fails: [MaterialBinder](../../Vortex/Resources/MaterialBinder.cpp),
   [GeometryUploader](../../Vortex/Resources/GeometryUploader.cpp) and
   [TextureBinder](../../Vortex/Resources/TextureBinder.cpp). The first two also
-  have a `DeferredReclaimer` of their own, only for this.
-- [`FrameDrivenSlotReuse`](../FrameDrivenSlotReuse.h) puts domains of
-  descriptors on top of `FrameDrivenIndexReuse`. Only its tests use it.
+  had a `DeferredReclaimer` of their own, only for this.
+- `FrameDrivenSlotReuse` put domains of descriptors on top of
+  `FrameDrivenIndexReuse`. Only its tests used it.
 
 ## The idea
 
@@ -124,7 +125,7 @@ stateDiagram-v2
 
 | Part                                         | Decides                                                                               | Does not                                               |
 | -------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `IndexPool`, new                             | Which index is given out, how long one waits, and which handle is current             | Know what an index is for, or call anybody             |
+| [`IndexPool`](../IndexPool.h)                | Which index is given out, how long one waits, and which handle is current             | Know what an index is for, or call anybody             |
 | [`IndexReuse`](slot-retirement.md), as it is | The same for indices that wait for a piece of work on the GPU, with a ticket for each | Know the free ones. Its few owners have a fixed number |
 
 `IndexPool` needs only the types of Core. It does not use Graphics, and has no
@@ -147,8 +148,7 @@ function that it would call later.
 - **`IsHandleCurrent`** is true from `Allocate` to `Release` of this handle, and
   never again.
 - **`OnBeginFrame`** is called once in a frame, when the GPU has finished with
-  the last frame in this frame slot. It is the same call at the same moment as
-  today.
+  the last frame in this frame slot.
 - **All of them can be called from any thread.** One mutex guards them. A call
   with a span takes it once.
 
@@ -173,11 +173,10 @@ frame slot the first and the last index of the list that waits.
 
 **A handle released twice, or a stale one?** The slot does not live, and its
 generation is one more than that of the handle: then this handle was the last
-one, and is released twice. In all other cases it is stale. Both are counted, as
-today.
+one, and is released twice. In all other cases it is stale. Both are counted.
 
-**What is counted** is what `IndexReuseTelemetry` has today. How many wait is a
-number for each list, so that nobody has to walk through it.
+**What is counted** is in `IndexReuseTelemetry`. How many wait is a number for
+each list, so that nobody has to walk through it.
 
 ### A frame on its way
 
@@ -214,11 +213,11 @@ Memory runs out while a material is made (S5):
 4. The next material gets index 12, with generation 2.
 
 `ReleaseNow` cannot fail. So the owner needs no list with room made beforehand,
-and no second way back for each step, as today.
+and no second way back for each step.
 
 ### Who uses it
 
-| Owner                                                                                                     | Releases with          | What goes there                                                                                            |
+| Owner                                                                                                     | Releases with          | What went there                                                                                            |
 | --------------------------------------------------------------------------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `MaterialBinder`                                                                                          | `Release`              | `free_indices_`, `next_handle_index_`, `slot_reclaimer_`, and what puts an index back when something fails |
 | `GeometryUploader`                                                                                        | `Release`              | The same                                                                                                   |
@@ -234,35 +233,38 @@ fixed length.
 
 | #   | Decision                                                                  | Why                                                                                                                                                                               | Rejected                                                                                                                                                                 |
 | --- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| D1  | The lists go through the slots                                            | To release takes no memory, so it cannot fail, and nothing has to be prepared for it. An index costs 8 bytes and [2 ns](#limits)                                                  | To prepare a block and a function for each index, as today. Or one function for all that a frame releases, on top of `IndexReuse`: 50 ns, and a workaround in each owner |
+| D1  | The lists go through the slots                                            | To release takes no memory, so it cannot fail, and nothing has to be prepared for it. An index costs 8 bytes and [3 ns](#limits)                                                  | To prepare a block and a function for each index, as today. Or one function for all that a frame releases, on top of `IndexReuse`: 50 ns, and a workaround in each owner |
 | D2  | The pool has the free indices                                             | Who knows when an index is free should also keep it. Three owners have the same code for it today                                                                                 | To leave them with the owners, and call them for each index that comes back. Then a list of 30,000 cannot move at once                                                   |
 | D3  | The pool gets the begin of a frame by itself, without `DeferredReclaimer` | It has one thing to do at that moment, and it takes three assignments. Nothing of the pool is held by somebody else, so it can end at any time                                    | An action in the `DeferredReclaimer`, one for each frame slot: it would have to be prepared again each time, and outlive the pool                                        |
 | D4  | One class, with `Release` and `ReleaseNow`                                | The two differ in the list where the index goes. A material needs both: one when it goes, the other when it could not be made                                                     | A class for each. Or a number of frames to wait as a parameter of the class                                                                                              |
 | D5  | One mutex for all, and calls for many at once                             | A call takes about 10 ns when nobody else is there. With a span, this does not count any more                                                                                     | No mutex, for owners with one thread: releases from other threads are promised today. Or lists without locks: hard to prove right, to save what a span already saves     |
 | D6  | Tickets stay for what waits for the GPU itself                            | There is a ticket for each piece of work, it knows its pool also when the owner is gone, and one that is lost makes its slot unusable instead of wrong. All of it is needed there | To put all into the pool. Then it needs a way to finish one index in the middle of a list, for some dozen slots                                                          |
-| D7  | `FrameDrivenIndexReuse` and `FrameDrivenSlotReuse` go                     | The pool does what the first is for. The second stands on it, and only its tests use it                                                                                           | To keep them beside the pool: two ways to do the same, of which one is 70 times slower                                                                                   |
+| D7  | `FrameDrivenIndexReuse` and `FrameDrivenSlotReuse` go                     | The pool does what the first is for. The second stands on it, and only its tests use it                                                                                           | To keep them beside the pool: two ways to do the same, of which one is 50 times slower                                                                                   |
 
 ## Limits
 
-Measured with a program of its own, which repeats the steps of today's code, on
+Measured with the [benchmark](../Benchmarks/IndexPool_bench.cpp) in Release, on
 a Ryzen 9 9950X. One index is given out and released:
 
-| Indices in a frame | Today  | One by one | With a span |
+| Indices in a frame | Before | One by one | With a span |
 | ------------------ | ------ | ---------- | ----------- |
-| 500                | 146 ns | 21 ns      | 2.0 ns      |
-| 3,000              | 149 ns | 21 ns      | 2.0 ns      |
-| 30,000             | 178 ns | 21 ns      | 2.1 ns      |
+| 1                  | 156 ns | 31 ns      | 31 ns       |
+| 500                | 143 ns | 22 ns      | 3.1 ns      |
+| 3,000              | 147 ns | 21 ns      | 2.9 ns      |
+| 30,000             | 206 ns | 23 ns      | 3.2 ns      |
 
-- **The explosion** of 10,000 walls takes 2.1 ms in all, with the records of the
-  new draws and their places in the bins. With the code of today, it is 12 to 15
-  ms.
+- **"Before"** is from a program of its own that repeats the steps of the old
+  code, on the same machine.
+- **Given out together and released one by one with `ReleaseNow`**, an index
+  takes 13 ns. A ticket that is finished at once takes 47 ns.
+- **The explosion** of 10,000 walls takes about 2 ms in all, with the records of
+  the new draws and their places in the bins. Before, it was 12 to 15 ms.
 - **Memory**: 8 bytes for each index that was ever needed at the same time. The
   array grows by doubling, and does not get smaller.
 - **An index comes back** after 3 frames. An owner that replaces everything in
   each frame therefore has up to four times as many indices as things.
-- **The order** in which free indices are given out is not promised. Today, the
-  last one that came back is the first to go out. With the pool, the indices of
-  one frame go out in the order in which they were released.
+- **The order** in which free indices are given out is not promised. The indices
+  of one frame go out in the order in which they were released.
 
 ## Proof
 
@@ -282,88 +284,23 @@ The rows with an N take over the tests with this name of
 | P9  | S11    | Given a pool with indices that wait, when it ends, then nothing of it is used later                                                                                                   | Unit test, with the address sanitizer             |
 | P10 | All    | Given 3,000 frames with random calls, then after each one the pool has the same live, free and waiting indices as a simple model with sets                                            | Unit test, 16 seeds                               |
 | P11 | Owners | Given materials, meshes and textures that come, go and fail, then the tests that they have today pass (N12)                                                                           | Unit tests, as they are                           |
-| P12 | Limits | Given 30,000 indices, then with a span each takes less than 5 ns, and one by one less than 40 ns                                                                                      | Benchmark of Nexus, new, when the maintainer asks |
+| P12 | Limits | Given 30,000 indices, then with a span each takes less than 5 ns, and one by one less than 40 ns                                                                                      | `Oxygen.Nexus.IndexPool.Benchmarks`               |
 
 ## Impact
 
-- **New:** `IndexPool.h`, and `IndexPool_test.cpp` in the program `Reuse`. P5
-  and P6 go into the program `AllocationFailure`.
-- **Deleted, with their tests:** `FrameDrivenIndexReuse.h`,
-  `FrameDrivenSlotReuse.h` and `FrameDrivenSlotReuse.cpp`.
-- **`MaterialBinder`, `GeometryUploader` and `TextureBinder`** change as
-  [above](#who-uses-it). What they write to the log about Nexus stays.
-- **`DeferredReclaimer`** stays as it is. Graphics uses its prepared actions
-  too.
-- **`TimelineGatedSlotReuse` and `DomainIndexMapper`** are not touched. Only
-  their tests use them.
-- **Designs to correct with it:** [slot retirement](slot-retirement.md), whose
-  section 4 and the rows for materials, meshes and textures in section 6
-  describe what goes, [bindless slot reuse](bindless-slot-reuse.md), whose
-  strategy A becomes the pool, and
-  [bindless resources](../../../../design/vortex/bindless-resources.md).
+- `FrameDrivenIndexReuse` and `FrameDrivenSlotReuse` are gone, with their tests.
+  [Slot retirement](slot-retirement.md#4-frame-driven-adapter) keeps how they
+  worked.
+- `DeferredReclaimer` stays as it is. Graphics uses its prepared actions too.
+- `TimelineGatedSlotReuse` and `DomainIndexMapper` are not touched. Only their
+  tests use them.
 
 ## Reference
 
-```cpp
-namespace oxygen::nexus {
-
-template <IndexLike IndexType> class IndexPool {
-public:
-  using Handle = VersionedIndex<IndexType>;
-
-  IndexPool() = default;
-  OXYGEN_MAKE_NON_COPYABLE(IndexPool)
-  OXYGEN_MAKE_NON_MOVABLE(IndexPool)
-  ~IndexPool() = default;
-
-  [[nodiscard]] auto Allocate() -> Handle;
-  auto Allocate(std::span<Handle> handles) -> void;
-
-  auto Release(Handle handle) noexcept -> bool;
-  //! Returns how many of them were current.
-  auto Release(std::span<const Handle> handles) noexcept -> std::size_t;
-  auto ReleaseNow(Handle handle) noexcept -> bool;
-
-  [[nodiscard]] auto IsHandleCurrent(Handle handle) const noexcept -> bool;
-  //! How many indices there are, in whatever state. All are below this.
-  [[nodiscard]] auto IndexCount() const noexcept -> std::uint32_t;
-  [[nodiscard]] auto GetTelemetrySnapshot() const noexcept
-    -> IndexReuseTelemetry;
-
-  auto OnBeginFrame(frame::Slot slot) noexcept -> void;
-
-private:
-  static constexpr auto kLast = (std::numeric_limits<std::uint32_t>::max)();
-  static constexpr auto kLives = kLast - 1U;
-
-  struct Slot {
-    std::uint32_t generation { 1U };
-    std::uint32_t link { kLast };
-  };
-  struct WaitingList {
-    std::uint32_t first { kLast };
-    std::uint32_t last { kLast };
-    std::uint64_t count { 0U };
-  };
-
-  mutable std::mutex mutex_;
-  std::vector<Slot> slots_;
-  std::uint32_t first_free_ { kLast };
-  std::uint32_t free_count_ { 0U };
-  std::array<WaitingList, frame::kFramesInFlight.get()> waiting_;
-  frame::Slot current_slot_ { 0U };
-  IndexReuseTelemetry telemetry_;
-};
-
-} // namespace oxygen::nexus
-```
-
-How a frame gives its indices back:
+The functions and the layout of a slot are in [IndexPool.h](../IndexPool.h).
+This is how a frame gives its indices back:
 
 ```cpp
-auto& done = waiting_.at(slot.get());
-if (done.last != kLast) {
-  slots_[done.last].link = first_free_;
-  first_free_ = done.first;
-}
+slots_[done.last].link = first_free_;
+first_free_ = done.first;
 ```

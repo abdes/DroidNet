@@ -848,7 +848,7 @@ one for each kind of row of each scene that was drawn. It goes with its scene
 
 - An index that it gives out stands for one row only, until the writer releases
   it and the frames in flight are done.
-- A run allocates and releases all indices that it needs together, for 2 ns
+- A run allocates and releases all indices that it needs together, for 3 ns
   each.
 - Whoever remembers something about an index for longer, as a view what was
   hidden from it, remembers the generation too. When it is another one, the
