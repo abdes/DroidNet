@@ -598,6 +598,78 @@ files:
             }
           - { name: primitive_flags, type: uint, doc: "DrawPrimitiveFlagBits." }
 
+      - name: DrawRow
+        doc: |-
+          One draw of the GPU scene: a part of a shape at one LOD. Its scene has
+          one row for it, which all views share. Nothing in it depends on a
+          camera or on where the shape is.
+        layout: structured
+        size: 80
+        loader: { domain: srv_global, array: true }
+        fields:
+          - { name: vertex_buffer_index, type: uint, slot: srv_global }
+          - {
+              name: index_buffer_index,
+              type: uint,
+              slot: srv_global,
+              doc: "Invalid when the mesh has no indices.",
+            }
+          - { name: first_index, type: uint }
+          - { name: base_vertex, type: int }
+          - {
+              name: is_indexed,
+              type: uint,
+              doc: "0 = non-indexed, 1 = indexed.",
+            }
+          - {
+              name: index_count,
+              type: uint,
+              doc: "Number of indices of an indexed draw.",
+            }
+          - {
+              name: vertex_count,
+              type: uint,
+              doc: "Number of vertices of a non-indexed draw.",
+            }
+          - {
+              name: material_index,
+              type: uint,
+              doc: "The row of its material.",
+            }
+          - {
+              name: shape_index,
+              type: uint,
+              cpp: ShapeIndex,
+              doc: "The ShapeRow of its shape.",
+            }
+          - {
+              name: lod,
+              type: uint,
+              doc: "A view draws it only when it shows this LOD of the shape.",
+            }
+          - {
+              name: submesh_index,
+              type: uint,
+              doc: "Stable submesh id within the geometry asset.",
+            }
+          - { name: passes, type: uint, cpp: PassMask, doc: "Pass mask." }
+          - {
+              name: box_center,
+              type: float3,
+              doc: "The middle of its box, relative to the shape.",
+            }
+          - { name: primitive_flags, type: uint, doc: "DrawPrimitiveFlagBits." }
+          - {
+              name: box_extent,
+              type: float3,
+              doc: "Half of the size of its box.",
+            }
+          - {
+              name: always_visible,
+              type: uint,
+              doc: "1 when it has no usable box, so it is never culled.",
+            }
+
       - name: DrawCullRecord
         doc: |-
           Per-draw culling record, one per draw in draw-metadata order. A

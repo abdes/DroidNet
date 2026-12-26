@@ -88,6 +88,8 @@ public:
 
   //! The places of the shapes of all scenes that are drawn.
   OXGN_VRTX_NDAPI auto GetShapeStats() const -> resources::ResidencyStats;
+  //! The draws of all scenes that are drawn.
+  OXGN_VRTX_NDAPI auto GetDrawStats() const -> resources::ResidencyStats;
 
 private:
   //! Keeps their memory for the next frame.
@@ -96,8 +98,8 @@ private:
   //! new. Null when there is nothing to draw it with.
   auto KeepScene(const RenderContext& ctx)
     -> observer_ptr<sceneprep::PreparedScene>;
-  //! Sends the materials and places that changed, once all views are prepared,
-  //! and tells the views where they are.
+  //! Sends the materials, places and draws that changed, once all views are
+  //! prepared, and tells the views where they are.
   /*!
    \throws std::runtime_error when they cannot be sent, so that no view is
    drawn with rows that are not there.

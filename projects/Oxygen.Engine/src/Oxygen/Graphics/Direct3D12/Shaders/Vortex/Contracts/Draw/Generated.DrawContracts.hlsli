@@ -159,6 +159,70 @@ static bool TryLoadDrawMetadata(uint slot, uint index, out DrawMetadata value)
     return true;
 }
 
+// One draw of the GPU scene: a part of a shape at one LOD. Its scene has
+// one row for it, which all views share. Nothing in it depends on a
+// camera or on where the shape is.
+struct DrawRow
+{
+    uint vertex_buffer_index;
+    // Invalid when the mesh has no indices.
+    uint index_buffer_index;
+    uint first_index;
+    int base_vertex;
+    // 0 = non-indexed, 1 = indexed.
+    uint is_indexed;
+    // Number of indices of an indexed draw.
+    uint index_count;
+    // Number of vertices of a non-indexed draw.
+    uint vertex_count;
+    // The row of its material.
+    uint material_index;
+    // The ShapeRow of its shape.
+    uint shape_index;
+    // A view draws it only when it shows this LOD of the shape.
+    uint lod;
+    // Stable submesh id within the geometry asset.
+    uint submesh_index;
+    // Pass mask.
+    uint passes;
+    // The middle of its box, relative to the shape.
+    float3 box_center;
+    // DrawPrimitiveFlagBits.
+    uint primitive_flags;
+    // Half of the size of its box.
+    float3 box_extent;
+    // 1 when it has no usable box, so it is never culled.
+    uint always_visible;
+};
+
+// A DrawRow whose bindless slots are all invalid.
+static DrawRow MakeInvalidDrawRow()
+{
+    DrawRow value = (DrawRow)0;
+    value.vertex_buffer_index = K_INVALID_BINDLESS_INDEX;
+    value.index_buffer_index = K_INVALID_BINDLESS_INDEX;
+    return value;
+}
+
+// Loads element `index` of `slot`; false, with `value` invalid, when `slot` is
+// outside the srv_global domain or `index` is out of range.
+static bool TryLoadDrawRow(uint slot, uint index, out DrawRow value)
+{
+    value = MakeInvalidDrawRow();
+    if (!BX_IN_GLOBAL_SRV(slot)) {
+        return false;
+    }
+    StructuredBuffer<DrawRow> buffer = ResourceDescriptorHeap[slot];
+    uint count;
+    uint stride;
+    buffer.GetDimensions(count, stride);
+    if (index >= count) {
+        return false;
+    }
+    value = buffer[index];
+    return true;
+}
+
 // Per-draw culling record, one per draw in draw-metadata order. A
 // single draw stores its mesh view's local box; the cull kernels
 // transform it by the draw's world matrix into an oriented box. An

@@ -25,7 +25,8 @@ namespace {
     ASSERT_EQ(result.status, commands::ExecutionStatus::kOk);
     EXPECT_FALSE(result.output.empty());
     ASSERT_TRUE(result.data.contains("textures"));
-    for (const auto* const kind : { "materials", "meshes", "shapes" }) {
+    for (const auto* const kind :
+      { "materials", "meshes", "shapes", "draws" }) {
       SCOPED_TRACE(kind);
       ASSERT_TRUE(result.data.contains(kind));
       const auto& stats = result.data.at(kind);

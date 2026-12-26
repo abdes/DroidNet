@@ -627,19 +627,28 @@ void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
 
     const bool keeps_state = view_entry.view_state_handle
       != CompositionView::kInvalidViewStateHandle;
-    auto anew = sceneprep::ShownLods {};
+    const auto camera = view_entry.resolved_view->CameraPosition();
+    auto scene_view = observer_ptr<sceneprep::SceneView> {};
     auto shown_lods = observer_ptr<sceneprep::ShownLods> {};
     if (prepared_scene != nullptr) {
-      shown_lods.reset(
-        keeps_state ? &prepared_scene->LodsOf(view_entry.view_id) : &anew);
+      scene_view.reset(
+        &prepared_scene->StartView(view_entry.view_id, keeps_state));
+      shown_lods.reset(&scene_view->lods);
       shown_lods->Choose(prepared_scene->GetLodInputs(),
         {
-          .position = view_entry.resolved_view->CameraPosition(),
+          .position = camera,
           .focal_length = view_entry.resolved_view->FocalLengthPixels(),
         });
     }
     scene_prep_->PrepareView(*scene, *view_entry.resolved_view,
       ctx.frame_sequence, scene_prep_state_, shown_lods);
+    if (scene_view != nullptr) {
+      prepared_scene->PrepareDraws(*scene_view, camera,
+        {
+          .meshes = scene_prep_state_.GetGeometryResidency(),
+          .materials = scene_prep_state_.GetMaterialResidency(),
+        });
+    }
     scene_prep_->FinalizeView(scene_prep_state_);
     if (next_preparation_revision_
       == std::numeric_limits<std::uint64_t>::max()) {
@@ -689,7 +698,8 @@ auto InitViewsModule::UploadRows(sceneprep::PreparedScene& scene) -> void
     throw std::runtime_error("the materials that changed cannot be sent");
   }
   if (!scene.SendChanges(*row_write_pass_)) {
-    throw std::runtime_error("the shapes that changed cannot be sent");
+    throw std::runtime_error(
+      "the shapes and draws that changed cannot be sent");
   }
   for (auto& [view, storage] : prepared_views_) {
     storage.prepared_frame.bindless_material_shading_slot
@@ -706,6 +716,15 @@ auto InitViewsModule::GetShapeStats() const -> resources::ResidencyStats
   auto all = resources::ResidencyStats {};
   for (const auto& [_, scene] : prepared_scenes_) {
     all += scene->GetStats();
+  }
+  return all;
+}
+
+auto InitViewsModule::GetDrawStats() const -> resources::ResidencyStats
+{
+  auto all = resources::ResidencyStats {};
+  for (const auto& [_, scene] : prepared_scenes_) {
+    all += scene->Draws().GetStats();
   }
   return all;
 }

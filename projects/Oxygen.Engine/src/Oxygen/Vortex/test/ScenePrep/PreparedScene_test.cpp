@@ -265,7 +265,7 @@ namespace {
     });
     constexpr auto kView = ViewId { 7U };
     const auto shown = [&] -> data::LodIndex {
-      auto& lods = harbour_.prepared->LodsOf(kView);
+      auto& lods = harbour_.prepared->StartView(kView, true).lods;
       lods.Choose(harbour_.prepared->GetLodInputs(), {});
       return lods.At(harbour_.prepared->FindShape(crate.GetHandle()));
     };
@@ -307,7 +307,7 @@ namespace {
     const auto radius = harbour_.prepared->Shapes().At(shape).sphere.w;
     const auto look_from
       = [&](const ViewId view, const float radii) -> data::LodIndex {
-      auto& lods = harbour_.prepared->LodsOf(view);
+      auto& lods = harbour_.prepared->StartView(view, true).lods;
       lods.Choose(harbour_.prepared->GetLodInputs(),
         { .position = { radii * radius, 0.0F, 0.0F } });
       return lods.At(shape);

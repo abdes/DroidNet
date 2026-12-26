@@ -133,14 +133,14 @@ class InitViewsModule {
 
 ### 2.3 Ownership and Lifetime
 
-| Owner                                                               | Owned By                       | Lifetime                                                               |
-| ------------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------- |
-| `InitViewsModule`                                                   | `SceneRenderer` (unique_ptr)   | Same as SceneRenderer                                                  |
-| `ScenePrepPipeline`                                                 | `InitViewsModule` (unique_ptr) | Same as InitViewsModule                                                |
-| `ScenePrepState`                                                    | `InitViewsModule`              | Persistent across frames                                               |
-| `PreparedScene`: the rows of the shapes of a scene, and `LodInputs` | `InitViewsModule`              | From the first frame in which the scene is drawn, until the scene ends |
-| per-view prepared-scene storage                                     | `InitViewsModule`              | Reused across frames, isolated per view                                |
-| `ShownLods`: the LOD that a view shows of each shape of a scene     | `PreparedScene`                | Per `ViewId`, until `RemoveViewState` or until the scene ends          |
+| Owner                                                                                                   | Owned By                       | Lifetime                                                               |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------- |
+| `InitViewsModule`                                                                                       | `SceneRenderer` (unique_ptr)   | Same as SceneRenderer                                                  |
+| `ScenePrepPipeline`                                                                                     | `InitViewsModule` (unique_ptr) | Same as InitViewsModule                                                |
+| `ScenePrepState`                                                                                        | `InitViewsModule`              | Persistent across frames                                               |
+| `PreparedScene`: the rows of the shapes and draws of a scene, their bins, and `LodInputs`               | `InitViewsModule`              | From the first frame in which the scene is drawn, until the scene ends |
+| per-view prepared-scene storage                                                                         | `InitViewsModule`              | Reused across frames, isolated per view                                |
+| `SceneView`: the LOD that a view shows of each shape of a scene, and the order of its transparent draws | `PreparedScene`                | Per `ViewId`, until `RemoveViewState` or until the scene ends          |
 
 ## 3. Data Flow and Dependencies
 
@@ -161,10 +161,13 @@ class InitViewsModule {
 | Culling statistics                           | DiagnosticsService (Phase 5)                                           | Optional Tracy counters                                                                                                                                                           |
 
 The places of shapes are of the scene, and all of its views read the same rows.
-`PreparedScene` finds which of them changed before the first view is prepared.
-They are sent once, with the materials, when the last view is prepared and none
-is drawn. [Handling changes](../proposals/gpu-scene/handling-changes.md) has
-how. When it cannot be done, no view of the scene is drawn this time.
+So are the [draws](../proposals/gpu-scene/README.md#drawrows), which are made
+when a view first shows them. No pass reads those yet: they still read the
+records that are made for each view. `PreparedScene` finds which of them changed
+before the first view is prepared. They are sent once, with the materials, when
+the last view is prepared and none is drawn.
+[Handling changes](../proposals/gpu-scene/handling-changes.md) has how. When it
+cannot be done, no view of the scene is drawn this time.
 
 ### 3.3 Sequence Diagram
 
@@ -182,10 +185,12 @@ SceneRenderer::OnRender(ctx)
   │     ├─ for each published view:
   │     │     ├─ ScenePrepPipeline::PrepareView(scene, view, frame_id, persistent_state)
   │     │     ├─ per-view frustum / LOD refinement over cached candidates only
+  │     │     ├─ PreparedScene::PrepareDraws(view): the draws that are missing
   │     │     ├─ ScenePrepPipeline::FinalizeView(persistent_state)
   │     │     └─ Publish PreparedSceneFrame for the view
   │     │
-  │     ├─ UploadRows(): the materials and places that changed, for all views
+  │     ├─ UploadRows(): the materials, places and draws that changed, for all
+  │     │     views
   │     │
   │     └─ Publish optional per-view auxiliary motion / velocity products
   │

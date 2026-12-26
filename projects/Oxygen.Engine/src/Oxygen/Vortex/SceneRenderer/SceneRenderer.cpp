@@ -3177,6 +3177,12 @@ auto SceneRenderer::GetShapeStats() const -> resources::ResidencyStats
                                 : resources::ResidencyStats {};
 }
 
+auto SceneRenderer::GetDrawStats() const -> resources::ResidencyStats
+{
+  return init_views_ != nullptr ? init_views_->GetDrawStats()
+                                : resources::ResidencyStats {};
+}
+
 void SceneRenderer::RemoveViewState(const ViewId view_id,
   const CompositionView::ViewStateHandle view_state_handle)
 {

@@ -53,6 +53,8 @@ namespace oxygen::vortex::testing {
 namespace {
 
   constexpr auto kFramesInFlight = 2U;
+  //! That of the largest constants of a pass.
+  constexpr auto kStagingAlignment = 16U;
   constexpr auto kTriangleVertices = 3U;
 
   [[nodiscard]] auto Build(const std::vector<data::Vertex>& vertices)
@@ -110,7 +112,7 @@ auto GeometryResidencyTest::SetUp() -> void
   staging_ = std::make_shared<FakeStagingProvider>(
     upload::internal::UploaderTagFactory::Get(),
     uploader_->CreateRingBufferStaging(
-      frame::SlotCount { kFramesInFlight }, 4U));
+      frame::SlotCount { kFramesInFlight }, kStagingAlignment));
   residency_ = std::make_unique<resources::GeometryResidency>(
     observer_ptr { gfx_.get() }, observer_ptr { uploader_.get() },
     observer_ptr { staging_.get() }, observer_ptr { &loader_ }, Limits());

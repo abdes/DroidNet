@@ -11,7 +11,6 @@
 #include <memory>
 #include <optional>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
 #include <Oxygen/Content/ResourceKey.h>
@@ -23,51 +22,17 @@
 #include <Oxygen/Data/PakFormat_render.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
-#include <Oxygen/Vortex/Resources/ITextureResidency.h>
 #include <Oxygen/Vortex/Resources/MaterialResidency.h>
-#include <Oxygen/Vortex/Resources/ResidentTextures.h>
 #include <Oxygen/Vortex/ScenePrep/Handles.h>
 #include <Oxygen/Vortex/Types/MaterialShadingConstants.h>
 #include <Oxygen/Vortex/Types/ProceduralGridMaterialConstants.h>
-#include <Oxygen/Vortex/Types/TextureRevision.h>
 #include <Oxygen/Vortex/Upload/UploadCoordinator.h>
 #include <Oxygen/Vortex/test/Fakes/AssetLoader.h>
 #include <Oxygen/Vortex/test/Fakes/Graphics.h>
 #include <Oxygen/Vortex/test/Fakes/StagingProvider.h>
+#include <Oxygen/Vortex/test/Fakes/TextureResidency.h>
 
 namespace oxygen::vortex::testing {
-
-//! Textures that are ready at once, unless a test says otherwise.
-class FakeTextureResidency final : public resources::ITextureResidency {
-public:
-  [[nodiscard]] auto Hold(const content::ResourceKey& key)
-    -> resources::TextureHold override;
-
-  [[nodiscard]] auto LatestRevision() const noexcept -> TextureRevision override
-  {
-    return latest_revision_;
-  }
-
-  //! Has everybody see `texture` as `key`.
-  auto Show(const content::ResourceKey& key, resources::ResidentTexture texture)
-    -> void;
-
-  [[nodiscard]] auto IsHeld(const content::ResourceKey& key) const -> bool;
-
-  //! How often anybody asked for a texture.
-  [[nodiscard]] auto HoldCount() const noexcept -> std::uint32_t
-  {
-    return hold_count_;
-  }
-
-private:
-  std::unordered_map<content::ResourceKey,
-    std::shared_ptr<resources::ResidentTexture>>
-    textures_;
-  std::uint32_t next_index_ { 1U };
-  std::uint32_t hold_count_ { 0U };
-  TextureRevision latest_revision_;
-};
 
 class MaterialResidencyTest : public ::testing::Test {
 protected:

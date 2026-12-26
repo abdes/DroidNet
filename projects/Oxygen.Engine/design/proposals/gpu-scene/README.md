@@ -538,24 +538,23 @@ flowchart LR
   viewdraws --> rows
   lightrows --> publisher
   materials --> rows
-  rows -->|rows| pass
-  publisher -->|rows| pass
-  rows -->|lists| coordinator
-  publisher -->|lists| coordinator
+  rows --> pass
+  publisher --> pass
   textures --> coordinator
   meshes --> coordinator
-  which --> coordinator
+  which --> pass
   pass --> gpu
   coordinator --> gpu
 ```
 
 - **Nexus** defines the life of the indices of rows, and of textures, materials
   and meshes. The lists of a view have no such indices of their own.
-- **[`RowWritePass`](handling-changes.md#rowwritepass)** writes changed rows to
-  their places, all of one kind together. It is for data that stays on the GPU
-  and changes a little.
-- **`UploadCoordinator`** only copies. Whoever asks it for an upload decides
-  what the result means, as said [below](#textures-materials-and-meshes).
+- **[`RowWritePass`](handling-changes.md#rowwritepass)** writes changed rows,
+  and changed entries of lists, to their places, all of one kind together. It is
+  for data that stays on the GPU and changes a little.
+- **`UploadCoordinator`** only copies, for textures and meshes. Whoever asks it
+  for an upload decides what the result means, as said
+  [below](#textures-materials-and-meshes).
 
 What holds for all of them:
 
@@ -651,7 +650,7 @@ flowchart LR
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
 | Who?     | [`IndexPool`](../../../src/Oxygen/Nexus/Docs/index-pool.md) and `VersionedIndex` of Nexus, for each kind of row of each scene, as materials and meshes use them |                                                                                                                                                | The pool itself, in Nexus                                 |
 | What?    | Revisions of shapes and lights, which the scene counts                                                                                                          | The revisions of meshes and textures get types of their own. Materials get a revision, which changes with their values and with their textures |                                                           |
-| When?    | `UploadCoordinator` for the graphics queue, with its planner, staging and tickets                                                                               | `PersistentStructuredBuffer`, which materials use already. It grows on the queue, and a shader can write it                                    | `RowWritePass`, which writes changed rows to their places |
+| When?    | The staging memory of upload                                                                                                                                    | `PersistentStructuredBuffer`, which materials use already. It grows on the queue, and a shader can write it                                    | `RowWritePass`, which writes changed rows to their places |
 
 Nexus is made for this: something has an index, others remember it, and it may
 stand for something else only when nobody can use it for the old one any more.
@@ -894,13 +893,14 @@ does this. Shaders can write it, as words of 32 bits, so one shader writes rows
 of all kinds. There is no copy of the array on the CPU, and so nothing in it has
 to be marked.
 
-It is written in one of two ways:
+[`RowWritePass`](handling-changes.md#rowwritepass) writes it, with one batch for
+each kind of data:
 
-| What                                                                           | How                                                                         | Asked for by                                             |
-| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Rows of shapes, draws and materials                                            | [`RowWritePass`](handling-changes.md#rowwritepass), one batch for each kind | `RowUploadFinalizer`                                     |
-| Rows of lights                                                                 | The same                                                                    | `LightingService`                                        |
-| The lists of views, the list of active lights, the shadow references of a view | `UploadCoordinator`, whole, when they change                                | `RowUploadFinalizer`, `LightingService`, `ShadowService` |
+| What                                                              | Asked for by         |
+| ----------------------------------------------------------------- | -------------------- |
+| Rows of shapes, draws and materials, the bins, the lists of views | `RowUploadFinalizer` |
+| Rows of lights, the list of active ones                           | `LightingService`    |
+| The shadow references of a view                                   | `ShadowService`      |
 
 Places with their last places and normals, the records of draws, and lights each
 have one such array. So has each bin of draws. So have the lists, and so have
@@ -1070,7 +1070,7 @@ the next view, and what could not be made is tried again.
 | `DrawMetadataEmitFinalizer`             | Has `DrawMetadataEmitter` make the records of draws                                              | For each view, all of them                                                                                                            | Those that are missing or changed. Writes `DrawRows`, and puts them into their bins                                         |
 | `DrawMetadataSortAndPartitionFinalizer` | Puts the draws of a view in order for its passes                                                 | For each view, with the records                                                                                                       | For each view, only what depends on its camera. Writes `ViewDraws`                                                          |
 | `GeometryUploadFinalizer`               | Has `GeometryResidency` send the meshes                                                          | For each view, those that are new                                                                                                     | Once, after the last view                                                                                                   |
-| `RowUploadFinalizer`                    | Writes places, draws, materials and lists to the GPU                                             | Places and materials as from now on, by `InitViewsModule::UploadRows`. Draws for each view, all, by `DrawMetadataUploadFinalizer`     | Once, after the last view: the changed rows with `RowWritePass`, and the lists that changed with `UploadCoordinator`        |
+| `RowUploadFinalizer`                    | Writes places, draws, materials and lists to the GPU                                             | Places and materials as from now on, by `InitViewsModule::UploadRows`. Draws for each view, all, by `DrawMetadataUploadFinalizer`     | Once, after the last view: the changed rows with `RowWritePass`, and the entries of lists that changed                      |
 
 - Each stage gets only the data that it needs, only to read, and can write only
   what comes out of it. The [diagram](#each-fact-in-one-place) shows which.
@@ -1142,11 +1142,11 @@ another.
 2. Otherwise the byte is written. When this LOD has no draws yet, the shape
    becomes an item of the pipeline, and they are made.
 
-`ShownLods` is on the GPU too, and the bytes that changed go there. All LODs
-that have draws are in the [bins](#drawbins), and the culling shader leaves out
-a draw whose LOD is not the one that its view shows. It does this first, with
-one read, before it moves the box. So a change of LOD writes one byte, and no
-list.
+`ShownLods` is on the GPU too, for the culling shader, and the bytes that
+changed go there. All LODs that have draws are in the [bins](#drawbins), and the
+culling shader leaves out a draw whose LOD is not the one that its view shows.
+It does this first, with one read, before it moves the box. So a change of LOD
+writes one byte, and no list.
 
 ### ShapeRows
 
@@ -1192,6 +1192,9 @@ makes nothing again.
 | Another look of the shape                                | The rows of the parts that it still has, at the indices that they have. A draw that needs another pipeline goes to another bin. New rows for new parts. It releases those of parts that are gone |
 | Draws whose shape is gone                                | Nothing in the rows. It releases them                                                                                                                                                            |
 
+- **After the last view, each draw is right.** When a shape looks different, the
+  LODs that a view shows are made again. Those that no view shows are let go,
+  and are made when one does.
 - **A part keeps its index while it is there**, whatever it looks like. The
   order of the queue protects its row, as it protects a place. What a view
   remembers of it, whether it was hidden, is only a guess for the first of two
@@ -1332,9 +1335,9 @@ camera. `DrawMetadataSortAndPartitionFinalizer` writes it, for each view its
 own, and changes no row. So views do not disturb each other.
 
 Transparent draws are sorted from far to near, since each is mixed with what is
-behind it, and any other order gives another picture. When the camera and these
-draws stood still, the order of the last frame is still right, and is not even
-sent.
+behind it, and any other order gives another picture. The new order is compared
+with that of the last frame, and only what follows the first difference is sent.
+When the order is still right, nothing is.
 
 Today a list also carries a count of vertices and of instances for each draw,
 and is sent for each pass in each frame. The GPU takes the count of vertices

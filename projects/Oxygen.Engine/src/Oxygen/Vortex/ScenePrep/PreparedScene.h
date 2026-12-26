@@ -12,6 +12,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include <glm/vec3.hpp>
+
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Bindless/Types.h>
@@ -24,9 +26,11 @@
 #include <Oxygen/Vortex/ScenePrep/ChangedRows.h>
 #include <Oxygen/Vortex/ScenePrep/LodInputs.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedShapes.h>
+#include <Oxygen/Vortex/ScenePrep/SceneDraws.h>
 #include <Oxygen/Vortex/ScenePrep/SceneStages.h>
 #include <Oxygen/Vortex/ScenePrep/ShapeRows.h>
 #include <Oxygen/Vortex/ScenePrep/ShownLods.h>
+#include <Oxygen/Vortex/ScenePrep/ViewDraws.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/api_export.h>
 
@@ -40,13 +44,25 @@ class Scene;
 
 namespace oxygen::vortex::sceneprep {
 
+//! What one view keeps of a scene from frame to frame.
+struct SceneView {
+  explicit SceneView(const observer_ptr<Graphics> gfx)
+    : draws(gfx)
+  {
+  }
+
+  ShownLods lods;
+  ViewDraws draws;
+};
+
 //! All that is kept of one scene from frame to frame, for all of its views.
 /*!
  ### In each frame in which the scene is drawn
 
  1. `Prepare`, once each time before its views are prepared. It finds what
     changed, and nothing when nothing did.
- 2. `SendChanges`, when all views are prepared and none is drawn.
+ 2. For each view, `StartView`, the choice of its LODs, and `PrepareDraws`.
+ 3. `SendChanges`, when all views are prepared and none is drawn.
 
  When something fails in between, what was not sent counts as made from nothing,
  and the next `Prepare` finds it again.
@@ -77,7 +93,23 @@ public:
   */
   OXGN_VRTX_API auto Prepare(frame::SequenceNumber frame) -> void;
 
-  //! Sends the places that changed since the last time, and no others.
+  //! What a view shows of this scene. The LODs are those of its last picture.
+  /*!
+   \param keeps_state Whether the next picture of the view starts from this one.
+   If not, each picture starts anew, and all is let go in the next frame.
+  */
+  OXGN_VRTX_NDAPI auto StartView(ViewId view, bool keeps_state) -> SceneView&;
+
+  //! Makes the draws that the view shows and that are not there yet, and puts
+  //! those that are transparent in order.
+  /*!
+   \pre The LODs of the view are chosen, and the scene is there.
+  */
+  OXGN_VRTX_API auto PrepareDraws(SceneView& view, const glm::vec3& camera,
+    const DrawContent& content) -> void;
+
+  //! Sends what changed since the last time, and nothing else: places, draws,
+  //! bins and the lists of the views.
   /*!
    \return False when they could not be sent. The scene must not be drawn then.
   */
@@ -105,15 +137,15 @@ public:
     return lod_inputs_;
   }
 
-  //! What a view shows of this scene. It is kept until `ForgetView`.
-  [[nodiscard]] auto LodsOf(const ViewId view) -> ShownLods&
+  [[nodiscard]] auto Draws() const noexcept -> const SceneDraws&
   {
-    return shown_lods_[view];
+    return draws_;
   }
 
   //! The view is gone.
-  auto ForgetView(const ViewId view) -> void { shown_lods_.erase(view); }
+  auto ForgetView(const ViewId view) -> void { views_.erase(view); }
 
+  //! Of the rows of the shapes.
   OXGN_VRTX_NDAPI auto GetStats() const -> resources::ResidencyStats;
 
 private:
@@ -127,13 +159,20 @@ private:
   };
 
   auto ForgetUnsent() -> void;
+  //! One for each kind of row that changed. None when there is no memory.
+  [[nodiscard]] auto MakeBatches(RowWritePass& row_write_pass)
+    -> std::optional<std::vector<RowBatch>>;
   [[nodiscard]] auto FindOutdated(const scene::Scene& scene) -> OutdatedShapes;
 
+  observer_ptr<Graphics> gfx_;
   std::weak_ptr<const scene::Scene> scene_;
   ShapeRows rows_;
   PreparedShapes shapes_;
   LodInputs lod_inputs_;
-  std::unordered_map<ViewId, ShownLods> shown_lods_;
+  SceneDraws draws_;
+  std::unordered_map<ViewId, SceneView> views_;
+  //! Those that keep nothing for the next frame.
+  std::vector<ViewId> passing_views_;
   ChangedRows<ShapeIndex> changed_;
   //! None when the shapes have to be compared, whatever the scene says.
   std::optional<SceneRevisions> seen_;

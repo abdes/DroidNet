@@ -411,6 +411,7 @@ m_gtest_program(
   SOURCES
     "Fakes/Graphics.h"
     "Fakes/StagingProvider.h"
+    "Fakes/TextureResidency.h"
     "Fixtures/MaterialResidencyTest.cpp"
     "Fixtures/MaterialResidencyTest.h"
     "Resources/MaterialResidency_lifetime_test.cpp"
@@ -453,6 +454,20 @@ m_gtest_program(
 )
 
 m_gtest_program(
+  SceneDraws
+  SOURCES
+    "Fakes/Graphics.h"
+    "Fakes/StagingProvider.h"
+    "Fakes/TextureResidency.h"
+    "Fixtures/GeometryResidencyTest.cpp"
+    "Fixtures/GeometryResidencyTest.h"
+    "Fixtures/SceneDrawsTest.cpp"
+    "Fixtures/SceneDrawsTest.h"
+    "ScenePrep/SceneDraws_edits_test.cpp"
+    "ScenePrep/SceneDraws_test.cpp"
+)
+
+m_gtest_program(
   ScenePrep
   SOURCES
     "Fakes/Graphics.h"
@@ -460,6 +475,7 @@ m_gtest_program(
     "ScenePrep/ScenePrepHelpers.h"
     "Fixtures/ScenePrepTestFixture.h"
     "ScenePrep/CollectionConfig_test.cpp"
+    "ScenePrep/DrawBins_test.cpp"
     "ScenePrep/EmitPerVisibleSubmesh_test.cpp"
     "ScenePrep/PreparedScene_test.cpp"
     "ScenePrep/RenderItemProto_test.cpp"

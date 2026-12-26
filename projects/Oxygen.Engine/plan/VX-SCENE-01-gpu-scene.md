@@ -2,7 +2,7 @@
 
 - **Purpose:** Deliver [the GPU scene](../design/proposals/gpu-scene/README.md)
   and the [index pool](../src/Oxygen/Nexus/Docs/index-pool.md) of Nexus.
-- **Status:** Active on the branch `feature/gpu-scene`. S9 is next.
+- **Status:** Active on the branch `feature/gpu-scene`. S10 is next.
 - **Reviewed:** Not yet
 
 At the end, a frame costs what changed in it, and not what is in the scene: on
@@ -47,7 +47,7 @@ S14 comes last, since it needs both and the job of S3.
 | S6                | Only the materials that changed are sent, in one batch         | S5      | 1 session | Done        | [Tests and memory](#s6-only-what-changed-is-written) |
 | S7                | Only the places that changed are sent                          | S6      | 1 session | Done        | [Tests and rows](#s7-places)                         |
 | S8                | One loop chooses the LODs of all shapes                        | S7      | 1 session | Done        | [Tests, times and pictures](#s8-lods)                |
-| S9                | Draws are made once for the scene, and are those of today      | S8      | 1 session | Not started | -                                                    |
+| S9                | Draws are made once for the scene, and are those of today      | S8      | 1 session | Done        | [Tests and draws](#s9-draws)                         |
 | S10               | All passes of a view draw from the GPU scene                   | S9      | 1 session | Not started | -                                                    |
 | S11               | So do shadows, and the old way is gone                         | S3,S10  | 1 session | Not started | -                                                    |
 | S12               | Lights are made once, and only those that changed are sent     | S2,S7   | 1 session | Not started | -                                                    |
@@ -255,9 +255,7 @@ the next frame.
 The three residencies also tell what they have, with `ResidencyStats` and the
 console command `vtx.residency.stats`.
 
-**What goes.** `AtlasBuffer`, and the lists of what is dirty. The
-`UploadCoordinator` of the graphics queue has no user until S9, whose lists need
-it.
+**What goes.** `AtlasBuffer`, and the lists of what is dirty.
 
 **Done when:**
 
@@ -354,18 +352,40 @@ and `DrawBins`, once for all views, and `DrawMetadataSortAndPartitionFinalizer`
 writes `ViewDraws`. They are on the GPU, and nobody reads them there yet. The
 draws of today are made beside them.
 
+`SceneDraws` does it for `PreparedScene`. The stages get their names from the
+design in S11, when those of today go.
+
+**What goes.** The `UploadCoordinator` of the graphics queue: lists are sent as
+rows are.
+
 **Done when:**
 
 - P1, P4, P6 to P8, P12, P16, P17, P22, P24 and HC-P8 pass, for shapes.
-- For the scenes of the Showcase, the new draws are those of today, one by one.
-  A test compares them, and goes with the old way in S11.
+- After random edits of a scene, the new draws are those of today, one by one. A
+  test compares them, and goes with the old way in S11.
+
+**Proof.** In Release, on the CPU, in `Oxygen.Vortex.SceneDraws.Tests`:
+`DrawsAreThoseOfToday` edits a scene at random with 16 seeds, for two views,
+with submissions that fail (P8, P12, P17). After each picture it compares the
+draws with those of today, field by field, and the bins and lists on the GPU
+with those on the CPU. The other tests have one case each: a camera that moves
+(P1), hidden and painted shapes (P4), another shape on the same node (P6), late
+meshes and textures with holes (P7, P24), mirror images (P16), LODs that nobody
+shows (P22), and two views (HC-P8). `BinsHaveNoGapsAfterRandomEdits` is in
+`Oxygen.Vortex.ScenePrep.Tests`.
+
+In RenderScene, New Sponza sent its 1,220 draws once and the Bistro its 2,015,
+and both sent nothing while they stood still. A model that turned sent its place
+and no draw. `vtx.residency.stats` tells the numbers. Of the GPU tests, only
+`ResidencyStatsTellWhatAPictureUses` was run. That the GPU has the same bins
+(P17) is shown with a stand-in for it. S10 shows it in the picture.
 
 ## S10: the passes of a view
 
 **What changes.** `PreparedSceneFrame` points to the rows and the bins.
 Occlusion, depth, base pass, translucency, outline and picking read them.
 Shaders get their draw from `ResolveDrawIndex`. The culling shader leaves out
-what is at another LOD.
+what is at another LOD. For it, `ShownLods` goes to the GPU too.
 
 **What goes.** `DepthPrepassMeshProcessor`, `BasePassMeshProcessor` and
 `HistorySlotAllocator`.

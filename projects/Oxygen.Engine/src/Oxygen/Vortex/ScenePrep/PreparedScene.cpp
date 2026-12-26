@@ -4,20 +4,24 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <array>
 #include <memory>
 #include <optional>
 #include <utility>
+#include <vector>
+
+#include <glm/vec3.hpp>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Types/Frame.h>
+#include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/Resources/ResidencyStats.h>
 #include <Oxygen/Vortex/ScenePrep/ChangedRows.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
+#include <Oxygen/Vortex/ScenePrep/SceneDraws.h>
 #include <Oxygen/Vortex/ScenePrep/SceneStages.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 
@@ -25,8 +29,10 @@ namespace oxygen::vortex::sceneprep {
 
 PreparedScene::PreparedScene(
   const observer_ptr<Graphics> gfx, std::weak_ptr<const scene::Scene> scene)
-  : scene_(std::move(scene))
+  : gfx_(gfx)
+  , scene_(std::move(scene))
   , rows_(gfx)
+  , draws_(gfx)
 {
 }
 
@@ -35,6 +41,11 @@ PreparedScene::~PreparedScene() = default;
 auto PreparedScene::OnFrameStart(const frame::Slot slot) -> void
 {
   rows_.OnFrameStart(slot);
+  draws_.OnFrameStart(slot);
+  for (const auto view : passing_views_) {
+    views_.erase(view);
+  }
+  passing_views_.clear();
 }
 
 auto PreparedScene::Prepare(const frame::SequenceNumber frame) -> void
@@ -47,6 +58,8 @@ auto PreparedScene::Prepare(const frame::SequenceNumber frame) -> void
     ForgetUnsent();
   }
 
+  const auto outdated = FindOutdated(*scene);
+
   auto changed_last = ChangedRows<ShapeIndex> {};
   if (!frame_ || frame_->number != frame) {
     // Shadows still have to know what changed when the scene was not drawn.
@@ -56,10 +69,10 @@ auto PreparedScene::Prepare(const frame::SequenceNumber frame) -> void
       .follows_last = frame_ && frame_->number.get() + 1U == frame.get(),
     };
   }
-  const auto outdated = FindOutdated(*scene);
   writes_ = TransformResolveStage(
     *frame_, outdated, changed_last, shapes_, rows_, changed_);
   UpdateLodInputs(outdated, shapes_, rows_, lod_inputs_);
+  draws_.Update(outdated, shapes_);
 }
 
 auto PreparedScene::FindOutdated(const scene::Scene& scene) -> OutdatedShapes
@@ -88,18 +101,59 @@ auto PreparedScene::ForgetUnsent() -> void
   seen_.reset();
 }
 
+auto PreparedScene::StartView(const ViewId view, const bool keeps_state)
+  -> SceneView&
+{
+  if (!keeps_state) {
+    views_.erase(view);
+    passing_views_.push_back(view);
+  }
+  return views_.try_emplace(view, gfx_).first->second;
+}
+
+auto PreparedScene::PrepareDraws(
+  SceneView& view, const glm::vec3& camera, const DrawContent& content) -> void
+{
+  const auto scene = scene_.lock();
+  CHECK_F(scene != nullptr, "a scene that has ended is prepared");
+  draws_.MakeMissing(*scene, rows_, view.lods, content, changed_);
+  view.draws.Sort(draws_, rows_, view.lods, camera);
+}
+
+auto PreparedScene::MakeBatches(RowWritePass& row_write_pass)
+  -> std::optional<std::vector<RowBatch>>
+{
+  auto batches = std::vector<RowBatch> {};
+  if (!writes_.empty()) {
+    const auto places = row_write_pass.MakeBatch(rows_.OnGpu(), writes_);
+    if (!places) {
+      return std::nullopt;
+    }
+    batches.push_back(*places);
+  }
+  auto has_memory = draws_.AddBatches(row_write_pass, batches);
+  for (auto& [_, view] : views_) {
+    has_memory = has_memory && view.draws.AddBatches(row_write_pass, batches);
+  }
+  return has_memory ? std::optional { std::move(batches) } : std::nullopt;
+}
+
 auto PreparedScene::SendChanges(RowWritePass& row_write_pass) -> bool
 {
-  if (!writes_.empty()) {
-    const auto batch = row_write_pass.MakeBatch(rows_.OnGpu(), writes_);
-    if (!batch || !row_write_pass.Write(std::array { *batch })) {
-      LOG_F(ERROR,
-        "The places of {} shapes cannot be sent, and are tried again",
-        writes_.size());
-      return false;
-    }
-    sent_bytes_ += writes_.size() * sizeof(PlaceWrite);
-    writes_.clear();
+  draws_.ReleaseOutdated();
+  const auto batches = MakeBatches(row_write_pass);
+  if (!batches || !row_write_pass.Write(*batches)) {
+    LOG_F(ERROR,
+      "The places of {} shapes and the rows of {} draws cannot be sent, and "
+      "are tried again",
+      writes_.size(), draws_.Rows().UnsentCount());
+    return false;
+  }
+  sent_bytes_ += writes_.size() * sizeof(PlaceWrite);
+  writes_.clear();
+  draws_.OnSent();
+  for (auto& [_, view] : views_) {
+    view.draws.OnSent();
   }
   sent_ = true;
   return true;

@@ -16,7 +16,6 @@
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Content/ResourceKey.h>
-#include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Data/MaterialAsset.h>
@@ -26,12 +25,10 @@
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/RendererTag.h>
 #include <Oxygen/Vortex/Resources/MaterialResidency.h>
-#include <Oxygen/Vortex/Resources/ResidentTextures.h>
 #include <Oxygen/Vortex/ScenePrep/Handles.h>
 #include <Oxygen/Vortex/ScenePrep/MaterialRef.h> // IWYU pragma: keep
 #include <Oxygen/Vortex/Types/MaterialShadingConstants.h>
 #include <Oxygen/Vortex/Types/ProceduralGridMaterialConstants.h>
-#include <Oxygen/Vortex/Types/TextureRevision.h>
 #include <Oxygen/Vortex/Upload/UploadCoordinator.h>
 #include <Oxygen/Vortex/Upload/UploadPolicy.h>
 #include <Oxygen/Vortex/Upload/UploaderTag.h>
@@ -59,38 +56,6 @@ namespace {
   constexpr auto kFramesInFlight = 2U;
   constexpr auto kStagingAlignment = 16U;
 } // namespace
-
-//=== FakeTextureResidency ==================================================//
-
-auto FakeTextureResidency::Hold(const content::ResourceKey& key)
-  -> resources::TextureHold
-{
-  ++hold_count_;
-  auto& texture = textures_[key];
-  if (texture == nullptr) {
-    texture = std::make_shared<resources::ResidentTexture>();
-    texture->index = ShaderVisibleIndex { next_index_++ };
-    texture->state = resources::ResidentTexture::State::kReady;
-  }
-  return texture;
-}
-
-auto FakeTextureResidency::Show(
-  const content::ResourceKey& key, resources::ResidentTexture texture) -> void
-{
-  auto& shown = textures_[key];
-  if (shown == nullptr) {
-    shown = std::make_shared<resources::ResidentTexture>();
-  }
-  *shown = std::move(texture);
-  latest_revision_ = TextureRevision { latest_revision_.get() + 1U };
-}
-
-auto FakeTextureResidency::IsHeld(const content::ResourceKey& key) const -> bool
-{
-  const auto texture = textures_.find(key);
-  return texture != textures_.end() && texture->second.use_count() > 1;
-}
 
 //=== MaterialResidencyTest =================================================//
 

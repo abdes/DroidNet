@@ -215,9 +215,8 @@ So when a shape moves, one row is written, however many draws it has.
 A frame in which nothing changed has no command list for this at all.
 
 The list of active lights, the lists of a view and its shadow references are
-short, and change as a whole. `UploadCoordinator` copies them when they change.
-When it cannot, the scene is not drawn either, and the list is sent again the
-next time.
+short. Only their entries that changed are sent, in the same way as rows and
+with them. So one result says whether all of it has arrived.
 
 ### RowWritePass
 
@@ -284,8 +283,8 @@ again, nothing is written, and the crate has the same motion in both pictures.
 Upload memory can run out, a buffer may not grow, and a submission can fail.
 Then the scene is not drawn this time, and the next frame tries again.
 
-**All that was in the batches then counts as made from nothing.** This is the
-only thing that a failure does, whatever failed:
+**All places that were in the batches then count as made from nothing**,
+whatever failed:
 
 - **The revisions of these rows are forgotten.** So the next run finds them out
   of date, and writes them again.
@@ -293,6 +292,10 @@ only thing that a failure does, whatever failed:
   as they were, and not look at the single ones, when nothing else has changed.
 - **The handles stay.** They were recorded with the revisions. So no row is
   lost, and a new one is written at the index that it got first.
+- **Draws and lists wait.** A row of a draw, or an entry of a list, stays on the
+  CPU until the GPU has it, and is sent with the next batch. It does not depend
+  on what happened in between, as the motion of a shape does. So draws that no
+  view shows any more are right too.
 - **`ChangedRows` is kept**, and the next run adds to it. So nothing that
   shadows have to know is lost.
 
@@ -401,7 +404,7 @@ HC2 and HC3 are behind D5 and D14 of [the GPU scene](README.md#decisions).
 | ----------------------------------------------------------------------------------- | ------------ | -------------- |
 | `PreparedShapes`, for three draws at one LOD for each shape                         | 0.5 MB       | 12 MB          |
 | CPU parts of the rows                                                               | 0.3 MB       | 8 MB           |
-| Rows on the GPU, for three draws at one LOD for each shape                          | 1.9 MB       | 48 MB          |
+| Rows on the GPU, for three draws at one LOD for each shape                          | 1.8 MB       | 44 MB          |
 | Numbers compared in the run for the scene, for each kind of which something changed | 4,000        | 100,000        |
 
 - **Each further view** goes over the shapes again, since each can show another
@@ -431,9 +434,9 @@ HC2 and HC3 are behind D5 and D14 of [the GPU scene](README.md#decisions).
 - **New:** `RowWritePass`, with its two kernels beside the other shaders of
   Renderer Core.
 - **`RowUploadFinalizer`** hands batches to this pass, and no longer blocks to
-  `UploadCoordinator`. It also has the materials sent. For both and for places,
+  `UploadCoordinator`. It also has the materials sent. Until S11,
   [InitViewsModule](../../../src/Oxygen/Vortex/SceneRenderer/Stages/InitViews/InitViewsModule.cpp)
-  does it until the draws come.
+  does it.
 - **Batches** are written with
   [TransientStructuredBuffer](../../../src/Oxygen/Vortex/Upload/TransientStructuredBuffer.h),
   as it is.

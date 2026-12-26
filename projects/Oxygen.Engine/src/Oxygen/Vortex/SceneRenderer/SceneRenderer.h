@@ -168,6 +168,8 @@ public:
   OXGN_VRTX_API void OnFrameEnd(const engine::FrameContext& frame);
   //! The places of the shapes of all scenes that are drawn.
   OXGN_VRTX_NDAPI auto GetShapeStats() const -> resources::ResidencyStats;
+  //! The draws of all scenes that are drawn.
+  OXGN_VRTX_NDAPI auto GetDrawStats() const -> resources::ResidencyStats;
   OXGN_VRTX_API void RemoveViewState(ViewId view_id,
     CompositionView::ViewStateHandle view_state_handle
     = CompositionView::kInvalidViewStateHandle);

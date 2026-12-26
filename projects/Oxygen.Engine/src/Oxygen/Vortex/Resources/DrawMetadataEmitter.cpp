@@ -25,22 +25,20 @@
 #include <glm/ext/vector_float4.hpp>
 #include <glm/geometric.hpp>
 #include <glm/gtc/matrix_access.hpp>
-#include <glm/vector_relational.hpp>
 
 #include <Oxygen/Base/Hash.h>
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Bindless/Generated.BindlessAbi.h>
 #include <Oxygen/Core/Bindless/Types.h>
+#include <Oxygen/Core/Transforms/IsFinite.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Data/GeometryAsset.h>
-#include <Oxygen/Data/MaterialAsset.h>
-#include <Oxygen/Data/MaterialDomain.h>
-#include <Oxygen/Data/PakFormat_render.h>
 #include <Oxygen/Graphics/Common/Graphics.h>
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/RendererTag.h>
 #include <Oxygen/Vortex/Resources/DrawMetadataEmitter.h>
+#include <Oxygen/Vortex/Resources/DrawPasses.h>
 #include <Oxygen/Vortex/Resources/GeometryResidency.h>
 #include <Oxygen/Vortex/Resources/MaterialResidency.h>
 #include <Oxygen/Vortex/ScenePrep/Handles.h>
@@ -70,85 +68,6 @@ auto ResolveBucketOrder(const oxygen::vortex::PassMask flags) -> std::uint8_t
   return kTransparentBucketOrder;
 }
 
-auto ClassifyMaterialPassMask(const oxygen::data::MaterialAsset* mat)
-  -> oxygen::vortex::PassMask
-{
-  if (mat == nullptr) {
-    return oxygen::vortex::PassMask { oxygen::vortex::PassMaskBit::kOpaque };
-  }
-  const auto domain = mat->GetMaterialDomain();
-
-  namespace d = oxygen::data;
-  namespace v = oxygen::vortex;
-  oxygen::vortex::PassMask mask {};
-  switch (domain) {
-  case d::MaterialDomain::kUnknown:
-  case d::MaterialDomain::kOpaque:
-    mask.Set(v::PassMaskBit::kOpaque);
-    break;
-  case d::MaterialDomain::kAlphaBlended:
-    mask.Set(v::PassMaskBit::kTransparent);
-    break;
-  case d::MaterialDomain::kMasked:
-    mask.Set(v::PassMaskBit::kMasked);
-    break;
-  case d::MaterialDomain::kDecal:
-  case d::MaterialDomain::kUserInterface:
-  case d::MaterialDomain::kPostProcess:
-    // These material domains do not have dedicated rendering paths yet in the
-    // example render-graph. Classify them as transparent to avoid writing depth
-    // for alpha-blended style content and to keep them out of the opaque depth
-    // pre-pass.
-    mask.Set(v::PassMaskBit::kTransparent);
-    break;
-  default:
-    LOG_F(WARNING,
-      "Material '{}' has unsupported domain {} (flags=0x{:08X}); "
-      "classifying as Opaque",
-      mat->GetAssetName(), static_cast<int>(domain), mat->GetFlags());
-    mask.Set(v::PassMaskBit::kOpaque);
-    break;
-  }
-
-  const bool alpha_test_enabled
-    = (mat->GetFlags() & oxygen::data::pak::render::kMaterialFlag_AlphaTest)
-    != 0U;
-  if (alpha_test_enabled && !mask.IsSet(v::PassMaskBit::kTransparent)) {
-    mask.Unset(v::PassMaskBit::kOpaque);
-    mask.Set(v::PassMaskBit::kMasked);
-  }
-
-  // Double-sided is explicit and data-driven via the PAK material flag.
-  // Render passes use it to pick appropriate cull mode.
-  if (mat->IsDoubleSided()) {
-    mask.Set(v::PassMaskBit::kDoubleSided);
-  }
-
-  DLOG_F(2, "Material classify: name='{}' domain={} flags=0x{:08X} -> {}",
-    mat->GetAssetName(), static_cast<int>(domain), mat->GetFlags(), mask);
-  return mask;
-}
-
-auto ApplyShadowCasterPassRouting(oxygen::vortex::PassMask mask,
-  const bool cast_shadows) -> oxygen::vortex::PassMask
-{
-  if (!cast_shadows) {
-    return mask;
-  }
-
-  // TODO(post-v0.1, EV01-SHADOW-BLEND): Add blended shadow transmission
-  // semantics; routing Blend through the opaque/masked depth path would give
-  // wrong shadows. Scope:
-  // ROADMAP.md#ev01-shadow-blend
-  const bool supports_shadow_casting
-    = mask.IsSet(oxygen::vortex::PassMaskBit::kOpaque)
-    || mask.IsSet(oxygen::vortex::PassMaskBit::kMasked);
-  if (supports_shadow_casting) {
-    mask.Set(oxygen::vortex::PassMaskBit::kShadowCaster);
-  }
-  return mask;
-}
-
 //! The pass bits occlusion culling needs, as DrawCullFlagBits.
 auto CullFlagsFromPassMask(const oxygen::vortex::PassMask mask) -> std::uint32_t
 {
@@ -168,12 +87,6 @@ auto CullFlagsFromPassMask(const oxygen::vortex::PassMask mask) -> std::uint32_t
   copy(PassMaskBit::kShadowCaster, DrawCullFlagBits::kShadowCaster);
   copy(PassMaskBit::kMainViewVisible, DrawCullFlagBits::kMainViewVisible);
   return flags;
-}
-
-auto IsFinite(const glm::vec3& value) -> bool
-{
-  return std::isfinite(value.x) && std::isfinite(value.y)
-    && std::isfinite(value.z);
 }
 
 //! Center and half extent of the box `[min, max]`.
@@ -350,27 +263,22 @@ auto DrawMetadataEmitter::EmitDrawMetadata(
     dm.instance_metadata_buffer_index = 0;
     dm.instance_metadata_offset = 0;
     dm.submesh_index = item.submesh_index.get();
-    dm.primitive_flags = item.receive_shadows
-      ? 0U
-      : static_cast<uint32_t>(DrawPrimitiveFlagBits::kDisableShadowReception);
-    if (item.static_shadow_caster) {
-      dm.primitive_flags |= static_cast<uint32_t>(
-        oxygen::vortex::DrawPrimitiveFlagBits::kStaticShadowCaster);
-    }
+    const auto traits = DrawTraits {
+      .casts_shadows = item.cast_shadows,
+      .receives_shadows = item.receive_shadows,
+      // Pass flags participate in both instancing and partition keys. Opposite
+      // handedness cannot share a draw with a fixed rasterizer front face.
+      .mirrored = item.reverse_winding,
+      .is_static = item.static_shadow_caster,
+    };
+    dm.primitive_flags = PrimitiveFlagsOf(traits);
     if (item.main_view_visible) {
       dm.primitive_flags |= static_cast<uint32_t>(
         oxygen::vortex::DrawPrimitiveFlagBits::kMainViewVisible);
     }
     dm.flags = ApplyMainViewPassRouting(
-      ApplyShadowCasterPassRouting(
-        ClassifyMaterialPassMask(item.material.resolved_asset.get()),
-        item.cast_shadows),
+      PassesOf(item.material.resolved_asset.get(), traits),
       item.main_view_visible);
-    if (item.reverse_winding) {
-      // Pass flags participate in both instancing and partition keys. Opposite
-      // handedness cannot share a draw with a fixed rasterizer front face.
-      dm.flags.Set(PassMaskBit::kReverseWinding);
-    }
     DCHECK_F(
       item.shape != kInvalidShapeIndex, "a draw of a shape that has no row");
     DCHECK_F(!dm.flags.IsEmpty(), "flags cannot be empty after assignment");
@@ -427,12 +335,11 @@ auto DrawMetadataEmitter::EmitCullRecord(const std::uint32_t index,
   -> void
 {
   const auto flags = CullFlagsFromPassMask(pass_mask);
-  const auto local_min = view.BoundingBoxMin();
-  const auto local_max = view.BoundingBoxMax();
-  auto record = MakeBoxRecord(local_min, local_max, flags);
+  auto record = DrawCullRecord { .flags = flags };
   auto world_box = WorldBox {};
-  if (IsFinite(local_min) && IsFinite(local_max)
-    && glm::all(glm::lessThanEqual(local_min, local_max))) {
+  if (const auto box = FindBox(view)) {
+    record.box_center = box->center;
+    record.box_extent = box->extent;
     // World AABB of the local box: the center moves with the transform, the
     // extent spans the absolute value of the linear part.
     const auto center = glm::vec3(world * glm::vec4(record.box_center, 1.0F));
@@ -443,7 +350,7 @@ auto DrawMetadataEmitter::EmitCullRecord(const std::uint32_t index,
     world_box = WorldBox {
       .min = center - extent,
       .max = center + extent,
-      .finite = IsFinite(center) && IsFinite(extent),
+      .finite = transforms::IsFinite(center) && transforms::IsFinite(extent),
     };
   }
   if (!world_box.finite) {

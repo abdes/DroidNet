@@ -141,6 +141,61 @@ static_assert(offsetof(DrawMetadata, _pad0) == 52U);
 static_assert(offsetof(DrawMetadata, submesh_index) == 56U);
 static_assert(offsetof(DrawMetadata, primitive_flags) == 60U);
 
+//! One draw of the GPU scene: a part of a shape at one LOD. Its scene has
+//! one row for it, which all views share. Nothing in it depends on a
+//! camera or on where the shape is.
+struct DrawRow {
+  ShaderVisibleIndex vertex_buffer_index { kInvalidShaderVisibleIndex };
+  //! Invalid when the mesh has no indices.
+  ShaderVisibleIndex index_buffer_index { kInvalidShaderVisibleIndex };
+  std::uint32_t first_index { 0U };
+  std::int32_t base_vertex { 0 };
+  //! 0 = non-indexed, 1 = indexed.
+  std::uint32_t is_indexed { 0U };
+  //! Number of indices of an indexed draw.
+  std::uint32_t index_count { 0U };
+  //! Number of vertices of a non-indexed draw.
+  std::uint32_t vertex_count { 0U };
+  //! The row of its material.
+  std::uint32_t material_index { 0U };
+  //! The ShapeRow of its shape.
+  ShapeIndex shape_index {};
+  //! A view draws it only when it shows this LOD of the shape.
+  std::uint32_t lod { 0U };
+  //! Stable submesh id within the geometry asset.
+  std::uint32_t submesh_index { 0U };
+  //! Pass mask.
+  PassMask passes {};
+  //! The middle of its box, relative to the shape.
+  glm::vec3 box_center { 0.0F };
+  //! DrawPrimitiveFlagBits.
+  std::uint32_t primitive_flags { 0U };
+  //! Half of the size of its box.
+  glm::vec3 box_extent { 0.0F };
+  //! 1 when it has no usable box, so it is never culled.
+  std::uint32_t always_visible { 0U };
+};
+
+static_assert(std::is_standard_layout_v<DrawRow>);
+static_assert(std::is_trivially_copyable_v<DrawRow>);
+static_assert(sizeof(DrawRow) == 80U);
+static_assert(offsetof(DrawRow, vertex_buffer_index) == 0U);
+static_assert(offsetof(DrawRow, index_buffer_index) == 4U);
+static_assert(offsetof(DrawRow, first_index) == 8U);
+static_assert(offsetof(DrawRow, base_vertex) == 12U);
+static_assert(offsetof(DrawRow, is_indexed) == 16U);
+static_assert(offsetof(DrawRow, index_count) == 20U);
+static_assert(offsetof(DrawRow, vertex_count) == 24U);
+static_assert(offsetof(DrawRow, material_index) == 28U);
+static_assert(offsetof(DrawRow, shape_index) == 32U);
+static_assert(offsetof(DrawRow, lod) == 36U);
+static_assert(offsetof(DrawRow, submesh_index) == 40U);
+static_assert(offsetof(DrawRow, passes) == 44U);
+static_assert(offsetof(DrawRow, box_center) == 48U);
+static_assert(offsetof(DrawRow, primitive_flags) == 60U);
+static_assert(offsetof(DrawRow, box_extent) == 64U);
+static_assert(offsetof(DrawRow, always_visible) == 76U);
+
 //! Per-draw culling record, one per draw in draw-metadata order. A
 //! single draw stores its mesh view's local box; the cull kernels
 //! transform it by the draw's world matrix into an oriented box. An
