@@ -216,3 +216,53 @@ These decisions concern supported fields, their physical meaning and capacity.
 D2 explicitly removes two previously retained controls; all other retained
 fields still require real consumers. Scene-owned directional authority, physical
 units and the approved performance workload remain unchanged.
+
+## D7 — how lights are found
+
+**Decided 2026-12-26: clusters for every pixel that a local light can reach. No
+tiles, and no volume for each light.** What needs something else has it because
+its question is another one:
+
+| Question                                           | Structure                                       | Why this one                                                                                                                         |
+| -------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Which local lights reach this pixel or fog cell?   | Clusters: 64 × 64 pixels, 64 slices in depth    | One structure for opaque and transparent surfaces, fog and probes. It needs no depth buffer, so it is ready before anything is drawn |
+| Which directional lights reach it?                 | None. All of them do                            | There are one or two                                                                                                                 |
+| Which local fog volumes does the view ray cross?   | Tiles on the screen, without depth              | The ray goes through all of them, near and far, so depth would separate nothing                                                      |
+| Which shadow maps does an object that moved touch? | A grid over the ground of the world, on the CPU | It has nothing to do with a view. The [GPU scene](../proposals/gpu-scene/README.md#what-shadows-do-with-it) has it                   |
+
+**What the code has today.** There is one algorithm, under two names: the _grid_
+is what builds the _clusters_. `SpatialLightGrid` fills them, and transparent
+surfaces read them. No second one is left from earlier trials. Opaque surfaces
+do not read them: they draw a volume for each light, so each covered pixel reads
+the G-buffer again for each light, and the result is blended.
+
+**What was measured** on the reference RTX 3080, the same picture both ways,
+mean frame time, from the
+[benchmark results](../../src/Oxygen/Vortex/Benchmarks/results.md#many-lights):
+
+| Lights                                | A volume for each | Clusters |
+| ------------------------------------- | ----------------- | -------- |
+| 4,096, final code                     | 9.56 ms           | 6.96 ms  |
+| 1,024, first baseline                 | 10.04 ms          | 7.52 ms  |
+| 1,024 with 12 shadows, first baseline | 10.34 ms          | 7.62 ms  |
+| 256 that all reach the same pixels    | 4.82 ms           | 4.58 ms  |
+| The same in 3840 × 2160               | 10.28 ms          | 10.51 ms |
+
+The cluster path shaded in the base pass there. As a compute pass after the
+G-buffer it shades each pixel once, also where surfaces cover each other.
+
+**Tiles without depth are rejected for lights.** Where a near and a far surface
+meet in one tile, it has the lights of both and of all between them. To avoid
+this it needs the depth of the frame, and then transparent surfaces and fog need
+a structure of their own.
+
+**Conventional shadows do not stand in the way.** Transparent surfaces read the
+shadow maps of all lights in the loop over a cluster already.
+
+**What clusters do not solve.** In New Sponza, deferred lighting takes 17.7 of
+29.5 ms. The better filter of point shadows alone added 5.9 ms to it. And to
+fill the clusters, each cell is tested against each light, twice: 134 million
+tests for 4,096 lights in 1920 × 1080. The filter belongs to
+[VX-PERF-01](../../ROADMAP.md#vx-perf-01). How the clusters are filled for much
+less, and how one pass lights all opaque surfaces from them, is in
+[Lighting from clusters](../proposals/gpu-scene/lighting-from-clusters.md).

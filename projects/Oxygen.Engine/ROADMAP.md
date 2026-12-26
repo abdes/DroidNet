@@ -22,27 +22,29 @@ A project is named by its [code](#codes).
 
 The new renderer replaces the old ones, and is precise in large worlds.
 
-| Milestone          |     | State            | What it brings                                                                                                            | Where to read about it                    |
-| ------------------ | --- | ---------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| VTX-M00            | ✅  | Done             | The first plan of the renderer                                                                                            | -                                         |
-| VTX-M01            | ✅  | Done             | The core of the renderer and the stages of a frame                                                                        | [Scene renderer]                          |
-| VTX-M02            | ✅  | Done             | Deferred rendering: depth, base pass and motion                                                                           | [Base pass]                               |
-| VTX-M03            | ✅  | Done             | Lights, shadows and post-processing                                                                                       | [Lighting], [shadows]                     |
-| VTX-M04            | ✅  | Done             | Atmosphere, fog, and the first complete image                                                                             | [Atmosphere and fog]                      |
-| VTX-M05            | ✅  | Done             | Diagnostics, occlusion, translucency, and shadows of every light                                                          | [Diagnostics], [occlusion]                |
-| VTX-M06            | ✅  | Done             | Several views, offscreen images and reduced feature sets                                                                  | [Several views], [offscreen]              |
-| VTX-M07            | ✅  | Done             | The old renderers are gone, and the examples use Vortex                                                                   | -                                         |
-| VTX-M08            | ✅  | Done             | A sky image, and light from it                                                                                            | [Sky]                                     |
-| VX-IBL-01          | ✅  | Done             | The sky lights the scene                                                                                                  | [Captured sky]                            |
-| VX-OCC-04          | ✅  | Done             | The GPU skips what is hidden, in the same frame                                                                           | [Occlusion]                               |
-| VX-GPU-01          | ✅  | Done             | The GPU only reads data that can no longer change                                                                         | [Descriptor lifetime]                     |
-| [VX-DIAG-02]       | ⬜  | Later            | Draw bounds are chosen for each view, and the editor can show them                                                        | [Design][Diagnostics]; draw bounds [#109] |
-| [VX-API-01]        | ⬜  | Later            | No raw pointer in the API of Vortex says less than it should about ownership                                              | [#63]                                     |
-| [VX-FOG-02]        | ⬜  | Later            | Volumetric fog without flicker, bands or blocky shafts, and without temporal anti-aliasing                                | [#20]                                     |
-| [VX-VIS-01] ¹      | 🚧  | In&nbsp;progress | A shown light works under a hidden parent, and a view can hide objects. The first works, and lacks tests                  | [Plan][VX-VIS-01]                         |
-| [VX-VIEW-03]       | ⬜  | Later            | Precise far from the origin, with the double-precision scene of [SN-01]                                                   | [Camera-relative rendering]               |
-| [VX-MATERIAL-01] ² | ⬜  | Later            | Glass, cloth and lacquer are drawn as authored: transmission, thickness, specular colour, sheen, clearcoat and anisotropy | [#111], format in [CP-01]                 |
-| [VX-LIGHT-01]      | ⬜  | Later            | Area lights are drawn, with their highlights and shadows                                                                  | [#116], format in [CP-01]                 |
+| Milestone          |     | State            | What it brings                                                                                                                                | Where to read about it                    |
+| ------------------ | --- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| VTX-M00            | ✅  | Done             | The first plan of the renderer                                                                                                                | -                                         |
+| VTX-M01            | ✅  | Done             | The core of the renderer and the stages of a frame                                                                                            | [Scene renderer]                          |
+| VTX-M02            | ✅  | Done             | Deferred rendering: depth, base pass and motion                                                                                               | [Base pass]                               |
+| VTX-M03            | ✅  | Done             | Lights, shadows and post-processing                                                                                                           | [Lighting], [shadows]                     |
+| VTX-M04            | ✅  | Done             | Atmosphere, fog, and the first complete image                                                                                                 | [Atmosphere and fog]                      |
+| VTX-M05            | ✅  | Done             | Diagnostics, occlusion, translucency, and shadows of every light                                                                              | [Diagnostics], [occlusion]                |
+| VTX-M06            | ✅  | Done             | Several views, offscreen images and reduced feature sets                                                                                      | [Several views], [offscreen]              |
+| VTX-M07            | ✅  | Done             | The old renderers are gone, and the examples use Vortex                                                                                       | -                                         |
+| VTX-M08            | ✅  | Done             | A sky image, and light from it                                                                                                                | [Sky]                                     |
+| VX-IBL-01          | ✅  | Done             | The sky lights the scene                                                                                                                      | [Captured sky]                            |
+| VX-OCC-04          | ✅  | Done             | The GPU skips what is hidden, in the same frame                                                                                               | [Occlusion]                               |
+| VX-GPU-01          | ✅  | Done             | The GPU only reads data that can no longer change                                                                                             | [Descriptor lifetime]                     |
+| [VX-DIAG-02]       | ⬜  | Later            | Draw bounds are chosen for each view, and the editor can show them                                                                            | [Design][Diagnostics]; draw bounds [#109] |
+| [VX-API-01]        | ⬜  | Later            | No raw pointer in the API of Vortex says less than it should about ownership                                                                  | [#63]                                     |
+| [VX-FOG-02]        | ⬜  | Later            | Volumetric fog without flicker, bands or blocky shafts, and without temporal anti-aliasing                                                    | [#20]                                     |
+| [VX-VIS-01] ¹      | 🚧  | In&nbsp;progress | A shown light works under a hidden parent, and a view can hide objects. The first works, and lacks tests                                      | [Plan][VX-VIS-01]                         |
+| [VX-VIEW-03]       | ⬜  | Later            | Precise far from the origin, with the double-precision scene of [SN-01]                                                                       | [Camera-relative rendering]               |
+| [VX-SCENE-01]      | ⬜  | Next             | 10,000 meshes and thousands of lights: only what changed is prepared and sent. The first slice is urgent                                      | [Plan][VX-SCENE-01], [GPU scene]          |
+| [VX-PERF-01]       | ⬜  | Later            | Each pass and each shader is measured, and made as fast as the hardware allows, by every trick that keeps the picture. Three slices, in order | [In full][VX-PERF-01]                     |
+| [VX-MATERIAL-01] ² | ⬜  | Later            | Glass, cloth and lacquer are drawn as authored: transmission, thickness, specular colour, sheen, clearcoat and anisotropy                     | [#111], format in [CP-01]                 |
+| [VX-LIGHT-01]      | ⬜  | Later            | Area lights are drawn, with their highlights and shadows                                                                                      | [#116], format in [CP-01]                 |
 
 1. The editor waits for it to hide objects in a viewport.
 2. It needs only the new format of materials, so it can start before CP-01 is
@@ -520,6 +522,51 @@ frustum rejection and GPU HZB visibility.
 Belongs to: Scene preparation ·
 [Extraction](src/Oxygen/Vortex/ScenePrep/Extractors.h) ·
 [HZB](src/Oxygen/Vortex/SceneRenderer/Stages/Occlusion/OcclusionModule.cpp)
+
+### VX-SCENE-01
+
+**The GPU scene.** Shapes, draws and lights stay on the GPU, all views share
+them, and only what changed is written. The first of its fourteen slices, the
+index pool of Nexus, is urgent and next. Lighting from clusters and shadow maps
+in one job follow, since they are what costs most and work with the renderer of
+today. The [plan][VX-SCENE-01] has all of them, with their order and state.
+
+VX-PERF-01 follows after S2 at the earliest, and [VX-VIEW-03], [VX-MATERIAL-01]
+and [VX-LIGHT-01] after this milestone: they change the same shaders and rows.
+
+It does what [VX-VIEW-01](#vx-view-01) asks for, and S3 settles
+[VX-SHADOW-02](#vx-shadow-02).
+
+Belongs to: Vortex · [Design](design/proposals/gpu-scene/README.md) ·
+[Index pool](src/Oxygen/Nexus/Docs/index-pool.md) ·
+[Handling changes](design/proposals/gpu-scene/handling-changes.md) ·
+[How lights are found](design/vortex/lighting-decisions.md#d7--how-lights-are-found)
+
+### VX-PERF-01
+
+**Passes and shaders at full speed.** The order of the stages is right, and what
+each of them does inside has never been looked at as a whole. For each pass, in
+the order of what it costs in New Sponza, the city and the many-light recipes:
+
+1. What does it cost, and what should it cost? Counted in reads, samples,
+   overdraw, waves and barriers, and not only in milliseconds.
+2. What do other engines do in this pass, from their source and their talks?
+3. Which tricks fit: half resolution, checkerboard, tiles sorted by what they
+   need, early out, 16-bit math, async compute, fewer samples with a filter over
+   time, a cheaper shader far away?
+4. Each one is built, measured, and kept only when it is faster and the picture
+   holds against the reference images.
+
+The order, one slice for each. There is no plan yet:
+
+| #   | Slice                                      | When                                                            | Why there                                                                                           | State    |
+| --- | ------------------------------------------ | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------- |
+| 1   | The filter of point shadows                | After S2 of VX-SCENE-01, which gives it its place in one shader | Most of the 17.7 of 29.5 ms that lighting takes in New Sponza. The better filter alone added 5.9 ms | ⬜ Later |
+| 2   | The shadow maps of the sun                 | After S11 of VX-SCENE-01                                        | 1.5 of the 5.2 ms of the city, in each frame                                                        | ⬜ Later |
+| 3   | Every other pass, the most expensive first | After VX-SCENE-01                                               | They read other data from then on, so what is measured before is no longer true                     | ⬜ Later |
+
+Belongs to: Vortex · [Results so far](src/Oxygen/Vortex/Benchmarks/results.md) ·
+[Compared with Unreal](design/vortex/deferred-lighting.md#93-compared-with-unreal-engine-57)
 
 ### VX-GEOMETRY-01
 
@@ -1290,6 +1337,9 @@ original text is in Git:
 [Captured sky]: design/vortex/captured-sky-ibl.md
 [Descriptor lifetime]: src/Oxygen/Graphics/Common/README.md#descriptor-lifetime
 [VX-VIEW-03]: plan/VX-VIEW-03-camera-relative-rendering.md
+[VX-SCENE-01]: plan/VX-SCENE-01-gpu-scene.md
+[VX-PERF-01]: #vx-perf-01
+[GPU scene]: design/proposals/gpu-scene/README.md
 [Camera-relative rendering]:
   design/proposals/camera-relative-rendering/README.md
 [Exposure]: design/vortex/exposure.md

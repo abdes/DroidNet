@@ -174,6 +174,11 @@ closes its resources through its own lifetime contract.
 
 ## 4. Frame-driven adapter
 
+> The [index pool](index-pool.md) takes the place of this adapter, and of the
+> use that `GeometryUploader`, `MaterialBinder` and `TextureBinder` make of
+> Nexus. It is accepted, and not built yet. Tickets stay for shadow maps and the
+> products of the sky.
+
 `FrameDrivenIndexReuse<IndexType, ContextType>` retains `ActivateSlot`,
 `Release`, `IsHandleCurrent`, `OnBeginFrame`, and its telemetry interface.
 Internally it owns `IndexReuse<IndexType>` plus prepared frame actions. It no

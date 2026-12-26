@@ -13,6 +13,10 @@ reliable CPU‑side stale‑handle validation.
 
 ## Solution Overview
 
+Nexus defines the rules for allocated descriptors in Oxygen: who owns a slot,
+when it is retired, and when it can be used again. Every module that allocates
+descriptors follows these rules through the strategies below.
+
 Introduce a renderer‑layer generation policy that bumps a slot’s generation at
 the exact reclamation point. Two complementary strategies cover distinct
 synchronization models:
@@ -198,6 +202,10 @@ Practical domain mental model:
   domain ranges independently.
 
 ## Strategy A — Frame lifecycle driven (implemented)
+
+> The [index pool](index-pool.md) takes the place of `FrameDrivenIndexReuse` and
+> `FrameDrivenSlotReuse`. It is accepted, and not built yet. This section
+> describes what is there until then.
 
 Strategy A is the frame-slot reuse policy for resources whose safe reclaim point
 is aligned to frame-slot cycling.
@@ -509,11 +517,13 @@ Thread-safety:
 
 Renderer adoption snapshot (current):
 
-- `TransformUploader`: Strategy A lifecycle with release/reclaim and telemetry.
+- `TransformUploader`: no strategy. Its indices are rewritten densely in each
+  frame and never released, so the generation in `TransformHandle` never changes
+  and identifies nothing across frames.
 - `GeometryUploader`: Strategy A lifecycle with release/reclaim and telemetry.
 - `MaterialBinder`: Strategy A lifecycle with release/reclaim and telemetry.
-- `DrawMetadataEmitter`: Strategy A allocate-only usage by design (full-frame
-  dense rewrite; no per-entry release/reclaim).
+- `DrawMetadataEmitter`: no strategy. Its entries are rewritten densely for each
+  view, and none is released.
 - `TextureBinder`: `IndexReuse` core for CPU-only entry identities. Each texture
   version gets its own descriptor, retired with its texture through Graphics
   retirement; not a slot-reuse strategy owner.
