@@ -69,6 +69,8 @@ public:
 
   OXGN_VRTX_API auto OnFrameStart(
     frame::SequenceNumber sequence, frame::Slot slot) -> void;
+  //! Lets go of what is kept for a view that is gone.
+  OXGN_VRTX_API auto RemoveViewState(ViewId view_id) -> void;
   OXGN_VRTX_API auto CloseFramePublications() noexcept -> void;
   OXGN_VRTX_API auto PrepareLocalRequests(const FrameShadowInputs& inputs)
     -> void;

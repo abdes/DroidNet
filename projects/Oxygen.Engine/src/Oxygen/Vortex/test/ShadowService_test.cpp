@@ -63,6 +63,7 @@
 #include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
 #include <Oxygen/Vortex/Shadows/Types/Generated.ShadowContracts.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowFrameData.h>
+#include <Oxygen/Vortex/Shadows/Types/ShadowReceiverView.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowUseError.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
 #include <Oxygen/Vortex/Types/LightingFrameBindings.h>
@@ -839,6 +840,63 @@ NOLINT_TEST_F(
 
 //! Shadow depth reads draws, transforms, materials and world-position offsets
 //! through the view's draw publication; without it, it draws nothing.
+//! Each scene that is opened makes a view, and leaves with it.
+NOLINT_TEST_F(ShadowServiceBehaviorTest, ViewThatIsGoneLeavesNothingBehind)
+{
+  auto service = ShadowService(*renderer_);
+  service.OnFrameStart(
+    oxygen::frame::SequenceNumber { 1U }, oxygen::frame::Slot { 0U });
+  const auto resolved_view = MakePerspectiveResolvedView();
+  auto selection = FrameLightSelection {};
+  selection.directional_lights = {
+    FrameDirectionalLightSelection {
+      .source_node = {},
+      .direction = { 0.0F, -1.0F, -1.0F },
+      .illuminance_lux = 100.0F,
+      .shadow_flags = kDirectionalLightShadowFlagCastsShadows,
+      .cascade_count = 2U,
+    },
+  };
+  constexpr auto kExtent = 64U;
+  auto depth_desc = oxygen::graphics::TextureDesc {};
+  depth_desc.width = kExtent;
+  depth_desc.height = kExtent;
+  depth_desc.format = oxygen::Format::kDepth32;
+  depth_desc.debug_name = "ViewThatIsGone.SceneDepth";
+  depth_desc.is_shader_resource = true;
+  const auto scene_depth = graphics_->CreateTexture(depth_desc);
+  graphics_->GetResourceRegistry().Register(scene_depth);
+  const auto frame = oxygen::vortex::PreparedSceneFrame {};
+  auto view = oxygen::vortex::PreparedViewShadowInput {};
+  view.view_id = oxygen::ViewId { 17U };
+  view.resolved_view = oxygen::observer_ptr { &resolved_view };
+  view.prepared_scene = oxygen::observer_ptr { &frame };
+  const auto views = std::array { view };
+  auto recorder = graphics_->AcquireCommandRecorder(
+    graphics_->QueueKeyFor(oxygen::graphics::QueueRole::kGraphics),
+    "ViewThatIsGone");
+  service.RenderShadowDepths({
+    .frame_light_set = &selection,
+    .active_views = views,
+    .preparation_views = {},
+    .view_recorder = oxygen::observer_ptr { &*recorder },
+    .receivers = oxygen::vortex::shadows::ShadowReceiverView {
+      .view_id = view.view_id,
+      .scene_depth = oxygen::observer_ptr<const oxygen::graphics::Texture> {
+        scene_depth.get(),
+      },
+      .scene_depth_srv = oxygen::ShaderVisibleIndex { 5U },
+      .viewport = { 0.0F, 0.0F, kExtent, kExtent },
+      .near_plane = 0.1F,
+    },
+  });
+  ASSERT_TRUE(service.InspectReceiverFit(view.view_id).has_value());
+
+  service.RemoveViewState(view.view_id);
+
+  EXPECT_FALSE(service.InspectReceiverFit(view.view_id).has_value());
+}
+
 NOLINT_TEST_F(ShadowServiceBehaviorTest, ShadowDepthNeedsTheViewDrawPublication)
 {
   using oxygen::vortex::shadows::ShadowDepthPass;

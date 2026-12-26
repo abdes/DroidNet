@@ -3184,6 +3184,12 @@ void SceneRenderer::RemoveViewState(const ViewId view_id,
   if (gpu_debug_primitive_pass_) {
     gpu_debug_primitive_pass_->RemoveView(view_id);
   }
+  if (ground_grid_pass_) {
+    ground_grid_pass_->RemoveView(view_id);
+  }
+  if (shadows_) {
+    shadows_->RemoveViewState(view_id);
+  }
   InvalidatePublishedViewFrameBindings();
   exposure_product_layouts_.erase(view_state_handle);
   scene_color_pool_->RemoveView(view_id);

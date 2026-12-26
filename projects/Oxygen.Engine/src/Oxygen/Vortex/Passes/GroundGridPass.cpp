@@ -336,6 +336,11 @@ auto GroundGridPass::ComputeInvViewProj(const RenderContext& ctx) const
   return glm::inverse(proj * view_no_trans);
 }
 
+auto GroundGridPass::RemoveView(const ViewId view_id) -> void
+{
+  smooth_states_by_view_.erase(view_id);
+}
+
 auto GroundGridPass::ComputeGridOffset(
   PassConstants& constants, const RenderContext& ctx) -> bool
 {

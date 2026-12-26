@@ -18,6 +18,7 @@
 #include <Oxygen/Graphics/Common/Types/ResourceViewType.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Upload/Errors.h>
+#include <Oxygen/Vortex/Upload/RingBufferStaging.h>
 #include <Oxygen/Vortex/Upload/StagingProvider.h>
 #include <Oxygen/Vortex/Upload/UploadCoordinator.h>
 #include <Oxygen/Vortex/Upload/UploadPolicy.h>
@@ -27,6 +28,7 @@
 using oxygen::SizeBytes;
 using oxygen::frame::Slot;
 using oxygen::frame::SlotCount;
+using oxygen::vortex::upload::RingBufferStaging;
 using oxygen::vortex::upload::StagingProvider;
 using oxygen::vortex::upload::UploadError;
 
@@ -415,6 +417,36 @@ NOLINT_TEST_F(RingBufferStagingTest, ExplicitTrimShrinksGrownBuffer)
     oxygen::graphics::BufferUsage::kConstant);
 
   GfxPtr()->Flush();
+}
+
+//! Loading a scene makes the ring large, and each frame uses a little of it.
+//! It gives the memory back all the same, unless frames keep using much of it.
+NOLINT_TEST_F(RingBufferStagingTest, RingShrinksWhenFramesUseLittleOfIt)
+{
+  constexpr auto kLoaded
+    = 4U * RingBufferStaging::kDefaultInitialPartitionBytes.get();
+  constexpr auto kLittle = std::uint64_t { 4096U };
+  constexpr auto kFrames = 130U;
+  const auto provider = MakeRingBuffer(SlotCount { 1U }, 16U);
+  ASSERT_NE(provider, nullptr);
+  auto fence = std::uint64_t { 0U };
+  const auto run_frames = [&](const std::uint64_t bytes) -> void {
+    for (auto frame = 0U; frame < kFrames; ++frame) {
+      provider->RetireCompleted(
+        oxygen::vortex::upload::internal::UploaderTagFactory::Get(),
+        oxygen::graphics::FenceValue { ++fence });
+      SimulateStagingFrameStart(Slot { 0U });
+      ASSERT_TRUE(provider->Allocate(SizeBytes { bytes }, "frame").has_value());
+    }
+  };
+  ASSERT_TRUE(provider->Allocate(SizeBytes { kLoaded }, "load").has_value());
+
+  run_frames(kLoaded / 2U);
+  EXPECT_GE(provider->GetStats().current_buffer_size, kLoaded);
+
+  run_frames(kLittle);
+  EXPECT_EQ(provider->GetStats().current_buffer_size,
+    RingBufferStaging::kDefaultInitialPartitionBytes.get());
 }
 
 /*!

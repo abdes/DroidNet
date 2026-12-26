@@ -211,6 +211,10 @@ while an earlier frame may still read it.
   `TransientConstantBuffer` as root-CBV records bound by GPU address. Both place
   records with `StagingProvider::AllocateAligned` (stride or 256-byte placement)
   and recycle with the ring's frame slot.
+- **Size of the ring.** It grows when a frame needs more, such as when a scene
+  is loaded. When 120 frames in a row need at most a quarter of it, it shrinks
+  to twice of what they needed. It does not wait for a frame without any use,
+  since each frame has records in it.
 - **Texture staging.** `SubmitTexture2D` and `SubmitTexture3D` place their
   staging with `AllocateAligned` at `placement_alignment` (512 bytes, the D3D12
   placed-footprint rule). The planner aligns region offsets relative to the

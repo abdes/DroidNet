@@ -626,6 +626,12 @@ auto ShadowService::InspectPointShadowSurfaces(const ViewId view_id) const
     : std::span<const std::shared_ptr<graphics::Texture>> {};
 }
 
+auto ShadowService::RemoveViewState(const ViewId view_id) -> void
+{
+  receiver_fit_pass_->RemoveView(view_id);
+  contact_depth_pass_->RemoveView(view_id);
+}
+
 auto ShadowService::InspectReceiverFit(const ViewId view_id) const
   -> std::optional<shadows::ShadowReceiverFitPass::Inspection>
 {
