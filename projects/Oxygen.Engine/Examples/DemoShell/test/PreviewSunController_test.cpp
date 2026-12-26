@@ -28,14 +28,14 @@ NOLINT_TEST(
 {
   auto scene = std::make_shared<scene::Scene>("InspectCandidate");
   auto hidden = scene->CreateNode("Hidden Directional");
-  ASSERT_TRUE(hidden.AttachLight(std::make_unique<scene::DirectionalLight>()));
+  ASSERT_TRUE(hidden.GetLight<scene::DirectionalLight>().Attach());
   ASSERT_TRUE(
     hidden.GetFlags().SetLocalValue(scene::SceneNodeFlags::kVisible, false));
   scene->Update();
   auto visible = scene->CreateNode("PreviewCandidate");
-  auto light = std::make_unique<scene::DirectionalLight>();
-  light->SetIntensityLux(1000.0F);
-  ASSERT_TRUE(visible.AttachLight(std::move(light)));
+  auto light = scene::DirectionalLightSettings {};
+  light.intensity_lux = 1000.0F;
+  ASSERT_TRUE(visible.GetLight<scene::DirectionalLight>().Attach(light));
 
   auto controller = PreviewSunController {};
   const auto sources = controller.InspectSources(*scene);
@@ -65,10 +65,10 @@ NOLINT_TEST(
 {
   auto scene = std::make_shared<scene::Scene>("InspectBlocker");
   auto node = scene->CreateNode("Authored Hidden Sun");
-  auto light = std::make_unique<scene::DirectionalLight>();
-  light->Common().affects_world = false;
-  light->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
-  ASSERT_TRUE(node.AttachLight(std::move(light)));
+  auto light = scene::DirectionalLightSettings {};
+  light.common.affects_world = false;
+  light.atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary;
+  ASSERT_TRUE(node.GetLight<scene::DirectionalLight>().Attach(light));
   ASSERT_TRUE(
     node.GetFlags().SetLocalValue(scene::SceneNodeFlags::kVisible, false));
   scene->Update();
@@ -117,7 +117,7 @@ NOLINT_TEST(PreviewSunController, DisabledDoesNotInjectOrPromote)
   EXPECT_TRUE(scene->GetRootNodes().empty());
   EXPECT_EQ(controller.GetStatus(), PreviewSunStatus::kDisabled);
   auto node = scene->CreateNode("Directional");
-  ASSERT_TRUE(node.AttachLight(std::make_unique<scene::DirectionalLight>()));
+  ASSERT_TRUE(node.GetLight<scene::DirectionalLight>().Attach());
   controller.Update(*scene, false);
   EXPECT_FALSE(controller.GetSun().IsAlive());
   const auto node_light = node.GetLightAs<scene::DirectionalLight>();
@@ -173,12 +173,12 @@ NOLINT_TEST(PreviewSunController, AuthoredSunBlocksEvenWhenInactiveOrHidden)
     const auto child = scene->CreateChildNode(parent, "Authored Sun");
     ASSERT_HAS_VALUE(child);
     auto node = *child;
-    auto light = std::make_unique<scene::DirectionalLight>();
-    light->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
+    auto light = scene::DirectionalLightSettings {};
+    light.atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary;
 
-    light->SetIntensityLux(0.0F);
-    light->Common().affects_world = state != 1;
-    ASSERT_TRUE(node.AttachLight(std::move(light)));
+    light.intensity_lux = 0.0F;
+    light.common.affects_world = state != 1;
+    ASSERT_TRUE(node.GetLight<scene::DirectionalLight>().Attach(light));
     if (state == 2) {
       ASSERT_TRUE(
         node.GetFlags().SetLocalValue(scene::SceneNodeFlags::kVisible, false));
@@ -204,14 +204,14 @@ NOLINT_TEST(PreviewSunController, ReusesAndRestoresAnUntaggedDirectionalExactly)
 {
   auto scene = std::make_shared<scene::Scene>("AuthoredLighting");
   auto node = scene->CreateNode("Directional");
-  auto light = std::make_unique<scene::DirectionalLight>();
-  light->Common().affects_world = false;
-  light->Common().casts_shadows = false;
-  light->Common().shadow.bias = 0.08F;
-  light->Common().color_rgb = { 0.2F, 0.4F, 0.6F };
+  auto light = scene::DirectionalLightSettings {};
+  light.common.affects_world = false;
+  light.common.casts_shadows = false;
+  light.common.shadow.bias = 0.08F;
+  light.common.color_rgb = { 0.2F, 0.4F, 0.6F };
 
-  light->SetIntensityLux(1000.0F);
-  ASSERT_TRUE(node.AttachLight(std::move(light)));
+  light.intensity_lux = 1000.0F;
+  ASSERT_TRUE(node.GetLight<scene::DirectionalLight>().Attach(light));
   node.GetTransform().SetLocalPosition({ 3.0F, 7.0F, 11.0F });
   node.GetTransform().SetLocalRotation(
     glm::angleAxis(0.3F, glm::vec3 { 0.0F, 0.0F, 1.0F }));
@@ -272,10 +272,10 @@ NOLINT_TEST(PreviewSunController, ExplicitAtmosphereRolesBlockEvenWhenInactive)
        }) {
     auto scene = std::make_shared<scene::Scene>("AuthoredRole");
     auto node = scene->CreateNode("Role");
-    auto light = std::make_unique<scene::DirectionalLight>();
-    light->Common().affects_world = false;
-    light->SetAtmosphereLightSlot(slot);
-    ASSERT_TRUE(node.AttachLight(std::move(light)));
+    auto light = scene::DirectionalLightSettings {};
+    light.common.affects_world = false;
+    light.atmosphere_light_slot = slot;
+    ASSERT_TRUE(node.GetLight<scene::DirectionalLight>().Attach(light));
     ASSERT_TRUE(
       node.GetFlags().SetLocalValue(scene::SceneNodeFlags::kVisible, false));
     scene->Update();
@@ -295,14 +295,14 @@ NOLINT_TEST(
 {
   auto scene = std::make_shared<scene::Scene>("VisibleSource");
   auto hidden = scene->CreateNode("Hidden");
-  ASSERT_TRUE(hidden.AttachLight(std::make_unique<scene::DirectionalLight>()));
+  ASSERT_TRUE(hidden.GetLight<scene::DirectionalLight>().Attach());
   ASSERT_TRUE(
     hidden.GetFlags().SetLocalValue(scene::SceneNodeFlags::kVisible, false));
   scene->Update();
   auto visible = scene->CreateNode("Visible");
-  auto light = std::make_unique<scene::DirectionalLight>();
-  light->SetIntensityLux(0.0F);
-  ASSERT_TRUE(visible.AttachLight(std::move(light)));
+  auto light = scene::DirectionalLightSettings {};
+  light.intensity_lux = 0.0F;
+  ASSERT_TRUE(visible.GetLight<scene::DirectionalLight>().Attach(light));
   auto controller = PreviewSunController {};
   controller.Update(*scene, true);
   EXPECT_EQ(controller.GetSun().GetHandle(), visible.GetHandle());
@@ -331,8 +331,8 @@ NOLINT_TEST(
   auto scene = std::make_shared<scene::Scene>("SelectSource");
   auto first = scene->CreateNode("First");
   auto second = scene->CreateNode("Second");
-  ASSERT_TRUE(first.AttachLight(std::make_unique<scene::DirectionalLight>()));
-  ASSERT_TRUE(second.AttachLight(std::make_unique<scene::DirectionalLight>()));
+  ASSERT_TRUE(first.GetLight<scene::DirectionalLight>().Attach());
+  ASSERT_TRUE(second.GetLight<scene::DirectionalLight>().Attach());
   auto controller = PreviewSunController {};
   controller.Update(*scene, true);
   EXPECT_EQ(controller.GetSun().GetHandle(), first.GetHandle());
@@ -361,8 +361,7 @@ NOLINT_TEST(
     == scene::AtmosphereLightSlot::kPrimary);
   EXPECT_EQ(scene->GetRootNodes().size(), 2U);
   auto duplicate = scene->CreateNode("First");
-  ASSERT_TRUE(
-    duplicate.AttachLight(std::make_unique<scene::DirectionalLight>()));
+  ASSERT_TRUE(duplicate.GetLight<scene::DirectionalLight>().Attach());
   controller.Update(*scene, true, "First");
   EXPECT_EQ(controller.GetStatus(), PreviewSunStatus::kSourceUnavailable);
   EXPECT_FALSE(controller.GetSun().IsAlive());
@@ -376,8 +375,7 @@ NOLINT_TEST(
   controller.Update(*scene, true);
   const auto injected = controller.GetSun();
   auto authored = scene->CreateNode("Directional");
-  ASSERT_TRUE(
-    authored.AttachLight(std::make_unique<scene::DirectionalLight>()));
+  ASSERT_TRUE(authored.GetLight<scene::DirectionalLight>().Attach());
   controller.Update(*scene, true);
   EXPECT_FALSE(injected.IsAlive());
   EXPECT_EQ(controller.GetSun().GetHandle(), authored.GetHandle());
@@ -390,16 +388,17 @@ NOLINT_TEST(PreviewSunController, ProfileChangesDoNotReplaceTheAuthoredSnapshot)
 {
   auto scene = std::make_shared<scene::Scene>("ProfileChange");
   auto node = scene->CreateNode("Directional");
-  ASSERT_TRUE(node.AttachLight(std::make_unique<scene::DirectionalLight>()));
+  ASSERT_TRUE(node.GetLight<scene::DirectionalLight>().Attach());
   auto controller = PreviewSunController {};
   controller.Update(*scene, true);
   const auto node_light = node.GetLightAs<scene::DirectionalLight>();
   ASSERT_HAS_VALUE(node_light);
   const auto& light = node_light.value().get();
-  ASSERT_TRUE(node.EditLight<scene::DirectionalLight>([](auto& candidate) {
-    candidate.Common().affects_world = false;
-    candidate.SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kSecondary);
-  }));
+  auto candidate
+    = node.GetLightAs<scene::DirectionalLight>()->get().GetSettings();
+  candidate.common.affects_world = false;
+  candidate.atmosphere_light_slot = scene::AtmosphereLightSlot::kSecondary;
+  ASSERT_TRUE(node.GetLight<scene::DirectionalLight>().Set(candidate));
   controller.Update(*scene, true);
   EXPECT_TRUE(light.Common().affects_world);
 
@@ -422,17 +421,16 @@ NOLINT_TEST(PreviewSunController, NewAuthoredSunDisablesTheTemporarySun)
     auto untagged = scene::SceneNode {};
     if (reuse) {
       untagged = scene->CreateNode("Untagged");
-      ASSERT_TRUE(
-        untagged.AttachLight(std::make_unique<scene::DirectionalLight>()));
+      ASSERT_TRUE(untagged.GetLight<scene::DirectionalLight>().Attach());
     }
     auto controller = PreviewSunController {};
     controller.Update(*scene, true);
     const auto preview = controller.GetSun();
     auto authored = scene->CreateNode("Authored Sun");
-    auto light = std::make_unique<scene::DirectionalLight>();
-    light->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kSecondary);
+    auto light = scene::DirectionalLightSettings {};
+    light.atmosphere_light_slot = scene::AtmosphereLightSlot::kSecondary;
 
-    ASSERT_TRUE(authored.AttachLight(std::move(light)));
+    ASSERT_TRUE(authored.GetLight<scene::DirectionalLight>().Attach(light));
     controller.Update(*scene, true);
     EXPECT_EQ(controller.GetStatus(), PreviewSunStatus::kBlockedByAuthoredSun);
     EXPECT_FALSE(controller.GetSun().IsAlive());
@@ -455,10 +453,10 @@ NOLINT_TEST(
   controller.Update(*scene, true);
   auto preview = controller.GetSun();
   auto authored = scene->CreateNode("Late Authored Sun");
-  auto light = std::make_unique<scene::DirectionalLight>();
+  auto light = scene::DirectionalLightSettings {};
 
-  light->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kSecondary);
-  ASSERT_TRUE(authored.AttachLight(std::move(light)));
+  light.atmosphere_light_slot = scene::AtmosphereLightSlot::kSecondary;
+  ASSERT_TRUE(authored.GetLight<scene::DirectionalLight>().Attach(light));
   scene->SyncObservers();
   const auto sync_count = scene->GetMutationDispatchCounters().sync_calls;
 
@@ -496,10 +494,10 @@ NOLINT_TEST(PreviewSunController, YieldedInjectionRecoversIfBlockerDisappears)
   controller.Update(*scene, true);
   auto preview = controller.GetSun();
   auto authored = scene->CreateNode("Short-Lived Authored Sun");
-  auto light = std::make_unique<scene::DirectionalLight>();
+  auto light = scene::DirectionalLightSettings {};
 
-  light->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kSecondary);
-  ASSERT_TRUE(authored.AttachLight(std::move(light)));
+  light.atmosphere_light_slot = scene::AtmosphereLightSlot::kSecondary;
+  ASSERT_TRUE(authored.GetLight<scene::DirectionalLight>().Attach(light));
   controller.YieldToAuthoredSun(*scene);
   ASSERT_FALSE(controller.GetSun().IsAlive());
   ASSERT_TRUE(scene->DestroyNode(authored));
@@ -517,18 +515,18 @@ NOLINT_TEST(PreviewSunController, YieldRestoresBorrowedFlagsWithoutObserverSync)
 {
   auto scene = std::make_shared<scene::Scene>("YieldBorrowed");
   auto candidate = scene->CreateNode("Borrowed Directional");
-  auto original = std::make_unique<scene::DirectionalLight>();
-  original->Common().affects_world = false;
+  auto original = scene::DirectionalLightSettings {};
+  original.common.affects_world = false;
 
-  original->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kNone);
-  ASSERT_TRUE(candidate.AttachLight(std::move(original)));
+  original.atmosphere_light_slot = scene::AtmosphereLightSlot::kNone;
+  ASSERT_TRUE(candidate.GetLight<scene::DirectionalLight>().Attach(original));
   PreviewSunController controller;
   controller.Update(*scene, true);
   auto authored = scene->CreateNode("Late Secondary");
-  auto light = std::make_unique<scene::DirectionalLight>();
+  auto light = scene::DirectionalLightSettings {};
 
-  light->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kSecondary);
-  ASSERT_TRUE(authored.AttachLight(std::move(light)));
+  light.atmosphere_light_slot = scene::AtmosphereLightSlot::kSecondary;
+  ASSERT_TRUE(authored.GetLight<scene::DirectionalLight>().Attach(light));
   const auto sync_count = scene->GetMutationDispatchCounters().sync_calls;
   controller.YieldToAuthoredSun(*scene);
   EXPECT_EQ(scene->GetMutationDispatchCounters().sync_calls, sync_count);
@@ -549,15 +547,15 @@ NOLINT_TEST(PreviewSunController, PreservesLocalLightsAndEnvironment)
 {
   auto scene = std::make_shared<scene::Scene>("LocalLighting");
   auto point = scene->CreateNode("Point");
-  auto point_light = std::make_unique<scene::PointLight>();
-  point_light->Common().affects_world = false;
-  point_light->SetLuminousFluxLm(345.0F);
-  ASSERT_TRUE(point.AttachLight(std::move(point_light)));
+  auto point_light = scene::PointLightSettings {};
+  point_light.common.affects_world = false;
+  point_light.luminous_flux_lm = 345.0F;
+  ASSERT_TRUE(point.GetLight<scene::PointLight>().Attach(point_light));
   auto spot = scene->CreateNode("Spot");
-  auto spot_light = std::make_unique<scene::SpotLight>();
-  spot_light->Common().casts_shadows = false;
-  spot_light->SetLuminousFluxLm(678.0F);
-  ASSERT_TRUE(spot.AttachLight(std::move(spot_light)));
+  auto spot_light = scene::SpotLightSettings {};
+  spot_light.common.casts_shadows = false;
+  spot_light.luminous_flux_lm = 678.0F;
+  ASSERT_TRUE(spot.GetLight<scene::SpotLight>().Attach(spot_light));
   auto environment = std::make_unique<scene::SceneEnvironment>();
   auto& sky = environment->AddSystem<scene::environment::SkyLight>();
   sky.SetEnabled(false);
@@ -589,7 +587,7 @@ NOLINT_TEST(PreviewSunController, HandlesDestroyedReusedNodeAndSceneTransitions)
 {
   auto first = std::make_shared<scene::Scene>("First");
   auto node = first->CreateNode("Directional");
-  ASSERT_TRUE(node.AttachLight(std::make_unique<scene::DirectionalLight>()));
+  ASSERT_TRUE(node.GetLight<scene::DirectionalLight>().Attach());
   auto controller = PreviewSunController {};
   controller.Update(*first, true);
   ASSERT_TRUE(first->DestroyNode(node));

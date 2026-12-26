@@ -6,11 +6,13 @@
 
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 
@@ -25,7 +27,9 @@
 #include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Data/SceneIds.h>
 #include <Oxygen/Data/SurfaceId.h>
-#include <Oxygen/Scene/Light/LightValidation.h>
+#include <Oxygen/Scene/Detail/WriteKey.h>
+#include <Oxygen/Scene/EditError.h>
+#include <Oxygen/Scene/Light/LightCommon.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
 #include <Oxygen/Scene/Scripting/ScriptingComponent.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
@@ -47,11 +51,13 @@ class SceneNode;
 class SceneNodeImpl;
 
 namespace detail {
+  class NodeData;
   class TransformComponent;
   class RenderableComponent;
 } // namespace detail
 
 class Scene;
+enum class AtmosphereLightSlot : std::uint8_t;
 
 //! Lightweight handle to a scene graph node, providing safe API for scene
 //! hierarchy, transformation, etc.
@@ -100,9 +106,15 @@ public:
   //! Forward declaration for Scripting interface.
   //! @see SceneNode::Scripting for full documentation.
   class Scripting;
+  //! Forward declaration for Light interface, one for each kind of light.
+  //! @see SceneNode::Light for full documentation.
+  template <LightType T> class Light;
   //! Forward declaration for Instance interface.
   //! @see SceneNode::Instance for full documentation.
   class Instance;
+
+  // It notes the changes that the interfaces of the node make.
+  template <typename Derived> friend class SubInterfaceBase;
 
   // We make the Scene a friend, so it can invalidate a SceneNode when its
   // data is erased.
@@ -160,8 +172,8 @@ public:
   OXGN_SCN_NDAPI auto GetFlags() & noexcept -> NodeFlags;
   OXGN_SCN_NDAPI auto GetFlags() const& noexcept -> NodeFlags;
   //! A NodeFlags refers to its node, so it cannot come from a temporary.
-  auto GetFlags() && -> NodeFlags = delete;
-  auto GetFlags() const&& -> NodeFlags = delete;
+  [[nodiscard]] auto GetFlags() && -> NodeFlags = delete;
+  [[nodiscard]] auto GetFlags() const&& -> NodeFlags = delete;
 
   //=== Transform Access ===--------------------------------------------------//
 
@@ -169,8 +181,8 @@ public:
   OXGN_SCN_NDAPI auto GetTransform() & noexcept -> Transform;
   OXGN_SCN_NDAPI auto GetTransform() const& noexcept -> Transform;
   //! A Transform refers to its node, so it cannot come from a temporary.
-  auto GetTransform() && -> Transform = delete;
-  auto GetTransform() const&& -> Transform = delete;
+  [[nodiscard]] auto GetTransform() && -> Transform = delete;
+  [[nodiscard]] auto GetTransform() const&& -> Transform = delete;
 
   //=== Renderable Access ===-------------------------------------------------//
 
@@ -179,8 +191,8 @@ public:
   OXGN_SCN_NDAPI auto GetRenderable() & noexcept -> Renderable;
   OXGN_SCN_NDAPI auto GetRenderable() const& noexcept -> Renderable;
   //! A Renderable refers to its node, so it cannot come from a temporary.
-  auto GetRenderable() && -> Renderable = delete;
-  auto GetRenderable() const&& -> Renderable = delete;
+  [[nodiscard]] auto GetRenderable() && -> Renderable = delete;
+  [[nodiscard]] auto GetRenderable() const&& -> Renderable = delete;
 
   //=== Scripting Access ===--------------------------------------------------//
 
@@ -188,8 +200,8 @@ public:
   OXGN_SCN_NDAPI auto GetScripting() & noexcept -> Scripting;
   OXGN_SCN_NDAPI auto GetScripting() const& noexcept -> Scripting;
   //! A Scripting refers to its node, so it cannot come from a temporary.
-  auto GetScripting() && -> Scripting = delete;
-  auto GetScripting() const&& -> Scripting = delete;
+  [[nodiscard]] auto GetScripting() && -> Scripting = delete;
+  [[nodiscard]] auto GetScripting() const&& -> Scripting = delete;
 
   //=== Instance Access ===---------------------------------------------------//
 
@@ -198,8 +210,8 @@ public:
   OXGN_SCN_NDAPI auto GetInstance() & noexcept -> Instance;
   OXGN_SCN_NDAPI auto GetInstance() const& noexcept -> Instance;
   //! An Instance refers to its node, so it cannot come from a temporary.
-  auto GetInstance() && -> Instance = delete;
-  auto GetInstance() const&& -> Instance = delete;
+  [[nodiscard]] auto GetInstance() && -> Instance = delete;
+  [[nodiscard]] auto GetInstance() const&& -> Instance = delete;
 
   //=== Camera Attachment ===-------------------------------------------------//
 
@@ -267,23 +279,29 @@ public:
 
   //=== Light Attachment ===--------------------------------------------------//
 
-  //! Attaches a light component to this SceneNode. If a light already exists,
-  //! this will fail.
-  OXGN_SCN_API auto AttachLight(std::unique_ptr<Component> light,
-    LightValidationError* error = nullptr) noexcept -> bool;
+  //! Gets the interface that gives the node a light of this kind, or changes
+  //! the one that it has.
+  template <LightType T> [[nodiscard]] auto GetLight() & noexcept -> Light<T>
+  {
+    return Light<T>(*this);
+  }
+  template <LightType T>
+  [[nodiscard]] auto GetLight() const& noexcept -> Light<T>
+  {
+    // NOLINTNEXTLINE(*-pro-type-const-cast)
+    return Light<T>(const_cast<SceneNode&>(*this));
+  }
+  //! A Light refers to its node, so it cannot come from a temporary.
+  template <LightType T> auto GetLight() && -> Light<T> = delete;
+  template <LightType T> auto GetLight() const&& -> Light<T> = delete;
 
-  //! Detaches the light component from this SceneNode, if present.
+  //! Takes its light from the node, of whatever kind it is.
   OXGN_SCN_API auto DetachLight() noexcept -> bool;
-
-  //! Replaces the current light component with a new one. If no light exists,
-  //! this acts as attach.
-  OXGN_SCN_API auto ReplaceLight(std::unique_ptr<Component> light,
-    LightValidationError* error = nullptr) noexcept -> bool;
 
   //! Checks if this SceneNode has an attached light component.
   OXGN_SCN_NDAPI auto HasLight() noexcept -> bool;
 
-  //! Gets the attached light as the specified type T.
+  //! Gets the attached light as the specified type T, to read it.
   /*!
    Returns the attached light component as the specified type T if present and
    of the correct type.
@@ -302,48 +320,18 @@ public:
    }
    ```
 
-   @see AttachLight, DetachLight, ReplaceLight
+   @see GetLight, DetachLight
   */
-  template <IsTyped T>
-  auto GetLightAs() noexcept -> std::optional<std::reference_wrapper<const T>>
+  template <LightType T>
+  [[nodiscard]] auto GetLightAs() const noexcept
+    -> std::optional<std::reference_wrapper<const T>>
   {
-    const auto light_opt = GetLight();
+    const auto light_opt = GetLightComponent();
     if (!light_opt) {
       return std::nullopt;
     }
     const auto light = As<T>(light_opt->get());
-    return light ? std::optional { std::cref(std::as_const(*light)) }
-                 : std::nullopt;
-  }
-
-  //! Edit a detached copy and atomically replace the accepted light after
-  //! validation. Mutable references never escape from the attached scene
-  //! component. Returning false from the edit discards the candidate. Accepted
-  //! value edits allocate no component and preserve its composition
-  //! dependencies.
-  template <typename T, typename Edit>
-  auto EditLight(Edit&& edit, LightValidationError* error = nullptr) -> bool
-  {
-    const auto current = GetLightAs<T>();
-    if (!current) {
-      if (error) {
-        *error = {
-          .field = "type",
-          .message = "The node has no light of this type",
-        };
-      }
-      return false;
-    }
-    T candidate(current->get());
-    if constexpr (std::is_same_v<std::invoke_result_t<Edit, T&>, bool>) {
-      if (!std::invoke(std::forward<Edit>(edit), candidate)) {
-        return false;
-      }
-    } else {
-      static_assert(std::is_void_v<std::invoke_result_t<Edit, T&>>);
-      std::invoke(std::forward<Edit>(edit), candidate);
-    }
-    return CommitLightCandidate(candidate, nullptr, true, error);
+    return light ? std::optional { std::cref(*light) } : std::nullopt;
   }
 
   //=== Name Access ===-------------------------------------------------------//
@@ -368,22 +356,29 @@ private:
     -> std::optional<std::reference_wrapper<Component>>;
 
   //! Gets the attached light component if present.
-  OXGN_SCN_NDAPI auto GetLight() noexcept
-    -> std::optional<std::reference_wrapper<Component>>;
+  OXGN_SCN_NDAPI auto GetLightComponent() const noexcept
+    -> std::optional<std::reference_wrapper<const Component>>;
 
-  OXGN_SCN_API auto CommitLight(std::unique_ptr<Component> light, bool replace,
-    LightValidationError* error) noexcept -> bool;
+  //! Notes a change for the next update of the scene, and a new place also for
+  //! those who watch the scene.
+  auto NoteChange(
+    SceneNodeImpl& impl, detail::FlagsChange change) const noexcept -> void;
+  auto NoteChange(
+    SceneNodeImpl& impl, detail::PlaceChange change) const noexcept -> void;
+  auto NoteChange(SceneNodeImpl& impl, detail::LookChange change) const noexcept
+    -> void;
+  auto NoteChange(
+    SceneNodeImpl& impl, detail::LightChange change) const noexcept -> void;
+  auto NoteChange(SceneNodeImpl& impl,
+    const detail::SlotChange& change) const noexcept -> void;
+  auto NoteChange(
+    SceneNodeImpl& /*impl*/, detail::NotNoted /*change*/) const noexcept -> void
+  {
+  }
 
-  OXGN_SCN_API auto CommitLightCandidate(const Component& candidate,
-    std::unique_ptr<Component>* replacement, bool replace,
-    LightValidationError* error) noexcept -> bool;
-
-  //! Notes for the next update of the scene that the flags changed.
-  auto NoteChange(SceneNodeImpl& impl) const noexcept -> void;
-
-  //! Notes for the next update of the scene that the node moved, and for those
-  //! who watch the scene.
-  auto NoteMoved(SceneNodeImpl& impl) const noexcept -> void;
+  //! Says why an edit was refused, in the log and to who asked for it.
+  //! Returns false.
+  auto Refuse(EditError why, EditError* error) const noexcept -> bool;
 
   // Logging for SafeCall errors
   auto LogSafeCallError(const char* reason) const noexcept -> void;
@@ -530,16 +525,90 @@ protected:
   template <typename Validator, typename Func>
   auto SafeCall(Validator validator, Func&& func) const noexcept
   {
-    return SafeCall(
-      static_cast<const Derived*>(this), validator, std::forward<Func>(func));
+    return SafeCall(static_cast<const Derived*>(this), std::move(validator),
+      std::forward<Func>(func));
   }
 
   template <typename Validator, typename Func>
   auto SafeCall(Validator validator, Func&& func) noexcept
   {
-    return SafeCall(
-      static_cast<Derived*>(this), validator, std::forward<Func>(func));
+    return SafeCall(static_cast<Derived*>(this), std::move(validator),
+      std::forward<Func>(func));
   }
+
+  //! Changes the component of the interface. This is the only way to do it.
+  /*!
+   Calls `edit`, a function of the component that asks for a `detail::WriteKey`,
+   and notes the change that it returns. An interface cannot make a key itself,
+   so none of its functions can forget to note what it did.
+
+   @param error Receives why it was refused; may be null.
+   @return False when the node is not valid any more, or the component refused.
+  */
+  template <typename Validator, typename Edited, typename Edit,
+    typename... Args>
+  auto TryWrite(Validator validator, EditError* const error,
+    Edit Edited::* const edit, Args&&... args) noexcept -> bool
+  {
+    using State = Derived::SafeCallState;
+    if (error != nullptr) {
+      *error = {};
+    }
+    const auto validate = [&](State& state) -> std::optional<std::string> {
+      auto why = validator(state);
+      if (why && error != nullptr) {
+        *error = { .field = "node", .message = *why };
+      }
+      return why;
+    };
+    return SafeCall(validate, [&](const State& state) -> bool {
+      const auto result = (state.GetComponent().*edit)(
+        detail::WriteKey {}, std::forward<Args>(args)...);
+      if (const auto& refusal = result.Refusal()) {
+        return node_->Refuse(*refusal, error);
+      }
+      if (const auto& change = result.GetChange()) {
+        node_->NoteChange(*state.node_impl, *change);
+      }
+      return true;
+    });
+  }
+
+  //! The same for who does not ask why it was refused.
+  template <typename Validator, typename Edited, typename Edit,
+    typename... Args>
+  auto Write(Validator validator, Edit Edited::* const edit,
+    Args&&... args) noexcept -> bool
+  {
+    return TryWrite(
+      std::move(validator), nullptr, edit, std::forward<Args>(args)...);
+  }
+
+  //! Gives the node a component, and notes the change that it names.
+  template <detail::IsNoted T, typename... Args>
+  auto AttachComponent(SceneNodeImpl& impl, Args&&... args) -> void
+  {
+    impl.AddComponent<T>(detail::WriteKey {}, std::forward<Args>(args)...);
+    node_->NoteChange(impl, typename T::Change {});
+  }
+
+  //! Takes a component from the node, and notes the change that it names.
+  template <detail::IsNoted T> auto DetachComponent(SceneNodeImpl& impl) -> void
+  {
+    impl.RemoveComponent<T>(detail::WriteKey {});
+    node_->NoteChange(impl, typename T::Change {});
+  }
+
+  //! Exchanges a component of the node, and notes the change that the new one
+  //! names.
+  template <detail::IsNoted Old, detail::IsNoted New, typename... Args>
+  auto ReplaceComponent(SceneNodeImpl& impl, Args&&... args) -> void
+  {
+    impl.ReplaceComponent<Old, New>(
+      detail::WriteKey {}, std::forward<Args>(args)...);
+    node_->NoteChange(impl, typename New::Change {});
+  }
+
   friend Derived;
 };
 
@@ -577,9 +646,13 @@ public:
   //! Replaces all the flags, as when a node is loaded.
   OXGN_SCN_API auto Replace(const Flags& flags) noexcept -> bool;
 
-private:
-  //! Lets \p edit change the flags, and tells the scene.
-  template <typename Edit> auto Change(const Edit& edit) noexcept -> bool;
+  struct SafeCallState {
+    const Scene* scene { nullptr };
+    SceneNode* node = nullptr;
+    SceneNodeImpl* node_impl = nullptr;
+
+    [[nodiscard]] auto GetComponent() const -> detail::NodeData&;
+  };
 };
 
 //==============================================================================
@@ -729,6 +802,11 @@ public:
     SceneNode* node = nullptr;
     SceneNodeImpl* node_impl = nullptr;
     detail::TransformComponent* transform_component = nullptr;
+
+    [[nodiscard]] auto GetComponent() const -> detail::TransformComponent&
+    {
+      return *transform_component;
+    }
   };
 
   // Logging for SafeCall errors
@@ -850,6 +928,11 @@ public:
     const Scene* scene = nullptr;
     SceneNodeImpl* node_impl = nullptr;
     detail::RenderableComponent* renderable = nullptr;
+
+    [[nodiscard]] auto GetComponent() const -> detail::RenderableComponent&
+    {
+      return *renderable;
+    }
   };
 
   // Logging for SafeCall errors
@@ -947,12 +1030,12 @@ public:
     -> EffectiveParametersView;
 
   //! Marks a slot as ready and installs the resolved executable.
-  OXGN_SCN_NDAPI auto MarkSlotReady(const Slot& slot,
+  OXGN_SCN_API auto MarkSlotReady(const Slot& slot,
     std::shared_ptr<const scripting::ScriptExecutable> executable) noexcept
     -> bool;
 
   //! Marks a slot as compilation-failed and disables execution.
-  OXGN_SCN_NDAPI auto MarkSlotCompilationFailed(
+  OXGN_SCN_API auto MarkSlotCompilationFailed(
     const Slot& slot, std::string diagnostic_message) noexcept -> bool;
 
   struct SafeCallState {
@@ -960,15 +1043,228 @@ public:
     const Scene* scene = nullptr;
     SceneNodeImpl* node_impl = nullptr;
     ScriptingComponent* scripting = nullptr;
+
+    [[nodiscard]] auto GetComponent() const -> ScriptingComponent&
+    {
+      return *scripting;
+    }
   };
 
 private:
+  friend class SceneNode; // to give a node scripts, and to take them
+
+  auto Attach() noexcept -> bool;
+  auto Detach() noexcept -> bool;
+
   // Logging for SafeCall errors
   OXGN_SCN_API auto LogSafeCallError(const char* reason) const noexcept -> void;
 
   // Validators for SafeCall operations
   class RequiresScriptingValidator;
   [[nodiscard]] auto RequiresScripting() const -> RequiresScriptingValidator;
+};
+
+//==============================================================================
+// SceneNode::Light Declaration
+//==============================================================================
+
+//! The light of a node, for one kind of light: it is given, exchanged and
+//! changed here, and nowhere else.
+/*!
+ Values that are only right together, such as the two angles of a spot light,
+ are set together. When the light refuses a value it stays as it was, and
+ `error` says why. A light is read with `SceneNode::GetLightAs`.
+
+ ```cpp
+ auto lamp = node.GetLight<PointLight>();
+ lamp.Attach({ .range = 5.0F });
+ lamp.SetColor({ 1.0F, 0.6F, 0.2F });
+ ```
+*/
+template <LightType T>
+class SceneNode::Light : public SubInterfaceBase<SceneNode::Light<T>> {
+  using Base = SubInterfaceBase<SceneNode::Light<T>>;
+
+public:
+  using Settings = T::Settings;
+
+  explicit Light(SceneNode& node) noexcept
+    : Base(node)
+  {
+  }
+
+  //! Gives the node this light. Refused when it has one, of whatever kind.
+  OXGN_SCN_API auto Attach(
+    const Settings& settings = {}, EditError* error = nullptr) noexcept -> bool;
+
+  //! Gives the node this light, in the place of the one that it has, if any.
+  OXGN_SCN_API auto Replace(
+    const Settings& settings, EditError* error = nullptr) noexcept -> bool;
+
+  //! Changes the settings of the light that the node has.
+  OXGN_SCN_API auto Set(
+    const Settings& settings, EditError* error = nullptr) noexcept -> bool;
+
+  //=== What all kinds have ===-----------------------------------------------//
+
+  auto SetAffectsWorld(
+    const bool affects_world, EditError* error = nullptr) noexcept -> bool
+  {
+    return SetCommon(
+      &CommonLightProperties::affects_world, affects_world, error);
+  }
+  auto SetColor(const Vec3& rgb, EditError* error = nullptr) noexcept -> bool
+  {
+    return SetCommon(&CommonLightProperties::color_rgb, rgb, error);
+  }
+  auto SetMobility(
+    const LightMobility mobility, EditError* error = nullptr) noexcept -> bool
+  {
+    return SetCommon(&CommonLightProperties::mobility, mobility, error);
+  }
+  auto SetCastsShadows(
+    const bool casts_shadows, EditError* error = nullptr) noexcept -> bool
+  {
+    return SetCommon(
+      &CommonLightProperties::casts_shadows, casts_shadows, error);
+  }
+  auto SetShadow(
+    const ShadowSettings& shadow, EditError* error = nullptr) noexcept -> bool
+  {
+    return SetCommon(&CommonLightProperties::shadow, shadow, error);
+  }
+  auto SetExposureCompensationEv(
+    const float stops, EditError* error = nullptr) noexcept -> bool
+  {
+    return SetCommon(
+      &CommonLightProperties::exposure_compensation_ev, stops, error);
+  }
+
+  //=== Point and spot lights ===---------------------------------------------//
+
+  auto SetRange(const float range, EditError* error = nullptr) noexcept -> bool
+    requires(!std::same_as<T, DirectionalLight>)
+  {
+    return Change([&](Settings& to) -> void { to.range = range; }, error);
+  }
+  auto SetSourceRadius(const float radius, EditError* error = nullptr) noexcept
+    -> bool
+    requires(!std::same_as<T, DirectionalLight>)
+  {
+    return Change(
+      [&](Settings& to) -> void { to.source_radius = radius; }, error);
+  }
+  auto SetLuminousFluxLm(const float flux, EditError* error = nullptr) noexcept
+    -> bool
+    requires(!std::same_as<T, DirectionalLight>)
+  {
+    return Change(
+      [&](Settings& to) -> void { to.luminous_flux_lm = flux; }, error);
+  }
+
+  //! Both angles together: the inner one is never wider than the outer one.
+  // A pair in the wrong order is refused.
+  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+  auto SetConeAnglesRadians(const float inner, const float outer,
+    EditError* error = nullptr) noexcept -> bool
+    requires std::same_as<T, SpotLight>
+  {
+    return Change(
+      [&](Settings& to) -> void {
+        to.inner_cone_angle_radians = inner;
+        to.outer_cone_angle_radians = outer;
+      },
+      error);
+  }
+
+  //=== Directional lights ===------------------------------------------------//
+
+  auto SetIntensityLux(const float lux, EditError* error = nullptr) noexcept
+    -> bool
+    requires std::same_as<T, DirectionalLight>
+  {
+    return Change([&](Settings& to) -> void { to.intensity_lux = lux; }, error);
+  }
+  auto SetAngularSizeRadians(
+    const float angle, EditError* error = nullptr) noexcept -> bool
+    requires std::same_as<T, DirectionalLight>
+  {
+    return Change(
+      [&](Settings& to) -> void { to.angular_size_radians = angle; }, error);
+  }
+  //! Makes it a light of the sky. Refused when another light is that one.
+  auto SetAtmosphereLightSlot(
+    const AtmosphereLightSlot slot, EditError* error = nullptr) noexcept -> bool
+    requires std::same_as<T, DirectionalLight>
+  {
+    return Change(
+      [&](Settings& to) -> void { to.atmosphere_light_slot = slot; }, error);
+  }
+  auto SetUsePerPixelAtmosphereTransmittance(
+    const bool enabled, EditError* error = nullptr) noexcept -> bool
+    requires std::same_as<T, DirectionalLight>
+  {
+    return Change(
+      [&](Settings& to) -> void {
+        to.use_per_pixel_atmosphere_transmittance = enabled;
+      },
+      error);
+  }
+  auto SetAtmosphereDiskLuminanceScale(
+    const Vec3& scale_rgb, EditError* error = nullptr) noexcept -> bool
+    requires std::same_as<T, DirectionalLight>
+  {
+    return Change(
+      [&](Settings& to) -> void {
+        to.atmosphere_disk_luminance_scale = scale_rgb;
+      },
+      error);
+  }
+  auto SetCascadedShadows(const CascadedShadowSettings& cascades,
+    EditError* error = nullptr) noexcept -> bool
+    requires std::same_as<T, DirectionalLight>
+  {
+    return Change(
+      [&](Settings& to) -> void { to.cascaded_shadows = cascades; }, error);
+  }
+
+  struct SafeCallState {
+    SceneNodeImpl* node_impl = nullptr;
+
+    [[nodiscard]] auto GetComponent() const -> T&
+    {
+      return node_impl->GetComponent<T>();
+    }
+  };
+
+private:
+  friend class SceneNode; // to take a light of any kind
+
+  auto Detach() noexcept -> bool;
+
+  //! Whether no other light of the scene has the slot that these settings ask
+  //! for.
+  auto CanHaveSlot(const Settings& settings, EditError* error) const noexcept
+    -> bool;
+
+  template <typename Edit>
+  auto Change(const Edit& edit, EditError* const error) noexcept -> bool
+  {
+    auto settings = Settings {};
+    if (const auto light = this->node_->template GetLightAs<T>()) {
+      settings = light->get().GetSettings();
+    }
+    edit(settings);
+    return Set(settings, error);
+  }
+
+  template <typename V>
+  auto SetCommon(V CommonLightProperties::* const value, const V& to,
+    EditError* const error) noexcept -> bool
+  {
+    return Change(
+      [&](Settings& settings) -> void { settings.common.*value = to; }, error);
+  }
 };
 
 //==============================================================================

@@ -22,6 +22,7 @@
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Detail/Scene_safecall_impl.h>
+#include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/Internal/IMutationCollector.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/PointLight.h>
@@ -294,10 +295,8 @@ auto Scene::DestroyNode(SceneNode& node) noexcept -> bool
       const auto handle = node.GetHandle();
       const bool had_camera = HasCamera(*state.node_impl);
       const bool had_light = HasLight(*state.node_impl);
-      if (state.node_impl->HasComponent<ScriptingComponent>()) {
-        state.node_impl->GetComponent<ScriptingComponent>()
-          .EmitActiveSlotDeactivations();
-      }
+      NoteActiveSlots(
+        handle, *state.node_impl, detail::SlotChange::Kind::kStopped);
       if (const auto collector = AsMutationCollector(); collector != nullptr) {
         if (had_camera) {
           collector->CollectCameraChanged(handle);
@@ -446,10 +445,8 @@ auto Scene::DestroyNodeHierarchy(SceneNode& root) noexcept -> bool
             return VisitResult::kContinue;
           }
           // Real visit: destroy the node after its children have been destroyed
-          if (node.node_impl->template HasComponent<ScriptingComponent>()) {
-            node.node_impl->template GetComponent<ScriptingComponent>()
-              .EmitActiveSlotDeactivations();
-          }
+          NoteActiveSlots(
+            node.handle, *node.node_impl, detail::SlotChange::Kind::kStopped);
           const bool had_camera = HasCamera(*node.node_impl);
           const bool had_light = HasLight(*node.node_impl);
           if (const auto collector = AsMutationCollector();
@@ -564,6 +561,40 @@ auto Scene::FindAtmosphereLightOwner(const AtmosphereLightSlot slot,
   return owner;
 }
 
+auto Scene::NoteActiveSlots(const NodeHandle& handle, const SceneNodeImpl& impl,
+  const detail::SlotChange::Kind kind) const -> void
+{
+  if (!impl.HasComponent<ScriptingComponent>()) {
+    return;
+  }
+  for (const auto& slot : impl.GetComponent<ScriptingComponent>().Slots()) {
+    if (slot.IsActive()) {
+      NoteChange(
+        handle, detail::SlotChange { .slot = slot.Id(), .kind = kind });
+    }
+  }
+}
+
+auto Scene::NoteChange(
+  const NodeHandle& handle, const detail::SlotChange& change) const -> void
+{
+  const auto collector = AsMutationCollector();
+  if (collector == nullptr) {
+    return;
+  }
+  switch (change.kind) {
+  case detail::SlotChange::Kind::kStarted:
+    collector->CollectScriptSlotActivated(handle, change.slot);
+    return;
+  case detail::SlotChange::Kind::kChanged:
+    collector->CollectScriptSlotChanged(handle, change.slot);
+    return;
+  case detail::SlotChange::Kind::kStopped:
+    collector->CollectScriptSlotDeactivated(handle, change.slot);
+    return;
+  }
+}
+
 auto Scene::ConnectClone(const NodeHandle& clone,
   const std::unordered_map<NodeHandle, NodeHandle>& clones,
   const bool same_scene) -> void
@@ -571,14 +602,15 @@ auto Scene::ConnectClone(const NodeHandle& clone,
   auto& cloned_impl = GetNodeImplRef(clone);
   if (cloned_impl.HasComponent<ScriptingComponent>()) {
     auto& scripting = cloned_impl.GetComponent<ScriptingComponent>();
-    const auto dropped = scripting.RemapNodeBindings(clones, same_scene);
+    const auto dropped
+      = scripting.RemapNodeBindings(detail::WriteKey {}, clones, same_scene);
     if (dropped > 0) {
       LOG_F(WARNING,
         "cloned node '{}' lost {} script node binding(s) that pointed into "
         "another scene",
         cloned_impl.GetName(), dropped);
     }
-    scripting.BindToOwner(clone, AsMutationCollector());
+    NoteActiveSlots(clone, cloned_impl, detail::SlotChange::Kind::kStarted);
   }
 
   if (cloned_impl.HasComponent<DirectionalLight>()) {
@@ -590,7 +622,9 @@ auto Scene::ConnectClone(const NodeHandle& clone,
         "light of cloned node '{}' gave up its atmosphere slot, which another "
         "light of the scene owns",
         cloned_impl.GetName());
-      light.SetAtmosphereLightSlot(AtmosphereLightSlot::kNone);
+      auto settings = light.GetSettings();
+      settings.atmosphere_light_slot = AtmosphereLightSlot::kNone;
+      std::ignore = light.Set(detail::WriteKey {}, settings);
     }
   }
 

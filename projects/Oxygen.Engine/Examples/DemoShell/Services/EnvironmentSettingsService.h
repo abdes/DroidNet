@@ -601,8 +601,8 @@ private:
   auto FindSunLightCandidate() const -> std::optional<scene::SceneNode>;
   auto CaptureSunShadowSettingsFromLight(const scene::DirectionalLight& light)
     -> void;
-  auto ApplySunShadowSettingsToLight(scene::DirectionalLight& light) const
-    -> void;
+  auto ApplySunShadowSettingsToLight(
+    scene::DirectionalLightSettings& light) const -> void;
   [[nodiscard]] auto CaptureAtmosphereCanonicalState() const
     -> AtmosphereCanonicalState;
   [[nodiscard]] auto CaptureSceneAtmosphereCanonicalState() const

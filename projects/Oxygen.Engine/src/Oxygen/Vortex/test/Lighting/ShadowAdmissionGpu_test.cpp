@@ -91,13 +91,12 @@ namespace {
     auto AddPoint(unsigned index) -> scene::SceneNode
     {
       auto node = scene->CreateNode("Admission point " + std::to_string(index));
-      auto light = std::make_unique<scene::PointLight>();
-      light->SetRange(3.0F);
-      light->SetLuminousFluxLm(1.0F);
-      light->Common().casts_shadows = true;
-      light->Common().shadow.resolution_hint
-        = scene::ShadowResolutionHint::kLow;
-      EXPECT_TRUE(node.AttachLight(std::move(light)));
+      auto light = scene::PointLightSettings {};
+      light.range = 3.0F;
+      light.luminous_flux_lm = 1.0F;
+      light.common.casts_shadows = true;
+      light.common.shadow.resolution_hint = scene::ShadowResolutionHint::kLow;
+      EXPECT_TRUE(node.GetLight<scene::PointLight>().Attach(light));
       return node;
     }
   };
@@ -252,14 +251,13 @@ namespace {
     for (unsigned index = 0; index < 3U; ++index) {
       auto light = AddPoint(index);
       light_sources.push_back(light.GetHandle());
-      ASSERT_TRUE(
-        light.EditLight<scene::PointLight>([index](auto& value) -> void {
-          value.Common().shadow.bias = static_cast<float>(index) * 0.25F;
-          if (index == 1U) {
-            value.Common().shadow.resolution_hint
-              = scene::ShadowResolutionHint::kHigh;
-          }
-        }));
+      auto value = light.GetLightAs<scene::PointLight>()->get().GetSettings();
+      value.common.shadow.bias = static_cast<float>(index) * 0.25F;
+      if (index == 1U) {
+        value.common.shadow.resolution_hint
+          = scene::ShadowResolutionHint::kHigh;
+      }
+      ASSERT_TRUE(light.GetLight<scene::PointLight>().Set(value));
     }
     SetSurface(data::MaterialDomain::kOpaque);
     const glm::vec3 extent { 1.0F, 1.3F, 1.6F };
@@ -474,13 +472,13 @@ namespace {
     // Projected spots retain caster slope bias; cube hardware PCF applies
     // its bias on receivers and would no longer exercise this regression.
     auto light = scene->CreateNode("Normal regression spot");
-    auto spot = std::make_unique<scene::SpotLight>();
-    spot->SetRange(3.0F);
-    spot->SetLuminousFluxLm(1.0F);
-    spot->Common().casts_shadows = true;
-    spot->Common().shadow.bias = 0.1F;
-    spot->Common().shadow.resolution_hint = scene::ShadowResolutionHint::kLow;
-    ASSERT_TRUE(light.AttachLight(std::move(spot)));
+    auto spot = scene::SpotLightSettings {};
+    spot.range = 3.0F;
+    spot.luminous_flux_lm = 1.0F;
+    spot.common.casts_shadows = true;
+    spot.common.shadow.bias = 0.1F;
+    spot.common.shadow.resolution_hint = scene::ShadowResolutionHint::kLow;
+    ASSERT_TRUE(light.GetLight<scene::SpotLight>().Attach(spot));
     ASSERT_TRUE(light.GetTransform().SetLocalRotation(
       glm::quat { 0.70710678F, 0.70710678F, 0, 0 }));
     SetSurface(data::MaterialDomain::kOpaque);
@@ -594,13 +592,12 @@ namespace {
     }
     for (unsigned index = 0U; index < 9U; ++index) {
       auto node = scene->CreateNode("Admission spot " + std::to_string(index));
-      auto light = std::make_unique<scene::SpotLight>();
-      light->SetRange(3.0F);
-      light->SetLuminousFluxLm(1.0F);
-      light->Common().casts_shadows = true;
-      light->Common().shadow.resolution_hint
-        = scene::ShadowResolutionHint::kLow;
-      ASSERT_TRUE(node.AttachLight(std::move(light)));
+      auto light = scene::SpotLightSettings {};
+      light.range = 3.0F;
+      light.luminous_flux_lm = 1.0F;
+      light.common.casts_shadows = true;
+      light.common.shadow.resolution_hint = scene::ShadowResolutionHint::kLow;
+      ASSERT_TRUE(node.GetLight<scene::SpotLight>().Attach(light));
       node.GetTransform().SetLocalRotation(
         glm::quat { 0.70710678F, 0.70710678F, 0, 0 });
     }
@@ -667,9 +664,9 @@ namespace {
       for (const bool contact : { false, true, false }) {
         const auto current = light_node.GetLightAs<scene::PointLight>();
         ASSERT_HAS_VALUE(current);
-        auto light = std::make_unique<scene::PointLight>(current->get());
-        light->Common().shadow.contact_shadows = contact;
-        ASSERT_TRUE(light_node.ReplaceLight(std::move(light)));
+        auto shadow = current->get().Common().shadow;
+        shadow.contact_shadows = contact;
+        ASSERT_TRUE(light_node.GetLight<scene::PointLight>().SetShadow(shadow));
         expected_contact = contact;
         ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0.0F, 2U));
         const auto measured = ReadFloatTexture(*probe->color).at(0).at(0);
@@ -681,8 +678,8 @@ namespace {
         }
       }
     }
-    ASSERT_TRUE(light_node.EditLight<scene::PointLight>(
-      [](auto& light) -> void { light.Common().affects_world = false; }));
+    ASSERT_TRUE(
+      light_node.GetLight<scene::PointLight>().SetAffectsWorld(false));
     ASSERT_NO_FATAL_FAILURE(RenderSurface(false, 0.0F, 1U));
     const auto empty
       = renderer_->InspectViewRenderStatus(ViewId { surface_view_id });
@@ -710,11 +707,10 @@ namespace {
       graphics::FramebufferDesc {}.AddColorAttachment(output));
     auto light = AddPoint(0U);
     ASSERT_TRUE(light.GetTransform().SetLocalPosition({ 1.0F, 0.0F, 0.0F }));
-    ASSERT_TRUE(light.EditLight<scene::PointLight>([](auto& candidate) -> void {
-      // Keep the small blocker partly visible through the map filter so the
-      // contact pass has a measurable contribution of its own.
-      candidate.Common().shadow.bias = 1.0F;
-    }));
+    // Keep the small blocker partly visible through the map filter so the
+    // contact pass has a measurable contribution of its own.
+    auto shadow = scene::ShadowSettings { .bias = 1.0F };
+    ASSERT_TRUE(light.GetLight<scene::PointLight>().SetShadow(shadow));
     auto blocker = scene->CreateNode("Contact blocker");
     blocker.GetRenderable().SetGeometry(
       mesh_node.GetRenderable().GetGeometry());
@@ -738,10 +734,8 @@ namespace {
       SetSurface(data::MaterialDomain::kOpaque);
       mesh_flags.SetLocalValue(scene::SceneNodeFlags::kReceivesShadows, true);
       blocker_flags.SetLocalValue(scene::SceneNodeFlags::kCastsShadows, false);
-      ASSERT_TRUE(
-        light.EditLight<scene::PointLight>([](auto& candidate) -> void {
-          candidate.Common().shadow.contact_shadows = false;
-        }));
+      shadow.contact_shadows = false;
+      ASSERT_TRUE(light.GetLight<scene::PointLight>().SetShadow(shadow));
       ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0.0F, 2U));
       const auto unshadowed = ReadFloatTexture(*probe->color).at(center).at(0);
       blocker_flags.SetLocalValue(scene::SceneNodeFlags::kCastsShadows, true);
@@ -749,10 +743,8 @@ namespace {
       const auto baseline = ReadFloatTexture(*probe->color).at(center).at(0);
       ASSERT_GT(baseline, 1.0e-6F);
       EXPECT_LE(baseline, unshadowed);
-      ASSERT_TRUE(
-        light.EditLight<scene::PointLight>([](auto& candidate) -> void {
-          candidate.Common().shadow.contact_shadows = true;
-        }));
+      shadow.contact_shadows = true;
+      ASSERT_TRUE(light.GetLight<scene::PointLight>().SetShadow(shadow));
       ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0.0F, 1U));
       ASSERT_NE(contact_depth, nullptr);
       EXPECT_EQ(contact_depth->GetDescriptor().format, Format::kDepth32);
@@ -830,12 +822,12 @@ namespace {
       is_spot = spot;
       SCOPED_TRACE(spot);
       if (spot) {
-        auto candidate = std::make_unique<scene::SpotLight>();
-        candidate->SetLuminousFluxLm(1.0F);
-        candidate->Common().casts_shadows = true;
-        candidate->Common().shadow.resolution_hint
+        auto candidate = scene::SpotLightSettings {};
+        candidate.luminous_flux_lm = 1.0F;
+        candidate.common.casts_shadows = true;
+        candidate.common.shadow.resolution_hint
           = scene::ShadowResolutionHint::kLow;
-        ASSERT_TRUE(light.ReplaceLight(std::move(candidate)));
+        ASSERT_TRUE(light.GetLight<scene::SpotLight>().Replace(candidate));
         // Rotate local -Y onto the light-to-receiver vector (-2, 0, -1).
         ASSERT_TRUE(light.GetTransform().SetLocalRotation(
           glm::quat { 0.70710678F, 0.31622777F, 0.0F, -0.63245553F }));
@@ -846,11 +838,9 @@ namespace {
         for (const float range : { 3.0F, 4096.0F }) {
           SCOPED_TRACE(range);
           if (spot) {
-            ASSERT_TRUE(light.EditLight<scene::SpotLight>(
-              [range](auto& candidate) -> void { candidate.SetRange(range); }));
+            ASSERT_TRUE(light.GetLight<scene::SpotLight>().SetRange(range));
           } else {
-            ASSERT_TRUE(light.EditLight<scene::PointLight>(
-              [range](auto& candidate) -> void { candidate.SetRange(range); }));
+            ASSERT_TRUE(light.GetLight<scene::PointLight>().SetRange(range));
           }
           auto lit = 0.0F;
           for (const bool casts : { false, true, false }) {
@@ -910,9 +900,9 @@ namespace {
     EXPECT_GT(rejected.last_requested, rejected.last_available);
     EXPECT_LE(rejected.allocated, rejected.limits.total);
     for (auto& extra : extras) {
-      auto disabled = std::make_unique<scene::PointLight>();
-      disabled->Common().affects_world = false;
-      ASSERT_TRUE(extra.ReplaceLight(std::move(disabled)));
+      auto disabled = scene::PointLightSettings {};
+      disabled.common.affects_world = false;
+      ASSERT_TRUE(extra.GetLight<scene::PointLight>().Replace(disabled));
     }
     ASSERT_NO_FATAL_FAILURE(RenderSurface(false, 0.0F, 1U));
     EXPECT_GT(ReadFloatTexture(*probe->color).at(0).at(0), 1.0e-6F);
@@ -935,13 +925,12 @@ namespace {
     }
     for (unsigned index = 0; index < 9; ++index) {
       auto node = scene->CreateNode("Shared spot " + std::to_string(index));
-      auto light = std::make_unique<scene::SpotLight>();
-      light->SetRange(3);
-      light->SetLuminousFluxLm(1);
-      light->Common().casts_shadows = true;
-      light->Common().shadow.resolution_hint
-        = scene::ShadowResolutionHint::kLow;
-      ASSERT_TRUE(node.AttachLight(std::move(light)));
+      auto light = scene::SpotLightSettings {};
+      light.range = 3;
+      light.luminous_flux_lm = 1;
+      light.common.casts_shadows = true;
+      light.common.shadow.resolution_hint = scene::ShadowResolutionHint::kLow;
+      ASSERT_TRUE(node.GetLight<scene::SpotLight>().Attach(light));
       ASSERT_TRUE(node.GetTransform().SetLocalRotation(
         glm::quat { 0.70710678F, 0.70710678F, 0, 0 }));
     }
@@ -1105,12 +1094,12 @@ namespace {
     RetainedShadowReadbackSurvivesUnsubmittedFrameSlotRollovers)
   {
     auto light = scene->CreateNode("Retained capture spot");
-    auto spot = std::make_unique<scene::SpotLight>();
-    spot->SetRange(3);
-    spot->SetLuminousFluxLm(1);
-    spot->Common().casts_shadows = true;
-    spot->Common().shadow.resolution_hint = scene::ShadowResolutionHint::kLow;
-    ASSERT_TRUE(light.AttachLight(std::move(spot)));
+    auto spot = scene::SpotLightSettings {};
+    spot.range = 3;
+    spot.luminous_flux_lm = 1;
+    spot.common.casts_shadows = true;
+    spot.common.shadow.resolution_hint = scene::ShadowResolutionHint::kLow;
+    ASSERT_TRUE(light.GetLight<scene::SpotLight>().Attach(spot));
     ASSERT_TRUE(light.GetTransform().SetLocalRotation(
       glm::quat { 0.70710678F, 0.70710678F, 0, 0 }));
     SetSurface(data::MaterialDomain::kOpaque);
@@ -1254,8 +1243,7 @@ namespace {
                                 .GetCurrentDevice()
                                 ->GetResourceAllocationInfo(0, 1, &native)
                                 .SizeInBytes;
-    ASSERT_TRUE(light.EditLight<scene::PointLight>(
-      [](auto& value) -> void { value.Common().affects_world = false; }));
+    ASSERT_TRUE(light.GetLight<scene::PointLight>().SetAffectsWorld(false));
     enabled = false;
     ASSERT_NO_FATAL_FAILURE(RenderSurface(false, 0, 5));
     Backend().Flush();

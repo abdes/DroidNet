@@ -648,17 +648,17 @@ auto AddAtmosphereDirectionalLight(oxygen::scene::Scene& scene,
     : scene.CreateNode(std::string(name));
   EXPECT_TRUE(node.IsAlive());
   node.GetTransform().SetLocalRotation(options.local_rotation);
-  auto light = std::make_unique<oxygen::scene::DirectionalLight>();
-  light->Common().affects_world = true;
-  light->SetAngularSizeRadians(options.angular_size);
-  light->SetAtmosphereLightSlot(options.slot);
-  light->SetUsePerPixelAtmosphereTransmittance(
-    options.use_per_pixel_transmittance);
-  light->SetAtmosphereDiskLuminanceScale(options.disk_scale);
-  light->Common().color_rgb = options.color_rgb;
-  light->SetIntensityLux(options.illuminance_lux);
-  light->CascadedShadows().cascade_count = options.cascade_count;
-  EXPECT_TRUE(node.AttachLight(std::move(light)));
+  auto light = oxygen::scene::DirectionalLightSettings {};
+  light.common.affects_world = true;
+  light.angular_size_radians = options.angular_size;
+  light.atmosphere_light_slot = options.slot;
+  light.use_per_pixel_atmosphere_transmittance
+    = options.use_per_pixel_transmittance;
+  light.atmosphere_disk_luminance_scale = options.disk_scale;
+  light.common.color_rgb = options.color_rgb;
+  light.intensity_lux = options.illuminance_lux;
+  light.cascaded_shadows.cascade_count = options.cascade_count;
+  EXPECT_TRUE(node.GetLight<oxygen::scene::DirectionalLight>().Attach(light));
 
   return node;
 }
@@ -1647,10 +1647,8 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
       .illuminance_lux = 20000.0F,
     });
   EXPECT_FALSE(
-    second.EditLight<oxygen::scene::DirectionalLight>([](auto& light) -> auto {
-      light.SetAtmosphereLightSlot(
-        oxygen::scene::AtmosphereLightSlot::kPrimary);
-    }));
+    second.GetLight<oxygen::scene::DirectionalLight>().SetAtmosphereLightSlot(
+      oxygen::scene::AtmosphereLightSlot::kPrimary));
   ASSERT_TRUE(scene->ReparentNode(second, first, true));
   scene->Update();
 
@@ -1858,10 +1856,8 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
   EXPECT_EQ(
     service.InspectAtmosphereState().stable_revision, base_stable_revision);
 
-  ASSERT_TRUE(
-    primary.EditLight<oxygen::scene::DirectionalLight>([](auto& light) -> auto {
-      light.SetUsePerPixelAtmosphereTransmittance(true);
-    }));
+  ASSERT_TRUE(primary.GetLight<oxygen::scene::DirectionalLight>()
+      .SetUsePerPixelAtmosphereTransmittance(true));
   scene->SyncObservers();
 
   std::ignore = oxygen::graphics::testing::SubmitCommands(*graphics_,
@@ -1976,18 +1972,16 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
 
   // Reassigning the atmosphere role.
   ASSERT_TRUE(
-    primary.EditLight<oxygen::scene::DirectionalLight>([](auto& light) -> void {
-      light.SetAtmosphereLightSlot(AtmosphereLightSlot::kSecondary);
-    }));
+    primary.GetLight<oxygen::scene::DirectionalLight>().SetAtmosphereLightSlot(
+      AtmosphereLightSlot::kSecondary));
   apply_edit();
   EXPECT_FALSE(slot_enabled(0U));
   EXPECT_TRUE(slot_enabled(1U));
   EXPECT_NE(capture_key(), lit_key);
 
   ASSERT_TRUE(
-    primary.EditLight<oxygen::scene::DirectionalLight>([](auto& light) -> void {
-      light.SetAtmosphereLightSlot(AtmosphereLightSlot::kNone);
-    }));
+    primary.GetLight<oxygen::scene::DirectionalLight>().SetAtmosphereLightSlot(
+      AtmosphereLightSlot::kNone));
   apply_edit();
   EXPECT_FALSE(slot_enabled(0U));
   EXPECT_FALSE(slot_enabled(1U));
@@ -4479,9 +4473,9 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
     .SetEnabled(true);
   const auto make_sun = [&] -> oxygen::scene::SceneNode {
     auto node = scene->CreateNode("Sun");
-    auto light = std::make_unique<oxygen::scene::DirectionalLight>();
-    light->SetAtmosphereLightSlot(oxygen::scene::AtmosphereLightSlot::kPrimary);
-    EXPECT_TRUE(node.AttachLight(std::move(light)));
+    auto light = oxygen::scene::DirectionalLightSettings {};
+    light.atmosphere_light_slot = oxygen::scene::AtmosphereLightSlot::kPrimary;
+    EXPECT_TRUE(node.GetLight<oxygen::scene::DirectionalLight>().Attach(light));
     return node;
   };
   auto sun = make_sun();

@@ -182,15 +182,8 @@ auto SceneNode::Transform::CleanValidator() const -> CleanTransformValidator
 auto SceneNode::Transform::SetLocalTransform(const Vec3& position,
   const Quat& rotation, const Vec3& scale) noexcept -> bool
 {
-  return SafeCall(BasicValidator(), [&](const SafeCallState& state) -> bool {
-    DCHECK_EQ_F(state.node, node_, "mismatched state - different nodes");
-    DCHECK_NOTNULL_F(state.node_impl);
-    DCHECK_NOTNULL_F(state.transform_component);
-
-    state.transform_component->SetLocalTransform(position, rotation, scale);
-    state.node->NoteMoved(*state.node_impl);
-    return true;
-  });
+  return Write(BasicValidator(), &detail::TransformComponent::SetLocalTransform,
+    position, rotation, scale);
 }
 
 /*!
@@ -200,15 +193,8 @@ auto SceneNode::Transform::SetLocalTransform(const Vec3& position,
 auto SceneNode::Transform::SetLocalPosition(const Vec3& position) noexcept
   -> bool
 {
-  return SafeCall(BasicValidator(), [&](const SafeCallState& state) -> bool {
-    DCHECK_EQ_F(state.node, node_, "mismatched state - different nodes");
-    DCHECK_NOTNULL_F(state.node_impl);
-    DCHECK_NOTNULL_F(state.transform_component);
-
-    state.transform_component->SetLocalPosition(position);
-    state.node->NoteMoved(*state.node_impl);
-    return true;
-  });
+  return Write(
+    BasicValidator(), &detail::TransformComponent::SetLocalPosition, position);
 }
 
 /*!
@@ -218,15 +204,8 @@ auto SceneNode::Transform::SetLocalPosition(const Vec3& position) noexcept
 auto SceneNode::Transform::SetLocalRotation(const Quat& rotation) noexcept
   -> bool
 {
-  return SafeCall(BasicValidator(), [&](const SafeCallState& state) -> bool {
-    DCHECK_EQ_F(state.node, node_, "mismatched state - different nodes");
-    DCHECK_NOTNULL_F(state.node_impl);
-    DCHECK_NOTNULL_F(state.transform_component);
-
-    state.transform_component->SetLocalRotation(rotation);
-    state.node->NoteMoved(*state.node_impl);
-    return true;
-  });
+  return Write(
+    BasicValidator(), &detail::TransformComponent::SetLocalRotation, rotation);
 }
 
 /*!
@@ -235,15 +214,8 @@ auto SceneNode::Transform::SetLocalRotation(const Quat& rotation) noexcept
 */
 auto SceneNode::Transform::SetLocalScale(const Vec3& scale) noexcept -> bool
 {
-  return SafeCall(BasicValidator(), [&](const SafeCallState& state) -> bool {
-    DCHECK_EQ_F(state.node, node_, "mismatched state - different nodes");
-    DCHECK_NOTNULL_F(state.node_impl);
-    DCHECK_NOTNULL_F(state.transform_component);
-
-    state.transform_component->SetLocalScale(scale);
-    state.node->NoteMoved(*state.node_impl);
-    return true;
-  });
+  return Write(
+    BasicValidator(), &detail::TransformComponent::SetLocalScale, scale);
 }
 
 /*!
@@ -305,16 +277,8 @@ auto SceneNode::Transform::GetLocalScale() const noexcept -> std::optional<Vec3>
 auto SceneNode::Transform::Translate(
   const Vec3& offset, const bool local) noexcept -> bool
 {
-  return SafeCall(
-    BasicValidator(), [&](const SafeCallState& state) noexcept -> bool {
-      DCHECK_EQ_F(state.node, node_, "mismatched state - different nodes");
-      DCHECK_NOTNULL_F(state.node_impl);
-      DCHECK_NOTNULL_F(state.transform_component);
-
-      state.transform_component->Translate(offset, local);
-      state.node->NoteMoved(*state.node_impl);
-      return true;
-    });
+  return Write(
+    BasicValidator(), &detail::TransformComponent::Translate, offset, local);
 }
 
 /*!
@@ -326,16 +290,8 @@ auto SceneNode::Transform::Translate(
 auto SceneNode::Transform::Rotate(
   const Quat& rotation, const bool local) noexcept -> bool
 {
-  return SafeCall(
-    BasicValidator(), [&](const SafeCallState& state) noexcept -> bool {
-      DCHECK_EQ_F(state.node, node_, "mismatched state - different nodes");
-      DCHECK_NOTNULL_F(state.node_impl);
-      DCHECK_NOTNULL_F(state.transform_component);
-
-      state.transform_component->Rotate(rotation, local);
-      state.node->NoteMoved(*state.node_impl);
-      return true;
-    });
+  return Write(
+    BasicValidator(), &detail::TransformComponent::Rotate, rotation, local);
 }
 
 /*!
@@ -344,16 +300,8 @@ auto SceneNode::Transform::Rotate(
 */
 auto SceneNode::Transform::Scale(const Vec3& scale_factor) noexcept -> bool
 {
-  return SafeCall(
-    BasicValidator(), [&](const SafeCallState& state) noexcept -> bool {
-      DCHECK_EQ_F(state.node, node_, "mismatched state - different nodes");
-      DCHECK_NOTNULL_F(state.node_impl);
-      DCHECK_NOTNULL_F(state.transform_component);
-
-      state.transform_component->Scale(scale_factor);
-      state.node->NoteMoved(*state.node_impl);
-      return true;
-    });
+  return Write(
+    BasicValidator(), &detail::TransformComponent::Scale, scale_factor);
 }
 
 /*!
@@ -443,18 +391,11 @@ auto SceneNode::Transform::GetWorldScale() const noexcept -> std::optional<Vec3>
 auto SceneNode::Transform::LookAt(
   const Vec3& target_position, const Vec3& up_direction) noexcept -> bool
 {
-  return SafeCall(BasicValidator(), [&](const SafeCallState& state) -> bool {
-    // Get current world position from cached data
-    const auto world_pos = GetWorldPosition();
-    if (!world_pos) {
-      return false;
-    }
-
-    const auto look_rotation = transforms::LookRotation(
-      { .forward = target_position - *world_pos, .up = up_direction });
-
-    state.transform_component->SetLocalRotation(look_rotation);
-    state.node->NoteMoved(*state.node_impl);
-    return true;
-  });
+  // Get current world position from cached data
+  const auto world_pos = GetWorldPosition();
+  if (!world_pos) {
+    return false;
+  }
+  return SetLocalRotation(transforms::LookRotation(
+    { .forward = target_position - *world_pos, .up = up_direction }));
 }

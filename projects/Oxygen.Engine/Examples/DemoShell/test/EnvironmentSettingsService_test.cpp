@@ -33,6 +33,7 @@
 #include <Oxygen/Core/Types/PostProcess.h>
 #include <Oxygen/Data/PakFormat_world.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Environment/Background.h>
 #include <Oxygen/Scene/Environment/Fog.h>
 #include <Oxygen/Scene/Environment/LocalFogVolume.h>
@@ -80,19 +81,18 @@ namespace {
     {
       auto node = scene.CreateNode(std::string(name));
       EXPECT_TRUE(node.IsAlive());
-      EXPECT_TRUE(
-        node.AttachLight(std::make_unique<scene::DirectionalLight>()));
+      EXPECT_TRUE(node.GetLight<scene::DirectionalLight>().Attach());
       auto light = node.GetLightAs<scene::DirectionalLight>();
       EXPECT_TRUE(light.has_value());
       if (light.has_value()) {
-        EXPECT_TRUE(
-          node.EditLight<scene::DirectionalLight>([&](auto& candidate) -> auto {
-            candidate.SetAtmosphereLightSlot(is_sun_light
-                ? scene::AtmosphereLightSlot::kPrimary
-                : scene::AtmosphereLightSlot::kNone);
-            candidate.Common().affects_world = true;
-            candidate.Common().casts_shadows = false;
-          }));
+        auto candidate
+          = node.GetLightAs<scene::DirectionalLight>()->get().GetSettings();
+        candidate.atmosphere_light_slot = is_sun_light
+          ? scene::AtmosphereLightSlot::kPrimary
+          : scene::AtmosphereLightSlot::kNone;
+        candidate.common.affects_world = true;
+        candidate.common.casts_shadows = false;
+        EXPECT_TRUE(node.GetLight<scene::DirectionalLight>().Set(candidate));
       }
       return node;
     }
@@ -300,15 +300,16 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
     if (!light.has_value()) {
       FAIL() << "Expected light to contain a value";
     }
-    ASSERT_TRUE(authored_sun.EditLight<scene::DirectionalLight>(
-      [&](auto& candidate) -> auto {
-        candidate.Common().affects_world = enabled;
-        candidate.Common().color_rgb = { 0.25F, 0.5F, 0.75F };
-        candidate.SetIntensityLux(4321.0F);
-        candidate.SetAngularSizeRadians(0.02F);
-        candidate.SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
-        candidate.SetUsePerPixelAtmosphereTransmittance(true);
-      }));
+    auto candidate
+      = authored_sun.GetLightAs<scene::DirectionalLight>()->get().GetSettings();
+    candidate.common.affects_world = enabled;
+    candidate.common.color_rgb = { 0.25F, 0.5F, 0.75F };
+    candidate.intensity_lux = 4321.0F;
+    candidate.angular_size_radians = 0.02F;
+    candidate.atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary;
+    candidate.use_per_pixel_atmosphere_transmittance = true;
+    ASSERT_TRUE(
+      authored_sun.GetLight<scene::DirectionalLight>().Set(candidate));
     const auto casts_shadows = [&] -> std::optional<bool> {
       const auto flags = authored_sun.GetFlags().Get();
       return flags.transform([](const auto& present) -> bool {
@@ -356,9 +357,8 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
   }
 
   ASSERT_TRUE(
-    primary.EditLight<scene::DirectionalLight>([&](auto& candidate) -> auto {
-      candidate.SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
-    }));
+    primary.GetLight<scene::DirectionalLight>().SetAtmosphereLightSlot(
+      scene::AtmosphereLightSlot::kPrimary));
 
   service_.OnSceneActivated(*scene);
 
@@ -395,8 +395,7 @@ NOLINT_TEST_F(
   EXPECT_EQ(scene->GetEnvironmentAuthoringRevision(), before + 1U);
   service_.ApplyPendingChanges();
   EXPECT_EQ(scene->GetEnvironmentAuthoringRevision(), before + 1U);
-  ASSERT_TRUE(sun.EditLight<scene::DirectionalLight>(
-    [](auto& light) -> auto { light.SetIntensityLux(2500.0F); }));
+  ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().SetIntensityLux(2500.0F));
   scene->Update();
   scene->SyncObservers();
   EXPECT_EQ(scene->GetEnvironmentAuthoringRevision(), before + 1U);
@@ -412,8 +411,8 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
   if (!first_light.has_value()) {
     FAIL() << "Expected first_light to contain a value";
   }
-  ASSERT_TRUE(first_sun.EditLight<scene::DirectionalLight>(
-    [&](auto& candidate) -> auto { candidate.SetIntensityLux(4321.0F); }));
+  ASSERT_TRUE(
+    first_sun.GetLight<scene::DirectionalLight>().SetIntensityLux(4321.0F));
   service_.OnSceneActivated(*first_scene);
   service_.SetRuntimeConfig(EnvironmentRuntimeConfig {
     .scene = observer_ptr { first_scene.get() },
@@ -430,23 +429,20 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
   if (!second_sun.has_value()) {
     FAIL() << "Expected second_sun to contain a value";
   }
-  ASSERT_TRUE(
-    second_sun->AttachLight(std::make_unique<scene::DirectionalLight>()));
+  ASSERT_TRUE(second_sun->GetLight<scene::DirectionalLight>().Attach());
   auto second_light = second_sun->GetLightAs<scene::DirectionalLight>();
   if (!second_light.has_value()) {
     FAIL() << "Expected second_light to contain a value";
   }
-  ASSERT_TRUE(second_sun->EditLight<scene::DirectionalLight>(
-    [&](auto& candidate) -> auto {
-      candidate.SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
-    }));
+  ASSERT_TRUE(
+    second_sun->GetLight<scene::DirectionalLight>().SetAtmosphereLightSlot(
+      scene::AtmosphereLightSlot::kPrimary));
 
-  ASSERT_TRUE(second_sun->EditLight<scene::DirectionalLight>(
-    [&](auto& candidate) -> auto {
-      candidate.Common().affects_world = false;
-      candidate.Common().casts_shadows = false;
-      candidate.SetIntensityLux(8765.0F);
-    }));
+  auto candidate = second_light->get().GetSettings();
+  candidate.common.affects_world = false;
+  candidate.common.casts_shadows = false;
+  candidate.intensity_lux = 8765.0F;
+  ASSERT_TRUE(second_sun->GetLight<scene::DirectionalLight>().Set(candidate));
 
   // No transform update or environment block precedes this activation.
   service_.OnSceneActivated(*second_scene);
@@ -513,11 +509,11 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
   if (!first_light.has_value()) {
     FAIL() << "Expected first_light to contain a value";
   }
-  ASSERT_TRUE(
-    first_sun.EditLight<scene::DirectionalLight>([&](auto& candidate) -> auto {
-      candidate.Common().affects_world = false;
-      candidate.SetIntensityLux(4321.0F);
-    }));
+  auto candidate
+    = first_sun.GetLightAs<scene::DirectionalLight>()->get().GetSettings();
+  candidate.common.affects_world = false;
+  candidate.intensity_lux = 4321.0F;
+  ASSERT_TRUE(first_sun.GetLight<scene::DirectionalLight>().Set(candidate));
   service_.OnSceneActivated(*first_scene);
   EXPECT_FALSE(first_light->get().Common().affects_world);
   EXPECT_FALSE(first_light->get().Common().casts_shadows);
@@ -548,11 +544,12 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
   if (!second_light.has_value()) {
     FAIL() << "Expected second_light to contain a value";
   }
+  auto second_settings
+    = second_sun.GetLightAs<scene::DirectionalLight>()->get().GetSettings();
+  second_settings.common.affects_world = false;
+  second_settings.intensity_lux = 8765.0F;
   ASSERT_TRUE(
-    second_sun.EditLight<scene::DirectionalLight>([&](auto& candidate) -> auto {
-      candidate.Common().affects_world = false;
-      candidate.SetIntensityLux(8765.0F);
-    }));
+    second_sun.GetLight<scene::DirectionalLight>().Set(second_settings));
 
   service_.OnSceneActivated(*second_scene);
   EXPECT_FALSE(second_light->get().Common().affects_world);
@@ -590,16 +587,14 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
   if (!light.has_value()) {
     FAIL() << "Expected light to contain a value";
   }
-  ASSERT_TRUE(sun.EditLight<scene::DirectionalLight>(
-    [&](auto& candidate) -> auto { candidate.SetIntensityLux(4321.0F); }));
+  ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().SetIntensityLux(4321.0F));
   service_.OnSceneActivated(*scene);
   service_.SetRuntimeConfig(EnvironmentRuntimeConfig {
     .scene = observer_ptr { scene.get() },
     .force_environment_override = false,
   });
   const auto previous_epoch = service_.GetEpoch();
-  ASSERT_TRUE(sun.EditLight<scene::DirectionalLight>(
-    [&](auto& candidate) -> auto { candidate.SetIntensityLux(8765.0F); }));
+  ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().SetIntensityLux(8765.0F));
 
   service_.RequestResync();
   service_.SyncFromSceneIfNeeded();
@@ -650,12 +645,10 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
   auto scene = MakeScene("DemoShell.InvalidMultiSun");
   auto first = CreateDirectionalLightNode(*scene, "SunA", true);
   auto second = CreateDirectionalLightNode(*scene, "SunB", false);
-  scene::LightValidationError error;
-  EXPECT_FALSE(second.EditLight<scene::DirectionalLight>(
-    [](auto& light) -> auto {
-      light.SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
-    },
-    &error));
+  scene::EditError error;
+  EXPECT_FALSE(
+    second.GetLight<scene::DirectionalLight>().SetAtmosphereLightSlot(
+      scene::AtmosphereLightSlot::kPrimary, &error));
   EXPECT_EQ(error.conflicting_node, first.GetHandle());
   EXPECT_NE(error.message.find("SunA"), std::string::npos);
   EXPECT_NO_THROW(service_.OnSceneActivated(*scene));
@@ -1854,8 +1847,8 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
   settings->SetBool("env.sky_sphere.enabled", true);
   auto scene = MakeScene("Preview.SceneOnly");
   auto candidate = CreateDirectionalLightNode(*scene, "Candidate", false);
-  ASSERT_TRUE(candidate.EditLight<scene::DirectionalLight>(
-    [](auto& light) -> auto { light.SetIntensityLux(1234.0F); }));
+  ASSERT_TRUE(
+    candidate.GetLight<scene::DirectionalLight>().SetIntensityLux(1234.0F));
   service_.OnSceneActivated(*scene);
   service_.SetRuntimeConfig(EnvironmentRuntimeConfig {
     .scene = observer_ptr { scene.get() },
@@ -1914,8 +1907,8 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
   settings->SetFloat("env.sun.shadow.bias", 0.03F);
   auto scene = MakeScene("Preview.Custom");
   auto candidate = CreateDirectionalLightNode(*scene, "Candidate", false);
-  ASSERT_TRUE(candidate.EditLight<scene::DirectionalLight>(
-    [](auto& light) -> auto { light.SetIntensityLux(1234.0F); }));
+  ASSERT_TRUE(
+    candidate.GetLight<scene::DirectionalLight>().SetIntensityLux(1234.0F));
   service_.OnSceneActivated(*scene);
   service_.SetRuntimeConfig(EnvironmentRuntimeConfig {
     .scene = observer_ptr { scene.get() },
@@ -2137,8 +2130,8 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
   auto loaded = MakeScene("Loaded");
   auto candidate
     = CreateDirectionalLightNode(*loaded, "OnlyDirectional", false);
-  ASSERT_TRUE(candidate.EditLight<scene::DirectionalLight>(
-    [](auto& light) -> auto { light.SetIntensityLux(1234.0F); }));
+  ASSERT_TRUE(
+    candidate.GetLight<scene::DirectionalLight>().SetIntensityLux(1234.0F));
   service_.OnSceneActivated(*loaded);
   // A pending rebind must preserve the profile until runtime config is
   // refreshed.
@@ -2219,9 +2212,8 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
       // Primary is occupied until preview yields; a stored Secondary source
       // still asks the preview controller to restore authored lighting.
       ASSERT_TRUE(
-        authored.EditLight<scene::DirectionalLight>([](auto& light) -> auto {
-          light.SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kSecondary);
-        }));
+        authored.GetLight<scene::DirectionalLight>().SetAtmosphereLightSlot(
+          scene::AtmosphereLightSlot::kSecondary));
       const auto sync_count = scene->GetMutationDispatchCounters().sync_calls;
       scene->SyncObservers();
 
@@ -2232,9 +2224,8 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
       EXPECT_FALSE(service.CanEnablePreviewSun());
       EXPECT_TRUE(preview->IsAlive()); // Topology is unchanged during dispatch.
       ASSERT_TRUE(
-        authored.EditLight<scene::DirectionalLight>([](auto& light) -> auto {
-          light.SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
-        }));
+        authored.GetLight<scene::DirectionalLight>().SetAtmosphereLightSlot(
+          scene::AtmosphereLightSlot::kPrimary));
       scene->SyncObservers();
       const auto primary
         = scene->GetDirectionalLightResolver().ResolvePrimarySun();
@@ -2280,8 +2271,7 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
   EXPECT_EQ(scene->GetRootNodes().size(), 1U);
   EXPECT_EQ(service_.GetSunSourceDescription(),
     "Preview sun: Late Candidate (scene directional)");
-  ASSERT_TRUE(
-    candidate.ReplaceLight(std::make_unique<scene::DirectionalLight>()));
+  ASSERT_TRUE(candidate.GetLight<scene::DirectionalLight>().Replace({}));
   scene->SyncObservers();
   service_.ApplyPendingChanges();
   EXPECT_TRUE(service_.IsPreviewSunActive());
@@ -2313,15 +2303,13 @@ NOLINT_TEST_F(EnvironmentSettingsServiceTest,
     });
     service.ApplyPendingChanges();
     auto unrelated = first->CreateNode("Old Scene Mutation");
-    ASSERT_TRUE(
-      unrelated.AttachLight(std::make_unique<scene::DirectionalLight>()));
+    ASSERT_TRUE(unrelated.GetLight<scene::DirectionalLight>().Attach());
     first->SyncObservers();
     EXPECT_TRUE(service.IsPreviewSunActive());
     EXPECT_EQ(second->GetRootNodes().size(), 1U);
   }
   auto after_destroy = second->CreateNode("After Service Destruction");
-  ASSERT_TRUE(
-    after_destroy.AttachLight(std::make_unique<scene::DirectionalLight>()));
+  ASSERT_TRUE(after_destroy.GetLight<scene::DirectionalLight>().Attach());
   EXPECT_NO_THROW(second->SyncObservers());
 }
 

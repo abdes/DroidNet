@@ -32,6 +32,7 @@
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/HostModule.h>
+#include <Oxygen/Host/HostViews.h>
 #include <Oxygen/Host/HostWindow.h>
 #include <Oxygen/ImGui/ImGuiModule.h>
 #include <Oxygen/OxCo/Co.h>
@@ -203,7 +204,7 @@ auto MainModule::EnsureCameraSpotLight() -> void
   }
 
   if (camera_spot_light_.IsAlive() && !camera_spot_light_.HasLight()) {
-    auto light = std::make_unique<scene::SpotLight>();
+    auto light = scene::SpotLightSettings {};
     CHECK_NOTNULL_F(settings_service_);
     const auto intensity = settings_service_->GetSpotlightIntensity();
     const auto range = settings_service_->GetSpotlightRange();
@@ -213,18 +214,20 @@ auto MainModule::EnsureCameraSpotLight() -> void
     const auto enabled = settings_service_->GetSpotlightEnabled();
     const auto casts_shadows = settings_service_->GetSpotlightCastsShadows();
 
-    light->Common().affects_world = enabled;
-    light->Common().color_rgb = color;
-    light->SetLuminousFluxLm(intensity);
-    light->Common().mobility = scene::LightMobility::kRealtime;
-    light->Common().casts_shadows = casts_shadows;
-    light->SetRange(range);
+    light.common.affects_world = enabled;
+    light.common.color_rgb = color;
+    light.luminous_flux_lm = intensity;
+    light.common.mobility = scene::LightMobility::kRealtime;
+    light.common.casts_shadows = casts_shadows;
+    light.range = range;
     const float clamped_inner = std::min(inner_cone, outer_cone);
     const float clamped_outer = std::max(inner_cone, outer_cone);
-    light->SetConeAnglesRadians(clamped_inner, clamped_outer);
-    light->SetSourceRadius(0.0F);
+    light.inner_cone_angle_radians = clamped_inner;
+    light.outer_cone_angle_radians = clamped_outer;
+    light.source_radius = 0.0F;
 
-    const bool attached = camera_spot_light_.ReplaceLight(std::move(light));
+    const bool attached
+      = camera_spot_light_.GetLight<scene::SpotLight>().Replace(light);
     CHECK_F(attached, "Failed to attach SpotLight to CameraSpotLight");
   }
 }

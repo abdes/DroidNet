@@ -377,20 +377,20 @@ struct MixedExposureBenchmarkScene {
   }
 
   result.key_light = scene.CreateNode("KeyLight");
-  auto spot = std::make_unique<scene::SpotLight>();
-  spot->Common().affects_world = true;
-  spot->Common().casts_shadows = true;
-  spot->Common().color_rgb = {
+  auto spot = scene::SpotLightSettings {};
+  spot.common.affects_world = true;
+  spot.common.casts_shadows = true;
+  spot.common.color_rgb = {
     1.0F,
     .98F,
     .95F,
   };
-  spot->SetLuminousFluxLm(5000.0F);
-  spot->SetRange(250.0F);
-  spot->SetSourceRadius(.4F);
-  spot->SetInnerConeAngleRadians(glm::radians(35.0F));
-  spot->SetOuterConeAngleRadians(glm::radians(45.0F));
-  CHECK_F(result.key_light.AttachLight(std::move(spot)));
+  spot.luminous_flux_lm = 5000.0F;
+  spot.range = 250.0F;
+  spot.source_radius = .4F;
+  spot.inner_cone_angle_radians = glm::radians(35.0F);
+  spot.outer_cone_angle_radians = glm::radians(45.0F);
+  CHECK_F(result.key_light.GetLight<scene::SpotLight>().Attach(spot));
   result.key_light.GetTransform().SetLocalPosition({
     3.0F,
     3.0F,
@@ -411,18 +411,18 @@ struct MixedExposureBenchmarkScene {
       glm::normalize(glm::cross(space::move::Forward, key_direction))));
 
   result.fill_light = scene.CreateNode("FillLight");
-  auto point = std::make_unique<scene::PointLight>();
-  point->Common().affects_world = true;
-  point->Common().casts_shadows = true;
-  point->Common().color_rgb = {
+  auto point = scene::PointLightSettings {};
+  point.common.affects_world = true;
+  point.common.casts_shadows = true;
+  point.common.color_rgb = {
     .7F,
     .85F,
     1.0F,
   };
-  point->SetLuminousFluxLm(2000.0F);
-  point->SetRange(300.0F);
-  point->SetSourceRadius(.2F);
-  CHECK_F(result.fill_light.AttachLight(std::move(point)));
+  point.luminous_flux_lm = 2000.0F;
+  point.range = 300.0F;
+  point.source_radius = .2F;
+  CHECK_F(result.fill_light.GetLight<scene::PointLight>().Attach(point));
   result.fill_light.GetTransform().SetLocalPosition({
     -2.0F,
     2.0F,
@@ -430,13 +430,13 @@ struct MixedExposureBenchmarkScene {
   });
 
   result.sun = scene.CreateNode("AtmosphereProofSun");
-  auto sun = std::make_unique<scene::DirectionalLight>();
-  sun->SetIntensityLux(110000.0F);
-  sun->SetAtmosphereLightSlot(oxygen::scene::AtmosphereLightSlot::kPrimary);
+  auto sun = scene::DirectionalLightSettings {};
+  sun.intensity_lux = 110000.0F;
+  sun.atmosphere_light_slot = oxygen::scene::AtmosphereLightSlot::kPrimary;
 
-  sun->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
-  sun->Common().casts_shadows = true;
-  CHECK_F(result.sun.AttachLight(std::move(sun)));
+  sun.atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary;
+  sun.common.casts_shadows = true;
+  CHECK_F(result.sun.GetLight<scene::DirectionalLight>().Attach(sun));
   const auto sun_direction = glm::normalize(glm::vec3 {
     0.0F,
     .5F,

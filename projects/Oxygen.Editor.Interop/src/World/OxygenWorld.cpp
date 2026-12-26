@@ -280,12 +280,13 @@ namespace Oxygen::Interop::World {
 
     //! Enqueues attaching `light`, which `MakeDirectionalLight`,
     //! `MakePointLight` or `MakeSpotLight` built and validated.
+    template <typename T>
     static void EnqueueAttachLight(EngineContext^ context, System::Guid nodeId,
-      std::unique_ptr<oxygen::Component> light)
+      const typename T::Settings& light)
     {
       const auto target = RequireNodeForCommand(context, nodeId, "AttachLight");
       target.module.Enqueue(
-        std::make_unique<AttachLightCommand>(target.node, std::move(light)));
+        std::make_unique<AttachLightCommand<T>>(target.node, light));
     }
 
     static void EnqueueDetachLight(EngineContext^ context, System::Guid nodeId)
@@ -1308,13 +1309,13 @@ namespace Oxygen::Interop::World {
       .transition_fraction = transitionFraction,
       .distance_fadeout_fraction = distanceFadeoutFraction,
     };
-    std::unique_ptr<oxygen::scene::DirectionalLight> light;
+    oxygen::scene::DirectionalLightSettings light;
     try {
       light = interop::MakeDirectionalLight(values);
     } catch (const std::invalid_argument& error) {
       throw gcnew System::ArgumentException(gcnew System::String(error.what()));
     }
-    EnqueueAttachLight(context_, nodeId, std::move(light));
+    EnqueueAttachLight<oxygen::scene::DirectionalLight>(context_, nodeId, light);
   }
 
   void OxygenWorld::AttachPointLight(System::Guid nodeId, float luminousFluxLumens,
@@ -1330,13 +1331,13 @@ namespace Oxygen::Interop::World {
       .range = range,
       .source_radius = sourceRadius,
     };
-    std::unique_ptr<oxygen::scene::PointLight> light;
+    oxygen::scene::PointLightSettings light;
     try {
       light = interop::MakePointLight(values);
     } catch (const std::invalid_argument& error) {
       throw gcnew System::ArgumentException(gcnew System::String(error.what()));
     }
-    EnqueueAttachLight(context_, nodeId, std::move(light));
+    EnqueueAttachLight<oxygen::scene::PointLight>(context_, nodeId, light);
   }
 
   void OxygenWorld::AttachSpotLight(System::Guid nodeId, float luminousFluxLumens,
@@ -1357,13 +1358,13 @@ namespace Oxygen::Interop::World {
       .inner_cone_angle_radians = innerConeAngleRadians,
       .outer_cone_angle_radians = outerConeAngleRadians,
     };
-    std::unique_ptr<oxygen::scene::SpotLight> light;
+    oxygen::scene::SpotLightSettings light;
     try {
       light = interop::MakeSpotLight(values);
     } catch (const std::invalid_argument& error) {
       throw gcnew System::ArgumentException(gcnew System::String(error.what()));
     }
-    EnqueueAttachLight(context_, nodeId, std::move(light));
+    EnqueueAttachLight<oxygen::scene::SpotLight>(context_, nodeId, light);
   }
 
   void OxygenWorld::DetachLight(System::Guid nodeId) {

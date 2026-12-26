@@ -99,9 +99,9 @@ struct LampScene {
     auto lamp = scene->CreateNode("Lamp");
     auto bulb_node = scene->CreateChildNode(lamp, "Bulb");
     Assert::IsTrue(bulb_node.has_value());
-    (void)bulb_node->AttachLight(std::make_unique<oxygen::scene::PointLight>());
+    (void)bulb_node->GetLight<oxygen::scene::PointLight>().Attach();
     auto desk = scene->CreateNode("Desk");
-    (void)desk.AttachLight(std::make_unique<oxygen::scene::PointLight>());
+    (void)desk.GetLight<oxygen::scene::PointLight>().Attach();
     auto impl = lamp.GetImpl();
     Assert::IsTrue(impl.has_value());
     impl->get().AddComponent<oxygen::scene::SceneInstanceComponent>(nullptr,

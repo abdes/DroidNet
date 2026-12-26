@@ -2936,19 +2936,19 @@ auto EnvironmentSettingsService::CaptureSunShadowSettingsFromLight(
 }
 
 auto EnvironmentSettingsService::ApplySunShadowSettingsToLight(
-  scene::DirectionalLight& light) const -> void
+  scene::DirectionalLightSettings& light) const -> void
 {
-  light.SetAngularSizeRadians(
-    std::max(sun_source_angle_deg_ * kDegToRad, 0.0F));
-  light.SetAtmosphereLightSlot(static_cast<scene::AtmosphereLightSlot>(
+  light.angular_size_radians
+    = std::max(sun_source_angle_deg_ * kDegToRad, 0.0F);
+  light.atmosphere_light_slot = static_cast<scene::AtmosphereLightSlot>(
     std::clamp(GetSunAtmosphereLightSlot(),
       static_cast<int>(scene::AtmosphereLightSlot::kNone),
-      static_cast<int>(scene::AtmosphereLightSlot::kSecondary))));
-  light.SetUsePerPixelAtmosphereTransmittance(
-    sun_use_per_pixel_atmosphere_transmittance_);
-  light.SetAtmosphereDiskLuminanceScale(sun_atmosphere_disk_luminance_scale_);
+      static_cast<int>(scene::AtmosphereLightSlot::kSecondary)));
+  light.use_per_pixel_atmosphere_transmittance
+    = sun_use_per_pixel_atmosphere_transmittance_;
+  light.atmosphere_disk_luminance_scale = sun_atmosphere_disk_luminance_scale_;
 
-  auto& shadow = light.Common().shadow;
+  auto& shadow = light.common.shadow;
   shadow.bias = sun_shadow_bias_;
   shadow.normal_bias = sun_shadow_normal_bias_;
   shadow.resolution_hint = static_cast<scene::ShadowResolutionHint>(
@@ -2966,7 +2966,7 @@ auto EnvironmentSettingsService::ApplySunShadowSettingsToLight(
   csm.distribution_exponent = sun_shadow_distribution_exponent_;
   csm.transition_fraction = sun_shadow_transition_fraction_;
   csm.distance_fadeout_fraction = sun_shadow_distance_fadeout_fraction_;
-  light.CascadedShadows() = scene::CanonicalizeCascadedShadowSettings(csm);
+  light.cascaded_shadows = scene::CanonicalizeCascadedShadowSettings(csm);
 }
 
 auto EnvironmentSettingsService::ApplyPendingChanges() -> void
@@ -3039,18 +3039,20 @@ auto EnvironmentSettingsService::ApplyPendingChanges() -> void
     const ScopeGuard finish_apply_sun(
       [this] noexcept { preview_reconciling_ = false; });
     UpdateSunLightCandidate();
-    if (sun_light_available_) {
-      const bool accepted = sun_light_node_.EditLight<scene::DirectionalLight>(
-        [this](auto& light) {
-          ApplySunShadowSettingsToLight(light);
-          auto& common = light.Common();
-          common.affects_world = sun_enabled_;
-          common.casts_shadows = sun_enabled_;
-          light.SetIntensityLux(sun_illuminance_lx_);
-          common.color_rgb = sun_use_temperature_
-            ? KelvinToLinearRgb(sun_temperature_kelvin_)
-            : sun_color_rgb_;
-        });
+    if (const auto current
+      = sun_light_node_.GetLightAs<scene::DirectionalLight>();
+      sun_light_available_ && current.has_value()) {
+      auto light = current->get().GetSettings();
+      ApplySunShadowSettingsToLight(light);
+      auto& common = light.common;
+      common.affects_world = sun_enabled_;
+      common.casts_shadows = sun_enabled_;
+      light.intensity_lux = sun_illuminance_lx_;
+      common.color_rgb = sun_use_temperature_
+        ? KelvinToLinearRgb(sun_temperature_kelvin_)
+        : sun_color_rgb_;
+      const bool accepted
+        = sun_light_node_.GetLight<scene::DirectionalLight>().Set(light);
       if (accepted && sun_enabled_) {
         const auto sun_dir
           = DirectionFromAzimuthElevation(sun_azimuth_deg_, sun_elevation_deg_);

@@ -188,13 +188,13 @@ use this layout. LP16/LP17 are removed fields, not reserved bytes.
 
 ### Atomic authoring and source assignment
 
-`SceneNode::EditLight<T>` validates a detached stack candidate, then copies only
-its properties into the existing component. Failed edits preserve component
-identity, values and mutation notifications. Accepted edits use the existing
-Scene observer collection. Ordinary value edits allocate no replacement
-component and do not rescan slot ownership; a changed assignment checks all
-stored lights, including hidden and inactive owners, and names any conflicting
-node.
+`SceneNode::GetLight<T>` gives the interface that sets the properties of a
+light, one by one or all together, and validates them as a whole first. Failed
+edits preserve component identity, values and mutation notifications. Accepted
+edits use the existing Scene observer collection. Ordinary value edits allocate
+no replacement component and do not rescan slot ownership; a changed assignment
+checks all stored lights, including hidden and inactive owners, and names any
+conflicting node.
 
 Script `light_update(table)`, editor command validation and Interop property
 batches follow the same whole-candidate rule. The environment Primary picker

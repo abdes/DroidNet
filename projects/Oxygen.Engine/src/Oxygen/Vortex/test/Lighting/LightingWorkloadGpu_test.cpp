@@ -9,10 +9,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <memory>
 #include <span>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include <Oxygen/Base/ObserverPtr.h>
@@ -91,10 +89,10 @@ namespace {
     {
       for (unsigned i = 0U; i < count; ++i) {
         auto node = scene->CreateNode("Grid view light " + std::to_string(i));
-        auto light = std::make_unique<scene::PointLight>();
-        light->SetRange(10000.0F);
-        light->SetLuminousFluxLm(100.0F);
-        ASSERT_TRUE(node.AttachLight(std::move(light)));
+        auto light = scene::PointLightSettings {};
+        light.range = 10000.0F;
+        light.luminous_flux_lm = 100.0F;
+        ASSERT_TRUE(node.GetLight<scene::PointLight>().Attach(light));
       }
     }
     //! What the view shows of the surface in `mode`.
@@ -119,10 +117,10 @@ namespace {
       for (unsigned index = 0U; index < 2U; ++index) {
         auto node
           = scene->CreateNode("Spatial grid light " + std::to_string(index));
-        auto light = std::make_unique<scene::PointLight>();
-        light->SetRange(1.0F);
-        light->SetLuminousFluxLm(100.0F);
-        ASSERT_TRUE(node.AttachLight(std::move(light)));
+        auto light = scene::PointLightSettings {};
+        light.range = 1.0F;
+        light.luminous_flux_lm = 100.0F;
+        ASSERT_TRUE(node.GetLight<scene::PointLight>().Attach(light));
         if (index == 0U) {
           near_light = node.GetHandle();
         }
@@ -199,14 +197,14 @@ namespace {
     auto spot_node = scene->CreateNode("Boundary spot");
     point_node.GetTransform().SetLocalPosition({ 0.0F, 0.0F, -1.0F });
     spot_node.GetTransform().SetLocalPosition({ 0.0F, 0.0F, -1.0F });
-    auto point = std::make_unique<scene::PointLight>();
-    point->SetRange(0.01F);
-    point->SetLuminousFluxLm(100.0F);
-    auto spot = std::make_unique<scene::SpotLight>();
-    spot->SetRange(0.01F);
-    spot->SetLuminousFluxLm(100.0F);
-    ASSERT_TRUE(point_node.AttachLight(std::move(point)));
-    ASSERT_TRUE(spot_node.AttachLight(std::move(spot)));
+    auto point = scene::PointLightSettings {};
+    point.range = 0.01F;
+    point.luminous_flux_lm = 100.0F;
+    auto spot = scene::SpotLightSettings {};
+    spot.range = 0.01F;
+    spot.luminous_flux_lm = 100.0F;
+    ASSERT_TRUE(point_node.GetLight<scene::PointLight>().Attach(point));
+    ASSERT_TRUE(spot_node.GetLight<scene::SpotLight>().Attach(spot));
     SetSurface(data::MaterialDomain::kOpaque, 1.0F);
     ASSERT_NO_FATAL_FAILURE(RenderSurface(true, 0.0F, 3U));
     const auto resources = grid_resources;
@@ -239,10 +237,10 @@ namespace {
   {
     for (unsigned i = 0U; i < 8U; ++i) {
       auto node = scene->CreateNode("Dense grid light " + std::to_string(i));
-      auto light = std::make_unique<scene::PointLight>();
-      light->SetRange(10000.0F);
-      light->SetLuminousFluxLm(100.0F);
-      ASSERT_TRUE(node.AttachLight(std::move(light)));
+      auto light = scene::PointLightSettings {};
+      light.range = 10000.0F;
+      light.luminous_flux_lm = 100.0F;
+      ASSERT_TRUE(node.GetLight<scene::PointLight>().Attach(light));
     }
     SetSurface(data::MaterialDomain::kOpaque, 1.0F);
     ASSERT_NO_FATAL_FAILURE(RenderSurface(true, 0.0F, 9U));
@@ -266,11 +264,11 @@ namespace {
     constexpr auto light_count = 65U;
     for (unsigned i = 0U; i < light_count; ++i) {
       auto node = scene->CreateNode("Batch light " + std::to_string(i));
-      auto light = std::make_unique<scene::PointLight>();
-      light->SetRange(10000.0F);
-      light->SetLuminousFluxLm(1.0F);
-      light->Common().casts_shadows = false;
-      ASSERT_TRUE(node.AttachLight(std::move(light)));
+      auto light = scene::PointLightSettings {};
+      light.range = 10000.0F;
+      light.luminous_flux_lm = 1.0F;
+      light.common.casts_shadows = false;
+      ASSERT_TRUE(node.GetLight<scene::PointLight>().Attach(light));
       if (i + 1U == light_count) {
         near_light = node.GetHandle();
       }

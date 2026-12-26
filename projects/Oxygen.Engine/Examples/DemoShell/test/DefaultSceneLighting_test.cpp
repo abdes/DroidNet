@@ -118,7 +118,7 @@ NOLINT_TEST(DefaultSceneLighting, PreviewPreservesLocalLightAndEnvironment)
 {
   auto scene = std::make_shared<scene::Scene>("LocalLitImport");
   auto local = scene->CreateNode("LocalLight");
-  ASSERT_TRUE(local.AttachLight(std::make_unique<scene::PointLight>()));
+  ASSERT_TRUE(local.GetLight<scene::PointLight>().Attach());
   auto environment = std::make_unique<scene::SceneEnvironment>();
   auto& sky = environment->AddSystem<scene::environment::SkyLight>();
   sky.SetEnabled(false);
@@ -139,10 +139,10 @@ NOLINT_TEST(DefaultSceneLighting, PreviewPreservesUntaggedDirectionalLight)
 {
   auto scene = std::make_shared<scene::Scene>("DirectionalImport");
   auto node = scene->CreateNode("KeyLight");
-  auto light = std::make_unique<scene::DirectionalLight>();
-  light->SetIntensityLux(42.0F);
-  light->Common().casts_shadows = false;
-  ASSERT_TRUE(node.AttachLight(std::move(light)));
+  auto light = scene::DirectionalLightSettings {};
+  light.intensity_lux = 42.0F;
+  light.common.casts_shadows = false;
+  ASSERT_TRUE(node.GetLight<scene::DirectionalLight>().Attach(light));
 
   EXPECT_FALSE(AddPreviewSunIfMissing(*scene).IsAlive());
   EXPECT_EQ(scene->GetRootNodes().size(), 1U);
@@ -162,9 +162,9 @@ NOLINT_TEST(DefaultSceneLighting, PreviewPreservesDisabledNestedDirectional)
   const auto child = scene->CreateChildNode(parent, "DisabledLight");
   ASSERT_HAS_VALUE(child);
   auto node = *child;
-  auto light = std::make_unique<scene::DirectionalLight>();
-  light->Common().affects_world = false;
-  ASSERT_TRUE(node.AttachLight(std::move(light)));
+  auto light = scene::DirectionalLightSettings {};
+  light.common.affects_world = false;
+  ASSERT_TRUE(node.GetLight<scene::DirectionalLight>().Attach(light));
 
   EXPECT_FALSE(AddPreviewSunIfMissing(*scene).IsAlive());
   EXPECT_EQ(scene->GetRootNodes().size(), 1U);
@@ -192,7 +192,7 @@ NOLINT_TEST(DefaultSceneLighting, PreviewPreservesInvisibleDirectional)
     = scene::SceneNode::Flags {}.SetFlag(scene::SceneNodeFlags::kVisible,
       scene::SceneFlag {}.SetEffectiveValueBit(false));
   auto hidden = scene->CreateNode("HiddenLight", flags);
-  ASSERT_TRUE(hidden.AttachLight(std::make_unique<scene::DirectionalLight>()));
+  ASSERT_TRUE(hidden.GetLight<scene::DirectionalLight>().Attach());
 
   EXPECT_FALSE(AddPreviewSunIfMissing(*scene).IsAlive());
   EXPECT_EQ(scene->GetRootNodes().size(), 1U);
@@ -208,8 +208,8 @@ NOLINT_TEST(DefaultSceneLighting, PreviewBelongsToEachScene)
   auto second = std::make_shared<scene::Scene>("SecondImport");
   auto first_sun = AddPreviewSunIfMissing(*first);
   ASSERT_TRUE(first_sun.IsAlive());
-  ASSERT_TRUE(first_sun.EditLight<scene::DirectionalLight>(
-    [](auto& light) { light.SetIntensityLux(17.0F); }));
+  ASSERT_TRUE(
+    first_sun.GetLight<scene::DirectionalLight>().SetIntensityLux(17.0F));
   ASSERT_TRUE(AddPreviewSunIfMissing(*second).IsAlive());
   const auto primary_sun
     = second->GetDirectionalLightResolver().ResolvePrimarySun();

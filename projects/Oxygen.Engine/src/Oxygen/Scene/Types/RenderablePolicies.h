@@ -25,6 +25,8 @@ struct FixedPolicy {
   // Clamp to existing LOD count
   [[nodiscard]] auto Clamp(std::size_t lod_count) const noexcept
     -> data::LodIndex;
+
+  auto operator==(const FixedPolicy&) const -> bool = default;
 };
 
 struct DistancePolicy {
@@ -39,6 +41,8 @@ struct DistancePolicy {
   [[nodiscard]] auto ApplyHysteresis(std::optional<data::LodIndex> current,
     data::LodIndex base, float normalized_distance,
     std::size_t lod_count) const noexcept -> data::LodIndex;
+
+  auto operator==(const DistancePolicy&) const -> bool = default;
 };
 
 struct ScreenSpaceErrorPolicy {
@@ -50,7 +54,8 @@ struct ScreenSpaceErrorPolicy {
   // Ensure arrays never increase: coarser LODs take smaller errors
   void NormalizeMonotonic() noexcept;
   // Validate sizes: if provided, expect at least lod_count-1 boundaries
-  [[nodiscard]] bool ValidateSizes(std::size_t lod_count) const noexcept;
+  [[nodiscard]] auto ValidateSizes(std::size_t lod_count) const noexcept
+    -> bool;
   // Base selection without hysteresis
   [[nodiscard]] auto SelectBase(float sse, std::size_t lod_count) const noexcept
     -> data::LodIndex;
@@ -58,6 +63,8 @@ struct ScreenSpaceErrorPolicy {
   [[nodiscard]] auto ApplyHysteresis(std::optional<data::LodIndex> current,
     data::LodIndex base, float sse, std::size_t lod_count) const noexcept
     -> data::LodIndex;
+
+  auto operator==(const ScreenSpaceErrorPolicy&) const -> bool = default;
 };
 
 //! The LOD policy a renderable selects its LOD with.

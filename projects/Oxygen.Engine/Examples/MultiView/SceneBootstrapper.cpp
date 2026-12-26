@@ -179,11 +179,11 @@ auto SceneBootstrapper::EnsureProofAtmosphere(const SunLux sun_lux,
   atmosphere->SetAerialScatteringStrength(scattering_strength.get());
   if (!proof_sun_node_.IsAlive()) {
     proof_sun_node_ = scene_->CreateNode("AtmosphereProofSun");
-    auto sun = std::make_unique<scene::DirectionalLight>();
-    sun->SetIntensityLux(sun_lux.get());
-    sun->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
-    sun->Common().casts_shadows = false;
-    CHECK_F(proof_sun_node_.AttachLight(std::move(sun)));
+    auto sun = scene::DirectionalLightSettings {};
+    sun.intensity_lux = sun_lux.get();
+    sun.atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary;
+    sun.common.casts_shadows = false;
+    CHECK_F(proof_sun_node_.GetLight<scene::DirectionalLight>().Attach(sun));
     const auto direction
       = glm::normalize(glm::vec3 { 0.0F, backlit ? -.5F : .5F, -1.0F });
     proof_sun_node_.GetTransform().SetLocalRotation(
@@ -211,26 +211,24 @@ auto SceneBootstrapper::ApplyDirectionalArrayProof() -> void
   constexpr auto kSecondaryRays = glm::vec3 { 0.8F, -0.4F, -1.0F };
   EnsureProofAtmosphere(
     SunLux { kPrimaryLux }, ScatteringStrength { 1.0F }, false);
-  CHECK_F(proof_sun_node_.EditLight<scene::DirectionalLight>(
-    [kPrimaryLux](auto& primary) -> auto {
-      primary.SetIntensityLux(kPrimaryLux);
-      primary.Common().casts_shadows = true;
-      primary.CascadedShadows().cascade_count = 2U;
-      primary.Common().shadow.resolution_hint
-        = scene::ShadowResolutionHint::kMedium;
-    }));
+  auto primary = proof_sun_node_.GetLight<scene::DirectionalLight>();
+  CHECK_F(primary.SetIntensityLux(kPrimaryLux));
+  CHECK_F(primary.SetCastsShadows(true));
+  CHECK_F(primary.SetCascadedShadows({ .cascade_count = 2U }));
+  CHECK_F(primary.SetShadow(
+    { .resolution_hint = scene::ShadowResolutionHint::kMedium }));
   const auto add
     = [this](const char* name, const scene::AtmosphereLightSlot slot,
         const glm::vec3 color, const float lux, const glm::vec3 rays) -> void {
     auto node = scene_->CreateNode(name);
-    auto light = std::make_unique<scene::DirectionalLight>();
-    light->SetIntensityLux(lux);
-    light->SetAtmosphereLightSlot(slot);
-    light->Common().color_rgb = color;
-    light->Common().casts_shadows = slot != scene::AtmosphereLightSlot::kNone;
-    light->Common().shadow.resolution_hint = scene::ShadowResolutionHint::kLow;
-    light->CascadedShadows().cascade_count = 3U;
-    CHECK_F(node.AttachLight(std::move(light)));
+    auto light = scene::DirectionalLightSettings {};
+    light.intensity_lux = lux;
+    light.atmosphere_light_slot = slot;
+    light.common.color_rgb = color;
+    light.common.casts_shadows = slot != scene::AtmosphereLightSlot::kNone;
+    light.common.shadow.resolution_hint = scene::ShadowResolutionHint::kLow;
+    light.cascaded_shadows.cascade_count = 3U;
+    CHECK_F(node.GetLight<scene::DirectionalLight>().Attach(light));
     const auto direction = glm::normalize(rays);
     node.GetTransform().SetLocalRotation(
       glm::angleAxis(std::acos(glm::dot(space::move::Forward, direction)),
@@ -275,8 +273,7 @@ auto SceneBootstrapper::ApplyConsumerVisualProof(const VisualFogMode fog_mode)
   // The existing atmosphere LUT supplies volumetric ambient independently of
   // captured-scene surface IBL, which this renderer does not yet provide.
   ground_plane_node_.GetTransform().SetLocalScale({ 2000.0F, 2000.0F, 0.1F });
-  proof_sun_node_.EditLight<scene::DirectionalLight>(
-    [](auto& sun) -> auto { sun.Common().casts_shadows = true; });
+  proof_sun_node_.GetLight<scene::DirectionalLight>().SetCastsShadows(true);
   auto* fog = environment.TryGetSystem<scene::environment::Fog>().get();
   if (!fog) {
     fog = &environment.AddSystem<scene::environment::Fog>();
@@ -760,18 +757,18 @@ auto SceneBootstrapper::EnsureLighting(scene::Scene& scene) -> void
   if (!key_light_node_.IsAlive()) {
     key_light_node_ = scene.CreateNode("KeyLight");
 
-    auto spot_light = std::make_unique<scene::SpotLight>();
-    spot_light->Common().affects_world = spot_light_enabled_;
-    spot_light->Common().casts_shadows = true;
-    spot_light->Common().color_rgb
-      = glm::vec3(1.0F, 0.98F, 0.95F); // Warm white
-    spot_light->SetLuminousFluxLm(5000.0F);
-    spot_light->SetRange(250.0F);
-    spot_light->SetSourceRadius(0.4F);
-    spot_light->SetInnerConeAngleRadians(glm::radians(35.0F)); // Inner cone
-    spot_light->SetOuterConeAngleRadians(glm::radians(45.0F)); // Outer cone
+    auto spot_light = scene::SpotLightSettings {};
+    spot_light.common.affects_world = spot_light_enabled_;
+    spot_light.common.casts_shadows = true;
+    spot_light.common.color_rgb = glm::vec3(1.0F, 0.98F, 0.95F); // Warm white
+    spot_light.luminous_flux_lm = 5000.0F;
+    spot_light.range = 250.0F;
+    spot_light.source_radius = 0.4F;
+    spot_light.inner_cone_angle_radians = glm::radians(35.0F); // Inner cone
+    spot_light.outer_cone_angle_radians = glm::radians(45.0F); // Outer cone
 
-    const bool attached = key_light_node_.AttachLight(std::move(spot_light));
+    const bool attached
+      = key_light_node_.GetLight<scene::SpotLight>().Attach(spot_light);
     CHECK_F(attached, "Failed to attach SpotLight to KeyLight node");
 
     // Position above and in front of the scene
@@ -800,16 +797,17 @@ auto SceneBootstrapper::EnsureLighting(scene::Scene& scene) -> void
   if (!fill_light_node_.IsAlive()) {
     fill_light_node_ = scene.CreateNode("FillLight");
 
-    auto point_light = std::make_unique<scene::PointLight>();
-    point_light->Common().affects_world = point_light_enabled_;
-    point_light->Common().casts_shadows = true;
-    point_light->Common().color_rgb
+    auto point_light = scene::PointLightSettings {};
+    point_light.common.affects_world = point_light_enabled_;
+    point_light.common.casts_shadows = true;
+    point_light.common.color_rgb
       = glm::vec3(0.7F, 0.85F, 1.0F); // Cool blue tint
-    point_light->SetLuminousFluxLm(2000.0F);
-    point_light->SetRange(300.0F);
-    point_light->SetSourceRadius(0.2F);
+    point_light.luminous_flux_lm = 2000.0F;
+    point_light.range = 300.0F;
+    point_light.source_radius = 0.2F;
 
-    const bool attached = fill_light_node_.AttachLight(std::move(point_light));
+    const bool attached
+      = fill_light_node_.GetLight<scene::PointLight>().Attach(point_light);
     CHECK_F(attached, "Failed to attach PointLight to FillLight node");
 
     // Position to the left and slightly in front, lower than key

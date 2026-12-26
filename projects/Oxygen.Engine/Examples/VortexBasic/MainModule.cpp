@@ -889,15 +889,16 @@ auto MainModule::BuildSidednessScene() -> void
   }
 
   directional_light_node_ = scene_->CreateNode("ValidationKeyLight");
-  auto light = std::make_unique<scene::DirectionalLight>();
-  light->Common().affects_world = true;
-  light->Common().casts_shadows = true;
-  light->Common().shadow.bias = kSunShadowBias;
-  light->Common().color_rgb = { 1.0F, 1.0F, 1.0F };
-  light->SetIntensityLux(100000.0F);
-  light->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
-  light->SetUsePerPixelAtmosphereTransmittance(false);
-  CHECK_F(directional_light_node_.AttachLight(std::move(light)));
+  auto light = scene::DirectionalLightSettings {};
+  light.common.affects_world = true;
+  light.common.casts_shadows = true;
+  light.common.shadow.bias = kSunShadowBias;
+  light.common.color_rgb = { 1.0F, 1.0F, 1.0F };
+  light.intensity_lux = 100000.0F;
+  light.atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary;
+  light.use_per_pixel_atmosphere_transmittance = false;
+  CHECK_F(
+    directional_light_node_.GetLight<scene::DirectionalLight>().Attach(light));
   directional_light_node_.GetTransform().SetLocalRotation(
     LookRotation({ -3.0F, -10.0F, 6.0F }, glm::vec3 { 0.0F }));
 
@@ -975,55 +976,52 @@ auto MainModule::EnsureLighting() -> void
 
   if (!directional_light_node_.IsAlive()) {
     directional_light_node_ = scene_->CreateNode("SunLight");
-    auto light = std::make_unique<scene::DirectionalLight>();
-    light->Common().affects_world = true;
-    light->Common().casts_shadows = true;
-    light->Common().shadow.bias = kSunShadowBias;
-    light->Common().color_rgb = { 1.0F, 0.97F, 0.92F };
-    light->Common().shadow.contact_shadows
-      = scene_options_.with_contact_shadows;
+    auto light = scene::DirectionalLightSettings {};
+    light.common.affects_world = true;
+    light.common.casts_shadows = true;
+    light.common.shadow.bias = kSunShadowBias;
+    light.common.color_rgb = { 1.0F, 0.97F, 0.92F };
+    light.common.shadow.contact_shadows = scene_options_.with_contact_shadows;
     // A coarse sun shadow map leaves small objects' contact detail to the
     // contact shadows, the case they exist for.
     if (scene_options_.with_contact_shadows) {
-      light->Common().shadow.resolution_hint
-        = scene::ShadowResolutionHint::kLow;
+      light.common.shadow.resolution_hint = scene::ShadowResolutionHint::kLow;
     }
-    light->SetAngularSizeRadians(glm::radians(0.53F));
-    light->SetIntensityLux(100000.0F);
-    light->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
-    light->SetUsePerPixelAtmosphereTransmittance(true);
-    light->SetAtmosphereDiskLuminanceScale({ 1.0F, 0.95F, 0.9F });
-    CHECK_F(directional_light_node_.AttachLight(std::move(light)),
+    light.angular_size_radians = glm::radians(0.53F);
+    light.intensity_lux = 100000.0F;
+    light.atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary;
+    light.use_per_pixel_atmosphere_transmittance = true;
+    light.atmosphere_disk_luminance_scale = { 1.0F, 0.95F, 0.9F };
+    CHECK_F(
+      directional_light_node_.GetLight<scene::DirectionalLight>().Attach(light),
       "Failed to attach DirectionalLight to SunLight");
   }
   if (!point_light_node_.IsAlive()) {
     point_light_node_ = scene_->CreateNode("PointFillLight");
-    auto light = std::make_unique<scene::PointLight>();
-    light->Common().affects_world = true;
+    auto light = scene::PointLightSettings {};
+    light.common.affects_world = true;
     // Contact shadows apply only to lights that cast shadows.
-    light->Common().casts_shadows = scene_options_.with_contact_shadows;
-    light->Common().color_rgb = { 0.35F, 0.60F, 1.0F };
-    light->Common().shadow.contact_shadows
-      = scene_options_.with_contact_shadows;
-    light->SetRange(8.0F);
-    light->SetLuminousFluxLm(1800.0F);
-    CHECK_F(point_light_node_.AttachLight(std::move(light)),
+    light.common.casts_shadows = scene_options_.with_contact_shadows;
+    light.common.color_rgb = { 0.35F, 0.60F, 1.0F };
+    light.common.shadow.contact_shadows = scene_options_.with_contact_shadows;
+    light.range = 8.0F;
+    light.luminous_flux_lm = 1800.0F;
+    CHECK_F(point_light_node_.GetLight<scene::PointLight>().Attach(light),
       "Failed to attach PointLight to PointFillLight");
   }
   if (!spot_light_node_.IsAlive()) {
     spot_light_node_ = scene_->CreateNode("SpotRimLight");
-    auto light = std::make_unique<scene::SpotLight>();
-    light->Common().affects_world = true;
+    auto light = scene::SpotLightSettings {};
+    light.common.affects_world = true;
     // Contact shadows apply only to lights that cast shadows.
-    light->Common().casts_shadows = scene_options_.with_contact_shadows;
-    light->Common().color_rgb = { 1.0F, 0.58F, 0.24F };
-    light->Common().shadow.contact_shadows
-      = scene_options_.with_contact_shadows;
-    light->SetRange(10.0F);
-    light->SetLuminousFluxLm(1400.0F);
-    light->SetInnerConeAngleRadians(0.35F);
-    light->SetOuterConeAngleRadians(0.70F);
-    CHECK_F(spot_light_node_.AttachLight(std::move(light)),
+    light.common.casts_shadows = scene_options_.with_contact_shadows;
+    light.common.color_rgb = { 1.0F, 0.58F, 0.24F };
+    light.common.shadow.contact_shadows = scene_options_.with_contact_shadows;
+    light.range = 10.0F;
+    light.luminous_flux_lm = 1400.0F;
+    light.inner_cone_angle_radians = 0.35F;
+    light.outer_cone_angle_radians = 0.70F;
+    CHECK_F(spot_light_node_.GetLight<scene::SpotLight>().Attach(light),
       "Failed to attach SpotLight to SpotRimLight");
   }
 

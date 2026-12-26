@@ -20,6 +20,7 @@
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Scene/test/SceneTest.h>
 #include <Oxygen/Testing/GTest.h>
 
 using oxygen::scene::NodeHandle;
@@ -29,6 +30,7 @@ using oxygen::scene::SceneFlags;
 using oxygen::scene::SceneNode;
 using oxygen::scene::SceneNodeFlags;
 using oxygen::scene::detail::TransformComponent;
+using oxygen::scene::testing::Present;
 
 //------------------------------------------------------------------------------
 // Anonymous namespace for test isolation
@@ -543,21 +545,16 @@ NOLINT_TEST_F(SceneGraphFunctionalTest, TransformOperations_LocalAndWorldSpace)
   transform.SetLocalPosition(::oxygen::Vec3 { 10.0F, 0.0F, 0.0F });
 
   // Apply local translation (should be in object's local space)
-  const auto impl_opt = object.GetImpl();
-  ASSERT_HAS_VALUE(impl_opt);
-  auto& transform_component
-    = impl_opt->get().GetComponent<TransformComponent>();
-
   // Set rotation first
   const auto rotation = glm::quat(
     glm::radians(glm::vec3(0.0F, 90.0F, 0.0F))); // 90 degrees around Y
-  transform_component.SetLocalRotation(rotation);
+  ASSERT_TRUE(transform.SetLocalRotation(rotation));
 
   // Translate in local space (should be rotated)
-  transform_component.Translate({ 5.0F, 0.0F, 0.0F }, true); // Local space
+  ASSERT_TRUE(transform.Translate({ 5.0F, 0.0F, 0.0F }, true)); // Local space
 
   // Assert: Verify the result accounts for rotation
-  const auto final_position = transform_component.GetLocalPosition();
+  const auto final_position = Present(transform.GetLocalPosition());
   // Original position (10,0,0) + rotated offset (90° Y rotation of (5,0,0) =
   // (0,0,-5)) = (10,0,-5)
   EXPECT_NEAR(final_position.x, 10.0F, 1e-5F);

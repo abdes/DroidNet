@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <span>
+#include <tuple>
 #include <vector>
 
 #include "Scene.h"
@@ -18,6 +19,7 @@
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Scene/Detail/Scene_safecall_impl.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
+#include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
@@ -156,7 +158,9 @@ auto Scene::StandAt(SceneNodeImpl& node, const WorldPlace& place) const -> void
     : undo_scale
       * (undo_rotation * (world_position - Vec3 { parent_place.matrix[3] }));
 
-  node.GetComponent<TransformComponent>().SetLocalTransform(local_position,
+  // Whoever calls this notes the new parent.
+  std::ignore = node.GetComponent<TransformComponent>().SetLocalTransform(
+    detail::WriteKey {}, local_position,
     glm::normalize(undo_rotation * place.rotation), undo_scale * place.scale);
 }
 

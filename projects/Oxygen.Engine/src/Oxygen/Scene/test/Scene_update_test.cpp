@@ -19,6 +19,7 @@
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Constants.h>
+#include <Oxygen/Scene/Detail/GraphData.h>
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneFlags.h>
@@ -40,6 +41,7 @@ using oxygen::scene::SceneNode;
 using oxygen::scene::SceneNodeFlags;
 using oxygen::scene::SceneNodeImpl;
 using oxygen::scene::testing::FlagsOf;
+using oxygen::scene::testing::Present;
 using oxygen::scene::testing::SceneTest;
 
 namespace {
@@ -188,7 +190,7 @@ NOLINT_TEST_F(SceneUpdateTest, WatchersHearOfALightThatIsHiddenByItsParent)
   LightWatcher watcher;
   auto group = scene_->CreateNode("group");
   auto lamp = AddChild(group);
-  ASSERT_TRUE(lamp.AttachLight(std::make_unique<PointLight>()));
+  ASSERT_TRUE(lamp.GetLight<PointLight>().Attach());
   scene_->Update();
   ASSERT_TRUE(
     scene_->RegisterObserver(observer_ptr<ISceneObserver> { &watcher }));
@@ -352,5 +354,41 @@ NOLINT_TEST_P(SceneRandomEditsTest, UpdateLeavesNothingBehind)
 
 INSTANTIATE_TEST_SUITE_P(
   Seeds, SceneRandomEditsTest, ::testing::Range(1U, 17U));
+
+//! The flags wait for the next update when an edit makes a difference, and not
+//! when it makes none. When all are replaced, the children inherit anew.
+NOLINT_TEST_F(SceneUpdateTest, EachDifferenceOfTheFlagsIsNoted)
+{
+  auto house = scene_->CreateNode("house");
+  auto lamp = Present(scene_->CreateChildNode(house, "lamp"));
+  const auto waits = [](SceneNode& node) -> bool {
+    return Present(node.GetImpl())
+      .get()
+      .GetComponent<oxygen::scene::detail::GraphData>()
+      .WaitsForUpdate();
+  };
+  const auto is_noted = [&] -> bool {
+    const auto result = waits(house);
+    scene_->Update();
+    return result;
+  };
+  scene_->Update();
+
+  auto flags = house.GetFlags();
+  EXPECT_TRUE(flags.SetLocalValue(SceneNodeFlags::kVisible, false));
+  EXPECT_TRUE(is_noted());
+  EXPECT_TRUE(flags.SetLocalValue(SceneNodeFlags::kVisible, false));
+  EXPECT_FALSE(is_noted());
+  EXPECT_TRUE(flags.SetInherited(SceneNodeFlags::kCastsShadows, true));
+  EXPECT_TRUE(is_noted());
+  EXPECT_TRUE(flags.SetInherited(SceneNodeFlags::kCastsShadows, true));
+  EXPECT_FALSE(is_noted());
+
+  EXPECT_TRUE(flags.Replace(FlagsOf(house)));
+  EXPECT_FALSE(waits(house));
+  EXPECT_TRUE(flags.Replace(SceneNodeImpl::kDefaultRootFlags));
+  EXPECT_TRUE(waits(lamp));
+  EXPECT_TRUE(is_noted());
+}
 
 } // namespace

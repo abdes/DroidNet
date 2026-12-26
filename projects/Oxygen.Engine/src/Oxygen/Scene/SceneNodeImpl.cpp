@@ -65,9 +65,9 @@ SceneNodeImpl::SceneNodeImpl(ComponentStore& components,
   LOG_SCOPE_F(2, "SceneNodeImpl creation");
   DLOG_F(2, "name: '{}'", name);
   AddComponent<ObjectMetadata>(name);
-  AddComponent<NodeData>(flags);
+  Composition::AddComponent<NodeData>(flags);
   AddComponent<GraphData>();
-  AddComponent<TransformComponent>();
+  Composition::AddComponent<TransformComponent>();
 
   graph_node_ = GraphNode { this, &GetComponent<GraphData>() };
 
@@ -120,12 +120,7 @@ void SceneNodeImpl::SetName(const std::string_view name) noexcept
 
 auto SceneNodeImpl::GetFlags() const noexcept -> const Flags&
 {
-  return GetComponent<NodeData>().flags_;
-}
-
-auto SceneNodeImpl::MutableFlags() noexcept -> Flags&
-{
-  return GetComponent<NodeData>().flags_;
+  return GetComponent<NodeData>().GetFlags();
 }
 
 /*!
@@ -316,16 +311,6 @@ SceneNodeImpl::SceneNodeImpl(const SceneNodeImpl& other)
   graph_node_ = GraphNode { this, &GetComponent<GraphData>() };
 }
 
-// Copy assignment
-auto SceneNodeImpl::operator=(const SceneNodeImpl& other) -> SceneNodeImpl&
-{
-  if (this != &other) {
-    Composition::operator=(other);
-    graph_node_ = GraphNode { this, &GetComponent<GraphData>() };
-  }
-  return *this;
-}
-
 // Move constructor
 SceneNodeImpl::SceneNodeImpl(SceneNodeImpl&& other) noexcept
   : Composition(std::move(other))
@@ -333,16 +318,4 @@ SceneNodeImpl::SceneNodeImpl(SceneNodeImpl&& other) noexcept
   // NOLINTNEXTLINE(bugprone-use-after-move): only the components have moved.
   other.graph_node_.Invalidate();
   graph_node_ = GraphNode { this, &GetComponent<GraphData>() };
-}
-
-// Move assignment
-auto SceneNodeImpl::operator=(SceneNodeImpl&& other) noexcept -> SceneNodeImpl&
-{
-  if (this != &other) {
-    Composition::operator=(std::move(other));
-    // NOLINTNEXTLINE(bugprone-use-after-move): only the components have moved.
-    other.graph_node_.Invalidate();
-    graph_node_ = GraphNode { this, &GetComponent<GraphData>() };
-  }
-  return *this;
 }

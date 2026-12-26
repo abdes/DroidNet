@@ -436,14 +436,15 @@ auto RunAttachDirectionalSunConfiguresAtmosphereLightRole(
     auto node = scene->CreateNode("Sun");
     auto context = BuildContext(*scene);
 
-    auto candidate = std::make_unique<oxygen::scene::DirectionalLight>();
-    candidate->Common().casts_shadows = true;
-    candidate->SetIntensityLux(100000.0F);
-    candidate->SetAngularSizeRadians(0.0095F);
-    candidate->SetAtmosphereLightSlot(oxygen::scene::AtmosphereLightSlot::kPrimary);
-    candidate->SetUsePerPixelAtmosphereTransmittance(true);
-    candidate->SetAtmosphereDiskLuminanceScale({ 1.0F, 0.95F, 0.9F });
-    AttachLightCommand command(node.GetHandle(), std::move(candidate));
+    auto candidate = oxygen::scene::DirectionalLightSettings {};
+    candidate.common.casts_shadows = true;
+    candidate.intensity_lux = 100000.0F;
+    candidate.angular_size_radians = 0.0095F;
+    candidate.atmosphere_light_slot = oxygen::scene::AtmosphereLightSlot::kPrimary;
+    candidate.use_per_pixel_atmosphere_transmittance = true;
+    candidate.atmosphere_disk_luminance_scale = { 1.0F, 0.95F, 0.9F };
+    AttachLightCommand<oxygen::scene::DirectionalLight> command(
+      node.GetHandle(), candidate);
 
     command.Execute(context);
 
@@ -468,10 +469,11 @@ auto RunAttachDirectionalNonSunClearsAtmosphereLightRole(
     auto node = scene->CreateNode("Fill");
     auto context = BuildContext(*scene);
 
-    auto candidate = std::make_unique<oxygen::scene::DirectionalLight>();
-    candidate->SetIntensityLux(5000.0F);
-    candidate->SetAngularSizeRadians(0.0095F);
-    AttachLightCommand command(node.GetHandle(), std::move(candidate));
+    auto candidate = oxygen::scene::DirectionalLightSettings {};
+    candidate.intensity_lux = 5000.0F;
+    candidate.angular_size_radians = 0.0095F;
+    AttachLightCommand<oxygen::scene::DirectionalLight> command(
+      node.GetHandle(), candidate);
 
     command.Execute(context);
 
@@ -607,10 +609,11 @@ auto RunSetPropertiesDirectionalLightEditInvalidatesResolvedSun(
     auto node = scene->CreateNode("Sun");
     auto context = BuildContext(*scene);
 
-    auto candidate = std::make_unique<oxygen::scene::DirectionalLight>();
-    candidate->SetIntensityLux(5000.0F);
-    candidate->SetAngularSizeRadians(0.0095F);
-    AttachLightCommand attach_command(node.GetHandle(), std::move(candidate));
+    auto candidate = oxygen::scene::DirectionalLightSettings {};
+    candidate.intensity_lux = 5000.0F;
+    candidate.angular_size_radians = 0.0095F;
+    AttachLightCommand<oxygen::scene::DirectionalLight> attach_command(
+      node.GetHandle(), candidate);
 
     attach_command.Execute(context);
     PropertyApplierRegistry::Bootstrap();
@@ -1223,8 +1226,7 @@ auto RunGeneratedRangeContracts() -> NativeStatus
         };
 
     auto sun = scene->CreateNode("Sun");
-    AttachLightCommand(
-      sun.GetHandle(), std::make_unique<oxygen::scene::DirectionalLight>())
+    AttachLightCommand<oxygen::scene::DirectionalLight>(sun.GetHandle(), {})
       .Execute(context);
     const auto light_entry = [](DirectionalLightField field, FieldValue value) {
       return PropertyEntry { .component = ComponentId::kDirectionalLight,

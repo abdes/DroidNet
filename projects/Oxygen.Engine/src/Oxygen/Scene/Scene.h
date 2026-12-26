@@ -30,8 +30,6 @@ template <typename T> class ResourceTable;
 
 namespace oxygen::scene {
 
-enum class AtmosphereLightSlot : std::uint8_t;
-
 enum class SceneMutationMask : uint32_t {
   kNone = 0,
   kScriptSlotActivated = 1U << 0U,
@@ -663,6 +661,12 @@ private:
   //! Remembers for the next update that the flags or the parent of a node
   //! changed. Whoever changes a node calls this, or `NoteMoved()`.
   auto NoteChange(const NodeHandle& handle, SceneNodeImpl& impl) -> void;
+  //! Tells those who watch the scene that a script starts, changes or stops.
+  auto NoteChange(
+    const NodeHandle& handle, const detail::SlotChange& change) const -> void;
+  //! The same for all scripts of a node that run.
+  auto NoteActiveSlots(const NodeHandle& handle, const SceneNodeImpl& impl,
+    detail::SlotChange::Kind kind) const -> void;
   //! Remembers for the next update that a node moved.
   auto NoteMoved(const NodeHandle& handle, SceneNodeImpl& impl) -> void;
 

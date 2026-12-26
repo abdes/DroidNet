@@ -9,11 +9,21 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <concepts>
 #include <cstdint>
 
 #include <Oxygen/Core/Constants.h>
 
 namespace oxygen::scene {
+
+class DirectionalLight;
+class PointLight;
+class SpotLight;
+
+//! The kinds of light that a node can have.
+template <typename T>
+concept LightType = std::same_as<T, DirectionalLight>
+  || std::same_as<T, PointLight> || std::same_as<T, SpotLight>;
 
 //! Enumerates how a light participates in runtime vs baked lighting workflows.
 // TODO(post-v0.1, EV01-LIGHT-BAKING): Mixed/Baked authoring requires bake
@@ -43,6 +53,8 @@ struct ShadowSettings {
   float normal_bias = kDefaultShadowNormalBias;
   bool contact_shadows = false;
   ShadowResolutionHint resolution_hint = ShadowResolutionHint::kMedium;
+
+  auto operator==(const ShadowSettings&) const -> bool = default;
 };
 
 //! Authored properties shared by all light types.
@@ -68,6 +80,8 @@ struct CommonLightProperties {
   //! Scale: logarithmic (base 2).
   //! Variation: +/- 1.0 reflects a doubling/halving of perceived intensity.
   float exposure_compensation_ev = 0.0F;
+
+  auto operator==(const CommonLightProperties&) const -> bool = default;
 };
 
 inline constexpr std::uint32_t kMaxShadowCascades = 4U;
@@ -105,6 +119,8 @@ struct CascadedShadowSettings {
   float distribution_exponent = kDefaultDirectionalDistributionExponent;
   float transition_fraction = kDefaultDirectionalTransitionFraction;
   float distance_fadeout_fraction = kDefaultDirectionalDistanceFadeoutFraction;
+
+  auto operator==(const CascadedShadowSettings&) const -> bool = default;
 };
 
 [[nodiscard]] inline auto CanonicalizeCascadedShadowSettings(

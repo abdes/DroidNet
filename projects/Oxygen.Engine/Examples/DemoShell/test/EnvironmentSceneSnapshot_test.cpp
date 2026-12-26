@@ -146,15 +146,15 @@ NOLINT_TEST_F(EnvironmentSceneSnapshotTest,
   const auto original_rotation
     = glm::angleAxis(0.3F, glm::vec3(1.0F, 0.0F, 0.0F));
   ASSERT_TRUE(sun->GetTransform().SetLocalRotation(original_rotation));
-  auto light = std::make_unique<scene::DirectionalLight>();
-  light->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
+  auto light = scene::DirectionalLightSettings {};
+  light.atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary;
 
-  light->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
-  light->SetIntensityLux(4321.0F);
-  light->SetAngularSizeRadians(0.013F);
-  light->Common().shadow.bias = 0.03F;
-  light->Common().color_rgb = { 0.3F, 0.6F, 0.9F };
-  ASSERT_TRUE(sun->AttachLight(std::move(light)));
+  light.atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary;
+  light.intensity_lux = 4321.0F;
+  light.angular_size_radians = 0.013F;
+  light.common.shadow.bias = 0.03F;
+  light.common.color_rgb = { 0.3F, 0.6F, 0.9F };
+  ASSERT_TRUE(sun->GetLight<scene::DirectionalLight>().Attach(light));
   scene_->Update();
   scene_->SyncObservers();
   const auto before = scene_->GetDirectionalLightResolver().ResolvePrimarySun();
@@ -162,9 +162,9 @@ NOLINT_TEST_F(EnvironmentSceneSnapshotTest,
   const auto original_direction = before->DirectionToLightWs();
   snapshot_.Capture(*scene_);
 
-  auto custom = std::make_unique<scene::DirectionalLight>();
-  custom->Common().affects_world = false;
-  ASSERT_TRUE(sun->ReplaceLight(std::move(custom)));
+  auto custom = scene::DirectionalLightSettings {};
+  custom.common.affects_world = false;
+  ASSERT_TRUE(sun->GetLight<scene::DirectionalLight>().Replace(custom));
   ASSERT_TRUE(sun->GetTransform().SetLocalRotation(
     glm::angleAxis(1.2F, glm::vec3(0.0F, 1.0F, 0.0F))));
   ASSERT_TRUE(sun->GetTransform().SetLocalPosition({ 3.0F, 4.0F, 5.0F }));
@@ -268,8 +268,7 @@ NOLINT_TEST_F(EnvironmentSceneSnapshotTest,
   DoesNotRestoreDestroyedDirectionalOntoReplacementNode)
 {
   auto original = scene_->CreateNode("Sun");
-  ASSERT_TRUE(
-    original.AttachLight(std::make_unique<scene::DirectionalLight>()));
+  ASSERT_TRUE(original.GetLight<scene::DirectionalLight>().Attach());
   snapshot_.Capture(*scene_);
   ASSERT_TRUE(scene_->DestroyNode(original));
   auto replacement = scene_->CreateNode("Sun");

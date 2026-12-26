@@ -119,23 +119,23 @@ namespace {
   }
 
   auto MakeDirectionalLight(const world::DirectionalLightRecord& rec)
-    -> std::unique_ptr<scene::DirectionalLight>
+    -> scene::DirectionalLightSettings
   {
-    auto light = std::make_unique<scene::DirectionalLight>();
-    ApplyCommonLight(light->Common(), rec.common);
-    light->SetIntensityLux(rec.intensity_lux);
-    light->SetAngularSizeRadians(rec.angular_size_radians);
-    light->SetAtmosphereLightSlot(
-      static_cast<scene::AtmosphereLightSlot>(rec.atmosphere_light_slot));
-    light->SetUsePerPixelAtmosphereTransmittance(
-      rec.use_per_pixel_atmosphere_transmittance != 0U);
-    light->SetAtmosphereDiskLuminanceScale({
+    auto light = scene::DirectionalLightSettings {};
+    ApplyCommonLight(light.common, rec.common);
+    light.intensity_lux = rec.intensity_lux;
+    light.angular_size_radians = rec.angular_size_radians;
+    light.atmosphere_light_slot
+      = static_cast<scene::AtmosphereLightSlot>(rec.atmosphere_light_slot);
+    light.use_per_pixel_atmosphere_transmittance
+      = rec.use_per_pixel_atmosphere_transmittance != 0U;
+    light.atmosphere_disk_luminance_scale = {
       rec.atmosphere_disk_luminance_scale_rgb[0],
       rec.atmosphere_disk_luminance_scale_rgb[1],
       rec.atmosphere_disk_luminance_scale_rgb[2],
-    });
+    };
 
-    auto csm = light->CascadedShadows();
+    auto csm = light.cascaded_shadows;
     csm.cascade_count = std::clamp<std::uint32_t>(
       rec.cascade_count, 1U, scene::kMaxShadowCascades);
     csm.split_mode
@@ -145,31 +145,31 @@ namespace {
     csm.distribution_exponent = rec.distribution_exponent;
     csm.transition_fraction = rec.transition_fraction;
     csm.distance_fadeout_fraction = rec.distance_fadeout_fraction;
-    light->CascadedShadows() = scene::CanonicalizeCascadedShadowSettings(csm);
+    light.cascaded_shadows = scene::CanonicalizeCascadedShadowSettings(csm);
     return light;
   }
 
   auto MakePointLight(const world::PointLightRecord& rec)
-    -> std::unique_ptr<scene::PointLight>
+    -> scene::PointLightSettings
   {
-    auto light = std::make_unique<scene::PointLight>();
-    ApplyCommonLight(light->Common(), rec.common);
-    light->SetLuminousFluxLm(rec.luminous_flux_lm);
-    light->SetRange(std::abs(rec.range));
-    light->SetSourceRadius(std::abs(rec.source_radius));
+    auto light = scene::PointLightSettings {};
+    ApplyCommonLight(light.common, rec.common);
+    light.luminous_flux_lm = rec.luminous_flux_lm;
+    light.range = std::abs(rec.range);
+    light.source_radius = std::abs(rec.source_radius);
     return light;
   }
 
   auto MakeSpotLight(const world::SpotLightRecord& rec)
-    -> std::unique_ptr<scene::SpotLight>
+    -> scene::SpotLightSettings
   {
-    auto light = std::make_unique<scene::SpotLight>();
-    ApplyCommonLight(light->Common(), rec.common);
-    light->SetLuminousFluxLm(rec.luminous_flux_lm);
-    light->SetRange(std::abs(rec.range));
-    light->SetInnerConeAngleRadians(rec.inner_cone_angle_radians);
-    light->SetOuterConeAngleRadians(rec.outer_cone_angle_radians);
-    light->SetSourceRadius(std::abs(rec.source_radius));
+    auto light = scene::SpotLightSettings {};
+    ApplyCommonLight(light.common, rec.common);
+    light.luminous_flux_lm = rec.luminous_flux_lm;
+    light.range = std::abs(rec.range);
+    light.inner_cone_angle_radians = rec.inner_cone_angle_radians;
+    light.outer_cone_angle_radians = rec.outer_cone_angle_radians;
+    light.source_radius = std::abs(rec.source_radius);
     return light;
   }
 
@@ -269,19 +269,20 @@ namespace {
   auto ApplyLight(
     scene::SceneNode& node, const world::DirectionalLightRecord& record) -> bool
   {
-    return node.ReplaceLight(MakeDirectionalLight(record));
+    return node.GetLight<scene::DirectionalLight>().Replace(
+      MakeDirectionalLight(record));
   }
 
   auto ApplyLight(scene::SceneNode& node, const world::PointLightRecord& record)
     -> bool
   {
-    return node.ReplaceLight(MakePointLight(record));
+    return node.GetLight<scene::PointLight>().Replace(MakePointLight(record));
   }
 
   auto ApplyLight(scene::SceneNode& node, const world::SpotLightRecord& record)
     -> bool
   {
-    return node.ReplaceLight(MakeSpotLight(record));
+    return node.GetLight<scene::SpotLight>().Replace(MakeSpotLight(record));
   }
 
   //! What a host's changes name, by position: live nodes and LOD policies.

@@ -245,7 +245,7 @@ NOLINT_TEST(SceneMutationObserverSyncTest, ClonedLightAndCameraAreReported)
   const auto scene = std::make_shared<Scene>("clone-sync");
   auto light = scene->CreateNode("light");
   auto camera = scene->CreateNode("camera");
-  ASSERT_TRUE(light.AttachLight(std::make_unique<DirectionalLight>()));
+  ASSERT_TRUE(light.GetLight<DirectionalLight>().Attach());
   ASSERT_TRUE(camera.AttachCamera(std::make_unique<PerspectiveCamera>()));
   TestSceneObserver observer;
   ASSERT_TRUE(scene->RegisterObserver(oxygen::observer_ptr { &observer }));
@@ -284,6 +284,12 @@ NOLINT_TEST(SceneMutationObserverSyncTest, ChangedExecutableEmitsChangedEvent)
   ASSERT_EQ(observer.changed.size(), 1U);
   EXPECT_EQ(observer.changed.front().node_handle, node.GetHandle());
   EXPECT_EQ(observer.changed.front().slot_id, scripting.Slots().front().Id());
+
+  // The same code again is no change, and no code at all is refused.
+  EXPECT_TRUE(scripting.MarkSlotReady(slots.front(), new_executable));
+  EXPECT_FALSE(scripting.MarkSlotReady(slots.front(), nullptr));
+  scene->SyncObservers();
+  EXPECT_EQ(observer.changed.size(), 1U);
 }
 
 NOLINT_TEST(SceneMutationObserverSyncTest,
@@ -394,7 +400,7 @@ NOLINT_TEST(
   auto scene = std::make_shared<Scene>("observer-sync-light-test");
   auto node = scene->CreateNode("light-node");
   ASSERT_TRUE(node.IsValid());
-  ASSERT_TRUE(node.AttachLight(std::make_unique<DirectionalLight>()));
+  ASSERT_TRUE(node.GetLight<DirectionalLight>().Attach());
   scene->SyncObservers();
   const auto counters_without_observer = scene->GetMutationDispatchCounters();
   // The scene-owned light resolver is already subscribed.
@@ -408,7 +414,8 @@ NOLINT_TEST(
   scene->SyncObservers();
   EXPECT_TRUE(observer.light_changed.empty());
 
-  ASSERT_TRUE(node.ReplaceLight(std::make_unique<DirectionalLight>()));
+  ASSERT_TRUE(
+    node.GetLight<DirectionalLight>().Replace({ .intensity_lux = 42.0F }));
   scene->SyncObservers();
   ASSERT_EQ(observer.light_changed.size(), 1U);
   EXPECT_EQ(observer.light_changed.front(), node.GetHandle());

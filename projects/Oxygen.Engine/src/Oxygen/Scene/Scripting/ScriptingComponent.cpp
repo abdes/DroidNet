@@ -18,12 +18,11 @@
 #include <vector>
 
 #include <Oxygen/Base/Logging.h>
-#include <Oxygen/Base/ObserverPtr.h>
-#include <Oxygen/Base/Sha256.h>
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Core/Scripting/ScriptExecutable.h>
 #include <Oxygen/Data/ScriptAsset.h>
-#include <Oxygen/Scene/Internal/IMutationCollector.h>
+#include <Oxygen/Scene/Detail/WriteKey.h>
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Scripting/ScriptingComponent.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
@@ -31,15 +30,30 @@
 namespace oxygen::scene {
 
 namespace {
-  auto IsActive(const ScriptingComponent::Slot& slot) noexcept -> bool
+  using detail::NotNoted;
+  using detail::SlotChange;
+  using detail::WriteResult;
+
+  auto NoSuchSlot() -> EditError
   {
-    return slot.State() == ScriptingComponent::Slot::CompileState::kReady
-      && !slot.IsDisabled() && slot.Executable() != nullptr;
+    return { .field = "slot", .message = "The node has no such script slot" };
   }
 } // namespace
 
-auto ScriptingComponent::AddSlot(std::shared_ptr<const data::ScriptAsset> asset,
-  const int32_t execution_order) -> void
+ScriptingComponent::ScriptingComponent(const ScriptingComponent& other)
+  : Component(other)
+  , slots_(other.slots_)
+  , next_slot_id_(other.next_slot_id_)
+  , incarnation_(other.incarnation_)
+{
+  for (auto& slot : slots_) {
+    slot.values_ = std::make_shared<Slot::Values>(*slot.values_);
+  }
+}
+
+auto ScriptingComponent::AddSlot(detail::WriteKey /*key*/,
+  std::shared_ptr<const data::ScriptAsset> asset, const int32_t execution_order)
+  -> WriteResult<NotNoted>
 {
   slots_.emplace_back();
   auto& slot = slots_.back();
@@ -49,21 +63,22 @@ auto ScriptingComponent::AddSlot(std::shared_ptr<const data::ScriptAsset> asset,
   slot.compile_state_ = Slot::CompileState::kPendingCompilation;
   slot.diagnostics_.clear();
   slot.executable_.reset();
+  return WriteResult<NotNoted>::Changed();
 }
 
-auto ScriptingComponent::RemoveSlot(const Slot& slot) -> bool
+auto ScriptingComponent::RemoveSlot(detail::WriteKey /*key*/, const Slot& slot)
+  -> WriteResult<SlotChange>
 {
   const auto it = FindSlotById(slot.slot_id_);
   if (it == slots_.end()) {
-    return false;
+    return WriteResult<SlotChange>::Refused(NoSuchSlot());
   }
-  const auto slot_id = it->slot_id_;
-  const bool was_active = IsActive(*it);
+  const auto stopped
+    = SlotChange { .slot = it->slot_id_, .kind = SlotChange::Kind::kStopped };
+  const bool was_active = it->IsActive();
   slots_.erase(it);
-  if (was_active && mutation_collector_) {
-    mutation_collector_->CollectScriptSlotDeactivated(owner_node_, slot_id);
-  }
-  return true;
+  return was_active ? WriteResult<SlotChange>::Changed(stopped)
+                    : WriteResult<SlotChange>::Same();
 }
 
 auto ScriptingComponent::TryGetSlot(
@@ -73,15 +88,16 @@ auto ScriptingComponent::TryGetSlot(
   return it != slots_.end() ? std::to_address(it) : nullptr;
 }
 
-auto ScriptingComponent::SetParameter(
-  const Slot& slot, std::string_view name, data::ScriptParam value) -> bool
+auto ScriptingComponent::SetParameter(detail::WriteKey /*key*/,
+  const Slot& slot, std::string_view name, data::ScriptParam value)
+  -> WriteResult<NotNoted>
 {
   auto slot_it = FindSlotById(slot.slot_id_);
   if (slot_it == slots_.end()) {
-    return false;
+    return WriteResult<NotNoted>::Refused(NoSuchSlot());
   }
 
-  auto& overrides = slot_it->overrides_;
+  auto& overrides = slot_it->values_->overrides;
   auto it = std::ranges::find_if(
     overrides, [name](const auto& pair) -> auto { return pair.first == name; });
 
@@ -90,42 +106,48 @@ auto ScriptingComponent::SetParameter(
   } else {
     overrides.emplace_back(std::string(name), std::move(value));
   }
-  return true;
+  return WriteResult<NotNoted>::Changed();
 }
 
-auto ScriptingComponent::RemoveParameter(
-  const Slot& slot, const std::string_view name) -> bool
+auto ScriptingComponent::RemoveParameter(detail::WriteKey /*key*/,
+  const Slot& slot, const std::string_view name) -> WriteResult<NotNoted>
 {
   const auto slot_it = FindSlotById(slot.slot_id_);
   if (slot_it == slots_.end()) {
-    return false;
+    return WriteResult<NotNoted>::Refused(NoSuchSlot());
   }
-  std::erase_if(slot_it->node_bindings_,
+  std::erase_if(slot_it->values_->node_bindings,
     [name](const auto& pair) -> bool { return pair.first == name; });
-  return std::erase_if(slot_it->overrides_, [name](const auto& pair) -> bool {
-    return pair.first == name;
-  }) > 0;
+  const auto removed = std::erase_if(slot_it->values_->overrides,
+    [name](const auto& pair) -> bool { return pair.first == name; });
+  if (removed == 0) {
+    return WriteResult<NotNoted>::Refused(
+      { .field = "name", .message = "The slot has no such value" });
+  }
+  return WriteResult<NotNoted>::Changed();
 }
 
-auto ScriptingComponent::ReplaceSlotAsset(
-  const Slot& slot, std::shared_ptr<const data::ScriptAsset> asset) -> bool
+auto ScriptingComponent::ReplaceSlotAsset(detail::WriteKey /*key*/,
+  const Slot& slot, std::shared_ptr<const data::ScriptAsset> asset)
+  -> WriteResult<NotNoted>
 {
   const auto slot_it = FindSlotById(slot.slot_id_);
   if (slot_it == slots_.end() || asset == nullptr) {
-    return false;
+    return WriteResult<NotNoted>::Refused(NoSuchSlot());
   }
   slot_it->asset_ = std::move(asset);
-  return true;
+  return WriteResult<NotNoted>::Changed();
 }
 
-auto ScriptingComponent::BindNodeParameter(
-  const Slot& slot, const std::string_view name, NodeHandle node) -> bool
+auto ScriptingComponent::BindNodeParameter(detail::WriteKey /*key*/,
+  const Slot& slot, const std::string_view name, NodeHandle node)
+  -> WriteResult<NotNoted>
 {
   const auto slot_it = FindSlotById(slot.slot_id_);
   if (slot_it == slots_.end()) {
-    return false;
+    return WriteResult<NotNoted>::Refused(NoSuchSlot());
   }
-  auto& bindings = slot_it->node_bindings_;
+  auto& bindings = slot_it->values_->node_bindings;
   const auto it = std::ranges::find_if(
     bindings, [name](const auto& pair) -> bool { return pair.first == name; });
   if (it != bindings.end()) {
@@ -133,16 +155,16 @@ auto ScriptingComponent::BindNodeParameter(
   } else {
     bindings.emplace_back(std::string(name), std::move(node));
   }
-  return true;
+  return WriteResult<NotNoted>::Changed();
 }
 
-auto ScriptingComponent::RemapNodeBindings(
+auto ScriptingComponent::RemapNodeBindings(detail::WriteKey /*key*/,
   const std::unordered_map<NodeHandle, NodeHandle>& clones,
   const bool same_scene) -> size_t
 {
   size_t dropped = 0;
   for (auto& slot : slots_) {
-    for (auto& binding : slot.node_bindings_) {
+    for (auto& binding : slot.values_->node_bindings) {
       if (const auto it = clones.find(binding.second); it != clones.end()) {
         binding.second = it->second;
       } else if (!same_scene) {
@@ -151,7 +173,7 @@ auto ScriptingComponent::RemapNodeBindings(
       }
     }
     if (!same_scene) {
-      std::erase_if(slot.node_bindings_,
+      std::erase_if(slot.values_->node_bindings,
         [](const auto& pair) -> bool { return !pair.second.IsValid(); });
     }
   }
@@ -168,10 +190,10 @@ auto ScriptingComponent::TryGetParameter(
   }
 
   // 1. Check runtime overrides
-  auto it = std::ranges::find_if(slot_it->overrides_,
+  auto it = std::ranges::find_if(slot_it->values_->overrides,
     [name](const auto& pair) -> auto { return pair.first == name; });
 
-  if (it != slot_it->overrides_.end()) {
+  if (it != slot_it->values_->overrides.end()) {
     return std::cref(it->second);
   }
 
@@ -215,101 +237,68 @@ auto ScriptingComponent::Slot::GetOverrideParameter(std::string_view key) const
     "Override parameter '" + std::string(key) + "' was not found");
 }
 
-auto ScriptingComponent::MarkSlotReady(const Slot& slot,
-  std::shared_ptr<const scripting::ScriptExecutable> executable) -> bool
+auto ScriptingComponent::MarkSlotReady(detail::WriteKey /*key*/,
+  const Slot& slot,
+  std::shared_ptr<const scripting::ScriptExecutable> executable)
+  -> WriteResult<SlotChange>
 {
   if (!executable) {
-    return false;
+    return WriteResult<SlotChange>::Refused(
+      { .field = "executable", .message = "The slot needs code to run" });
   }
 
   auto slot_it = FindSlotById(slot.slot_id_);
   if (slot_it == slots_.end()) {
-    return false;
+    return WriteResult<SlotChange>::Refused(NoSuchSlot());
   }
 
-  const bool was_active = IsActive(*slot_it);
-  const auto prev_hash
-    = was_active ? slot_it->Executable()->ContentHash() : base::Sha256Digest {};
+  const bool was_active = slot_it->IsActive();
+  const bool same_code = was_active
+    && slot_it->Executable()->ContentHash() == executable->ContentHash();
 
   slot_it->compile_state_ = Slot::CompileState::kReady;
   slot_it->diagnostics_.clear();
   slot_it->executable_ = std::move(executable);
   DLOG_F(2, "slot state set to ready");
 
-  if (mutation_collector_) {
-    if (!was_active) {
-      mutation_collector_->CollectScriptSlotActivated(
-        owner_node_, slot_it->slot_id_);
-    } else if (slot_it->Executable()->ContentHash() != prev_hash) {
-      mutation_collector_->CollectScriptSlotChanged(
-        owner_node_, slot_it->slot_id_);
-    }
+  if (same_code) {
+    return WriteResult<SlotChange>::Same();
   }
-  return true;
+  return WriteResult<SlotChange>::Changed({
+    .slot = slot_it->slot_id_,
+    .kind
+    = was_active ? SlotChange::Kind::kChanged : SlotChange::Kind::kStarted,
+  });
 }
 
-auto ScriptingComponent::MarkSlotCompilationFailed(
-  const Slot& slot, std::string diagnostic_message) -> bool
+auto ScriptingComponent::MarkSlotCompilationFailed(detail::WriteKey /*key*/,
+  const Slot& slot, std::string diagnostic_message) -> WriteResult<SlotChange>
 {
   auto slot_it = FindSlotById(slot.slot_id_);
   if (slot_it == slots_.end()) {
-    return false;
+    return WriteResult<SlotChange>::Refused(NoSuchSlot());
   }
-
-  const bool was_active = IsActive(*slot_it);
-
   if (slot_it->compile_state_ == Slot::CompileState::kCompilationFailed) {
-    return true;
+    return WriteResult<SlotChange>::Same();
   }
 
+  const bool was_active = slot_it->IsActive();
   slot_it->compile_state_ = Slot::CompileState::kCompilationFailed;
   slot_it->executable_.reset();
   slot_it->diagnostics_.push_back(
     Slot::Diagnostic { .message = std::move(diagnostic_message) });
   LOG_F(WARNING, "slot state set to compilation failed: {}",
     slot_it->diagnostics_.back().message);
-  if (was_active && mutation_collector_) {
-    mutation_collector_->CollectScriptSlotDeactivated(
-      owner_node_, slot_it->slot_id_);
+  if (!was_active) {
+    return WriteResult<SlotChange>::Same();
   }
-  return true;
-}
-
-auto ScriptingComponent::EmitActiveSlotDeactivations() const -> void
-{
-  if (!mutation_collector_) {
-    return;
-  }
-  for (const auto& slot : slots_) {
-    if (IsActive(slot)) {
-      mutation_collector_->CollectScriptSlotDeactivated(
-        owner_node_, slot.slot_id_);
-    }
-  }
-}
-
-auto ScriptingComponent::BindToOwner(NodeHandle owner_node,
-  const observer_ptr<internal::IMutationCollector> collector) -> void
-{
-  owner_node_ = std::move(owner_node);
-  mutation_collector_ = collector;
-  if (!mutation_collector_) {
-    return;
-  }
-  for (const auto& slot : slots_) {
-    if (IsActive(slot)) {
-      mutation_collector_->CollectScriptSlotActivated(
-        owner_node_, slot.slot_id_);
-    }
-  }
+  return WriteResult<SlotChange>::Changed(
+    { .slot = slot_it->slot_id_, .kind = SlotChange::Kind::kStopped });
 }
 
 auto ScriptingComponent::Clone() const -> std::unique_ptr<Component>
 {
-  auto clone = std::make_unique<ScriptingComponent>();
-  clone->slots_ = this->slots_;
-  clone->next_slot_id_ = this->next_slot_id_;
-  return clone;
+  return std::make_unique<ScriptingComponent>(*this);
 }
 
 auto ScriptingComponent::FindSlotById(

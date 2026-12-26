@@ -13,22 +13,121 @@
 
 #include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
+#include <Oxygen/Scene/Scene.h>
+#include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Scene/SceneNodeImpl.h>
+#include <Oxygen/Scene/test/SceneTest.h>
 #include <Oxygen/Testing/GTest.h>
 
 using oxygen::TypeId;
+using oxygen::scene::Scene;
+using oxygen::scene::SceneNode;
 using oxygen::scene::detail::TransformComponent;
+using oxygen::scene::testing::Present;
 
 //------------------------------------------------------------------------------
 // Anonymous namespace for test isolation
 //------------------------------------------------------------------------------
 namespace {
 
+//! The transform of a node: changed through the node, as nobody else can, and
+//! read from the component.
+class NodeTransform {
+public:
+  using Vec3 = TransformComponent::Vec3;
+  using Quat = TransformComponent::Quat;
+  using Mat4 = TransformComponent::Mat4;
+
+  auto SetLocalTransform(
+    const Vec3& position, const Quat& rotation, const Vec3& scale) -> void
+  {
+    EXPECT_TRUE(
+      node_.GetTransform().SetLocalTransform(position, rotation, scale));
+  }
+  auto SetLocalPosition(const Vec3& position) -> void
+  {
+    EXPECT_TRUE(node_.GetTransform().SetLocalPosition(position));
+  }
+  auto SetLocalRotation(const Quat& rotation) -> void
+  {
+    EXPECT_TRUE(node_.GetTransform().SetLocalRotation(rotation));
+  }
+  auto SetLocalScale(const Vec3& scale) -> void
+  {
+    EXPECT_TRUE(node_.GetTransform().SetLocalScale(scale));
+  }
+  auto Translate(const Vec3& offset, const bool local = true) -> void
+  {
+    EXPECT_TRUE(node_.GetTransform().Translate(offset, local));
+  }
+  auto Rotate(const Quat& rotation, const bool local = true) -> void
+  {
+    EXPECT_TRUE(node_.GetTransform().Rotate(rotation, local));
+  }
+  auto Scale(const Vec3& factor) -> void
+  {
+    EXPECT_TRUE(node_.GetTransform().Scale(factor));
+  }
+
+  auto UpdateWorldTransform(const Mat4& parent) -> void
+  {
+    Component().UpdateWorldTransform(parent);
+  }
+  auto UpdateWorldTransformAsRoot() -> void
+  {
+    Component().UpdateWorldTransformAsRoot();
+  }
+
+  [[nodiscard]] auto GetLocalPosition() -> Vec3
+  {
+    return Component().GetLocalPosition();
+  }
+  [[nodiscard]] auto GetLocalRotation() -> Quat
+  {
+    return Component().GetLocalRotation();
+  }
+  [[nodiscard]] auto GetLocalScale() -> Vec3
+  {
+    return Component().GetLocalScale();
+  }
+  [[nodiscard]] auto GetLocalMatrix() -> Mat4
+  {
+    return Component().GetLocalMatrix();
+  }
+  [[nodiscard]] auto GetWorldMatrix() -> Mat4
+  {
+    return Component().GetWorldMatrix();
+  }
+  [[nodiscard]] auto GetWorldPosition() -> Vec3
+  {
+    return Component().GetWorldPosition();
+  }
+  [[nodiscard]] auto GetWorldRotation() -> Quat
+  {
+    return Component().GetWorldRotation();
+  }
+  [[nodiscard]] auto GetWorldScale() -> Vec3
+  {
+    return Component().GetWorldScale();
+  }
+  [[nodiscard]] auto IsDirty() -> bool { return Component().IsDirty(); }
+
+private:
+  auto Component() -> TransformComponent&
+  {
+    return Present(node_.GetImpl()).get().GetComponent<TransformComponent>();
+  }
+
+  std::shared_ptr<Scene> scene_ { std::make_shared<Scene>("scene") };
+  SceneNode node_ { scene_->CreateNode("node") };
+};
+
 class TransformComponentTest : public testing::Test {
 protected:
   void SetUp() override
   {
     // Arrange: Create fresh component for each test
-    component_ = std::make_unique<TransformComponent>();
+    component_ = std::make_unique<NodeTransform>();
   }
 
   void TearDown() override
@@ -112,7 +211,7 @@ protected:
     EXPECT_FALSE(component_->IsDirty());
   }
 
-  std::unique_ptr<TransformComponent> component_;
+  std::unique_ptr<NodeTransform> component_;
 };
 
 //------------------------------------------------------------------------------
@@ -227,21 +326,12 @@ NOLINT_TEST_F(TransformComponentTest, Setters_AllMarkComponentDirty)
   ExpectComponentDirty();
 }
 
-NOLINT_TEST_F(TransformComponentTest, SetterWithSameValue_DoesNotMarkDirty)
+//! For physics a place is an order, also when it is the same place again.
+NOLINT_TEST_F(TransformComponentTest, SetterWithSameValue_MarksDirtyToo)
 {
-  // Arrange: Get initial values and clear dirty state
-  const auto initial_position = component_->GetLocalPosition();
-  const auto initial_rotation = component_->GetLocalRotation();
-  const auto initial_scale = component_->GetLocalScale();
   ClearDirtyState();
-
-  // Act: Set the same values
-  component_->SetLocalPosition(initial_position);
-  component_->SetLocalRotation(initial_rotation);
-  component_->SetLocalScale(initial_scale);
-
-  // Assert: Component should remain clean (not dirty)
-  EXPECT_FALSE(component_->IsDirty());
+  component_->SetLocalPosition(component_->GetLocalPosition());
+  ExpectComponentDirty();
 }
 
 //------------------------------------------------------------------------------

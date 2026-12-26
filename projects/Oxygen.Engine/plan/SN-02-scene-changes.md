@@ -1,0 +1,134 @@
+# SN-02: scene changes
+
+- **Purpose:** Deliver
+  [scene changes](../design/proposals/scene-changes/README.md).
+- **Status:** In progress on the branch `feature/scene-changes`. S2 is next.
+- **Reviewed:** Not yet
+
+At the end, whatever changes in a scene is noted, because C++ refuses to change
+it in another way. Who keeps something that is made from a scene finds out by
+one number whether it is still right, and a teleport is no longer a movement.
+
+## Not included
+
+- **What the renderer does with the revisions** of shapes and lights.
+- **Drawing between two steps** of physics
+  ([#179](https://github.com/abdes/DroidNet/issues/179)), and **teleporting what
+  the simulation moves** ([#180](https://github.com/abdes/DroidNet/issues/180)).
+
+## Slices
+
+Lights, cameras and the environment are each used in 40 to 100 files, which is
+why they are not one slice: together they do not fit in one session. The
+revisions come after them, because they can only count what is noted. The
+listeners come last, because the sun stops to listen only when it can compare.
+The slicing is final.
+
+| Slice             | Result                                                                     | Needs | Size      | State       | Proof                                 |
+| ----------------- | -------------------------------------------------------------------------- | ----- | --------- | ----------- | ------------------------------------- |
+| S1                | Lights, flags and scripts change only through their interface              | -     | 1 session | Done        | [Tests](#s1-lights-flags-and-scripts) |
+| S2                | So do cameras, fog volumes and instances, and a node is only to read       | S1    | 1 session | Not started | -                                     |
+| S3                | So does the environment                                                    | S1    | 1 session | Not started | -                                     |
+| S4                | The update counts revisions, the sun compares, and tools say who edits     | S2,S3 | 1 session | Not started | -                                     |
+| S5                | A teleport is no movement, and listeners hear exactly what the design says | S4    | 1 session | Not started | -                                     |
+| Full verification | Once, for the whole feature                                                | S5    | -         | Not started | -                                     |
+
+In each slice, the callers in the engine, the examples and the interop of the
+editor change with the interface that they use.
+
+## S1: lights, flags and scripts
+
+**What changes.** In `Oxygen.Scene`, `WriteResult` becomes a template that
+carries the change, and `EditError` takes the place of `LightValidationError`.
+Places and shapes follow. `SceneNode` gets an interface for each kind of light.
+`NodeFlags` and `Scripting` write with a key. The components of lights and slots
+do the checks and return what changed. `self.params` reads the slot
+([#238](https://github.com/abdes/DroidNet/issues/238)).
+
+**What goes.** `AttachLight`, `ReplaceLight`, `EditLight` and `MutableFlags`,
+and the way by which `ScriptingComponent` tells the listeners itself.
+`ValidateLight` stays, for the settings of a light: the editor checks a command
+before it puts it into the queue.
+
+**Done when:**
+
+- P2, P19 and P21 pass for places, shapes, flags, lights and slots, and P13 for
+  their components.
+- The tests of scripts, physics, scene instantiation and the renderer that use
+  lights pass.
+
+**Proof.** 95 test programs pass, all but those that need a GPU. P2 and P21:
+`EachChangeOfThePlaceIsNoted`, `EachDifferenceOfTheLookIsNoted`,
+`EachDifferenceOfTheFlagsIsNoted`, `EachDifferenceOfAPointLightIsNoted` and
+those of the other kinds, and `ChangedExecutableEmitsChangedEvent`. P13:
+`static_assert`s in `Scene_components_test.cpp` and
+`SceneNode_Transform_test.cpp`. P19: `ChangedParameterReachesTheRunningScript`.
+The GPU tests that use lights run with the full verification.
+
+## S2: cameras, fog volumes and instances
+
+**What changes.** Interfaces for both kinds of camera and for local fog volumes.
+`Instance` gets the functions to edit it. `GetImpl`, `GetNodeImpl`,
+`GetNodeImplRef`, `TryGetNodeImpl`, `GetNodeComponents` and `Traverse` give out
+something to read, or are private.
+
+**What goes.** `AttachCamera`, `ReplaceCamera`, `GetCameraAs`, `Scene::Clear`,
+and `Renderable::OnWorldTransformUpdated`.
+
+**Done when:**
+
+- P13 passes for every component on a node, and P21 for the new interfaces.
+- The camera of the examples can be moved, and the player shows a scene.
+
+## S3: the environment
+
+**What changes.** `Scene` gets an interface for each system, on the same base
+class as those of a node. The systems check their values and return
+`EnvironmentChange`. Loading a scene, the bindings of scripts, the example shell
+and the commands of the interop use them.
+
+**What goes.** `SetEnvironment`, `ClearEnvironment`, and the functions of
+`SceneEnvironment` that add, remove and replace a system from outside.
+
+**Done when:**
+
+- P13 and P21 pass for each system.
+- A scene that is loaded has the environment that it had before, in the tests of
+  scene instantiation.
+
+## S4: revisions
+
+**What changes.** `Scene::NoteChange` is the only way in. `Scene::Update` counts
+the revisions, for each thing and for all of a kind, and takes no memory from
+the heap once it had its largest frame. A parent notes nothing when a child
+comes or goes. `DirectionalLightResolver` compares. `BeginAuthoring` takes the
+place of `NotifyEnvironmentAuthoringChange`, and the sky asks for revisions
+before it collects its values.
+
+**What goes.** The two functions `NoteMoved`,
+`NotifyEnvironmentAuthoringChange`, and all that the sun listens to.
+
+**Done when:**
+
+- P1, P3 to P7, P10, P12 and P15 pass.
+- P16 has run, and its numbers are in the design.
+
+## S5: listeners and teleports
+
+**What changes.** `Transform::Teleport`, `OnTeleported`, and the order of the
+events. Physics puts a body that was teleported at its place, at rest. Scripts
+can teleport a node.
+
+**What goes.** `OnCameraChanged` with its bit, and the calls that tell listeners
+directly.
+
+**Done when:**
+
+- P8, P9, P11, P14, P17, P18 and P20 pass.
+- The maintainer sees a lift that is teleported in the PhysicsDomains example,
+  and nobody on the way is pushed.
+- The design has left `proposals/` and says what is built. The designs of the
+  [scene graph](../design/runtime/scene-graph.md), of
+  [physics](../design/physics/scene-and-simulation.md) on new parents and
+  teleports, and of the [captured sky](../design/vortex/captured-sky-ibl.md) on
+  who tells of a person agree with it.

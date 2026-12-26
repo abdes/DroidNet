@@ -565,11 +565,12 @@ NOLINT_TEST_F(
   auto lamp = scene->CreateChildNode(group, "Lamp");
   ASSERT_HAS_VALUE(sun);
   ASSERT_HAS_VALUE(lamp);
-  auto sun_light = std::make_unique<oxygen::scene::DirectionalLight>();
-  sun_light->SetAtmosphereLightSlot(
-    oxygen::scene::AtmosphereLightSlot::kPrimary);
-  ASSERT_TRUE(sun->AttachLight(std::move(sun_light)));
-  ASSERT_TRUE(lamp->AttachLight(std::make_unique<oxygen::scene::PointLight>()));
+  auto sun_light = oxygen::scene::DirectionalLightSettings {};
+  sun_light.atmosphere_light_slot
+    = oxygen::scene::AtmosphereLightSlot::kPrimary;
+  ASSERT_TRUE(
+    sun->GetLight<oxygen::scene::DirectionalLight>().Attach(sun_light));
+  ASSERT_TRUE(lamp->GetLight<oxygen::scene::PointLight>().Attach());
   auto framebuffer
     = MakeFramebuffer("SceneRendererPublicationTest.HiddenGroup");
 

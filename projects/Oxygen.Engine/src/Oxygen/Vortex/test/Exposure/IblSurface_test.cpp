@@ -594,10 +594,10 @@ namespace {
     auto AddPrimarySun(const float lux) -> void
     {
       auto sun = scene->CreateNode("IBL sun");
-      auto light = std::make_unique<scene::DirectionalLight>();
-      light->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
-      light->SetIntensityLux(lux);
-      ASSERT_TRUE(sun.AttachLight(std::move(light)));
+      auto light = scene::DirectionalLightSettings {};
+      light.atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary;
+      light.intensity_lux = lux;
+      ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Attach(light));
     }
 
     //! Records the IBL products published to the surface view on each render.

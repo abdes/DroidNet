@@ -77,11 +77,11 @@ NOLINT_TEST_F(SceneNodeSyncTest, HierarchyDestroyEmitsOneRecordPerNodePostOrder)
 {
   auto root = NewNode("root");
   auto child_opt = scene_->CreateChildNode(root, "child");
-  ASSERT_TRUE(child_opt.has_value());
+  ASSERT_HAS_VALUE(child_opt);
   auto child = *child_opt;
   auto grandchild_opt = scene_->CreateChildNode(child, "grandchild");
-  ASSERT_TRUE(grandchild_opt.has_value());
-  auto grandchild = *grandchild_opt;
+  ASSERT_HAS_VALUE(grandchild_opt);
+  const auto& grandchild = *grandchild_opt;
 
   RegisterNodeDestroyedObserver();
   const auto root_handle = root.GetHandle();
@@ -106,7 +106,7 @@ NOLINT_TEST_F(SceneNodeSyncTest, MaskIsolationWithMixedMutations)
   auto camera_node = NewNode("camera-node");
   ASSERT_TRUE(
     transform_node.GetTransform().SetLocalPosition({ 1.0F, 1.0F, 1.0F }));
-  ASSERT_TRUE(light_node.AttachLight(std::make_unique<DirectionalLight>()));
+  ASSERT_TRUE(light_node.GetLight<DirectionalLight>().Attach());
   ASSERT_TRUE(camera_node.AttachCamera(std::make_unique<PerspectiveCamera>()));
   ASSERT_TRUE(scene_->DestroyNode(node_));
 
@@ -166,7 +166,7 @@ NOLINT_TEST_F(
       ordered_events.emplace_back('D', node_handle);
     }
 
-    std::vector<std::pair<char, NodeHandle>> ordered_events {};
+    std::vector<std::pair<char, NodeHandle>> ordered_events;
   };
 
   OrderedMutationObserver ordered_observer;

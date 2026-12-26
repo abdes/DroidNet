@@ -9,13 +9,12 @@
 
 #include <array>
 #include <cstdint>
-#include <memory>
 #include <stdexcept>
 #include <utility>
 
 #include <Commands/PropertyKeys.h>
 #include <Commands/SchemaEnums.h>
-#include <Oxygen/Composition/Component.h>
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/LightValidation.h>
 #include <Oxygen/Scene/Light/PointLight.h>
@@ -108,8 +107,9 @@ namespace oxygen::interop::module {
       return common;
     }
 
-    //! Checks the rules between the fields of a complete detached light.
-    inline auto RequireValidLight(const Component& light) -> void
+    //! Checks the rules between the settings of a light.
+    template <typename TSettings>
+    auto RequireValidLight(const TSettings& light) -> void
     {
       if (const auto error = scene::ValidateLight(light)) {
         throw std::invalid_argument(error->field + ": " + error->message);
@@ -118,27 +118,27 @@ namespace oxygen::interop::module {
 
     //! The point or spot light `values` describe, with every single field
     //! checked against `component`.
-    template <typename TLight>
+    template <typename TSettings>
     [[nodiscard]] auto MakeLocalLight(const ComponentId component,
-      const PointLightValues& values) -> std::unique_ptr<TLight>
+      const PointLightValues& values) -> TSettings
     {
       RequireInRange(
         component, LocalLightField::kLuminousFluxLm, values.luminous_flux_lm);
       RequireInRange(component, LocalLightField::kRange, values.range);
       RequireInRange(
         component, LocalLightField::kSourceRadius, values.source_radius);
-      auto light = std::make_unique<TLight>();
-      light->Common()
+      auto light = TSettings {};
+      light.common
         = MakeLightCommon<LocalLightField>(component, values.common);
-      light->SetLuminousFluxLm(values.luminous_flux_lm);
-      light->SetRange(values.range);
-      light->SetSourceRadius(values.source_radius);
+      light.luminous_flux_lm = values.luminous_flux_lm;
+      light.range = values.range;
+      light.source_radius = values.source_radius;
       return light;
     }
 
   } // namespace detail
 
-  //! Builds a detached directional light from authored values.
+  //! The settings of a directional light, from authored values.
   /*!
    Each value is checked against its field (`IsInRange`), then the light
    against the rules between its fields (`scene::ValidateLight`).
@@ -147,7 +147,7 @@ namespace oxygen::interop::module {
   */
   [[nodiscard]] inline auto MakeDirectionalLight(
     const DirectionalLightValues& values)
-    -> std::unique_ptr<scene::DirectionalLight>
+    -> scene::DirectionalLightSettings
   {
     constexpr auto kComponent = ComponentId::kDirectionalLight;
     using Field = DirectionalLightField;
@@ -183,16 +183,16 @@ namespace oxygen::interop::module {
     RequireInRange(kComponent, Field::kDistanceFadeoutFraction,
       values.distance_fadeout_fraction);
 
-    auto light = std::make_unique<scene::DirectionalLight>();
-    light->Common() = detail::MakeLightCommon<Field>(kComponent, values.common);
-    light->SetIntensityLux(values.intensity_lux);
-    light->SetAngularSizeRadians(values.angular_size_radians);
-    light->SetAtmosphereLightSlot(
-      ValidatedMember(ToAtmosphereLightSlot(values.atmosphere_light_slot)));
-    light->SetUsePerPixelAtmosphereTransmittance(
-      values.use_per_pixel_atmosphere_transmittance);
-    light->SetAtmosphereDiskLuminanceScale(values.disk_luminance_scale);
-    light->CascadedShadows() = {
+    auto light = scene::DirectionalLightSettings {};
+    light.common = detail::MakeLightCommon<Field>(kComponent, values.common);
+    light.intensity_lux = values.intensity_lux;
+    light.angular_size_radians = values.angular_size_radians;
+    light.atmosphere_light_slot
+      = ValidatedMember(ToAtmosphereLightSlot(values.atmosphere_light_slot));
+    light.use_per_pixel_atmosphere_transmittance
+      = values.use_per_pixel_atmosphere_transmittance;
+    light.atmosphere_disk_luminance_scale = values.disk_luminance_scale;
+    light.cascaded_shadows = {
       .cascade_count = static_cast<std::uint32_t>(values.cascade_count),
       .split_mode
       = ValidatedMember(ToDirectionalCsmSplitMode(values.split_mode)),
@@ -202,29 +202,29 @@ namespace oxygen::interop::module {
       .transition_fraction = values.transition_fraction,
       .distance_fadeout_fraction = values.distance_fadeout_fraction,
     };
-    detail::RequireValidLight(*light);
+    detail::RequireValidLight(light);
     return light;
   }
 
-  //! Builds a detached point light from authored values.
+  //! The settings of a point light, from authored values.
   /*!
    \throws std::invalid_argument when a value or the light is not valid.
   */
   [[nodiscard]] inline auto MakePointLight(const PointLightValues& values)
-    -> std::unique_ptr<scene::PointLight>
+    -> scene::PointLightSettings
   {
-    auto light = detail::MakeLocalLight<scene::PointLight>(
+    auto light = detail::MakeLocalLight<scene::PointLightSettings>(
       ComponentId::kPointLight, values);
-    detail::RequireValidLight(*light);
+    detail::RequireValidLight(light);
     return light;
   }
 
-  //! Builds a detached spot light from authored values.
+  //! The settings of a spot light, from authored values.
   /*!
    \throws std::invalid_argument when a value or the light is not valid.
   */
   [[nodiscard]] inline auto MakeSpotLight(const SpotLightValues& values)
-    -> std::unique_ptr<scene::SpotLight>
+    -> scene::SpotLightSettings
   {
     constexpr auto kComponent = ComponentId::kSpotLight;
     RequireInRange(kComponent, LocalLightField::kInnerConeAngleRadians,
@@ -232,20 +232,23 @@ namespace oxygen::interop::module {
     RequireInRange(kComponent, LocalLightField::kOuterConeAngleRadians,
       values.outer_cone_angle_radians);
     auto light
-      = detail::MakeLocalLight<scene::SpotLight>(kComponent, values.local);
-    light->SetConeAnglesRadians(
-      values.inner_cone_angle_radians, values.outer_cone_angle_radians);
-    detail::RequireValidLight(*light);
+      = detail::MakeLocalLight<scene::SpotLightSettings>(
+        kComponent, values.local);
+    light.inner_cone_angle_radians = values.inner_cone_angle_radians;
+    light.outer_cone_angle_radians = values.outer_cone_angle_radians;
+    detail::RequireValidLight(light);
     return light;
   }
 
-  //! Owns a complete detached light until the scene mutation phase accepts it.
+  //! Gives a node a light of kind `T`, in the scene mutation phase.
+  template <scene::LightType T>
   class AttachLightCommand final : public EditorCommand {
   public:
-    AttachLightCommand(scene::NodeHandle node, std::unique_ptr<Component> light)
+    AttachLightCommand(
+      scene::NodeHandle node, const typename T::Settings& light)
       : EditorCommand(core::PhaseId::kSceneMutation)
       , node_(node)
-      , light_(std::move(light))
+      , light_(light)
     {
     }
 
@@ -254,8 +257,8 @@ namespace oxygen::interop::module {
       if (!context.Scene) return;
       auto node = context.Scene->GetNode(node_);
       if (!node || !node->IsAlive()) return;
-      scene::LightValidationError error;
-      if (!node->ReplaceLight(std::move(light_), &error)) {
+      scene::EditError error;
+      if (!node->GetLight<T>().Replace(light_, &error)) {
         throw std::invalid_argument(error.field + ": " + error.message);
       }
       context.Scene->Update();
@@ -265,7 +268,7 @@ namespace oxygen::interop::module {
 
   private:
     scene::NodeHandle node_;
-    std::unique_ptr<Component> light_;
+    typename T::Settings light_;
   };
 
   class DetachLightCommand final : public EditorCommand {

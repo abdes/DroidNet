@@ -78,7 +78,7 @@ NOLINT_TEST_F(SceneTransformSyncTest, MaskIsolationWithMixedMutations)
 
   auto light_node = NewNode("light-node");
   auto camera_node = NewNode("camera-node");
-  ASSERT_TRUE(light_node.AttachLight(std::make_unique<DirectionalLight>()));
+  ASSERT_TRUE(light_node.GetLight<DirectionalLight>().Attach());
   ASSERT_TRUE(camera_node.AttachCamera(std::make_unique<PerspectiveCamera>()));
   ASSERT_TRUE(node_.GetTransform().SetLocalPosition({ 3.0F, 2.0F, 1.0F }));
 

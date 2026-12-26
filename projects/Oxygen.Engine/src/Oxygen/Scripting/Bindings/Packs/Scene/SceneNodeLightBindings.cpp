@@ -8,7 +8,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <memory>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -193,11 +192,28 @@ namespace {
     return false;
   }
 
+  //! Lets \p fn change the settings of the light, and sets them as a whole.
   template <typename T, typename Fn>
   auto EditTyped(lua_State* state, Fn&& fn) -> bool
   {
     auto* node = TryCheckSceneNode(state, 1);
-    return node != nullptr && node->EditLight<T>(std::forward<Fn>(fn));
+    if (node == nullptr) {
+      return false;
+    }
+    const auto light = node->GetLightAs<T>();
+    if (!light.has_value()) {
+      return false;
+    }
+    auto settings = light->get().GetSettings();
+    if constexpr (std::is_same_v<
+                    std::invoke_result_t<Fn, typename T::Settings&>, bool>) {
+      if (!std::forward<Fn>(fn)(settings)) {
+        return false;
+      }
+    } else {
+      std::forward<Fn>(fn)(settings);
+    }
+    return node->GetLight<T>().Set(settings);
   }
   template <typename Fn> auto EditDirectional(lua_State* state, Fn&& fn) -> bool
   {
@@ -462,39 +478,39 @@ namespace {
     return true;
   }
 
-  template <typename T>
-  auto ApplyLightPatch(lua_State* state, int table, T& light) -> bool
+  template <typename Settings>
+  auto ApplyLightPatch(lua_State* state, int table, Settings& light) -> bool
   {
     if (!ValidLightTable(state, table)) {
       return false;
     }
-    ApplyCommon(state, table, light.Common());
+    ApplyCommon(state, table, light.common);
     lua_getfield(state, table, "shadow");
     const auto shadow_type = lua_type(state, -1);
     const bool shadow_ok = shadow_type == LUA_TNIL
       || (shadow_type == LUA_TTABLE
-        && ReadShadow(state, lua_gettop(state), light.Common().shadow));
+        && ReadShadow(state, lua_gettop(state), light.common.shadow));
     lua_pop(state, 1);
     if (!shadow_ok) {
       return false;
     }
     float number = NAN;
-    if constexpr (std::is_same_v<T, scene::DirectionalLight>) {
+    if constexpr (std::is_same_v<Settings, scene::DirectionalLightSettings>) {
       if (TryGetNumberField(state, table, "intensity_lux", number)) {
-        light.SetIntensityLux(number);
+        light.intensity_lux = number;
       }
       if (TryGetNumberField(state, table, "angular_size_radians", number)) {
-        light.SetAngularSizeRadians(number);
+        light.angular_size_radians = number;
       }
       bool enabled = false;
       if (TryGetBoolField(
             state, table, "use_per_pixel_atmosphere_transmittance", enabled)) {
-        light.SetUsePerPixelAtmosphereTransmittance(enabled);
+        light.use_per_pixel_atmosphere_transmittance = enabled;
       }
       Vec3 scale;
       if (TryGetVec3Field(
             state, table, "atmosphere_disk_luminance_scale_rgb", scale)) {
-        light.SetAtmosphereDiskLuminanceScale(scale);
+        light.atmosphere_disk_luminance_scale = scale;
       }
       lua_getfield(state, table, "atmosphere_light_slot");
       const auto type = lua_type(state, -1);
@@ -504,36 +520,36 @@ namespace {
       lua_pop(state, 1);
       if (type != LUA_TNIL) {
         if (slot == "none") {
-          light.SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kNone);
+          light.atmosphere_light_slot = scene::AtmosphereLightSlot::kNone;
         } else if (slot == "primary") {
-          light.SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
+          light.atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary;
         } else if (slot == "secondary") {
-          light.SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kSecondary);
+          light.atmosphere_light_slot = scene::AtmosphereLightSlot::kSecondary;
         } else {
           return false;
         }
       }
-      if (!ReadCsm(state, table, light.CascadedShadows())) {
+      if (!ReadCsm(state, table, light.cascaded_shadows)) {
         return false;
       }
     } else {
       if (TryGetNumberField(state, table, "range", number)) {
-        light.SetRange(number);
+        light.range = number;
       }
       if (TryGetNumberField(state, table, "source_radius", number)) {
-        light.SetSourceRadius(number);
+        light.source_radius = number;
       }
       if (TryGetNumberField(state, table, "luminous_flux_lm", number)) {
-        light.SetLuminousFluxLm(number);
+        light.luminous_flux_lm = number;
       }
-      if constexpr (std::is_same_v<T, scene::SpotLight>) {
+      if constexpr (std::is_same_v<Settings, scene::SpotLightSettings>) {
         if (TryGetNumberField(
               state, table, "inner_cone_angle_radians", number)) {
-          light.SetInnerConeAngleRadians(number);
+          light.inner_cone_angle_radians = number;
         }
         if (TryGetNumberField(
               state, table, "outer_cone_angle_radians", number)) {
-          light.SetOuterConeAngleRadians(number);
+          light.outer_cone_angle_radians = number;
         }
       }
     }
@@ -576,43 +592,32 @@ namespace {
     return 1;
   }
 
-  auto SceneNodeAttachDirectionalLight(lua_State* state) -> int
+  template <typename T> auto AttachLight(lua_State* state) -> int
   {
     auto* node = TryCheckSceneNode(state, 1);
-    auto light = std::make_unique<scene::DirectionalLight>();
+    auto settings = typename T::Settings {};
     const auto type = lua_type(state, 2);
     const bool valid = type == LUA_TNONE || type == LUA_TNIL
-      || (type == LUA_TTABLE && ApplyLightPatch(state, 2, *light));
+      || (type == LUA_TTABLE && ApplyLightPatch(state, 2, settings));
     const bool attached
-      = node != nullptr && valid && node->AttachLight(std::move(light));
+      = node != nullptr && valid && node->GetLight<T>().Attach(settings);
     lua_pushboolean(state, attached ? 1 : 0);
     return 1;
+  }
+
+  auto SceneNodeAttachDirectionalLight(lua_State* state) -> int
+  {
+    return AttachLight<scene::DirectionalLight>(state);
   }
 
   auto SceneNodeAttachPointLight(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
-    auto light = std::make_unique<scene::PointLight>();
-    const auto type = lua_type(state, 2);
-    const bool valid = type == LUA_TNONE || type == LUA_TNIL
-      || (type == LUA_TTABLE && ApplyLightPatch(state, 2, *light));
-    const bool attached
-      = node != nullptr && valid && node->AttachLight(std::move(light));
-    lua_pushboolean(state, attached ? 1 : 0);
-    return 1;
+    return AttachLight<scene::PointLight>(state);
   }
 
   auto SceneNodeAttachSpotLight(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
-    auto light = std::make_unique<scene::SpotLight>();
-    const auto type = lua_type(state, 2);
-    const bool valid = type == LUA_TNONE || type == LUA_TNIL
-      || (type == LUA_TTABLE && ApplyLightPatch(state, 2, *light));
-    const bool attached
-      = node != nullptr && valid && node->AttachLight(std::move(light));
-    lua_pushboolean(state, attached ? 1 : 0);
-    return 1;
+    return AttachLight<scene::SpotLight>(state);
   }
 
   auto SceneNodeDetachLight(lua_State* state) -> int
@@ -684,7 +689,7 @@ namespace {
     }
     const bool v = lua_toboolean(state, 2) != 0;
     lua_pushboolean(state,
-      EditAny(state, [v](auto& l) { l.Common().affects_world = v; }) ? 1 : 0);
+      EditAny(state, [v](auto& l) { l.common.affects_world = v; }) ? 1 : 0);
     CHECK_F(lua_gettop(state) == entry_top + 1, "stack imbalance");
     return 1;
   }
@@ -706,8 +711,8 @@ namespace {
       lua_pushboolean(state, 0);
       return 1;
     }
-    lua_pushboolean(state,
-      EditAny(state, [v](auto& l) { l.Common().color_rgb = v; }) ? 1 : 0);
+    lua_pushboolean(
+      state, EditAny(state, [v](auto& l) { l.common.color_rgb = v; }) ? 1 : 0);
     return 1;
   }
 
@@ -737,8 +742,7 @@ namespace {
       return 1;
     }
     lua_pushboolean(state,
-      EditAny(state, [value](auto& l) { l.Common().mobility = value; }) ? 1
-                                                                        : 0);
+      EditAny(state, [value](auto& l) { l.common.mobility = value; }) ? 1 : 0);
     return 1;
   }
 
@@ -761,7 +765,7 @@ namespace {
     }
     const bool v = lua_toboolean(state, 2) != 0;
     lua_pushboolean(state,
-      EditAny(state, [v](auto& l) { l.Common().casts_shadows = v; }) ? 1 : 0);
+      EditAny(state, [v](auto& l) { l.common.casts_shadows = v; }) ? 1 : 0);
     return 1;
   }
 
@@ -785,7 +789,7 @@ namespace {
     }
     const auto v = static_cast<float>(lua_tonumber(state, 2));
     lua_pushboolean(state,
-      EditAny(state, [v](auto& l) { l.Common().exposure_compensation_ev = v; })
+      EditAny(state, [v](auto& l) { l.common.exposure_compensation_ev = v; })
         ? 1
         : 0);
     return 1;
@@ -817,7 +821,7 @@ namespace {
   {
     const bool ok = lua_type(state, 2) == LUA_TTABLE
       && PatchAny(state, [state](auto& light) {
-           return ReadShadow(state, 2, light.Common().shadow);
+           return ReadShadow(state, 2, light.common.shadow);
          });
     lua_pushboolean(state, static_cast<int>(ok));
     return 1;
@@ -858,7 +862,7 @@ namespace {
   {
     const bool ok = lua_type(state, 2) == LUA_TTABLE
       && PatchTyped<scene::DirectionalLight>(state, [state](auto& light) {
-           return ReadCsm(state, 2, light.CascadedShadows());
+           return ReadCsm(state, 2, light.cascaded_shadows);
          });
     lua_pushboolean(state, static_cast<int>(ok));
     return 1;
@@ -902,7 +906,7 @@ namespace {
   auto SceneNodeLightSetIntensityLux(lua_State* state) -> int
   {
     return SetDirectionalFloat(
-      state, [](auto& l, const float v) { l.SetIntensityLux(v); });
+      state, [](auto& l, const float v) { l.intensity_lux = v; });
   }
 
   auto SceneNodeLightGetAngularSizeRadians(lua_State* state) -> int
@@ -914,7 +918,7 @@ namespace {
   auto SceneNodeLightSetAngularSizeRadians(lua_State* state) -> int
   {
     return SetDirectionalFloat(
-      state, [](auto& l, const float v) { l.SetAngularSizeRadians(v); });
+      state, [](auto& l, const float v) { l.angular_size_radians = v; });
   }
 
   template <typename Fn>
@@ -953,7 +957,7 @@ namespace {
   auto SceneNodeLightSetRange(lua_State* state) -> int
   {
     return SetPointOrSpotFloat(
-      state, [](auto& l, const float v) { l.SetRange(v); });
+      state, [](auto& l, const float v) { l.range = v; });
   }
 
   auto SceneNodeLightGetSourceRadius(lua_State* state) -> int
@@ -965,7 +969,7 @@ namespace {
   auto SceneNodeLightSetSourceRadius(lua_State* state) -> int
   {
     return SetPointOrSpotFloat(
-      state, [](auto& l, const float v) { l.SetSourceRadius(v); });
+      state, [](auto& l, const float v) { l.source_radius = v; });
   }
 
   auto SceneNodeLightGetLuminousFluxLm(lua_State* state) -> int
@@ -977,7 +981,7 @@ namespace {
   auto SceneNodeLightSetLuminousFluxLm(lua_State* state) -> int
   {
     return SetPointOrSpotFloat(
-      state, [](auto& l, const float v) { l.SetLuminousFluxLm(v); });
+      state, [](auto& l, const float v) { l.luminous_flux_lm = v; });
   }
 
   auto SceneNodeLightGetInnerConeAngleRadians(lua_State* state) -> int
@@ -999,7 +1003,8 @@ namespace {
     }
     const auto v = static_cast<float>(lua_tonumber(state, 2));
     lua_pushboolean(state,
-      EditSpot(state, [v](auto& l) { l.SetInnerConeAngleRadians(v); }) ? 1 : 0);
+      EditSpot(state, [v](auto& l) { l.inner_cone_angle_radians = v; }) ? 1
+                                                                        : 0);
     return 1;
   }
 
@@ -1022,7 +1027,8 @@ namespace {
     }
     const auto v = static_cast<float>(lua_tonumber(state, 2));
     lua_pushboolean(state,
-      EditSpot(state, [v](auto& l) { l.SetOuterConeAngleRadians(v); }) ? 1 : 0);
+      EditSpot(state, [v](auto& l) { l.outer_cone_angle_radians = v; }) ? 1
+                                                                        : 0);
     return 1;
   }
   auto SceneNodeLightGetAtmosphereLightSlot(lua_State* state) -> int
@@ -1048,7 +1054,7 @@ namespace {
     const auto slot = TryParseAtmosphereLightSlot(name);
     const bool ok = slot.has_value()
       && EditDirectional(
-        state, [slot](auto& light) { light.SetAtmosphereLightSlot(*slot); });
+        state, [slot](auto& light) { light.atmosphere_light_slot = *slot; });
     lua_pushboolean(state, static_cast<int>(ok));
     return 1;
   }
@@ -1070,8 +1076,8 @@ namespace {
   {
     const bool ok = lua_type(state, 2) == LUA_TBOOLEAN
       && EditDirectional(state, [state](auto& light) {
-           light.SetUsePerPixelAtmosphereTransmittance(
-             lua_toboolean(state, 2) != 0);
+           light.use_per_pixel_atmosphere_transmittance
+             = lua_toboolean(state, 2) != 0;
          });
     lua_pushboolean(state, static_cast<int>(ok));
     return 1;
@@ -1093,8 +1099,9 @@ namespace {
   {
     Vec3 value;
     const bool ok = TryCheckVec3(state, 2, value)
-      && EditDirectional(state,
-        [value](auto& light) { light.SetAtmosphereDiskLuminanceScale(value); });
+      && EditDirectional(state, [value](auto& light) {
+           light.atmosphere_disk_luminance_scale = value;
+         });
     lua_pushboolean(state, static_cast<int>(ok));
     return 1;
   }
@@ -1104,9 +1111,10 @@ namespace {
     const bool ok = lua_type(state, 2) == LUA_TNUMBER
       && lua_type(state, 3) == LUA_TNUMBER
       && EditSpot(state, [state](auto& light) {
-           light.SetConeAnglesRadians(
-             static_cast<float>(lua_tonumber(state, 2)),
-             static_cast<float>(lua_tonumber(state, 3)));
+           light.inner_cone_angle_radians
+             = static_cast<float>(lua_tonumber(state, 2));
+           light.outer_cone_angle_radians
+             = static_cast<float>(lua_tonumber(state, 3));
          });
     lua_pushboolean(state, static_cast<int>(ok));
     return 1;

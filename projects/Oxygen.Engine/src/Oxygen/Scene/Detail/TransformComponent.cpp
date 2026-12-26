@@ -12,6 +12,7 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
+#include <Oxygen/Scene/Detail/WriteKey.h>
 
 using oxygen::scene::detail::TransformComponent;
 
@@ -24,59 +25,59 @@ using oxygen::scene::detail::TransformComponent;
  @param rotation New local rotation quaternion (must be normalized).
  @param scale New local scale vector (positive for normal scaling).
  */
-void TransformComponent::SetLocalTransform(
+auto TransformComponent::SetLocalTransform(WriteKey /*key*/,
   const Vec3& position, const Quat& rotation, const Vec3& scale) noexcept
+  -> WriteResult<PlaceChange>
 {
   local_position_ = position;
   local_rotation_ = rotation;
   local_scale_ = scale;
   MarkDirty();
+  return WriteResult<PlaceChange>::Changed();
 }
 
 /*!
- Updates the object's position in local space. Only marks dirty and updates if
- the new position differs from the current one.
+ Updates the object's position in local space. For physics a place is an order,
+ so it also counts as a change when it is the same place again.
 
  @param position New local position vector in local coordinate space.
  */
-void TransformComponent::SetLocalPosition(const Vec3& position) noexcept
+auto TransformComponent::SetLocalPosition(
+  WriteKey /*key*/, const Vec3& position) noexcept -> WriteResult<PlaceChange>
 {
-  if (local_position_ != position) {
-    local_position_ = position;
-    MarkDirty();
-  }
+  local_position_ = position;
+  MarkDirty();
+  return WriteResult<PlaceChange>::Changed();
 }
 
 /*!
- Updates the object's orientation in local space using a quaternion. Only marks
- dirty and updates if the new rotation differs from current.
+ Updates the object's orientation in local space using a quaternion.
 
  @param rotation New local rotation quaternion (should be normalized).
  @warning Non-normalized quaternions may cause unexpected behavior.
  */
-void TransformComponent::SetLocalRotation(const Quat& rotation) noexcept
+auto TransformComponent::SetLocalRotation(
+  WriteKey /*key*/, const Quat& rotation) noexcept -> WriteResult<PlaceChange>
 {
-  if (local_rotation_ != rotation) {
-    local_rotation_ = rotation;
-    MarkDirty();
-  }
+  local_rotation_ = rotation;
+  MarkDirty();
+  return WriteResult<PlaceChange>::Changed();
 }
 
 /*!
- Updates the object's scale in local space. Only marks dirty and updates if the
- new scale differs from the current one.
+ Updates the object's scale in local space.
 
  @param scale New local scale vector. Negative components reflect the geometry;
   mesh rendering compensates world-transform handedness to preserve its
  exterior.
  @warning Zero scale values will cause degenerate transformations.
  */
-void TransformComponent::SetLocalScale(const Vec3& scale) noexcept
+auto TransformComponent::SetLocalScale(
+  WriteKey /*key*/, const Vec3& scale) noexcept -> WriteResult<PlaceChange>
 {
-  if (local_scale_ != scale) {
-    local_scale_ = scale;
-    MarkDirty();
-  }
+  local_scale_ = scale;
+  MarkDirty();
+  return WriteResult<PlaceChange>::Changed();
 }
 
 /*!
@@ -87,8 +88,8 @@ void TransformComponent::SetLocalScale(const Vec3& scale) noexcept
  @param local If true, offset is rotated by current orientation before applying;
  if false, offset is applied directly in world space.
  */
-void TransformComponent::Translate(
-  const Vec3& offset, const bool local) noexcept
+auto TransformComponent::Translate(WriteKey /*key*/, const Vec3& offset,
+  const bool local) noexcept -> WriteResult<PlaceChange>
 {
   if (local) {
     // Transform offset by current rotation for local-space translation
@@ -99,6 +100,7 @@ void TransformComponent::Translate(
     local_position_ += offset;
   }
   MarkDirty();
+  return WriteResult<PlaceChange>::Changed();
 }
 
 /*!
@@ -109,7 +111,8 @@ void TransformComponent::Translate(
  @param local If true, applies rotation after current rotation (local space); if
  false, applies rotation before current rotation (world space).
  */
-void TransformComponent::Rotate(const Quat& rotation, const bool local) noexcept
+auto TransformComponent::Rotate(WriteKey /*key*/, const Quat& rotation,
+  const bool local) noexcept -> WriteResult<PlaceChange>
 {
   if (local) {
     // Local rotation: apply after current rotation
@@ -119,6 +122,7 @@ void TransformComponent::Rotate(const Quat& rotation, const bool local) noexcept
     local_rotation_ = rotation * local_rotation_;
   }
   MarkDirty();
+  return WriteResult<PlaceChange>::Changed();
 }
 
 /*!
@@ -129,10 +133,12 @@ void TransformComponent::Rotate(const Quat& rotation, const bool local) noexcept
  @warning Values of 0 will cause degenerate transformations.
  @warning Negative values will cause mesh inversion.
  */
-void TransformComponent::Scale(const Vec3& scale_factor) noexcept
+auto TransformComponent::Scale(WriteKey /*key*/,
+  const Vec3& scale_factor) noexcept -> WriteResult<PlaceChange>
 {
   local_scale_ *= scale_factor;
   MarkDirty();
+  return WriteResult<PlaceChange>::Changed();
 }
 
 /*!

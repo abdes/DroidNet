@@ -166,10 +166,11 @@ NOLINT_TEST(EnvironmentComponentsTest, SkyLightExposesWidenedAuthoredFields)
 NOLINT_TEST(EnvironmentComponentsTest,
   DirectionalLightExposesExplicitAtmosphereLightAuthoring)
 {
-  auto light = DirectionalLight {};
-  light.SetAtmosphereLightSlot(AtmosphereLightSlot::kSecondary);
-  light.SetUsePerPixelAtmosphereTransmittance(true);
-  light.SetAtmosphereDiskLuminanceScale({ 1.2F, 0.9F, 0.8F });
+  const auto light = DirectionalLight { DirectionalLightSettings {
+    .atmosphere_light_slot = AtmosphereLightSlot::kSecondary,
+    .use_per_pixel_atmosphere_transmittance = true,
+    .atmosphere_disk_luminance_scale = { 1.2F, 0.9F, 0.8F },
+  } };
 
   EXPECT_EQ(light.GetAtmosphereLightSlot(), AtmosphereLightSlot::kSecondary);
   EXPECT_TRUE(light.GetUsePerPixelAtmosphereTransmittance());

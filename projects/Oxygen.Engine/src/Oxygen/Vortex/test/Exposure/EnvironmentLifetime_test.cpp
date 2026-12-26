@@ -274,11 +274,11 @@ NOLINT_TEST_F(
   post.SetDisplayGamma(1.0F);
   post.SetBloomIntensity(0.0F);
   auto sun = scene->CreateNode("Sun");
-  auto light = std::make_unique<scene::DirectionalLight>();
-  light->SetAtmosphereLightSlot(oxygen::scene::AtmosphereLightSlot::kPrimary);
-  light->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
-  light->SetIntensityLux(1000.0F);
-  ASSERT_TRUE(sun.AttachLight(std::move(light)));
+  auto light = scene::DirectionalLightSettings {};
+  light.atmosphere_light_slot = oxygen::scene::AtmosphereLightSlot::kPrimary;
+  light.atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary;
+  light.intensity_lux = 1000.0F;
+  ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Attach(light));
   auto view = View {};
   view.viewport = {
     .width = 16.0F,

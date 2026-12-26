@@ -8,6 +8,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -352,6 +353,72 @@ return script
 
   EXPECT_FALSE(frame.HasErrors());
   ExpectLua(module, "assert(_G.__self_checked == true)");
+}
+
+//! A potion makes the runner faster while it runs. The script of the runner
+//! reads the new speed the next time, and has not started again.
+NOLINT_TEST_F(ScriptInstanceTest, ChangedParameterReachesTheRunningScript)
+{
+  auto module = MakeModule();
+  ASSERT_TRUE(AttachModule(module));
+  const auto runner_code = CompileSlotExecutable(R"lua(
+local script = oxygen.script {
+  params = { speed = oxygen.param.float { default = 1 } },
+}
+function script.on_start(self)
+  _G.__runner = self.node
+  table.insert(_G.__log, "start")
+end
+function script.on_gameplay(self, _dt)
+  local listed = 0
+  for name, value in self.params do
+    assert(name == "speed" and value == self.params.speed, "wrong listing")
+    listed += 1
+  end
+  assert(listed == 1, "the listing misses a parameter")
+  table.insert(_G.__log, tostring(self.params.speed))
+end
+return script
+)lua",
+    SlotTestHash(4));
+  const auto potion_code = CompileSlotExecutable(R"lua(
+local script = oxygen.script {}
+function script.on_scene_mutation(_self, _dt)
+  local slot = _G.__runner:scripting_slots()[1]
+  assert(_G.__runner:scripting_set_param(slot, "speed", 3), "not set")
+end
+return script
+)lua",
+    SlotTestHash(5));
+  ASSERT_NE(runner_code, nullptr);
+  ASSERT_NE(potion_code, nullptr);
+  auto scene = std::make_shared<scene::Scene>("potion");
+  auto runner = scene->CreateNode("runner");
+  auto potion = scene->CreateNode("potion");
+  const auto declarations
+    = data::ScriptParameters { FloatDeclaration("speed", 1.0F) };
+  for (const auto& [node, asset, code] : {
+         std::tuple { &runner, MakeScriptAsset(declarations), runner_code },
+         std::tuple { &potion, MakeScriptAsset(), potion_code },
+       }) {
+    ASSERT_TRUE(node->AttachScripting());
+    auto scripting = node->GetScripting();
+    ASSERT_TRUE(scripting.AddSlot(asset));
+    ASSERT_TRUE(scripting.MarkSlotReady(scripting.Slots().front(), code));
+  }
+  ExpectLua(module, "_G.__log = {}");
+
+  engine::FrameContext frame;
+  frame.SetScene(observer_ptr { scene.get() });
+  RunSlotHooks(module, frame);
+  scene->SyncObservers();
+  RunSlotHooks(module, frame);
+
+  EXPECT_FALSE(frame.HasErrors());
+  ExpectLua(module, R"lua(
+local actual = table.concat(_G.__log, ",")
+assert(actual == "start,1,3", actual)
+)lua");
 }
 
 //! A node parameter is the scene node it is bound to, and nil when unbound.

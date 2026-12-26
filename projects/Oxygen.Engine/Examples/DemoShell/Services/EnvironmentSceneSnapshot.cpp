@@ -70,7 +70,7 @@ namespace {
 struct EnvironmentSceneSnapshot::State {
   struct DirectionalState {
     scene::NodeHandle node;
-    scene::DirectionalLight light;
+    scene::DirectionalLightSettings light;
     glm::quat local_rotation;
   };
 
@@ -116,7 +116,7 @@ auto EnvironmentSceneSnapshot::Capture(scene::Scene& scene) -> void
         "directional light node must have a local rotation");
       state->directional_lights.push_back(State::DirectionalState {
         .node = node.GetHandle(),
-        .light = light->get(),
+        .light = light->get().GetSettings(),
         .local_rotation = *rotation,
       });
     }
@@ -159,10 +159,7 @@ auto EnvironmentSceneSnapshot::Restore(scene::Scene& scene) const -> void
 
   for (const auto& saved : state_->directional_lights) {
     if (auto node = scene.GetNode(saved.node)) {
-      // Replacement rebinds the copied light's transform dependency and queues
-      // the light-change notification consumed by the directional resolver.
-      CHECK_F(node->ReplaceLight(
-                std::make_unique<scene::DirectionalLight>(saved.light)),
+      CHECK_F(node->GetLight<scene::DirectionalLight>().Replace(saved.light),
         "failed to restore authored directional light");
       CHECK_F(node->GetTransform().SetLocalRotation(saved.local_rotation),
         "failed to restore authored directional light rotation");

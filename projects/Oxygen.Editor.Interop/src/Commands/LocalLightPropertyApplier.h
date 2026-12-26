@@ -16,6 +16,7 @@
 #include <Commands/IComponentPropertyApplier.h>
 #include <Commands/PropertyKeys.h>
 #include <Commands/SchemaEnums.h>
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
 #include <Oxygen/Scene/SceneNode.h>
@@ -39,34 +40,32 @@ namespace oxygen::interop::module {
     void Apply(scene::SceneNode& node,
       std::span<const PropertyEntry> entries) override
     {
-      scene::LightValidationError error;
-      const bool accepted = node.EditLight<T>(
-        [&](T& light) -> bool {
-          for (const auto& entry : entries) {
-            if (!ApplyEntry(light, entry)) {
-              error = {
-                .field = std::to_string(entry.field),
-                .message = "Invalid light property encoding",
-              };
-              return false;
-            }
-          }
-          return true;
-        },
-        &error);
-      if (!accepted) {
+      const auto current = node.GetLightAs<T>();
+      if (!current) {
+        throw std::invalid_argument("The node has no light of this type");
+      }
+      auto light = current->get().GetSettings();
+      for (const auto& entry : entries) {
+        if (!ApplyEntry(light, entry)) {
+          throw std::invalid_argument(
+            std::to_string(entry.field) + ": Invalid light property encoding");
+        }
+      }
+      scene::EditError error;
+      if (!node.GetLight<T>().Set(light, &error)) {
         throw std::invalid_argument(error.field + ": " + error.message);
       }
     }
 
   private:
-    static auto ApplyEntry(T& light, const PropertyEntry& entry) -> bool
+    static auto ApplyEntry(
+      typename T::Settings& light, const PropertyEntry& entry) -> bool
     {
       if (!IsInRange(entry)) {
         return false;
       }
       const auto field = static_cast<LocalLightField>(entry.field);
-      auto& common = light.Common();
+      auto& common = light.common;
       switch (field) {
       case LocalLightField::kAffectsWorld:
         common.affects_world = entry.Bool();
@@ -105,13 +104,13 @@ namespace oxygen::interop::module {
         common.exposure_compensation_ev = value;
         return true;
       case LocalLightField::kLuminousFluxLm:
-        light.SetLuminousFluxLm(value);
+        light.luminous_flux_lm = value;
         return true;
       case LocalLightField::kRange:
-        light.SetRange(value);
+        light.range = value;
         return true;
       case LocalLightField::kSourceRadius:
-        light.SetSourceRadius(value);
+        light.source_radius = value;
         return true;
       default:
         break;
@@ -121,10 +120,10 @@ namespace oxygen::interop::module {
       if constexpr (std::same_as<T, scene::SpotLight>) {
         switch (field) {
         case LocalLightField::kInnerConeAngleRadians:
-          light.SetInnerConeAngleRadians(value);
+          light.inner_cone_angle_radians = value;
           return true;
         case LocalLightField::kOuterConeAngleRadians:
-          light.SetOuterConeAngleRadians(value);
+          light.outer_cone_angle_radians = value;
           return true;
         default:
           break;

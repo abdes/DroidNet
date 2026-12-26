@@ -10,6 +10,7 @@
 
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Composition/Component.h>
+#include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/SceneFlags.h>
 #include <Oxygen/Scene/Types/Flags.h>
 
@@ -20,7 +21,8 @@ class NodeData final : public Component {
 public:
   using Flags = SceneFlags<SceneNodeFlags>;
   static_assert(std::is_trivially_copyable_v<Flags>);
-  Flags flags_;
+  //! What the scene notes when it comes to a node or goes from it.
+  using Change = FlagsChange;
 
   explicit NodeData(const Flags& flags)
     : flags_(flags)
@@ -29,7 +31,10 @@ public:
 
   ~NodeData() override = default;
 
-  OXYGEN_DEFAULT_COPYABLE(NodeData)
+  NodeData(const NodeData&) = default;
+  // To assign would change it without the scene knowing.
+  auto operator=(const NodeData&) -> NodeData& = delete;
+  auto operator=(NodeData&&) -> NodeData& = delete;
 
   //! Move constructor.
   /*!
@@ -46,15 +51,56 @@ public:
     , flags_(
         [](auto& src) { return std::exchange(src.flags_, kMovedFlags); }(other))
   {
-  } // Move assignment
-  auto operator=(NodeData&& other) noexcept -> NodeData&
-  {
-    if (this != &other) {
-      flags_ = std::exchange(other.flags_, kMovedFlags);
-      Component::operator=(std::move(other));
-    }
-    return *this;
   }
+
+  [[nodiscard]] auto GetFlags() const noexcept -> const Flags&
+  {
+    return flags_;
+  }
+
+  //! Gives the node its own value, whatever the parent has.
+  auto SetLocalValue(WriteKey /*key*/, const SceneNodeFlags flag,
+    const bool value) noexcept -> WriteResult<FlagsChange>
+  {
+    const bool next = flags_.IsDirty(flag) ? flags_.GetPendingValue(flag)
+                                           : flags_.GetEffectiveValue(flag);
+    if (!flags_.IsInherited(flag) && next == value) {
+      return WriteResult<FlagsChange>::Same();
+    }
+    flags_.SetLocalValue(flag, value);
+    return WriteResult<FlagsChange>::Changed();
+  }
+
+  //! Makes the flag follow the parent, or no longer.
+  auto SetInherited(WriteKey /*key*/, const SceneNodeFlags flag,
+    const bool inherited) noexcept -> WriteResult<FlagsChange>
+  {
+    if (flags_.IsInherited(flag) == inherited) {
+      return WriteResult<FlagsChange>::Same();
+    }
+    flags_.SetInherited(flag, inherited);
+    return WriteResult<FlagsChange>::Changed();
+  }
+
+  auto Replace(WriteKey /*key*/, const Flags& flags) noexcept
+    -> WriteResult<FlagsChange>
+  {
+    if (flags == flags_) {
+      return WriteResult<FlagsChange>::Same();
+    }
+    flags_ = flags;
+    return WriteResult<FlagsChange>::Changed();
+  }
+
+  //! Takes the inherited flags from the parent again, with the next update.
+  // NOLINTNEXTLINE(*-convert-member-functions-to-static)
+  auto InheritAnew(WriteKey /*key*/) noexcept -> WriteResult<FlagsChange>
+  {
+    return WriteResult<FlagsChange>::Changed();
+  }
+
+  //! For the update of the scene, which works out what the flags come to.
+  auto EffectiveFlags(WriteKey /*key*/) noexcept -> Flags& { return flags_; }
 
   [[nodiscard]] auto IsCloneable() const noexcept -> bool override
   {
@@ -68,6 +114,8 @@ public:
 private:
   static constexpr auto kMovedFlags = Flags {}.SetInheritedAll(false).SetFlag(
     SceneNodeFlags::kVisible, SceneFlag {}.SetEffectiveValueBit(false));
+
+  Flags flags_;
 };
 
 } // namespace oxygen::scene::detail

@@ -16,7 +16,6 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
-#include <utility>
 
 // MSVC's nonstandard _dupenv_s is declared by the platform C header.
 #include <stdlib.h> // NOLINT(modernize-deprecated-headers)
@@ -125,10 +124,10 @@ namespace {
     lens->get().SetAspectRatio(
       static_cast<float>(width) / static_cast<float>(height));
     auto second = scene->CreateNode("IBL benchmark secondary atmosphere light");
-    auto light = std::make_unique<scene::DirectionalLight>();
-    light->SetIntensityLux(1000.0F);
-    light->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kSecondary);
-    ASSERT_TRUE(second.AttachLight(std::move(light)));
+    auto light = scene::DirectionalLightSettings {};
+    light.intensity_lux = 1000.0F;
+    light.atmosphere_light_slot = scene::AtmosphereLightSlot::kSecondary;
+    ASSERT_TRUE(second.GetLight<scene::DirectionalLight>().Attach(light));
     auto& sky
       = *scene->GetEnvironment()->TryGetSystem<scene::environment::SkyLight>();
     sky.SetSource(scene::environment::SkyLightSource::kCapturedScene);

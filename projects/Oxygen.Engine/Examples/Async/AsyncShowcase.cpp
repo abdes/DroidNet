@@ -83,7 +83,7 @@ struct AsyncShowcase::Impl {
   scene::SceneNode sun;
   scene::SceneNode spotlight;
   EnvironmentSceneSnapshot environment;
-  std::optional<scene::SpotLight> original_spot;
+  std::optional<scene::SpotLightSettings> original_spot;
   std::optional<scene::ExposureSettings> exposure;
   glm::vec3 position { 0.0F };
   glm::quat rotation { 1.0F, 0.0F, 0.0F, 0.0F };
@@ -149,7 +149,7 @@ struct AsyncShowcase::Impl {
     if (!spot) {
       throw std::logic_error("Showcase spotlight is unavailable");
     }
-    original_spot = spot->get();
+    original_spot = spot->get().GetSettings();
     if (const auto post = scene->GetEnvironment()
           ->TryGetSystem<scene::environment::PostProcessVolume>()) {
       exposure = post->GetExposureSettings();
@@ -197,20 +197,17 @@ struct AsyncShowcase::Impl {
       : 0.0F;
     const float elevation
       = std::lerp(kDaylightElevation, kSunsetElevation, blend);
-    CHECK_F(
-      sun.EditLight<scene::DirectionalLight>([night](auto& light) -> auto {
-        light.Common().affects_world = !night;
-        light.Common().casts_shadows = true;
-        light.SetIntensityLux(kDaylightLux);
-      }));
+    auto sun_light = sun.GetLight<scene::DirectionalLight>();
+    CHECK_F(sun_light.SetAffectsWorld(!night));
+    CHECK_F(sun_light.SetCastsShadows(true));
+    CHECK_F(sun_light.SetIntensityLux(kDaylightLux));
     sun.GetTransform().SetLocalRotation(
       glm::angleAxis(math::Pi - glm::radians(elevation), space::move::Right));
-    CHECK_F(spotlight.EditLight<scene::SpotLight>([night](auto& light) -> auto {
-      light.Common().affects_world = night;
-      light.Common().casts_shadows = true;
-      light.SetLuminousFluxLm(kShowcaseFluxLm);
-      light.SetRange(kShowcaseRange);
-    }));
+    auto spot_light = spotlight.GetLight<scene::SpotLight>();
+    CHECK_F(spot_light.SetAffectsWorld(night));
+    CHECK_F(spot_light.SetCastsShadows(true));
+    CHECK_F(spot_light.SetLuminousFluxLm(kShowcaseFluxLm));
+    CHECK_F(spot_light.SetRange(kShowcaseRange));
     auto settings = exposure.value_or(scene::ExposureSettings {});
     settings.enabled = true;
     settings.mode = engine::ExposureMode::kManual;
@@ -295,8 +292,8 @@ auto AsyncShowcase::Explore() -> void
   }
   impl_->environment.Restore(*impl_->scene);
   if (impl_->original_spot) {
-    CHECK_F(impl_->spotlight.ReplaceLight(
-      std::make_unique<scene::SpotLight>(*impl_->original_spot)));
+    CHECK_F(impl_->spotlight.GetLight<scene::SpotLight>().Replace(
+      *impl_->original_spot));
   }
   if (const auto saved_exposure = impl_->exposure) {
     impl_->PostProcess().SetExposureSettings(*saved_exposure);
@@ -382,8 +379,8 @@ auto AsyncShowcase::SetComparisonHeld(const bool held) -> void
   }
   const bool value = held ? false : impl_->comparison_original;
   if (shadows) {
-    CHECK_F(impl_->spotlight.EditLight<scene::SpotLight>(
-      [value](auto& light) -> auto { light.Common().casts_shadows = value; }));
+    CHECK_F(
+      impl_->spotlight.GetLight<scene::SpotLight>().SetCastsShadows(value));
   } else if (sky) {
     sky->SetEnabled(value);
   }

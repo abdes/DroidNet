@@ -11,6 +11,7 @@
 #include <Oxygen/Base/Compilers.h>
 #include <Oxygen/Composition/Composition.h>
 #include <Oxygen/Composition/ObjectMetadata.h>
+#include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/api_export.h>
 
 namespace oxygen::scene::detail {
@@ -37,7 +38,8 @@ OXYGEN_DIAGNOSTIC_DISABLE_CLANG("-Wpadded")
  - Lazy world matrix computation with dirty tracking for performance.
  - Hierarchical transform inheritance via UpdateWorldTransform().
  - SIMD-optimized GLM operations with 16-byte aligned data members.
- - Immutable getters and efficient setters with change detection.
+ - Whoever has the component can read it. What changes it asks for a `WriteKey`,
+   which comes only from `SceneNode::Transform` and from the scene.
 
  @note All GLM data types are 16-byte aligned for optimal SIMD performance.
 */
@@ -49,6 +51,8 @@ public:
   using Vec3 = glm::vec3;
   using Quat = glm::quat;
   using Mat4 = glm::mat4;
+  //! What the scene notes when it comes to a node or goes from it.
+  using Change = PlaceChange;
 
   //! Constructs a TransformComponent with identity transformation values.
   /*!
@@ -66,23 +70,30 @@ public:
 
   OXGN_SCN_API ~TransformComponent() override = default;
 
-  OXYGEN_DEFAULT_COPYABLE(TransformComponent)
-  OXYGEN_DEFAULT_MOVABLE(TransformComponent)
+  TransformComponent(const TransformComponent&) = default;
+  TransformComponent(TransformComponent&&) = default;
+  // To assign would change it without the scene knowing.
+  auto operator=(const TransformComponent&) -> TransformComponent& = delete;
+  auto operator=(TransformComponent&&) -> TransformComponent& = delete;
 
   //=== Local Transform Operations ===--------------------------------------//
 
   //! Sets all local transformation components atomically.
-  OXGN_SCN_API void SetLocalTransform(
-    const Vec3& position, const Quat& rotation, const Vec3& scale) noexcept;
+  OXGN_SCN_API auto SetLocalTransform(WriteKey key, const Vec3& position,
+    const Quat& rotation, const Vec3& scale) noexcept
+    -> WriteResult<PlaceChange>;
 
   //! Sets the local position (translation component).
-  OXGN_SCN_API void SetLocalPosition(const Vec3& position) noexcept;
+  OXGN_SCN_API auto SetLocalPosition(
+    WriteKey key, const Vec3& position) noexcept -> WriteResult<PlaceChange>;
 
   //! Sets the local rotation (rotation component).
-  OXGN_SCN_API void SetLocalRotation(const Quat& rotation) noexcept;
+  OXGN_SCN_API auto SetLocalRotation(
+    WriteKey key, const Quat& rotation) noexcept -> WriteResult<PlaceChange>;
 
   //! Sets the local scale (scale component).
-  OXGN_SCN_API void SetLocalScale(const Vec3& scale) noexcept;
+  OXGN_SCN_API auto SetLocalScale(WriteKey key, const Vec3& scale) noexcept
+    -> WriteResult<PlaceChange>;
 
   //=== Local Transform Getters ===----------------------------------------//
 
@@ -107,13 +118,16 @@ public:
   //=== Transform Operations ===--------------------------------------------//
 
   //! Applies a translation (movement) to the current position.
-  OXGN_SCN_API void Translate(const Vec3& offset, bool local = true) noexcept;
+  OXGN_SCN_API auto Translate(WriteKey key, const Vec3& offset,
+    bool local = true) noexcept -> WriteResult<PlaceChange>;
 
   //! Applies a rotation to the current orientation.
-  OXGN_SCN_API void Rotate(const Quat& rotation, bool local = true) noexcept;
+  OXGN_SCN_API auto Rotate(WriteKey key, const Quat& rotation,
+    bool local = true) noexcept -> WriteResult<PlaceChange>;
 
   //! Applies a scaling factor to the current scale.
-  OXGN_SCN_API void Scale(const Vec3& scale_factor) noexcept;
+  OXGN_SCN_API auto Scale(WriteKey key, const Vec3& scale_factor) noexcept
+    -> WriteResult<PlaceChange>;
 
   //=== World Transform Access ===------------------------------------------//
 

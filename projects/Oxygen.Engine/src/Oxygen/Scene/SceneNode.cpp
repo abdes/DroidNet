@@ -26,9 +26,11 @@
 #include <Oxygen/Data/ScriptAsset.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
+#include <Oxygen/Scene/Detail/NodeData.h>
+#include <Oxygen/Scene/Detail/WriteKey.h>
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Internal/IMutationCollector.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
-#include <Oxygen/Scene/Light/LightValidation.h>
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
 #include <Oxygen/Scene/Scene.h>
@@ -283,15 +285,10 @@ auto SceneNode::GetFlags() const& noexcept -> NodeFlags
   return NodeFlags(const_cast<SceneNode&>(*this));
 }
 
-template <typename Edit>
-auto SceneNode::NodeFlags::Change(const Edit& edit) noexcept -> bool
+auto SceneNode::NodeFlags::SafeCallState::GetComponent() const
+  -> detail::NodeData&
 {
-  return node_->SafeCall(node_->NodeIsValidAndInScene(),
-    [&](const SceneNode::SafeCallState& state) noexcept -> bool {
-      edit(state.node_impl->MutableFlags());
-      state.node->NoteChange(*state.node_impl);
-      return true;
-    });
+  return node_impl->GetComponent<detail::NodeData>();
 }
 
 /*!
@@ -302,7 +299,7 @@ auto SceneNode::NodeFlags::Get() const noexcept -> std::optional<Flags>
 {
   return node_->SafeCall(node_->NodeIsValidAndInScene(),
     [](const SceneNode::SafeCallState& state) noexcept -> std::optional<Flags> {
-      return std::as_const(*state.node_impl).GetFlags();
+      return state.node_impl->GetFlags();
     });
 }
 
@@ -312,8 +309,8 @@ auto SceneNode::NodeFlags::Get() const noexcept -> std::optional<Flags>
 auto SceneNode::NodeFlags::SetLocalValue(
   const SceneNodeFlags flag, const bool value) noexcept -> bool
 {
-  return Change(
-    [&](Flags& flags) -> void { flags.SetLocalValue(flag, value); });
+  return Write(node_->NodeIsValidAndInScene(), &detail::NodeData::SetLocalValue,
+    flag, value);
 }
 
 /*!
@@ -322,8 +319,8 @@ auto SceneNode::NodeFlags::SetLocalValue(
 auto SceneNode::NodeFlags::SetInherited(
   const SceneNodeFlags flag, const bool inherited) noexcept -> bool
 {
-  return Change(
-    [&](Flags& flags) -> void { flags.SetInherited(flag, inherited); });
+  return Write(node_->NodeIsValidAndInScene(), &detail::NodeData::SetInherited,
+    flag, inherited);
 }
 
 /*!
@@ -335,10 +332,11 @@ auto SceneNode::NodeFlags::SetInherited(
 auto SceneNode::NodeFlags::Replace(const Flags& flags) noexcept -> bool
 {
   const auto replaced
-    = Change([&](Flags& current) -> void { current = flags; });
+    = Write(node_->NodeIsValidAndInScene(), &detail::NodeData::Replace, flags);
   for (auto child = node_->GetFirstChild(); child.has_value();
     child = child->GetNextSibling()) {
-    child->GetFlags().Change([](Flags& /*unchanged*/) -> void { });
+    child->GetFlags().Write(
+      child->NodeIsValidAndInScene(), &detail::NodeData::InheritAnew);
   }
   return replaced;
 }
@@ -491,14 +489,24 @@ auto SceneNode::SetName(const std::string& name) noexcept -> bool
     });
 }
 
-auto SceneNode::NoteChange(SceneNodeImpl& impl) const noexcept -> void
+auto SceneNode::NoteChange(SceneNodeImpl& impl,
+  const detail::FlagsChange /*change*/) const noexcept -> void
 {
   if (const auto scene = std::const_pointer_cast<Scene>(scene_weak_.lock())) {
     scene->NoteChange(GetHandle(), impl);
   }
 }
 
-auto SceneNode::NoteMoved(SceneNodeImpl& impl) const noexcept -> void
+auto SceneNode::NoteChange(SceneNodeImpl& impl,
+  const detail::LookChange /*change*/) const noexcept -> void
+{
+  if (const auto scene = std::const_pointer_cast<Scene>(scene_weak_.lock())) {
+    scene->NoteChange(GetHandle(), impl);
+  }
+}
+
+auto SceneNode::NoteChange(SceneNodeImpl& impl,
+  const detail::PlaceChange /*change*/) const noexcept -> void
 {
   const auto scene = std::const_pointer_cast<Scene>(scene_weak_.lock());
   if (!scene) {
@@ -509,6 +517,38 @@ auto SceneNode::NoteMoved(SceneNodeImpl& impl) const noexcept -> void
     collector != nullptr) {
     collector->CollectTransformChanged(GetHandle());
   }
+}
+
+auto SceneNode::NoteChange(SceneNodeImpl& /*impl*/,
+  const detail::LightChange /*change*/) const noexcept -> void
+{
+  const auto scene = scene_weak_.lock();
+  if (!scene) {
+    return;
+  }
+  if (const auto collector = scene->AsMutationCollector();
+    collector != nullptr) {
+    collector->CollectLightChanged(GetHandle());
+  }
+}
+
+auto SceneNode::NoteChange(SceneNodeImpl& /*impl*/,
+  const detail::SlotChange& change) const noexcept -> void
+{
+  if (const auto scene = scene_weak_.lock()) {
+    scene->NoteChange(GetHandle(), change);
+  }
+}
+
+auto SceneNode::Refuse(EditError why, EditError* const error) const noexcept
+  -> bool
+{
+  LOG_F(WARNING, "Edit of {} refused: {}: {}", nostd::to_string(*this),
+    why.field, why.message);
+  if (error != nullptr) {
+    *error = std::move(why);
+  }
+  return false;
 }
 
 //=== Camera Attachment ===---------------------------------------------------//
@@ -770,194 +810,12 @@ auto SceneNode::HasCamera() noexcept -> bool
 //=== Light Attachment ===----------------------------------------------------//
 
 /*!
- Attaches a light component to this SceneNode. Only one light component can be
- attached at a time (DirectionalLight, PointLight, or SpotLight). If a light
- already exists, this method will fail and return false.
-
- @param light Unique pointer to the light component to attach. Must be a
- DirectionalLight, PointLight, or SpotLight. Ownership is transferred.
- @return True if the light was successfully attached; false if a light already
- exists, the node is invalid, or the light type is unsupported.
-
- @note Only one light component can be attached at a time.
- @warning Passing a null pointer or an unsupported light type will fail.
- @see DetachLight, ReplaceLight, GetLight
-*/
-auto SceneNode::AttachLight(std::unique_ptr<Component> light,
-  LightValidationError* error) noexcept -> bool
-{
-  return CommitLight(std::move(light), false, error);
-}
-
-/*!
- Detaches the light component from this SceneNode, if present.
-
- @return True if a light component was detached; false if no light was attached
- or the node is invalid.
-
- @note Safe to call even if no light is attached.
- @see AttachLight, ReplaceLight, GetLight
+ @return True if the node had a light.
 */
 auto SceneNode::DetachLight() noexcept -> bool
 {
-  return SafeCall(
-    NodeIsValidAndInScene(), [&](const SafeCallState& state) noexcept -> bool {
-      DCHECK_EQ_F(state.node, this);
-      DCHECK_NOTNULL_F(state.scene);
-      DCHECK_NOTNULL_F(state.node_impl);
-
-      bool removed = false;
-      if (state.node_impl->HasComponent<DirectionalLight>()) {
-        state.node_impl->RemoveComponent<DirectionalLight>();
-        removed = true;
-      }
-      if (state.node_impl->HasComponent<PointLight>()) {
-        state.node_impl->RemoveComponent<PointLight>();
-        removed = true;
-      }
-      if (state.node_impl->HasComponent<SpotLight>()) {
-        state.node_impl->RemoveComponent<SpotLight>();
-        removed = true;
-      }
-      if (removed) {
-        if (const auto collector = state.scene->AsMutationCollector();
-          collector != nullptr) {
-          collector->CollectLightChanged(state.node->GetHandle());
-        }
-      }
-      return removed;
-    });
-}
-
-/*!
- Replaces the current light component with a new one. If no light exists, this
- acts as an attach operation.
-
- @param light Unique pointer to the new light component. Must be a
- DirectionalLight, PointLight, or SpotLight. Ownership is transferred.
- @return True if the light was successfully replaced or attached; false if the
- node is invalid, the light is null, or the light type is unsupported.
-
- @note Replacement may change the concrete light type.
- @warning Passing a null pointer or an unsupported light type will fail.
- @see AttachLight, DetachLight, GetLight
-*/
-auto SceneNode::ReplaceLight(std::unique_ptr<Component> light,
-  LightValidationError* error) noexcept -> bool
-{
-  return CommitLight(std::move(light), true, error);
-}
-
-auto SceneNode::CommitLight(std::unique_ptr<Component> light,
-  const bool replace, LightValidationError* error) noexcept -> bool
-{
-  if (error != nullptr) {
-    *error = {};
-  }
-  if (!light) {
-    if (error != nullptr) {
-      *error = { .field = "type", .message = "A light component is required" };
-    }
-    return false;
-  }
-  return CommitLightCandidate(*light, &light, replace, error);
-}
-
-auto SceneNode::CommitLightCandidate(const Component& candidate,
-  std::unique_ptr<Component>* replacement, const bool replace,
-  LightValidationError* error) noexcept -> bool
-{
-  if (error != nullptr) {
-    *error = {};
-  }
-  const auto reject = [error](LightValidationError failure) -> bool {
-    LOG_F(ERROR, "Light edit rejected: {}: {}", failure.field, failure.message);
-    if (error != nullptr) {
-      *error = std::move(failure);
-    }
-    return false;
-  };
-  if (const auto failure = ValidateLight(candidate)) {
-    return reject(*failure);
-  }
-  return SafeCall(
-    NodeIsValidAndInScene(), [&](const SafeCallState& state) noexcept -> bool {
-      const bool existing = state.node_impl->HasComponent<DirectionalLight>()
-        || state.node_impl->HasComponent<PointLight>()
-        || state.node_impl->HasComponent<SpotLight>();
-      if (existing && !replace) {
-        return reject(
-          { .field = "type", .message = "The node already owns a light" });
-      }
-      if (const auto sun = oxygen::As<DirectionalLight>(candidate)) {
-        const auto slot = sun->GetAtmosphereLightSlot();
-        const bool retains_slot
-          = state.node_impl->HasComponent<DirectionalLight>()
-          && state.node_impl->GetComponent<DirectionalLight>()
-               .GetAtmosphereLightSlot()
-            == slot;
-        // Ordinary intensity/color edits retain already validated ownership.
-        if (slot != AtmosphereLightSlot::kNone && !retains_slot) {
-          if (const auto owner
-            = state.scene->FindAtmosphereLightOwner(slot, GetHandle())) {
-            return reject({
-              .field = "atmosphere_light_slot",
-              .message = "Atmosphere slot is already owned by '"
-                + std::string(state.scene->GetNodeImplRef(*owner).GetName())
-                + "'",
-              .conflicting_node = *owner,
-            });
-          }
-        }
-      }
-      const auto install = [&]<typename T> -> bool {
-        if (replacement == nullptr) {
-          if (!state.node_impl->HasComponent<T>()) {
-            return reject({
-              .field = "type",
-              .message = "The light type changed during this edit",
-            });
-          }
-          state.node_impl->GetComponent<T>().CopyPropertiesFrom(
-            *oxygen::As<T>(candidate));
-          return true;
-        }
-        // A composition rule (such as another component requiring the old
-        // light) rejects the edit instead of failing the call.
-        try {
-          if (state.node_impl->HasComponent<DirectionalLight>()) {
-            state.node_impl->ReplaceComponent<DirectionalLight, T>(
-              std::move(*replacement));
-          } else if (state.node_impl->HasComponent<PointLight>()) {
-            state.node_impl->ReplaceComponent<PointLight, T>(
-              std::move(*replacement));
-          } else if (state.node_impl->HasComponent<SpotLight>()) {
-            state.node_impl->ReplaceComponent<SpotLight, T>(
-              std::move(*replacement));
-          } else {
-            state.node_impl->AddComponent<T>(std::move(*replacement));
-          }
-        } catch (const oxygen::ComponentError& ex) {
-          return reject({ .field = "type", .message = ex.what() });
-        }
-        return true;
-      };
-      bool installed = false;
-      if (oxygen::Is<DirectionalLight>(candidate)) {
-        installed = install.template operator()<DirectionalLight>();
-      } else if (oxygen::Is<PointLight>(candidate)) {
-        installed = install.template operator()<PointLight>();
-      } else {
-        installed = install.template operator()<SpotLight>();
-      }
-      if (!installed) {
-        return false;
-      }
-      if (const auto collector = state.scene->AsMutationCollector()) {
-        collector->CollectLightChanged(GetHandle());
-      }
-      return true;
-    });
+  return Light<DirectionalLight>(*this).Detach()
+    || Light<PointLight>(*this).Detach() || Light<SpotLight>(*this).Detach();
 }
 
 /*!
@@ -967,26 +825,22 @@ auto SceneNode::CommitLightCandidate(const Component& candidate,
  Point, or Spot), or std::nullopt if no light is attached or the node is
  invalid.
 
- @see AttachLight, DetachLight, ReplaceLight
+ @see GetLightAs
 */
-auto SceneNode::GetLight() noexcept
-  -> std::optional<std::reference_wrapper<Component>>
+auto SceneNode::GetLightComponent() const noexcept
+  -> std::optional<std::reference_wrapper<const Component>>
 {
   return SafeCall(NodeIsValidAndInScene(),
     [&](const SafeCallState& state) noexcept
-      -> std::optional<std::reference_wrapper<Component>> {
-      DCHECK_EQ_F(state.node, this);
-      DCHECK_NOTNULL_F(state.scene);
-      DCHECK_NOTNULL_F(state.node_impl);
-
+      -> std::optional<std::reference_wrapper<const Component>> {
       if (state.node_impl->HasComponent<DirectionalLight>()) {
-        return std::ref(state.node_impl->GetComponent<DirectionalLight>());
+        return std::cref(state.node_impl->GetComponent<DirectionalLight>());
       }
       if (state.node_impl->HasComponent<PointLight>()) {
-        return std::ref(state.node_impl->GetComponent<PointLight>());
+        return std::cref(state.node_impl->GetComponent<PointLight>());
       }
       if (state.node_impl->HasComponent<SpotLight>()) {
-        return std::ref(state.node_impl->GetComponent<SpotLight>());
+        return std::cref(state.node_impl->GetComponent<SpotLight>());
       }
       return std::nullopt;
     });
@@ -998,7 +852,7 @@ auto SceneNode::GetLight() noexcept
  @return True if a light component (DirectionalLight, PointLight, or SpotLight)
  is attached; false otherwise or if the node is invalid.
 
- @see AttachLight, DetachLight, ReplaceLight, GetLight
+ @see GetLight, GetLightAs, DetachLight
 */
 auto SceneNode::HasLight() noexcept -> bool
 {
@@ -1032,28 +886,12 @@ auto SceneNode::GetScripting() const& noexcept -> Scripting
 
 auto SceneNode::AttachScripting() noexcept -> bool
 {
-  return SafeCall(NodeIsValidAndInScene(), [&](SafeCallState& state) -> bool {
-    if (state.node_impl->HasComponent<ScriptingComponent>()) {
-      return false;
-    }
-    DCHECK_NOTNULL_F(state.scene);
-    state.node_impl->AddComponent<ScriptingComponent>(
-      state.node->GetHandle(), state.scene->AsMutationCollector());
-    return true;
-  });
+  return Scripting(*this).Attach();
 }
 
 auto SceneNode::DetachScripting() noexcept -> bool
 {
-  return SafeCall(NodeIsValidAndInScene(), [&](SafeCallState& state) -> bool {
-    if (!state.node_impl->HasComponent<ScriptingComponent>()) {
-      return false;
-    }
-    state.node_impl->GetComponent<ScriptingComponent>()
-      .EmitActiveSlotDeactivations();
-    state.node_impl->RemoveComponent<ScriptingComponent>();
-    return true;
-  });
+  return Scripting(*this).Detach();
 }
 
 auto SceneNode::HasScripting() const noexcept -> bool
@@ -1091,21 +929,43 @@ auto SceneNode::Scripting::RequiresScripting() const
   return RequiresScriptingValidator { *node_ };
 }
 
+auto SceneNode::Scripting::Attach() noexcept -> bool
+{
+  return SafeCall(
+    node_->NodeIsValidAndInScene(), [&](const SafeCallState& state) -> bool {
+      if (state.node_impl->HasComponent<ScriptingComponent>()) {
+        return false;
+      }
+      AttachComponent<ScriptingComponent>(*state.node_impl);
+      return true;
+    });
+}
+
+auto SceneNode::Scripting::Detach() noexcept -> bool
+{
+  return SafeCall(
+    node_->NodeIsValidAndInScene(), [&](const SafeCallState& state) -> bool {
+      if (!state.node_impl->HasComponent<ScriptingComponent>()) {
+        return false;
+      }
+      state.scene->NoteActiveSlots(node_->GetHandle(), *state.node_impl,
+        detail::SlotChange::Kind::kStopped);
+      DetachComponent<ScriptingComponent>(*state.node_impl);
+      return true;
+    });
+}
+
 auto SceneNode::Scripting::AddSlot(
   std::shared_ptr<const data::ScriptAsset> asset,
   const int32_t execution_order) noexcept -> bool
 {
-  return SafeCall(RequiresScripting(), [&](SafeCallState& state) -> bool {
-    state.scripting->AddSlot(std::move(asset), execution_order);
-    return true;
-  });
+  return Write(RequiresScripting(), &ScriptingComponent::AddSlot,
+    std::move(asset), execution_order);
 }
 
 auto SceneNode::Scripting::RemoveSlot(const Slot& slot) noexcept -> bool
 {
-  return SafeCall(RequiresScripting(), [&](SafeCallState& state) -> bool {
-    return state.scripting->RemoveSlot(slot);
-  });
+  return Write(RequiresScripting(), &ScriptingComponent::RemoveSlot, slot);
 }
 
 auto SceneNode::Scripting::Slots() const noexcept -> std::span<const Slot>
@@ -1119,33 +979,29 @@ auto SceneNode::Scripting::Slots() const noexcept -> std::span<const Slot>
 auto SceneNode::Scripting::SetParameter(const Slot& slot, std::string_view name,
   data::ScriptParam value) noexcept -> bool
 {
-  return SafeCall(RequiresScripting(), [&](SafeCallState& state) -> bool {
-    return state.scripting->SetParameter(slot, name, std::move(value));
-  });
+  return Write(RequiresScripting(), &ScriptingComponent::SetParameter, slot,
+    name, std::move(value));
 }
 
 auto SceneNode::Scripting::RemoveParameter(
   const Slot& slot, const std::string_view name) noexcept -> bool
 {
-  return SafeCall(RequiresScripting(), [&](SafeCallState& state) -> bool {
-    return state.scripting->RemoveParameter(slot, name);
-  });
+  return Write(
+    RequiresScripting(), &ScriptingComponent::RemoveParameter, slot, name);
 }
 
 auto SceneNode::Scripting::ReplaceSlotAsset(const Slot& slot,
   std::shared_ptr<const data::ScriptAsset> asset) noexcept -> bool
 {
-  return SafeCall(RequiresScripting(), [&](SafeCallState& state) -> bool {
-    return state.scripting->ReplaceSlotAsset(slot, std::move(asset));
-  });
+  return Write(RequiresScripting(), &ScriptingComponent::ReplaceSlotAsset, slot,
+    std::move(asset));
 }
 
 auto SceneNode::Scripting::BindNodeParameter(const Slot& slot,
   const std::string_view name, const SceneNode& target) noexcept -> bool
 {
-  return SafeCall(RequiresScripting(), [&](SafeCallState& state) -> bool {
-    return state.scripting->BindNodeParameter(slot, name, target.GetHandle());
-  });
+  return Write(RequiresScripting(), &ScriptingComponent::BindNodeParameter,
+    slot, name, target.GetHandle());
 }
 
 auto SceneNode::Scripting::TryGetParameter(
@@ -1182,18 +1038,16 @@ auto SceneNode::Scripting::MarkSlotReady(const Slot& slot,
   std::shared_ptr<const scripting::ScriptExecutable> executable) noexcept
   -> bool
 {
-  return SafeCall(RequiresScripting(), [&](SafeCallState& state) -> bool {
-    return state.scripting->MarkSlotReady(slot, std::move(executable));
-  });
+  return Write(RequiresScripting(), &ScriptingComponent::MarkSlotReady, slot,
+    std::move(executable));
 }
 
 auto SceneNode::Scripting::MarkSlotCompilationFailed(
   const Slot& slot, std::string diagnostic_message) noexcept -> bool
 {
-  return SafeCall(RequiresScripting(), [&](SafeCallState& state) -> bool {
-    return state.scripting->MarkSlotCompilationFailed(
-      slot, std::move(diagnostic_message));
-  });
+  return Write(RequiresScripting(),
+    &ScriptingComponent::MarkSlotCompilationFailed, slot,
+    std::move(diagnostic_message));
 }
 
 auto SceneNode::Scripting::LogSafeCallError(const char* reason) const noexcept

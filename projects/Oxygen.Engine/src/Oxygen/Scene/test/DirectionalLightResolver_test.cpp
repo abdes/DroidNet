@@ -6,7 +6,6 @@
 
 #include <memory>
 #include <string>
-#include <utility>
 
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/ext/quaternion_trigonometric.hpp>
@@ -14,6 +13,7 @@
 #include <glm/trigonometric.hpp>
 #include <glm/vec3.hpp>
 
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/DirectionalLightResolver.h>
 #include <Oxygen/Scene/Light/LightValidation.h>
@@ -26,7 +26,8 @@
 namespace {
 using oxygen::scene::AtmosphereLightSlot;
 using oxygen::scene::DirectionalLight;
-using oxygen::scene::LightValidationError;
+using oxygen::scene::DirectionalLightSettings;
+using oxygen::scene::EditError;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneNode;
 using oxygen::scene::SceneNodeFlags;
@@ -47,9 +48,9 @@ protected:
     AtmosphereLightSlot slot = AtmosphereLightSlot::kNone) -> SceneNode
   {
     auto node = scene_->CreateNode(name);
-    auto light = std::make_unique<DirectionalLight>();
-    light->SetAtmosphereLightSlot(slot);
-    EXPECT_TRUE(node.AttachLight(std::move(light)));
+    auto light = DirectionalLightSettings {};
+    light.atmosphere_light_slot = slot;
+    EXPECT_TRUE(node.GetLight<DirectionalLight>().Attach(light));
     Flush();
     return node;
   }
@@ -105,18 +106,16 @@ NOLINT_TEST_F(
 {
   auto owner = Add("Stored primary", AtmosphereLightSlot::kPrimary);
   owner.GetFlags().SetLocalValue(SceneNodeFlags::kVisible, false);
-  ASSERT_TRUE(owner.EditLight<DirectionalLight>(
-    [](auto& light) { light.Common().affects_world = false; }));
+  ASSERT_TRUE(owner.GetLight<DirectionalLight>().SetAffectsWorld(false));
   Flush();
   EXPECT_FALSE(scene_->GetDirectionalLightResolver().ResolvePrimarySun());
   auto other = Add("Candidate");
-  LightValidationError error;
-  EXPECT_FALSE(other.EditLight<DirectionalLight>(
-    [](auto& light) {
-      light.SetIntensityLux(123.0F);
-      light.SetAtmosphereLightSlot(AtmosphereLightSlot::kPrimary);
-    },
-    &error));
+  EditError error;
+  auto candidate
+    = Present(other.GetLightAs<DirectionalLight>()).get().GetSettings();
+  candidate.intensity_lux = 123.0F;
+  candidate.atmosphere_light_slot = AtmosphereLightSlot::kPrimary;
+  EXPECT_FALSE(other.GetLight<DirectionalLight>().Set(candidate, &error));
   EXPECT_EQ(error.conflicting_node, owner.GetHandle());
   EXPECT_NE(error.message.find("Stored primary"), std::string::npos);
   const auto light = Present(other.GetLightAs<DirectionalLight>());
@@ -145,9 +144,9 @@ NOLINT_TEST_F(
   parent.GetFlags().SetLocalValue(SceneNodeFlags::kVisible, false);
   auto child = Present(scene_->CreateChildNode(parent, "Shown light"));
   child.GetFlags().SetLocalValue(SceneNodeFlags::kVisible, true);
-  auto light = std::make_unique<DirectionalLight>();
-  light->SetAtmosphereLightSlot(AtmosphereLightSlot::kPrimary);
-  ASSERT_TRUE(child.AttachLight(std::move(light)));
+  auto light = DirectionalLightSettings {};
+  light.atmosphere_light_slot = AtmosphereLightSlot::kPrimary;
+  ASSERT_TRUE(child.GetLight<DirectionalLight>().Attach(light));
   Flush();
   const auto source = scene_->GetDirectionalLightResolver().ResolvePrimarySun();
   EXPECT_EQ(Present(source).NodeHandle(), child.GetHandle());
@@ -157,10 +156,11 @@ NOLINT_TEST_F(
   DirectionalLightResolverTest, AcceptedEditNotifiesAndDetachReleasesAssignment)
 {
   auto primary = Add("Primary", AtmosphereLightSlot::kPrimary);
-  ASSERT_TRUE(primary.EditLight<DirectionalLight>([](auto& light) {
-    light.SetAtmosphereLightSlot(AtmosphereLightSlot::kSecondary);
-    light.Common().exposure_compensation_ev = 1.0F;
-  }));
+  auto light
+    = Present(primary.GetLightAs<DirectionalLight>()).get().GetSettings();
+  light.atmosphere_light_slot = AtmosphereLightSlot::kSecondary;
+  light.common.exposure_compensation_ev = 1.0F;
+  ASSERT_TRUE(primary.GetLight<DirectionalLight>().Set(light));
   Flush();
   auto& resolver = scene_->GetDirectionalLightResolver();
   EXPECT_FALSE(resolver.ResolvePrimarySun());

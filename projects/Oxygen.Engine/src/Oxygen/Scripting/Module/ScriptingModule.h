@@ -338,7 +338,7 @@ private:
     bool faulted { false };
     uint64_t event_owner_id { 0 };
     Uuid component_incarnation;
-    //! The slot as it was when the instance was made, for diagnostics.
+    //! The slot of the instance, for diagnostics. It has the present values.
     std::optional<scene::ScriptingComponent::Slot> slot;
   };
 
@@ -366,7 +366,6 @@ private:
   auto CreateInstance(const SlotRuntimeKey& key, SlotRuntimeState& state,
     scene::SceneNode& node, const scene::ScriptingComponent::Slot& slot)
     -> std::optional<ScriptDiagnostic>;
-  auto PushInstanceParams(const scene::ScriptingComponent::Slot& slot) -> void;
   //! Calls an optional hook; returns the diagnostic of an error it raised.
   auto CallInstanceHook(SlotRuntimeState& state, std::string_view hook_name,
     std::optional<float> dt_seconds) -> std::optional<ScriptDiagnostic>;

@@ -198,11 +198,8 @@ protected:
     const TransformComponent::Quat& rotation,
     const TransformComponent::Vec3& scale) const -> void
   {
-    auto node_impl_opt = node.GetImpl();
-    ASSERT_HAS_VALUE(node_impl_opt);
-
-    auto& transform = node_impl_opt->get().GetComponent<TransformComponent>();
-    transform.SetLocalTransform(position, rotation, scale);
+    ASSERT_TRUE(
+      node.GetTransform().SetLocalTransform(position, rotation, scale));
   }
 
   // Helper: Get transform component from node

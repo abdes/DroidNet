@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 
 #include <fmt/format.h>
@@ -199,19 +200,17 @@ auto SceneNode::Renderable::SetGeometry(GeometryAssetPtr geometry) -> void
     return;
   }
   // Needs node in scene; will attach component if missing.
-  SafeCall(NodeInScene(), [&](SafeCallState& state) noexcept -> void {
+  SafeCall(NodeInScene(), [&](const SafeCallState& state) noexcept -> void {
     DCHECK_EQ_F(state.node, node_);
     DCHECK_NOTNULL_F(state.node_impl);
     if (!state.renderable) {
       // No component yet: attach a new one with the geometry
-      state.node_impl->AddComponent<detail::RenderableComponent>(
-        std::move(geometry));
-      // Refresh pointer for any subsequent operations this frame
-      state.renderable
-        = &state.node_impl->GetComponent<detail::RenderableComponent>();
+      AttachComponent<detail::RenderableComponent>(
+        *state.node_impl, std::move(geometry));
       return;
     }
-    state.renderable->SetGeometry(std::move(geometry));
+    std::ignore = Write(RequiresRenderable(),
+      &detail::RenderableComponent::SetGeometry, std::move(geometry));
   });
 }
 
@@ -236,7 +235,7 @@ auto SceneNode::Renderable::Detach() noexcept -> bool
       if (!state.renderable) {
         return false;
       }
-      state.node_impl->RemoveComponent<detail::RenderableComponent>();
+      DetachComponent<detail::RenderableComponent>(*state.node_impl);
       return true;
     });
 }
@@ -288,18 +287,14 @@ auto SceneNode::Renderable::GetLodPolicy() const noexcept
 
 auto SceneNode::Renderable::SetLodPolicyOverride(LodPolicy policy) -> void
 {
-  SafeCall(
-    RequiresRenderable(), [&](const SafeCallState& state) noexcept -> void {
-      state.renderable->SetLodPolicyOverride(std::move(policy));
-    });
+  std::ignore = Write(RequiresRenderable(),
+    &detail::RenderableComponent::SetLodPolicyOverride, std::move(policy));
 }
 
 auto SceneNode::Renderable::ClearLodPolicyOverride() -> void
 {
-  SafeCall(
-    RequiresRenderable(), [&](const SafeCallState& state) noexcept -> void {
-      state.renderable->ClearLodPolicyOverride();
-    });
+  std::ignore = Write(
+    RequiresRenderable(), &detail::RenderableComponent::ClearLodPolicyOverride);
 }
 
 auto SceneNode::Renderable::HasLodPolicyOverride() const noexcept -> bool
@@ -357,11 +352,9 @@ auto SceneNode::Renderable::GetWorldSubMeshBoundingBox(
 auto SceneNode::Renderable::SetMaterialOverride(
   const data::SurfaceId surface, MaterialAssetPtr material) noexcept -> bool
 {
-  return SafeCall(
-    RequiresRenderable(), [&](const SafeCallState& state) noexcept -> bool {
-      return state.renderable->SetMaterialOverride(
-        surface, std::move(material));
-    });
+  return Write(RequiresRenderable(),
+    &detail::RenderableComponent::SetMaterialOverride, surface,
+    std::move(material));
 }
 
 auto SceneNode::Renderable::ClearMaterialOverride(
@@ -373,37 +366,30 @@ auto SceneNode::Renderable::ClearMaterialOverride(
 auto SceneNode::Renderable::SetVisibilityOverride(
   const data::SurfaceId surface, const bool visible) noexcept -> bool
 {
-  return SafeCall(
-    RequiresRenderable(), [&](const SafeCallState& state) noexcept -> bool {
-      return state.renderable->SetVisibilityOverride(surface, visible);
-    });
+  return Write(RequiresRenderable(),
+    &detail::RenderableComponent::SetVisibilityOverride, surface, visible);
 }
 
 auto SceneNode::Renderable::ClearVisibilityOverride(
   const data::SurfaceId surface) noexcept -> bool
 {
-  return SafeCall(
-    RequiresRenderable(), [&](const SafeCallState& state) noexcept -> bool {
-      return state.renderable->ClearVisibilityOverride(surface);
-    });
+  return Write(RequiresRenderable(),
+    &detail::RenderableComponent::ClearVisibilityOverride, surface);
 }
 
 auto SceneNode::Renderable::SetCastsShadowsOverride(
   const data::SurfaceId surface, const bool casts_shadows) noexcept -> bool
 {
-  return SafeCall(
-    RequiresRenderable(), [&](const SafeCallState& state) noexcept -> bool {
-      return state.renderable->SetCastsShadowsOverride(surface, casts_shadows);
-    });
+  return Write(RequiresRenderable(),
+    &detail::RenderableComponent::SetCastsShadowsOverride, surface,
+    casts_shadows);
 }
 
 auto SceneNode::Renderable::ClearCastsShadowsOverride(
   const data::SurfaceId surface) noexcept -> bool
 {
-  return SafeCall(
-    RequiresRenderable(), [&](const SafeCallState& state) noexcept -> bool {
-      return state.renderable->ClearCastsShadowsOverride(surface);
-    });
+  return Write(RequiresRenderable(),
+    &detail::RenderableComponent::ClearCastsShadowsOverride, surface);
 }
 
 auto SceneNode::Renderable::IsSubmeshVisible(const data::LodIndex lod,

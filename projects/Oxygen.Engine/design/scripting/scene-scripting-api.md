@@ -362,9 +362,7 @@ The code departs from this design in these places:
   ([#263](https://github.com/abdes/DroidNet/issues/263)).
 - **A script that is added never runs**
   ([#240](https://github.com/abdes/DroidNet/issues/240)). It is given as a path
-  of a file, and not as an asset. A value that is set is not checked, and does
-  not reach a script that runs
-  ([#238](https://github.com/abdes/DroidNet/issues/238)).
+  of a file, and not as an asset. A value that is set is not checked.
 - **Clouds are offered and not drawn.** `ensure_clouds` works, and nothing is
   seen. Drawing them is [put off](../../ROADMAP.md).
 

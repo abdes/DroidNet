@@ -131,29 +131,29 @@ auto CreateLightingWorkloadScene(const LightingWorkload& workload)
     node.GetTransform().SetLocalPosition({ source.position_ws.at(0),
       source.position_ws.at(1), source.position_ws.at(2) });
     const auto initialize = [&](auto& light) -> void {
-      light.Common().affects_world = source.enabled;
-      light.Common().casts_shadows = source.casts_shadows;
-      light.Common().color_rgb = {
+      light.common.affects_world = source.enabled;
+      light.common.casts_shadows = source.casts_shadows;
+      light.common.color_rgb = {
         source.color_rgb.at(0),
         source.color_rgb.at(1),
         source.color_rgb.at(2),
       };
-      light.SetLuminousFluxLm(source.flux_lm);
-      light.SetRange(source.range_m);
-      light.SetSourceRadius(source.source_radius_m);
+      light.luminous_flux_lm = source.flux_lm;
+      light.range = source.range_m;
+      light.source_radius = source.source_radius_m;
     };
     if (source.kind == WorkloadLightKind::kPoint) {
-      auto light = std::make_unique<scene::PointLight>();
-      initialize(*light);
-      if (!node.AttachLight(std::move(light))) {
+      auto light = scene::PointLightSettings {};
+      initialize(light);
+      if (!node.GetLight<scene::PointLight>().Attach(light)) {
         throw std::runtime_error("Cannot attach workload point light");
       }
     } else {
-      auto light = std::make_unique<scene::SpotLight>();
-      initialize(*light);
-      light->SetInnerConeAngleRadians(source.inner_half_angle_radians);
-      light->SetOuterConeAngleRadians(source.outer_half_angle_radians);
-      if (!node.AttachLight(std::move(light))) {
+      auto light = scene::SpotLightSettings {};
+      initialize(light);
+      light.inner_cone_angle_radians = source.inner_half_angle_radians;
+      light.outer_cone_angle_radians = source.outer_half_angle_radians;
+      if (!node.GetLight<scene::SpotLight>().Attach(light)) {
         throw std::runtime_error("Cannot attach workload spot light");
       }
       const auto half = std::sqrt(0.5F);

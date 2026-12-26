@@ -11,6 +11,8 @@
 
 #include <Oxygen/Profiling/CpuProfileScope.h>
 #include <Oxygen/Scene/Detail/GraphData.h>
+#include <Oxygen/Scene/Detail/NodeData.h>
+#include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/Internal/IMutationCollector.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/PointLight.h>
@@ -23,6 +25,7 @@
 using oxygen::scene::Scene;
 using oxygen::scene::SceneNodeImpl;
 using oxygen::scene::detail::GraphData;
+using oxygen::scene::detail::NodeData;
 
 //------------------------------------------------------------------------------
 // Scene Update Implementation
@@ -134,7 +137,8 @@ auto Scene::UpdateFlags(const LiveNode& changed) -> void
 //! that a child that inherits it has to change as well.
 auto Scene::ApplyFlags(const LiveNode& node) -> bool
 {
-  auto& flags = node.impl->MutableFlags();
+  auto& flags
+    = node.impl->GetComponent<NodeData>().EffectiveFlags(detail::WriteKey {});
   const auto ignored_parent
     = flags.GetEffectiveValue(SceneNodeFlags::kIgnoreParentTransform);
 
@@ -167,7 +171,8 @@ auto Scene::ApplyFlags(const LiveNode& node) -> bool
 //! takes three of them from the defaults of the scene.
 auto Scene::InheritFlags(SceneNodeImpl& node) const -> void
 {
-  auto& flags = node.MutableFlags();
+  auto& flags
+    = node.GetComponent<NodeData>().EffectiveFlags(detail::WriteKey {});
   if (const auto& parent = node.AsGraphNode().GetParent(); parent.IsValid()) {
     const auto& parent_flags = GetNodeImplRef(parent).GetFlags();
     for (const auto flag : flags.inherited_flags()) {

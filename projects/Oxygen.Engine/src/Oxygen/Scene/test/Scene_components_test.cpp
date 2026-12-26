@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <unordered_map>
 #include <vector>
 
@@ -24,11 +25,15 @@
 #include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Detail/GraphData.h>
 #include <Oxygen/Scene/Detail/NodeData.h>
+#include <Oxygen/Scene/Detail/RenderableComponent.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
+#include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/PointLight.h>
+#include <Oxygen/Scene/Light/SpotLight.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
+#include <Oxygen/Scene/Scripting/ScriptingComponent.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Testing/GTest.h>
@@ -38,6 +43,7 @@ using oxygen::ComponentError;
 using oxygen::ObjectMetadata;
 using oxygen::ReadingScope;
 using oxygen::ThingNumber;
+using oxygen::scene::DirectionalLight;
 using oxygen::scene::NodeHandle;
 using oxygen::scene::OrthographicCamera;
 using oxygen::scene::PerspectiveCamera;
@@ -46,8 +52,11 @@ using oxygen::scene::Scene;
 using oxygen::scene::SceneNode;
 using oxygen::scene::SceneNodeFlags;
 using oxygen::scene::SceneNodeImpl;
+using oxygen::scene::ScriptingComponent;
+using oxygen::scene::SpotLight;
 using oxygen::scene::detail::GraphData;
 using oxygen::scene::detail::NodeData;
+using oxygen::scene::detail::RenderableComponent;
 using oxygen::scene::detail::TransformComponent;
 
 namespace {
@@ -95,9 +104,9 @@ NOLINT_TEST(SceneComponentsTest, SceneFindsItsLightsAndNoOthers)
   auto house = town->CreateNode("house");
   EXPECT_TRUE(ListedLights(*harbour).empty());
 
-  ASSERT_TRUE(crane.AttachLight(std::make_unique<PointLight>()));
-  ASSERT_TRUE(quay.AttachLight(std::make_unique<PointLight>()));
-  ASSERT_TRUE(house.AttachLight(std::make_unique<PointLight>()));
+  ASSERT_TRUE(crane.GetLight<PointLight>().Attach());
+  ASSERT_TRUE(quay.GetLight<PointLight>().Attach());
+  ASSERT_TRUE(house.GetLight<PointLight>().Attach());
 
   EXPECT_EQ(ListedLights(*harbour).size(), 2U);
   EXPECT_EQ(ListedLights(*harbour), LightsOf(*harbour, { crane, quay, crate }));
@@ -111,7 +120,7 @@ NOLINT_TEST(SceneComponentsTest, LightsAreRightAfterEachChange)
   auto crane = harbour->CreateNode("crane");
   auto lamp = harbour->CreateChildNode(crane, "lamp");
   ASSERT_HAS_VALUE(lamp);
-  ASSERT_TRUE(lamp->AttachLight(std::make_unique<PointLight>()));
+  ASSERT_TRUE(lamp->GetLight<PointLight>().Attach());
 
   auto copy = harbour->CreateHierarchyFrom(crane, "copy");
   auto lamp_of_copy = copy.GetFirstChild();
@@ -139,8 +148,8 @@ NOLINT_TEST(SceneComponentsTest, EachNodeWithALightIsVisitedOnce)
   auto lamp = harbour->CreateChildNode(crane, "lamp");
   ASSERT_HAS_VALUE(lamp);
   auto quay = harbour->CreateNode("quay");
-  ASSERT_TRUE(lamp->AttachLight(std::make_unique<PointLight>()));
-  ASSERT_TRUE(quay.AttachLight(std::make_unique<PointLight>()));
+  ASSERT_TRUE(lamp->GetLight<PointLight>().Attach());
+  ASSERT_TRUE(quay.GetLight<PointLight>().Attach());
   const auto shown = [&] -> std::unordered_map<NodeHandle, bool> {
     harbour->Update();
     std::unordered_map<NodeHandle, bool> visited;
@@ -175,7 +184,7 @@ NOLINT_TEST(SceneComponentsTest, HierarchyThatCannotBeClonedLeavesNothing)
   auto crane = harbour->CreateNode("crane");
   auto lamp = harbour->CreateChildNode(crane, "lamp");
   ASSERT_HAS_VALUE(lamp);
-  ASSERT_TRUE(lamp->AttachLight(std::make_unique<PointLight>()));
+  ASSERT_TRUE(lamp->GetLight<PointLight>().Attach());
   auto cabin = harbour->CreateChildNode(*lamp, "cabin");
   ASSERT_HAS_VALUE(cabin);
   harbour->GetNodeImplRef(cabin->GetHandle()).AddComponent<Operator>();
@@ -193,7 +202,7 @@ NOLINT_TEST(SceneComponentsTest, SceneThatEndsLeavesTheOthersAsTheyWere)
 {
   const auto town = MakeScene("town");
   auto house = town->CreateNode("house");
-  ASSERT_TRUE(house.AttachLight(std::make_unique<PointLight>()));
+  ASSERT_TRUE(house.GetLight<PointLight>().Attach());
   const auto before = ListedLights(*town);
   const auto places = [](const Scene& scene) -> std::size_t {
     return scene.GetNodeComponents()
@@ -204,7 +213,7 @@ NOLINT_TEST(SceneComponentsTest, SceneThatEndsLeavesTheOthersAsTheyWere)
 
   auto harbour = MakeScene("harbour");
   auto crane = harbour->CreateNode("crane");
-  ASSERT_TRUE(crane.AttachLight(std::make_unique<PointLight>()));
+  ASSERT_TRUE(crane.GetLight<PointLight>().Attach());
   EXPECT_EQ(places(*harbour), 1U);
   EXPECT_EQ(places(*town), 1U);
   harbour.reset();
@@ -274,15 +283,36 @@ NOLINT_TEST(SceneComponentsTest, NodeKeepsWhatItAlwaysHas)
 {
   SceneNodeImpl node("node");
 
-  EXPECT_THROW(node.RemoveComponent<TransformComponent>(), ComponentError);
-  EXPECT_THROW(node.RemoveComponent<NodeData>(), ComponentError);
   EXPECT_THROW(node.RemoveComponent<GraphData>(), ComponentError);
   EXPECT_THROW(node.RemoveComponent<ObjectMetadata>(), ComponentError);
   EXPECT_THROW(node.ReplaceComponent<GraphData>(), ComponentError);
-
-  EXPECT_NO_THROW(node.ReplaceComponent<TransformComponent>());
-  EXPECT_TRUE(node.HasComponent<TransformComponent>());
 }
+
+// The scene has to know when a place, a shape, flags, a light or a script
+// changes. So nobody can put another one there, take it away, or assign to it
+// or to the whole node.
+template <typename T>
+concept CanBeReplaced
+  = requires(SceneNodeImpl& node) { node.ReplaceComponent<T>(); };
+template <typename T>
+concept CanBeRemoved
+  = requires(SceneNodeImpl& node) { node.RemoveComponent<T>(); };
+template <typename T>
+concept CanBeAssigned
+  = std::is_copy_assignable_v<T> || std::is_move_assignable_v<T>;
+template <typename T>
+concept OnlyChangedByTheScene
+  = !CanBeReplaced<T> && !CanBeRemoved<T> && !CanBeAssigned<T>;
+static_assert(OnlyChangedByTheScene<TransformComponent>);
+static_assert(OnlyChangedByTheScene<RenderableComponent>);
+static_assert(OnlyChangedByTheScene<NodeData>);
+static_assert(OnlyChangedByTheScene<DirectionalLight>);
+static_assert(OnlyChangedByTheScene<PointLight>);
+static_assert(OnlyChangedByTheScene<SpotLight>);
+static_assert(OnlyChangedByTheScene<ScriptingComponent>);
+static_assert(CanBeReplaced<PerspectiveCamera>);
+static_assert(CanBeRemoved<PerspectiveCamera>);
+static_assert(!CanBeAssigned<SceneNodeImpl>);
 
 NOLINT_TEST(SceneComponentsTest, NodeHasOneCameraAtMost)
 {

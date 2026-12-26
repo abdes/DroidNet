@@ -17,6 +17,7 @@
 #include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
+#include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
 #include <Oxygen/Scene/Types/Strong.h>
 #include <Oxygen/Scene/api_export.h>
@@ -48,6 +49,8 @@ class RenderableComponent final : public Component {
 
 public:
   using LodPolicy = scene::LodPolicy;
+  //! What the scene notes when it comes to a node or goes from it.
+  using Change = LookChange;
 
   // Preferred: full geometry asset with LODs and submeshes
   OXGN_SCN_API explicit RenderableComponent(
@@ -55,12 +58,16 @@ public:
 
   ~RenderableComponent() override = default;
 
-  OXYGEN_DEFAULT_COPYABLE(RenderableComponent)
-  OXYGEN_DEFAULT_MOVABLE(RenderableComponent)
+  RenderableComponent(const RenderableComponent&) = default;
+  RenderableComponent(RenderableComponent&&) = default;
+  // To assign would change it without the scene knowing.
+  auto operator=(const RenderableComponent&) -> RenderableComponent& = delete;
+  auto operator=(RenderableComponent&&) -> RenderableComponent& = delete;
 
   // Geometry API
-  OXGN_SCN_API void SetGeometry(
-    std::shared_ptr<const data::GeometryAsset> geometry);
+  OXGN_SCN_API auto SetGeometry(
+    WriteKey key, std::shared_ptr<const data::GeometryAsset> geometry)
+    -> WriteResult<LookChange>;
 
   [[nodiscard]] auto GetGeometry() const noexcept
     -> const std::shared_ptr<const data::GeometryAsset>&
@@ -80,9 +87,11 @@ public:
   }
 
   //! Selects LODs with `policy` instead of the geometry's default.
-  OXGN_SCN_API void SetLodPolicyOverride(LodPolicy policy);
+  OXGN_SCN_API auto SetLodPolicyOverride(WriteKey key, LodPolicy policy)
+    -> WriteResult<LookChange>;
   //! Returns to the geometry's default LOD policy.
-  OXGN_SCN_API void ClearLodPolicyOverride();
+  OXGN_SCN_API auto ClearLodPolicyOverride(WriteKey key)
+    -> WriteResult<LookChange>;
   OXGN_SCN_NDAPI auto HasLodPolicyOverride() const noexcept -> bool;
 
   //! The LOD that a view should show, given the one it shows now.
@@ -135,25 +144,26 @@ public:
 
   //=== Surface overrides ==================================================//
 
+  // All of them are refused when the geometry does not declare the surface.
+
   //! Binds `material` to every submesh of `surface`; nullptr clears the
-  //! override. False when the geometry does not declare `surface`.
-  OXGN_SCN_NDAPI auto SetMaterialOverride(data::SurfaceId surface,
-    std::shared_ptr<const data::MaterialAsset> material) noexcept -> bool;
-  OXGN_SCN_NDAPI auto ClearMaterialOverride(data::SurfaceId surface) noexcept
-    -> bool;
+  //! override.
+  OXGN_SCN_API auto SetMaterialOverride(WriteKey key, data::SurfaceId surface,
+    std::shared_ptr<const data::MaterialAsset> material) noexcept
+    -> WriteResult<LookChange>;
 
-  //! Shows or hides `surface`. False when the geometry does not declare it.
-  OXGN_SCN_NDAPI auto SetVisibilityOverride(
-    data::SurfaceId surface, bool visible) noexcept -> bool;
-  OXGN_SCN_NDAPI auto ClearVisibilityOverride(data::SurfaceId surface) noexcept
-    -> bool;
+  //! Shows or hides `surface`.
+  OXGN_SCN_API auto SetVisibilityOverride(WriteKey key, data::SurfaceId surface,
+    bool visible) noexcept -> WriteResult<LookChange>;
+  OXGN_SCN_API auto ClearVisibilityOverride(
+    WriteKey key, data::SurfaceId surface) noexcept -> WriteResult<LookChange>;
 
-  //! Sets whether `surface` casts shadows. False when the geometry does not
-  //! declare it.
-  OXGN_SCN_NDAPI auto SetCastsShadowsOverride(
-    data::SurfaceId surface, bool casts_shadows) noexcept -> bool;
-  OXGN_SCN_NDAPI auto ClearCastsShadowsOverride(
-    data::SurfaceId surface) noexcept -> bool;
+  //! Sets whether `surface` casts shadows.
+  OXGN_SCN_API auto SetCastsShadowsOverride(
+    WriteKey key, data::SurfaceId surface, bool casts_shadows) noexcept
+    -> WriteResult<LookChange>;
+  OXGN_SCN_API auto ClearCastsShadowsOverride(
+    WriteKey key, data::SurfaceId surface) noexcept -> WriteResult<LookChange>;
 
   //! Whether the surface bound to the submesh is visible; false for a submesh
   //! the geometry does not have.
@@ -231,9 +241,10 @@ private:
   void ResolveSurface(std::size_t index) noexcept;
   [[nodiscard]] auto FindSubmeshState(data::LodIndex lod,
     data::SubmeshIndex submesh) const noexcept -> const SubmeshState*;
-  template <typename Edit>
-  [[nodiscard]] auto EditSurface(data::SurfaceId surface, Edit edit) noexcept
-    -> bool;
+  //! Gives one of the overrides of a surface another value.
+  template <typename Value>
+  auto Override(data::SurfaceId surface, Value SurfaceOverrides::* which,
+    Value value) noexcept -> WriteResult<LookChange>;
 
   // Preferred data
   std::shared_ptr<const data::GeometryAsset> geometry_asset_;

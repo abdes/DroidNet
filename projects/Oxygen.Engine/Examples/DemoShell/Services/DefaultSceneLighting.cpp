@@ -7,7 +7,6 @@
 #include <cmath>
 #include <memory>
 #include <string>
-#include <utility>
 
 #include "DemoShell/Services/DefaultSceneLighting.h"
 #include <glm/common.hpp>
@@ -94,18 +93,18 @@ namespace {
   {
     auto sun_node = scene.CreateNode(std::string(desc.sun_node_name));
 
-    auto light = std::make_unique<scene::DirectionalLight>();
-    light->Common().affects_world = true;
-    light->Common().casts_shadows = desc.casts_shadows;
-    light->Common().shadow.bias = desc.sun_shadow_bias;
-    light->Common().mobility = scene::LightMobility::kRealtime;
-    light->Common().color_rgb = desc.sun_color_rgb;
-    light->SetAngularSizeRadians(glm::radians(desc.sun_source_angle_degrees));
-    light->SetIntensityLux(desc.sun_intensity_lux);
-    light->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
-    light->SetUsePerPixelAtmosphereTransmittance(true);
-    light->SetAtmosphereDiskLuminanceScale({ 1.0F, 0.95F, 0.9F });
-    CHECK_F(sun_node.AttachLight(std::move(light)),
+    auto light = scene::DirectionalLightSettings {};
+    light.common.affects_world = true;
+    light.common.casts_shadows = desc.casts_shadows;
+    light.common.shadow.bias = desc.sun_shadow_bias;
+    light.common.mobility = scene::LightMobility::kRealtime;
+    light.common.color_rgb = desc.sun_color_rgb;
+    light.angular_size_radians = glm::radians(desc.sun_source_angle_degrees);
+    light.intensity_lux = desc.sun_intensity_lux;
+    light.atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary;
+    light.use_per_pixel_atmosphere_transmittance = true;
+    light.atmosphere_disk_luminance_scale = { 1.0F, 0.95F, 0.9F };
+    CHECK_F(sun_node.GetLight<scene::DirectionalLight>().Attach(light),
       "failed to attach DirectionalLight to '{}'",
       std::string(desc.sun_node_name));
     sun_node.GetTransform().SetLocalPosition(desc.sun_position);

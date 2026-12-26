@@ -257,6 +257,19 @@ simulation can
 [set a place and a speed](../../src/Oxygen/Physics/System/IBodyApi.h), but it
 does not wake the body, so a crate at rest would hang in the air.
 
+**What the game moves is teleported by its node.** The game calls `Teleport` on
+the node of a lift, and the scene tells the module
+[that it was teleported](../proposals/scene-changes/README.md#what-can-change),
+and not that it moved. So the lift does not go there in the steps of the frame,
+as it does [when it is moved](#the-game-moves-the-lift). Its body is at the new
+place before the next step, at rest, and pushes nobody on the way.
+
+**A node that the simulation moves is not teleported this way.** The module
+compares each new place with the one that it wrote itself. So it knows its own
+teleport, and refuses that of a script that goes around it, like
+[any other place](#the-game-writes-the-place-of-a-crate) that is written to a
+crate. _Not built_
+
 ### Parents and children
 
 A node gives its place relative to its parent. A body has its place in the

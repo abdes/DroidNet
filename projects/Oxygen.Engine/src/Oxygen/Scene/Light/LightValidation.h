@@ -7,29 +7,26 @@
 #pragma once
 
 #include <optional>
-#include <string>
 
-#include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/api_export.h>
-
-namespace oxygen {
-class Component;
-}
 
 namespace oxygen::scene {
 
-//! Owned diagnostic for a rejected whole-light edit; accepted state is
-//! unchanged.
-struct LightValidationError {
-  std::string field;
-  std::string message;
-  NodeHandle conflicting_node {};
-};
+struct DirectionalLightSettings;
+struct PointLightSettings;
+struct SpotLightSettings;
 
-//! Validate detached authored values before attaching or replacing a scene
-//! light. SceneNode additionally checks atmosphere-slot ownership across stored
-//! lights.
-OXGN_SCN_NDAPI auto ValidateLight(const Component& light)
-  -> std::optional<LightValidationError>;
+//! Why these settings are not valid together; empty when they are.
+/*!
+ Whether another light of a scene has the same atmosphere slot is for the
+ interface of the node to say, which knows the scene.
+*/
+OXGN_SCN_NDAPI auto ValidateLight(const DirectionalLightSettings& light)
+  -> std::optional<EditError>;
+OXGN_SCN_NDAPI auto ValidateLight(const PointLightSettings& light)
+  -> std::optional<EditError>;
+OXGN_SCN_NDAPI auto ValidateLight(const SpotLightSettings& light)
+  -> std::optional<EditError>;
 
 } // namespace oxygen::scene
