@@ -62,7 +62,7 @@
 
 - [9.1 Type Erasure Pattern](#91-type-erasure-pattern)
 - [9.2 Reference-Based Output Design](#92-reference-based-output-design)
-- [9.3 Coroutine-Based Batch Execution](#93-coroutine-based-batch-execution)
+- [9.3 Single-Pass Batch Execution](#93-single-pass-batch-execution)
 - [9.4 SceneTraversal Integration](#94-scenetraversal-integration)
 
 ### [10. API Reference](#10-api-reference)
@@ -113,7 +113,7 @@ familiar and consistent API for developers.
 - **Core Query Operations**: FindFirst, Collect, Count, Any with const-correct
   `ConstVisitedNode` access
 - **Batch Execution Framework**: Single-traversal execution of multiple queries
-  via coroutine coordination
+  that share each visited node
 - **Path-Based Navigation**: Absolute/relative paths with wildcard support (`*`
   and `**`)
 - **Type-Erased Implementation**: Complex logic hidden in .cpp files for reduced
@@ -460,10 +460,9 @@ auto BatchAny(std::optional<bool>& output, Predicate&& pred) const noexcept; // 
 
 1. **Performance Multiplication**: N queries execute in 1 traversal instead of N
    traversals
-2. **Coroutine Coordination**: Each operation runs as separate coroutine with
-   BroadcastChannel distribution
-3. **Smart Termination**: Stops when all FindFirst/Any operations complete via
-   coroutine combinators
+2. **Direct Distribution**: Each visited node goes to every operation that still
+   needs one, in the order of their registration
+3. **Smart Termination**: Stops at the node that completes the last operation
 4. **Cache Efficiency**: Single pass maximizes cache locality
 5. **Zero Overhead**: When not in batch mode, behaves exactly like immediate
    queries
@@ -685,9 +684,9 @@ auto batch_result = query.ExecuteBatch([&](auto& q) {
 **Batch Mode Operations**:
 
 - **Multi-Query Batches**: Single O(n) traversal regardless of query count
-- **Coroutine Overhead**: Minimal suspension/resumption cost during traversal
-- **Memory Efficiency**: Zero additional allocations beyond user-provided
-  containers
+- **Distribution Overhead**: One loop over the operations for each visited node
+- **Memory Efficiency**: Registration allocates for each operation; distributing
+  the nodes allocates nothing
 - **Cache Performance**: Optimal locality through single-pass execution
 
 ### 7.2 Memory Usage Patterns
@@ -719,7 +718,7 @@ auto Collect(Container& container, Predicate&& predicate) const noexcept -> Quer
 **Optimization Techniques**:
 
 - `VisitResult::kStop` for immediate termination in FindFirst/Any operations
-- Coroutine combinators (`AnyOf`/`AllOf`) for batch early termination
+- A batch returns `VisitResult::kStop` when no operation needs another node
 - Smart pruning and subtree rejection
 
 ## 8. Advanced Topics
@@ -813,44 +812,54 @@ values.
   API across modes
 - **Performance**: Eliminates return value overhead and copying
 
-### 9.3 Coroutine-Based Batch Execution
+### 9.3 Single-Pass Batch Execution
 
-**Batch Execution Architecture**:
+`ExecuteBatch` returns when all the answers are there, so nothing in a batch
+ever waits. `BatchQueryExecutor` is an ordinary synchronous visitor:
 
-- **BroadcastChannel Architecture**: Uses
-  `oxygen::co::BroadcastChannel<ConstVisitedNode>` for node distribution
-- **Coroutine Coordination**: Each operation runs as separate coroutine via
-  `BatchQueryExecutor`
-- **MinimalEventLoop**: Custom event loop implementation for coroutine execution
-- **AnyOf/AllOf Combinators**: Complex coordination patterns for early
-  termination
-- **Single Traversal**: Streams nodes to all operations simultaneously
+1. **Registration**: The batch function registers its operations. The executor
+   holds them for this batch only.
+2. **Traversal**: For each visited node, a loop shows the node to every
+   operation that is not done, in the order of their registration.
+3. **Early Termination**: `FindFirst` and `Any` are done at their first match.
+   The traversal stops when every operation is done.
+4. **Answers**: `Count`, and an `Any` without a match, answer only after every
+   node was seen.
 
 **Batch Operation Storage**:
 
 ```cpp
-struct BatchOperation {
-  std::function<bool(const ConstVisitedNode&)> predicate;
-  enum class Status { Pending, Completed, Failed } status = Status::Pending;
-  QueryResult result;
-  // Internal coordination fields for coroutine-based execution
-  std::optional<SceneNode> internal_found_node;
-  std::optional<bool> internal_any_result;
-  std::size_t internal_count_result = 0;
-  std::function<oxygen::co::Co<>(oxygen::co::BroadcastChannel<ConstVisitedNode>&)> operation;
+struct Operation {
+  const char* name;
+  Predicate predicate;
+  std::function<Progress(const ConstVisitedNode&)> on_match;
+  // Gives the answer that only a complete traversal can give.
+  std::function<void(const QueryResult&)> on_all_visited;
+  QueryResult result {};
+  bool done { false };
 };
 ```
 
+**When Something Goes Wrong**:
+
+| Situation                             | What happens                                                                                                                              |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| A predicate or a container throws     | That operation fails, with the message in its `QueryResult`. The others go on. The batch reports a failure.                               |
+| The traversal throws                  | Every operation that is not done fails with that message.                                                                                 |
+| An operation fails                    | `FindFirst`, `Count` and `Any` leave their output empty: a partial answer looks like a right one. `Collect` leaves what it already added. |
+| The batch function throws             | No query runs. The batch reports a failure without operation results.                                                                     |
+| The scene is gone                     | The batch reports a failure. The batch function is not called.                                                                            |
+| A batch runs inside another batch     | It aborts: a programming error.                                                                                                           |
+| A query is added while the batch runs | It aborts: a programming error.                                                                                                           |
+
 ### 9.4 SceneTraversal Integration
 
-**Dual Traversal Systems**:
+**One Traversal System**:
 
-- **Immediate Mode**: `SceneTraversal<const Scene>` for direct, synchronous
-  queries
-- **Batch Mode**: `AsyncSceneTraversal<const Scene>` for coroutine-based
-  execution
-- **Routing**: `batch_active_` flag with `EnsureCanExecute()` validation
-- **Separation**: Clean architectural boundaries between execution modes
+- **Both Modes**: `SceneTraversal<const Scene>`, in pre-order, over the current
+  scope
+- **Routing**: `EnsureCanExecute()` checks `batch_coordinator_`, which is set
+  only while a batch is active
 
 **Integration Architecture**:
 
@@ -858,12 +867,9 @@ struct BatchOperation {
 class SceneQuery {
 private:
   std::weak_ptr<const Scene> scene_weak_;
-  SceneTraversal<const Scene> traversal_;
-  AsyncSceneTraversal<const Scene> async_traversal_;
 
-  // Batch execution state
-  mutable bool batch_active_ = false;
-  mutable void* batch_coordinator_ = nullptr; // BatchQueryExecutor*
+  // Batch execution state. Null when no batch is active.
+  mutable detail::BatchQueryExecutor* batch_coordinator_ { nullptr };
 };
 ```
 
@@ -1042,10 +1048,11 @@ if (query_result) {
    - Eliminates copy/move operations and gives complete memory control
    - Maintains consistent API across immediate and batch modes
 
-3. **Coroutine-Based Batch Execution**: Cooperative multitasking without thread
-   overhead
-   - Enables interleaved execution during single traversal pass
-   - Clean separation between traversal logic and query execution
+3. **Single-Pass Batch Execution**: A synchronous loop over the operations for
+   each visited node
+   - The caller waits for the answers, so no operation has a reason to suspend
+   - Every operation sees every node it needs by construction, not by the order
+     in which tasks are scheduled
 
 ### 12.2 Alternative Approaches Considered
 
@@ -1070,6 +1077,20 @@ if (query_result) {
 - **Pros**: Zero-copy performance, user-controlled allocation, follows
   established patterns
 - **Cons**: Domain-specific interface requiring learning
+
+#### Coroutine-Based Batch Execution
+
+Each operation is a coroutine that reads the nodes from a
+`co::BroadcastChannel<ConstVisitedNode>`. An `AsyncSceneTraversal` writes them,
+and `AnyOf`/`AllOf` end the batch early, all on a private event loop.
+
+- **Pros**: Interleaved execution during a single traversal pass; clean
+  separation between traversal logic and query execution
+- **Cons**: The caller still waits for the whole batch, so the interleaving
+  serves nobody; an allocation for each node; every node reaches every operation
+  only when the tasks are scheduled in the right order. A query spread over
+  several frames would need another API, which says what happens when the scene
+  changes in between.
 
 ### 12.3 Future Enhancement Opportunities
 

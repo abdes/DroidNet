@@ -9,6 +9,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "SceneQueryTestBase.h"
@@ -19,7 +20,6 @@
 #include <Oxygen/Testing/GTest.h>
 
 using oxygen::scene::ConstVisitedNode;
-using oxygen::scene::QueryResult;
 using oxygen::scene::SceneNode;
 using oxygen::scene::testing::SceneQueryTestBase;
 
@@ -37,13 +37,13 @@ protected:
 
   auto CreateGameSceneHierarchy() -> void
   {
-    const auto json = GetGameSceneJson();
+    const auto json = std::string { GetGameSceneJson() };
     scene_ = GetFactory().CreateFromJson(json, "GameScene");
     ASSERT_NE(scene_, nullptr);
     CreateQuery();
   }
 
-  auto GetGameSceneJson() -> std::string
+  static auto GetGameSceneJson() -> std::string_view
   {
     return R"({
         "metadata": {
@@ -121,7 +121,7 @@ NOLINT_TEST_F(
   EXPECT_GT(batch_result.nodes_examined, 0);
   EXPECT_GT(batch_result.total_matches, 0);
 
-  ASSERT_TRUE(player.has_value());
+  ASSERT_HAS_VALUE(player);
   EXPECT_EQ(player->GetName(), "Player1");
 }
 
@@ -147,13 +147,13 @@ NOLINT_TEST_F(SceneQueryBatchTest,
   EXPECT_GT(batch_result.total_matches, 0);
   EXPECT_EQ(batch_result.operation_results.size(), 4); // 4 operations
   // Verify individual results from reference variables
-  ASSERT_TRUE(player.has_value());
+  ASSERT_HAS_VALUE(player);
   EXPECT_EQ(player->GetName(), "Player1");
 
   EXPECT_EQ(enemies.size(), 3); // Enemy1, Enemy2, Enemy3
 
-  ASSERT_TRUE(has_ui.has_value());
-  EXPECT_TRUE(has_ui.value());
+  ASSERT_HAS_VALUE(has_ui);
+  EXPECT_TRUE(*has_ui);
   // Verify operation metadata is available in batch_result.operation_results
   EXPECT_TRUE(batch_result.operation_results[0]);
   EXPECT_TRUE(batch_result.operation_results[1]);
@@ -177,8 +177,9 @@ NOLINT_TEST_F(SceneQueryBatchTest,
     q.BatchFindFirst(level1, NodeNameEquals("Level1"));
     q.BatchCollect(potions, NodeNameStartsWith("Potion"));
     q.BatchCollect(ui_elements, [](const ConstVisitedNode& visited) {
-      if (!visited.node_impl)
+      if (!visited.node_impl) {
         return false;
+      }
       auto parent = visited.node_impl->AsGraphNode().GetParent();
       return parent.IsValid(); // Has parent check
     });
@@ -196,14 +197,16 @@ NOLINT_TEST_F(SceneQueryBatchTest,
 
   // Total matches should be sum of all individual matches from user variables
   std::size_t expected_total = 0;
-  if (level1.has_value())
+  if (level1.has_value()) {
     expected_total += 1;
+  }
   expected_total += potions.size();
   expected_total += ui_elements.size();
   expected_total
     += visible_count_op.nodes_matched; // Use nodes_matched for count
-  if (has_static.has_value() && has_static.value())
+  if (has_static.has_value() && *has_static) {
     expected_total += 1;
+  }
 
   EXPECT_EQ(batch_result.total_matches, expected_total);
 }
@@ -229,9 +232,9 @@ NOLINT_TEST_F(
   EXPECT_TRUE(batch_result);
   EXPECT_GT(batch_result.nodes_examined, 0);
 
-  ASSERT_TRUE(first_node.has_value());
-  ASSERT_TRUE(any_node.has_value());
-  EXPECT_TRUE(any_node.value());
+  ASSERT_HAS_VALUE(first_node);
+  ASSERT_HAS_VALUE(any_node);
+  EXPECT_TRUE(*any_node);
 }
 
 //! Verifies batch query performance and correctness on a large scene hierarchy.
@@ -282,16 +285,18 @@ NOLINT_TEST_F(
   EXPECT_TRUE(batch_result);
 
   std::size_t expected_total = enemies.size() + potions.size();
-  if (player.has_value())
+  if (player.has_value()) {
     expected_total += 1;
-  if (ui.has_value())
+  }
+  if (ui.has_value()) {
     expected_total += 1;
+  }
 
   EXPECT_EQ(batch_result.total_matches, expected_total);
   EXPECT_EQ(enemies.size(), 3);
   EXPECT_EQ(potions.size(), 2);
-  ASSERT_TRUE(player.has_value());
-  ASSERT_TRUE(ui.has_value());
+  ASSERT_HAS_VALUE(player);
+  ASSERT_HAS_VALUE(ui);
 }
 
 //=== Batch Edge Cases and Error Handling ====================================//
@@ -347,27 +352,214 @@ NOLINT_TEST_F(
       + visible_count_op.nodes_matched);
 }
 
-//! Verifies that attempting a nested batch triggers a DCHECK and aborts as
-//! expected.
-NOLINT_TEST_F(SceneQueryBatchTest, ExecuteBatch_WithNestedBatch_AbortWithDCHECK)
+//! A batch cannot run inside another batch. All outputs outlive both batches,
+//! so that only the guard can end the process.
+NOLINT_TEST_F(SceneQueryBatchTest, ExecuteBatch_InsideAnotherBatch_Aborts)
 {
-  // Arrange: Attempt nested batch (should trigger DCHECK_F and abort)
-  std::optional<SceneNode> outer_result;
-
-  // Act & Assert: Nested batch should trigger DCHECK_F and abort
-  EXPECT_DEATH(
-    {
-      auto batch_result = query_->ExecuteBatch([&](const auto& q) {
-        q.BatchFindFirst(outer_result, NodeNameEquals("Player1"));
-
-        // This nested batch should trigger DCHECK_F
-        auto nested_result = q.ExecuteBatch([&](const auto& nested_q) {
-          std::optional<SceneNode> inner;
-          nested_q.BatchFindFirst(inner, NodeNameEquals("Enemy1"));
-        });
+  std::optional<SceneNode> outer;
+  std::optional<SceneNode> inner;
+  const auto run_nested = [&] -> void {
+    (void)query_->ExecuteBatch([&](const auto& q) -> void {
+      q.BatchFindFirst(outer, NodeNameEquals("Player1"));
+      (void)q.ExecuteBatch([&](const auto& nested) -> void {
+        nested.BatchFindFirst(inner, NodeNameEquals("Enemy1"));
       });
-    },
-    ".*"); // Match any death message from DCHECK_F
+    });
+  };
+
+  EXPECT_DEATH(run_nested(), ".*");
+}
+
+//! The queries of a batch are fixed once it runs.
+NOLINT_TEST_F(SceneQueryBatchTest, BatchCount_WhileTheBatchRuns_Aborts)
+{
+  std::optional<bool> any;
+  std::optional<size_t> late;
+  const auto add_late = [&] -> void {
+    (void)query_->ExecuteBatch([&](const auto& q) -> void {
+      q.BatchAny(any, [&](const ConstVisitedNode& /*visited*/) -> bool {
+        q.BatchCount(late, NodeIsVisible());
+        return true;
+      });
+    });
+  };
+
+  EXPECT_DEATH(add_late(), ".*");
+}
+
+//! A query that fails after some matches gives no answer, because a partial one
+//! looks like a right one. The other queries of the batch are not disturbed.
+NOLINT_TEST_F(
+  SceneQueryBatchTest, ExecuteBatch_QueryFails_OnlyThatOneHasNoAnswer)
+{
+  constexpr int kFailingVisit = 3;
+  int count_visits = 0;
+  int any_visits = 0;
+  std::optional<size_t> failed_count;
+  std::optional<bool> failed_any;
+  std::optional<size_t> enemy_count;
+  std::optional<SceneNode> player;
+
+  const auto batch = query_->ExecuteBatch([&](const auto& q) -> void {
+    q.BatchCount(failed_count, [&](const ConstVisitedNode&) -> bool {
+      if (++count_visits == kFailingVisit) {
+        throw std::runtime_error("count");
+      }
+      return true;
+    });
+    q.BatchAny(failed_any, [&](const ConstVisitedNode&) -> bool {
+      if (++any_visits == kFailingVisit) {
+        throw std::runtime_error("any");
+      }
+      return false;
+    });
+    q.BatchCount(enemy_count, NodeNameStartsWith("Enemy"));
+    q.BatchFindFirst(player, NodeNameEquals("Player2"));
+  });
+
+  EXPECT_FALSE(batch);
+  EXPECT_FALSE(failed_count.has_value());
+  EXPECT_FALSE(failed_any.has_value());
+  EXPECT_EQ(count_visits, kFailingVisit);
+  EXPECT_EQ(any_visits, kFailingVisit);
+  ASSERT_HAS_VALUE(enemy_count);
+  EXPECT_EQ(*enemy_count, 3);
+  ASSERT_HAS_VALUE(player);
+  EXPECT_EQ(player->GetName(), "Player2");
+
+  ASSERT_EQ(batch.operation_results.size(), 4);
+  EXPECT_FALSE(batch.operation_results[0]);
+  EXPECT_FALSE(batch.operation_results[1]);
+  EXPECT_TRUE(batch.operation_results[2]);
+  EXPECT_TRUE(batch.operation_results[3]);
+}
+
+//! The traversal ends at the node that completes the last query, and a query
+//! sees no node after its own answer.
+NOLINT_TEST_F(SceneQueryBatchTest, ExecuteBatch_AllAnswered_StopsAtThatNode)
+{
+  int find_visits = 0;
+  int any_visits = 0;
+  std::optional<SceneNode> found;
+  std::optional<bool> any;
+
+  const auto batch = query_->ExecuteBatch([&](const auto& q) -> void {
+    q.BatchFindFirst(found,
+      [&](const ConstVisitedNode&) -> bool { return ++find_visits == 2; });
+    q.BatchAny(
+      any, [&](const ConstVisitedNode&) -> bool { return ++any_visits == 5; });
+  });
+
+  EXPECT_TRUE(batch);
+  EXPECT_EQ(find_visits, 2);
+  EXPECT_EQ(any_visits, 5);
+  EXPECT_EQ(batch.nodes_examined, 5);
+  EXPECT_TRUE(found.has_value());
+  ASSERT_HAS_VALUE(any);
+  EXPECT_TRUE(*any);
+}
+
+//! An empty scene is a complete answer, not a missing one.
+NOLINT_TEST_F(SceneQueryBatchTest, ExecuteBatch_EmptyScene_AnswersNothingFound)
+{
+  CreateEmptyScene();
+  CreateQuery();
+  std::optional<SceneNode> found;
+  std::vector<SceneNode> nodes;
+  std::optional<size_t> count;
+  std::optional<bool> any;
+
+  const auto batch = query_->ExecuteBatch([&](const auto& q) -> void {
+    q.BatchFindFirst(found, NodeIsVisible());
+    q.BatchCollect(nodes, NodeIsVisible());
+    q.BatchCount(count, NodeIsVisible());
+    q.BatchAny(any, NodeIsVisible());
+  });
+
+  EXPECT_TRUE(batch);
+  EXPECT_EQ(batch.nodes_examined, 0);
+  EXPECT_FALSE(found.has_value());
+  EXPECT_TRUE(nodes.empty());
+  ASSERT_HAS_VALUE(count);
+  EXPECT_EQ(*count, 0);
+  ASSERT_HAS_VALUE(any);
+  EXPECT_FALSE(*any);
+}
+
+//! A batch gives the answers that its queries give one by one, in the whole
+//! scene and in a scope.
+NOLINT_TEST_F(
+  SceneQueryBatchTest, ExecuteBatch_AnyScope_AnswersLikeSingleQueries)
+{
+  const auto names = [](const std::vector<SceneNode>& nodes) {
+    std::vector<std::string> result;
+    result.reserve(nodes.size());
+    for (const auto& node : nodes) {
+      result.emplace_back(node.GetName());
+    }
+    return result;
+  };
+  const auto compare = [&] -> void {
+    std::optional<SceneNode> found;
+    std::optional<SceneNode> batch_found;
+    std::vector<SceneNode> nodes;
+    std::vector<SceneNode> batch_nodes;
+    std::optional<size_t> count;
+    std::optional<size_t> batch_count;
+    std::optional<bool> any;
+    std::optional<bool> batch_any;
+    const auto everything
+      = [](const ConstVisitedNode&) -> bool { return true; };
+    const auto potion = NodeNameStartsWith("Potion");
+
+    EXPECT_TRUE(query_->FindFirst(found, potion));
+    EXPECT_TRUE(query_->Collect(nodes, everything));
+    EXPECT_TRUE(query_->Count(count, potion));
+    EXPECT_TRUE(query_->Any(any, NodeNameEquals("UI")));
+    EXPECT_TRUE(query_->ExecuteBatch([&](const auto& q) -> void {
+      q.BatchFindFirst(batch_found, potion);
+      q.BatchCollect(batch_nodes, everything);
+      q.BatchCount(batch_count, potion);
+      q.BatchAny(batch_any, NodeNameEquals("UI"));
+    }));
+
+    ASSERT_HAS_VALUE(found);
+    ASSERT_HAS_VALUE(batch_found);
+    EXPECT_EQ(batch_found->GetHandle(), found->GetHandle());
+    EXPECT_EQ(names(batch_nodes), names(nodes));
+    EXPECT_EQ(batch_count, count);
+    EXPECT_EQ(batch_any, any);
+  };
+
+  {
+    SCOPED_TRACE("whole scene");
+    compare();
+  }
+
+  std::optional<SceneNode> items;
+  EXPECT_TRUE(query_->FindFirst(items, NodeNameEquals("Items")));
+  ASSERT_HAS_VALUE(items);
+  query_->AddToTraversalScope(*items);
+  {
+    SCOPED_TRACE("scope of one hierarchy");
+    compare();
+  }
+}
+
+//! A batch function that throws fails its batch, and the query stays usable.
+NOLINT_TEST_F(
+  SceneQueryBatchTest, ExecuteBatch_BatchFunctionThrows_FailsAndRecovers)
+{
+  EXPECT_FALSE(query_->ExecuteBatch([](const auto& /*q*/) -> void {
+    throw std::runtime_error("batch function");
+  }));
+
+  std::optional<size_t> enemies;
+  EXPECT_TRUE(query_->ExecuteBatch([&](const auto& q) -> void {
+    q.BatchCount(enemies, NodeNameStartsWith("Enemy"));
+  }));
+  ASSERT_HAS_VALUE(enemies);
+  EXPECT_EQ(*enemies, 3);
 }
 
 //! Ensures that if a predicate throws an exception during batch execution, the
@@ -390,10 +582,9 @@ NOLINT_TEST_F(
   EXPECT_FALSE(batch_result);
   ASSERT_EQ(batch_result.operation_results.size(), 1);
   EXPECT_FALSE(batch_result.operation_results[0]);
-  EXPECT_TRUE(batch_result.operation_results[0].error_message.has_value());
-  EXPECT_NE(batch_result.operation_results[0].error_message->find(
-              "Predicate exception"),
-    std::string::npos);
+  const auto& error = batch_result.operation_results[0].error_message;
+  ASSERT_HAS_VALUE(error);
+  EXPECT_EQ(*error, "Predicate exception");
 }
 
 //! Ensures that if the container throws during batch collect, the error is
@@ -401,23 +592,12 @@ NOLINT_TEST_F(
 NOLINT_TEST_F(
   SceneQueryBatchTest, ExecuteBatch_WithContainerThrows_ExceptionHandled)
 {
-  // Arrange: Custom container that throws on push_back/emplace_back
+  // Arrange: Custom container that throws on emplace_back
   struct ThrowingContainer {
-    void push_back(const SceneNode&)
+    void emplace_back(const SceneNode& /*node*/)
     {
       throw std::runtime_error("Container exception");
     }
-    void emplace_back(const SceneNode& node) { push_back(node); }
-    using value_type = SceneNode;
-    using allocator_type = std::allocator<SceneNode>;
-    using size_type = std::size_t;
-    using difference_type = std::ptrdiff_t;
-    using reference = SceneNode&;
-    using const_reference = const SceneNode&;
-    using pointer = SceneNode*;
-    using const_pointer = const SceneNode*;
-    using iterator = SceneNode*;
-    using const_iterator = const SceneNode*;
   };
   ThrowingContainer container;
 
@@ -431,10 +611,9 @@ NOLINT_TEST_F(
   EXPECT_FALSE(batch_result);
   ASSERT_EQ(batch_result.operation_results.size(), 1);
   EXPECT_FALSE(batch_result.operation_results[0]);
-  EXPECT_TRUE(batch_result.operation_results[0].error_message.has_value());
-  EXPECT_NE(batch_result.operation_results[0].error_message->find(
-              "Container exception"),
-    std::string::npos);
+  const auto& error = batch_result.operation_results[0].error_message;
+  ASSERT_HAS_VALUE(error);
+  EXPECT_EQ(*error, "Container exception");
 }
 
 } // namespace

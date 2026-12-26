@@ -331,7 +331,7 @@ auto ExecuteBatch(BatchFunc&& batch_func) const noexcept -> BatchResult {
 }
 
 // .cpp: Full implementation
-auto ExecuteBatchImpl(std::function<void(const SceneQuery&)> batch_func) const noexcept
+auto ExecuteBatchImpl(const std::function<void(const SceneQuery&)>& batch_func) const noexcept
   -> BatchResult {
   // 20+ lines of complex orchestration logic
 }
