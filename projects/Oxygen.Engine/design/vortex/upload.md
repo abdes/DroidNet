@@ -180,12 +180,12 @@ workflow.
 Data a frame reads is complete before the frame reads it and is never rewritten
 while an earlier frame may still read it.
 
-- **Material constants.** MaterialBinder records material and procedural-grid
-  uploads on the graphics-queue inline transfer path before the frame's first
-  pass. Queue order orders them before every reader, and D3D12 serializes
-  separate submissions on one queue, so updating an element in place cannot race
-  an earlier frame. The transfer queue is reserved for producers that publish
-  only after their ticket completes (textures, geometry).
+- **Material constants.** `MaterialResidency` records material and
+  procedural-grid uploads on the graphics-queue inline transfer path before the
+  frame's first pass. Queue order orders them before every reader, and D3D12
+  serializes separate submissions on one queue, so updating an element in place
+  cannot race an earlier frame. The transfer queue is reserved for producers
+  that publish only after their ticket completes (textures, geometry).
 - **Buffer growth.** Growth creates a new buffer and a new descriptor, copies
   the old contents on the graphics queue, then publishes the new index. The old
   buffer and its descriptor retire together through Graphics retirement. Callers
@@ -194,9 +194,9 @@ while an earlier frame may still read it.
   replaced version retires with its descriptor through Graphics retirement.
   Placeholder and error bindings are shared, one per shape (2D, cube, 2D array),
   and an entry falls back to the binding of its own shape. Consumers read the
-  binder's current index when they serialize or publish: MaterialBinder
-  re-serializes a material whose texture indices changed, and per-frame bindings
-  read the index each frame.
+  current index when they publish: `MaterialResidency` sends a material again
+  whose texture indices changed, and per-frame bindings read the index each
+  frame.
 - **Transient records.** Per-frame records (view constants, view-frame bindings,
   pass inputs) are written once into the current frame partition of a shared
   staging ring; a later write in the same frame takes a new range, so work

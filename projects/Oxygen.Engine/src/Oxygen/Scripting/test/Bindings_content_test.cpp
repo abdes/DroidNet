@@ -115,6 +115,36 @@ if mat:type_name() ~= "MaterialAsset" then error("material type_name") end
   EXPECT_TRUE(result.ok) << result.message;
 }
 
+//! The renderer knows a shape and a material by its key, and shows only one of
+//! two that share it.
+NOLINT_TEST_F(ContentBindingsTest, EachThingThatIsMadeHasItsOwnKey)
+{
+  auto module = MakeModule();
+  ASSERT_TRUE(AttachModule(module));
+
+  const auto result = module.ExecuteScript(ScriptExecutionRequest {
+    .source_text = ScriptSourceText { R"lua(
+local assets = oxygen.assets
+local function sphere(segments)
+  return assets.create_procedural_geometry("sphere",
+    { latitude_segments = segments, longitude_segments = 12 }):guid()
+end
+local first = sphere(8)
+if sphere(16) == first then error("spheres of another shape share a key") end
+if sphere(8) == first then error("two spheres share a key") end
+
+local function paint(red)
+  return assets.create_material_with_base_color(red, 0.25, 0.25):guid()
+end
+if paint(0.5) ~= paint(0.5) then error("one color has two keys") end
+if paint(0.5) == paint(0.501) then error("two colors share a key") end
+)lua" },
+    .chunk_name = ScriptChunkName { "content_bindings_made_keys" },
+  });
+
+  EXPECT_TRUE(result.ok) << result.message;
+}
+
 NOLINT_TEST_F(
   ContentBindingsTest, ExecuteScriptContentBindingsRejectLegacyAndBadGuidShape)
 {

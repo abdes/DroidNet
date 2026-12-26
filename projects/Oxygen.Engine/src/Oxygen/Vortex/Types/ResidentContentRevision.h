@@ -8,6 +8,7 @@
 
 #include <cstdint>
 
+#include <Oxygen/Vortex/Types/MeshRevision.h>
 #include <Oxygen/Vortex/Types/TextureRevision.h>
 
 namespace oxygen::vortex {
@@ -23,7 +24,7 @@ namespace oxygen::vortex {
 struct ResidentContentRevision {
   //! Of all textures: those of materials, of the sky and of metering masks.
   TextureRevision textures;
-  std::uint64_t geometry { 0U };
+  MeshRevision geometry;
   std::uint64_t environment_probes { 0U };
 
   auto operator==(const ResidentContentRevision&) const -> bool = default;

@@ -2,7 +2,7 @@
 
 - **Purpose:** Deliver [the GPU scene](../design/proposals/gpu-scene/README.md)
   and the [index pool](../src/Oxygen/Nexus/Docs/index-pool.md) of Nexus.
-- **Status:** Active on the branch `feature/gpu-scene`. S5 is next.
+- **Status:** Active on the branch `feature/gpu-scene`. S6 is next.
 - **Reviewed:** Not yet
 
 At the end, a frame costs what changed in it, and not what is in the scene: on
@@ -43,7 +43,7 @@ S14 comes last, since it needs both and the job of S3.
 | S2                | One pass lights all opaque surfaces from clusters              | -       | 1 session | Done        | [Tests and times](#s2-lighting-from-clusters) |
 | S3                | 144 lamps with moving shadows run, all in one job              | -       | 1 session | Done        | [Tests and times](#s3-shadow-maps-in-one-job) |
 | S4                | Each texture is on the GPU once, with one owner                | S1      | 1 session | Done        | [Tests and memory](#s4-textures)              |
-| S5                | So is each material and each mesh                              | S4      | 1 session | Not started | -                                             |
+| S5                | So is each material and each mesh                              | S4      | 1 session | Done        | [Tests](#s5-materials-and-meshes)             |
 | S6                | Only the materials that changed are sent, in one batch         | S5      | 1 session | Not started | -                                             |
 | S7                | Only the places that changed are sent                          | S6      | 1 session | Not started | -                                             |
 | S8                | One loop chooses the LODs of all shapes                        | S7      | 1 session | Not started | -                                             |
@@ -88,8 +88,8 @@ VX-VIEW-01 and VX-CULL-01 are with S10.
 ## S1: the index pool
 
 **What changes.** `IndexPool.h` in `Oxygen.Nexus`, as in its
-[design](../src/Oxygen/Nexus/Docs/index-pool.md). `MaterialBinder` and
-`GeometryUploader` use it with `Release`, and `TextureBinder` with `ReleaseNow`.
+[design](../src/Oxygen/Nexus/Docs/index-pool.md). Materials and meshes use it
+with `Release`, and textures with `ReleaseNow`.
 
 **What goes.** `FrameDrivenIndexReuse`, `FrameDrivenSlotReuse` and their tests,
 and the free lists of the three owners, with the code that puts an index back.
@@ -229,6 +229,21 @@ only for a limit that has a reason
 - HC-P9 and the tests of both classes pass, under the new names.
 - The failing test of each of the three faults passes. For the large mesh, it is
   one with more than 10 million vertices on the GPU, in Release.
+
+**Also corrected.** The renderer kept the shapes and materials of its last
+picture as long as no view was drawn, so the asset loader could not evict them.
+Now it lets them go at the start of each frame.
+
+**Proof.** In Release: `ArrivingTextureChangesItsMaterialsOnly` (HC-P9), with
+the 23 other tests of `Oxygen.Vortex.MaterialResidency.Tests` and the 19 of
+`Oxygen.Vortex.GeometryResidency.Tests`. Of the three faults:
+`NearlyEqualMaterialsHaveTheirOwnRows`, `EachThingThatIsMadeHasItsOwnKey`, and
+`MeshOfTenMillionVerticesIsDrawn` on the GPU, with 30 million indices. The 61
+tests of `Oxygen.Vortex.LightingImageReference.Tests` and the 312 of
+`Oxygen.Vortex.Exposure.Tests`, with their reference pictures. In RenderScene,
+New Sponza was opened, left and trimmed twice. All its 115 meshes and 28
+materials left the GPU each time, and memory went from 3.0 GB to 0.9 GB. Opened
+again, its picture is complete.
 
 ## S6: only what changed is written
 

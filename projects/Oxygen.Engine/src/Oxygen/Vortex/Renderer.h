@@ -98,6 +98,8 @@ template <typename RendererT> class BasicRenderContextMaterializer;
 } // namespace oxygen::vortex::internal
 
 namespace oxygen::vortex::resources {
+class GeometryResidency;
+class MaterialResidency;
 class TextureResidency;
 } // namespace oxygen::vortex::resources
 
@@ -835,6 +837,12 @@ public:
   //! there is no asset loader.
   OXGN_VRTX_NDAPI auto GetTextureResidency()
     -> observer_ptr<resources::TextureResidency>;
+  //! The same of materials.
+  OXGN_VRTX_NDAPI auto GetMaterialResidency()
+    -> observer_ptr<resources::MaterialResidency>;
+  //! The same of meshes.
+  OXGN_VRTX_NDAPI auto GetGeometryResidency()
+    -> observer_ptr<resources::GeometryResidency>;
 
 private:
   friend class SceneRenderer;
@@ -1016,6 +1024,9 @@ private:
     -> DetachedPublishedRuntimeViewState;
   auto ReleasePooledRenderContext(frame::Slot slot) noexcept -> void;
   auto WireContext(RenderContext& context) -> void;
+  //! Has the residencies take away and show what the frame changes. The
+  //! materials come after the textures, whose revisions they read.
+  auto BeginResidencyFrame() -> void;
   //! False, after logging why, when the session does not fit the current
   //! frame.
   [[nodiscard]] auto BeginStandaloneFrameExecution(
@@ -1065,6 +1076,8 @@ private:
   std::shared_ptr<internal::CompositingPass> compositing_pass_;
   std::shared_ptr<internal::CompositingPassConfig> compositing_pass_config_;
   std::unique_ptr<resources::TextureResidency> texture_residency_;
+  std::unique_ptr<resources::MaterialResidency> material_residency_;
+  std::unique_ptr<resources::GeometryResidency> geometry_residency_;
   std::unique_ptr<DiagnosticsService> diagnostics_service_;
   std::unique_ptr<internal::GpuTimelineProfiler> gpu_timeline_profiler_;
   std::unique_ptr<internal::SurfaceLayers> surface_layers_;

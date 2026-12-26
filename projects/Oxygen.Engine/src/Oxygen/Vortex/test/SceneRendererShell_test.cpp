@@ -47,7 +47,7 @@
 #include <Oxygen/Vortex/RenderContext.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererCapability.h>
-#include <Oxygen/Vortex/Resources/GeometryUploader.h>
+#include <Oxygen/Vortex/Resources/GeometryResidency.h>
 #include <Oxygen/Vortex/Resources/ResidentTextures.h>
 #include <Oxygen/Vortex/Resources/TextureResidency.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneRenderBuilder.h>
@@ -382,8 +382,8 @@ NOLINT_TEST(SceneRendererShellProofSurfaceTest,
     = RendererCapabilityFamily::kScenePreparation
     | RendererCapabilityFamily::kGpuUploadAndAssetBinding;
   constexpr auto kLodBudget
-    = oxygen::vortex::resources::GeometryUploader::MaintenanceLimits {}
-        .max_reclaimed_lods_per_frame;
+    = oxygen::vortex::resources::GeometryResidency::Limits {}
+        .max_eviction_visits_per_frame;
   constexpr std::size_t kAssetCount = kLodBudget + 1U;
   constexpr std::size_t kBuffersPerAsset = 2U;
 
@@ -434,7 +434,7 @@ NOLINT_TEST(SceneRendererShellProofSurfaceTest,
     oxygen::data::AssetKey::FromVirtualPath("/test/Maintenance/Surface.omat"),
     material_description);
   material->SetTextureResourceKeys({ texture_key });
-  const std::shared_ptr<oxygen::data::Mesh> mesh
+  std::shared_ptr<oxygen::data::Mesh> mesh
     = oxygen::data::MeshBuilder(
       oxygen::data::LodIndex {}, "Maintenance triangle")
         .WithVertices(vertices)
@@ -454,6 +454,7 @@ NOLINT_TEST(SceneRendererShellProofSurfaceTest,
   for (std::size_t index = 0U; index < kAssetCount; ++index) {
     keys.push_back(oxygen::data::AssetKey::FromVirtualPath(
       "/test/Maintenance/" + std::to_string(index) + ".ogeo"));
+    loader.SetAssetLoaded(keys.back());
     oxygen::data::pak::geometry::GeometryAssetDesc description {};
     description.lod_count = 1U;
     std::ranges::copy(std::array { -0.25F, -0.25F, 0.5F },
@@ -513,7 +514,11 @@ NOLINT_TEST(SceneRendererShellProofSurfaceTest,
   ASSERT_NE(queue, nullptr);
   const auto submissions = queue->submitted_batches;
   const auto copies = graphics->buffer_log_.copies.size();
+  // The asset loader evicts only what nobody holds.
   context.frame_views.clear();
+  scene = std::make_shared<oxygen::scene::Scene>("Empty");
+  context.scene = observer_ptr<oxygen::scene::Scene> { scene.get() };
+  mesh.reset();
   for (const auto key : keys) {
     loader.EmitGeometryAssetEviction(
       key, oxygen::content::EvictionReason::kClear);
@@ -533,8 +538,6 @@ NOLINT_TEST(SceneRendererShellProofSurfaceTest,
   complete_retired_frames();
   EXPECT_EQ(registry.GetRegisteredResourceCount(), after_first);
   EXPECT_EQ(queue->submitted_batches, submissions);
-  context.scene.reset();
-  scene.reset();
   begin_renderer_frame(SequenceNumber { 5U }, Slot { 1U });
   scene_renderer->OnFrameStart(frame);
   complete_retired_frames();

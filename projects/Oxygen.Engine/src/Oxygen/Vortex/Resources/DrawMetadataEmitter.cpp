@@ -41,8 +41,8 @@
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/RendererTag.h>
 #include <Oxygen/Vortex/Resources/DrawMetadataEmitter.h>
-#include <Oxygen/Vortex/Resources/GeometryUploader.h>
-#include <Oxygen/Vortex/Resources/MaterialBinder.h>
+#include <Oxygen/Vortex/Resources/GeometryResidency.h>
+#include <Oxygen/Vortex/Resources/MaterialResidency.h>
 #include <Oxygen/Vortex/ScenePrep/Handles.h>
 #include <Oxygen/Vortex/ScenePrep/RenderItemData.h>
 #include <Oxygen/Vortex/Types/DrawCullRecord.h>
@@ -201,12 +201,12 @@ namespace oxygen::vortex::resources {
 
 DrawMetadataEmitter::DrawMetadataEmitter(observer_ptr<Graphics> gfx,
   observer_ptr<vortex::upload::StagingProvider> provider,
-  observer_ptr<vortex::resources::GeometryUploader> geometry,
-  observer_ptr<vortex::resources::MaterialBinder> materials,
+  observer_ptr<vortex::resources::GeometryResidency> geometry,
+  observer_ptr<vortex::resources::MaterialResidency> materials,
   observer_ptr<vortex::upload::InlineTransfersCoordinator> inline_transfers)
   : gfx_(gfx)
-  , geometry_uploader_(geometry)
-  , material_binder_(materials)
+  , geometry_(geometry)
+  , materials_(materials)
   , staging_provider_(provider)
   , inline_transfers_(inline_transfers)
   , draw_metadata_buffer_(gfx_, *staging_provider_,
@@ -302,36 +302,25 @@ auto DrawMetadataEmitter::EmitDrawMetadata(
   if (views_span.empty()) {
     return;
   }
-  // Acquire geometry handle once per LOD mesh; GeometryUploader interns by
-  // stable identity `(AssetKey, lod_index)`.
-  auto geo_handle = geometry_uploader_
-    ? geometry_uploader_->GetOrAllocate(item.geometry)
-    : oxygen::vortex::sceneprep::kInvalidGeometryHandle;
-
-  // Resolve SRV indices once per LOD mesh. If geometry is not resident (or
-  // upload failed), indices remain invalid and the draw is skipped.
-  const auto indices = geometry_uploader_
-    ? geometry_uploader_->GetShaderVisibleIndices(geo_handle)
-    : oxygen::vortex::resources::GeometryUploader::MeshShaderVisibleIndices {};
+  if (geometry_ == nullptr) {
+    return;
+  }
+  const auto geo_handle = geometry_->GetOrAllocate(item.geometry);
+  const auto mesh = geometry_->Meshes().Find(geo_handle);
+  if (mesh == nullptr
+    || mesh->state != vortex::resources::ResidentMesh::State::kReady) {
+    // Nothing is drawn for it until all of it is there.
+    return;
+  }
 
   for (const auto& [view_position, view] : std::views::enumerate(views_span)) {
     const auto view_index = static_cast<std::uint32_t>(view_position);
     const auto index_view = view.IndexBuffer();
     const bool has_indices = index_view.Count() > 0;
 
-    // Final runtime behavior (agreed): render nothing when geometry is invalid
-    // or not yet resident. Never issue a draw that references invalid bindless
-    // indices.
-    if (indices.vertex_srv_index == kInvalidShaderVisibleIndex) {
-      continue;
-    }
-    if (has_indices && indices.index_srv_index == kInvalidShaderVisibleIndex) {
-      continue;
-    }
-
     oxygen::vortex::DrawMetadata dm {};
-    dm.vertex_buffer_index = indices.vertex_srv_index;
-    dm.index_buffer_index = indices.index_srv_index;
+    dm.vertex_buffer_index = mesh->vertices;
+    dm.index_buffer_index = mesh->indices;
 
     if (has_indices) {
       dm.first_index = view.FirstIndex();
@@ -347,11 +336,13 @@ auto DrawMetadataEmitter::EmitDrawMetadata(
     dm.instance_count = 1;
 
     // Stable material handle
-    // Resolve material handle via MaterialBinder if available
-    if (material_binder_ && item.material.IsValid()) {
-      const auto stable_handle = material_binder_->GetOrAllocate(item.material);
-      const auto u_stable_handle = stable_handle.get();
-      dm.material_handle = u_stable_handle;
+    if (materials_ && item.material.IsValid()) {
+      const auto stable_handle = materials_->GetOrAllocate(item.material);
+      if (!stable_handle.IsValid()) {
+        // Its values are impossible, so shaders have no row to read.
+        continue;
+      }
+      dm.material_handle = stable_handle.get();
     }
 
     // Transform indirection
@@ -417,7 +408,7 @@ auto DrawMetadataEmitter::EmitDrawMetadata(
         .geometry_asset_key = item.geometry.asset_key,
         .lod_index = item.geometry.lod_index,
         .geometry_generation = geo_handle.GenerationValue().get(),
-        .geometry_content_revision = indices.content_revision,
+        .geometry_content_revision = mesh->revision.get(),
         .material_generation = item.material_handle.GenerationValue().get(),
       });
     }

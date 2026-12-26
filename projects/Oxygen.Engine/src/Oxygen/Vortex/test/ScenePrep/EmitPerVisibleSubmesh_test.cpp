@@ -15,8 +15,8 @@
 #include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Testing/GTest.h>
-#include <Oxygen/Vortex/Resources/GeometryUploader.h>
-#include <Oxygen/Vortex/Resources/MaterialBinder.h>
+#include <Oxygen/Vortex/Resources/GeometryResidency.h>
+#include <Oxygen/Vortex/Resources/MaterialResidency.h>
 #include <Oxygen/Vortex/Resources/TextureResidency.h>
 #include <Oxygen/Vortex/Resources/TransformUploader.h>
 #include <Oxygen/Vortex/ScenePrep/Extractors.h>
@@ -75,24 +75,22 @@ protected:
       },
       4, 0.5F);
 
-    // Create resource managers and give ownership to ScenePrepState so
-    // Extractors can rely on a non-null material binder during tests.
+    // Extractors rely on a material residency.
     geometry_loader_
       = std::make_unique<oxygen::vortex::testing::FakeAssetLoader>();
-    auto geom_uploader
-      = std::make_unique<oxygen::vortex::resources::GeometryUploader>(
-        observer_ptr {
-          gfx_.get(),
-        },
-        observer_ptr {
-          uploader_.get(),
-        },
-        observer_ptr {
-          staging_provider_.get(),
-        },
-        observer_ptr {
-          geometry_loader_.get(),
-        });
+    geometry_ = std::make_unique<oxygen::vortex::resources::GeometryResidency>(
+      observer_ptr {
+        gfx_.get(),
+      },
+      observer_ptr {
+        uploader_.get(),
+      },
+      observer_ptr {
+        staging_provider_.get(),
+      },
+      observer_ptr {
+        geometry_loader_.get(),
+      });
     // We need an InlineTransfersCoordinator instance for the TransformUploader
     // API; the uploader expects an observer_ptr to the inline transfers
     // coordinator.
@@ -128,31 +126,32 @@ protected:
       observer_ptr {
         texture_loader_.get(),
       });
-    auto material_binder
-      = std::make_unique<oxygen::vortex::resources::MaterialBinder>(
-        observer_ptr {
-          gfx_.get(),
-        },
-        observer_ptr {
-          uploader_.get(),
-        },
-        observer_ptr {
-          staging_provider_.get(),
-        },
-        observer_ptr {
-          textures_.get(),
-        },
-        observer_ptr {
-          texture_loader_.get(),
-        });
+    materials_ = std::make_unique<oxygen::vortex::resources::MaterialResidency>(
+      observer_ptr {
+        gfx_.get(),
+      },
+      observer_ptr {
+        uploader_.get(),
+      },
+      observer_ptr {
+        staging_provider_.get(),
+      },
+      observer_ptr {
+        textures_.get(),
+      },
+      observer_ptr {
+        texture_loader_.get(),
+      });
 
-    return std::make_unique<ScenePrepState>(std::move(geom_uploader),
-      std::move(transform_uploader), std::move(material_binder));
+    return std::make_unique<ScenePrepState>(observer_ptr { geometry_.get() },
+      std::move(transform_uploader), observer_ptr { materials_.get() });
   }
 
   auto TearDown() -> void override
   {
     ScenePrepTestFixture::TearDown();
+    materials_.reset();
+    geometry_.reset();
     textures_.reset();
     texture_loader_.reset();
   }
@@ -167,6 +166,8 @@ protected:
   std::unique_ptr<oxygen::vortex::resources::TextureResidency> textures_;
   std::unique_ptr<oxygen::vortex::testing::FakeAssetLoader> texture_loader_;
   std::unique_ptr<oxygen::vortex::testing::FakeAssetLoader> geometry_loader_;
+  std::unique_ptr<oxygen::vortex::resources::GeometryResidency> geometry_;
+  std::unique_ptr<oxygen::vortex::resources::MaterialResidency> materials_;
 };
 // Death: dropped item
 NOLINT_TEST_F(EmitPerVisibleSubmeshTest, DroppedItem_Death)

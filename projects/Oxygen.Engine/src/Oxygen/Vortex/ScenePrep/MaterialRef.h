@@ -22,7 +22,7 @@ namespace oxygen::vortex::sceneprep {
  - `resolved_asset` holds the resolved material data used for rendering.
 
  `resolved_asset` may be null to represent "missing/unresolved" material.
- Downstream systems (e.g. MaterialBinder) must handle that explicitly.
+ Downstream systems (e.g. MaterialResidency) must handle that explicitly.
 
  Ownership:
  - The asset system owns material lifetimes.

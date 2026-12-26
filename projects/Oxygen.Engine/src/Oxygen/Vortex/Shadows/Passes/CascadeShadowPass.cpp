@@ -215,7 +215,7 @@ auto CascadeShadowPass::PrepareLocalRequests(
       if (!internal::HasLocalShadowInfluence(light, view.resolved_view.get())) {
         continue;
       }
-      const auto selection
+      const auto light_index
         = LightSelectionIndex { static_cast<std::uint32_t>(index) };
       const auto ceiling
         = allocator_->ResolveLocalResolution(light.shadow_resolution_hint);
@@ -231,7 +231,7 @@ auto CascadeShadowPass::PrepareLocalRequests(
       auto& request = prepared.requests.at(position);
       auto current = LocalQuality { .resolution = quality.resolution };
       if (quality.resolution == 0) {
-        request.selection = selection;
+        request.selection = light_index;
         request.content.resolution = 0;
         request.content.casters.clear();
         request.content.reusable = false;
@@ -239,7 +239,7 @@ auto CascadeShadowPass::PrepareLocalRequests(
           ? internal::LocalShadowDepthContract::kCubeRasterReversedV1
           : internal::LocalShadowDepthContract::kProjectedLinearReversedV1;
       } else {
-        internal::PrepareLocalShadowRequest(view, light, selection,
+        internal::PrepareLocalShadowRequest(view, light, light_index,
           quality.resolution, quality.strength, request);
         // The map that the view reads now is right, only finer or coarser than
         // it should be. A lower limit counts at once, and a map that another
@@ -248,7 +248,7 @@ auto CascadeShadowPass::PrepareLocalRequests(
           && previous.resolution != quality.resolution
           && previous.resolution <= ceiling;
         if (can_wait && !allocator_->FindLocalMap(request.content)) {
-          internal::PrepareLocalShadowRequest(view, light, selection,
+          internal::PrepareLocalShadowRequest(view, light, light_index,
             previous.resolution, quality.strength, request);
           if (allocator_->FindLocalMap(request.content)) {
             const auto since
@@ -258,14 +258,14 @@ auto CascadeShadowPass::PrepareLocalRequests(
               .waiting_since = since,
             };
             prepared.waiting.push_back({
-              .selection = selection,
+              .selection = light_index,
               .request = position,
               .quality = quality,
               .steps = ResolutionSteps(previous.resolution, quality.resolution),
               .since = since,
             });
           } else {
-            internal::PrepareLocalShadowRequest(view, light, selection,
+            internal::PrepareLocalShadowRequest(view, light, light_index,
               quality.resolution, quality.strength, request);
           }
         }

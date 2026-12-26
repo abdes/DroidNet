@@ -487,8 +487,8 @@ Renderer adoption snapshot (current):
 - `TransformUploader`: no strategy. Its indices are rewritten densely in each
   frame and never released, so the generation in `TransformHandle` never changes
   and identifies nothing across frames.
-- `GeometryUploader`: Strategy A lifecycle with release/reclaim and telemetry.
-- `MaterialBinder`: Strategy A lifecycle with release/reclaim and telemetry.
+- `GeometryResidency` and `MaterialResidency`: they use the
+  [index pool](index-pool.md) for their handles.
 - `DrawMetadataEmitter`: no strategy. Its entries are rewritten densely for each
   view, and none is released.
 - `TextureResidency`: `IndexReuse` core for CPU-only entry identities. Each

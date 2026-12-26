@@ -14,6 +14,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include <Oxygen/Base/ObserverPtr.h>
@@ -493,16 +494,16 @@ public:
     return false;
   }
 
-  [[nodiscard]] auto HasMaterialAsset(
-    const data::AssetKey& /*key*/) const noexcept -> bool override
+  [[nodiscard]] auto HasMaterialAsset(const data::AssetKey& key) const noexcept
+    -> bool override
   {
-    return false;
+    return loaded_assets_.contains(key);
   }
 
-  [[nodiscard]] auto HasGeometryAsset(
-    const data::AssetKey& /*key*/) const noexcept -> bool override
+  [[nodiscard]] auto HasGeometryAsset(const data::AssetKey& key) const noexcept
+    -> bool override
   {
-    return false;
+    return loaded_assets_.contains(key);
   }
 
   [[nodiscard]] auto HasScriptAsset(
@@ -657,6 +658,12 @@ public:
     EmitResourceEviction(key, data::TextureResource::ClassTypeId(), reason);
   }
 
+  //! Has the loader know an asset, until its eviction.
+  auto SetAssetLoaded(const data::AssetKey& key) -> void
+  {
+    loaded_assets_.insert(key);
+  }
+
   auto EmitGeometryAssetEviction(
     const data::AssetKey& key, content::EvictionReason reason) -> void
   {
@@ -704,6 +711,7 @@ private:
   auto EmitAssetEviction(const data::AssetKey& asset_key, TypeId type_id,
     content::EvictionReason reason) -> void
   {
+    loaded_assets_.erase(asset_key);
     const auto it = eviction_handlers_.find(type_id);
     if (it == eviction_handlers_.end()) {
       return;
@@ -730,6 +738,7 @@ private:
   std::unordered_map<content::ResourceKey,
     std::vector<std::function<void(std::shared_ptr<data::TextureResource>)>>>
     held_textures_;
+  std::unordered_set<data::AssetKey> loaded_assets_;
   std::unordered_map<TypeId,
     std::unordered_map<content::EvictionSubscriptionId, EvictionHandler>>
     eviction_handlers_;

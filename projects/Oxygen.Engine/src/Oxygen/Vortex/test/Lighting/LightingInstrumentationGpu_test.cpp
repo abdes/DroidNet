@@ -116,12 +116,7 @@ namespace {
            }) {
         EXPECT_TRUE(csv.contains(phase)) << phase;
       }
-      for (const auto* phase : {
-             "Vortex.Lighting.BuildDeferredPackets",
-             "Vortex.Lighting.RecordDeferred",
-           }) {
-        EXPECT_EQ(csv.contains(phase), !forward) << phase;
-      }
+      EXPECT_EQ(csv.contains("Vortex.Lighting.RecordDeferred"), !forward);
 
       // Advance once to publish the preceding, already completed query range.
       // These native correctness checks deliberately wait; they are not timings

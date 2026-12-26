@@ -39,7 +39,7 @@
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/RendererTag.h>
 #include <Oxygen/Vortex/Resources/DrawMetadataEmitter.h>
-#include <Oxygen/Vortex/Resources/GeometryUploader.h>
+#include <Oxygen/Vortex/Resources/GeometryResidency.h>
 #include <Oxygen/Vortex/ScenePrep/GeometryRef.h>
 #include <Oxygen/Vortex/ScenePrep/RenderItemData.h>
 #include <Oxygen/Vortex/Types/DrawCullRecord.h>
@@ -77,7 +77,7 @@ using oxygen::graphics::SingleQueueStrategy;
 using oxygen::vortex::PassMaskBit;
 using oxygen::vortex::internal::RendererTagFactory;
 using oxygen::vortex::resources::DrawMetadataEmitter;
-using oxygen::vortex::resources::GeometryUploader;
+using oxygen::vortex::resources::GeometryResidency;
 using oxygen::vortex::testing::FakeAssetLoader;
 using oxygen::vortex::testing::FakeGraphics;
 using oxygen::vortex::upload::DefaultUploadPolicy;
@@ -329,7 +329,7 @@ protected:
         gfx_.get(),
       });
     asset_loader_ = std::make_unique<FakeAssetLoader>();
-    geometry_uploader_ = std::make_unique<GeometryUploader>(
+    geometry_ = std::make_unique<GeometryResidency>(
       observer_ptr {
         gfx_.get(),
       },
@@ -350,9 +350,9 @@ protected:
         staging_provider_.get(),
       },
       observer_ptr {
-        geometry_uploader_.get(),
+        geometry_.get(),
       },
-      observer_ptr<oxygen::vortex::resources::MaterialBinder> {
+      observer_ptr<oxygen::vortex::resources::MaterialResidency> {
         nullptr,
       },
       observer_ptr {
@@ -364,7 +364,7 @@ protected:
   {
     uploader_->OnFrameStart(RendererTagFactory::Get(), slot);
     inline_transfers_->OnFrameStart(RendererTagFactory::Get(), slot);
-    geometry_uploader_->OnFrameStart(RendererTagFactory::Get(), slot);
+    geometry_->OnFrameStart(RendererTagFactory::Get(), slot);
     emitter_->OnFrameStart(RendererTagFactory::Get(), sequence, slot);
   }
 
@@ -373,9 +373,9 @@ protected:
     return *emitter_;
   }
 
-  [[nodiscard]] auto GeoUploader() const noexcept -> GeometryUploader&
+  [[nodiscard]] auto Geometry() const noexcept -> GeometryResidency&
   {
-    return *geometry_uploader_;
+    return *geometry_;
   }
 
 private:
@@ -384,7 +384,7 @@ private:
   std::shared_ptr<StagingProvider> staging_provider_;
   std::unique_ptr<InlineTransfersCoordinator> inline_transfers_;
   std::unique_ptr<FakeAssetLoader> asset_loader_;
-  std::unique_ptr<GeometryUploader> geometry_uploader_;
+  std::unique_ptr<GeometryResidency> geometry_;
   std::unique_ptr<DrawMetadataEmitter> emitter_;
 };
 
@@ -401,8 +401,8 @@ NOLINT_TEST_F(
     Slot {
       0U,
     });
-  const auto geo_handle = GeoUploader().GetOrAllocate(geometry);
-  GeoUploader().EnsureFrameResources();
+  const auto geo_handle = Geometry().GetOrAllocate(geometry);
+  Geometry().EnsureFrameResources();
 
   // Advance frame to publish retired upload results.
   BeginFrame(
@@ -412,8 +412,8 @@ NOLINT_TEST_F(
     Slot {
       1U,
     });
-  const auto indices = GeoUploader().GetShaderVisibleIndices(geo_handle);
-  ASSERT_NE(indices.vertex_srv_index, oxygen::kInvalidShaderVisibleIndex);
+  const auto indices = Geometry().Meshes().Find(geo_handle);
+  ASSERT_NE(indices->vertices, oxygen::kInvalidShaderVisibleIndex);
 
   oxygen::vortex::sceneprep::RenderItemData item {};
   item.geometry = geometry;
@@ -463,9 +463,9 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       0U,
     });
-  const auto multi_handle = GeoUploader().GetOrAllocate(multi_view_geometry);
-  const auto single_handle = GeoUploader().GetOrAllocate(single_view_geometry);
-  GeoUploader().EnsureFrameResources();
+  const auto multi_handle = Geometry().GetOrAllocate(multi_view_geometry);
+  const auto single_handle = Geometry().GetOrAllocate(single_view_geometry);
+  Geometry().EnsureFrameResources();
 
   BeginFrame(
     SequenceNumber {
@@ -474,11 +474,9 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       1U,
     });
-  EXPECT_NE(
-    GeoUploader().GetShaderVisibleIndices(multi_handle).vertex_srv_index,
+  EXPECT_NE(Geometry().Meshes().Find(multi_handle)->vertices,
     oxygen::kInvalidShaderVisibleIndex);
-  EXPECT_NE(
-    GeoUploader().GetShaderVisibleIndices(single_handle).vertex_srv_index,
+  EXPECT_NE(Geometry().Meshes().Find(single_handle)->vertices,
     oxygen::kInvalidShaderVisibleIndex);
 
   oxygen::vortex::sceneprep::RenderItemData first_view_item_a {};
@@ -546,8 +544,8 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       0U,
     });
-  const auto geo_handle = GeoUploader().GetOrAllocate(geometry);
-  GeoUploader().EnsureFrameResources();
+  const auto geo_handle = Geometry().GetOrAllocate(geometry);
+  Geometry().EnsureFrameResources();
 
   BeginFrame(
     SequenceNumber {
@@ -556,9 +554,9 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       1U,
     });
-  const auto indices = GeoUploader().GetShaderVisibleIndices(geo_handle);
-  ASSERT_NE(indices.vertex_srv_index, oxygen::kInvalidShaderVisibleIndex);
-  ASSERT_NE(indices.index_srv_index, oxygen::kInvalidShaderVisibleIndex);
+  const auto indices = Geometry().Meshes().Find(geo_handle);
+  ASSERT_NE(indices->vertices, oxygen::kInvalidShaderVisibleIndex);
+  ASSERT_NE(indices->indices, oxygen::kInvalidShaderVisibleIndex);
 
   oxygen::vortex::sceneprep::RenderItemData item {};
   item.geometry = geometry;
@@ -600,8 +598,8 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       0U,
     });
-  const auto geo_handle = GeoUploader().GetOrAllocate(geometry);
-  GeoUploader().EnsureFrameResources();
+  const auto geo_handle = Geometry().GetOrAllocate(geometry);
+  Geometry().EnsureFrameResources();
 
   BeginFrame(
     SequenceNumber {
@@ -610,9 +608,9 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       1U,
     });
-  const auto indices = GeoUploader().GetShaderVisibleIndices(geo_handle);
-  ASSERT_NE(indices.vertex_srv_index, oxygen::kInvalidShaderVisibleIndex);
-  ASSERT_NE(indices.index_srv_index, oxygen::kInvalidShaderVisibleIndex);
+  const auto indices = Geometry().Meshes().Find(geo_handle);
+  ASSERT_NE(indices->vertices, oxygen::kInvalidShaderVisibleIndex);
+  ASSERT_NE(indices->indices, oxygen::kInvalidShaderVisibleIndex);
 
   oxygen::vortex::sceneprep::RenderItemData shadowed_item {};
   shadowed_item.geometry = geometry;
@@ -672,8 +670,8 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       0U,
     });
-  const auto geo_handle = GeoUploader().GetOrAllocate(geometry);
-  GeoUploader().EnsureFrameResources();
+  const auto geo_handle = Geometry().GetOrAllocate(geometry);
+  Geometry().EnsureFrameResources();
 
   BeginFrame(
     SequenceNumber {
@@ -682,9 +680,9 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       1U,
     });
-  const auto indices = GeoUploader().GetShaderVisibleIndices(geo_handle);
-  ASSERT_NE(indices.vertex_srv_index, oxygen::kInvalidShaderVisibleIndex);
-  ASSERT_NE(indices.index_srv_index, oxygen::kInvalidShaderVisibleIndex);
+  const auto indices = Geometry().Meshes().Find(geo_handle);
+  ASSERT_NE(indices->vertices, oxygen::kInvalidShaderVisibleIndex);
+  ASSERT_NE(indices->indices, oxygen::kInvalidShaderVisibleIndex);
 
   oxygen::vortex::sceneprep::RenderItemData main_view_item {};
   main_view_item.geometry = geometry;
@@ -748,8 +746,8 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       0U,
     });
-  const auto geo_handle = GeoUploader().GetOrAllocate(geometry);
-  GeoUploader().EnsureFrameResources();
+  const auto geo_handle = Geometry().GetOrAllocate(geometry);
+  Geometry().EnsureFrameResources();
 
   BeginFrame(
     SequenceNumber {
@@ -758,9 +756,9 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       1U,
     });
-  const auto indices = GeoUploader().GetShaderVisibleIndices(geo_handle);
-  ASSERT_NE(indices.vertex_srv_index, oxygen::kInvalidShaderVisibleIndex);
-  ASSERT_NE(indices.index_srv_index, oxygen::kInvalidShaderVisibleIndex);
+  const auto indices = Geometry().Meshes().Find(geo_handle);
+  ASSERT_NE(indices->vertices, oxygen::kInvalidShaderVisibleIndex);
+  ASSERT_NE(indices->indices, oxygen::kInvalidShaderVisibleIndex);
 
   oxygen::vortex::sceneprep::RenderItemData shadow_only_item {};
   shadow_only_item.geometry = geometry;
@@ -849,8 +847,8 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       0U,
     });
-  const auto geo_handle = GeoUploader().GetOrAllocate(geometry);
-  GeoUploader().EnsureFrameResources();
+  const auto geo_handle = Geometry().GetOrAllocate(geometry);
+  Geometry().EnsureFrameResources();
 
   BeginFrame(
     SequenceNumber {
@@ -859,9 +857,9 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       1U,
     });
-  const auto indices_srv = GeoUploader().GetShaderVisibleIndices(geo_handle);
-  ASSERT_NE(indices_srv.vertex_srv_index, oxygen::kInvalidShaderVisibleIndex);
-  ASSERT_NE(indices_srv.index_srv_index, oxygen::kInvalidShaderVisibleIndex);
+  const auto indices_srv = Geometry().Meshes().Find(geo_handle);
+  ASSERT_NE(indices_srv->vertices, oxygen::kInvalidShaderVisibleIndex);
+  ASSERT_NE(indices_srv->indices, oxygen::kInvalidShaderVisibleIndex);
 
   oxygen::vortex::sceneprep::RenderItemData item {};
   item.geometry = geometry;
@@ -955,8 +953,8 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       0U,
     });
-  const auto geo_handle = GeoUploader().GetOrAllocate(geometry);
-  GeoUploader().EnsureFrameResources();
+  const auto geo_handle = Geometry().GetOrAllocate(geometry);
+  Geometry().EnsureFrameResources();
 
   BeginFrame(
     SequenceNumber {
@@ -965,9 +963,9 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       1U,
     });
-  const auto indices_srv = GeoUploader().GetShaderVisibleIndices(geo_handle);
-  ASSERT_NE(indices_srv.vertex_srv_index, oxygen::kInvalidShaderVisibleIndex);
-  ASSERT_NE(indices_srv.index_srv_index, oxygen::kInvalidShaderVisibleIndex);
+  const auto indices_srv = Geometry().Meshes().Find(geo_handle);
+  ASSERT_NE(indices_srv->vertices, oxygen::kInvalidShaderVisibleIndex);
+  ASSERT_NE(indices_srv->indices, oxygen::kInvalidShaderVisibleIndex);
 
   oxygen::vortex::sceneprep::RenderItemData item {};
   item.geometry = geometry;
@@ -1063,8 +1061,8 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       0U,
     });
-  const auto geo_handle = GeoUploader().GetOrAllocate(geometry);
-  GeoUploader().EnsureFrameResources();
+  const auto geo_handle = Geometry().GetOrAllocate(geometry);
+  Geometry().EnsureFrameResources();
 
   BeginFrame(
     SequenceNumber {
@@ -1073,9 +1071,9 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       1U,
     });
-  const auto indices_srv = GeoUploader().GetShaderVisibleIndices(geo_handle);
-  ASSERT_NE(indices_srv.vertex_srv_index, oxygen::kInvalidShaderVisibleIndex);
-  ASSERT_NE(indices_srv.index_srv_index, oxygen::kInvalidShaderVisibleIndex);
+  const auto indices_srv = Geometry().Meshes().Find(geo_handle);
+  ASSERT_NE(indices_srv->vertices, oxygen::kInvalidShaderVisibleIndex);
+  ASSERT_NE(indices_srv->indices, oxygen::kInvalidShaderVisibleIndex);
 
   oxygen::vortex::sceneprep::RenderItemData item {};
   item.geometry = geometry;
@@ -1171,8 +1169,8 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       0U,
     });
-  const auto geo_handle = GeoUploader().GetOrAllocate(geometry);
-  GeoUploader().EnsureFrameResources();
+  const auto geo_handle = Geometry().GetOrAllocate(geometry);
+  Geometry().EnsureFrameResources();
 
   BeginFrame(
     SequenceNumber {
@@ -1181,9 +1179,9 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       1U,
     });
-  const auto indices_srv = GeoUploader().GetShaderVisibleIndices(geo_handle);
-  ASSERT_NE(indices_srv.vertex_srv_index, oxygen::kInvalidShaderVisibleIndex);
-  ASSERT_NE(indices_srv.index_srv_index, oxygen::kInvalidShaderVisibleIndex);
+  const auto indices_srv = Geometry().Meshes().Find(geo_handle);
+  ASSERT_NE(indices_srv->vertices, oxygen::kInvalidShaderVisibleIndex);
+  ASSERT_NE(indices_srv->indices, oxygen::kInvalidShaderVisibleIndex);
 
   oxygen::vortex::sceneprep::RenderItemData item {};
   item.geometry = geometry;
@@ -1238,8 +1236,8 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       0U,
     });
-  const auto geo_handle = GeoUploader().GetOrAllocate(geometry);
-  GeoUploader().EnsureFrameResources();
+  const auto geo_handle = Geometry().GetOrAllocate(geometry);
+  Geometry().EnsureFrameResources();
 
   BeginFrame(
     SequenceNumber {
@@ -1248,9 +1246,9 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       1U,
     });
-  const auto indices = GeoUploader().GetShaderVisibleIndices(geo_handle);
-  ASSERT_NE(indices.vertex_srv_index, oxygen::kInvalidShaderVisibleIndex);
-  ASSERT_NE(indices.index_srv_index, oxygen::kInvalidShaderVisibleIndex);
+  const auto indices = Geometry().Meshes().Find(geo_handle);
+  ASSERT_NE(indices->vertices, oxygen::kInvalidShaderVisibleIndex);
+  ASSERT_NE(indices->indices, oxygen::kInvalidShaderVisibleIndex);
 
   oxygen::vortex::sceneprep::RenderItemData main_view_item {};
   main_view_item.geometry = geometry;
@@ -1310,8 +1308,8 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       0U,
     });
-  const auto geo_handle = GeoUploader().GetOrAllocate(geometry);
-  GeoUploader().EnsureFrameResources();
+  const auto geo_handle = Geometry().GetOrAllocate(geometry);
+  Geometry().EnsureFrameResources();
 
   BeginFrame(
     SequenceNumber {
@@ -1320,9 +1318,9 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       1U,
     });
-  const auto indices = GeoUploader().GetShaderVisibleIndices(geo_handle);
-  ASSERT_NE(indices.vertex_srv_index, oxygen::kInvalidShaderVisibleIndex);
-  ASSERT_NE(indices.index_srv_index, oxygen::kInvalidShaderVisibleIndex);
+  const auto indices = Geometry().Meshes().Find(geo_handle);
+  ASSERT_NE(indices->vertices, oxygen::kInvalidShaderVisibleIndex);
+  ASSERT_NE(indices->indices, oxygen::kInvalidShaderVisibleIndex);
 
   oxygen::vortex::sceneprep::RenderItemData item_a {};
   item_a.geometry = geometry;
@@ -1396,8 +1394,8 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       0U,
     });
-  const auto handle = GeoUploader().GetOrAllocate(geometry);
-  GeoUploader().EnsureFrameResources();
+  const auto handle = Geometry().GetOrAllocate(geometry);
+  Geometry().EnsureFrameResources();
   BeginFrame(
     SequenceNumber {
       2U,
@@ -1405,7 +1403,7 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       1U,
     });
-  ASSERT_NE(GeoUploader().GetShaderVisibleIndices(handle).vertex_srv_index,
+  ASSERT_NE(Geometry().Meshes().Find(handle)->vertices,
     oxygen::kInvalidShaderVisibleIndex);
 
   for (std::uint32_t index = 0U; index < 4U; ++index) {
@@ -1452,8 +1450,8 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       0U,
     });
-  const auto handle = GeoUploader().GetOrAllocate(geometry);
-  GeoUploader().EnsureFrameResources();
+  const auto handle = Geometry().GetOrAllocate(geometry);
+  Geometry().EnsureFrameResources();
   BeginFrame(
     SequenceNumber {
       2U,
@@ -1461,7 +1459,7 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     Slot {
       1U,
     });
-  ASSERT_NE(GeoUploader().GetShaderVisibleIndices(handle).vertex_srv_index,
+  ASSERT_NE(Geometry().Meshes().Find(handle)->vertices,
     oxygen::kInvalidShaderVisibleIndex);
 
   for (std::uint32_t index = 0U; index < 4U; ++index) {
@@ -1596,10 +1594,10 @@ protected:
     -> void
   {
     BeginFrame(SequenceNumber { 1U }, Slot { 0U });
-    const auto handle = GeoUploader().GetOrAllocate(geometry);
-    GeoUploader().EnsureFrameResources();
+    const auto handle = Geometry().GetOrAllocate(geometry);
+    Geometry().EnsureFrameResources();
     BeginFrame(SequenceNumber { 2U }, Slot { 1U });
-    ASSERT_NE(GeoUploader().GetShaderVisibleIndices(handle).vertex_srv_index,
+    ASSERT_NE(Geometry().Meshes().Find(handle)->vertices,
       oxygen::kInvalidShaderVisibleIndex);
   }
 };

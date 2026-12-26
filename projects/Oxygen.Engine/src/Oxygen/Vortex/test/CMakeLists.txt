@@ -401,17 +401,14 @@ target_link_libraries(
 )
 
 m_gtest_program(
-  MaterialBinder
+  MaterialResidency
   SOURCES
     "Fakes/Graphics.h"
-    "Fixtures/MaterialBinderTest.cpp"
-    "Fixtures/MaterialBinderTest.h"
-    "Resources/MaterialBinder_basic_test.cpp"
-    "Resources/MaterialBinder_edge_test.cpp"
-    "Resources/MaterialBinder_binding_test.cpp"
-    "Resources/MaterialBinder_placeholder_test.cpp"
-    "Resources/MaterialBinder_lifecycle_test.cpp"
-    "Resources/MaterialBinder_error_stress_test.cpp"
+    "Fakes/StagingProvider.h"
+    "Fixtures/MaterialResidencyTest.cpp"
+    "Fixtures/MaterialResidencyTest.h"
+    "Resources/MaterialResidency_lifetime_test.cpp"
+    "Resources/MaterialResidency_values_test.cpp"
 )
 
 m_gtest_program(
@@ -425,26 +422,24 @@ m_gtest_program(
   DrawMetadataEmitter
   SOURCES
     "Fakes/Graphics.h"
-    "Fixtures/GeometryUploaderTest.h"
     "Resources/DrawMetadataEmitter_test.cpp"
 )
 
 m_gtest_program(
-  GeometryUploader
+  GeometryResidency
   SOURCES
     "Fakes/Graphics.h"
-    "Fixtures/GeometryUploaderTest.cpp"
-    "Fixtures/GeometryUploaderTest.h"
-    "Resources/GeometryUploader_basic_test.cpp"
-    "Resources/GeometryUploader_lifecycle_test.cpp"
-    "Resources/GeometryUploader_residency_test.cpp"
-    "Resources/GeometryUploader_upload_test.cpp"
-    "Resources/GeometryUploader_retire_test.cpp"
-    "Resources/GeometryUploader_update_test.cpp"
-    "Resources/GeometryUploader_eviction_test.cpp"
-    "Resources/GeometryUploader_failures_test.cpp"
-    "Resources/GeometryUploader_edge_test.cpp"
+    "Fakes/StagingProvider.h"
+    "Fixtures/GeometryResidencyTest.cpp"
+    "Fixtures/GeometryResidencyTest.h"
+    "Resources/GeometryResidency_lifetime_test.cpp"
+    "Resources/GeometryResidency_sending_test.cpp"
     "Resources/GeometryMaintenance_bench.cpp"
+)
+target_link_libraries(
+  Oxygen.Vortex.GeometryResidency.Tests
+  PRIVATE
+    oxygen::serio::testing
 )
 
 m_gtest_program(
@@ -527,6 +522,7 @@ if(WIN32)
       "Exposure/IblSurface_test.cpp"
       "Exposure/ImmutableLutUpload_test.cpp"
       "Exposure/GpuFeedback_test.cpp"
+      "Exposure/LargeMesh_test.cpp"
       "Exposure/LightingRadiance_test.cpp"
       "Exposure/LocalFog_test.cpp"
       "Exposure/Masks_test.cpp"

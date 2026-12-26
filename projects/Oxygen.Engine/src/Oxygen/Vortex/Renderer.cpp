@@ -86,6 +86,10 @@
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererCapability.h>
 #include <Oxygen/Vortex/RendererTag.h>
+#include <Oxygen/Vortex/Resources/GeometryResidency.h>
+#include <Oxygen/Vortex/Resources/MaterialResidency.h>
+#include <Oxygen/Vortex/Resources/ResidentMeshes.h>
+#include <Oxygen/Vortex/Resources/ResidentTextures.h>
 #include <Oxygen/Vortex/Resources/TextureResidency.h>
 #include <Oxygen/Vortex/SceneCameraViewResolver.h>
 #include <Oxygen/Vortex/SceneRenderer/Generated.SceneTextureBindings.h>
@@ -1493,7 +1497,10 @@ auto Renderer::OnShutdown() noexcept -> void
 
   ResetPublicationState();
   scene_renderer_.reset();
-  // After all that hold textures, and before what it sends them with.
+  // After all that use them, and before what they send with. Materials hold
+  // textures.
+  geometry_residency_.reset();
+  material_residency_.reset();
   texture_residency_.reset();
   surface_layers_->Clear();
   if (uploader_) {
@@ -1994,9 +2001,7 @@ auto Renderer::OnFrameStart(observer_ptr<engine::FrameContext> context) -> void
     inline_transfers_->OnFrameStart(
       tag, context->GetFrameSequenceNumber(), frame_slot_);
   }
-  if (texture_residency_) {
-    texture_residency_->OnFrameStart();
-  }
+  BeginResidencyFrame();
 
   if (scene_renderer_) {
     scene_renderer_->OnFrameStart(*context);
@@ -3573,6 +3578,9 @@ auto Renderer::GetResidentContentRevision() const noexcept
   if (texture_residency_) {
     revision.textures = texture_residency_->LatestRevision();
   }
+  if (geometry_residency_) {
+    revision.geometry = geometry_residency_->Meshes().LatestRevision();
+  }
   return revision;
 }
 
@@ -3609,6 +3617,51 @@ auto Renderer::GetTextureResidency()
     }
   }
   return observer_ptr { texture_residency_.get() };
+}
+
+auto Renderer::GetMaterialResidency()
+  -> observer_ptr<resources::MaterialResidency>
+{
+  if (material_residency_ == nullptr) {
+    const auto textures = GetTextureResidency();
+    const auto loader = GetAssetLoader();
+    if (textures != nullptr && loader != nullptr) {
+      material_residency_ = std::make_unique<resources::MaterialResidency>(
+        observer_ptr { GetGraphics().get() },
+        observer_ptr { &GetGraphicsUploadCoordinator() },
+        observer_ptr { &GetGraphicsStagingProvider() }, textures, loader);
+    }
+  }
+  return observer_ptr { material_residency_.get() };
+}
+
+auto Renderer::GetGeometryResidency()
+  -> observer_ptr<resources::GeometryResidency>
+{
+  if (geometry_residency_ == nullptr) {
+    const auto gfx = GetGraphics();
+    const auto loader = GetAssetLoader();
+    if (gfx != nullptr && loader != nullptr) {
+      geometry_residency_ = std::make_unique<resources::GeometryResidency>(
+        observer_ptr { gfx.get() }, observer_ptr { &GetUploadCoordinator() },
+        observer_ptr { &GetStagingProvider() }, loader);
+    }
+  }
+  return observer_ptr { geometry_residency_.get() };
+}
+
+auto Renderer::BeginResidencyFrame() -> void
+{
+  const auto tag = internal::RendererTagFactory::Get();
+  if (texture_residency_) {
+    texture_residency_->OnFrameStart();
+  }
+  if (material_residency_) {
+    material_residency_->OnFrameStart(tag, frame_slot_);
+  }
+  if (geometry_residency_) {
+    geometry_residency_->OnFrameStart(tag, frame_slot_);
+  }
 }
 
 auto Renderer::PopulateRenderContextViewState(RenderContext& render_context,
@@ -3970,8 +4023,8 @@ auto Renderer::BeginStandaloneFrameExecution(const FrameSessionInput& session)
   if (graphics_uploader_ && !frame_already_started) {
     graphics_uploader_->OnFrameStart(tag, session.frame_sequence, frame_slot_);
   }
-  if (texture_residency_ && !frame_already_started) {
-    texture_residency_->OnFrameStart();
+  if (!frame_already_started) {
+    BeginResidencyFrame();
   }
   // Re-entering the same frame repeats its sequence, so transient buffers on
   // the inline providers keep every view published earlier in the frame.

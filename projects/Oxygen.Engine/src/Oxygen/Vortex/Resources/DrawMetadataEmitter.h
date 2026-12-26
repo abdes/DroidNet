@@ -36,8 +36,8 @@ class InlineTransfersCoordinator;
 }
 
 namespace oxygen::vortex::resources {
-class GeometryUploader; // fwd
-class MaterialBinder; // fwd
+class GeometryResidency; // fwd
+class MaterialResidency; // fwd
 }
 
 namespace oxygen::data {
@@ -82,8 +82,8 @@ class DrawMetadataEmitter {
 public:
   OXGN_VRTX_API DrawMetadataEmitter(observer_ptr<Graphics> gfx,
     observer_ptr<vortex::upload::StagingProvider> provider,
-    observer_ptr<vortex::resources::GeometryUploader> geometry,
-    observer_ptr<vortex::resources::MaterialBinder> materials,
+    observer_ptr<vortex::resources::GeometryResidency> geometry,
+    observer_ptr<vortex::resources::MaterialResidency> materials,
     observer_ptr<vortex::upload::InlineTransfersCoordinator> inline_transfers);
 
   OXYGEN_MAKE_NON_COPYABLE(DrawMetadataEmitter)
@@ -92,7 +92,7 @@ public:
   OXGN_VRTX_API ~DrawMetadataEmitter();
 
   //! Start a new frame - must be called once per frame before any operations
-  OXGN_VRTX_API auto OnFrameStart(vortex::RendererTag,
+  OXGN_VRTX_API auto OnFrameStart(vortex::RendererTag tag,
     oxygen::frame::SequenceNumber sequence, oxygen::frame::Slot slot) -> void;
 
   //! Reset per-view emitted data while keeping frame-scoped GPU resources.
@@ -210,7 +210,8 @@ private:
   };
 
   auto Cpu() noexcept -> std::vector<vortex::DrawMetadata>& { return cpu_; }
-  auto Cpu() const noexcept -> const std::vector<vortex::DrawMetadata>&
+  [[nodiscard]] auto Cpu() const noexcept
+    -> const std::vector<vortex::DrawMetadata>&
   {
     return cpu_;
   }
@@ -238,8 +239,8 @@ private:
 
   // Core state
   observer_ptr<Graphics> gfx_;
-  observer_ptr<vortex::resources::GeometryUploader> geometry_uploader_;
-  observer_ptr<vortex::resources::MaterialBinder> material_binder_;
+  observer_ptr<vortex::resources::GeometryResidency> geometry_;
+  observer_ptr<vortex::resources::MaterialResidency> materials_;
   observer_ptr<vortex::upload::StagingProvider> staging_provider_;
   observer_ptr<vortex::upload::InlineTransfersCoordinator> inline_transfers_;
   std::uint32_t frame_write_count_ { 0U };

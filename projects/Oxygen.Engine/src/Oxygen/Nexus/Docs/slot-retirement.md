@@ -173,8 +173,8 @@ closes its resources through its own lifetime contract.
 ## 4. Frame-driven adapter
 
 > **Replaced.** The [index pool](index-pool.md) has taken the place of this
-> adapter, and of the use that `GeometryUploader`, `MaterialBinder` and
-> `TextureResidency` made of Nexus. This section keeps how it worked.
+> adapter, and of the use that the owners of meshes, materials and textures made
+> of Nexus. This section keeps how it worked.
 
 `FrameDrivenIndexReuse<IndexType, ContextType>` retains `ActivateSlot`,
 `Release`, `IsHandleCurrent`, `OnBeginFrame`, and its telemetry interface.
@@ -293,14 +293,14 @@ indices back to the lost device.
 
 ## 6. Existing callers
 
-| Caller                               | Required integration                                                                                                                                                             |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GeometryUploader`, `MaterialBinder` | They use the [index pool](index-pool.md)                                                                                                                                         |
-| `ConventionalShadowTargetAllocator`  | Use the core retirement ticket for shared physical slots; stable pool state owns slot metadata/free indices                                                                      |
-| `TransformUploader`                  | Use its dense counter and `GenerationTracker` directly; preserve current generation stamps and validity checks; remove frame-slot retirement machinery that has no releases      |
-| `DrawMetadataEmitter`                | Use its existing dense counter directly; it does not consume the generated handle generation; remove its unused reuse strategy                                                   |
-| `TextureResidency`                   | It uses the [index pool](index-pool.md) for its entries, and releases them for use at once; keep a texture while somebody holds it; give each texture version its own descriptor |
-| `TimelineGatedSlotReuse`             | Keep its existing API and scheduling; do not route managed shadow use through it                                                                                                 |
+| Caller                                   | Required integration                                                                                                                                                             |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GeometryResidency`, `MaterialResidency` | They use the [index pool](index-pool.md)                                                                                                                                         |
+| `ConventionalShadowTargetAllocator`      | Use the core retirement ticket for shared physical slots; stable pool state owns slot metadata/free indices                                                                      |
+| `TransformUploader`                      | Use its dense counter and `GenerationTracker` directly; preserve current generation stamps and validity checks; remove frame-slot retirement machinery that has no releases      |
+| `DrawMetadataEmitter`                    | Use its existing dense counter directly; it does not consume the generated handle generation; remove its unused reuse strategy                                                   |
+| `TextureResidency`                       | It uses the [index pool](index-pool.md) for its entries, and releases them for use at once; keep a texture while somebody holds it; give each texture version its own descriptor |
+| `TimelineGatedSlotReuse`                 | Keep its existing API and scheduling; do not route managed shadow use through it                                                                                                 |
 
 Update the two dense publishers' statistics to describe emitted records and
 stamps. Do not retain synthetic Nexus allocation/release telemetry for

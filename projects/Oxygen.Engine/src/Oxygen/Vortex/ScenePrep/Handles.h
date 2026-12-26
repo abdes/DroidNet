@@ -106,19 +106,14 @@ constexpr auto to_string(TransformHandle h)
     + std::to_string(h.GenerationValue().get()) + ")";
 }
 
-//! Handle to a material entry managed by MaterialBinder.
+//! Handle to a material that `MaterialResidency` keeps on the GPU.
 /*!
- Assigned during collection via `MaterialBinder::GetOrAllocate(material)`.
+ `MaterialResidency::GetOrAllocate` gives it. Materials whose values and
+ textures are exactly the same have the same handle. Its index is that of the
+ row that shaders read.
 
- Uses content-based hashing: identical materials receive the same handle, while
- unique materials allocate new handles. Multiple items referencing the same
- material receive the same handle at collection time. During finalization,
- handles map to GPU atlas slots and constant buffer entries, enabling bindless
- access during rendering.
-
- Handles remain stable for the lifetime of the residency entry but may be
- recycled during long-running execution. Handle generation is part of identity
- and must be validated by MaterialBinder before use.
+ It stays the same as long as the material is there. After that, its index is
+ used again with another generation.
 */
 class MaterialHandle {
 public:
@@ -199,24 +194,14 @@ constexpr auto to_string(MaterialHandle h)
     + std::to_string(h.GenerationValue().get()) + ")";
 }
 
-//! Handle to a geometry entry managed by GeometryUploader.
+//! Handle to a mesh that `GeometryResidency` keeps on the GPU.
 /*!
- Assigned during collection via `GeometryUploader::GetOrAllocate(mesh)`.
+ `GeometryResidency::GetOrAllocate` gives it, the same one for the same geometry
+ asset and LOD. Meshes are never compared by their content: that equal ones are
+ one asset is up to the asset loader and its cache.
 
- Geometry deduplication (identical content resolving to a single asset identity)
- is owned by the asset loader and its cache.
-
- GeometryUploader may perform lightweight interning: repeated requests for the
- same geometry identity (AssetKey, LOD index) return the same handle.
- GeometryUploader must not attempt runtime content hashing of vertex/index
- buffers.
-
- During finalization, handles resolve to GeometryUploader residency entries
- which provide vertex/index buffer SRV indices.
-
- Handles remain stable for the lifetime of the residency entry but may be
- recycled during long-running execution. Handle generation is part of identity
- and must be validated by GeometryUploader before use.
+ It stays the same as long as the mesh is there. After that, its index is used
+ again with another generation.
 */
 class GeometryHandle {
 public:

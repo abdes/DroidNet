@@ -16,12 +16,14 @@
 
 namespace oxygen::vortex::sceneprep {
 
+//! Send the meshes that the draws asked for.
 inline auto GeometryUploadFinalizer(const ScenePrepState& state) -> void
 {
-  if (state.GetGeometryUploader()) {
-    state.GetGeometryUploader()->EnsureFrameResources();
+  if (state.GetGeometryResidency()) {
+    state.GetGeometryResidency()->EnsureFrameResources();
   }
 }
+
 //! Ensure transform manager resources are ready for this frame.
 /*!
  Calls EnsureFrameResources() on the transform manager stored in ScenePrepState.
@@ -36,17 +38,17 @@ inline auto TransformUploadFinalizer(const ScenePrepState& state) -> void
   }
 }
 
-//! Ensure material binder resources are ready for this frame.
+//! Ensure the materials are sent for this frame.
 /*!
- Calls EnsureFrameResources() on the material binder stored in ScenePrepState.
+ Calls EnsureFrameResources() on the material residency that ScenePrepState has.
  This corresponds to the call made in Renderer::PreExecute.
 
- @param state ScenePrep working state containing material_binder
+ @param state ScenePrep working state that has the material residency
  */
 inline auto MaterialUploadFinalizer(const ScenePrepState& state) -> void
 {
-  if (state.GetMaterialBinder()) {
-    state.GetMaterialBinder()->EnsureFrameResources();
+  if (state.GetMaterialResidency()) {
+    state.GetMaterialResidency()->EnsureFrameResources();
   }
 }
 

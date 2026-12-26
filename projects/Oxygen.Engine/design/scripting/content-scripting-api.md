@@ -223,10 +223,6 @@ asset is missing.
 
 The code departs from this design in these places:
 
-- **Two made forms of the same kind are not drawn** (M8). They get the same name
-  in the engine, whatever their size, and the renderer takes them for one thing
-  that changes all the time. Neither appears while both are in the picture
-  ([#262](https://github.com/abdes/DroidNet/issues/262)).
 - **An input action is not loaded by itself.** Only one that is in memory
   already is handed over, for example because a context that uses it is loaded.
   Otherwise the function gets `nil`

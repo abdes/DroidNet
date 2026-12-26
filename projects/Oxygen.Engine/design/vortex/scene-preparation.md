@@ -95,10 +95,10 @@ This LLD closes those gaps.
 ### 3.1 Persistent Working State: `ScenePrepState`
 
 `ScenePrepState` is the persistent working set for one active scene domain. It
+uses the `GeometryResidency` and the `MaterialResidency` of the renderer, and
 owns:
 
-- persistent resource helpers (`GeometryUploader`, `TransformUploader`,
-  `MaterialBinder`, `DrawMetadataEmitter`)
+- persistent resource helpers (`TransformUploader`, `DrawMetadataEmitter`)
 - frame-shared candidate caches
 - per-view transient collected items and retained-item indices
 
@@ -145,14 +145,13 @@ Authoritative content lives here:
 - any other per-view prepared-scene arrays needed by downstream stages
 
 Geometry residency and geometry content have different identities.
-`GeometryUploader::MeshShaderVisibleIndices::content_revision` changes on an
-accepted mesh update/hot reload even when its handle generation, vertex/index
-counts and descriptors stay fixed. It is zero while complete resident bindings
-are unavailable. `DrawMetadataEmitter` captures this revision before instancing;
-`InitViewsModule` publishes the per-source snapshot without evaluating light
-volumes. ShadowService selects relevant dependencies and treats a missing
-content revision conservatively. Stable handles alone do not certify unchanged
-geometry.
+`ResidentMesh::revision` changes when a mesh has arrived, also when it takes the
+place of another one under the same handle. A mesh that is not there yet is not
+drawn, and casts no shadow. `DrawMetadataEmitter` captures this revision before
+instancing; `InitViewsModule` publishes the per-source snapshot without
+evaluating light volumes. ShadowService selects relevant dependencies and treats
+a missing content revision conservatively. Stable handles alone do not certify
+unchanged geometry.
 
 Explicit exclusion:
 

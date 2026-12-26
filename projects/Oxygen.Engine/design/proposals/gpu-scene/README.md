@@ -84,11 +84,11 @@ Data that lives here and on the GPU raises three questions. They look alike,
 because each compares what somebody remembers with what is now, but they are
 different:
 
-| Question                                                        | What is compared             | Who answers it today                                                                                                                                                                                                                                                                                                                                                                             |
-| --------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Who?** Does this place still belong to the thing that I know? | Generation                   | Nexus: [IndexReuse](../../../src/Oxygen/Nexus/IndexReuse.h), for any kind of index and not only for descriptors. Textures, meshes, materials and shadow maps use it                                                                                                                                                                                                                              |
-| **What?** Is the content still what I saw?                      | Revision                     | For shapes and lights, [the scene](../../runtime/scene-changes.md#update) counts, and each kind of revision has a type. In the renderer, there is no common answer. Each owner has a counter of its own, as `content_revision` in [GeometryUploader.h](../../../src/Oxygen/Vortex/Resources/GeometryUploader.h). All are plain `uint64_t`, so the compiler lets anybody compare one with another |
-| **When?** May the GPU read the new data, and may the old go?    | Fence, or order of the queue | [Upload](../../vortex/upload.md#ordering-and-versioning). Meshes and textures are published when their ticket is complete. Materials are written over in place, and the order of the queue protects earlier frames                                                                                                                                                                               |
+| Question                                                        | What is compared             | Who answers it today                                                                                                                                                                                                                                                                                                                                                                                                          |
+| --------------------------------------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Who?** Does this place still belong to the thing that I know? | Generation                   | Nexus: [IndexReuse](../../../src/Oxygen/Nexus/IndexReuse.h), for any kind of index and not only for descriptors. Textures, meshes, materials and shadow maps use it                                                                                                                                                                                                                                                           |
+| **What?** Is the content still what I saw?                      | Revision                     | For shapes and lights, [the scene](../../runtime/scene-changes.md#update) counts, and each kind of revision has a type. In the renderer, there is no common answer. Each owner has a counter of its own. Those of textures, materials and meshes have a type each, as [MeshRevision](../../../src/Oxygen/Vortex/Types/MeshRevision.h). The others are plain `uint64_t`, so the compiler lets anybody compare one with another |
+| **When?** May the GPU read the new data, and may the old go?    | Fence, or order of the queue | [Upload](../../vortex/upload.md#ordering-and-versioning). Meshes and textures are published when their ticket is complete. Materials are written over in place, and the order of the queue protects earlier frames                                                                                                                                                                                                            |
 
 For data that stays on the GPU and changes a little in each frame, upload has
 one user, the materials, and there the answers are doubled:
@@ -96,10 +96,10 @@ one user, the materials, and there the answers are doubled:
 - [AtlasBuffer](../../../src/Oxygen/Vortex/Upload/AtlasBuffer.h) allocates
   indices, with a list of free ones for each frame, and without a generation.
   Beside it, the
-  [MaterialBinder](../../../src/Oxygen/Vortex/Resources/MaterialBinder.cpp)
-  allocates indices of its own, and manages their life with Nexus. It keeps both
-  for each material, and sends with its own only.
-- What has to be sent is known by the MaterialBinder, in lists that it keeps by
+  [MaterialResidency](../../../src/Oxygen/Vortex/Resources/MaterialResidency.cpp)
+  allocates indices of its own, and manages their life with Nexus. It sends with
+  its own only.
+- What has to be sent is known by `MaterialResidency`, in lists that it keeps by
   hand. The buffer does not know it, so each new user would write them again.
 - The handle of a matrix has a generation that
   [never changes](../../../src/Oxygen/Vortex/Resources/TransformUploader.cpp).
@@ -901,7 +901,7 @@ It is `AtlasBuffer`, changed. What stays is how it gets its memory, and how it
 grows: a new buffer, a copy on the queue, and the old one goes when the GPU has
 finished with it. What goes is that it allocates indices, since Nexus does this.
 What comes is that a shader can write it. There is no copy of the array on the
-CPU, and so nothing in it has to be marked, as the MaterialBinder does by hand
+CPU, and so nothing in it has to be marked, as `MaterialResidency` does by hand
 today.
 
 It is written in one of two ways:
@@ -919,22 +919,22 @@ the two arrays of materials.
 ### Textures, materials and meshes
 
 The rows point to them, so they have to be on the GPU before a draw is made. For
-each of the three there is one class today that does all of this: it knows them
-apart, gives out handles, sends them, follows the upload, and evicts them. The
-one for textures also starts the load.
+each of the three there is one class that does all of this: it knows them apart,
+gives out handles, sends them, follows the upload, and evicts them. The one for
+textures also starts the load.
 
 **Who follows an upload.** `UploadCoordinator` copies, and says with a ticket
 when a copy is done. What this means is known only to the one who asked for it,
 and it differs:
 
-|                                | Textures                                                                                | Materials                                            | Meshes                                                |
-| ------------------------------ | --------------------------------------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------- |
-| Queue                          | Transfer                                                                                | Graphics                                             | Transfer                                              |
-| Can be read                    | When its ticket is done                                                                 | At once, by the order of the queue                   | When the tickets of its vertices and indices are done |
-| Shown until then               | White, and in a material [what fits](#what-a-material-shows-until-its-texture-is-there) | What was there before                                | Nothing                                               |
-| The upload fails               | The error texture                                                                       | It counts as made from nothing, and is written again | It is sent again in the next frame                    |
-| The load fails                 | The error texture                                                                       |                                                      |                                                       |
-| Replaced or evicted on its way | The result is ignored: another generation                                               |                                                      | The result is ignored: another revision               |
+|                                | Textures                                                                                | Materials                          | Meshes                                      |
+| ------------------------------ | --------------------------------------------------------------------------------------- | ---------------------------------- | ------------------------------------------- |
+| Queue                          | Transfer                                                                                | Graphics                           | Transfer                                    |
+| Can be read                    | When its ticket is done                                                                 | At once, by the order of the queue | When the tickets of all its pieces are done |
+| Shown until then               | White, and in a material [what fits](#what-a-material-shows-until-its-texture-is-there) | What was there before              | Nothing                                     |
+| The upload fails               | The error texture                                                                       | It stays marked, and is sent again | It is sent again in the next frame          |
+| The load fails                 | The error texture                                                                       |                                    |                                             |
+| Replaced or evicted on its way | The result is ignored: another generation                                               |                                    | The result is ignored: another attempt      |
 
 So whoever asks for an upload keeps its ticket and decides. What two of them
 have in common is to go over the open tickets, skip those that are out of date,
@@ -949,7 +949,7 @@ have to tell the other.
 **What changes** is how many there are, where they are, and what they are
 called:
 
-| Today                                                                                  | From now on               | Its data            |
+| Before                                                                                 | From now on               | Its data            |
 | -------------------------------------------------------------------------------------- | ------------------------- | ------------------- |
 | `TextureBinder`, three times: in `InitViewsModule`, in post-processing and for the sky | `TextureResidency`, once  | `ResidentTextures`  |
 | `MaterialBinder`, in `InitViewsModule`                                                 | `MaterialResidency`, once | `ResidentMaterials` |
@@ -960,11 +960,13 @@ called:
 - **Each is the only writer of its data**, as for the rows. Everybody can read
   there the index for shaders, the revision, and whether a thing is on its way,
   ready or failed.
+- **At the start of a frame**, the renderer lets each of them take away what
+  nobody needs any more and show what has arrived: textures first, then
+  materials, which read the revisions of the textures, then meshes.
 - **Only `TextureResidency` starts loads.** The asset loader joins requests for
-  the same texture, so three callers do not load it three times. But today each
-  of the three sends its own copy to the GPU, under an index of its own, has its
-  own placeholders, and may send 128 MB in a frame without knowing of the
-  others.
+  the same texture, so three callers do not load it three times. Before, each of
+  the three sent its own copy to the GPU, under an index of its own, had its own
+  placeholders, and sent up to 128 MB in a frame without knowing of the others.
 - **`PostProcessService` and `EnvironmentLightingService`** have nothing of this
   any more. They ask for a texture and hold it while they use it, for the
   metering mask and for the cube map of the sky.
@@ -977,10 +979,31 @@ called:
   it is not loaded again in each frame. Who asks for it later gets another try.
 - **Textures are sent once in each frame**, up to the limit, as they come from
   the loader. This does not depend on who asked for them in this frame.
+- **A material and a mesh leave the GPU** when the asset loader no longer has
+  their asset, and nobody holds it. The loader never has what a script or a
+  program has made, so there only the second part counts. The residency itself
+  holds none of them, since the loader never evicts what somebody holds. It has
+  a mesh only until all of it is sent.
+- **Two materials are one** when all that shaders read of them is exactly the
+  same: each value, bit by bit, and each texture. They then have one handle, and
+  it stays until the last of their assets is gone. A material with an impossible
+  value, such as a roughness of 2, gets none, and is not drawn. The log says so
+  once.
+- **A mesh is known by its geometry asset and its LOD**, and never compared by
+  its content. When the same LOD of the same asset is another object, it was
+  loaded anew, and takes the place of the old one.
+- **Meshes are sent in pieces**, up to 128 MB for all of them in one frame. So
+  the memory for sending does not grow with the mesh. A mesh is drawn when all
+  its pieces are there. The only limits left are the 4 GB that the format has
+  for a buffer, and what the graphics card refuses.
+- **A mesh that cannot be drawn is looked at once**: one with a position that is
+  no number, or one for which the card has no room. It counts as failed, with
+  one error in the log, until another mesh takes its place. All others are drawn
+  as if it were not there.
 - **What stays in memory is decided by the asset loader**, and not here. It
   [evicts only what nobody uses or pins](../../../src/Oxygen/Content/Docs/eviction-and-residency.md#r1-content-publishes-eviction-events),
   and a shape uses its geometry as long as it has it. A residency only hears of
-  it, and gives up what it has on the GPU, as today.
+  it.
 - **Rows and lists** need no ticket, since they go through the graphics queue.
   They are written together after the last view, by `RowUploadFinalizer`, which
   also looks at the result. If this fails, the scene is not drawn this time, and
@@ -1496,6 +1519,10 @@ sends the mesh again in the next frame, as today.
 | D22 | The CPU chooses the LOD of each shape for each view, in each frame, in one loop over plain arrays                                                          | 100,000 shapes take 0.1 ms. The residency of meshes and the shadows need the answer on the CPU, in the same frame                                                                                                                                | The GPU, in the culling shader, as [others do](https://github.com/zeux/niagara/blob/master/src/shaders/drawcull.comp.glsl). It would cost the CPU nothing, but the CPU would learn which meshes are needed some frames later. Or to look only at shapes with several LODs, or only when something moved: a list and a condition more to keep right, to save microseconds                                                                         |
 | D23 | A grid over the ground finds the lights that a changed shape touches                                                                                       | It grows with what moved, and not with lights times shapes                                                                                                                                                                                       | Each pair: enough for 100 lights, and 2 ms for 4,000. A tree over the lights: better for very uneven ranges, but it has to be kept in balance, and a scene has few very large lights                                                                                                                                                                                                                                                             |
 | D24 | A part of a shape keeps its index while it is there, also with another look                                                                                | One row is written in place, and the draw stays in its bin. It is a quarter faster than a new index, and sends less                                                                                                                              | New rows for each new look. Everything that remembers the draw would forget it, for nothing                                                                                                                                                                                                                                                                                                                                                      |
+| D25 | A mesh and a material leave the GPU when the asset loader no longer has them and nobody holds them                                                         | Either alone is wrong. A thing that is held is still drawn, and one that the loader has is likely asked for again. What a script has made is never in the loader, and stayed on the GPU forever                                                  | To follow the loader alone, as before. To follow the holders alone: a scene that is left and entered again would be sent again each time                                                                                                                                                                                                                                                                                                         |
+| D26 | Two materials share a row when all their values and textures are exactly equal, and it stays until the last of their assets is gone                        | Models bring many copies of the same material, and equal rows let draws go together. Compared exactly, nobody ever sees the color of another material                                                                                            | To compare rounded values, as before: nearly equal materials got the look of the first one. One row for each asset: simpler, but it takes away what lets draws go together                                                                                                                                                                                                                                                                       |
+| D27 | Meshes are sent in pieces, up to 128 MB in a frame, and have no limit of their own                                                                         | The limit of 10 million vertices had no reason. With pieces, the memory for sending stays the same, and no single frame gets all the work                                                                                                        | Only to take the limits away: upload memory has three parts, so a mesh of 1 GB would need 3 GB of it                                                                                                                                                                                                                                                                                                                                             |
+| D28 | A mesh that cannot be drawn is checked once, reported once, and counts as failed until it is replaced                                                      | The game goes on without it, and the log names it. A debug build shows the same as the game                                                                                                                                                      | To stop a debug build, as before: one bad mesh ended the work on the whole scene. To check it in each frame: the same error, 60 times a second                                                                                                                                                                                                                                                                                                   |
 
 **D2 changes two accepted rules for lights.**
 
@@ -1617,11 +1644,11 @@ material.
   goes from phase to phase takes its place, and `PreparedShapes`, once for each
   scene, in place of what it caches of each node. `ViewSceneState` becomes
   `ShownLods`.
-- **`TextureBinder`, `MaterialBinder` and `GeometryUploader`** become
+- **`TextureBinder`, `MaterialBinder` and `GeometryUploader`** have become
   `TextureResidency`, `MaterialResidency` and `GeometryResidency`, one of each,
   in Renderer Core, with their data [apart](#textures-materials-and-meshes).
-  `PostProcessService` and `EnvironmentLightingService` lose the `TextureBinder`
-  that each has for itself.
+  `PostProcessService` and `EnvironmentLightingService` have lost the
+  `TextureBinder` that each had for itself.
 - **`DrawMetadataEmitter`** keeps the making of records, and writes them to
   `DrawRows`. Sorting goes to `DrawMetadataSortAndPartitionFinalizer`, and
   sending to `RowUploadFinalizer`, which also takes the place of
@@ -1643,11 +1670,9 @@ material.
   as any other.
 - **`AtlasBuffer`** becomes `PersistentStructuredBuffer`. `Allocate`, `Release`,
   `ElementRef` and the lists of free elements for each frame go.
-  **`MaterialBinder`** loses these references and its lists of what is dirty.
-- **Revisions of meshes and textures** get types: those of one of them, and that
-  of all together, which today can be mistaken for each other. Meshes get one
-  counter for all of them. Today each index counts for itself, so two meshes can
-  have the same revision. **Materials** have no revision today, and get one.
+  **`MaterialResidency`** loses its lists of what is dirty.
+- **Revisions of textures, meshes and materials** have a type each, and one
+  counter for all of a kind. So two meshes never have the same revision.
 - **`TransformHandle`** goes, since a shape has the handle of its row, and so
   does each copy of its generation: `transform_generation` in `DrawMetadata`, in
   its contract for the shaders, where nobody reads it, and in the sources of

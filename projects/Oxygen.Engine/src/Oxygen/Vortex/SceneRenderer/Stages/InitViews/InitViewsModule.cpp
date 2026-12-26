@@ -36,8 +36,7 @@
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererTag.h>
 #include <Oxygen/Vortex/Resources/DrawMetadataEmitter.h>
-#include <Oxygen/Vortex/Resources/GeometryUploader.h>
-#include <Oxygen/Vortex/Resources/MaterialBinder.h>
+#include <Oxygen/Vortex/Resources/MaterialResidency.h>
 #include <Oxygen/Vortex/Resources/ResidentTextures.h>
 #include <Oxygen/Vortex/Resources/TextureResidency.h>
 #include <Oxygen/Vortex/Resources/TransformUploader.h>
@@ -110,10 +109,6 @@ namespace {
     if (const auto transform_uploader = state.GetTransformUploader();
       transform_uploader != nullptr) {
       transform_uploader->OnFrameStart(tag, ctx.frame_sequence, ctx.frame_slot);
-    }
-    if (const auto material_binder = state.GetMaterialBinder();
-      material_binder != nullptr) {
-      material_binder->OnFrameStart(tag, ctx.frame_slot);
     }
     if (const auto draw_emitter = state.GetDrawMetadataEmitter();
       draw_emitter != nullptr) {
@@ -512,13 +507,13 @@ namespace {
         = transform_uploader->GetNormalsSrvIndex();
     }
 
-    if (const auto material_binder = state.GetMaterialBinder();
-      material_binder != nullptr) {
+    if (const auto materials = state.GetMaterialResidency();
+      materials != nullptr) {
       prepared_frame.bindless_material_shading_slot
-        = material_binder->GetMaterialShadingSrvIndex();
+        = materials->GetMaterialShadingSrvIndex();
       prepared_frame.bindless_procedural_grid_material_slot
-        = material_binder->GetProceduralGridMaterialsSrvIndex();
-      const auto constants = material_binder->GetMaterialShadingConstants();
+        = materials->GetProceduralGridMaterialsSrvIndex();
+      const auto constants = materials->Materials().ShadingConstants();
       storage.shadow_materials.assign(constants.begin(), constants.end());
       prepared_frame.shadow_materials = storage.shadow_materials;
     }
@@ -533,30 +528,21 @@ InitViewsModule::InitViewsModule(
 {
   if (const auto gfx = renderer_.GetGraphics();
     gfx != nullptr && renderer_.GetAssetLoader() != nullptr) {
-    auto asset_loader = renderer_.GetAssetLoader();
-    auto& uploader = renderer_.GetUploadCoordinator();
     auto& staging_provider = renderer_.GetStagingProvider();
     auto& inline_transfers = renderer_.GetInlineTransfersCoordinator();
 
     textures_ = renderer_.GetTextureResidency();
 
-    auto geometry_uploader = std::make_unique<resources::GeometryUploader>(
-      observer_ptr { gfx.get() }, observer_ptr { &uploader },
-      observer_ptr { &staging_provider }, asset_loader);
+    const auto geometry = renderer_.GetGeometryResidency();
+    const auto materials = renderer_.GetMaterialResidency();
+
     auto transform_uploader = std::make_unique<resources::TransformUploader>(
       observer_ptr { gfx.get() }, observer_ptr { &staging_provider },
       observer_ptr { &inline_transfers });
-    auto material_binder
-      = std::make_unique<resources::MaterialBinder>(observer_ptr { gfx.get() },
-        observer_ptr { &renderer_.GetGraphicsUploadCoordinator() },
-        observer_ptr { &renderer_.GetGraphicsStagingProvider() }, textures_,
-        asset_loader);
     auto draw_metadata_emitter
       = std::make_unique<resources::DrawMetadataEmitter>(
         observer_ptr { gfx.get() }, observer_ptr { &staging_provider },
-        observer_ptr { geometry_uploader.get() },
-        observer_ptr { material_binder.get() },
-        observer_ptr { &inline_transfers });
+        geometry, materials, observer_ptr { &inline_transfers });
     current_material_wpo_buffer_
       = std::make_unique<upload::TransientStructuredBuffer>(
         observer_ptr { gfx.get() }, staging_provider,
@@ -585,8 +571,8 @@ InitViewsModule::InitViewsModule(
         static_cast<std::uint32_t>(sizeof(VelocityDrawMetadata)),
         observer_ptr { &inline_transfers }, "InitViews.VelocityDrawMetadata");
 
-    scene_prep_state_.AttachResourceManagers(std::move(geometry_uploader),
-      std::move(transform_uploader), std::move(material_binder),
+    scene_prep_state_.AttachResourceManagers(geometry,
+      std::move(transform_uploader), materials,
       std::move(draw_metadata_emitter));
     scene_prep_state_.SetRigidTransformHistory(
       observer_ptr { &renderer_.GetRigidTransformHistoryCache() });
@@ -601,29 +587,14 @@ InitViewsModule::InitViewsModule(
 
 InitViewsModule::~InitViewsModule() = default;
 
-auto InitViewsModule::OnFrameStart(
-  const frame::SequenceNumber sequence, const frame::Slot slot) -> void
+auto InitViewsModule::OnFrameStart() -> void
 {
-  if (maintenance_sequence_ == sequence) {
-    CHECK_EQ_F(
-      maintenance_slot_, slot, "A frame sequence must use one resource slot");
-    return;
-  }
-  maintenance_sequence_ = sequence;
-  maintenance_slot_ = slot;
-  if (const auto geometry = scene_prep_state_.GetGeometryUploader()) {
-    geometry->OnFrameStart(internal::RendererTagFactory::Get(), slot);
-  }
+  scene_prep_state_.ResetFrameData();
+  ForgetPreparedViews();
 }
 
-void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
+auto InitViewsModule::ForgetPreparedViews() -> void
 {
-  const profiling::CpuProfileScope cpu_scope(
-    "Vortex.InitViews.Execute", profiling::ProfileCategory::kPass);
-  OnFrameStart(ctx.frame_sequence, ctx.frame_slot);
-  (void)scene_textures;
-  (void)renderer_;
-
   for (auto& [_, storage] : prepared_views_) {
     storage.published = false;
     storage.render_items.clear();
@@ -637,6 +608,16 @@ void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
     storage.draw_cull_records.clear();
     storage.prepared_frame = {};
   }
+}
+
+void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
+{
+  const profiling::CpuProfileScope cpu_scope(
+    "Vortex.InitViews.Execute", profiling::ProfileCategory::kPass);
+  (void)scene_textures;
+  (void)renderer_;
+
+  ForgetPreparedViews();
 
   const auto scene = ctx.GetScene();
   if (scene == nullptr || scene_prep_ == nullptr) {
@@ -717,13 +698,6 @@ void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
 auto InitViewsModule::RemoveViewState(const ViewId view_id) -> void
 {
   view_scene_states_.erase(view_id);
-}
-
-auto InitViewsModule::GetGeometryContentRevision() const noexcept
-  -> std::uint64_t
-{
-  const auto geometry = scene_prep_state_.GetGeometryUploader();
-  return geometry ? geometry->GetResidentContentRevision() : 0U;
 }
 
 auto InitViewsModule::GetPreparedSceneFrame(const ViewId view_id) const

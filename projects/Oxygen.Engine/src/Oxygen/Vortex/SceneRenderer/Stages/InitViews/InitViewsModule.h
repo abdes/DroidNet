@@ -7,7 +7,6 @@
 #pragma once
 
 #include <memory>
-#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -15,7 +14,6 @@
 
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
-#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/ScenePrep/RenderItemData.h>
@@ -75,8 +73,9 @@ public:
   OXYGEN_MAKE_NON_COPYABLE(InitViewsModule)
   OXYGEN_MAKE_NON_MOVABLE(InitViewsModule)
 
-  OXGN_VRTX_API auto OnFrameStart(
-    frame::SequenceNumber sequence, frame::Slot slot) -> void;
+  //! Lets go what the last frame has drawn. The asset loader never evicts an
+  //! asset that somebody holds.
+  OXGN_VRTX_API auto OnFrameStart() -> void;
 
   OXGN_VRTX_API void Execute(RenderContext& ctx, SceneTextures& scene_textures);
 
@@ -86,13 +85,10 @@ public:
   OXGN_VRTX_NDAPI auto GetPreparedSceneFrame(ViewId view_id) const
     -> const PreparedSceneFrame*;
 
-  //! Revision of resident scene geometry; 0 before the first execution.
-  [[nodiscard]] OXGN_VRTX_API auto GetGeometryContentRevision() const noexcept
-    -> std::uint64_t;
-
 private:
-  std::optional<frame::SequenceNumber> maintenance_sequence_;
-  frame::Slot maintenance_slot_ { frame::kInvalidSlot };
+  //! Keeps their memory for the next frame.
+  auto ForgetPreparedViews() -> void;
+
   std::uint64_t next_preparation_revision_ { 1 };
   Renderer& renderer_;
   observer_ptr<PostProcessService> post_process_;

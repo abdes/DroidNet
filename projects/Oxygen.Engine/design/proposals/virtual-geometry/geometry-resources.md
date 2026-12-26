@@ -13,7 +13,7 @@ Read: [ownership](#ownership-and-admission), [data products](#data-products),
 ## Ownership and admission
 
 Add explicit virtual-geometry resource ownership inside Vortex Resources; the
-classic `GeometryUploader` (residency keyed by asset and LOD, Nexus-versioned
+classic `GeometryResidency` (residency keyed by asset and LOD, Nexus-versioned
 handles) stays supported. Virtual geometry is never represented as thousands of
 `GeometryRef`s, assets or scene nodes. ScenePrep publishes instances,
 transforms, material references and manifest identities as it already does for

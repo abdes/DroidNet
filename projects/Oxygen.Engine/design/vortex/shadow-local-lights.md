@@ -56,20 +56,19 @@ dependencies before instancing; hash only a caster's own transform, geometry
 identity/content revision and raster state, plus its alpha-test material and
 base-color texture revision when masked. Re-select these dependencies from all
 current shadow casters against each light volume. Unrelated transforms and
-texture uploads must not invalidate that light. `GeometryUploader` advances its
-content revision on accepted creation, explicit updates and hot reload, even
-when topology, handle generation and descriptors stay unchanged. The revision is
-published with complete resident bindings and copied into each unbatched caster
-source. Revision zero means continuity is unknown and prevents reuse for lights
-influenced by that caster. This also invalidates a retained map after the light
-returns to camera coverage following an unseen geometry update. The conventional
-depth shader currently consumes undeformed geometry; adding deformation to that
-shader must extend these dependencies with its per-caster inputs. Directional
-cascades remain view-dependent. Implementation and focused tests are complete.
-The user visually approved the conventional-shadow changes and quality policy on
-2026-09-24. Remove the 4/8 cutoffs and float-encoded layers. Allocation pressure
-is explicit failure/recovery, never automatic unshadowing or a resolution
-reduction.
+texture uploads must not invalidate that light. `GeometryResidency` gives a mesh
+another revision when it has arrived, also when it takes the place of another
+one under the same handle. The revision is published with complete resident
+bindings and copied into each unbatched caster source. Revision zero means
+continuity is unknown and prevents reuse for lights influenced by that caster.
+This also invalidates a retained map after the light returns to camera coverage
+following an unseen geometry update. The conventional depth shader currently
+consumes undeformed geometry; adding deformation to that shader must extend
+these dependencies with its per-caster inputs. Directional cascades remain
+view-dependent. Implementation and focused tests are complete. The user visually
+approved the conventional-shadow changes and quality policy on 2026-09-24.
+Remove the 4/8 cutoffs and float-encoded layers. Allocation pressure is explicit
+failure/recovery, never automatic unshadowing or a resolution reduction.
 
 ### Which maps are drawn
 

@@ -63,11 +63,10 @@ This is what the pool took the place of.
   These were 176 bytes in all, in two blocks of the heap and two arrays. When
   the frame was done, each function ran by itself.
 - **Each owner had the free indices itself**, and code around them for when
-  something fails: [MaterialBinder](../../Vortex/Resources/MaterialBinder.cpp),
-  [GeometryUploader](../../Vortex/Resources/GeometryUploader.cpp) and
-  `TextureBinder`, now
-  [TextureResidency](../../Vortex/Resources/TextureResidency.cpp). The first two
-  also had a `DeferredReclaimer` of their own, only for this.
+  something fails: [materials](../../Vortex/Resources/MaterialResidency.cpp),
+  [meshes](../../Vortex/Resources/GeometryResidency.cpp) and
+  [textures](../../Vortex/Resources/TextureResidency.cpp). The first two also
+  had a `DeferredReclaimer` of their own, only for this.
 - `FrameDrivenSlotReuse` put domains of descriptors on top of
   `FrameDrivenIndexReuse`. Only its tests used it.
 
@@ -208,7 +207,7 @@ gets no.
 
 Memory runs out while a material is made (S5):
 
-1. `MaterialBinder` calls `Allocate`, and gets (12, generation 1).
+1. `MaterialResidency` calls `Allocate`, and gets (12, generation 1).
 2. One of its arrays has to grow to `IndexCount()`, and this throws.
 3. A guard calls `ReleaseNow`. No frame has seen index 12, so it need not wait.
 4. The next material gets index 12, with generation 2.
@@ -220,8 +219,8 @@ and no second way back for each step.
 
 | Owner                                                                                                     | Releases with          | What went there                                                                                            |
 | --------------------------------------------------------------------------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `MaterialBinder`                                                                                          | `Release`              | `free_indices_`, `next_handle_index_`, `slot_reclaimer_`, and what puts an index back when something fails |
-| `GeometryUploader`                                                                                        | `Release`              | The same                                                                                                   |
+| `MaterialResidency`                                                                                       | `Release`              | `free_indices_`, `next_handle_index_`, `slot_reclaimer_`, and what puts an index back when something fails |
+| `GeometryResidency`                                                                                       | `Release`              | The same                                                                                                   |
 | `TextureResidency`, for its entries                                                                       | `ReleaseNow`           | `free_entry_indices_`, `next_entry_index_`, and the ticket that is finished at once                        |
 | The rows of shapes, draws and lights of the [GPU scene](../../../../design/proposals/gpu-scene/README.md) | `Release`, with a span | Not built yet. They begin with it                                                                          |
 

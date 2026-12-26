@@ -204,7 +204,6 @@ link named "Design" leads to it.
 
 | Item               |     | Kind         | What it is                                      |
 | ------------------ | --- | ------------ | ----------------------------------------------- |
-| [#156]             | 🐞  | Bug          | Nearly equal materials share their values       |
 | [VX-CULL-01]       | 💤  | Put&nbsp;off | Culling stability                               |
 | [VX-GEOMETRY-01]   | 💤  | Put&nbsp;off | Geometry-free renderables                       |
 | [VX-MATERIAL-03]   | 💤  | Put&nbsp;off | Independent material edits                      |
@@ -213,7 +212,6 @@ link named "Design" leads to it.
 | [VX-TRANS-01]      | 💤  | Put&nbsp;off | Extended translucency                           |
 | [VX-FAMILY-01]     | 💤  | Put&nbsp;off | Additional rendering families                   |
 | [Material graphs]  | 💤  | Put&nbsp;off | The engine has none.                            |
-| [#131]             | 👀  | Suspected    | Why a mesh may have at most 10 million vertices |
 | [Virtual geometry] | 📄  | Proposal     | Very dense meshes, from pages of small clusters |
 
 #### Light and shadow
@@ -463,7 +461,6 @@ Lua scripts: their API, their life and their errors.
 | [#257] | 🐞  | Bug  | A push that is not a finite number crashes physics                                |
 | [#260] | 🐞  | Bug  | An environment that a script keeps after its scene is freed memory                |
 | [#261] | 🐞  | Bug  | A script cannot load an input action by itself                                    |
-| [#262] | 🐞  | Bug  | Two procedural shapes of the same kind are not drawn                              |
 | [#263] | 🐞  | Bug  | Mistakes in a script are answered instead of raised                               |
 | [#264] | 🐞  | Bug  | Any text is taken for a material                                                  |
 | [#265] | 🐞  | Bug  | An event listener is deaf in every phase but one                                  |
@@ -524,10 +521,10 @@ Belongs to: Scene preparation ·
 ### VX-SCENE-01
 
 **The GPU scene.** Shapes, draws and lights stay on the GPU, all views share
-them, and only what changed is written. The first four of its fourteen slices
+them, and only what changed is written. The first five of its fourteen slices
 are done: the index pool of Nexus, lighting from clusters, the shadow maps of
-lamps in one job, and one owner for all textures. Materials and meshes follow,
-then the scene itself. The [plan][VX-SCENE-01] has all slices, with their order
+lamps in one job, and one owner for all textures, materials and meshes. The
+scene itself follows. The [plan][VX-SCENE-01] has all slices, with their order
 and state.
 
 VX-PERF-01 can start at any time after them, and [VX-VIEW-03], [VX-MATERIAL-01]
@@ -580,7 +577,7 @@ Belongs to: Scene preparation ·
 preserve asset identity and independent edits.
 
 Belongs to: Materials / authoring ·
-[Boundary](src/Oxygen/Vortex/Resources/MaterialBinder.h)
+[Boundary](src/Oxygen/Vortex/Resources/MaterialResidency.h)
 
 ### VX-OCC-05
 
@@ -1463,7 +1460,6 @@ original text is in Git:
 [CL-01]: plan/CL-01-parallel-loading.md
 [SN-01]: plan/SN-01-double-precision-world.md
 [SN-02]: plan/SN-02-scene-changes.md
-[#131]: https://github.com/abdes/DroidNet/issues/131
 [#66]: https://github.com/abdes/DroidNet/issues/66
 [#57]: https://github.com/abdes/DroidNet/issues/57
 [#128]: https://github.com/abdes/DroidNet/issues/128
@@ -1480,7 +1476,6 @@ original text is in Git:
 [#153]: https://github.com/abdes/DroidNet/issues/153
 [#154]: https://github.com/abdes/DroidNet/issues/154
 [#155]: https://github.com/abdes/DroidNet/issues/155
-[#156]: https://github.com/abdes/DroidNet/issues/156
 [#157]: https://github.com/abdes/DroidNet/issues/157
 [#158]: https://github.com/abdes/DroidNet/issues/158
 [#159]: https://github.com/abdes/DroidNet/issues/159
@@ -1582,7 +1577,6 @@ original text is in Git:
 [#259]: https://github.com/abdes/DroidNet/issues/259
 [#260]: https://github.com/abdes/DroidNet/issues/260
 [#261]: https://github.com/abdes/DroidNet/issues/261
-[#262]: https://github.com/abdes/DroidNet/issues/262
 [#263]: https://github.com/abdes/DroidNet/issues/263
 [#264]: https://github.com/abdes/DroidNet/issues/264
 [#265]: https://github.com/abdes/DroidNet/issues/265

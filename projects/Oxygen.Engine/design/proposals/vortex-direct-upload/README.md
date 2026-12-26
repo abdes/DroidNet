@@ -188,11 +188,11 @@ staging exists at all (U2).
 
 - **Buffer payloads** cooked GPU-ready (`data::BufferResource`) take the same
   staged path, with a buffer destination and a plain byte region.
-- **Geometry** is not uploaded from a payload: `GeometryUploader` builds its
-  uploads from mesh CPU arrays and widens indices to 32 bits in a temporary
-  vector. Whether meshes should be cooked GPU-ready, so they can stream like
-  textures, is a geometry pipeline decision; until then the geometry uploader
-  keeps its path and gains only the alignment fix.
+- **Geometry** is not uploaded from a payload: `GeometryResidency` sends mesh
+  CPU arrays in pieces and widens indices to 32 bits while it writes them to
+  staging memory. Whether meshes should be cooked GPU-ready, so they can stream
+  like textures, is a geometry pipeline decision; until then this path stays,
+  and gains only the alignment fix.
 
 ## Debt removed
 

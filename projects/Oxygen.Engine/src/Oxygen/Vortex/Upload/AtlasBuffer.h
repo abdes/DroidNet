@@ -225,7 +225,7 @@ private:
 
   // Primary chunk (Phase 1)
   std::shared_ptr<graphics::Buffer> primary_buffer_;
-  ShaderVisibleIndex primary_srv_ {};
+  ShaderVisibleIndex primary_srv_ { kInvalidShaderVisibleIndex };
   std::uint32_t capacity_elements_ { 0 };
   std::uint32_t next_index_ { 0 };
 

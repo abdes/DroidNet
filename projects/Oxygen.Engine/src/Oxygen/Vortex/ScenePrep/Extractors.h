@@ -339,7 +339,7 @@ inline auto EmitPerVisibleSubmesh(const ScenePrepContext& ctx,
   CHECK_F(!item.IsDropped());
   CHECK_NOTNULL_F(item.Geometry());
   CHECK_NOTNULL_F(item.ResolvedMesh());
-  CHECK_NOTNULL_F(state.GetMaterialBinder());
+  CHECK_NOTNULL_F(state.GetMaterialResidency());
 
   const auto& visible_submeshes = item.VisibleSubmeshes();
   const auto& shadow_only_submeshes = item.ShadowOnlySubmeshes();
@@ -397,7 +397,8 @@ inline auto EmitPerVisibleSubmesh(const ScenePrepContext& ctx,
       .resolved_asset_key = resolved_key,
       .resolved_asset = std::move(resolved.resolved),
     };
-    const auto mat_handle = state.GetMaterialBinder()->GetOrAllocate(mat_ref);
+    const auto mat_handle
+      = state.GetMaterialResidency()->GetOrAllocate(mat_ref);
 
     sceneprep::GeometryRef geo_ref {
       .asset_key = item.Geometry()->GetAssetKey(),

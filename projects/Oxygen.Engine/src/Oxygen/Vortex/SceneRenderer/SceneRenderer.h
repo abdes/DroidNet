@@ -158,7 +158,7 @@ public:
   OXGN_VRTX_API auto OnRender(RenderContext& ctx) -> bool;
   [[nodiscard]] OXGN_VRTX_API auto InspectViewRenderStatus(ViewId view_id) const
     -> std::optional<ViewRenderStatus>;
-  //! Without that of the textures, which the renderer has.
+  //! Without those of textures and meshes, which the renderer has.
   [[nodiscard]] OXGN_VRTX_API auto GetResidentContentRevision() const noexcept
     -> ResidentContentRevision;
   [[nodiscard]] auto ResolveViewLightingFrameSlot(ViewId view_id) const

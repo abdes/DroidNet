@@ -199,10 +199,6 @@ public:
 
   auto FinalizeImpl(ScenePrepState& state) -> void override
   {
-    if constexpr (FinalizationCfg::has_geometry_upload) {
-      finalization_.geometry_upload(state);
-    }
-
     if constexpr (FinalizationCfg::has_transform_upload) {
       finalization_.transform_upload(state);
     }
@@ -216,6 +212,11 @@ public:
       for (const auto& item : state.RetainedItems()) {
         finalization_.draw_md_emit(state, item);
       }
+    }
+
+    // The draws have asked for their meshes by now.
+    if constexpr (FinalizationCfg::has_geometry_upload) {
+      finalization_.geometry_upload(state);
     }
 
     // Sorting and partitioning

@@ -129,7 +129,7 @@ it counts for itself, with a counter that nobody else sees:
 
 | Residency           | Takes the next number when                                                                                        |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `GeometryResidency` | A mesh has arrived, another mesh takes its place, or it is evicted                                                |
+| `GeometryResidency` | A mesh has arrived or cannot be drawn, another mesh takes its place, or it is evicted                             |
 | `TextureResidency`  | The index that shaders use for a texture becomes another one: it has arrived, could not be loaded, or was evicted |
 | `MaterialResidency` | A material is new or evicted, or the index of one of its textures became another one                              |
 

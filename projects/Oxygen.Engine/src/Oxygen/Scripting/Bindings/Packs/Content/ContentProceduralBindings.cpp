@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -41,16 +43,22 @@ namespace oxygen::scripting::bindings {
 namespace {
   using MeshData = std::pair<std::vector<data::Vertex>, std::vector<uint32_t>>;
 
+  //! By the exact value of each channel, so that two colours never share a key.
   auto MakeBaseColorMaterialKey(const float r, const float g, const float b,
     const float a) -> data::AssetKey
   {
-    const auto ToChannel = [](const float value) {
-      return static_cast<int>(
-        std::lround(std::clamp(value, 0.0F, 1.0F) * 255.0F));
-    };
-    return MakeProceduralMaterialKey("BaseColor_" + std::to_string(ToChannel(r))
-      + "_" + std::to_string(ToChannel(g)) + "_" + std::to_string(ToChannel(b))
-      + "_" + std::to_string(ToChannel(a)));
+    auto name = std::string { "BaseColor" };
+    for (const auto channel : { r, g, b, a }) {
+      name += "_" + std::to_string(std::bit_cast<std::uint32_t>(channel));
+    }
+    return MakeProceduralMaterialKey(name);
+  }
+
+  //! Another one for each form that is made, also with the same words.
+  auto MakeFormKey(const std::string& kind) -> data::AssetKey
+  {
+    static auto made = std::atomic<std::uint64_t> { 0U };
+    return MakeProceduralGeometryKey(kind + "_" + std::to_string(++made));
   }
 
   //! An optional integer option: its value when absent and its minimum.
@@ -155,7 +163,7 @@ namespace {
     desc.bounding_box_max[1] = bbox_max.y;
     desc.bounding_box_max[2] = bbox_max.z;
 
-    const auto key = MakeProceduralGeometryKey(name);
+    const auto key = MakeFormKey(name);
     std::vector<std::shared_ptr<data::Mesh>> lods;
     lods.emplace_back(std::shared_ptr<data::Mesh>(std::move(mesh)));
     return std::make_shared<data::GeometryAsset>(key, desc, std::move(lods));

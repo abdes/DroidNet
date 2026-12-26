@@ -132,7 +132,7 @@ flowchart LR
 | [Format rules](../../src/Oxygen/Data/MaterialDescriptor.h)                  | Data    | Which cooked materials are well formed     | Repair one                       |
 | [Material loader](../../src/Oxygen/Content/Loaders/MaterialLoader.h)        | Content | Which textures the material needs          | Touch the GPU                    |
 | [Material asset](../../src/Oxygen/Data/MaterialAsset.h)                     | Data    | Nothing: it gives the values               | Change after it is published     |
-| [Material binder](../../src/Oxygen/Vortex/Resources/MaterialBinder.h)       | Vortex  | How the values reach the GPU               | Read meaning into slots or names |
+| [Material residency](../../src/Oxygen/Vortex/Resources/MaterialResidency.h) | Vortex  | How the values reach the GPU               | Read meaning into slots or names |
 | [Surface evaluation](../../src/Oxygen/Graphics/Direct3D12/Shaders/Vortex)   | Shaders | What the surface is at one point           | Know the source format           |
 
 The adapters and the descriptor reader both produce a material source. From

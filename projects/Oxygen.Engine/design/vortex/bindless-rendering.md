@@ -74,7 +74,7 @@ emission.
 
 ### Geometry
 
-`GeometryUploader` interns geometry by `(AssetKey, lod_index)`.
+`GeometryResidency` interns geometry by `(AssetKey, lod_index)`.
 
 For each unique geometry identity, the renderer typically publishes:
 
@@ -91,7 +91,7 @@ Practical consequence:
 
 ### Materials
 
-`MaterialBinder` and related metadata publishers allocate semantic
+`MaterialResidency` and related metadata publishers allocate semantic
 material/global descriptors because the published indices are consumed as stable
 shader-facing resources, not as pass-local scratch descriptors.
 
@@ -99,8 +99,8 @@ shader-facing resources, not as pass-local scratch descriptors.
 
 A [material](../content/material-asset.md#slots-and-how-each-is-sampled) states
 for each slot which UV set it reads, how the image is scaled, turned and moved,
-and how it is filtered. The binder turns this into one small record for each
-slot that the renderer samples, `MaterialSlotSampling`: two directions, an
+and how it is filtered. `MaterialResidency` turns this into one small record for
+each slot that the renderer samples, `MaterialSlotSampling`: two directions, an
 offset, the UV set and the index of a sampler. All passes read it with the same
 function, `SampleSlot` in
 [MaterialShadingConstants.hlsli](../../src/Oxygen/Graphics/Direct3D12/Shaders/Vortex/Contracts/Draw/MaterialShadingConstants.hlsli).

@@ -1359,7 +1359,7 @@ void SceneRenderer::BeginFrame(const frame::SequenceNumber sequence,
     screen_hzb_->OnFrameStart();
   }
   if (init_views_ != nullptr) {
-    init_views_->OnFrameStart(sequence, slot);
+    init_views_->OnFrameStart();
   }
 }
 
@@ -1817,7 +1817,6 @@ auto SceneRenderer::GetResidentContentRevision() const noexcept
   -> ResidentContentRevision
 {
   return ResidentContentRevision {
-    .geometry = init_views_ ? init_views_->GetGeometryContentRevision() : 0U,
     .environment_probes = environment_
       ? environment_->InspectProbeState().probes.probe_revision
       : 0U,
