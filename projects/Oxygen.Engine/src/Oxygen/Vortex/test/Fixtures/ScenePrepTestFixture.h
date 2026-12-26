@@ -161,7 +161,7 @@ protected:
       uploaders/binders needed by integration tests. */
   virtual auto CreateScenePrepState() -> std::unique_ptr<ScenePrepState>
   {
-    return std::make_unique<ScenePrepState>(nullptr, nullptr, nullptr);
+    return std::make_unique<ScenePrepState>(nullptr, nullptr);
   }
 
   // Accessors

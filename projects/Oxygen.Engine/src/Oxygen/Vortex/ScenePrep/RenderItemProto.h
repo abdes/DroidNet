@@ -19,7 +19,7 @@
 #include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
-#include <Oxygen/Vortex/ScenePrep/Handles.h>
+#include <Oxygen/Vortex/Types/ShapeIndex.h>
 
 namespace oxygen::data {
 class Mesh;
@@ -318,11 +318,9 @@ public:
     return world_transform;
   }
 
-  void SetTransformHandle(TransformHandle h) noexcept { transform_handle_ = h; }
-  [[nodiscard]] auto GetTransformHandle() const noexcept -> TransformHandle
-  {
-    return transform_handle_;
-  }
+  //! Where the place of the shape is in `ShapeRows`.
+  void SetShape(const ShapeIndex shape) noexcept { shape_ = shape; }
+  [[nodiscard]] auto GetShape() const noexcept -> ShapeIndex { return shape_; }
 
   void ResolveMesh(
     std::shared_ptr<const oxygen::data::Mesh> mesh, const data::LodIndex lod)
@@ -370,7 +368,7 @@ private:
 
   // Transform and bounds
   glm::mat4 world_transform { 1.0F };
-  TransformHandle transform_handle_ { kInvalidTransformHandle };
+  ShapeIndex shape_ { kInvalidShapeIndex };
 
   // Dense list of indices of visible submeshes in the resolved parent mesh.
   std::vector<data::SubmeshIndex> visible_submeshes_;

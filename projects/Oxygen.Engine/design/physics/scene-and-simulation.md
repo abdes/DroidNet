@@ -326,7 +326,7 @@ are, and where they are drawn. From this follows:
 - Everything in the picture reads drawn places: objects, cameras, lights, fog,
   and the limits that decide what is in view.
 - Motion blur compares two drawn places. The renderer
-  [remembers the last one](../../src/Oxygen/Vortex/Internal/RigidTransformHistoryCache.h)
+  [remembers the last one](../proposals/gpu-scene/handling-changes.md#the-last-place)
   that it was given, so it stays right.
 
 The module remembers the last two places of each body that moves, and gives the

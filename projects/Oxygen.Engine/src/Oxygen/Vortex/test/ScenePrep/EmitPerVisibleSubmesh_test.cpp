@@ -6,7 +6,6 @@
 
 #include <memory>
 #include <optional>
-#include <utility>
 #include <vector>
 
 #include <Oxygen/Base/ObserverPtr.h>
@@ -19,7 +18,6 @@
 #include <Oxygen/Vortex/Resources/GeometryResidency.h>
 #include <Oxygen/Vortex/Resources/MaterialResidency.h>
 #include <Oxygen/Vortex/Resources/TextureResidency.h>
-#include <Oxygen/Vortex/Resources/TransformUploader.h>
 #include <Oxygen/Vortex/ScenePrep/Extractors.h>
 #include <Oxygen/Vortex/ScenePrep/RenderItemProto.h>
 #include <Oxygen/Vortex/ScenePrep/ScenePrepState.h>
@@ -92,26 +90,12 @@ protected:
       observer_ptr {
         geometry_loader_.get(),
       });
-    // We need an InlineTransfersCoordinator instance for the TransformUploader
-    // API; the uploader expects an observer_ptr to the inline transfers
-    // coordinator.
     inline_transfers_
       = std::make_unique<oxygen::vortex::upload::InlineTransfersCoordinator>(
         observer_ptr {
           gfx_.get(),
         });
 
-    auto transform_uploader
-      = std::make_unique<oxygen::vortex::resources::TransformUploader>(
-        observer_ptr {
-          gfx_.get(),
-        },
-        observer_ptr {
-          staging_provider_.get(),
-        },
-        observer_ptr {
-          inline_transfers_.get(),
-        });
     texture_loader_
       = std::make_unique<oxygen::vortex::testing::FakeAssetLoader>();
     textures_ = std::make_unique<oxygen::vortex::resources::TextureResidency>(
@@ -149,8 +133,8 @@ protected:
         texture_loader_.get(),
       });
 
-    return std::make_unique<ScenePrepState>(observer_ptr { geometry_.get() },
-      std::move(transform_uploader), observer_ptr { materials_.get() });
+    return std::make_unique<ScenePrepState>(
+      observer_ptr { geometry_.get() }, observer_ptr { materials_.get() });
   }
 
   auto TearDown() -> void override
@@ -328,7 +312,7 @@ NOLINT_TEST_F(EmitPerVisibleSubmeshTest,
       FAIL() << "Expected child_impl to have a value";
     }
     auto item = RenderItemProto(child_impl->get());
-    oxygen::vortex::sceneprep::ExtractionPreFilter(Context(), State(), item);
+    oxygen::vortex::sceneprep::VisibleShapeFilter(Context(), State(), item);
     ASSERT_FALSE(item.IsDropped());
     item.ResolveMesh(
       geometry->MeshAt(oxygen::data::LodIndex {}), oxygen::data::LodIndex {});

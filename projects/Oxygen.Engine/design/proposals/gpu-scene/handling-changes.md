@@ -75,11 +75,11 @@ paused, and can go up several times in one frame.
 
 The CPU part of a row has only what somebody reads there:
 
-| Row         | On the CPU                                                                        | Read there by                                                          |
-| ----------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `ShapeRows` | Its node, its sphere, and the frames in which it last moved and last started anew | Picking, outline, the choice of LODs, shadows, `TransformResolveStage` |
-| `DrawRows`  | Its shape, LOD and pipeline, and its place in [its bin](README.md#drawbins)       | `DrawBins`                                                             |
-| `LightRows` | What shadows need, and whether it is active                                       | `ShadowService`                                                        |
+| Row         | On the CPU                                                                                                 | Read there by                                                          |
+| ----------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `ShapeRows` | Its node, its sphere, whether it has a motion, and the frames in which it last moved and last started anew | Picking, outline, the choice of LODs, shadows, `TransformResolveStage` |
+| `DrawRows`  | Its shape, LOD and pipeline, and its place in [its bin](README.md#drawbins)                                | `DrawBins`                                                             |
+| `LightRows` | What shadows need, and whether it is active                                                                | `ShadowService`                                                        |
 
 Of a mesh or a texture, the renderer keeps the handle and the revision. How long
 its content stays in memory is decided by
@@ -113,8 +113,8 @@ For the renderer, three things follow from it:
 
 - **When it reads them, they are complete.** The update is over before the first
   view is prepared. What somebody changes after it, as in `kPostParallel`, gets
-  its number in the next update. If a row was made in between from the newer
-  values, it is made once more then.
+  its number in the next update. A shape that is added then has no row yet, and
+  is drawn in the next frame.
 - **Only what is different has another number.** A crate that was set to the
   place where it stands already is not sent again.
 - **There is one more number for all looks, for all places, for all that start
@@ -431,9 +431,9 @@ HC2 and HC3 are behind D5 and D14 of [the GPU scene](README.md#decisions).
 - **New:** `RowWritePass`, with its two kernels beside the other shaders of
   Renderer Core.
 - **`RowUploadFinalizer`** hands batches to this pass, and no longer blocks to
-  `UploadCoordinator`. It also has the materials sent, as
+  `UploadCoordinator`. It also has the materials sent. For both and for places,
   [InitViewsModule](../../../src/Oxygen/Vortex/SceneRenderer/Stages/InitViews/InitViewsModule.cpp)
-  does until then.
+  does it until the draws come.
 - **Batches** are written with
   [TransientStructuredBuffer](../../../src/Oxygen/Vortex/Upload/TransientStructuredBuffer.h),
   as it is.

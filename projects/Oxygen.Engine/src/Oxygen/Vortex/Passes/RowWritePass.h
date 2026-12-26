@@ -16,9 +16,14 @@
 #include <string_view>
 #include <type_traits>
 
+#include <glm/mat4x4.hpp>
+
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Bindless/Types.h>
+#include <Oxygen/Vortex/Passes/Generated.RowWriteContracts.h>
+#include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
+#include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/Upload/PersistentStructuredBuffer.h>
 #include <Oxygen/Vortex/Upload/TransientStructuredBuffer.h>
 #include <Oxygen/Vortex/api_export.h>
@@ -34,6 +39,23 @@ class StagingProvider;
 
 namespace oxygen::vortex {
 
+//! What becomes of the last place of a shape when its row is written.
+enum class PlaceChange : std::uint32_t {
+  kReset = kPlaceReset, //!< It becomes the new one, so there is no motion.
+  kMove = kPlaceMove, //!< It becomes the one that the shape had.
+  kCorrect = kPlaceCorrect, //!< It stays: the shape has moved already.
+  //! It becomes the one that the shape has, and this one stays.
+  kRest = kPlaceRest,
+};
+
+//! Has the GPU write the `ShapeRow` of a shape.
+struct PlaceWrite {
+  ShapeIndex shape {};
+  PlaceChange change { PlaceChange::kReset };
+  glm::mat4 world { 1.0F };
+};
+static_assert(sizeof(PlaceWrite) == kPlaceWriteWords * sizeof(std::uint32_t));
+
 //! Rows of one buffer that wait in upload memory, each with its index.
 /*!
  `RowWritePass` makes it, and writes it in the same frame.
@@ -42,6 +64,9 @@ class RowBatch {
 private:
   friend class RowWritePass;
 
+  enum class Kernel : std::uint8_t { kRows, kPlaces };
+
+  Kernel kernel_ { Kernel::kRows };
   observer_ptr<upload::PersistentBuffer> target_;
   ShaderVisibleIndex entries_ { kInvalidShaderVisibleIndex };
   std::uint32_t row_words_ { 0U };
@@ -92,7 +117,7 @@ public:
     batch.target_ = observer_ptr<upload::PersistentBuffer> { &target };
     batch.row_words_ = std::uint32_t { kRowWords };
     batch.row_count_ = static_cast<std::uint32_t>(indices.size());
-    auto entries = AllocateEntries(batch);
+    auto entries = AllocateEntries(batch, 1U + kRowWords);
     if (entries.empty()) {
       return std::nullopt;
     }
@@ -107,6 +132,17 @@ public:
     return batch;
   }
 
+  //! Puts where shapes are now into upload memory.
+  /*!
+   The GPU has the last places already, and makes the normals itself.
+
+   \param places Each shape once, and at least one.
+   \return None when there is no memory, or when there are too many.
+  */
+  OXGN_VRTX_NDAPI auto MakeBatch(
+    upload::PersistentStructuredBuffer<ShapeRow, ShapeIndex>& target,
+    std::span<const PlaceWrite> places) -> std::optional<RowBatch>;
+
   //! Writes all `batches`, and lets their buffers grow where they have to.
   /*!
    \param batches Those of this frame. No row is in two of them.
@@ -116,10 +152,10 @@ public:
   OXGN_VRTX_NDAPI auto Write(std::span<const RowBatch> batches) -> bool;
 
 private:
-  //! Memory for all entries of `batch`: for each row its index, then its words.
-  //! Empty when there is none.
-  OXGN_VRTX_NDAPI auto AllocateEntries(RowBatch& batch)
-    -> std::span<std::uint32_t>;
+  //! Memory for the entries of `batch`, one for each row. Empty when there is
+  //! none.
+  OXGN_VRTX_NDAPI auto AllocateEntries(
+    RowBatch& batch, std::uint32_t entry_words) -> std::span<std::uint32_t>;
   [[nodiscard]] auto PublishConstants(std::span<const RowBatch> batches)
     -> ShaderVisibleIndex;
   [[nodiscard]] auto Submit(std::span<const RowBatch> batches) -> bool;

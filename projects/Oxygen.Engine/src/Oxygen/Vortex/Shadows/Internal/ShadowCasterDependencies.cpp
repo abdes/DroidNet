@@ -5,7 +5,6 @@
 //===----------------------------------------------------------------------===//
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -13,6 +12,7 @@
 #include <vector>
 
 #include <Oxygen/Base/Hash.h>
+#include <Oxygen/Core/Transforms/IsFinite.h>
 #include <Oxygen/Data/PakFormat_render.h>
 #include <Oxygen/Vortex/Internal/MeshRasterState.h>
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
@@ -57,9 +57,8 @@ auto ShadowCasterDependencies::Build(const PreparedSceneFrame& scene,
     auto& dependency = scratch_.emplace_back();
     dependency.bounds = source.bounds;
     const auto& draw = source.draw;
-    const auto transform_offset = std::size_t { draw.transform_index } * 16U;
-    if (transform_offset + 16U > scene.world_matrices.size()
-      || source.geometry_content_revision == 0U) {
+    if (source.geometry_content_revision == 0U
+      || !transforms::IsFinite(source.world)) {
       continue;
     }
     ShadowCasterRecord record {
@@ -75,15 +74,9 @@ auto ShadowCasterDependencies::Build(const PreparedSceneFrame& scene,
       .indexed = draw.is_indexed,
       .index_count = draw.index_count,
       .vertex_count = draw.vertex_count,
-      .transform_generation = draw.transform_generation,
       .submesh = data::SubmeshIndex { draw.submesh_index },
+      .world = source.world,
     };
-    const auto world = scene.world_matrices.subspan(transform_offset, 16U);
-    std::ranges::copy(world, record.world.begin());
-    if (!std::ranges::all_of(record.world,
-          [](float value) -> bool { return std::isfinite(value); })) {
-      continue;
-    }
     auto hash = std::size_t { 0U };
     HashCombine(hash, source.node);
     HashCombine(hash, source.geometry_asset_key);
@@ -97,9 +90,8 @@ auto ShadowCasterDependencies::Build(const PreparedSceneFrame& scene,
     HashCombine(hash, draw.is_indexed);
     HashCombine(hash, draw.index_count);
     HashCombine(hash, draw.vertex_count);
-    HashCombine(hash, draw.transform_generation);
     HashCombine(hash, record.submesh);
-    HashCombine(hash, ComputeFNV1a64(world.data(), world.size_bytes()));
+    HashCombine(hash, ComputeFNV1a64(&source.world, sizeof(source.world)));
     const auto raster
       = vortex::internal::ResolveMeshRasterState({ &draw, 1U }, 0U);
     record.double_sided = raster.double_sided;

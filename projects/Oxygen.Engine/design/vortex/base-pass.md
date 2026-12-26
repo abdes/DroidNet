@@ -95,10 +95,10 @@ src/Oxygen/Vortex/
 
 | State                                                   | Owner                                                                                                                                              | Why                                                                                                                                      |
 | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| previous rigid transform history                        | renderer-owned motion-history cache keyed by `scene::NodeHandle`                                                                                   | identity-stable across frames; not allocation-order coupled                                                                              |
+| previous rigid transform                                | the `ShapeRow` of the shape, on the GPU                                                                                                            | [written with the place](../proposals/gpu-scene/handling-changes.md#the-last-place), once for all views                                  |
 | previous deformation history                            | renderer-owned deformation-history cache using instance identity for current producer state and LOD-aware render identity for publications/history | authoritative previous skinned/morph/WPO-capable deformation state with explicit invalidation, LOD-aware publication, and stale trimming |
 | previous view / projection / stable projection / jitter | `Renderer` per published runtime view identity                                                                                                     | same lifetime as published runtime views                                                                                                 |
-| current/previous transform GPU arrays                   | `TransformUploader`-class publication helpers                                                                                                      | upload layer only, not authority owner                                                                                                   |
+| current/previous transforms and normal matrices         | `ShapeRows` of the scene, in `InitViewsModule`                                                                                                     | stays on the GPU; only rows that changed are written                                                                                     |
 | current/previous deformation GPU arrays                 | deformation-history publication helpers fed by the renderer-owned deformation cache                                                                | upload layer only; not the lifetime owner                                                                                                |
 | stage-local PSO/framebuffer state                       | `BasePassModule`                                                                                                                                   | stage-local cached runtime state                                                                                                         |
 
@@ -106,9 +106,7 @@ src/Oxygen/Vortex/
 
 Required ownership rules:
 
-1. `PrimitiveRigidMotionHistoryCache`
-   - key: `NodeHandle`
-   - stores current/previous rigid transforms plus frame-seen/update stamps
+1. `ShapeRows` has the place and the last place of each shape
 2. `PrimitiveDeformationHistoryCache`
    - current-state source identity:
      - `NodeHandle`
@@ -195,9 +193,8 @@ class BasePassModule {
 
 Required publication families:
 
-- current world transforms
-- previous world transforms
-- current normal matrices
+- the rows of the shapes: current and previous world transforms, and normal
+  matrices
 - current deformation data
 - previous deformation data
 - draw-metadata / partitions
@@ -209,16 +206,10 @@ Illustrative shape:
 struct PreparedSceneFrame {
   // Existing prepared-scene arrays...
 
-  std::span<const float> current_world_matrices;
-  std::span<const float> previous_world_matrices;
-  std::span<const float> current_normal_matrices;
-
   std::span<const std::byte> current_deformation_bytes;
   std::span<const std::byte> previous_deformation_bytes;
 
-  ShaderVisibleIndex bindless_current_worlds_slot;
-  ShaderVisibleIndex bindless_previous_worlds_slot;
-  ShaderVisibleIndex bindless_current_normals_slot;
+  ShaderVisibleIndex bindless_shape_rows_slot;
   ShaderVisibleIndex bindless_current_deformation_slot;
   ShaderVisibleIndex bindless_previous_deformation_slot;
 };
@@ -226,17 +217,15 @@ struct PreparedSceneFrame {
 
 ### 3.2 Draw-Binding Inputs
 
-`DrawFrameBindings` must carry explicit current/previous slots rather than one
-overloaded `transforms_slot`.
+`DrawFrameBindings` has one slot for the rows of the shapes, and explicit
+current/previous slots for the rest.
 
 Illustrative shape:
 
 ```cpp
 struct DrawFrameBindings {
   uint draw_metadata_slot;
-  uint current_worlds_slot;
-  uint previous_worlds_slot;
-  uint current_normals_slot;
+  uint shape_rows_slot;
   uint current_deformation_slot;
   uint previous_deformation_slot;
   uint material_shading_constants_slot;

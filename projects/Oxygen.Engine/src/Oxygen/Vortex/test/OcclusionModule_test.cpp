@@ -297,7 +297,7 @@ struct TestScene {
     frame.draw_sources = sources;
     frame.bindless_draw_metadata_slot = oxygen::ShaderVisibleIndex { 1U };
     frame.bindless_draw_cull_records_slot = oxygen::ShaderVisibleIndex { 2U };
-    frame.bindless_worlds_slot = oxygen::ShaderVisibleIndex { 3U };
+    frame.bindless_shape_rows_slot = oxygen::ShaderVisibleIndex { 3U };
   }
 };
 

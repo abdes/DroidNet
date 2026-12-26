@@ -18,13 +18,13 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
-#include <Oxygen/Vortex/Internal/RigidTransformHistoryCache.h>
 #include <Oxygen/Vortex/Resources/DrawMetadataEmitter.h>
 #include <Oxygen/Vortex/Resources/GeometryResidency.h>
 #include <Oxygen/Vortex/Resources/MaterialResidency.h>
-#include <Oxygen/Vortex/Resources/TransformUploader.h>
+#include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
 #include <Oxygen/Vortex/ScenePrep/RenderItemData.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
+#include <Oxygen/Vortex/Types/ShapeIndex.h>
 
 namespace oxygen::data {
 class GeometryAsset;
@@ -49,7 +49,7 @@ public:
     bool receive_shadows { true };
     glm::mat4 world_transform { 1.0F };
     std::shared_ptr<const oxygen::data::GeometryAsset> geometry;
-    TransformHandle transform_handle { kInvalidTransformHandle };
+    ShapeIndex shape { kInvalidShapeIndex };
   };
 
   ScenePrepState() = default;
@@ -59,13 +59,11 @@ public:
    argument may be null.
   */
   ScenePrepState(observer_ptr<resources::GeometryResidency> geometry,
-    std::unique_ptr<resources::TransformUploader> transform,
     observer_ptr<resources::MaterialResidency> material,
     std::unique_ptr<resources::DrawMetadataEmitter> draw_emitter
     = nullptr) noexcept
     : geometry_(geometry)
     , materials_(material)
-    , transform_mgr_(std::move(transform))
     , draw_emitter_(std::move(draw_emitter))
   {
   }
@@ -73,12 +71,7 @@ public:
   OXYGEN_MAKE_NON_COPYABLE(ScenePrepState)
   OXYGEN_MAKE_NON_MOVABLE(ScenePrepState)
 
-  ~ScenePrepState()
-  {
-    // Ordered destruction of members
-    draw_emitter_.reset();
-    transform_mgr_.reset();
-  }
+  ~ScenePrepState() = default;
 
   auto ReserveCapacityForItems(const std::size_t item_count) -> void
   {
@@ -149,17 +142,25 @@ public:
     return geometry_;
   }
 
-  //! Get non-owning observer to transform manager (maybe nullptr).
-  [[nodiscard]] constexpr auto GetTransformUploader() const noexcept
-    -> observer_ptr<resources::TransformUploader>
+  //! The scene whose views are prepared now.
+  auto SetPreparedScene(const observer_ptr<const PreparedScene> scene) noexcept
+    -> void
   {
-    return observer_ptr(transform_mgr_.get());
+    prepared_scene_ = scene;
   }
 
-  [[nodiscard]] constexpr auto GetRigidTransformHistory() const noexcept
-    -> observer_ptr<internal::RigidTransformHistoryCache>
+  //! Whether shapes are drawn from their rows. If so, one without a row waits.
+  [[nodiscard]] auto HasPreparedScene() const noexcept -> bool
   {
-    return rigid_transform_history_;
+    return prepared_scene_ != nullptr;
+  }
+
+  //! `kInvalidShapeIndex` when the scene has no row for this node.
+  [[nodiscard]] auto FindShape(const scene::NodeHandle& node) const noexcept
+    -> ShapeIndex
+  {
+    return prepared_scene_ != nullptr ? prepared_scene_->FindShape(node)
+                                      : kInvalidShapeIndex;
   }
 
   [[nodiscard]] constexpr auto GetMaterialResidency() const noexcept
@@ -177,20 +178,12 @@ public:
 
   auto AttachResourceManagers(
     observer_ptr<resources::GeometryResidency> geometry,
-    std::unique_ptr<resources::TransformUploader> transform,
     observer_ptr<resources::MaterialResidency> material,
     std::unique_ptr<resources::DrawMetadataEmitter> draw_emitter) -> void
   {
     geometry_ = geometry;
-    transform_mgr_ = std::move(transform);
     materials_ = material;
     draw_emitter_ = std::move(draw_emitter);
-  }
-
-  auto SetRigidTransformHistory(
-    observer_ptr<internal::RigidTransformHistoryCache> history) noexcept -> void
-  {
-    rigid_transform_history_ = history;
   }
 
   //! Reset per-frame data while preserving persistent caches.
@@ -265,13 +258,7 @@ private:
   observer_ptr<resources::GeometryResidency> geometry_;
   observer_ptr<resources::MaterialResidency> materials_;
 
-  //! Persistent transform deduplication and GPU buffer management.
-  std::unique_ptr<resources::TransformUploader> transform_mgr_;
-
-  //! Renderer-owned rigid transform history (non-owning observer).
-  observer_ptr<internal::RigidTransformHistoryCache> rigid_transform_history_ {
-    nullptr
-  };
+  observer_ptr<const PreparedScene> prepared_scene_;
 
   //! Dynamic draw metadata builder and uploader (no atlas; fully dynamic)
   std::unique_ptr<resources::DrawMetadataEmitter> draw_emitter_;

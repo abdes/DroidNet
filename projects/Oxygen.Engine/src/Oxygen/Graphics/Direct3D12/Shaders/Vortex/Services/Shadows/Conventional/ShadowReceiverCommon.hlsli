@@ -110,12 +110,13 @@ static inline bool TryLoadTranslucentReceiver(ShadowReceiverFitInputs inputs,
     float4x4 world = float4x4(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
         0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f);
     if ((record.flags & DRAW_CULL_WORLD_SPACE_BOX) == 0u
-        && inputs.worlds_srv != K_INVALID_BINDLESS_INDEX
+        && inputs.shape_rows_srv != K_INVALID_BINDLESS_INDEX
         && inputs.draw_metadata_srv != K_INVALID_BINDLESS_INDEX) {
         StructuredBuffer<DrawMetadata> metadata
             = ResourceDescriptorHeap[inputs.draw_metadata_srv];
-        StructuredBuffer<float4x4> worlds = ResourceDescriptorHeap[inputs.worlds_srv];
-        world = worlds[metadata[draw_index].transform_index];
+        StructuredBuffer<ShapeRow> shapes
+            = ResourceDescriptorHeap[inputs.shape_rows_srv];
+        world = shapes[metadata[draw_index].shape_index].world;
     }
     [unroll]
     for (uint corner = 0u; corner < 8u; ++corner) {

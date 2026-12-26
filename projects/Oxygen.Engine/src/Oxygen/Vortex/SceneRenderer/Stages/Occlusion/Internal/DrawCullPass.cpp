@@ -124,7 +124,7 @@ namespace {
       .depth_linearize = inputs.depth.linearize,
       .draw_metadata_srv = frame.bindless_draw_metadata_slot,
       .cull_records_srv = frame.bindless_draw_cull_records_slot,
-      .worlds_srv = frame.bindless_worlds_slot,
+      .shape_rows_srv = frame.bindless_shape_rows_slot,
       .visibility_uav = visibility_uav,
       .history_slots_srv = inputs.history.slots_srv,
       .history_uav = inputs.history.history_uav,

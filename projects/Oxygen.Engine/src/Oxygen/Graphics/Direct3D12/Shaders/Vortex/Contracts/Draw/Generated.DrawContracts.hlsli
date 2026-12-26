@@ -15,9 +15,8 @@
 struct DrawFrameBindings
 {
     uint draw_metadata_slot;
-    uint current_worlds_slot;
-    uint previous_worlds_slot;
-    uint normal_matrices_slot;
+    // One ShapeRow for each shape of the scene.
+    uint shape_rows_slot;
     uint material_shading_constants_slot;
     uint procedural_grid_material_constants_slot;
     uint instance_data_slot;
@@ -29,8 +28,6 @@ struct DrawFrameBindings
     // One DrawCullRecord per draw, in draw-metadata order.
     uint cull_records_slot;
     uint _pad0;
-    uint _pad1;
-    uint _pad2;
 };
 
 // A DrawFrameBindings whose bindless slots are all invalid.
@@ -38,9 +35,7 @@ static DrawFrameBindings MakeInvalidDrawFrameBindings()
 {
     DrawFrameBindings value = (DrawFrameBindings)0;
     value.draw_metadata_slot = K_INVALID_BINDLESS_INDEX;
-    value.current_worlds_slot = K_INVALID_BINDLESS_INDEX;
-    value.previous_worlds_slot = K_INVALID_BINDLESS_INDEX;
-    value.normal_matrices_slot = K_INVALID_BINDLESS_INDEX;
+    value.shape_rows_slot = K_INVALID_BINDLESS_INDEX;
     value.material_shading_constants_slot = K_INVALID_BINDLESS_INDEX;
     value.procedural_grid_material_constants_slot = K_INVALID_BINDLESS_INDEX;
     value.instance_data_slot = K_INVALID_BINDLESS_INDEX;
@@ -66,8 +61,38 @@ static bool TryLoadDrawFrameBindings(uint slot, out DrawFrameBindings value)
     return true;
 }
 
+// Where a shape is. Its scene has one row for it, which all views share
+// and which is only written when something of it changes.
+struct ShapeRow
+{
+    float4x4 world;
+    // Where it was in the last frame. The same as `world` when it has no motion.
+    float4x4 last_world;
+    // Turns normals into the world: the inverse transpose of the upper 3x3.
+    float4x4 normals;
+};
+
+// Loads element `index` of `slot`; false, with `value` invalid, when `slot` is
+// outside the srv_global domain or `index` is out of range.
+static bool TryLoadShapeRow(uint slot, uint index, out ShapeRow value)
+{
+    value = (ShapeRow)0;
+    if (!BX_IN_GLOBAL_SRV(slot)) {
+        return false;
+    }
+    StructuredBuffer<ShapeRow> buffer = ResourceDescriptorHeap[slot];
+    uint count;
+    uint stride;
+    buffer.GetDimensions(count, stride);
+    if (index >= count) {
+        return false;
+    }
+    value = buffer[index];
+    return true;
+}
+
 // Per-draw metadata: geometry buffers, draw configuration and the
-// transform, instance and material indirections of one draw.
+// shape, instance and material indirections of one draw.
 // Populated on the CPU; shaders read it through
 // DrawFrameBindings::draw_metadata_slot. 64 bytes, so a 16-byte aligned
 // staging offset is always a multiple of the stride.
@@ -91,16 +116,15 @@ struct DrawMetadata
     uint vertex_count;
     // Stable MaterialRegistry handle (0 sentinel).
     uint material_handle;
-    // Index into the world and normal transform arrays.
-    uint transform_index;
+    // The ShapeRow of its shape.
+    uint shape_index;
     // Bindless index of the instance metadata buffer.
     uint instance_metadata_buffer_index;
     // Offset into the instance metadata buffer.
     uint instance_metadata_offset;
     // Pass mask.
     uint flags;
-    // Transform-handle generation, for stable primitive identity.
-    uint transform_generation;
+    uint _pad0;
     // Stable submesh id within the geometry asset.
     uint submesh_index;
     // DrawPrimitiveFlagBits.

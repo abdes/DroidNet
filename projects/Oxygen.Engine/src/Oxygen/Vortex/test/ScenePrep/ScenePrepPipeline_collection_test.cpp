@@ -81,8 +81,7 @@ protected:
     vp.far_plane = 1000.0F;
     view_ = std::make_shared<oxygen::ResolvedView>(vp);
 
-    state_
-      = std::make_unique<sceneprep::ScenePrepState>(nullptr, nullptr, nullptr);
+    state_ = std::make_unique<sceneprep::ScenePrepState>(nullptr, nullptr);
   }
 
   static auto BuildSimpleGeometry() -> std::shared_ptr<GeometryAsset>
@@ -176,8 +175,8 @@ auto MakeContractTestPipeline() -> std::unique_ptr<sceneprep::ScenePrepPipeline>
     }
   };
 
-  using ConfigT = sceneprep::CollectionConfig<decltype(pre), void,
-    decltype(resolve), decltype(vis), decltype(prod)>;
+  using ConfigT = sceneprep::CollectionConfig<decltype(pre), decltype(resolve),
+    decltype(vis), decltype(prod)>;
   ConfigT cfg {
     .pre_filter = pre,
     .mesh_resolver = resolve,
@@ -250,8 +249,8 @@ NOLINT_TEST_F(
     }
   };
 
-  using ConfigT = sceneprep::CollectionConfig<decltype(pre), void,
-    decltype(resolve), decltype(vis), decltype(prod)>;
+  using ConfigT = sceneprep::CollectionConfig<decltype(pre), decltype(resolve),
+    decltype(vis), decltype(prod)>;
   ConfigT cfg {
     .pre_filter = pre,
     .mesh_resolver = resolve,
@@ -343,8 +342,8 @@ NOLINT_TEST_F(
     st.CollectItem(std::move(item));
   };
 
-  using ConfigT = sceneprep::CollectionConfig<decltype(pre), void,
-    decltype(resolve), decltype(vis), decltype(prod)>;
+  using ConfigT = sceneprep::CollectionConfig<decltype(pre), decltype(resolve),
+    decltype(vis), decltype(prod)>;
   ConfigT cfg {
     .pre_filter = pre,
     .mesh_resolver = resolve,
@@ -435,8 +434,8 @@ NOLINT_TEST_F(ScenePrepPipelineTest,
     st.CollectItem(std::move(item));
   };
 
-  using ConfigT = sceneprep::CollectionConfig<decltype(pre), void,
-    decltype(resolve), decltype(vis), decltype(prod)>;
+  using ConfigT = sceneprep::CollectionConfig<decltype(pre), decltype(resolve),
+    decltype(vis), decltype(prod)>;
   ConfigT cfg {
     .pre_filter = pre,
     .mesh_resolver = resolve,
@@ -519,8 +518,8 @@ NOLINT_TEST_F(ScenePrepPipelineTest,
   auto prod
     = [&](const sceneprep::ScenePrepContext&, sceneprep::ScenePrepState&,
         sceneprep::RenderItemProto&) -> void { ++prod_called; };
-  using ConfigT = sceneprep::CollectionConfig<decltype(pre), void,
-    decltype(resolve), decltype(vis), decltype(prod)>;
+  using ConfigT = sceneprep::CollectionConfig<decltype(pre), decltype(resolve),
+    decltype(vis), decltype(prod)>;
   ConfigT cfg {
     .pre_filter = pre,
     .mesh_resolver = resolve,
@@ -578,8 +577,8 @@ NOLINT_TEST_F(
   auto prod
     = [&](const sceneprep::ScenePrepContext&, sceneprep::ScenePrepState&,
         sceneprep::RenderItemProto&) -> void { ++prod_called; };
-  using ConfigT = sceneprep::CollectionConfig<decltype(pre), void,
-    decltype(resolve), decltype(vis), decltype(prod)>;
+  using ConfigT = sceneprep::CollectionConfig<decltype(pre), decltype(resolve),
+    decltype(vis), decltype(prod)>;
   ConfigT cfg {
     .pre_filter = pre,
     .mesh_resolver = resolve,
@@ -641,8 +640,8 @@ NOLINT_TEST_F(
   auto prod
     = [&](const sceneprep::ScenePrepContext&, sceneprep::ScenePrepState&,
         sceneprep::RenderItemProto&) -> void { ++prod_called; };
-  using ConfigT = sceneprep::CollectionConfig<decltype(pre), void,
-    decltype(resolve), decltype(vis), decltype(prod)>;
+  using ConfigT = sceneprep::CollectionConfig<decltype(pre), decltype(resolve),
+    decltype(vis), decltype(prod)>;
   ConfigT cfg {
     .pre_filter = pre,
     .mesh_resolver = resolve,
@@ -718,8 +717,7 @@ NOLINT_TEST_F(ScenePrepPipelineTest,
     throw std::runtime_error("pre filter exploded");
   };
 
-  using ConfigT
-    = sceneprep::CollectionConfig<decltype(pre), void, void, void, void>;
+  using ConfigT = sceneprep::CollectionConfig<decltype(pre), void, void, void>;
   ConfigT cfg {
     .pre_filter = pre,
   };

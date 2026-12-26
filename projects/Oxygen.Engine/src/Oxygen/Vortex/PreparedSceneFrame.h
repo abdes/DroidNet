@@ -33,7 +33,6 @@ namespace oxygen::vortex {
 
  Initial minimum surface area (will expand in later tasks):
   - draw_metadata : Per-draw packed metadata (GPU-facing layout) (TBD Task 2)
-  - world_transforms / normal_transforms: Matrices indexed by draw
   - partition map (pass -> range) to be added in Task 11
 
  Construction: Created each frame after finalization, then referenced by
@@ -52,9 +51,6 @@ struct PreparedSceneFrame {
   // owned backing storage (per-view) which ensures stability for the lifetime
   // of the prepared frame.
   std::span<const std::byte> draw_metadata_bytes; // temporary generic span
-  std::span<const float> world_matrices; // 16 * float per matrix
-  std::span<const float> previous_world_matrices; // 16 * float per matrix
-  std::span<const float> normal_matrices; // 16 * float per matrix
 
   // Partition map (Task 11 scaffolding): pass mask -> contiguous draw range.
   struct PartitionRange {
@@ -72,7 +68,7 @@ struct PreparedSceneFrame {
   //! batch only one node's instances, so every draw has exactly one source.
   //! A draw's identity across frames: node, LOD, submesh and mesh view.
   struct DrawSource {
-    scene::NodeHandle node {};
+    scene::NodeHandle node;
     data::LodIndex lod_index;
     data::SubmeshIndex submesh_index;
     data::MeshViewIndex mesh_view_index;
@@ -94,13 +90,8 @@ struct PreparedSceneFrame {
 
   // Bindless SRV indices captured at ScenePrep finalization time
   // These must be captured immediately after Finalize to ensure consistency
-  oxygen::ShaderVisibleIndex bindless_worlds_slot {
-    oxygen::kInvalidShaderVisibleIndex
-  };
-  oxygen::ShaderVisibleIndex bindless_previous_worlds_slot {
-    oxygen::kInvalidShaderVisibleIndex
-  };
-  oxygen::ShaderVisibleIndex bindless_normals_slot {
+  //! The `ShapeRow` of each shape of the scene, the same ones for all views.
+  oxygen::ShaderVisibleIndex bindless_shape_rows_slot {
     oxygen::kInvalidShaderVisibleIndex
   };
   oxygen::ShaderVisibleIndex bindless_material_shading_slot {

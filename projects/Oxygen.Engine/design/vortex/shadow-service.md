@@ -283,13 +283,11 @@ These migrations preserve reversed depth and 3x3 PCF, and extend publication to
 all eligible sources and required view products. Historical baseline evidence
 below does not qualify the new ABI or required local/dual-source consumers.
 
-The shadow-depth pass consumes the same inverse-transpose normal-matrix stream
-as the base pass, using the resolved instance transform index. Its private
-128-byte constants use byte offset 124 for `normal_matrices_slot`; the other
-fields retain their offsets. Normal fetch/transform and slope evaluation are
-skipped when the slope-bias coefficient is zero. Applying the world matrix to a
-caster normal is incorrect under nonuniform scale/shear: transform-equivalent
-geometry must produce the same biased shadow depth.
+The shadow-depth pass takes the inverse-transpose normal matrix from the
+`ShapeRow` of the shape, as the base pass does. Normal transform and slope
+evaluation are skipped when the slope-bias coefficient is zero. Applying the
+world matrix to a caster normal is incorrect under nonuniform scale/shear:
+transform-equivalent geometry must produce the same biased shadow depth.
 
 Projected spot maps retain Oxygen's linear reversed-depth profile: stored depth
 is `1 - axial_distance / range - depth_bias`. The authored receiver normal bias

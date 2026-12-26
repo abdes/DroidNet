@@ -386,6 +386,8 @@ NOLINT_TEST(SceneRendererShellProofSurfaceTest,
         .max_eviction_visits_per_frame;
   constexpr std::size_t kAssetCount = kLodBudget + 1U;
   constexpr std::size_t kBuffersPerAsset = 2U;
+  // The rows of its shapes, which go when it ends.
+  constexpr std::size_t kBuffersPerScene = 1U;
 
   auto graphics = std::make_shared<FakeGraphics>();
   graphics->CreateCommandQueues(oxygen::graphics::SingleQueueStrategy());
@@ -526,7 +528,8 @@ NOLINT_TEST(SceneRendererShellProofSurfaceTest,
   begin_renderer_frame(SequenceNumber { 4U }, Slot { 0U });
   scene_renderer->OnFrameStart(frame);
   complete_retired_frames();
-  const auto after_first = before - (kLodBudget * kBuffersPerAsset);
+  const auto after_first
+    = before - kBuffersPerScene - (kLodBudget * kBuffersPerAsset);
   EXPECT_EQ(registry.GetRegisteredResourceCount(), after_first);
   EXPECT_EQ(queue->submitted_batches, submissions);
   scene_renderer->OnStandaloneFrameStart(
@@ -542,7 +545,7 @@ NOLINT_TEST(SceneRendererShellProofSurfaceTest,
   scene_renderer->OnFrameStart(frame);
   complete_retired_frames();
   EXPECT_EQ(registry.GetRegisteredResourceCount(),
-    before - (kAssetCount * kBuffersPerAsset));
+    before - kBuffersPerScene - (kAssetCount * kBuffersPerAsset));
   EXPECT_EQ(queue->submitted_batches, submissions);
   EXPECT_EQ(graphics->buffer_log_.copies.size(), copies);
 }

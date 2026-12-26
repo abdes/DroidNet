@@ -232,7 +232,7 @@ struct alignas(16) ShadowReceiverFitInputs {
   ShaderVisibleIndex mask_uav { kInvalidShaderVisibleIndex };
   ShaderVisibleIndex draw_cull_records_srv { kInvalidShaderVisibleIndex };
   ShaderVisibleIndex draw_metadata_srv { kInvalidShaderVisibleIndex };
-  ShaderVisibleIndex worlds_srv { kInvalidShaderVisibleIndex };
+  ShaderVisibleIndex shape_rows_srv { kInvalidShaderVisibleIndex };
   std::uint32_t draw_count { 0U };
   //! The camera near plane: nearer receivers belong to the first cascade.
   float near_plane { 0.0F };
@@ -255,7 +255,7 @@ static_assert(offsetof(ShadowReceiverFitInputs, bounds_uav) == 160U);
 static_assert(offsetof(ShadowReceiverFitInputs, mask_uav) == 164U);
 static_assert(offsetof(ShadowReceiverFitInputs, draw_cull_records_srv) == 168U);
 static_assert(offsetof(ShadowReceiverFitInputs, draw_metadata_srv) == 172U);
-static_assert(offsetof(ShadowReceiverFitInputs, worlds_srv) == 176U);
+static_assert(offsetof(ShadowReceiverFitInputs, shape_rows_srv) == 176U);
 static_assert(offsetof(ShadowReceiverFitInputs, draw_count) == 180U);
 static_assert(offsetof(ShadowReceiverFitInputs, near_plane) == 184U);
 static_assert(offsetof(ShadowReceiverFitInputs, _pad0) == 188U);

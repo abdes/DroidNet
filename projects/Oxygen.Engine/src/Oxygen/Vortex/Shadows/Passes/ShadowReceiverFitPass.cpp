@@ -77,14 +77,38 @@ namespace {
   };
 
   constexpr auto kKernels = std::array<KernelSource, kKernelCount> {
-    KernelSource { kAnalysisShader, "VortexShadowReceiverClearCS" },
-    KernelSource { kAnalysisShader, "VortexShadowReceiverDepthCS" },
-    KernelSource { kAnalysisShader, "VortexShadowReceiverTranslucentCS" },
-    KernelSource { kAnalysisShader, "VortexShadowReceiverFitCS" },
-    KernelSource { kMaskShader, "VortexShadowReceiverMaskClearCS" },
-    KernelSource { kMaskShader, "VortexShadowReceiverMaskDepthCS" },
-    KernelSource { kMaskShader, "VortexShadowReceiverMaskTranslucentCS" },
-    KernelSource { kMaskShader, "VortexShadowReceiverMaskDilateCS" },
+    KernelSource {
+      .shader = kAnalysisShader,
+      .entry_point = "VortexShadowReceiverClearCS",
+    },
+    KernelSource {
+      .shader = kAnalysisShader,
+      .entry_point = "VortexShadowReceiverDepthCS",
+    },
+    KernelSource {
+      .shader = kAnalysisShader,
+      .entry_point = "VortexShadowReceiverTranslucentCS",
+    },
+    KernelSource {
+      .shader = kAnalysisShader,
+      .entry_point = "VortexShadowReceiverFitCS",
+    },
+    KernelSource {
+      .shader = kMaskShader,
+      .entry_point = "VortexShadowReceiverMaskClearCS",
+    },
+    KernelSource {
+      .shader = kMaskShader,
+      .entry_point = "VortexShadowReceiverMaskDepthCS",
+    },
+    KernelSource {
+      .shader = kMaskShader,
+      .entry_point = "VortexShadowReceiverMaskTranslucentCS",
+    },
+    KernelSource {
+      .shader = kMaskShader,
+      .entry_point = "VortexShadowReceiverMaskDilateCS",
+    },
   };
 
   auto BuildPipelineDesc(const Kernel kernel) -> graphics::ComputePipelineDesc
@@ -134,6 +158,33 @@ namespace {
 } // namespace
 
 struct ShadowReceiverFitPass::Impl {
+  //! What the CPU sends in each frame.
+  struct UploadBuffers {
+    explicit UploadBuffers(Renderer& renderer)
+      : inputs(observer_ptr { renderer.GetGraphics().get() },
+          renderer.GetStagingProvider(),
+          static_cast<std::uint32_t>(sizeof(ShadowReceiverFitInputs)),
+          observer_ptr { &renderer.GetInlineTransfersCoordinator() },
+          std::string { kDebugName } + ".Inputs")
+      , loose(observer_ptr { renderer.GetGraphics().get() },
+          renderer.GetStagingProvider(),
+          static_cast<std::uint32_t>(sizeof(ShadowCascadeBinding)),
+          observer_ptr { &renderer.GetInlineTransfersCoordinator() },
+          std::string { kDebugName } + ".LooseCascades")
+    {
+    }
+
+    auto OnFrameStart(
+      const frame::SequenceNumber sequence, const frame::Slot slot) -> void
+    {
+      inputs.OnFrameStart(sequence, slot);
+      loose.OnFrameStart(sequence, slot);
+    }
+
+    upload::TransientStructuredBuffer inputs;
+    upload::TransientStructuredBuffer loose;
+  };
+
   //! One view's fitted records, receiver bounds and masks.
   struct ViewState {
     vortex::internal::StructuredGpuBuffer records {
@@ -156,24 +207,17 @@ struct ShadowReceiverFitPass::Impl {
   {
   }
 
-  auto EnsureUploads() -> void
+  //! Makes them when they are needed for the first time.
+  auto EnsureUploads() -> UploadBuffers&
   {
-    if (inputs.has_value()) {
-      return;
+    if (uploads.has_value()) {
+      return *uploads;
     }
-    auto gfx = renderer->GetGraphics();
-    const auto transfers
-      = observer_ptr { &renderer->GetInlineTransfersCoordinator() };
-    inputs.emplace(observer_ptr { gfx.get() }, renderer->GetStagingProvider(),
-      static_cast<std::uint32_t>(sizeof(ShadowReceiverFitInputs)), transfers,
-      std::string { kDebugName } + ".Inputs");
-    loose.emplace(observer_ptr { gfx.get() }, renderer->GetStagingProvider(),
-      static_cast<std::uint32_t>(sizeof(ShadowCascadeBinding)), transfers,
-      std::string { kDebugName } + ".LooseCascades");
+    auto& made = uploads.emplace(*renderer);
     if (frame.has_value()) {
-      inputs->OnFrameStart(*frame, slot);
-      loose->OnFrameStart(*frame, slot);
+      made.OnFrameStart(*frame, slot);
     }
+    return made;
   }
 
   auto Pipeline(const Kernel kernel) -> const graphics::ComputePipelineDesc&
@@ -186,8 +230,7 @@ struct ShadowReceiverFitPass::Impl {
   }
 
   observer_ptr<Renderer> renderer;
-  std::optional<upload::TransientStructuredBuffer> inputs;
-  std::optional<upload::TransientStructuredBuffer> loose;
+  std::optional<UploadBuffers> uploads;
   std::optional<frame::SequenceNumber> frame;
   frame::Slot slot { frame::kInvalidSlot };
   std::array<std::optional<graphics::ComputePipelineDesc>, kKernelCount>
@@ -207,9 +250,8 @@ auto ShadowReceiverFitPass::OnFrameStart(
 {
   impl_->frame = sequence;
   impl_->slot = slot;
-  if (impl_->inputs.has_value()) {
-    impl_->inputs->OnFrameStart(sequence, slot);
-    impl_->loose->OnFrameStart(sequence, slot);
+  if (impl_->uploads.has_value()) {
+    impl_->uploads->OnFrameStart(sequence, slot);
   }
 }
 
@@ -227,7 +269,7 @@ auto ShadowReceiverFitPass::Record(graphics::CommandRecorder& recorder,
   }
   profiling::CpuProfileScope cpu_scope(
     "Vortex.Shadows.ReceiverFit", profiling::ProfileCategory::kPass);
-  impl_->EnsureUploads();
+  auto& uploads = impl_->EnsureUploads();
   const auto cascade_count = static_cast<std::uint32_t>(loose.size());
   auto& view = impl_->views[view_id];
   view.cascade_count = 0U;
@@ -238,7 +280,7 @@ auto ShadowReceiverFitPass::Record(graphics::CommandRecorder& recorder,
       view_id.get());
     return std::nullopt;
   }
-  const auto loose_records = impl_->loose->Allocate(cascade_count);
+  const auto loose_records = uploads.loose.Allocate(cascade_count);
   if (!loose_records.has_value() || !loose_records->srv.IsValid()
     || !loose_records->TryWriteRange(loose)) {
     LOG_F(WARNING, "{}: no upload space for the loose cascades of view {}",
@@ -259,11 +301,11 @@ auto ShadowReceiverFitPass::Record(graphics::CommandRecorder& recorder,
     .mask_uav = view.mask.GetUav(),
     .draw_cull_records_srv = prepared_frame.bindless_draw_cull_records_slot,
     .draw_metadata_srv = prepared_frame.bindless_draw_metadata_slot,
-    .worlds_srv = prepared_frame.bindless_worlds_slot,
+    .shape_rows_srv = prepared_frame.bindless_shape_rows_slot,
     .draw_count = draw_count,
     .near_plane = receivers.near_plane,
   };
-  const auto inputs = impl_->inputs->Allocate(1U);
+  const auto inputs = uploads.inputs.Allocate(1U);
   if (!inputs.has_value() || !inputs->srv.IsValid()
     || !inputs->TryWriteObject(record)) {
     LOG_F(WARNING, "{}: no upload space for the inputs of view {}", kDebugName,

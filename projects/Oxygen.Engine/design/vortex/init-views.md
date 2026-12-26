@@ -119,6 +119,10 @@ class InitViewsModule {
   std::unique_ptr<sceneprep::ScenePrepPipeline> scene_prep_;
   sceneprep::ScenePrepState scene_prep_state_;
 
+  // What is kept of each scene from frame to frame, as the rows of its shapes.
+  std::unordered_map<scene::Scene::LifetimeId,
+    std::unique_ptr<sceneprep::PreparedScene>> prepared_scenes_;
+
   // Per-view prepared-scene backing storage, reused across frames.
   struct PreparedSceneViewStorage;
   std::unordered_map<ViewId, PreparedSceneViewStorage> prepared_views_;
@@ -129,13 +133,14 @@ class InitViewsModule {
 
 ### 2.3 Ownership and Lifetime
 
-| Owner                                                            | Owned By                       | Lifetime                                                    |
-| ---------------------------------------------------------------- | ------------------------------ | ----------------------------------------------------------- |
-| `InitViewsModule`                                                | `SceneRenderer` (unique_ptr)   | Same as SceneRenderer                                       |
-| `ScenePrepPipeline`                                              | `InitViewsModule` (unique_ptr) | Same as InitViewsModule                                     |
-| `ScenePrepState`                                                 | `InitViewsModule`              | Persistent across frames                                    |
-| per-view prepared-scene storage                                  | `InitViewsModule`              | Reused across frames, isolated per view                     |
-| `ViewSceneState`: the level of detail a view shows of each shape | `InitViewsModule`              | Per `ViewId`, until `RemoveViewState`; nobody else reads it |
+| Owner                                                            | Owned By                       | Lifetime                                                               |
+| ---------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------- |
+| `InitViewsModule`                                                | `SceneRenderer` (unique_ptr)   | Same as SceneRenderer                                                  |
+| `ScenePrepPipeline`                                              | `InitViewsModule` (unique_ptr) | Same as InitViewsModule                                                |
+| `ScenePrepState`                                                 | `InitViewsModule`              | Persistent across frames                                               |
+| `PreparedScene`: the rows of the shapes of a scene               | `InitViewsModule`              | From the first frame in which the scene is drawn, until the scene ends |
+| per-view prepared-scene storage                                  | `InitViewsModule`              | Reused across frames, isolated per view                                |
+| `ViewSceneState`: the level of detail a view shows of each shape | `InitViewsModule`              | Per `ViewId`, until `RemoveViewState`; nobody else reads it            |
 
 ## 3. Data Flow and Dependencies
 
@@ -155,13 +160,11 @@ class InitViewsModule {
 | Motion-history / velocity auxiliary products | BasePassModule (opaque velocity), later stages                         | Published alongside the prepared-scene payload, keyed to prepared-frame indices / draw order and referencing explicit current/previous transform or deformation publication slots |
 | Culling statistics                           | DiagnosticsService (Phase 5)                                           | Optional Tracy counters                                                                                                                                                           |
 
-Transform publication is immutable for each prepared view. If later view
-preparation allocates or updates additional transform slots, `TransformUploader`
-invalidates its cached SRVs and publishes fresh current, previous and normal
-arrays through the existing transient buffers. Earlier prepared views retain
-their original SRVs. A once-per-frame upload cannot cover handles allocated
-after the first view's publication, even when retained CPU capacity masks the
-problem in later frames.
+The places of shapes are of the scene, and all of its views read the same rows.
+`PreparedScene` finds which of them changed before the first view is prepared.
+They are sent once, with the materials, when the last view is prepared and none
+is drawn. [Handling changes](../proposals/gpu-scene/handling-changes.md) has
+how. When it cannot be done, no view of the scene is drawn this time.
 
 ### 3.3 Sequence Diagram
 
@@ -170,14 +173,19 @@ SceneRenderer::OnRender(ctx)
   │
   ├─ InitViewsModule::Execute(ctx, scene_textures)
   │     │
+  │     ├─ PreparedScene::Prepare(frame_id)
+  │     │     └─ which shapes are new, different, gone or have stopped
+  │     │
   │     ├─ ScenePrepPipeline::BeginFrameCollection(scene, frame_id, persistent_state)
-  │     │     └─ one pass over the shapes of the scene + one frame-global motion-history resolution pass
+  │     │     └─ one pass over the shapes of the scene
   │     │
   │     ├─ for each published view:
   │     │     ├─ ScenePrepPipeline::PrepareView(scene, view, frame_id, persistent_state)
   │     │     ├─ per-view frustum / LOD refinement over cached candidates only
   │     │     ├─ ScenePrepPipeline::FinalizeView(persistent_state)
   │     │     └─ Publish PreparedSceneFrame for the view
+  │     │
+  │     ├─ UploadRows(): the materials and places that changed, for all views
   │     │
   │     └─ Publish optional per-view auxiliary motion / velocity products
   │

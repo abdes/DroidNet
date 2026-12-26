@@ -211,7 +211,7 @@ struct ShadowReceiverFitInputs
     uint mask_uav;
     uint draw_cull_records_srv;
     uint draw_metadata_srv;
-    uint worlds_srv;
+    uint shape_rows_srv;
     uint draw_count;
     // The camera near plane: nearer receivers belong to the first cascade.
     float near_plane;
@@ -229,7 +229,7 @@ static ShadowReceiverFitInputs MakeInvalidShadowReceiverFitInputs()
     value.mask_uav = K_INVALID_BINDLESS_INDEX;
     value.draw_cull_records_srv = K_INVALID_BINDLESS_INDEX;
     value.draw_metadata_srv = K_INVALID_BINDLESS_INDEX;
-    value.worlds_srv = K_INVALID_BINDLESS_INDEX;
+    value.shape_rows_srv = K_INVALID_BINDLESS_INDEX;
     return value;
 }
 

@@ -13,6 +13,7 @@
 #include "Vortex/Contracts/Draw/DrawFrameBindings.hlsli"
 #include "Vortex/Contracts/Draw/DrawMetadata.hlsli"
 #include "Vortex/Contracts/Draw/VelocityPublications.hlsli"
+#include "Vortex/Contracts/Draw/ShapeRows.hlsli"
 #include "Vortex/Contracts/Draw/Vertex.hlsli"
 #include "Vortex/Shared/MaskedAlphaTest.hlsli"
 #include "Vortex/Contracts/Draw/MeshPosition.hlsli"
@@ -76,13 +77,11 @@ ContactShadowCasterDepthVSOutput VortexContactShadowCasterDepthVS(
         = BX_LoadVertex(metadata.vertex_buffer_index, actual_vertex_index);
     output.uv = float4(vertex.texcoord, vertex.texcoord1);
 
-    float4x4 world_matrix;
-    if (!BX_TryLoadInstanceWorldMatrix(
-            draw_bindings.current_worlds_slot, draw_bindings.instance_data_slot,
-            metadata, instance_id, world_matrix)) {
+    ShapeRow shape;
+    if (!TryLoadInstanceShape(draw_bindings, metadata, instance_id, shape)) {
         return output;
     }
-    output.position = ComputeMeshClipPosition(world_matrix, vertex.position,
+    output.position = ComputeMeshClipPosition(shape.world, vertex.position,
         ResolveDrawWorldOffset(draw_bindings, draw_index),
         pass_constants.view_matrix, pass_constants.projection_matrix);
     return output;

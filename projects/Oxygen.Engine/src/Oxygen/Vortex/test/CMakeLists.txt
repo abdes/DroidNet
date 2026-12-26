@@ -418,13 +418,6 @@ m_gtest_program(
 )
 
 m_gtest_program(
-  TransformUploader
-  SOURCES
-    "Fakes/Graphics.h"
-    "Resources/TransformUploader_test.cpp"
-)
-
-m_gtest_program(
   DrawMetadataEmitter
   SOURCES
     "Fakes/Graphics.h"
@@ -452,15 +445,18 @@ m_gtest_program(
   ScenePrep
   SOURCES
     "Fakes/Graphics.h"
+    "Fakes/StagingProvider.h"
     "ScenePrep/ScenePrepHelpers.h"
     "Fixtures/ScenePrepTestFixture.h"
     "ScenePrep/CollectionConfig_test.cpp"
     "ScenePrep/EmitPerVisibleSubmesh_test.cpp"
-    "ScenePrep/ExtractionPreFilter_test.cpp"
     "ScenePrep/MeshResolver_test.cpp"
+    "ScenePrep/PreparedScene_test.cpp"
     "ScenePrep/RenderItemProto_test.cpp"
     "ScenePrep/ScenePrepPipeline_collection_test.cpp"
+    "ScenePrep/ShapeRows_test.cpp"
     "ScenePrep/SubMeshVisibilityFilter_test.cpp"
+    "ScenePrep/VisibleShapeFilter_test.cpp"
 )
 
 # Production exposure compute against controlled RGBA32 inputs on native D3D12.
@@ -545,6 +541,7 @@ if(WIN32)
       "Exposure/SceneLifecycle_test.cpp"
       "Exposure/ScenePrecision_test.cpp"
       "Exposure/ScenePreparation_test.cpp"
+      "Exposure/ShapeRows_test.cpp"
       "Exposure/SceneSharing_test.cpp"
       "Exposure/Sharing_test.cpp"
       "Exposure/SkyRadiance_test.cpp"

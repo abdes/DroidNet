@@ -32,6 +32,8 @@ struct ResidencyStats {
   std::uint64_t added { 0U };
   std::uint64_t evicted { 0U };
   std::uint64_t sent_bytes { 0U };
+
+  OXGN_VRTX_API auto operator+=(const ResidencyStats& other) -> ResidencyStats&;
 };
 
 OXGN_VRTX_NDAPI auto to_string(const ResidencyStats& stats) -> std::string;

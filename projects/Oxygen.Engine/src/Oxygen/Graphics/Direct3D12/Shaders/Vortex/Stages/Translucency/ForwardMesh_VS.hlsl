@@ -19,6 +19,7 @@
 #include "Vortex/Contracts/Draw/DrawMetadata.hlsli"
 #include "Vortex/Contracts/Draw/MeshPosition.hlsli"
 #include "Vortex/Contracts/Draw/MaterialShadingConstants.hlsli"
+#include "Vortex/Contracts/Draw/ShapeRows.hlsli"
 #include "Vortex/Contracts/Draw/Vertex.hlsli"
 
 #include "Core/Bindless/BindlessHelpers.hlsl"
@@ -63,22 +64,15 @@ VSOutput VS(uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID,
     const Vertex vertex = BX_LoadVertex(
         meta.vertex_buffer_index, BX_ResolveVertexIndex(meta, vertexID));
 
-    uint transform_index = 0u;
-    float4x4 world_matrix;
-    float4x4 normal_transform;
-    if (!BX_TryResolveTransformIndex(
-            meta, draw_bindings.instance_data_slot, instanceID, transform_index)
-        || !BX_TryLoadMatrix(
-            draw_bindings.current_worlds_slot, transform_index, world_matrix)
-        || !BX_TryLoadMatrix(draw_bindings.normal_matrices_slot,
-            transform_index, normal_transform)) {
-        ReportGpuDebugInvalidBindless(draw_bindings.current_worlds_slot);
+    ShapeRow shape;
+    if (!TryLoadInstanceShape(draw_bindings, meta, instanceID, shape)) {
+        ReportGpuDebugInvalidBindless(draw_bindings.shape_rows_slot);
         return output;
     }
-    const float4 world_pos = ComputeMeshWorldPosition(world_matrix,
+    const float4 world_pos = ComputeMeshWorldPosition(shape.world,
         vertex.position, ResolveDrawWorldOffset(draw_bindings, draw_index));
-    const float3x3 normal_mat = (float3x3)normal_transform;
-    const float3x3 world_3x3 = (float3x3)world_matrix;
+    const float3x3 normal_mat = (float3x3)shape.normals;
+    const float3x3 world_3x3 = (float3x3)shape.world;
     float3 n_ws = SafeNormalize(mul(normal_mat, vertex.normal));
     // Tangent-space basis (TBN): transform tangent/bitangent as direction
     // vectors with the world matrix, then orthonormalize here so the pixel

@@ -6,6 +6,7 @@
 
 #include "Vortex/Contracts/Draw/DrawHelpers.hlsli"
 #include "Vortex/Contracts/Draw/DrawMetadata.hlsli"
+#include "Vortex/Contracts/Draw/ShapeRows.hlsli"
 #include "Vortex/Contracts/Draw/Vertex.hlsli"
 #include "Vortex/Contracts/View/ViewConstants.hlsli"
 #include "Vortex/Contracts/Draw/MeshPosition.hlsli"
@@ -65,28 +66,9 @@ BasePassGBufferVSOutput BasePassGBufferVS(
     const Vertex vertex
         = BX_LoadVertex(metadata.vertex_buffer_index, actual_vertex_index);
 
-    float4x4 world_matrix;
-    if (!BX_TryLoadInstanceWorldMatrix(
-            draw_bindings.current_worlds_slot, draw_bindings.instance_data_slot,
-            metadata, instance_id, world_matrix)) {
-        ReportGpuDebugInvalidBindless(draw_bindings.current_worlds_slot);
-        return output;
-    }
-    float4x4 previous_world_matrix;
-    if (!BX_TryLoadInstanceWorldMatrix(
-            draw_bindings.previous_worlds_slot, draw_bindings.instance_data_slot,
-            metadata, instance_id, previous_world_matrix)) {
-        ReportGpuDebugInvalidBindless(draw_bindings.previous_worlds_slot);
-        return output;
-    }
-    uint transform_index = 0u;
-    float4x4 normal_transform;
-    if (!BX_TryResolveTransformIndex(
-            metadata, draw_bindings.instance_data_slot, instance_id,
-            transform_index)
-        || !BX_TryLoadMatrix(draw_bindings.normal_matrices_slot,
-            transform_index, normal_transform)) {
-        ReportGpuDebugInvalidBindless(draw_bindings.normal_matrices_slot);
+    ShapeRow shape;
+    if (!TryLoadInstanceShape(draw_bindings, metadata, instance_id, shape)) {
+        ReportGpuDebugInvalidBindless(draw_bindings.shape_rows_slot);
         return output;
     }
     VelocityDrawMetadata velocity_metadata = MakeInvalidVelocityDrawMetadata();
@@ -97,18 +79,18 @@ BasePassGBufferVSOutput BasePassGBufferVS(
         return output;
     }
 
-    const float3x3 normal_matrix = (float3x3)normal_transform;
+    const float3x3 normal_matrix = (float3x3)shape.normals;
 
-    const float3x3 world_basis = (float3x3)world_matrix;
+    const float3x3 world_basis = (float3x3)shape.world;
     const float3 current_material_wpo_offset
         = ResolveCurrentMaterialWpoOffset(draw_bindings, velocity_metadata);
     const float3 previous_material_wpo_offset
         = ResolvePreviousMaterialWpoOffset(draw_bindings, velocity_metadata);
     float4 world_position
-        = mul(world_matrix, float4(vertex.position, 1.0f));
+        = mul(shape.world, float4(vertex.position, 1.0f));
     world_position.xyz += current_material_wpo_offset;
     float4 previous_world_position
-        = mul(previous_world_matrix, float4(vertex.position, 1.0f));
+        = mul(shape.last_world, float4(vertex.position, 1.0f));
     previous_world_position.xyz += previous_material_wpo_offset;
     float4 previous_view_position
         = mul(view_history.previous_view_matrix, previous_world_position);
@@ -137,7 +119,7 @@ BasePassGBufferVSOutput BasePassGBufferVS(
     const float3 world_bitangent
         = SafeNormalize(bitangent_from_cross * handedness);
 
-    output.position = ComputeMeshClipPosition(world_matrix, vertex.position,
+    output.position = ComputeMeshClipPosition(shape.world, vertex.position,
         current_material_wpo_offset, view_matrix, projection_matrix);
     output.current_clip_position = output.position;
     output.previous_clip_position = mul(

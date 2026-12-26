@@ -80,7 +80,7 @@ void ShadowSidesFindCS(uint3 dispatch_id : SV_DispatchThreadID)
         on_all_sides = (record.flags & DRAW_CULL_ALWAYS_VISIBLE) != 0u;
     }
     const float4x4 world = LoadDrawCullWorld(draws.draw_metadata_slot,
-        draws.current_worlds_slot, record, caster.draw_index);
+        draws.shape_rows_slot, record, caster.draw_index);
     if (!on_all_sides && !Reaches(light.reach, world, record)) {
         return;
     }

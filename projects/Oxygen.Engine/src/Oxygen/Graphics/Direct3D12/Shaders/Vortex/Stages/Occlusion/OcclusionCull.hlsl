@@ -78,7 +78,7 @@ float4x4 DrawWorld(
     OcclusionCullPassConstants c, DrawCullRecord record, uint draw_index)
 {
     return LoadDrawCullWorld(
-        c.draw_metadata_srv, c.worlds_srv, record, draw_index);
+        c.draw_metadata_srv, c.shape_rows_srv, record, draw_index);
 }
 
 // Draws the box of a draw in the frustum as GPU debug lines: green when

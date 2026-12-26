@@ -100,7 +100,7 @@ auto ScenePrepPipeline::BeginFrameCollection(const scene::Scene& scene,
               .receive_shadows = item.ReceivesShadows(),
               .world_transform = item.GetWorldTransform(),
               .geometry = item.Geometry(),
-              .transform_handle = item.GetTransformHandle(),
+              .shape = item.GetShape(),
             });
           prep_state_->AddFilteredSceneNode(&node_impl);
         }

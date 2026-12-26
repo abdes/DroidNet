@@ -83,7 +83,6 @@
 #include <Oxygen/Vortex/Internal/PreviousViewHistoryCache.h>
 #include <Oxygen/Vortex/Internal/RenderContextMaterializer.h>
 #include <Oxygen/Vortex/Internal/RenderContextPool.h>
-#include <Oxygen/Vortex/Internal/RigidTransformHistoryCache.h>
 #include <Oxygen/Vortex/Internal/SurfaceLayers.h>
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/PostProcess/Passes/ExposurePass.h>
@@ -1232,8 +1231,6 @@ Renderer::Renderer(std::weak_ptr<Graphics> graphics, RendererConfig config,
     observer_ptr { gpu_timeline_profiler_.get() });
   render_context_pool_
     = std::make_unique<internal::BasicRenderContextPool<RenderContext>>();
-  rigid_transform_history_cache_
-    = std::make_unique<internal::RigidTransformHistoryCache>();
   deformation_history_cache_
     = std::make_unique<internal::DeformationHistoryCache>();
   previous_view_history_cache_
@@ -1492,8 +1489,8 @@ auto Renderer::RegisterCommands(
     .name = std::string { kCommandVortexResidencyStats },
     .label = "Residency Statistics",
     .help
-    = "Tell which textures, materials and meshes are on the GPU, and what "
-      "was sent there",
+    = "Tell which textures, materials, meshes and places of shapes are on the "
+      "GPU, and what was sent there",
     .flags = commands::CommandFlags::kDevOnly,
     .handler = [this](const commands::CommandArgs&,
                  const commands::CommandContext&) -> commands::CommandResult {
@@ -1520,6 +1517,9 @@ auto Renderer::ReportResidency() const -> commands::CommandResult
   }
   if (geometry_residency_ != nullptr) {
     add("meshes", geometry_residency_->GetStats());
+  }
+  if (scene_renderer_ != nullptr) {
+    add("shapes", scene_renderer_->GetShapeStats());
   }
   return commands::CommandResult::Success(
     fmt::format("{}", fmt::join(lines, "\n")), std::move(data));
@@ -1684,12 +1684,8 @@ namespace {
     return DrawFrameBindings {
       .draw_metadata_slot
       = BindlessDrawMetadataSlot { prepared_frame.bindless_draw_metadata_slot },
-      .current_worlds_slot
-      = BindlessWorldsSlot { prepared_frame.bindless_worlds_slot },
-      .previous_worlds_slot
-      = BindlessWorldsSlot { prepared_frame.bindless_previous_worlds_slot },
-      .normal_matrices_slot
-      = BindlessNormalsSlot { prepared_frame.bindless_normals_slot },
+      .shape_rows_slot
+      = BindlessShapeRowsSlot { prepared_frame.bindless_shape_rows_slot },
       .material_shading_constants_slot = BindlessMaterialShadingConstantsSlot {
         prepared_frame.bindless_material_shading_slot,
       },
@@ -1720,8 +1716,6 @@ namespace {
         prepared_frame.bindless_draw_cull_records_slot,
       },
       ._pad0 = 0U,
-      ._pad1 = 0U,
-      ._pad2 = 0U,
     };
   }
 } // namespace
@@ -2040,7 +2034,6 @@ auto Renderer::OnFrameStart(observer_ptr<engine::FrameContext> context) -> void
 
   frame_slot_ = context->GetFrameSlot();
   frame_seq_num_ = context->GetFrameSequenceNumber().get();
-  rigid_transform_history_cache_->BeginFrame(frame_seq_num_);
   deformation_history_cache_->BeginFrame(frame_seq_num_,
     observer_ptr<const scene::Scene> { context->GetScene().get() });
   previous_view_history_cache_->BeginFrame(frame_seq_num_,
@@ -2431,7 +2424,6 @@ auto Renderer::OnFrameEnd(observer_ptr<engine::FrameContext> context) -> void
   if (diagnostics_service_ != nullptr) {
     diagnostics_service_->EndFrame();
   }
-  rigid_transform_history_cache_->EndFrame();
   deformation_history_cache_->EndFrame();
   previous_view_history_cache_->EndFrame();
   resolved_views_.clear();

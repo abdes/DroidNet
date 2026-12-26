@@ -137,7 +137,7 @@ public:
         item.SetReceiveShadows(cached->receive_shadows);
         item.SetWorldTransform(cached->world_transform);
         item.SetGeometry(cached->geometry);
-        item.SetTransformHandle(cached->transform_handle);
+        item.SetShape(cached->shape);
         seeded_from_frame_cache = true;
       }
     }
@@ -146,15 +146,6 @@ public:
       if (!seeded_from_frame_cache) {
         if (!run_stage("pre_filter",
               [&]() -> auto { collection_.pre_filter(*ctx, state, item); })) {
-          return;
-        }
-      }
-    }
-    if constexpr (CollectionCfg::has_transform_resolve) {
-      if (!item.GetTransformHandle().IsValid()) {
-        if (!run_stage("transform_resolve", [&]() -> auto {
-              collection_.transform_resolve(*ctx, state, item);
-            })) {
           return;
         }
       }
@@ -199,10 +190,6 @@ public:
 
   auto FinalizeImpl(ScenePrepState& state) -> void override
   {
-    if constexpr (FinalizationCfg::has_transform_upload) {
-      finalization_.transform_upload(state);
-    }
-
     // Draw metadata emission per retained item
     if constexpr (FinalizationCfg::has_draw_md_emit) {
       for (const auto& item : state.RetainedItems()) {

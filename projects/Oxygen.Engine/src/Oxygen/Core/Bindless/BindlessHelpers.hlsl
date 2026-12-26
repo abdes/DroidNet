@@ -19,7 +19,6 @@
 //   // (e.g., via scene/draw constants or root constants). They point to buffers in
 //   // the ResourceDescriptorHeap.
 //   uint draw_metadata_buffer_slot   = /* engine-provided SRV slot for DrawMetadata buffer */ 0;
-//   uint transforms_buffer_slot      = /* engine-provided SRV slot for world matrices   */ 0;
 //
 //   DrawMetadata meta;
 //   if (!BX_LoadDrawMetadata(draw_metadata_buffer_slot, g_DrawIndex, meta)) {
@@ -27,10 +26,6 @@
 //   }
 //   uint vIdx = BX_ResolveVertexIndex(meta, SV_VertexID);
 //   BX_VERTEX_TYPE v = BX_LoadVertex(meta.vertex_buffer_index, vIdx);
-//   float4x4 world;
-//   if (!BX_TryLoadMatrix(transforms_buffer_slot, meta.transform_index, world)) {
-//       // Drop the draw.
-//   }
 //
 //   // Sample a texture via SM 6.6 descriptor heap (example)
 //   // Indices provided by the engine are already global within the descriptor table.
@@ -129,56 +124,6 @@ static inline BX_VERTEX_TYPE BX_LoadVertex(uint vertexBufferIndex, uint vertexIn
 {
     StructuredBuffer<BX_VERTEX_TYPE> vb = ResourceDescriptorHeap[vertexBufferIndex];
     return vb[vertexIndex];
-}
-
-// Load matrix `index` of a matrix buffer; false when the slot is missing,
-// outside the global SRV domain, or the index is out of bounds. Callers drop
-// the draw: there is no meaningful default transform.
-static inline bool BX_TryLoadMatrix(uint slot, uint index, out float4x4 value)
-{
-    value = (float4x4)0;
-    if (!BX_IsGlobalSrvSlot(slot)) { return false; }
-    StructuredBuffer<float4x4> matrices = ResourceDescriptorHeap[slot];
-    uint count = 0u;
-    uint stride = 0u;
-    matrices.GetDimensions(count, stride);
-    if (index >= count) { return false; }
-    value = matrices[index];
-    return true;
-}
-
-// Resolve the transform index of one instance. Instanced draws
-// (instance_count > 1) read it from the instance data buffer and fail without
-// one; single-instance draws use meta.transform_index.
-static inline bool BX_TryResolveTransformIndex(const DrawMetadata meta,
-                                               uint instanceDataSlot,
-                                               uint instanceID,
-                                               out uint transformIndex)
-{
-    transformIndex = meta.transform_index;
-    if (meta.instance_count <= 1u) { return true; }
-    if (!BX_IsGlobalSrvSlot(instanceDataSlot)) { return false; }
-    StructuredBuffer<uint> instance_data = ResourceDescriptorHeap[instanceDataSlot];
-    uint count = 0u;
-    uint stride = 0u;
-    instance_data.GetDimensions(count, stride);
-    const uint entry = meta.instance_metadata_offset + instanceID;
-    if (entry >= count) { return false; }
-    transformIndex = instance_data[entry];
-    return true;
-}
-
-// Load the world matrix of one instance; false when it cannot be resolved.
-static inline bool BX_TryLoadInstanceWorldMatrix(uint transformsSlot,
-                                                 uint instanceDataSlot,
-                                                 const DrawMetadata meta,
-                                                 uint instanceID,
-                                                 out float4x4 world)
-{
-    world = (float4x4)0;
-    uint transform_index = 0u;
-    return BX_TryResolveTransformIndex(meta, instanceDataSlot, instanceID, transform_index)
-        && BX_TryLoadMatrix(transformsSlot, transform_index, world);
 }
 
 // Shader Model 6.6 bindless accessors (optional)

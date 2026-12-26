@@ -22,39 +22,35 @@
 #include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Data/MaterialAsset.h>
 #include <Oxygen/Scene/Types/Flags.h>
-#include <Oxygen/Vortex/Resources/TransformUploader.h>
 #include <Oxygen/Vortex/ScenePrep/Concepts.h>
 #include <Oxygen/Vortex/ScenePrep/RenderItemProto.h>
 #include <Oxygen/Vortex/ScenePrep/ScenePrepContext.h>
 #include <Oxygen/Vortex/ScenePrep/Types.h>
 #include <Oxygen/Vortex/ScenePrep/ViewSceneState.h>
+#include <Oxygen/Vortex/Types/ShapeIndex.h>
 
 namespace oxygen::vortex::sceneprep {
 
-//! Pre-filter applied to RenderItemProto objects to identify renderable ones.
+//! Takes the shapes of a scene that can be seen, for its views.
 /*!
- Validates effective node visibility and seeds the prototype (`item`) with
- stable per-item data required by later extractors:
- - visibility/casting/receiving shadow flags
- - geometry reference from the node's renderable
- - world transform matrix
+ It gives the item what is the same for all views:
+ - whether it casts and receives shadows
+ - its geometry
+ - where it is, and its row in `ShapeRows`
 
- If the node is not effectively visible, the item is marked dropped.
-
- Notes:
- - Presence of Renderable/Transform is guaranteed by `RenderItemProto` binding
-   to a valid `SceneNodeImpl`.
+ A shape that is not effectively visible is dropped. So is one that was added
+ after the update of the scene: it has no row, and is drawn in the next frame.
 
  @param ctx Scene preparation context (unused).
- @param state Scene preparation state (unused).
+ @param state Knows the scene that was prepared.
  @param item Item to inspect and seed.
 
  ### Performance Characteristics
  - Time Complexity: O(1)
  - Memory: O(1)
 */
-inline auto ExtractionPreFilter(const ScenePrepContext& /*ctx*/,
-  ScenePrepState& /*state*/, RenderItemProto& item) noexcept -> void
+inline auto VisibleShapeFilter(const ScenePrepContext& /*ctx*/,
+  const ScenePrepState& state, RenderItemProto& item) noexcept -> void
 {
   using enum scene::SceneNodeFlags;
 
@@ -67,6 +63,11 @@ inline auto ExtractionPreFilter(const ScenePrepContext& /*ctx*/,
     item.MarkDropped();
     return;
   }
+  const auto shape = state.FindShape(item.GetNodeHandle());
+  if (shape == kInvalidShapeIndex && state.HasPreparedScene()) {
+    item.MarkDropped();
+    return;
+  }
 
   // TODO(engine): Support renderables without geometry.
   // Future Enhancement: Some items should have renderable component but not
@@ -76,44 +77,9 @@ inline auto ExtractionPreFilter(const ScenePrepContext& /*ctx*/,
   item.SetReceiveShadows(item.Flags().GetEffectiveValue(kReceivesShadows));
   item.SetGeometry(item.Renderable().GetGeometry());
   item.SetWorldTransform(item.Transform().GetWorldMatrix());
+  item.SetShape(shape);
 }
-static_assert(RenderItemDataExtractor<decltype(ExtractionPreFilter)>);
-
-//! Resolve or allocate stable transform handle (after pre-filter flags).
-/*! Allocates a stable handle in TransformManager for the item's world
-    transform and stores it on the prototype for downstream use. */
-inline auto TransformResolveStage(const ScenePrepContext& ctx,
-  const ScenePrepState& state, RenderItemProto& item) noexcept -> void
-{
-  if (item.IsDropped()) {
-    return;
-  }
-  // Fix for double allocation: Only resolve transforms during View-Phase.
-  // This prevents allocating a "ghost" slot during Frame-Phase that is never
-  // used.
-  if (!ctx.HasView()) {
-    return;
-  }
-
-  // Integrate TransformUploader: assign deduplicated handle for world
-  // transform.
-  auto uploader = state.GetTransformUploader();
-  if (uploader) {
-    auto previous_world = item.GetWorldTransform();
-    if (const auto history = state.GetRigidTransformHistory();
-      history != nullptr) {
-      const auto snapshot
-        = history->TouchCurrent(item.GetNodeHandle(), item.GetWorldTransform());
-      previous_world = snapshot.previous_world;
-    }
-    const auto handle
-      = uploader->GetOrAllocate(item.GetWorldTransform(), previous_world);
-    item.SetTransformHandle(handle);
-  } else {
-    item.SetTransformHandle(kInvalidTransformHandle);
-  }
-}
-static_assert(RenderItemDataExtractor<decltype(TransformResolveStage)>);
+static_assert(RenderItemDataExtractor<decltype(VisibleShapeFilter)>);
 
 //! The LOD that the view of `ctx` shows of a shape from now on.
 /*!
@@ -168,7 +134,7 @@ static_assert(RenderItemDataExtractor<decltype(TransformResolveStage)>);
  - Time Complexity: O(1)
  - Memory: O(1)
 
- @see SelectViewLod, ExtractionPreFilter, SubMeshVisibilityFilter
+ @see SelectViewLod, VisibleShapeFilter, SubMeshVisibilityFilter
 */
 inline auto MeshResolver(const ScenePrepContext& ctx,
   [[maybe_unused]] ScenePrepState& state, RenderItemProto& item) noexcept
@@ -319,7 +285,7 @@ static_assert(RenderItemDataExtractor<decltype(SubMeshVisibilityFilter)>);
  node's renderable first, then falling back to the mesh's submesh material,
  and finally to the default material.
 
- Prerequisites: `ExtractionPreFilter`, `MeshResolver`, and
+ Prerequisites: `VisibleShapeFilter`, `MeshResolver`, and
  `SubMeshVisibilityFilter` must have populated geometry, transform, active LOD,
  and visible submesh indices.
 
@@ -331,7 +297,7 @@ static_assert(RenderItemDataExtractor<decltype(SubMeshVisibilityFilter)>);
  - Time Complexity: O(S) material lookups per mesh LOD
  - Memory: O(1) amortized per emitted item
 
- @see ExtractionPreFilter, MeshResolver, SubMeshVisibilityFilter
+ @see VisibleShapeFilter, MeshResolver, SubMeshVisibilityFilter
 */
 inline auto EmitPerVisibleSubmesh(const ScenePrepContext& ctx,
   ScenePrepState& state, RenderItemProto& item) noexcept -> void
@@ -422,7 +388,7 @@ inline auto EmitPerVisibleSubmesh(const ScenePrepContext& ctx,
       .world_bounding_sphere = world_bound,
       .world_transform = item.GetWorldTransform(),
       .sort_distance2 = sort_distance2,
-      .transform_handle = item.GetTransformHandle(),
+      .shape = item.GetShape(),
       .cast_shadows = item.CastsShadows()
         && item.Renderable().SubmeshCastsShadows(lod, submesh),
       .receive_shadows = item.ReceivesShadows(),

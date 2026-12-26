@@ -13,20 +13,21 @@
 #include <cstdint>
 #include <type_traits>
 
+#include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 
 #include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Vortex/Types/BindlessSlots.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
+#include <Oxygen/Vortex/Types/ShapeIndex.h>
 
 namespace oxygen::vortex {
 
 //! Bindless draw-system routing record of one view.
 struct alignas(16) DrawFrameBindings {
   BindlessDrawMetadataSlot draw_metadata_slot {};
-  BindlessWorldsSlot current_worlds_slot {};
-  BindlessWorldsSlot previous_worlds_slot {};
-  BindlessNormalsSlot normal_matrices_slot {};
+  //! One ShapeRow for each shape of the scene.
+  BindlessShapeRowsSlot shape_rows_slot {};
   BindlessMaterialShadingConstantsSlot material_shading_constants_slot {};
   BindlessProceduralGridMaterialConstantsSlot
     procedural_grid_material_constants_slot {};
@@ -41,37 +42,48 @@ struct alignas(16) DrawFrameBindings {
   //! One DrawCullRecord per draw, in draw-metadata order.
   BindlessDrawCullRecordsSlot cull_records_slot {};
   std::uint32_t _pad0 { 0U };
-  std::uint32_t _pad1 { 0U };
-  std::uint32_t _pad2 { 0U };
 };
 
 static_assert(std::is_standard_layout_v<DrawFrameBindings>);
 static_assert(std::is_trivially_copyable_v<DrawFrameBindings>);
-static_assert(sizeof(DrawFrameBindings) == 64U);
+static_assert(sizeof(DrawFrameBindings) == 48U);
 static_assert(alignof(DrawFrameBindings) == 16U);
 static_assert(offsetof(DrawFrameBindings, draw_metadata_slot) == 0U);
-static_assert(offsetof(DrawFrameBindings, current_worlds_slot) == 4U);
-static_assert(offsetof(DrawFrameBindings, previous_worlds_slot) == 8U);
-static_assert(offsetof(DrawFrameBindings, normal_matrices_slot) == 12U);
+static_assert(offsetof(DrawFrameBindings, shape_rows_slot) == 4U);
 static_assert(
-  offsetof(DrawFrameBindings, material_shading_constants_slot) == 16U);
+  offsetof(DrawFrameBindings, material_shading_constants_slot) == 8U);
 static_assert(
-  offsetof(DrawFrameBindings, procedural_grid_material_constants_slot) == 20U);
-static_assert(offsetof(DrawFrameBindings, instance_data_slot) == 24U);
-static_assert(offsetof(DrawFrameBindings, current_material_wpo_slot) == 28U);
-static_assert(offsetof(DrawFrameBindings, previous_material_wpo_slot) == 32U);
+  offsetof(DrawFrameBindings, procedural_grid_material_constants_slot) == 12U);
+static_assert(offsetof(DrawFrameBindings, instance_data_slot) == 16U);
+static_assert(offsetof(DrawFrameBindings, current_material_wpo_slot) == 20U);
+static_assert(offsetof(DrawFrameBindings, previous_material_wpo_slot) == 24U);
 static_assert(
-  offsetof(DrawFrameBindings, current_motion_vector_status_slot) == 36U);
+  offsetof(DrawFrameBindings, current_motion_vector_status_slot) == 28U);
 static_assert(
-  offsetof(DrawFrameBindings, previous_motion_vector_status_slot) == 40U);
-static_assert(offsetof(DrawFrameBindings, velocity_draw_metadata_slot) == 44U);
-static_assert(offsetof(DrawFrameBindings, cull_records_slot) == 48U);
-static_assert(offsetof(DrawFrameBindings, _pad0) == 52U);
-static_assert(offsetof(DrawFrameBindings, _pad1) == 56U);
-static_assert(offsetof(DrawFrameBindings, _pad2) == 60U);
+  offsetof(DrawFrameBindings, previous_motion_vector_status_slot) == 32U);
+static_assert(offsetof(DrawFrameBindings, velocity_draw_metadata_slot) == 36U);
+static_assert(offsetof(DrawFrameBindings, cull_records_slot) == 40U);
+static_assert(offsetof(DrawFrameBindings, _pad0) == 44U);
+
+//! Where a shape is. Its scene has one row for it, which all views share
+//! and which is only written when something of it changes.
+struct ShapeRow {
+  glm::mat4 world { 1.0F };
+  //! Where it was in the last frame. The same as `world` when it has no motion.
+  glm::mat4 last_world { 1.0F };
+  //! Turns normals into the world: the inverse transpose of the upper 3x3.
+  glm::mat4 normals { 1.0F };
+};
+
+static_assert(std::is_standard_layout_v<ShapeRow>);
+static_assert(std::is_trivially_copyable_v<ShapeRow>);
+static_assert(sizeof(ShapeRow) == 192U);
+static_assert(offsetof(ShapeRow, world) == 0U);
+static_assert(offsetof(ShapeRow, last_world) == 64U);
+static_assert(offsetof(ShapeRow, normals) == 128U);
 
 //! Per-draw metadata: geometry buffers, draw configuration and the
-//! transform, instance and material indirections of one draw.
+//! shape, instance and material indirections of one draw.
 //! Populated on the CPU; shaders read it through
 //! DrawFrameBindings::draw_metadata_slot. 64 bytes, so a 16-byte aligned
 //! staging offset is always a multiple of the stride.
@@ -94,16 +106,15 @@ struct DrawMetadata {
   std::uint32_t vertex_count { 0U };
   //! Stable MaterialRegistry handle (0 sentinel).
   std::uint32_t material_handle { 0U };
-  //! Index into the world and normal transform arrays.
-  std::uint32_t transform_index { 0U };
+  //! The ShapeRow of its shape.
+  ShapeIndex shape_index {};
   //! Bindless index of the instance metadata buffer.
   std::uint32_t instance_metadata_buffer_index { 0U };
   //! Offset into the instance metadata buffer.
   std::uint32_t instance_metadata_offset { 0U };
   //! Pass mask.
   PassMask flags {};
-  //! Transform-handle generation, for stable primitive identity.
-  std::uint32_t transform_generation { 0U };
+  std::uint32_t _pad0 { 0U };
   //! Stable submesh id within the geometry asset.
   std::uint32_t submesh_index { 0U };
   //! DrawPrimitiveFlagBits.
@@ -122,11 +133,11 @@ static_assert(offsetof(DrawMetadata, instance_count) == 20U);
 static_assert(offsetof(DrawMetadata, index_count) == 24U);
 static_assert(offsetof(DrawMetadata, vertex_count) == 28U);
 static_assert(offsetof(DrawMetadata, material_handle) == 32U);
-static_assert(offsetof(DrawMetadata, transform_index) == 36U);
+static_assert(offsetof(DrawMetadata, shape_index) == 36U);
 static_assert(offsetof(DrawMetadata, instance_metadata_buffer_index) == 40U);
 static_assert(offsetof(DrawMetadata, instance_metadata_offset) == 44U);
 static_assert(offsetof(DrawMetadata, flags) == 48U);
-static_assert(offsetof(DrawMetadata, transform_generation) == 52U);
+static_assert(offsetof(DrawMetadata, _pad0) == 52U);
 static_assert(offsetof(DrawMetadata, submesh_index) == 56U);
 static_assert(offsetof(DrawMetadata, primitive_flags) == 60U);
 

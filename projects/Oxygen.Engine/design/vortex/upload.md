@@ -123,9 +123,9 @@ Environment and post-process retirement run first, releasing their frame leases.
 
 Texture `OnFrameStart` accepts evictions, retires bounded resource/completion
 work and discards stale decoded uploads. `EnsureFrameResources` submits uploads
-and retries loads only when a view needs them. Geometry submission, transform
-and draw resets, and scene collection remain in view preparation. The
-sky-cubemap and exposure-mask binders use the same maintenance/demand split.
+and retries loads only when a view needs them. Geometry submission, draw resets,
+and scene collection remain in view preparation. The sky-cubemap and
+exposure-mask binders use the same maintenance/demand split.
 
 | Work                                      | Default per-frame limit |
 | ----------------------------------------- | ----------------------: |

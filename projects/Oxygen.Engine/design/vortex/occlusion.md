@@ -111,9 +111,9 @@ struct DrawCullRecord {        // 32 bytes, std430-compatible
 ```
 
 - **Local box.** A single draw stores its mesh view's local bounds. The cull
-  kernel transforms the 8 corners by the draw's world matrix (from
-  `DrawMetadata.transform_index`). The result is an oriented box, up to √3
-  tighter per axis than a world AABB of a rotated mesh, at the same cost.
+  kernel transforms the 8 corners by the draw's world matrix (from the
+  `ShapeRow` at `DrawMetadata.shape_index`). The result is an oriented box, up
+  to √3 tighter per axis than a world AABB of a rotated mesh, at the same cost.
 - **Instanced batch.** A batch stores the world AABB union of its instances and
   sets `kWorldSpaceBox`.
 - **Deformed meshes.** Skinned and morphed draws use the same bind-pose bounds

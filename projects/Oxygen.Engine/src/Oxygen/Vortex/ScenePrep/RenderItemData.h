@@ -16,6 +16,7 @@
 #include <Oxygen/Vortex/ScenePrep/GeometryRef.h>
 #include <Oxygen/Vortex/ScenePrep/Handles.h>
 #include <Oxygen/Vortex/ScenePrep/MaterialRef.h>
+#include <Oxygen/Vortex/Types/ShapeIndex.h>
 
 namespace oxygen::vortex::sceneprep {
 
@@ -46,8 +47,8 @@ struct RenderItemData {
   // This is computed during ScenePrep collection when a view is available.
   float sort_distance2 = 0.0F;
 
-  // Stable reference into TransformUploader
-  TransformHandle transform_handle { kInvalidTransformHandle };
+  //! Where the place of the shape is in `ShapeRows`.
+  ShapeIndex shape { kInvalidShapeIndex };
 
   // Rendering flags
   bool cast_shadows = true;

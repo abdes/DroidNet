@@ -28,7 +28,7 @@ struct OcclusionCullPassConstants
     uint4 pyramid_source;
     uint draw_metadata_srv;
     uint cull_records_srv;
-    uint worlds_srv;
+    uint shape_rows_srv;
     uint visibility_uav;
     uint history_slots_srv;
     uint history_uav;
@@ -53,7 +53,7 @@ static OcclusionCullPassConstants MakeInvalidOcclusionCullPassConstants()
     OcclusionCullPassConstants value = (OcclusionCullPassConstants)0;
     value.draw_metadata_srv = K_INVALID_BINDLESS_INDEX;
     value.cull_records_srv = K_INVALID_BINDLESS_INDEX;
-    value.worlds_srv = K_INVALID_BINDLESS_INDEX;
+    value.shape_rows_srv = K_INVALID_BINDLESS_INDEX;
     value.visibility_uav = K_INVALID_BINDLESS_INDEX;
     value.history_slots_srv = K_INVALID_BINDLESS_INDEX;
     value.history_uav = K_INVALID_BINDLESS_INDEX;

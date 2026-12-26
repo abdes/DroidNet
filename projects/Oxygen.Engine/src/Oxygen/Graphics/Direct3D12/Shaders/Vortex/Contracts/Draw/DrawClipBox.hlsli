@@ -19,18 +19,18 @@ struct ClipBox
 };
 
 // The draw's world matrix; identity for world-space boxes.
-static float4x4 LoadDrawCullWorld(uint draw_metadata_srv, uint worlds_srv,
+static float4x4 LoadDrawCullWorld(uint draw_metadata_srv, uint shape_rows_srv,
     DrawCullRecord record, uint draw_index)
 {
     if ((record.flags & DRAW_CULL_WORLD_SPACE_BOX) != 0u
-        || worlds_srv == K_INVALID_BINDLESS_INDEX) {
+        || shape_rows_srv == K_INVALID_BINDLESS_INDEX) {
         return float4x4(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
             0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f);
     }
     StructuredBuffer<DrawMetadata> metadata
         = ResourceDescriptorHeap[draw_metadata_srv];
-    StructuredBuffer<float4x4> worlds = ResourceDescriptorHeap[worlds_srv];
-    return worlds[metadata[draw_index].transform_index];
+    StructuredBuffer<ShapeRow> shapes = ResourceDescriptorHeap[shape_rows_srv];
+    return shapes[metadata[draw_index].shape_index].world;
 }
 
 static ClipBox ProjectDrawBox(

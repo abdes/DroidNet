@@ -297,8 +297,9 @@ screen HZB, occlusion culling, the retained `ResolvedSceneColor`,
 `ResolvedSceneDepth`, `PrevSceneDepth` and `PrevVelocity` artifacts, ground-grid
 smoothing, cascade quality and shadow occlusion. Exposure state is already keyed
 by its view state. Histories roll forward only when the view's frame recorded
-successfully; `PreviousViewHistoryCache`, `RigidTransformHistoryCache` and
-`DeformationHistoryCache` follow the same rule.
+successfully; `PreviousViewHistoryCache` and `DeformationHistoryCache` follow
+the same rule. The last places of shapes belong to the scene, and
+[have a rule of their own](../gpu-scene/handling-changes.md#the-last-place).
 
 **Invalidation.**
 

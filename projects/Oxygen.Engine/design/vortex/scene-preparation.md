@@ -98,7 +98,7 @@ This LLD closes those gaps.
 uses the `GeometryResidency` and the `MaterialResidency` of the renderer, and
 owns:
 
-- persistent resource helpers (`TransformUploader`, `DrawMetadataEmitter`)
+- the persistent `DrawMetadataEmitter`
 - frame-shared candidate caches
 - per-view transient collected items and retained-item indices
 
@@ -140,7 +140,7 @@ Authoritative content lives here:
 - draw bounding spheres
 - unbatched shadow-caster source dependencies, including bounds and resident
   geometry content revision
-- explicit current / previous transform publication slots
+- the slot of the rows of the shapes
 - explicit current / previous deformation publication slots
 - any other per-view prepared-scene arrays needed by downstream stages
 
@@ -173,15 +173,17 @@ Authoritative rule:
 
 ### 3.2.1 Frame-Shared Motion History Boundary
 
-ScenePrep does not own cross-frame motion history. The owning layer is the
-renderer.
+The place and the last place of each shape are in the `ShapeRows` of its scene,
+on the GPU. `PreparedScene` keeps them from frame to frame, as
+[handling changes](../proposals/gpu-scene/handling-changes.md#the-last-place)
+says. The history of deformations belongs to the renderer.
 
 Required split:
 
-- renderer-owned rigid-transform history cache:
-  - keyed by stable scene identity (`NodeHandle`)
-  - rolls current -> previous once per frame
-  - retires stale entries independently of view preparation
+- `PreparedScene`, once for each scene that is drawn:
+  - a row for each shape, which it keeps while it lives
+  - finds what changed by the revisions of the scene, before the first view
+  - goes when the scene has ended
 - renderer-owned deformation-history cache:
   - current-state source identity:
     - `NodeHandle`
@@ -201,8 +203,8 @@ Required split:
 - ScenePrep / InitViews:
   - touches frame-global motion-history state during frame collection
   - resolves stable handles / indices once per scene node per frame
-  - publishes frame-global current/previous transform and deformation buffers
-    for later per-view consumption
+  - publishes frame-global current/previous deformation buffers for later
+    per-view consumption
 
 ScenePrep must not use traversal order or view-local allocation order as the
 authoritative identity for previous-frame motion data.
@@ -264,7 +266,6 @@ The following auxiliary products may be published alongside
 `PreparedSceneFrame`:
 
 - velocity / motion classification keyed to draw order
-- current / previous transform publication handles or slots
 - current / previous deformation publication handles or slots
 - culling statistics
 - optional compact draw-index lists for stage-local hot paths
@@ -291,8 +292,9 @@ void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
 
   CHECK_NOTNULL_F(scene, "InitViewsModule requires an active scene");
 
-  // Resolve frame-global motion history and transform/deformation publication
-  // once for the scene before any per-view refinement starts.
+  // Once for the scene, before any per-view refinement starts.
+  auto& prepared_scene = KeepScene(ctx);
+  prepared_scene.Prepare(frame_id);
   scene_prep_->BeginFrameCollection(*scene, frame_id, state);
 
   for (const auto& view_entry : ctx.frame_views) {
@@ -305,13 +307,14 @@ void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
     scene_prep_->FinalizeView(state);
     PublishPreparedSceneFrame(state, storage.render_items, storage.prepared_frame);
   }
+  UploadRows(prepared_scene);
 }
 ```
 
 The phase split above is binding:
 
 - one frame-shared collection phase
-- one frame-shared motion-history / transform-resolution phase
+- one phase for the scene, which finds the places that changed
 - one per-view preparation phase
 - one per-view finalization/publication phase
 
@@ -395,10 +398,10 @@ Migration note:
 - one persistent `ScenePrepPipeline`
 - one persistent `ScenePrepState`
 - per-view prepared-scene backing storage reused across frames
+- one `PreparedScene` for each scene that is drawn, with the rows of its shapes
 
-`InitViewsModule` does **not** own the authoritative cross-frame motion-history
-cache. It consumes renderer-owned history and publishes the current frame's
-prepared-scene view over it.
+`InitViewsModule` does **not** own the history of deformations. It consumes the
+renderer's, and publishes the current frame's prepared-scene view over it.
 
 Target ownership shape:
 

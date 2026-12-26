@@ -31,6 +31,7 @@
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Types/DrawVisibility.h>
 #include <Oxygen/Vortex/Types/DrawCullRecord.h>
 #include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
+#include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/test/Occlusion/OcclusionGpuTest.h>
 
 namespace {
@@ -43,6 +44,8 @@ using oxygen::vortex::DrawMetadata;
 using oxygen::vortex::DrawVisibilityBit;
 using oxygen::vortex::DrawVisibilityPredicate;
 using oxygen::vortex::DrawVisibilityProducts;
+using oxygen::vortex::ShapeIndex;
+using oxygen::vortex::ShapeRow;
 using oxygen::vortex::ToUnderlying;
 using oxygen::vortex::internal::MeshRasterState;
 using oxygen::vortex::occlusion::internal::DrawCullInputs;
@@ -291,21 +294,22 @@ protected:
     auto metadata = std::vector<DrawMetadata>(records.size());
     for (const auto& [draw, transform] :
       std::views::zip(metadata, transforms)) {
-      draw.transform_index = transform;
+      draw.shape_index = ShapeIndex { transform };
       draw.instance_count = 1U;
     }
     const auto [metadata_buffer, metadata_srv] = MakeUploadBuffer(
       std::span<const DrawMetadata>(metadata), "Cull test metadata");
     const auto [records_buffer, records_srv]
       = MakeUploadBuffer(records, "Cull test records");
-    const auto [worlds_buffer, worlds_srv]
-      = MakeUploadBuffer(worlds, "Cull test worlds");
+    const auto shapes = MakeShapeRows(worlds);
+    const auto [shapes_buffer, shapes_srv]
+      = MakeUploadBuffer(std::span<const ShapeRow>(shapes), "Cull test shapes");
 
     auto frame = oxygen::vortex::PreparedSceneFrame {};
     frame.draw_metadata_bytes = std::as_bytes(std::span(metadata));
     frame.bindless_draw_metadata_slot = metadata_srv;
     frame.bindless_draw_cull_records_slot = records_srv;
-    frame.bindless_worlds_slot = worlds_srv;
+    frame.bindless_shape_rows_slot = shapes_srv;
 
     auto pass = DrawCullPass(*renderer_, "Cull test");
     NextFrame();

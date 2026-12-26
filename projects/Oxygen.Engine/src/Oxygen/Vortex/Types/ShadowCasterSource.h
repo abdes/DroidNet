@@ -6,10 +6,10 @@
 
 #pragma once
 
-#include <array>
 #include <memory>
 #include <optional>
 
+#include <glm/mat4x4.hpp>
 #include <glm/vec4.hpp>
 
 #include <Oxygen/Core/Types/AssetKey.h>
@@ -30,6 +30,7 @@ struct ShadowCasterSource {
   std::uint32_t geometry_generation { 0U };
   std::uint64_t geometry_content_revision { 0U };
   std::uint32_t material_generation { 0U };
+  glm::mat4 world { 1.0F };
 };
 
 //! Exact immutable inputs affecting masked depth coverage.
@@ -58,9 +59,8 @@ struct ShadowCasterRecord {
   std::uint32_t indexed { 0 };
   std::uint32_t index_count { 0 };
   std::uint32_t vertex_count { 0 };
-  std::uint32_t transform_generation { 0 };
   data::SubmeshIndex submesh;
-  std::array<float, 16> world {};
+  glm::mat4 world { 1.0F };
   bool double_sided { false };
   bool reverse_winding { false };
   std::optional<ShadowMaskedCasterRecord> masked;

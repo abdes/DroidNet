@@ -46,6 +46,7 @@
 #include <Oxygen/Vortex/Types/DrawMetadata.h>
 #include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
+#include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/Upload/InlineTransfersCoordinator.h>
 #include <Oxygen/Vortex/Upload/StagingProvider.h>
 #include <Oxygen/Vortex/Upload/UploadCoordinator.h>
@@ -418,14 +419,7 @@ NOLINT_TEST_F(
   oxygen::vortex::sceneprep::RenderItemData item {};
   item.geometry = geometry;
   item.submesh_index = oxygen::data::SubmeshIndex {};
-  item.transform_handle = oxygen::vortex::sceneprep::TransformHandle {
-    oxygen::vortex::sceneprep::TransformHandle::Index {
-      1U,
-    },
-    oxygen::vortex::sceneprep::TransformHandle::Generation {
-      1U,
-    },
-  };
+  item.shape = oxygen::vortex::ShapeIndex { 1U };
   item.sort_distance2 = 42.0F; // NOLINT
 
   Emitter().EmitDrawMetadata(item);
@@ -482,15 +476,7 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
   oxygen::vortex::sceneprep::RenderItemData first_view_item_a {};
   first_view_item_a.geometry = multi_view_geometry;
   first_view_item_a.submesh_index = oxygen::data::SubmeshIndex {};
-  first_view_item_a.transform_handle
-    = oxygen::vortex::sceneprep::TransformHandle {
-        oxygen::vortex::sceneprep::TransformHandle::Index {
-          1U,
-        },
-        oxygen::vortex::sceneprep::TransformHandle::Generation {
-          1U,
-        },
-      };
+  first_view_item_a.shape = oxygen::vortex::ShapeIndex { 1U };
 
   Emitter().EmitDrawMetadata(first_view_item_a);
   Emitter().SortAndPartition();
@@ -511,15 +497,7 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
   oxygen::vortex::sceneprep::RenderItemData second_view_item {};
   second_view_item.geometry = single_view_geometry;
   second_view_item.submesh_index = oxygen::data::SubmeshIndex {};
-  second_view_item.transform_handle
-    = oxygen::vortex::sceneprep::TransformHandle {
-        oxygen::vortex::sceneprep::TransformHandle::Index {
-          2U,
-        },
-        oxygen::vortex::sceneprep::TransformHandle::Generation {
-          1U,
-        },
-      };
+  second_view_item.shape = oxygen::vortex::ShapeIndex { 2U };
 
   Emitter().EmitDrawMetadata(second_view_item);
   Emitter().SortAndPartition();
@@ -561,14 +539,7 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
   oxygen::vortex::sceneprep::RenderItemData item {};
   item.geometry = geometry;
   item.submesh_index = oxygen::data::SubmeshIndex {};
-  item.transform_handle = oxygen::vortex::sceneprep::TransformHandle {
-    oxygen::vortex::sceneprep::TransformHandle::Index {
-      7U,
-    },
-    oxygen::vortex::sceneprep::TransformHandle::Generation {
-      1U,
-    },
-  };
+  item.shape = oxygen::vortex::ShapeIndex { 7U };
   item.sort_distance2 = 10.0F;
 
   Emitter().EmitDrawMetadata(item);
@@ -615,26 +586,11 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
   oxygen::vortex::sceneprep::RenderItemData shadowed_item {};
   shadowed_item.geometry = geometry;
   shadowed_item.submesh_index = oxygen::data::SubmeshIndex {};
-  shadowed_item.transform_handle = oxygen::vortex::sceneprep::TransformHandle {
-    oxygen::vortex::sceneprep::TransformHandle::Index {
-      11U,
-    },
-    oxygen::vortex::sceneprep::TransformHandle::Generation {
-      1U,
-    },
-  };
+  shadowed_item.shape = oxygen::vortex::ShapeIndex { 11U };
   shadowed_item.cast_shadows = true;
 
   oxygen::vortex::sceneprep::RenderItemData unshadowed_item = shadowed_item;
-  unshadowed_item.transform_handle
-    = oxygen::vortex::sceneprep::TransformHandle {
-        oxygen::vortex::sceneprep::TransformHandle::Index {
-          12U,
-        },
-        oxygen::vortex::sceneprep::TransformHandle::Generation {
-          1U,
-        },
-      };
+  unshadowed_item.shape = oxygen::vortex::ShapeIndex { 12U };
   unshadowed_item.cast_shadows = false;
 
   Emitter().EmitDrawMetadata(shadowed_item);
@@ -687,27 +643,12 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
   oxygen::vortex::sceneprep::RenderItemData main_view_item {};
   main_view_item.geometry = geometry;
   main_view_item.submesh_index = oxygen::data::SubmeshIndex {};
-  main_view_item.transform_handle = oxygen::vortex::sceneprep::TransformHandle {
-    oxygen::vortex::sceneprep::TransformHandle::Index {
-      21U,
-    },
-    oxygen::vortex::sceneprep::TransformHandle::Generation {
-      1U,
-    },
-  };
+  main_view_item.shape = oxygen::vortex::ShapeIndex { 21U };
   main_view_item.cast_shadows = true;
   main_view_item.main_view_visible = true;
 
   oxygen::vortex::sceneprep::RenderItemData shadow_only_item = main_view_item;
-  shadow_only_item.transform_handle
-    = oxygen::vortex::sceneprep::TransformHandle {
-        oxygen::vortex::sceneprep::TransformHandle::Index {
-          22U,
-        },
-        oxygen::vortex::sceneprep::TransformHandle::Generation {
-          1U,
-        },
-      };
+  shadow_only_item.shape = oxygen::vortex::ShapeIndex { 22U };
   shadow_only_item.main_view_visible = false;
 
   Emitter().EmitDrawMetadata(main_view_item);
@@ -763,15 +704,7 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
   oxygen::vortex::sceneprep::RenderItemData shadow_only_item {};
   shadow_only_item.geometry = geometry;
   shadow_only_item.submesh_index = oxygen::data::SubmeshIndex {};
-  shadow_only_item.transform_handle
-    = oxygen::vortex::sceneprep::TransformHandle {
-        oxygen::vortex::sceneprep::TransformHandle::Index {
-          41U,
-        },
-        oxygen::vortex::sceneprep::TransformHandle::Generation {
-          1U,
-        },
-      };
+  shadow_only_item.shape = oxygen::vortex::ShapeIndex { 41U };
   shadow_only_item.cast_shadows = true;
   shadow_only_item.main_view_visible = false;
 
@@ -869,14 +802,7 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     .resolved_asset_key = material->GetAssetKey(),
     .resolved_asset = material,
   };
-  item.transform_handle = oxygen::vortex::sceneprep::TransformHandle {
-    oxygen::vortex::sceneprep::TransformHandle::Index {
-      41U,
-    },
-    oxygen::vortex::sceneprep::TransformHandle::Generation {
-      1U,
-    },
-  };
+  item.shape = oxygen::vortex::ShapeIndex { 41U };
   item.cast_shadows = true;
 
   Emitter().EmitDrawMetadata(item);
@@ -975,14 +901,7 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     .resolved_asset_key = material->GetAssetKey(),
     .resolved_asset = material,
   };
-  item.transform_handle = oxygen::vortex::sceneprep::TransformHandle {
-    oxygen::vortex::sceneprep::TransformHandle::Index {
-      45U,
-    },
-    oxygen::vortex::sceneprep::TransformHandle::Generation {
-      1U,
-    },
-  };
+  item.shape = oxygen::vortex::ShapeIndex { 45U };
   item.cast_shadows = true;
 
   Emitter().EmitDrawMetadata(item);
@@ -1083,14 +1002,7 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     .resolved_asset_key = material->GetAssetKey(),
     .resolved_asset = material,
   };
-  item.transform_handle = oxygen::vortex::sceneprep::TransformHandle {
-    oxygen::vortex::sceneprep::TransformHandle::Index {
-      51U,
-    },
-    oxygen::vortex::sceneprep::TransformHandle::Generation {
-      1U,
-    },
-  };
+  item.shape = oxygen::vortex::ShapeIndex { 51U };
   item.main_view_visible = true;
 
   Emitter().EmitDrawMetadata(item);
@@ -1191,14 +1103,7 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     .resolved_asset_key = material->GetAssetKey(),
     .resolved_asset = material,
   };
-  item.transform_handle = oxygen::vortex::sceneprep::TransformHandle {
-    oxygen::vortex::sceneprep::TransformHandle::Index {
-      61U,
-    },
-    oxygen::vortex::sceneprep::TransformHandle::Generation {
-      1U,
-    },
-  };
+  item.shape = oxygen::vortex::ShapeIndex { 61U };
   item.main_view_visible = true;
   item.cast_shadows = true;
 
@@ -1253,28 +1158,13 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
   oxygen::vortex::sceneprep::RenderItemData main_view_item {};
   main_view_item.geometry = geometry;
   main_view_item.submesh_index = oxygen::data::SubmeshIndex {};
-  main_view_item.transform_handle = oxygen::vortex::sceneprep::TransformHandle {
-    oxygen::vortex::sceneprep::TransformHandle::Index {
-      31U,
-    },
-    oxygen::vortex::sceneprep::TransformHandle::Generation {
-      1U,
-    },
-  };
+  main_view_item.shape = oxygen::vortex::ShapeIndex { 31U };
   main_view_item.cast_shadows = true;
   main_view_item.main_view_visible = true;
   main_view_item.world_bounding_sphere = glm::vec4(10.0F, 0.0F, 0.0F, 1.0F);
 
   oxygen::vortex::sceneprep::RenderItemData shadow_only_item = main_view_item;
-  shadow_only_item.transform_handle
-    = oxygen::vortex::sceneprep::TransformHandle {
-        oxygen::vortex::sceneprep::TransformHandle::Index {
-          32U,
-        },
-        oxygen::vortex::sceneprep::TransformHandle::Generation {
-          1U,
-        },
-      };
+  shadow_only_item.shape = oxygen::vortex::ShapeIndex { 32U };
   shadow_only_item.main_view_visible = false;
   shadow_only_item.world_bounding_sphere = glm::vec4(-20.0F, 1.0F, 0.0F, 2.0F);
 
@@ -1289,8 +1179,8 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
   const auto draw_bounds = Emitter().GetDrawBoundingSpheres();
   ASSERT_EQ(draw_bounds.size(), 2U);
 
-  EXPECT_EQ(draws.at(0).transform_index, 32U);
-  EXPECT_EQ(draws.at(1).transform_index, 31U);
+  EXPECT_EQ(draws.at(0).shape_index, oxygen::vortex::ShapeIndex { 32U });
+  EXPECT_EQ(draws.at(1).shape_index, oxygen::vortex::ShapeIndex { 31U });
   EXPECT_EQ(draw_bounds.front(), shadow_only_item.world_bounding_sphere);
   EXPECT_EQ(draw_bounds.back(), main_view_item.world_bounding_sphere);
 }
@@ -1325,26 +1215,12 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
   oxygen::vortex::sceneprep::RenderItemData item_a {};
   item_a.geometry = geometry;
   item_a.submesh_index = oxygen::data::SubmeshIndex {};
-  item_a.transform_handle = oxygen::vortex::sceneprep::TransformHandle {
-    oxygen::vortex::sceneprep::TransformHandle::Index {
-      41U,
-    },
-    oxygen::vortex::sceneprep::TransformHandle::Generation {
-      1U,
-    },
-  };
+  item_a.shape = oxygen::vortex::ShapeIndex { 41U };
   item_a.cast_shadows = true;
   item_a.world_bounding_sphere = glm::vec4(-5.0F, 0.0F, 0.0F, 1.0F);
 
   oxygen::vortex::sceneprep::RenderItemData item_b = item_a;
-  item_b.transform_handle = oxygen::vortex::sceneprep::TransformHandle {
-    oxygen::vortex::sceneprep::TransformHandle::Index {
-      42U,
-    },
-    oxygen::vortex::sceneprep::TransformHandle::Generation {
-      1U,
-    },
-  };
+  item_b.shape = oxygen::vortex::ShapeIndex { 42U };
   item_b.world_bounding_sphere = glm::vec4(7.0F, 0.0F, 0.0F, 2.0F);
 
   Emitter().EmitDrawMetadata(item_a);
@@ -1364,8 +1240,10 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
   ASSERT_EQ(shadow_sources.size(), 2U);
   EXPECT_EQ(shadow_sources.at(0).bounds, item_a.world_bounding_sphere);
   EXPECT_EQ(shadow_sources.at(1).bounds, item_b.world_bounding_sphere);
-  EXPECT_EQ(shadow_sources.at(0).draw.transform_index, 41U);
-  EXPECT_EQ(shadow_sources.at(1).draw.transform_index, 42U);
+  EXPECT_EQ(
+    shadow_sources.at(0).draw.shape_index, oxygen::vortex::ShapeIndex { 41U });
+  EXPECT_EQ(
+    shadow_sources.at(1).draw.shape_index, oxygen::vortex::ShapeIndex { 42U });
   EXPECT_GT(shadow_sources.at(0).geometry_content_revision, 0U);
   EXPECT_EQ(shadow_sources.at(0).geometry_content_revision,
     shadow_sources.at(1).geometry_content_revision);
@@ -1410,14 +1288,7 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     auto item = oxygen::vortex::sceneprep::RenderItemData {};
     item.geometry = geometry;
     item.submesh_index = oxygen::data::SubmeshIndex {};
-    item.transform_handle = oxygen::vortex::sceneprep::TransformHandle {
-      oxygen::vortex::sceneprep::TransformHandle::Index {
-        index + 1U,
-      },
-      oxygen::vortex::sceneprep::TransformHandle::Generation {
-        1U,
-      },
-    };
+    item.shape = oxygen::vortex::ShapeIndex { index + 1U };
     item.cast_shadows = true;
     item.reverse_winding = (index % 2U) != 0U;
     Emitter().EmitDrawMetadata(item);
@@ -1466,14 +1337,7 @@ NOLINT_TEST_F(DrawMetadataEmitterTest,
     auto item = oxygen::vortex::sceneprep::RenderItemData {};
     item.geometry = geometry;
     item.submesh_index = oxygen::data::SubmeshIndex {};
-    item.transform_handle = oxygen::vortex::sceneprep::TransformHandle {
-      oxygen::vortex::sceneprep::TransformHandle::Index {
-        index + 1U,
-      },
-      oxygen::vortex::sceneprep::TransformHandle::Generation {
-        1U,
-      },
-    };
+    item.shape = oxygen::vortex::ShapeIndex { index + 1U };
     item.cast_shadows = true;
     item.receive_shadows = (index % 2U) != 0U;
     Emitter().EmitDrawMetadata(item);
@@ -1570,17 +1434,13 @@ NOLINT_TEST(DrawMetadataEmitterStandaloneTest,
 
 [[nodiscard]] auto MakeCullItem(
   const oxygen::vortex::sceneprep::GeometryRef& geometry,
-  const std::uint32_t transform_index, const glm::mat4& world)
+  const std::uint32_t shape_index, const glm::mat4& world)
   -> oxygen::vortex::sceneprep::RenderItemData
 {
-  using oxygen::vortex::sceneprep::TransformHandle;
   auto item = oxygen::vortex::sceneprep::RenderItemData {};
   item.geometry = geometry;
   item.submesh_index = oxygen::data::SubmeshIndex {};
-  item.transform_handle = TransformHandle {
-    TransformHandle::Index { transform_index },
-    TransformHandle::Generation { 1U },
-  };
+  item.shape = oxygen::vortex::ShapeIndex { shape_index };
   item.world_transform = world;
   item.world_bounding_sphere
     = glm::vec4(glm::vec3(glm::column(world, 3)), 2.0F);

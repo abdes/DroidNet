@@ -37,7 +37,7 @@ struct alignas(16) OcclusionCullPassConstants {
   glm::uvec4 pyramid_source { 0U };
   ShaderVisibleIndex draw_metadata_srv { kInvalidShaderVisibleIndex };
   ShaderVisibleIndex cull_records_srv { kInvalidShaderVisibleIndex };
-  ShaderVisibleIndex worlds_srv { kInvalidShaderVisibleIndex };
+  ShaderVisibleIndex shape_rows_srv { kInvalidShaderVisibleIndex };
   ShaderVisibleIndex visibility_uav { kInvalidShaderVisibleIndex };
   ShaderVisibleIndex history_slots_srv { kInvalidShaderVisibleIndex };
   ShaderVisibleIndex history_uav { kInvalidShaderVisibleIndex };
@@ -69,7 +69,7 @@ static_assert(offsetof(OcclusionCullPassConstants, depth_linearize) == 96U);
 static_assert(offsetof(OcclusionCullPassConstants, pyramid_source) == 112U);
 static_assert(offsetof(OcclusionCullPassConstants, draw_metadata_srv) == 128U);
 static_assert(offsetof(OcclusionCullPassConstants, cull_records_srv) == 132U);
-static_assert(offsetof(OcclusionCullPassConstants, worlds_srv) == 136U);
+static_assert(offsetof(OcclusionCullPassConstants, shape_rows_srv) == 136U);
 static_assert(offsetof(OcclusionCullPassConstants, visibility_uav) == 140U);
 static_assert(offsetof(OcclusionCullPassConstants, history_slots_srv) == 144U);
 static_assert(offsetof(OcclusionCullPassConstants, history_uav) == 148U);

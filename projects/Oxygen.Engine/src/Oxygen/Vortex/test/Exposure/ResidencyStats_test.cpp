@@ -13,7 +13,7 @@
 namespace oxygen::vortex::testing::exposure {
 namespace {
 
-  //! It tells of all three residencies, and what a picture needed.
+  //! It tells of all residencies and of the shapes, and what a picture needed.
   NOLINT_TEST_F(ExposureLightingGpuTest, ResidencyStatsTellWhatAPictureUses)
   {
     renderer_->RegisterCommands(observer_ptr { &fixture_commands });
@@ -25,7 +25,7 @@ namespace {
     ASSERT_EQ(result.status, commands::ExecutionStatus::kOk);
     EXPECT_FALSE(result.output.empty());
     ASSERT_TRUE(result.data.contains("textures"));
-    for (const auto* const kind : { "materials", "meshes" }) {
+    for (const auto* const kind : { "materials", "meshes", "shapes" }) {
       SCOPED_TRACE(kind);
       ASSERT_TRUE(result.data.contains(kind));
       const auto& stats = result.data.at(kind);

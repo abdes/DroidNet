@@ -416,11 +416,12 @@ files:
     cpp_includes:
       - <Oxygen/Vortex/Types/BindlessSlots.h>
       - <Oxygen/Vortex/Types/PassMask.h>
+      - <Oxygen/Vortex/Types/ShapeIndex.h>
     structs:
       - name: DrawFrameBindings
         doc: Bindless draw-system routing record of one view.
         layout: structured
-        size: 64
+        size: 48
         align: 16
         loader: { domain: srv_global }
         fields:
@@ -431,22 +432,11 @@ files:
               cpp: BindlessDrawMetadataSlot,
             }
           - {
-              name: current_worlds_slot,
+              name: shape_rows_slot,
               type: uint,
               slot: srv_global,
-              cpp: BindlessWorldsSlot,
-            }
-          - {
-              name: previous_worlds_slot,
-              type: uint,
-              slot: srv_global,
-              cpp: BindlessWorldsSlot,
-            }
-          - {
-              name: normal_matrices_slot,
-              type: uint,
-              slot: srv_global,
-              cpp: BindlessNormalsSlot,
+              cpp: BindlessShapeRowsSlot,
+              doc: "One ShapeRow for each shape of the scene.",
             }
           - {
               name: material_shading_constants_slot,
@@ -504,13 +494,31 @@ files:
               doc: "One DrawCullRecord per draw, in draw-metadata order.",
             }
           - { name: _pad0, type: uint }
-          - { name: _pad1, type: uint }
-          - { name: _pad2, type: uint }
+
+      - name: ShapeRow
+        doc: |-
+          Where a shape is. Its scene has one row for it, which all views share
+          and which is only written when something of it changes.
+        layout: structured
+        size: 192
+        loader: { domain: srv_global, array: true }
+        fields:
+          - { name: world, type: float4x4 }
+          - {
+              name: last_world,
+              type: float4x4,
+              doc: "Where it was in the last frame. The same as `world` when it has no motion.",
+            }
+          - {
+              name: normals,
+              type: float4x4,
+              doc: "Turns normals into the world: the inverse transpose of the upper 3x3.",
+            }
 
       - name: DrawMetadata
         doc: |-
           Per-draw metadata: geometry buffers, draw configuration and the
-          transform, instance and material indirections of one draw.
+          shape, instance and material indirections of one draw.
           Populated on the CPU; shaders read it through
           DrawFrameBindings::draw_metadata_slot. 64 bytes, so a 16-byte aligned
           staging offset is always a multiple of the stride.
@@ -566,9 +574,10 @@ files:
               doc: "Stable MaterialRegistry handle (0 sentinel).",
             }
           - {
-              name: transform_index,
+              name: shape_index,
               type: uint,
-              doc: "Index into the world and normal transform arrays.",
+              cpp: ShapeIndex,
+              doc: "The ShapeRow of its shape.",
             }
           - {
               name: instance_metadata_buffer_index,
@@ -581,11 +590,7 @@ files:
               doc: "Offset into the instance metadata buffer.",
             }
           - { name: flags, type: uint, cpp: PassMask, doc: "Pass mask." }
-          - {
-              name: transform_generation,
-              type: uint,
-              doc: "Transform-handle generation, for stable primitive identity.",
-            }
+          - { name: _pad0, type: uint }
           - {
               name: submesh_index,
               type: uint,
@@ -1156,7 +1161,7 @@ files:
           - { name: mask_uav, type: uint, slot: any }
           - { name: draw_cull_records_srv, type: uint, slot: materials }
           - { name: draw_metadata_srv, type: uint, slot: materials }
-          - { name: worlds_srv, type: uint, slot: srv_global }
+          - { name: shape_rows_srv, type: uint, slot: srv_global }
           - { name: draw_count, type: uint }
           - {
               name: near_plane,
@@ -1184,11 +1189,22 @@ files:
     cpp: Oxygen/Vortex/Passes/Generated.RowWriteContracts.h
     hlsl: Vortex/RendererCore/Generated.RowWriteContracts.hlsli
     namespace: oxygen::vortex
+    constants:
+      - { cpp: kPlaceReset, hlsl: PLACE_RESET, type: uint, value: 0 }
+      - { cpp: kPlaceMove, hlsl: PLACE_MOVE, type: uint, value: 1 }
+      - { cpp: kPlaceCorrect, hlsl: PLACE_CORRECT, type: uint, value: 2 }
+      - { cpp: kPlaceRest, hlsl: PLACE_REST, type: uint, value: 3 }
+      - {
+          cpp: kPlaceWriteWords,
+          hlsl: PLACE_WRITE_WORDS,
+          type: uint,
+          value: 18,
+        }
     structs:
       - name: RowWriteBatch
         doc: |-
           Rows that go to one buffer. For each of them, the entries have its
-          index, and then its words.
+          index, and then its words, or for a place a PlaceWrite.
         layout: structured
         size: 16
         align: 4
@@ -1251,7 +1267,7 @@ files:
             }
           - { name: draw_metadata_srv, type: uint, slot: materials }
           - { name: cull_records_srv, type: uint, slot: materials }
-          - { name: worlds_srv, type: uint, slot: srv_global }
+          - { name: shape_rows_srv, type: uint, slot: srv_global }
           - { name: visibility_uav, type: uint, slot: any }
           - { name: history_slots_srv, type: uint, slot: srv_global }
           - { name: history_uav, type: uint, slot: any }

@@ -28,6 +28,7 @@
 #include <Oxygen/Vortex/ScenePrep/RenderItemData.h>
 #include <Oxygen/Vortex/Types/DrawCullRecord.h>
 #include <Oxygen/Vortex/Types/DrawMetadata.h>
+#include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/Upload/TransientStructuredBuffer.h>
 #include <Oxygen/Vortex/api_export.h>
 
@@ -208,7 +209,7 @@ private:
   /*!
    Groups draws with matching BatchingKey, collapses them into single draws
    with instance_count > 1, and populates the instance data buffer with
-   per-instance transform indices.
+   per-instance shapes.
   */
   auto ApplyInstancingBatches() -> void;
 
@@ -240,8 +241,8 @@ private:
     kInvalidShaderVisibleIndex
   };
 
-  // GPU instancing: per-instance transform indices
-  std::vector<std::uint32_t> instance_transform_indices_;
+  // GPU instancing: per-instance shapes
+  std::vector<ShapeIndex> instance_shapes_;
   vortex::upload::TransientStructuredBuffer instance_data_buffer_;
   ShaderVisibleIndex instance_data_srv_index_ { kInvalidShaderVisibleIndex };
 

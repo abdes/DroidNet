@@ -64,8 +64,7 @@ struct MonotonicVersion {
 
  Multiple mutations per frame are allowed; the implementation is "last-wins" for
  values. Note that world/object transforms are intentionally NOT included here:
- per-item transforms now accessed via stable TransformHandle indirection and
- will be bound/consumed downstream.
+ shaders find them in the `ShapeRow` of each shape.
 
  Alignment: Each glm::mat4 occupies 64 bytes (column-major). The top-level
 
@@ -103,21 +102,22 @@ public:
     -> ViewConstants&;
 
   // Renderer-only setters (require the renderer tag)
-  OXGN_VRTX_API auto SetTimeSeconds(float t, RendererTag) noexcept
+  OXGN_VRTX_API auto SetTimeSeconds(float t, RendererTag /*unused*/) noexcept
     -> ViewConstants&;
 
-  OXGN_VRTX_API auto SetFrameSlot(frame::Slot slot, RendererTag) noexcept
-    -> ViewConstants&;
+  OXGN_VRTX_API auto SetFrameSlot(
+    frame::Slot slot, RendererTag /*unused*/) noexcept -> ViewConstants&;
 
-  OXGN_VRTX_API auto SetFrameSequenceNumber(
-    frame::SequenceNumber seq, RendererTag) noexcept -> ViewConstants&;
+  OXGN_VRTX_API auto SetFrameSequenceNumber(frame::SequenceNumber seq,
+    RendererTag /*unused*/) noexcept -> ViewConstants&;
 
   OXGN_VRTX_API auto SetBindlessViewFrameBindingsSlot(
-    BindlessViewFrameBindingsSlot slot, RendererTag) noexcept -> ViewConstants&;
-  OXGN_VRTX_API auto SetReverseZ(bool reverse_z, RendererTag) noexcept
+    BindlessViewFrameBindingsSlot slot, RendererTag /*unused*/) noexcept
     -> ViewConstants&;
-  OXGN_VRTX_API auto SetOrthographic(bool orthographic, RendererTag) noexcept
-    -> ViewConstants&;
+  OXGN_VRTX_API auto SetReverseZ(
+    bool reverse_z, RendererTag /*unused*/) noexcept -> ViewConstants&;
+  OXGN_VRTX_API auto SetOrthographic(
+    bool orthographic, RendererTag /*unused*/) noexcept -> ViewConstants&;
 
   // Getters use GetXXX to avoid conflicts with strong types
   [[nodiscard]] auto GetViewMatrix() const noexcept { return view_matrix_; }
@@ -189,8 +189,9 @@ private:
 
   // Versioning + cache
   MonotonicVersion version_ { 0 };
-  mutable MonotonicVersion cached_version_ { (
-    std::numeric_limits<uint64_t>::max)() };
+  mutable MonotonicVersion cached_version_ {
+    std::numeric_limits<uint64_t>::max()
+  };
   OXYGEN_DIAGNOSTIC_PUSH
   OXYGEN_DIAGNOSTIC_DISABLE_MSVC(4324)
   OXYGEN_DIAGNOSTIC_DISABLE_CLANG("-Wpadded")

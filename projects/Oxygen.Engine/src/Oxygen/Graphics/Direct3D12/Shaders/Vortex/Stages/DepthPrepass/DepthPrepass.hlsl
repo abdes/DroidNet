@@ -8,6 +8,7 @@
 #include "Vortex/Contracts/Draw/DrawMetadata.hlsli"
 #include "Vortex/Shared/MaskedAlphaTestView.hlsli"
 #include "Vortex/Contracts/Draw/MeshPosition.hlsli"
+#include "Vortex/Contracts/Draw/ShapeRows.hlsli"
 #include "Vortex/Contracts/Draw/Vertex.hlsli"
 #include "Vortex/Contracts/View/ViewConstants.hlsli"
 
@@ -56,14 +57,12 @@ DepthPrepassVSOutput DepthPrepassVS(uint vertex_id : SV_VertexID,
         = BX_LoadVertex(metadata.vertex_buffer_index, actual_vertex_index);
     output.uv = float4(vertex.texcoord, vertex.texcoord1);
 
-    float4x4 world_matrix;
-    if (!BX_TryLoadInstanceWorldMatrix(
-            draw_bindings.current_worlds_slot, draw_bindings.instance_data_slot,
-            metadata, instance_id, world_matrix)) {
-        ReportGpuDebugInvalidBindless(draw_bindings.current_worlds_slot);
+    ShapeRow shape;
+    if (!TryLoadInstanceShape(draw_bindings, metadata, instance_id, shape)) {
+        ReportGpuDebugInvalidBindless(draw_bindings.shape_rows_slot);
         return output;
     }
-    output.position = ComputeMeshClipPosition(world_matrix, vertex.position,
+    output.position = ComputeMeshClipPosition(shape.world, vertex.position,
         ResolveDrawWorldOffset(draw_bindings, draw_index),
         view_matrix, projection_matrix);
     return output;

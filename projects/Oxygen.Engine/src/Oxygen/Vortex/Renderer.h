@@ -92,7 +92,6 @@ struct CompositingPassConfig;
 class DeformationHistoryCache;
 class GpuTimelineProfiler;
 class PreviousViewHistoryCache;
-class RigidTransformHistoryCache;
 class SurfaceLayers;
 template <typename RendererT> class BasicRenderContextMaterializer;
 } // namespace oxygen::vortex::internal
@@ -687,11 +686,6 @@ public:
   //! Takes the pick request waiting for a published view's render, if any.
   [[nodiscard]] OXGN_VRTX_API auto TakePublishedRuntimeViewPick(
     ViewId published_view_id) -> std::shared_ptr<ViewPickRequest>;
-  auto GetRigidTransformHistoryCache() noexcept
-    -> internal::RigidTransformHistoryCache&
-  {
-    return *rigid_transform_history_cache_;
-  }
   auto GetDeformationHistoryCache() noexcept
     -> internal::DeformationHistoryCache&
   {
@@ -852,6 +846,12 @@ public:
   //! The same of meshes.
   OXGN_VRTX_NDAPI auto GetGeometryResidency()
     -> observer_ptr<resources::GeometryResidency>;
+  //! Writes the rows that changed on the GPU.
+  [[nodiscard]] auto GetRowWritePass() const noexcept
+    -> observer_ptr<RowWritePass>
+  {
+    return observer_ptr { row_write_pass_.get() };
+  }
 
 private:
   friend class SceneRenderer;
@@ -1099,8 +1099,6 @@ private:
   std::unique_ptr<internal::BasicRenderContextPool<RenderContext>>
     render_context_pool_;
   std::unique_ptr<SceneRenderer> scene_renderer_;
-  std::unique_ptr<internal::RigidTransformHistoryCache>
-    rigid_transform_history_cache_;
   std::unique_ptr<internal::DeformationHistoryCache> deformation_history_cache_;
   std::unique_ptr<internal::PreviousViewHistoryCache>
     previous_view_history_cache_;

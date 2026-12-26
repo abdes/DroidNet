@@ -562,11 +562,11 @@ carry no `kDetailGeometry`.
 
 A third pass marks **translucent receivers** from the translucent draw boxes the
 conventional receiver fit already computes (`ShadowReceiverCommon.hlsli`,
-through the fit inputs' `worlds_srv` and `draw_cull_records_srv`). One thread
-per translucent draw intersects its box, in `T_s`, with each map's levels or
-mips and marks the covered pages at the level its distance selects, clamped to a
-page budget per draw. Translucent receivers that fall outside the budget sample
-the LOD fallback.
+through the fit inputs' `shape_rows_srv` and `draw_cull_records_srv`). One
+thread per translucent draw intersects its box, in `T_s`, with each map's levels
+or mips and marks the covered pages at the level its distance selects, clamped
+to a page budget per draw. Translucent receivers that fall outside the budget
+sample the LOD fallback.
 
 A fourth pass marks **volumetric-fog froxels**, as UE5.7
 `GeneratePageFlagsFromFroxels`. Stage 5, beside the screen HZB, builds the list

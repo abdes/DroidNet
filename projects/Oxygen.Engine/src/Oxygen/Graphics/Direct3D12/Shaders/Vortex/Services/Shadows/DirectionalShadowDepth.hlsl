@@ -12,6 +12,7 @@
 #include "Vortex/Contracts/Draw/DrawMetadata.hlsli"
 #include "Vortex/Contracts/Draw/MeshPosition.hlsli"
 #include "Vortex/Shared/MaskedAlphaTest.hlsli"
+#include "Vortex/Contracts/Draw/ShapeRows.hlsli"
 #include "Vortex/Contracts/Draw/Vertex.hlsli"
 #include "Vortex/Contracts/Shadows/Generated.ShadowContracts.hlsli"
 #include "Vortex/Contracts/Shadows/Generated.ShadowPassContracts.hlsli"
@@ -146,13 +147,11 @@ ShadowDepthVSOutput VortexShadowDepthVS(uint vertex_id : SV_VertexID,
         BX_LoadVertex(metadata.vertex_buffer_index, actual_vertex_index);
     output.uv = float4(vertex.texcoord, vertex.texcoord1);
 
-    float4x4 world_matrix;
-    if (!BX_TryLoadInstanceWorldMatrix(
-            draw_bindings.current_worlds_slot, draw_bindings.instance_data_slot,
-            metadata, instance_id, world_matrix)) {
+    ShapeRow shape;
+    if (!TryLoadInstanceShape(draw_bindings, metadata, instance_id, shape)) {
         return output;
     }
-    const float4 world_position = ComputeMeshWorldPosition(world_matrix,
+    const float4 world_position = ComputeMeshWorldPosition(shape.world,
         vertex.position, ResolveDrawWorldOffset(draw_bindings, draw_index));
     output.position = mul(target.light_view_projection, world_position);
 #if !defined(CUBE_SHADOW)
@@ -160,15 +159,7 @@ ShadowDepthVSOutput VortexShadowDepthVS(uint vertex_id : SV_VertexID,
     if (target.shadow_bias_parameters.y > 0.0f) {
         // Reuse the inverse-transpose publication consumed by the base pass.
         // Multiplying normals by world is incorrect under nonuniform scale.
-        uint transform_index = 0u;
-        float4x4 normal_transform;
-        if (!BX_TryResolveTransformIndex(metadata,
-                draw_bindings.instance_data_slot, instance_id, transform_index)
-            || !BX_TryLoadMatrix(draw_bindings.normal_matrices_slot,
-                transform_index, normal_transform)) {
-            return output;
-        }
-        const float3x3 normal_matrix = (float3x3)normal_transform;
+        const float3x3 normal_matrix = (float3x3)shape.normals;
         const float3 transformed_normal = mul(normal_matrix, vertex.normal);
         const float3 world_normal = dot(transformed_normal, transformed_normal) > 1.0e-8f
             ? normalize(transformed_normal) : float3(0.0f, 1.0f, 0.0f);

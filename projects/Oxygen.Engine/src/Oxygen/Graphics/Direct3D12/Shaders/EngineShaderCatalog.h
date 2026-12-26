@@ -461,7 +461,8 @@ inline constexpr auto kEngineShaders = GenerateCatalog(
   ShaderFileSpec {
     .path="Vortex/RendererCore/RowWrite.hlsl",
     .entries=std::array {
-      EntryPoint { .type=kCompute, .name="VortexWriteRowsCS" }, },
+      EntryPoint { .type=kCompute, .name="VortexWriteRowsCS" },
+      EntryPoint { .type=kCompute, .name="VortexWritePlacesCS" }, },
   },
   // Compositing shaders (no permutations)
   ShaderFileSpec {

@@ -45,6 +45,7 @@
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Types/DrawVisibility.h>
 #include <Oxygen/Vortex/Types/DrawCullRecord.h>
 #include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
+#include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/Upload/TransientStructuredBuffer.h>
 #include <Oxygen/Vortex/test/Occlusion/OcclusionGpuTest.h>
 
@@ -69,6 +70,8 @@ using oxygen::vortex::PreparedSceneFrame;
 using oxygen::vortex::SceneTextures;
 using oxygen::vortex::SceneTexturesConfig;
 using oxygen::vortex::ScreenHzbModule;
+using oxygen::vortex::ShapeIndex;
+using oxygen::vortex::ShapeRow;
 using oxygen::vortex::ToUnderlying;
 using oxygen::vortex::occlusion::internal::CullingViewHistory;
 using oxygen::vortex::occlusion::internal::DrawCullDepth;
@@ -254,7 +257,7 @@ protected:
     records_.clear();
     sources_.clear();
     for (const auto& [metadata, draw] : std::views::zip(metadata_, draws)) {
-      metadata.transform_index = draw.transform;
+      metadata.shape_index = ShapeIndex { draw.transform };
       metadata.instance_count = 1U;
       metadata.vertex_count = 3U;
       records_.push_back(draw.record);
@@ -264,16 +267,17 @@ protected:
       std::span<const DrawMetadata>(metadata_), "Occlusion test metadata");
     const auto [records_buffer, records_srv] = MakeUploadBuffer(
       std::span<const DrawCullRecord>(records_), "Occlusion test records");
-    const auto [worlds_buffer, worlds_srv]
-      = MakeUploadBuffer(worlds, "Occlusion test worlds");
-    scene_buffers_ = { metadata_buffer, records_buffer, worlds_buffer };
+    const auto shapes = MakeShapeRows(worlds);
+    const auto [shapes_buffer, shapes_srv] = MakeUploadBuffer(
+      std::span<const ShapeRow>(shapes), "Occlusion test shapes");
+    scene_buffers_ = { metadata_buffer, records_buffer, shapes_buffer };
 
     frame_ = PreparedSceneFrame {};
     frame_.draw_metadata_bytes = std::as_bytes(std::span(metadata_));
     frame_.draw_sources = sources_;
     frame_.bindless_draw_metadata_slot = metadata_srv;
     frame_.bindless_draw_cull_records_slot = records_srv;
-    frame_.bindless_worlds_slot = worlds_srv;
+    frame_.bindless_shape_rows_slot = shapes_srv;
   }
 
   auto PrepareScene(const std::span<const TestDraw> draws) -> void

@@ -6,9 +6,11 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 #include <ranges>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <Oxygen/Base/Logging.h>
@@ -24,6 +26,8 @@
 #include <Oxygen/Vortex/Internal/BindlessRootBindings.h>
 #include <Oxygen/Vortex/Passes/Generated.RowWriteContracts.h>
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
+#include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
+#include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/Upload/InlineTransfersCoordinator.h>
 #include <Oxygen/Vortex/Upload/PersistentStructuredBuffer.h>
 #include <Oxygen/Vortex/Upload/StagingProvider.h>
@@ -36,16 +40,16 @@ namespace {
 
   constexpr auto kRootConstants
     = static_cast<std::uint32_t>(bindless_d3d12::RootParam::kRootConstants);
-  //! Threads of a group of `VortexWriteRowsCS`, one for each row.
+  //! Threads of a group of both kernels, one for each row.
   constexpr auto kRowsPerGroup = 64U;
 
-  auto MakePipeline() -> graphics::ComputePipelineDesc
+  auto MakePipeline(std::string kernel) -> graphics::ComputePipelineDesc
   {
     return graphics::ComputePipelineDesc::Builder {}
       .SetComputeShader({
         .stage = ShaderType::kCompute,
         .source_path = "Vortex/RendererCore/RowWrite.hlsl",
-        .entry_point = "VortexWriteRowsCS",
+        .entry_point = std::move(kernel),
       })
       .SetRootBindings(internal::BuildVortexRootBindings())
       .SetDebugName(std::string { RowWritePass::kName })
@@ -67,7 +71,28 @@ RowWritePass::RowWritePass(const observer_ptr<Graphics> gfx,
 
 RowWritePass::~RowWritePass() = default;
 
-auto RowWritePass::AllocateEntries(RowBatch& batch) -> std::span<std::uint32_t>
+auto RowWritePass::MakeBatch(
+  upload::PersistentStructuredBuffer<ShapeRow, ShapeIndex>& target,
+  const std::span<const PlaceWrite> places) -> std::optional<RowBatch>
+{
+  auto batch = RowBatch {};
+  batch.kernel_ = RowBatch::Kernel::kPlaces;
+  batch.target_ = observer_ptr<upload::PersistentBuffer> { &target };
+  batch.row_words_ = sizeof(ShapeRow) / sizeof(std::uint32_t);
+  batch.row_count_ = static_cast<std::uint32_t>(places.size());
+  const auto entries = AllocateEntries(batch, kPlaceWriteWords);
+  if (entries.empty()) {
+    return std::nullopt;
+  }
+  std::ranges::copy(
+    std::as_bytes(places), std::as_writable_bytes(entries).begin());
+  batch.room_
+    = std::ranges::max(places, {}, &PlaceWrite::shape).shape.get() + 1U;
+  return batch;
+}
+
+auto RowWritePass::AllocateEntries(
+  RowBatch& batch, const std::uint32_t entry_words) -> std::span<std::uint32_t>
 {
   CHECK_NE_F(batch.row_count_, 0U, "a batch without rows");
   if (batch.row_count_ > kMaxBatchRows) {
@@ -75,7 +100,7 @@ auto RowWritePass::AllocateEntries(RowBatch& batch) -> std::span<std::uint32_t>
       batch.row_count_, kMaxBatchRows);
     return {};
   }
-  const auto words = batch.row_count_ * (1U + batch.row_words_);
+  const auto words = batch.row_count_ * entry_words;
   const auto allocation = entries_.Allocate(words);
   if (!allocation) {
     return {};
@@ -151,10 +176,12 @@ auto RowWritePass::Submit(const std::span<const RowBatch> batches) -> bool
   }
   recorder->FlushBarriers();
 
-  static const auto kPipeline = MakePipeline();
-  recorder->SetPipelineState(kPipeline);
-  recorder->SetComputeRoot32BitConstant(kRootConstants, constants.get(), 1U);
+  static const auto kWriteRows = MakePipeline("VortexWriteRowsCS");
+  static const auto kWritePlaces = MakePipeline("VortexWritePlacesCS");
   for (const auto& [index, batch] : std::views::enumerate(batches)) {
+    recorder->SetPipelineState(
+      batch.kernel_ == RowBatch::Kernel::kPlaces ? kWritePlaces : kWriteRows);
+    recorder->SetComputeRoot32BitConstant(kRootConstants, constants.get(), 1U);
     recorder->SetComputeRoot32BitConstant(
       kRootConstants, static_cast<std::uint32_t>(index), 0U);
     recorder->Dispatch(

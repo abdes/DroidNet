@@ -109,6 +109,7 @@
 #include <Oxygen/Vortex/RenderMode.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererCapability.h>
+#include <Oxygen/Vortex/Resources/ResidencyStats.h>
 #include <Oxygen/Vortex/SceneRenderer/DepthPrePassPolicy.h>
 #include <Oxygen/Vortex/SceneRenderer/Generated.SceneTextureBindings.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneRenderer.h>
@@ -1359,7 +1360,7 @@ void SceneRenderer::BeginFrame(const frame::SequenceNumber sequence,
     screen_hzb_->OnFrameStart();
   }
   if (init_views_ != nullptr) {
-    init_views_->OnFrameStart();
+    init_views_->OnFrameStart(slot);
   }
 }
 
@@ -3168,6 +3169,12 @@ void SceneRenderer::PreserveRemovedExposureSource(
   if (post_process_) {
     post_process_->PreserveRemovedExposureSource(loss);
   }
+}
+
+auto SceneRenderer::GetShapeStats() const -> resources::ResidencyStats
+{
+  return init_views_ != nullptr ? init_views_->GetShapeStats()
+                                : resources::ResidencyStats {};
 }
 
 void SceneRenderer::RemoveViewState(const ViewId view_id,

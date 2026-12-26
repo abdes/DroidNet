@@ -19,7 +19,6 @@ template < // clang-format off
   typename DrawMetadataEmitFT = void,
   typename DrawMetadataSortFT = void,
   typename GeometryUploadFT = void,
-  typename TransformUploadFT = void,
   typename DrawMetadataUploadFT = void
 > // clang-format on
 struct FinalizationConfig {
@@ -36,7 +35,6 @@ struct FinalizationConfig {
   OXYGEN_NO_UNIQUE_ADDRESS StageOrDummy<DrawMetadataEmitFT> draw_md_emit {};
   OXYGEN_NO_UNIQUE_ADDRESS StageOrDummy<DrawMetadataSortFT> draw_md_sort {};
   OXYGEN_NO_UNIQUE_ADDRESS StageOrDummy<GeometryUploadFT> geometry_upload {};
-  OXYGEN_NO_UNIQUE_ADDRESS StageOrDummy<TransformUploadFT> transform_upload {};
   OXYGEN_NO_UNIQUE_ADDRESS StageOrDummy<DrawMetadataUploadFT> draw_md_upload {};
 
   // Presence checks for `if constexpr`
@@ -44,7 +42,6 @@ struct FinalizationConfig {
   static constexpr bool has_draw_md_emit = !std::is_void_v<DrawMetadataEmitFT>;
   static constexpr bool has_draw_md_sorter = !std::is_void_v<DrawMetadataSortFT>;
   static constexpr bool has_geometry_upload = !std::is_void_v<GeometryUploadFT>;
-  static constexpr bool has_transform_upload = !std::is_void_v<TransformUploadFT>;
   static constexpr bool has_draw_md_upload = !std::is_void_v<DrawMetadataUploadFT>;
   // clang-format on
 };
@@ -56,14 +53,12 @@ inline auto CreateStandardFinalizationConfig()
     decltype(&DrawMetadataEmitFinalizer),
     decltype(&DrawMetadataSortAndPartitionFinalizer),
     decltype(&GeometryUploadFinalizer),
-    decltype(&TransformUploadFinalizer),
     decltype(&DrawMetadataUploadFinalizer)
   > // clang-format on
 {
   // Concept checks (callables must qualify as finalization stages)
   static_assert(DrawMetadataEmitter<decltype(DrawMetadataEmitFinalizer)>);
   static_assert(Finalizer<decltype(DrawMetadataSortAndPartitionFinalizer)>);
-  static_assert(Uploader<decltype(TransformUploadFinalizer)>);
   static_assert(Uploader<decltype(GeometryUploadFinalizer)>);
   static_assert(Uploader<decltype(DrawMetadataUploadFinalizer)>);
 
@@ -71,7 +66,6 @@ inline auto CreateStandardFinalizationConfig()
     .draw_md_emit = &DrawMetadataEmitFinalizer,
     .draw_md_sort = &DrawMetadataSortAndPartitionFinalizer,
     .geometry_upload = &GeometryUploadFinalizer,
-    .transform_upload = &TransformUploadFinalizer,
     .draw_md_upload = &DrawMetadataUploadFinalizer,
   };
 }

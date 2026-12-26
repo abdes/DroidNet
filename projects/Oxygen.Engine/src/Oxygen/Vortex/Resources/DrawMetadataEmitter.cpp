@@ -50,6 +50,7 @@
 #include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
 #include <Oxygen/Vortex/Types/ShadowCasterSource.h>
+#include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/Upload/TransientStructuredBuffer.h>
 
 namespace {
@@ -255,7 +256,7 @@ auto DrawMetadataEmitter::OnFrameStart(vortex::RendererTag /*tag*/,
   draw_world_boxes_.clear();
   shadow_caster_sources_.clear();
   velocity_publication_sources_.clear();
-  instance_transform_indices_.clear();
+  instance_shapes_.clear();
   draw_metadata_buffer_.OnFrameStart(sequence, slot);
   draw_bounds_buffer_.OnFrameStart(sequence, slot);
   draw_cull_records_buffer_.OnFrameStart(sequence, slot);
@@ -278,7 +279,7 @@ auto DrawMetadataEmitter::ResetViewData() -> void
   draw_world_boxes_.clear();
   shadow_caster_sources_.clear();
   velocity_publication_sources_.clear();
-  instance_transform_indices_.clear();
+  instance_shapes_.clear();
   draw_metadata_srv_index_ = kInvalidShaderVisibleIndex;
   draw_bounds_srv_index_ = kInvalidShaderVisibleIndex;
   draw_cull_records_srv_index_ = kInvalidShaderVisibleIndex;
@@ -345,13 +346,9 @@ auto DrawMetadataEmitter::EmitDrawMetadata(
       dm.material_handle = stable_handle.get();
     }
 
-    // Transform indirection
-    const auto handle = item.transform_handle;
-    const auto u_handle = handle.get();
-    dm.transform_index = u_handle;
+    dm.shape_index = item.shape;
     dm.instance_metadata_buffer_index = 0;
     dm.instance_metadata_offset = 0;
-    dm.transform_generation = item.transform_handle.GenerationValue().get();
     dm.submesh_index = item.submesh_index.get();
     dm.primitive_flags = item.receive_shadows
       ? 0U
@@ -374,8 +371,8 @@ auto DrawMetadataEmitter::EmitDrawMetadata(
       // handedness cannot share a draw with a fixed rasterizer front face.
       dm.flags.Set(PassMaskBit::kReverseWinding);
     }
-    DCHECK_F(handle != oxygen::vortex::sceneprep::kInvalidTransformHandle,
-      "Invalid transform handle while emitting");
+    DCHECK_F(
+      item.shape != kInvalidShapeIndex, "a draw of a shape that has no row");
     DCHECK_F(!dm.flags.IsEmpty(), "flags cannot be empty after assignment");
 
     const std::uint8_t bucket_order = ResolveBucketOrder(dm.flags);
@@ -410,6 +407,7 @@ auto DrawMetadataEmitter::EmitDrawMetadata(
         .geometry_generation = geo_handle.GenerationValue().get(),
         .geometry_content_revision = mesh->revision.get(),
         .material_generation = item.material_handle.GenerationValue().get(),
+        .world = item.world_transform,
       });
     }
     velocity_publication_sources_.at(index)
@@ -656,9 +654,9 @@ auto DrawMetadataEmitter::EnsureFrameResources() -> void
   }
 
   // Upload instance data buffer if we have instanced draws
-  if (!instance_transform_indices_.empty()) {
+  if (!instance_shapes_.empty()) {
     const auto instance_count
-      = static_cast<std::uint32_t>(instance_transform_indices_.size());
+      = static_cast<std::uint32_t>(instance_shapes_.size());
     auto instance_result = instance_data_buffer_.Allocate(instance_count);
     if (!instance_result) {
       LOG_F(ERROR, "Instance data allocation failed: {}",
@@ -668,13 +666,12 @@ auto DrawMetadataEmitter::EnsureFrameResources() -> void
     const auto instance_alloc = *instance_result;
     auto* instance_ptr = instance_alloc.mapped_ptr;
     if (instance_ptr != nullptr) {
-      if (!instance_alloc.TryWriteRange(
-            std::span { instance_transform_indices_ })) {
+      if (!instance_alloc.TryWriteRange(std::span { instance_shapes_ })) {
         LOG_F(ERROR, "Failed to write instance metadata payload");
         return;
       }
       instance_data_srv_index_ = instance_alloc.srv;
-      DLOG_F(1, "Uploaded {} instance transform indices", instance_count);
+      DLOG_F(1, "Uploaded {} instance shapes", instance_count);
     }
   }
 }
@@ -828,8 +825,8 @@ auto DrawMetadataEmitter::ApplyInstancingBatches() -> void
   batched_keys.reserve(initial_draw_count);
   batched_bounds.reserve(initial_draw_count);
   batched_sources.reserve(initial_draw_count);
-  instance_transform_indices_.clear();
-  instance_transform_indices_.reserve(Cpu().size());
+  instance_shapes_.clear();
+  instance_shapes_.reserve(Cpu().size());
 
   for (const auto& indices : groups) {
     const auto instance_count = static_cast<std::uint32_t>(indices.size());
@@ -841,14 +838,13 @@ auto DrawMetadataEmitter::ApplyInstancingBatches() -> void
     if (instance_count > 1) {
       // Multi-instance: record offset into instance data buffer
       dm.instance_metadata_offset
-        = static_cast<std::uint32_t>(instance_transform_indices_.size());
+        = static_cast<std::uint32_t>(instance_shapes_.size());
       dm.instance_metadata_buffer_index = 1; // Signal that instance data is
                                              // used
 
-      // Append all transform indices for this batch
+      // Append the shapes of all instances of this batch
       for (const auto draw_idx : indices) {
-        instance_transform_indices_.push_back(
-          Cpu().at(draw_idx).transform_index);
+        instance_shapes_.push_back(Cpu().at(draw_idx).shape_index);
       }
     } else {
       // Single instance: no instance data needed
@@ -965,7 +961,7 @@ auto DrawMetadataEmitter::ApplyInstancingBatches() -> void
   draw_world_boxes_.swap(batched_world_boxes);
 
   DLOG_F(1, "Batched {} draws into {} batches, {} instance indices",
-    initial_draw_count, Cpu().size(), instance_transform_indices_.size());
+    initial_draw_count, Cpu().size(), instance_shapes_.size());
 }
 
 } // namespace oxygen::vortex::resources

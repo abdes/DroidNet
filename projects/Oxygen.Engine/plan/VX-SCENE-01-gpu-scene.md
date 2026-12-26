@@ -2,7 +2,7 @@
 
 - **Purpose:** Deliver [the GPU scene](../design/proposals/gpu-scene/README.md)
   and the [index pool](../src/Oxygen/Nexus/Docs/index-pool.md) of Nexus.
-- **Status:** Active on the branch `feature/gpu-scene`. S7 is next.
+- **Status:** Active on the branch `feature/gpu-scene`. S8 is next.
 - **Reviewed:** Not yet
 
 At the end, a frame costs what changed in it, and not what is in the scene: on
@@ -45,7 +45,7 @@ S14 comes last, since it needs both and the job of S3.
 | S4                | Each texture is on the GPU once, with one owner                | S1      | 1 session | Done        | [Tests and memory](#s4-textures)                     |
 | S5                | So is each material and each mesh                              | S4      | 1 session | Done        | [Tests](#s5-materials-and-meshes)                    |
 | S6                | Only the materials that changed are sent, in one batch         | S5      | 1 session | Done        | [Tests and memory](#s6-only-what-changed-is-written) |
-| S7                | Only the places that changed are sent                          | S6      | 1 session | Not started | -                                                    |
+| S7                | Only the places that changed are sent                          | S6      | 1 session | Done        | [Tests and rows](#s7-places)                         |
 | S8                | One loop chooses the LODs of all shapes                        | S7      | 1 session | Not started | -                                                    |
 | S9                | Draws are made once for the scene, and are those of today      | S8      | 1 session | Not started | -                                                    |
 | S10               | All passes of a view draw from the GPU scene                   | S9      | 1 session | Not started | -                                                    |
@@ -295,6 +295,26 @@ need a place, the last one or the normals read them.
 - P2, P3, P10, P20, HC-P1 to HC-P4 and HC-P6 pass, and P21 for shapes.
 - When one crate of 4,000 moves, one row is sent. Motion in the picture is that
   of before.
+
+**Proof.** In Release, on the CPU: the tests of `PreparedSceneTest` and
+`ShapeRowsTest` in `Oxygen.Vortex.ScenePrep.Tests`.
+`OnlyWhatMovedIsSentInOneBatch` has the 4,000 crates (P2, HC-P2),
+`RowsAreRightAfterRandomEdits` and `NoIndexStandsForTwoShapes` have 16 seeds
+each (P21), and `ShapeRows_test.cpp` has the mistakes that must not compile
+(P20). That the rows of a scene go when it ends is in
+`NoViewMaintenanceReclaimsGeometryOncePerFrameWithoutSubmission` (P10). On the
+GPU: `ShapeRowsKeepTheirLastPlace` (P3, HC-P3). In RenderScene, New Sponza sent
+its 115 rows once and the Bistro its 1,296, and both sent nothing while they
+stood still. In the physics scene, only the shapes that moved were sent. Motion
+was not judged in a picture.
+
+`ShapeAddedAfterTheUpdateWaitsForTheNextFrame`,
+`UnsentShapeThatMovesAfterTheUpdateIsSent` and `ShapeWithoutARowWaits` have what
+is changed between the update of a scene and its picture.
+
+Until S13, each caster of a shadow has a copy of its matrix for
+`ShadowCasterDependencies`. Until S9, `VisibleShapeFilter` passes the visible
+shapes on to the views.
 
 ## S8: LODs
 

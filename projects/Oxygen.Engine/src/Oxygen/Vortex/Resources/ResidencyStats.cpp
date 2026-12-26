@@ -12,6 +12,19 @@
 
 namespace oxygen::vortex::resources {
 
+auto ResidencyStats::operator+=(const ResidencyStats& other) -> ResidencyStats&
+{
+  ready += other.ready;
+  coming += other.coming;
+  failed += other.failed;
+  bytes += other.bytes;
+  most += other.most;
+  added += other.added;
+  evicted += other.evicted;
+  sent_bytes += other.sent_bytes;
+  return *this;
+}
+
 auto to_string(const ResidencyStats& stats) -> std::string
 {
   constexpr auto kBytesPerMebibyte = 1024.0 * 1024.0;

@@ -37,11 +37,12 @@
 #include <Oxygen/Vortex/RendererTag.h>
 #include <Oxygen/Vortex/Resources/DrawMetadataEmitter.h>
 #include <Oxygen/Vortex/Resources/MaterialResidency.h>
+#include <Oxygen/Vortex/Resources/ResidencyStats.h>
 #include <Oxygen/Vortex/Resources/ResidentTextures.h>
 #include <Oxygen/Vortex/Resources/TextureResidency.h>
-#include <Oxygen/Vortex/Resources/TransformUploader.h>
 #include <Oxygen/Vortex/ScenePrep/CollectionConfig.h>
 #include <Oxygen/Vortex/ScenePrep/FinalizationConfig.h>
+#include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
 #include <Oxygen/Vortex/ScenePrep/RenderItemData.h>
 #include <Oxygen/Vortex/ScenePrep/ScenePrepPipeline.h>
 #include <Oxygen/Vortex/ScenePrep/ScenePrepState.h>
@@ -55,8 +56,6 @@
 namespace oxygen::vortex {
 
 namespace {
-
-  constexpr std::size_t kMatrixFloatCount = 16U;
 
   auto ResolvePreparedFrameExposure(const scene::Scene& scene,
     const RenderContext::ViewExecutionEntry& view,
@@ -106,10 +105,6 @@ namespace {
     sceneprep::ScenePrepState& state, const RenderContext& ctx) -> void
   {
     const auto tag = internal::RendererTagFactory::Get();
-    if (const auto transform_uploader = state.GetTransformUploader();
-      transform_uploader != nullptr) {
-      transform_uploader->OnFrameStart(tag, ctx.frame_sequence, ctx.frame_slot);
-    }
     if (const auto draw_emitter = state.GetDrawMetadataEmitter();
       draw_emitter != nullptr) {
       draw_emitter->OnFrameStart(tag, ctx.frame_sequence, ctx.frame_slot);
@@ -396,32 +391,12 @@ namespace {
         "velocity draw metadata");
   }
 
-  auto CopyMatrices(std::span<const glm::mat4> source,
-    std::vector<float>& destination) -> std::span<const float>
-  {
-    destination.clear();
-    if (source.empty()) {
-      return {};
-    }
-
-    const auto float_count = source.size() * kMatrixFloatCount;
-    const auto* const source_data
-      // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-      = reinterpret_cast<const float*>(source.data());
-    const auto floats = std::span(source_data, float_count);
-    destination.assign(floats.begin(), floats.end());
-    return { destination.data(), destination.size() };
-  }
-
   auto PublishPreparedSceneFrame(const sceneprep::ScenePrepState& state,
     InitViewsModule::PreparedSceneViewStorage& storage) -> void
   {
     const auto collected_items = state.CollectedItems();
     storage.render_items.assign(collected_items.begin(), collected_items.end());
     storage.draw_metadata.clear();
-    storage.world_matrices.clear();
-    storage.previous_world_matrices.clear();
-    storage.normal_matrices.clear();
     storage.partitions.clear();
     storage.draw_bounding_spheres.clear();
     storage.draw_sources.clear();
@@ -490,23 +465,6 @@ namespace {
         = draw_emitter->GetInstanceDataSrvIndex();
     }
 
-    if (const auto transform_uploader = state.GetTransformUploader();
-      transform_uploader != nullptr) {
-      prepared_frame.world_matrices = CopyMatrices(
-        transform_uploader->GetWorldMatrices(), storage.world_matrices);
-      prepared_frame.normal_matrices = CopyMatrices(
-        transform_uploader->GetNormalMatrices(), storage.normal_matrices);
-      prepared_frame.previous_world_matrices
-        = CopyMatrices(transform_uploader->GetPreviousWorldMatrices(),
-          storage.previous_world_matrices);
-      prepared_frame.bindless_worlds_slot
-        = transform_uploader->GetWorldsSrvIndex();
-      prepared_frame.bindless_previous_worlds_slot
-        = transform_uploader->GetPreviousWorldsSrvIndex();
-      prepared_frame.bindless_normals_slot
-        = transform_uploader->GetNormalsSrvIndex();
-    }
-
     if (const auto materials = state.GetMaterialResidency();
       materials != nullptr) {
       const auto constants = materials->Materials().ShadingConstants();
@@ -532,9 +490,6 @@ InitViewsModule::InitViewsModule(
     const auto geometry = renderer_.GetGeometryResidency();
     const auto materials = renderer_.GetMaterialResidency();
 
-    auto transform_uploader = std::make_unique<resources::TransformUploader>(
-      observer_ptr { gfx.get() }, observer_ptr { &staging_provider },
-      observer_ptr { &inline_transfers });
     auto draw_metadata_emitter
       = std::make_unique<resources::DrawMetadataEmitter>(
         observer_ptr { gfx.get() }, observer_ptr { &staging_provider },
@@ -567,11 +522,9 @@ InitViewsModule::InitViewsModule(
         static_cast<std::uint32_t>(sizeof(VelocityDrawMetadata)),
         observer_ptr { &inline_transfers }, "InitViews.VelocityDrawMetadata");
 
-    scene_prep_state_.AttachResourceManagers(geometry,
-      std::move(transform_uploader), materials,
-      std::move(draw_metadata_emitter));
-    scene_prep_state_.SetRigidTransformHistory(
-      observer_ptr { &renderer_.GetRigidTransformHistoryCache() });
+    scene_prep_state_.AttachResourceManagers(
+      geometry, materials, std::move(draw_metadata_emitter));
+    row_write_pass_ = renderer_.GetRowWritePass();
   }
 
   auto collection_cfg = sceneprep::CreateBasicCollectionConfig();
@@ -583,10 +536,33 @@ InitViewsModule::InitViewsModule(
 
 InitViewsModule::~InitViewsModule() = default;
 
-auto InitViewsModule::OnFrameStart() -> void
+auto InitViewsModule::OnFrameStart(const frame::Slot slot) -> void
 {
   scene_prep_state_.ResetFrameData();
+  scene_prep_state_.SetPreparedScene(nullptr);
   ForgetPreparedViews();
+  std::erase_if(prepared_scenes_, [](const auto& entry) -> bool {
+    return entry.second->GetScene() == nullptr;
+  });
+  for (const auto& [_, scene] : prepared_scenes_) {
+    scene->OnFrameStart(slot);
+  }
+}
+
+auto InitViewsModule::KeepScene(const RenderContext& ctx)
+  -> observer_ptr<sceneprep::PreparedScene>
+{
+  if (row_write_pass_ == nullptr) {
+    return nullptr;
+  }
+  const auto& scene = *ctx.GetScene();
+  auto& kept = prepared_scenes_[scene.GetLifetimeId()];
+  if (kept == nullptr) {
+    kept = std::make_unique<sceneprep::PreparedScene>(
+      observer_ptr { renderer_.GetGraphics().get() }, scene.weak_from_this());
+    kept->OnFrameStart(ctx.frame_slot);
+  }
+  return observer_ptr { kept.get() };
 }
 
 auto InitViewsModule::ForgetPreparedViews() -> void
@@ -595,9 +571,6 @@ auto InitViewsModule::ForgetPreparedViews() -> void
     storage.published = false;
     storage.render_items.clear();
     storage.draw_metadata.clear();
-    storage.world_matrices.clear();
-    storage.previous_world_matrices.clear();
-    storage.normal_matrices.clear();
     storage.partitions.clear();
     storage.draw_bounding_spheres.clear();
     storage.draw_sources.clear();
@@ -630,6 +603,11 @@ void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
     current_motion_vector_status_buffer_.get(),
     previous_motion_vector_status_buffer_.get(),
     velocity_draw_metadata_buffer_.get(), scene_prep_state_, ctx);
+  const auto prepared_scene = KeepScene(ctx);
+  if (prepared_scene != nullptr) {
+    prepared_scene->Prepare(ctx.frame_sequence);
+  }
+  scene_prep_state_.SetPreparedScene(prepared_scene);
   scene_prep_->BeginFrameCollection(
     *scene, ctx.frame_sequence, scene_prep_state_);
   const auto runtime_motion_producer
@@ -686,27 +664,41 @@ void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
       storage);
     storage.published = true;
   }
-  PublishMaterials();
+  if (prepared_scene != nullptr) {
+    UploadRows(*prepared_scene);
+  }
 
   std::erase_if(prepared_views_,
     [](const auto& entry) -> bool { return !entry.second.published; });
 }
 
-auto InitViewsModule::PublishMaterials() -> void
+auto InitViewsModule::UploadRows(sceneprep::PreparedScene& scene) -> void
 {
   const auto materials = scene_prep_state_.GetMaterialResidency();
-  if (materials == nullptr) {
-    return;
-  }
+  // The places come last: when they are sent, the scene is drawn.
   if (!materials->SendChanges()) {
     throw std::runtime_error("the materials that changed cannot be sent");
+  }
+  if (!scene.SendChanges(*row_write_pass_)) {
+    throw std::runtime_error("the shapes that changed cannot be sent");
   }
   for (auto& [view, storage] : prepared_views_) {
     storage.prepared_frame.bindless_material_shading_slot
       = materials->GetMaterialShadingSrvIndex();
     storage.prepared_frame.bindless_procedural_grid_material_slot
       = materials->GetProceduralGridMaterialsSrvIndex();
+    storage.prepared_frame.bindless_shape_rows_slot
+      = scene.Shapes().OnGpu().GetSrv();
   }
+}
+
+auto InitViewsModule::GetShapeStats() const -> resources::ResidencyStats
+{
+  auto all = resources::ResidencyStats {};
+  for (const auto& [_, scene] : prepared_scenes_) {
+    all += scene->GetStats();
+  }
+  return all;
 }
 
 auto InitViewsModule::RemoveViewState(const ViewId view_id) -> void

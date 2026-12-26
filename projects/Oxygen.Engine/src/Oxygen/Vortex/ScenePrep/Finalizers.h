@@ -24,20 +24,6 @@ inline auto GeometryUploadFinalizer(const ScenePrepState& state) -> void
   }
 }
 
-//! Ensure transform manager resources are ready for this frame.
-/*!
- Calls EnsureFrameResources() on the transform manager stored in ScenePrepState.
- This corresponds to the call made in Renderer::PreExecute.
-
- @param state ScenePrep working state containing transform_mgr
- */
-inline auto TransformUploadFinalizer(const ScenePrepState& state) -> void
-{
-  if (state.GetTransformUploader()) {
-    state.GetTransformUploader()->EnsureFrameResources();
-  }
-}
-
 //! Process draw metadata for a render item through the DrawMetadataEmitter.
 /*!
  Calls EmitDrawMetadata() on the draw metadata emitter stored in ScenePrepState.

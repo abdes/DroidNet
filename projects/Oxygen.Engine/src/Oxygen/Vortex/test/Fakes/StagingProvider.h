@@ -12,6 +12,7 @@
 #include <span>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include <Oxygen/Core/Types/ByteUnits.h>
 #include <Oxygen/Vortex/Upload/Errors.h>
@@ -34,10 +35,18 @@ public:
 
   auto SetFails(const bool fails) -> void { fails_ = fails; }
 
-  //! What the last upload wrote.
-  [[nodiscard]] auto LastBytes() const noexcept -> std::span<const std::byte>
+  //! What each upload wrote, from the start or since `ForgetUploads`.
+  [[nodiscard]] auto Uploads() const noexcept
+    -> std::span<const std::span<const std::byte>>
   {
-    return last_;
+    return uploads_;
+  }
+  auto ForgetUploads() -> void { uploads_.clear(); }
+
+  //! What the last upload wrote.
+  [[nodiscard]] auto LastBytes() const -> std::span<const std::byte>
+  {
+    return uploads_.empty() ? std::span<const std::byte> {} : uploads_.back();
   }
 
   auto Allocate(const SizeBytes size, const std::string_view debug_name)
@@ -48,7 +57,7 @@ public:
     }
     auto allocation = provider_->Allocate(size, debug_name);
     if (allocation) {
-      last_ = { allocation->Ptr(), size.get() };
+      uploads_.emplace_back(allocation->Ptr(), size.get());
     }
     return allocation;
   }
@@ -61,7 +70,7 @@ public:
 
 private:
   std::shared_ptr<upload::StagingProvider> provider_;
-  std::span<const std::byte> last_;
+  std::vector<std::span<const std::byte>> uploads_;
   bool fails_ { false };
 };
 

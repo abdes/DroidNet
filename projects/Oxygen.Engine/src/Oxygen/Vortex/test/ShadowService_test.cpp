@@ -1421,16 +1421,11 @@ NOLINT_TEST_F(
   metadata.at(0).flags.Set(oxygen::vortex::PassMaskBit::kMasked);
   metadata.at(0).vertex_count = 3U;
   auto bounds = std::array { glm::vec4 { -4.0F, 0.0F, -20.0F, 0.25F } };
-  auto world = std::array<float, 32> {};
-  world.at(0) = world.at(5) = world.at(10) = world.at(15) = 1.0F;
-  world.at(12) = -4.0F;
-  world.at(14) = -20.0F;
   auto items = std::array<oxygen::vortex::sceneprep::RenderItemData, 1> {};
   items.at(0).node_handle = oxygen::scene::NodeHandle { 7U, 1U };
   auto frame = oxygen::vortex::PreparedSceneFrame {};
   frame.draw_metadata_bytes = std::as_bytes(std::span(metadata));
   frame.draw_bounding_spheres = bounds;
-  frame.world_matrices = world;
   frame.render_items = items;
   auto sources = std::array {
     oxygen::vortex::ShadowCasterSource {
@@ -1440,6 +1435,8 @@ NOLINT_TEST_F(
       .geometry_asset_key = {},
       .lod_index = {},
       .geometry_content_revision = 1U,
+      .world
+      = glm::translate(glm::mat4 { 1.0F }, glm::vec3 { -4.0F, 0.0F, -20.0F }),
     },
   };
   frame.shadow_caster_sources = sources;
@@ -1495,13 +1492,12 @@ NOLINT_TEST_F(
   EXPECT_EQ(queue->InspectSubmissionCounters().dependency_waits, 0U);
   EXPECT_TRUE(queue->submitted_actions
       .empty()); // no shadow self-waits or reserved signals
-  sources.at(0).bounds.z = bounds.at(0).z = world.at(14) = -2.0F;
+  sources.at(0).bounds.z = bounds.at(0).z = sources.at(0).world[3].z = -2.0F;
   render(3U);
   EXPECT_EQ(service.GetLastRenderState().rendered_point_shadow_count, 1U);
   EXPECT_GT(service.GetLastRenderState().submitted_draw_count, 0U);
-  // Non-caster transforms, unrelated materials/textures and source ordering
-  // must not invalidate either map, including maps sharing one surface.
-  world.at(28) = 100.0F;
+  // Unrelated materials/textures and source ordering must not invalidate
+  // either map, including maps sharing one surface.
   materials.at(1).alpha_cutoff = 0.8F;
   texture_revisions.at(1) = 1U;
   std::swap(selection.local_lights.at(0), selection.local_lights.at(1));
@@ -1515,7 +1511,7 @@ NOLINT_TEST_F(
   render(6U);
   EXPECT_EQ(service.GetLastRenderState().rendered_point_shadow_count, 1U);
   EXPECT_NE(service.InspectShadowData(inputs.at(0).view_id), nullptr);
-  sources.at(0).bounds.z = bounds.at(0).z = world.at(14) = -20.0F;
+  sources.at(0).bounds.z = bounds.at(0).z = sources.at(0).world[3].z = -20.0F;
   render(7U);
   EXPECT_EQ(service.GetLastRenderState().rendered_point_shadow_count, 1U);
   render(8U);
@@ -1535,7 +1531,7 @@ NOLINT_TEST_F(
   render(12U);
   EXPECT_EQ(service.GetLastRenderState().rendered_point_shadow_count, 0U);
   // Both maps leave camera coverage while caster content is replaced in place.
-  sources.at(0).bounds.z = bounds.at(0).z = world.at(14) = -2.0F;
+  sources.at(0).bounds.z = bounds.at(0).z = sources.at(0).world[3].z = -2.0F;
   render(13U);
   EXPECT_EQ(service.GetLastRenderState().rendered_point_shadow_count, 1U);
   render(14U);
@@ -1569,7 +1565,7 @@ NOLINT_TEST_F(
   EXPECT_EQ(service.GetLastRenderState().rendered_point_shadow_count, 1U);
   render(21U);
   EXPECT_EQ(service.GetLastRenderState().rendered_point_shadow_count, 0U);
-  world.at(12) -= 0.01F;
+  sources.at(0).world[3].x -= 0.01F;
   ++frame.preparation_revision; // Same frame, rebuilt offscreen snapshot.
   render(21U);
   EXPECT_EQ(service.GetLastRenderState().rendered_point_shadow_count, 1U);
@@ -1821,9 +1817,6 @@ NOLINT_TEST_F(ShadowServiceBehaviorTest,
   metadata.at(0).flags.Set(oxygen::vortex::PassMaskBit::kShadowCaster);
   metadata.at(0).vertex_count = 3U;
   auto bounds = std::array { glm::vec4 { 0.0F, 0.0F, -1.0F, 0.1F } };
-  auto world = std::array<float, 16> {};
-  world.at(0) = world.at(5) = world.at(10) = world.at(15) = 1.0F;
-  world.at(14) = -1.0F;
   auto sources = std::array {
     oxygen::vortex::ShadowCasterSource {
       .draw = metadata.at(0),
@@ -1832,12 +1825,13 @@ NOLINT_TEST_F(ShadowServiceBehaviorTest,
       .geometry_asset_key = {},
       .lod_index = {},
       .geometry_content_revision = 1U,
+      .world
+      = glm::translate(glm::mat4 { 1.0F }, glm::vec3 { 0.0F, 0.0F, -1.0F }),
     },
   };
   scene.draw_metadata_bytes = std::as_bytes(std::span(metadata));
   scene.draw_bounding_spheres = bounds;
   scene.shadow_caster_sources = sources;
-  scene.world_matrices = world;
   const auto views = std::array {
     oxygen::vortex::PreparedViewShadowInput {
       .view_id = oxygen::ViewId { 93U },
@@ -1951,7 +1945,6 @@ protected:
       sources.at(i).geometry_content_revision = 1;
       sources.at(i).bounds = glm::vec4(0, 0, -1, 0.1F);
       scenes.at(i).preparation_revision = i + 1;
-      scenes.at(i).world_matrices = world;
       scenes.at(i).shadow_caster_sources = { &sources.at(i), 1 };
       inputs.at(i) = {
         .view_id = oxygen::ViewId { static_cast<uint32_t>(101 + i) },
@@ -2030,24 +2023,6 @@ protected:
     }
   }
   oxygen::ResolvedView view = MakePerspectiveResolvedView();
-  std::array<float, 16> world {
-    1,
-    0,
-    0,
-    0,
-    0,
-    1,
-    0,
-    0,
-    0,
-    0,
-    1,
-    0,
-    0,
-    0,
-    0,
-    1,
-  };
   std::array<oxygen::vortex::ShadowCasterSource, 2> sources;
   std::array<oxygen::vortex::PreparedSceneFrame, 2> scenes;
   std::array<oxygen::vortex::PreparedViewShadowInput, 2> inputs;
