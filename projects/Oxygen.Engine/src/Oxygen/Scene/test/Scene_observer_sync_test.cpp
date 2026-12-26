@@ -16,7 +16,6 @@
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
 #include <Oxygen/Data/ScriptAsset.h>
-#include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
@@ -33,7 +32,6 @@ using oxygen::data::pak::scripting::ScriptAssetDesc;
 using oxygen::scene::DirectionalLight;
 using oxygen::scene::ISceneObserver;
 using oxygen::scene::NodeHandle;
-using oxygen::scene::PerspectiveCamera;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneMutationMask;
 using oxygen::scene::ScriptingComponent;
@@ -106,16 +104,10 @@ public:
     light_changed.push_back(node_handle);
   }
 
-  auto OnCameraChanged(const NodeHandle& node_handle) noexcept -> void override
-  {
-    camera_changed.push_back(node_handle);
-  }
-
   std::vector<ScriptSlotEvent> activated;
   std::vector<ScriptSlotEvent> changed;
   std::vector<ScriptSlotEvent> deactivated;
   std::vector<NodeHandle> light_changed;
-  std::vector<NodeHandle> camera_changed;
 };
 
 auto BuildSceneWithScriptSlot()
@@ -168,8 +160,6 @@ NOLINT_TEST(
   EXPECT_EQ(counters_after_first_sync.script_records_dispatched, 1U);
   EXPECT_EQ(counters_after_first_sync.light_records_coalesced_in, 0U);
   EXPECT_EQ(counters_after_first_sync.light_records_dispatched, 0U);
-  EXPECT_EQ(counters_after_first_sync.camera_records_coalesced_in, 0U);
-  EXPECT_EQ(counters_after_first_sync.camera_records_dispatched, 0U);
 
   scene->SyncObservers();
   EXPECT_EQ(observer.activated.size(), 1U);
@@ -181,7 +171,6 @@ NOLINT_TEST(
   EXPECT_EQ(counters_after_second_sync.drained_records, 1U);
   EXPECT_EQ(counters_after_second_sync.script_records_dispatched, 1U);
   EXPECT_TRUE(observer.light_changed.empty());
-  EXPECT_TRUE(observer.camera_changed.empty());
 }
 
 //! The scripts of a clone report to its scene, under the clone's own handle.
@@ -239,26 +228,20 @@ NOLINT_TEST(SceneMutationObserverSyncTest, CloneOfReadyScriptIsActivated)
   EXPECT_EQ(observer.activated.front().node_handle, cloned_node->GetHandle());
 }
 
-//! Observers hear of the light and the camera of a clone.
-NOLINT_TEST(SceneMutationObserverSyncTest, ClonedLightAndCameraAreReported)
+//! Observers hear of the light of a clone.
+NOLINT_TEST(SceneMutationObserverSyncTest, ClonedLightIsReported)
 {
   const auto scene = std::make_shared<Scene>("clone-sync");
   auto light = scene->CreateNode("light");
-  auto camera = scene->CreateNode("camera");
-  ASSERT_TRUE(light.AttachLight(std::make_unique<DirectionalLight>()));
-  ASSERT_TRUE(camera.AttachCamera(std::make_unique<PerspectiveCamera>()));
+  ASSERT_TRUE(light.GetLight<DirectionalLight>().Attach());
   TestSceneObserver observer;
   ASSERT_TRUE(scene->RegisterObserver(oxygen::observer_ptr { &observer }));
 
   const auto light_clone = scene->CreateNodeFrom(light, "light clone");
-  const auto camera_clone = scene->CreateNodeFrom(camera, "camera clone");
   ASSERT_HAS_VALUE(light_clone);
-  ASSERT_HAS_VALUE(camera_clone);
   scene->SyncObservers();
   ASSERT_EQ(observer.light_changed.size(), 1U);
   EXPECT_EQ(observer.light_changed.front(), light_clone->GetHandle());
-  ASSERT_EQ(observer.camera_changed.size(), 1U);
-  EXPECT_EQ(observer.camera_changed.front(), camera_clone->GetHandle());
 }
 
 NOLINT_TEST(SceneMutationObserverSyncTest, ChangedExecutableEmitsChangedEvent)
@@ -284,6 +267,12 @@ NOLINT_TEST(SceneMutationObserverSyncTest, ChangedExecutableEmitsChangedEvent)
   ASSERT_EQ(observer.changed.size(), 1U);
   EXPECT_EQ(observer.changed.front().node_handle, node.GetHandle());
   EXPECT_EQ(observer.changed.front().slot_id, scripting.Slots().front().Id());
+
+  // The same code again is no change, and no code at all is refused.
+  EXPECT_TRUE(scripting.MarkSlotReady(slots.front(), new_executable));
+  EXPECT_FALSE(scripting.MarkSlotReady(slots.front(), nullptr));
+  scene->SyncObservers();
+  EXPECT_EQ(observer.changed.size(), 1U);
 }
 
 NOLINT_TEST(SceneMutationObserverSyncTest,
@@ -394,12 +383,10 @@ NOLINT_TEST(
   auto scene = std::make_shared<Scene>("observer-sync-light-test");
   auto node = scene->CreateNode("light-node");
   ASSERT_TRUE(node.IsValid());
-  ASSERT_TRUE(node.AttachLight(std::make_unique<DirectionalLight>()));
+  ASSERT_TRUE(node.GetLight<DirectionalLight>().Attach());
   scene->SyncObservers();
-  const auto counters_without_observer = scene->GetMutationDispatchCounters();
-  // The scene-owned light resolver is already subscribed.
-  EXPECT_EQ(counters_without_observer.sync_calls, 1U);
-  EXPECT_EQ(counters_without_observer.drained_records, 1U);
+  // While nobody listens, nothing is kept.
+  EXPECT_EQ(scene->GetMutationDispatchCounters().drained_records, 0U);
 
   TestSceneObserver observer;
   ASSERT_TRUE(scene->RegisterObserver(
@@ -408,44 +395,14 @@ NOLINT_TEST(
   scene->SyncObservers();
   EXPECT_TRUE(observer.light_changed.empty());
 
-  ASSERT_TRUE(node.ReplaceLight(std::make_unique<DirectionalLight>()));
+  ASSERT_TRUE(
+    node.GetLight<DirectionalLight>().Replace({ .intensity_lux = 42.0F }));
   scene->SyncObservers();
   ASSERT_EQ(observer.light_changed.size(), 1U);
   EXPECT_EQ(observer.light_changed.front(), node.GetHandle());
   EXPECT_TRUE(observer.activated.empty());
   EXPECT_TRUE(observer.changed.empty());
   EXPECT_TRUE(observer.deactivated.empty());
-  EXPECT_TRUE(observer.camera_changed.empty());
-}
-
-NOLINT_TEST(
-  SceneMutationObserverSyncTest, CameraObserverReceivesFutureMutationsOnly)
-{
-  auto scene = std::make_shared<Scene>("observer-sync-camera-test");
-  auto node = scene->CreateNode("camera-node");
-  ASSERT_TRUE(node.IsValid());
-  ASSERT_TRUE(node.AttachCamera(std::make_unique<PerspectiveCamera>()));
-  scene->SyncObservers();
-  const auto counters_without_observer = scene->GetMutationDispatchCounters();
-  // The scene-owned light resolver is already subscribed.
-  EXPECT_EQ(counters_without_observer.sync_calls, 1U);
-  EXPECT_EQ(counters_without_observer.drained_records, 1U);
-
-  TestSceneObserver observer;
-  ASSERT_TRUE(scene->RegisterObserver(
-    oxygen::observer_ptr { &observer }, SceneMutationMask::kCameraChanged));
-
-  scene->SyncObservers();
-  EXPECT_TRUE(observer.camera_changed.empty());
-
-  ASSERT_TRUE(node.ReplaceCamera(std::make_unique<PerspectiveCamera>()));
-  scene->SyncObservers();
-  ASSERT_EQ(observer.camera_changed.size(), 1U);
-  EXPECT_EQ(observer.camera_changed.front(), node.GetHandle());
-  EXPECT_TRUE(observer.activated.empty());
-  EXPECT_TRUE(observer.changed.empty());
-  EXPECT_TRUE(observer.deactivated.empty());
-  EXPECT_TRUE(observer.light_changed.empty());
 }
 
 } // namespace

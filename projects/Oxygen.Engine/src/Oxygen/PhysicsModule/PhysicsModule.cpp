@@ -587,6 +587,7 @@ auto PhysicsModule::OnShutdown() noexcept -> void
   physics_system_.reset();
   engine_ = nullptr;
   pending_transform_updates_.clear();
+  teleported_nodes_.clear();
   moving_kinematic_nodes_.clear();
   steps_until_arrival_ = 0U;
   expected_character_transform_updates_.clear();
@@ -671,6 +672,27 @@ auto PhysicsModule::ResolveKinematicTarget(scene::Scene& scene,
   return target;
 }
 
+/*!
+ The body gets the place that its node has now. So what was written before the
+ teleport does not count any more, and what was written after it takes no way.
+*/
+auto PhysicsModule::PlaceTeleportedBodies(scene::Scene& scene) -> void
+{
+  for (const auto& node_handle : std::exchange(teleported_nodes_, {})) {
+    pending_transform_updates_.erase(node_handle);
+    moving_kinematic_nodes_.erase(node_handle);
+    const auto target = ResolveKinematicTarget(scene, node_handle);
+    if (!target.has_value()) {
+      continue;
+    }
+    const auto result = physics_system_->Bodies().TeleportBody(
+      world_id_, target->body_id, target->position, target->rotation);
+    CHECK_F(result.has_value(),
+      "PhysicsModule failed to teleport a kinematic body: {}.",
+      to_string(result.error()));
+  }
+}
+
 auto PhysicsModule::PushKinematicPoses(scene::Scene& scene,
   const float fixed_delta_seconds, const std::uint32_t steps_left) -> void
 {
@@ -747,6 +769,7 @@ auto PhysicsModule::OnFixedSimulation(
 
   FlushStructuralChanges();
   if (const auto scene = context->GetScene(); scene != nullptr) {
+    PlaceTeleportedBodies(*scene);
     PushKinematicPoses(*scene, fixed_delta_seconds, steps_left);
   }
 
@@ -909,25 +932,33 @@ auto PhysicsModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
   co_return;
 }
 
-auto PhysicsModule::OnTransformChanged(
-  const scene::NodeHandle& node_handle) noexcept -> void
+auto PhysicsModule::IsWriteToCharacter(
+  const scene::NodeHandle& node_handle) const noexcept -> bool
 {
-  if (expected_character_transform_updates_.contains(node_handle)) {
-    return;
-  }
-  DCHECK_F(!node_to_character_binding_.contains(node_handle),
+  const auto is_write = node_to_character_binding_.contains(node_handle)
+    && !expected_character_transform_updates_.contains(node_handle);
+  DCHECK_F(!is_write,
     "Character authority contract violated: scene transform writes on "
     "character-managed nodes are not allowed. Use "
     "ScenePhysics::MoveCharacter.");
-  if (node_to_character_binding_.contains(node_handle)) {
-    return;
-  }
-  if (node_to_binding_.contains(node_handle)) {
+  return is_write;
+}
+
+auto PhysicsModule::OnTransformChanged(
+  const scene::NodeHandle& node_handle) noexcept -> void
+{
+  if (!IsWriteToCharacter(node_handle)
+    && node_to_binding_.contains(node_handle)) {
     pending_transform_updates_.insert(node_handle);
-    return;
   }
-  if (node_to_aggregate_binding_.contains(node_handle)) {
-    return;
+}
+
+auto PhysicsModule::OnTeleported(const scene::NodeHandle& node_handle) noexcept
+  -> void
+{
+  if (!IsWriteToCharacter(node_handle)
+    && node_to_binding_.contains(node_handle)) {
+    teleported_nodes_.insert(node_handle);
   }
 }
 
@@ -949,6 +980,7 @@ auto PhysicsModule::OnNodeDestroyed(
     world_id_ != kInvalidWorldId, "PhysicsModule world id must be valid.");
 
   pending_transform_updates_.erase(node_handle);
+  teleported_nodes_.erase(node_handle);
   moving_kinematic_nodes_.erase(node_handle);
   expected_character_transform_updates_.erase(node_handle);
 
@@ -1025,6 +1057,7 @@ auto PhysicsModule::SyncSceneObserver(
 
   // DestroyAllTrackedBodies() already clears bindings and indices.
   pending_transform_updates_.clear();
+  teleported_nodes_.clear();
   moving_kinematic_nodes_.clear();
   steps_until_arrival_ = 0U;
   expected_character_transform_updates_.clear();
@@ -1039,6 +1072,7 @@ auto PhysicsModule::SyncSceneObserver(
     [[maybe_unused]] const auto registered = observed_scene_->RegisterObserver(
       observer_ptr<scene::ISceneObserver> { this },
       scene::SceneMutationMask::kTransformChanged
+        | scene::SceneMutationMask::kTeleported
         | scene::SceneMutationMask::kParentChanged
         | scene::SceneMutationMask::kNodeDestroyed);
     DCHECK_F(registered,

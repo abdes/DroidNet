@@ -56,9 +56,8 @@ namespace {
         .width = static_cast<float>(kExtent),
         .height = static_cast<float>(kExtent),
       };
-      auto lens = camera.GetCameraAs<scene::PerspectiveCamera>();
-      ASSERT_TRUE(lens);
-      lens->get().SetViewport(view.viewport);
+      ASSERT_TRUE(camera.GetCamera<scene::PerspectiveCamera>().SetViewport(
+        view.viewport));
       ASSERT_TRUE(camera.GetTransform().SetLocalPosition({ 0, 0, 7 }));
       auto output = CreateRegisteredTexture({
         .width = kExtent,
@@ -199,7 +198,7 @@ NOLINT_TEST_F(GpuDebugPrimitivesGpuTest, InvalidMaterialIsReportedNotDrawn)
   constexpr auto kEmission = 4.0F;
   SetSurface(data::MaterialDomain::kOpaque, kEmission);
   EnableGpuDebug(GpuDebugPrimitiveSource::kNone);
-  const auto center = static_cast<std::size_t>(kExtent / 2U) * kExtent
+  const auto center = (static_cast<std::size_t>(kExtent / 2U) * kExtent)
     + static_cast<std::size_t>(kExtent / 2U);
   for (const bool forward : { false, true }) {
     SCOPED_TRACE(forward);

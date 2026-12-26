@@ -47,9 +47,7 @@
 #include <Oxygen/OxCo/Run.h>
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/CompositionView.h>
@@ -109,23 +107,22 @@ NOLINT_TEST_F(
   ASSERT_EQ(console.Execute("vtx.volumetric_fog.jitter false").status,
     commands::ExecutionStatus::kOk);
   auto scene = std::make_shared<scene::Scene>("FogDomainFixture");
-  scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  auto& fog = scene->GetEnvironment()->AddSystem<scene::environment::Fog>();
-  fog.SetEnabled(true);
-  fog.SetEnableHeightFog(true);
-  fog.SetEnableVolumetricFog(true);
-  fog.SetExtinctionSigmaTPerMeter(.01F);
-  fog.SetHeightFalloffPerMeter(0.0F);
-  fog.SetVolumetricFogDistance(1000.0F);
+  auto fog = scene->GetFog();
+  EXPECT_TRUE(fog.Attach({
+    .enable_volumetric_fog = true,
+    .extinction_sigma_t_per_m = .01F,
+    .height_falloff_per_m = 0.0F,
+    .volumetric_fog_distance = 1000.0F,
+  }));
   auto camera = scene->CreateNode("Camera");
-  auto lens = std::make_unique<scene::PerspectiveCamera>();
   auto view = View {};
   view.viewport = {
     .width = 4.0F,
     .height = 4.0F,
   };
-  lens->SetViewport(view.viewport);
-  ASSERT_TRUE(camera.AttachCamera(std::move(lens)));
+  ASSERT_TRUE(camera.GetCamera<scene::PerspectiveCamera>().Attach({
+    .viewport = view.viewport,
+  }));
   camera.GetTransform().SetLocalRotation(transforms::LookRotation(
     { .forward = space::move::Down, .up = space::move::Back }));
   struct DomainOverride final : IViewExtension {
@@ -305,10 +302,7 @@ NOLINT_TEST_F(
       | RendererCapabilityFamily::kEnvironmentLighting);
   pass_ = std::make_unique<postprocess::ExposurePass>(*renderer_);
   auto scene = scene::Scene("Height fog source range");
-  scene.SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  auto& fog = scene.GetEnvironment()->AddSystem<scene::environment::Fog>();
-  fog.SetEnabled(true);
-  fog.SetEnableHeightFog(true);
+  EXPECT_TRUE(scene.GetFog().Attach());
   ctx_.scene = observer_ptr {
     &scene,
   };
@@ -469,10 +463,7 @@ NOLINT_TEST_F(ExposureGpuTest, FogCompositionClampsViewportAndDepthEdges)
     kPhase1DefaultRuntimeCapabilityFamilies
       | RendererCapabilityFamily::kEnvironmentLighting);
   auto scene = scene::Scene("Fog composition edges");
-  scene.SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  auto& fog = scene.GetEnvironment()->AddSystem<scene::environment::Fog>();
-  fog.SetEnabled(true);
-  fog.SetEnableVolumetricFog(true);
+  EXPECT_TRUE(scene.GetFog().Attach({ .enable_volumetric_fog = true }));
   ctx_.scene = observer_ptr {
     &scene,
   };
@@ -656,10 +647,7 @@ NOLINT_TEST_F(ExposureGpuTest, DeferredApPreservesInscatterAtLowAndZeroOpacity)
     kPhase1DefaultRuntimeCapabilityFamilies
       | RendererCapabilityFamily::kEnvironmentLighting);
   auto scene = scene::Scene("ApBlend");
-  scene.SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  scene.GetEnvironment()
-    ->AddSystem<scene::environment::SkyAtmosphere>()
-    .SetEnabled(true);
+  EXPECT_TRUE(scene.GetSkyAtmosphere().Attach());
   ctx_.scene = observer_ptr {
     &scene,
   };

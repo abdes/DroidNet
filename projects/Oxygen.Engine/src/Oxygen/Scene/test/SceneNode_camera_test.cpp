@@ -4,23 +4,28 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <memory>
-#include <utility>
+#include <limits>
+#include <optional>
 
 #include "./SceneNode_test.h"
+#include "./SceneTest.h"
+#include <glm/vec2.hpp>
 
-#include <Oxygen/Composition/Component.h>
 #include <Oxygen/Composition/TypeQueries.h>
+#include <Oxygen/Core/Types/CameraAspectMode.h>
+#include <Oxygen/Core/Types/ViewPort.h>
+#include <Oxygen/Scene/Camera/CameraExposure.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Testing/GTest.h>
 
 using oxygen::scene::OrthographicCamera;
 using oxygen::scene::PerspectiveCamera;
-using oxygen::scene::PointLight;
 
+using oxygen::scene::SceneNode;
+using oxygen::scene::testing::ExpectSets;
+using oxygen::scene::testing::Present;
 using oxygen::scene::testing::SceneNodeTestBase;
 
 namespace {
@@ -36,11 +41,10 @@ NOLINT_TEST_F(SceneNodeCameraTest, AttachCamera_AttachesPerspectiveCamera)
 {
   // Arrange
   auto node = scene_->CreateNode("CameraNode");
-  auto camera = std::make_unique<PerspectiveCamera>();
   EXPECT_FALSE(node.HasCamera());
 
   // Act: Attach camera
-  const bool attached = node.AttachCamera(std::move(camera));
+  const bool attached = node.GetCamera<PerspectiveCamera>().Attach();
 
   // Assert
   EXPECT_TRUE(attached);
@@ -55,11 +59,10 @@ NOLINT_TEST_F(SceneNodeCameraTest, AttachCamera_AttachesOrthographicCamera)
 {
   // Arrange
   auto node = scene_->CreateNode("CameraNode");
-  auto camera = std::make_unique<OrthographicCamera>();
   EXPECT_FALSE(node.HasCamera());
 
   // Act: Attach camera
-  const bool attached = node.AttachCamera(std::move(camera));
+  const bool attached = node.GetCamera<OrthographicCamera>().Attach();
 
   // Assert
   EXPECT_TRUE(attached);
@@ -75,14 +78,12 @@ NOLINT_TEST_F(SceneNodeCameraTest, AttachCamera_FailsIfCameraAlreadyExists)
 {
   // Arrange
   auto node = scene_->CreateNode("CameraNode");
-  auto camera1 = std::make_unique<PerspectiveCamera>();
-  auto camera2 = std::make_unique<PerspectiveCamera>();
 
-  EXPECT_TRUE(node.AttachCamera(std::move(camera1)));
+  EXPECT_TRUE(node.GetCamera<PerspectiveCamera>().Attach());
   EXPECT_TRUE(node.HasCamera());
 
   // Act: Try to attach another camera
-  const bool attached = node.AttachCamera(std::move(camera2));
+  const bool attached = node.GetCamera<PerspectiveCamera>().Attach();
 
   // Assert
   EXPECT_FALSE(attached);
@@ -93,11 +94,10 @@ NOLINT_TEST_F(SceneNodeCameraTest, AttachCamera_FailsIfOtherCameraTypeExists)
 {
   // Arrange
   auto node = scene_->CreateNode("CameraNode");
-  ASSERT_TRUE(node.AttachCamera(std::make_unique<PerspectiveCamera>()));
+  ASSERT_TRUE(node.GetCamera<PerspectiveCamera>().Attach());
 
   // Act
-  const bool attached
-    = node.AttachCamera(std::make_unique<OrthographicCamera>());
+  const bool attached = node.GetCamera<OrthographicCamera>().Attach();
 
   // Assert
   EXPECT_FALSE(attached);
@@ -110,8 +110,7 @@ NOLINT_TEST_F(SceneNodeCameraTest, DetachCamera_RemovesCameraComponent)
 {
   // Arrange
   auto node = scene_->CreateNode("CameraNode");
-  auto camera = std::make_unique<PerspectiveCamera>();
-  EXPECT_TRUE(node.AttachCamera(std::move(camera)));
+  EXPECT_TRUE(node.GetCamera<PerspectiveCamera>().Attach());
   EXPECT_TRUE(node.HasCamera());
 
   // Act: Detach camera
@@ -143,14 +142,12 @@ NOLINT_TEST_F(SceneNodeCameraTest, ReplaceCamera_ReplacesExistingCamera)
 {
   // Arrange
   auto node = scene_->CreateNode("CameraNode");
-  auto camera1 = std::make_unique<PerspectiveCamera>();
-  auto camera2 = std::make_unique<PerspectiveCamera>();
 
-  EXPECT_TRUE(node.AttachCamera(std::move(camera1)));
+  EXPECT_TRUE(node.GetCamera<PerspectiveCamera>().Attach());
   EXPECT_TRUE(node.HasCamera());
 
   // Act: Replace with a new camera
-  const bool replaced = node.ReplaceCamera(std::move(camera2));
+  const bool replaced = node.GetCamera<PerspectiveCamera>().Replace({});
 
   // Assert
   EXPECT_TRUE(replaced);
@@ -165,11 +162,10 @@ NOLINT_TEST_F(SceneNodeCameraTest, ReplaceCamera_NoCamera_ActsLikeAttach)
 {
   // Arrange
   auto node = scene_->CreateNode("CameraNode");
-  auto camera = std::make_unique<PerspectiveCamera>();
   EXPECT_FALSE(node.HasCamera());
 
   // Act: Replace camera when none is attached
-  const bool replaced = node.ReplaceCamera(std::move(camera));
+  const bool replaced = node.GetCamera<PerspectiveCamera>().Replace({});
 
   // Assert
   EXPECT_TRUE(replaced);
@@ -181,48 +177,17 @@ NOLINT_TEST_F(SceneNodeCameraTest, ReplaceCamera_ChangesCameraType)
 {
   // Arrange
   auto node = scene_->CreateNode("CameraNode");
-  ASSERT_TRUE(node.AttachCamera(std::make_unique<PerspectiveCamera>()));
+  ASSERT_TRUE(node.GetCamera<PerspectiveCamera>().Attach());
 
   // Act & Assert: there
-  EXPECT_TRUE(node.ReplaceCamera(std::make_unique<OrthographicCamera>()));
+  EXPECT_TRUE(node.GetCamera<OrthographicCamera>().Replace({}));
   EXPECT_TRUE(node.GetCameraAs<OrthographicCamera>().has_value());
   EXPECT_FALSE(node.GetCameraAs<PerspectiveCamera>().has_value());
 
   // Act & Assert: and back
-  EXPECT_TRUE(node.ReplaceCamera(std::make_unique<PerspectiveCamera>()));
+  EXPECT_TRUE(node.GetCamera<PerspectiveCamera>().Replace({}));
   EXPECT_TRUE(node.GetCameraAs<PerspectiveCamera>().has_value());
   EXPECT_FALSE(node.GetCameraAs<OrthographicCamera>().has_value());
-}
-
-//! Test that ReplaceCamera refuses what is no camera, and keeps the old one.
-NOLINT_TEST_F(SceneNodeCameraTest, ReplaceCamera_NotACamera_KeepsCamera)
-{
-  // Arrange
-  auto node = scene_->CreateNode("CameraNode");
-  ASSERT_TRUE(node.AttachCamera(std::make_unique<PerspectiveCamera>()));
-
-  // Act
-  const bool replaced = node.ReplaceCamera(std::make_unique<PointLight>());
-
-  // Assert
-  EXPECT_FALSE(replaced);
-  EXPECT_TRUE(node.GetCameraAs<PerspectiveCamera>().has_value());
-  EXPECT_FALSE(node.HasLight());
-}
-
-//! Test that ReplaceCamera refuses what is no camera on a node without one.
-NOLINT_TEST_F(SceneNodeCameraTest, ReplaceCamera_NotACameraAndNoCamera_Fails)
-{
-  // Arrange
-  auto node = scene_->CreateNode("CameraNode");
-
-  // Act
-  const bool replaced = node.ReplaceCamera(std::make_unique<PointLight>());
-
-  // Assert
-  EXPECT_FALSE(replaced);
-  EXPECT_FALSE(node.HasCamera());
-  EXPECT_FALSE(node.HasLight());
 }
 
 //! Test that GetCameraAs returns nullopt if no camera is attached.
@@ -241,25 +206,13 @@ NOLINT_TEST_F(SceneNodeCameraTest, HasCamera_ReturnsTrueIfCameraAttached)
 {
   // Arrange
   auto node = scene_->CreateNode("CameraNode");
-  auto camera = std::make_unique<PerspectiveCamera>();
   EXPECT_FALSE(node.HasCamera());
 
   // Act
-  node.AttachCamera(std::move(camera));
+  node.GetCamera<PerspectiveCamera>().Attach();
 
   // Assert
   EXPECT_TRUE(node.HasCamera());
-}
-
-//! Test that AttachCamera returns false if passed nullptr.
-NOLINT_TEST_F(SceneNodeCameraTest, AttachCamera_Nullptr_ReturnsFalse)
-{
-  // Arrange
-  auto node = scene_->CreateNode("CameraNode");
-  std::unique_ptr<oxygen::Component> null_camera;
-
-  // Act & Assert
-  EXPECT_FALSE(node.AttachCamera(std::move(null_camera)));
 }
 
 //! Test that GetCameraAs returns correct type for PerspectiveCamera.
@@ -267,8 +220,7 @@ NOLINT_TEST_F(SceneNodeCameraTest, GetCameraAs_ReturnsCorrectType_Perspective)
 {
   // Arrange
   auto node = scene_->CreateNode("CameraNode");
-  auto camera = std::make_unique<PerspectiveCamera>();
-  ASSERT_TRUE(node.AttachCamera(std::move(camera)));
+  ASSERT_TRUE(node.GetCamera<PerspectiveCamera>().Attach());
 
   // Act: Get camera as PerspectiveCamera
   const auto cam_ref = node.GetCameraAs<PerspectiveCamera>();
@@ -283,8 +235,7 @@ NOLINT_TEST_F(SceneNodeCameraTest, GetCameraAs_ReturnsCorrectType_Orthographic)
 {
   // Arrange
   auto node = scene_->CreateNode("CameraNode");
-  auto camera = std::make_unique<OrthographicCamera>();
-  ASSERT_TRUE(node.AttachCamera(std::move(camera)));
+  ASSERT_TRUE(node.GetCamera<OrthographicCamera>().Attach());
 
   // Act: Get camera as OrthographicCamera
   const auto cam_ref = node.GetCameraAs<OrthographicCamera>();
@@ -310,13 +261,86 @@ NOLINT_TEST_F(SceneNodeCameraTest, GetCameraAs_ReturnsNullOptOnTypeMismatch)
 {
   // Arrange
   auto node = scene_->CreateNode("CameraNode");
-  auto camera = std::make_unique<PerspectiveCamera>();
-  ASSERT_TRUE(node.AttachCamera(std::move(camera)));
+  ASSERT_TRUE(node.GetCamera<PerspectiveCamera>().Attach());
 
   // Act
   const auto cam_ref = node.GetCameraAs<OrthographicCamera>();
   // Assert
   EXPECT_FALSE(cam_ref.has_value());
+}
+
+constexpr auto kNoNumber = std::numeric_limits<float>::quiet_NaN();
+
+template <typename T> auto SettingsOf(const SceneNode& node)
+{
+  return [&node] { return Present(node.GetCameraAs<T>()).get().GetSettings(); };
+}
+
+//! What both kinds of camera have.
+template <typename T> auto ExpectSetsWhatAllHave(SceneNode& node) -> void
+{
+  using oxygen::CameraAspectMode;
+  using oxygen::ViewPort;
+  using oxygen::scene::CameraExposure;
+  auto camera = node.GetCamera<T>();
+  ExpectSets(
+    SettingsOf<T>(node),
+    [&](const glm::vec2& planes) -> bool {
+      return camera.SetClipPlanes(planes.x, planes.y);
+    },
+    glm::vec2 { 0.5F, 50.0F }, std::optional { glm::vec2 { 5.0F, 1.0F } });
+  ExpectSets(
+    SettingsOf<T>(node),
+    [&](const CameraAspectMode mode) -> bool {
+      return camera.SetAspectMode(mode);
+    },
+    CameraAspectMode::kFixed);
+  ExpectSets(
+    SettingsOf<T>(node),
+    [&](const CameraExposure& exposure) -> bool {
+      return camera.SetExposure(exposure);
+    },
+    CameraExposure { .iso = 400.0F },
+    std::optional { CameraExposure { .iso = 0.0F } });
+  ExpectSets(
+    SettingsOf<T>(node),
+    [&](const ViewPort& viewport) -> bool {
+      return camera.SetViewport(viewport);
+    },
+    ViewPort { .width = 64.0F, .height = 32.0F });
+}
+
+NOLINT_TEST_F(SceneNodeCameraTest, PerspectiveCameraIsSetThroughItsNode)
+{
+  auto node = scene_->CreateNode("CameraNode");
+  auto camera = node.GetCamera<PerspectiveCamera>();
+  EXPECT_FALSE(camera.SetFieldOfView(0.5F)); // There is none yet.
+  ASSERT_TRUE(camera.Attach());
+
+  ExpectSetsWhatAllHave<PerspectiveCamera>(node);
+  ExpectSets(
+    SettingsOf<PerspectiveCamera>(node),
+    [&](const float value) -> bool { return camera.SetFieldOfView(value); },
+    0.5F, std::optional { 0.0F });
+  ExpectSets(
+    SettingsOf<PerspectiveCamera>(node),
+    [&](const float value) -> bool { return camera.SetAspectRatio(value); },
+    2.0F, std::optional { kNoNumber });
+}
+
+NOLINT_TEST_F(SceneNodeCameraTest, OrthographicCameraIsSetThroughItsNode)
+{
+  auto node = scene_->CreateNode("CameraNode");
+  auto camera = node.GetCamera<OrthographicCamera>();
+  ASSERT_TRUE(camera.Attach());
+
+  ExpectSetsWhatAllHave<OrthographicCamera>(node);
+  ExpectSets(
+    SettingsOf<OrthographicCamera>(node),
+    [&](const float half) -> bool {
+      return camera.SetExtents(-half, half, -half, half, 0.1F, 10.0F);
+    },
+    2.0F, std::optional { -1.0F });
 }
 
 } // namespace

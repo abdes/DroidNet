@@ -1,6 +1,8 @@
 ---
 UseColor: true
 
+# A lambda keeps its empty parameter list: leaving it out before a return type
+# or noexcept needs C++23, and what a host includes is C++20.
 Checks: >
     bugprone-*,
     cppcoreguidelines-*,
@@ -52,6 +54,7 @@ Checks: >
     -cppcoreguidelines-pro-type-static-cast-downcast,
     -performance-enum-size,
     -readability-magic-numbers,
+    -readability-redundant-lambda-parameter-list,
     -readability-use-concise-preprocessor-directives
 
 CheckOptions:

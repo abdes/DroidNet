@@ -9,10 +9,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <memory>
 #include <span>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include <Oxygen/Base/ObserverPtr.h>
@@ -91,10 +89,10 @@ namespace {
     {
       for (unsigned i = 0U; i < count; ++i) {
         auto node = scene->CreateNode("Grid view light " + std::to_string(i));
-        auto light = std::make_unique<scene::PointLight>();
-        light->SetRange(10000.0F);
-        light->SetLuminousFluxLm(100.0F);
-        ASSERT_TRUE(node.AttachLight(std::move(light)));
+        ASSERT_TRUE(node.GetLight<scene::PointLight>().Attach({
+          .range = 10000.0F,
+          .luminous_flux_lm = 100.0F,
+        }));
       }
     }
     //! What the view shows of the surface in `mode`.
@@ -119,10 +117,10 @@ namespace {
       for (unsigned index = 0U; index < 2U; ++index) {
         auto node
           = scene->CreateNode("Spatial grid light " + std::to_string(index));
-        auto light = std::make_unique<scene::PointLight>();
-        light->SetRange(1.0F);
-        light->SetLuminousFluxLm(100.0F);
-        ASSERT_TRUE(node.AttachLight(std::move(light)));
+        ASSERT_TRUE(node.GetLight<scene::PointLight>().Attach({
+          .range = 1.0F,
+          .luminous_flux_lm = 100.0F,
+        }));
         if (index == 0U) {
           near_light = node.GetHandle();
         }
@@ -180,12 +178,10 @@ namespace {
   {
     constexpr auto extent = 2U * LightCullingConfig::kLightGridPixelSize;
     view.viewport.width = view.viewport.height = static_cast<float>(extent);
-    auto lens = camera.GetCameraAs<scene::PerspectiveCamera>();
-    ASSERT_HAS_VALUE(lens);
-    lens->get().SetViewport(view.viewport);
-    lens->get().SetAspectRatio(1.0F);
-    lens->get().SetNearPlane(0.1F);
-    lens->get().SetFarPlane(10.0F);
+    auto lens = camera.GetCamera<scene::PerspectiveCamera>();
+    ASSERT_TRUE(lens.SetViewport(view.viewport));
+    ASSERT_TRUE(lens.SetAspectRatio(1.0F));
+    ASSERT_TRUE(lens.SetClipPlanes(0.1F, 10.0F));
     auto output = CreateRegisteredTexture({
       .width = extent,
       .height = extent,
@@ -199,14 +195,14 @@ namespace {
     auto spot_node = scene->CreateNode("Boundary spot");
     point_node.GetTransform().SetLocalPosition({ 0.0F, 0.0F, -1.0F });
     spot_node.GetTransform().SetLocalPosition({ 0.0F, 0.0F, -1.0F });
-    auto point = std::make_unique<scene::PointLight>();
-    point->SetRange(0.01F);
-    point->SetLuminousFluxLm(100.0F);
-    auto spot = std::make_unique<scene::SpotLight>();
-    spot->SetRange(0.01F);
-    spot->SetLuminousFluxLm(100.0F);
-    ASSERT_TRUE(point_node.AttachLight(std::move(point)));
-    ASSERT_TRUE(spot_node.AttachLight(std::move(spot)));
+    ASSERT_TRUE(point_node.GetLight<scene::PointLight>().Attach({
+      .range = 0.01F,
+      .luminous_flux_lm = 100.0F,
+    }));
+    ASSERT_TRUE(spot_node.GetLight<scene::SpotLight>().Attach({
+      .range = 0.01F,
+      .luminous_flux_lm = 100.0F,
+    }));
     SetSurface(data::MaterialDomain::kOpaque, 1.0F);
     ASSERT_NO_FATAL_FAILURE(RenderSurface(true, 0.0F, 3U));
     const auto resources = grid_resources;
@@ -239,10 +235,10 @@ namespace {
   {
     for (unsigned i = 0U; i < 8U; ++i) {
       auto node = scene->CreateNode("Dense grid light " + std::to_string(i));
-      auto light = std::make_unique<scene::PointLight>();
-      light->SetRange(10000.0F);
-      light->SetLuminousFluxLm(100.0F);
-      ASSERT_TRUE(node.AttachLight(std::move(light)));
+      ASSERT_TRUE(node.GetLight<scene::PointLight>().Attach({
+        .range = 10000.0F,
+        .luminous_flux_lm = 100.0F,
+      }));
     }
     SetSurface(data::MaterialDomain::kOpaque, 1.0F);
     ASSERT_NO_FATAL_FAILURE(RenderSurface(true, 0.0F, 9U));
@@ -266,11 +262,13 @@ namespace {
     constexpr auto light_count = 65U;
     for (unsigned i = 0U; i < light_count; ++i) {
       auto node = scene->CreateNode("Batch light " + std::to_string(i));
-      auto light = std::make_unique<scene::PointLight>();
-      light->SetRange(10000.0F);
-      light->SetLuminousFluxLm(1.0F);
-      light->Common().casts_shadows = false;
-      ASSERT_TRUE(node.AttachLight(std::move(light)));
+      ASSERT_TRUE(node.GetLight<scene::PointLight>().Attach({
+        .common = {
+          .casts_shadows = false,
+        },
+        .range = 10000.0F,
+        .luminous_flux_lm = 1.0F,
+      }));
       if (i + 1U == light_count) {
         near_light = node.GetHandle();
       }
@@ -349,10 +347,8 @@ namespace {
     // Without lights there is no grid.
     ExpectColor(ShownPixel(ShaderDebugMode::kDepthSlice), { 1.0F, 0.0F, 1.0F });
     ASSERT_NO_FATAL_FAILURE(AddLights(1U));
-    auto lens = camera.GetCameraAs<scene::PerspectiveCamera>();
-    ASSERT_HAS_VALUE(lens);
-    lens->get().SetNearPlane(0.1F);
-    lens->get().SetFarPlane(100.0F);
+    ASSERT_TRUE(
+      camera.GetCamera<scene::PerspectiveCamera>().SetClipPlanes(0.1F, 100.0F));
     // The surface lies one meter before the camera.
     const auto grid = LightCullingConfig::ComputeLightGridZParams(0.1F, 100.0F);
     ASSERT_HAS_VALUE(grid);
@@ -424,16 +420,15 @@ namespace {
     camera = native.cameras.front();
     mesh_node = native.floor;
     frame.SetScene(observer_ptr { scene.get() });
-    auto lens = camera.GetCameraAs<scene::PerspectiveCamera>();
-    ASSERT_TRUE(lens.has_value());
+    auto lens = camera.GetCamera<scene::PerspectiveCamera>();
     // Same aspect/frustum and all 1,024 sources; a small correctness preview
     // keeps this out of the long official performance suite.
     constexpr std::uint32_t width = 64U;
     constexpr std::uint32_t height = 36U;
     view.viewport.width = static_cast<float>(width);
     view.viewport.height = static_cast<float>(height);
-    lens->get().SetViewport(view.viewport);
-    lens->get().SetAspectRatio(static_cast<float>(width) / height);
+    ASSERT_TRUE(lens.SetViewport(view.viewport));
+    ASSERT_TRUE(lens.SetAspectRatio(static_cast<float>(width) / height));
     auto output = CreateRegisteredTexture({
       .width = width,
       .height = height,

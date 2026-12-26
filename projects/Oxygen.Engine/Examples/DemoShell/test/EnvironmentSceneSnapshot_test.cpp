@@ -5,12 +5,12 @@
 //===----------------------------------------------------------------------===//
 
 #include <memory>
-#include <utility>
 
 #include "DemoShell/Services/EnvironmentSceneSnapshot.h"
 #include <glm/gtc/quaternion.hpp>
 
 #include <Oxygen/Scene/Environment/Background.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/Fog.h>
 #include <Oxygen/Scene/Environment/LocalFogVolume.h>
 #include <Oxygen/Scene/Environment/PostProcessVolume.h>
@@ -42,37 +42,38 @@ namespace {
 NOLINT_TEST_F(EnvironmentSceneSnapshotTest,
   RestoresEditedSystemsAndExistenceWithoutReplacingUntouchedSystems)
 {
-  auto environment = std::make_unique<scene::SceneEnvironment>();
-  auto& atmosphere = environment->AddSystem<env::SkyAtmosphere>();
-  atmosphere.SetEnabled(false);
-  atmosphere.SetPlanetRadiusMeters(6200000.0F);
-  atmosphere.SetPlanetAnchorWorldPosition({ 11.0F, 22.0F, 33.0F });
-  auto& sky_light = environment->AddSystem<env::SkyLight>();
-  sky_light.SetIntensityMul(1.75F);
-  auto& fog = environment->AddSystem<env::Fog>();
-  fog.SetExtinctionSigmaTPerMeter(0.037F);
-  auto& background = environment->AddSystem<env::Background>();
-  auto& post_process = environment->AddSystem<env::PostProcessVolume>();
-  auto& clouds = environment->AddSystem<env::VolumetricClouds>();
-  auto* const original_environment = environment.get();
-  scene_->SetEnvironment(std::move(environment));
+  auto atmosphere = scene_->GetSkyAtmosphere();
+  auto fog = scene_->GetFog();
+  ASSERT_TRUE(atmosphere.Attach({
+    .enabled = false,
+    .planet_radius_m = 6200000.0F,
+    .planet_anchor_position_ws = { 11.0F, 22.0F, 33.0F },
+  }));
+  ASSERT_TRUE(scene_->GetSkyLight().Attach({ .intensity_mul = 1.75F }));
+  ASSERT_TRUE(fog.Attach({ .extinction_sigma_t_per_m = 0.037F }));
+  ASSERT_TRUE(scene_->GetBackground().Attach());
+  ASSERT_TRUE(scene_->GetPostProcessVolume().Attach());
+  ASSERT_TRUE(scene_->GetVolumetricClouds().Attach());
+  const auto original = scene_->GetEnvironment();
+  const auto background = original->TryGetSystem<env::Background>();
+  const auto post_process = original->TryGetSystem<env::PostProcessVolume>();
+  const auto clouds = original->TryGetSystem<env::VolumetricClouds>();
   snapshot_.Capture(*scene_);
 
-  atmosphere.SetEnabled(true);
-  atmosphere.SetPlanetRadiusMeters(6300000.0F);
-  atmosphere.SetPlanetAnchorWorldPosition({ 0.0F, 0.0F, 0.0F });
-  fog.SetExtinctionSigmaTPerMeter(0.001F);
-  original_environment->RemoveSystem<env::SkyLight>();
-  original_environment->AddSystem<env::SkySphere>();
-  background.SetColorRgb({ 0.2F, 0.4F, 0.6F });
-  post_process.SetManualExposureEv(8.5F);
-  clouds.SetCoverage(0.73F);
+  ASSERT_TRUE(atmosphere.Set({ .planet_radius_m = 6300000.0F }));
+  ASSERT_TRUE(fog.SetExtinctionSigmaTPerMeter(0.001F));
+  ASSERT_TRUE(scene_->GetSkyLight().Detach());
+  ASSERT_TRUE(scene_->GetSkySphere().Attach());
+  ASSERT_TRUE(scene_->GetBackground().SetColorRgb({ 0.2F, 0.4F, 0.6F }));
+  ASSERT_TRUE(
+    scene_->GetPostProcessVolume().SetExposureSettings({ .manual_ev = 8.5F }));
+  ASSERT_TRUE(scene_->GetVolumetricClouds().SetCoverage(0.73F));
 
   // Repeated restoration must preserve component existence and values.
   for (int i = 0; i < 2; ++i) {
     snapshot_.Restore(*scene_);
     const auto restored = scene_->GetEnvironment();
-    ASSERT_EQ(restored.get(), original_environment);
+    ASSERT_NE(restored, nullptr);
     const auto restored_atmosphere
       = restored->TryGetSystem<env::SkyAtmosphere>();
     ASSERT_TRUE(restored_atmosphere);
@@ -88,13 +89,12 @@ NOLINT_TEST_F(EnvironmentSceneSnapshotTest,
       restored->TryGetSystem<env::Fog>()->GetExtinctionSigmaTPerMeter(),
       0.037F);
     EXPECT_FALSE(restored->HasSystem<env::SkySphere>());
-    EXPECT_EQ(restored->TryGetSystem<env::Background>().get(), &background);
-    EXPECT_EQ(background.GetColorRgb(), glm::vec3(0.2F, 0.4F, 0.6F));
-    EXPECT_EQ(
-      restored->TryGetSystem<env::PostProcessVolume>().get(), &post_process);
-    EXPECT_FLOAT_EQ(post_process.GetManualExposureEv(), 8.5F);
-    EXPECT_EQ(restored->TryGetSystem<env::VolumetricClouds>().get(), &clouds);
-    EXPECT_FLOAT_EQ(clouds.GetCoverage(), 0.73F);
+    EXPECT_EQ(restored->TryGetSystem<env::Background>(), background);
+    EXPECT_EQ(background->GetColorRgb(), glm::vec3(0.2F, 0.4F, 0.6F));
+    EXPECT_EQ(restored->TryGetSystem<env::PostProcessVolume>(), post_process);
+    EXPECT_FLOAT_EQ(post_process->GetManualExposureEv(), 8.5F);
+    EXPECT_EQ(restored->TryGetSystem<env::VolumetricClouds>(), clouds);
+    EXPECT_FLOAT_EQ(clouds->GetCoverage(), 0.73F);
   }
 }
 
@@ -102,18 +102,15 @@ NOLINT_TEST_F(EnvironmentSceneSnapshotTest,
   RestoresAbsentEnvironmentAndPreservesNewUntouchedSystems)
 {
   snapshot_.Capture(*scene_);
-  auto environment = std::make_unique<scene::SceneEnvironment>();
-  environment->AddSystem<env::SkyAtmosphere>();
-  environment->AddSystem<env::SkyLight>();
-  scene_->SetEnvironment(std::move(environment));
+  ASSERT_TRUE(scene_->GetSkyAtmosphere().Attach());
+  ASSERT_TRUE(scene_->GetSkyLight().Attach());
 
   snapshot_.Restore(*scene_);
   EXPECT_FALSE(scene_->HasEnvironment());
 
-  environment = std::make_unique<scene::SceneEnvironment>();
-  environment->AddSystem<env::SkyAtmosphere>();
-  environment->AddSystem<env::Background>().SetColorRgb({ 0.3F, 0.2F, 0.1F });
-  scene_->SetEnvironment(std::move(environment));
+  ASSERT_TRUE(scene_->GetSkyAtmosphere().Attach());
+  ASSERT_TRUE(
+    scene_->GetBackground().Attach({ .color_rgb = { 0.3F, 0.2F, 0.1F } }));
 
   snapshot_.Restore(*scene_);
   ASSERT_TRUE(scene_->HasEnvironment());
@@ -121,18 +118,6 @@ NOLINT_TEST_F(EnvironmentSceneSnapshotTest,
   EXPECT_EQ(
     scene_->GetEnvironment()->TryGetSystem<env::Background>()->GetColorRgb(),
     glm::vec3(0.3F, 0.2F, 0.1F));
-}
-
-NOLINT_TEST_F(EnvironmentSceneSnapshotTest, RestoresOriginallyEmptyEnvironment)
-{
-  scene_->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  snapshot_.Capture(*scene_);
-  scene_->SetEnvironment(nullptr);
-
-  snapshot_.Restore(*scene_);
-
-  ASSERT_TRUE(scene_->HasEnvironment());
-  EXPECT_EQ(scene_->GetEnvironment()->GetSystemCount(), 0U);
 }
 
 NOLINT_TEST_F(EnvironmentSceneSnapshotTest,
@@ -146,15 +131,18 @@ NOLINT_TEST_F(EnvironmentSceneSnapshotTest,
   const auto original_rotation
     = glm::angleAxis(0.3F, glm::vec3(1.0F, 0.0F, 0.0F));
   ASSERT_TRUE(sun->GetTransform().SetLocalRotation(original_rotation));
-  auto light = std::make_unique<scene::DirectionalLight>();
-  light->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
 
-  light->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
-  light->SetIntensityLux(4321.0F);
-  light->SetAngularSizeRadians(0.013F);
-  light->Common().shadow.bias = 0.03F;
-  light->Common().color_rgb = { 0.3F, 0.6F, 0.9F };
-  ASSERT_TRUE(sun->AttachLight(std::move(light)));
+  ASSERT_TRUE(sun->GetLight<scene::DirectionalLight>().Attach({
+    .common = {
+      .color_rgb = { 0.3F, 0.6F, 0.9F },
+      .shadow = {
+        .bias = 0.03F,
+      },
+    },
+    .angular_size_radians = 0.013F,
+    .intensity_lux = 4321.0F,
+    .atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary,
+  }));
   scene_->Update();
   scene_->SyncObservers();
   const auto before = scene_->GetDirectionalLightResolver().ResolvePrimarySun();
@@ -162,9 +150,11 @@ NOLINT_TEST_F(EnvironmentSceneSnapshotTest,
   const auto original_direction = before->DirectionToLightWs();
   snapshot_.Capture(*scene_);
 
-  auto custom = std::make_unique<scene::DirectionalLight>();
-  custom->Common().affects_world = false;
-  ASSERT_TRUE(sun->ReplaceLight(std::move(custom)));
+  ASSERT_TRUE(sun->GetLight<scene::DirectionalLight>().Replace({
+    .common = {
+      .affects_world = false,
+    },
+  }));
   ASSERT_TRUE(sun->GetTransform().SetLocalRotation(
     glm::angleAxis(1.2F, glm::vec3(0.0F, 1.0F, 0.0F))));
   ASSERT_TRUE(sun->GetTransform().SetLocalPosition({ 3.0F, 4.0F, 5.0F }));
@@ -188,6 +178,7 @@ NOLINT_TEST_F(EnvironmentSceneSnapshotTest,
   EXPECT_EQ(sun->GetTransform().GetLocalRotation(), original_rotation);
   EXPECT_EQ(
     sun->GetTransform().GetLocalPosition(), glm::vec3(3.0F, 4.0F, 5.0F));
+  scene_->Update();
   const auto after = scene_->GetDirectionalLightResolver().ResolvePrimarySun();
   ASSERT_HAS_VALUE(after);
   EXPECT_LT(
@@ -198,40 +189,28 @@ NOLINT_TEST_F(EnvironmentSceneSnapshotTest,
   RestoresLocalFogComponentsWithoutRecreatingOrRemovingNodes)
 {
   auto authored = scene_->CreateNode("Authored Fog");
-  const auto authored_impl = authored.GetImpl();
-  ASSERT_HAS_VALUE(authored_impl);
-  auto& fog = authored_impl.value().get().AddComponent<env::LocalFogVolume>();
-  fog.SetRadialFogExtinction(0.023F);
-  fog.SetFogAlbedo({ 0.2F, 0.4F, 0.6F });
-  fog.SetSortPriority(3);
+  auto fog = authored.GetLocalFog();
+  EXPECT_TRUE(fog.Attach({
+    .radial_fog_extinction = 0.023F,
+    .fog_albedo = { 0.2F, 0.4F, 0.6F },
+    .sort_priority = 3,
+  }));
   auto removed = scene_->CreateNode("Removed Fog");
-  const auto removed_impl = removed.GetImpl();
-  ASSERT_HAS_VALUE(removed_impl);
-  removed_impl.value()
-    .get()
-    .AddComponent<env::LocalFogVolume>()
-    .SetHeightFogExtinction(0.047F);
+  EXPECT_TRUE(
+    removed.GetLocalFog().Attach({ .height_fog_extinction = 0.047F }));
   auto destroyed = scene_->CreateNode("Destroyed Fog");
-  const auto destroyed_impl = destroyed.GetImpl();
-  ASSERT_HAS_VALUE(destroyed_impl);
-  destroyed_impl.value().get().AddComponent<env::LocalFogVolume>();
+  EXPECT_TRUE(destroyed.GetLocalFog().Attach());
   auto empty = scene_->CreateNode("Initially Empty");
   snapshot_.Capture(*scene_);
 
   fog.SetRadialFogExtinction(0.5F);
   fog.SetFogAlbedo({ 1.0F, 1.0F, 1.0F });
   fog.SetSortPriority(9);
-  const auto removed_impl2 = removed.GetImpl();
-  ASSERT_HAS_VALUE(removed_impl2);
-  removed_impl2.value().get().RemoveComponent<env::LocalFogVolume>();
-  const auto empty_impl = empty.GetImpl();
-  ASSERT_HAS_VALUE(empty_impl);
-  empty_impl.value().get().AddComponent<env::LocalFogVolume>();
+  EXPECT_TRUE(removed.GetLocalFog().Detach());
+  EXPECT_TRUE(empty.GetLocalFog().Attach());
   ASSERT_TRUE(scene_->DestroyNode(destroyed));
   auto added = scene_->CreateNode("Destroyed Fog");
-  const auto added_impl = added.GetImpl();
-  ASSERT_HAS_VALUE(added_impl);
-  added_impl.value().get().AddComponent<env::LocalFogVolume>();
+  EXPECT_TRUE(added.GetLocalFog().Attach());
   const auto node_count = scene_->GetNodeCount();
 
   snapshot_.Restore(*scene_);
@@ -268,8 +247,7 @@ NOLINT_TEST_F(EnvironmentSceneSnapshotTest,
   DoesNotRestoreDestroyedDirectionalOntoReplacementNode)
 {
   auto original = scene_->CreateNode("Sun");
-  ASSERT_TRUE(
-    original.AttachLight(std::make_unique<scene::DirectionalLight>()));
+  ASSERT_TRUE(original.GetLight<scene::DirectionalLight>().Attach());
   snapshot_.Capture(*scene_);
   ASSERT_TRUE(scene_->DestroyNode(original));
   auto replacement = scene_->CreateNode("Sun");
@@ -285,21 +263,18 @@ NOLINT_TEST_F(
 {
   snapshot_.Capture(*scene_);
   auto other = std::make_shared<scene::Scene>("Other");
-  auto environment = std::make_unique<scene::SceneEnvironment>();
-  environment->AddSystem<env::SkyAtmosphere>();
-  other->SetEnvironment(std::move(environment));
+  ASSERT_TRUE(other->GetSkyAtmosphere().Attach());
 
   snapshot_.Restore(*other);
   EXPECT_TRUE(other->GetEnvironment()->HasSystem<env::SkyAtmosphere>());
   snapshot_.Capture(*other);
-  scene_->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  scene_->GetEnvironment()->AddSystem<env::SkyLight>();
+  ASSERT_TRUE(scene_->GetSkyLight().Attach());
   snapshot_.Restore(*scene_);
   EXPECT_TRUE(scene_->GetEnvironment()->HasSystem<env::SkyLight>());
   snapshot_.Reset();
-  other->GetEnvironment()->RemoveSystem<env::SkyAtmosphere>();
+  ASSERT_TRUE(other->GetSkyAtmosphere().Detach());
   snapshot_.Restore(*other);
-  EXPECT_FALSE(other->GetEnvironment()->HasSystem<env::SkyAtmosphere>());
+  EXPECT_FALSE(other->HasEnvironment());
 }
 
 NOLINT_TEST_F(EnvironmentSceneSnapshotTest, SnapshotDoesNotKeepSourceSceneAlive)
@@ -309,9 +284,7 @@ NOLINT_TEST_F(EnvironmentSceneSnapshotTest, SnapshotDoesNotKeepSourceSceneAlive)
   scene_.reset();
   EXPECT_TRUE(lifetime.expired());
   auto other = std::make_shared<scene::Scene>("After Expiry");
-  auto environment = std::make_unique<scene::SceneEnvironment>();
-  environment->AddSystem<env::Fog>();
-  other->SetEnvironment(std::move(environment));
+  ASSERT_TRUE(other->GetFog().Attach());
 
   snapshot_.Restore(*other);
 

@@ -65,9 +65,9 @@ SceneNodeImpl::SceneNodeImpl(ComponentStore& components,
   LOG_SCOPE_F(2, "SceneNodeImpl creation");
   DLOG_F(2, "name: '{}'", name);
   AddComponent<ObjectMetadata>(name);
-  AddComponent<NodeData>(flags);
+  Composition::AddComponent<NodeData>(flags);
   AddComponent<GraphData>();
-  AddComponent<TransformComponent>();
+  Composition::AddComponent<TransformComponent>();
 
   graph_node_ = GraphNode { this, &GetComponent<GraphData>() };
 
@@ -120,12 +120,7 @@ void SceneNodeImpl::SetName(const std::string_view name) noexcept
 
 auto SceneNodeImpl::GetFlags() const noexcept -> const Flags&
 {
-  return GetComponent<NodeData>().flags_;
-}
-
-auto SceneNodeImpl::MutableFlags() noexcept -> Flags&
-{
-  return GetComponent<NodeData>().flags_;
+  return GetComponent<NodeData>().GetFlags();
 }
 
 /*!
@@ -212,7 +207,7 @@ auto SceneNodeImpl::IsTransformDirty() const noexcept -> bool
 
  __State Changes__
 
- - Clears the dirty flag after successful computation
+ - Clears the dirty flag
  - Updates the cached world matrix in the TransformComponent
  - Enables access to world-space transformation data
 
@@ -229,21 +224,23 @@ auto SceneNodeImpl::IsTransformDirty() const noexcept -> bool
  @see TransformComponent::UpdateWorldTransform() for low-level matrix
  computation
 */
-void SceneNodeImpl::UpdateTransforms(const Scene& scene)
+auto SceneNodeImpl::UpdateTransforms(const Scene& scene) -> bool
 {
   // Update the transform component. Even if this node's transform wasn't
   // explicitly marked dirty, its parent's transform may have changed. The
   // traversal system visits children when a parent is accepted, so we must
   // compute the child's world matrix here rather than early-returning.
   auto& transform = GetComponent<TransformComponent>();
+  bool is_different = false;
   if (const auto& parent = GetComponent<GraphData>().GetParent();
     parent.IsValid() && !ShouldIgnoreParentTransform()) {
     const auto& parent_impl = scene.GetNodeImplRef(parent);
     const auto& parent_transform
       = parent_impl.GetComponent<TransformComponent>();
-    transform.UpdateWorldTransform(parent_transform.GetWorldMatrix());
+    is_different
+      = transform.UpdateWorldTransform(parent_transform.GetWorldMatrix());
   } else {
-    transform.UpdateWorldTransformAsRoot();
+    is_different = transform.UpdateWorldTransformAsRoot();
   }
 
   // Update the Renderable component
@@ -251,8 +248,7 @@ void SceneNodeImpl::UpdateTransforms(const Scene& scene)
     auto& renderable = GetComponent<RenderableComponent>();
     renderable.OnWorldTransformUpdated(transform.GetWorldMatrix());
   }
-
-  ClearTransformDirty();
+  return is_different;
 }
 
 auto GraphNode::GetParent() const noexcept -> const NodeHandle&
@@ -316,16 +312,6 @@ SceneNodeImpl::SceneNodeImpl(const SceneNodeImpl& other)
   graph_node_ = GraphNode { this, &GetComponent<GraphData>() };
 }
 
-// Copy assignment
-auto SceneNodeImpl::operator=(const SceneNodeImpl& other) -> SceneNodeImpl&
-{
-  if (this != &other) {
-    Composition::operator=(other);
-    graph_node_ = GraphNode { this, &GetComponent<GraphData>() };
-  }
-  return *this;
-}
-
 // Move constructor
 SceneNodeImpl::SceneNodeImpl(SceneNodeImpl&& other) noexcept
   : Composition(std::move(other))
@@ -333,16 +319,4 @@ SceneNodeImpl::SceneNodeImpl(SceneNodeImpl&& other) noexcept
   // NOLINTNEXTLINE(bugprone-use-after-move): only the components have moved.
   other.graph_node_.Invalidate();
   graph_node_ = GraphNode { this, &GetComponent<GraphData>() };
-}
-
-// Move assignment
-auto SceneNodeImpl::operator=(SceneNodeImpl&& other) noexcept -> SceneNodeImpl&
-{
-  if (this != &other) {
-    Composition::operator=(std::move(other));
-    // NOLINTNEXTLINE(bugprone-use-after-move): only the components have moved.
-    other.graph_node_.Invalidate();
-    graph_node_ = GraphNode { this, &GetComponent<GraphData>() };
-  }
-  return *this;
 }

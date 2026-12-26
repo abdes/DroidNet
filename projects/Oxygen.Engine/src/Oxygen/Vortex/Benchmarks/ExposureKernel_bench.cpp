@@ -25,8 +25,7 @@
 #include <Oxygen/Graphics/Common/Buffer.h>
 #include <Oxygen/Graphics/Common/TimestampQueryProvider.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
-#include <Oxygen/Scene/Environment/Background.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Testing/GTest.h>
@@ -184,15 +183,12 @@ NOLINT_TEST_F(ExposureGpuTest, DISABLED_ComposedAdmissionFullResolutionTiming)
   ASSERT_LE(width, 3840U);
   const std::uint32_t height = width * 9U / 16U;
   auto scene = scene::Scene("Admission timing");
-  scene.SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  auto& background
-    = scene.GetEnvironment()->AddSystem<scene::environment::Background>();
-  background.SetEnabled(true);
-  background.SetColorRgb({
-    .25F,
-    .25F,
-    .25F,
-  });
+  auto background = scene.GetBackground();
+  background.Attach({ .color_rgb = {
+                        .25F,
+                        .25F,
+                        .25F,
+                      }, });
   ctx_.scene = observer_ptr {
     &scene,
   };

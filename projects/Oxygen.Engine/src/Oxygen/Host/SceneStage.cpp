@@ -150,7 +150,7 @@ auto SceneStage::ActivateLocked(std::shared_ptr<scene::Scene> scene) -> void
 {
   // Whoever built the scene, from now on only the frame changes its nodes.
   if (scene != nullptr) {
-    scene->GetNodeComponents().BelongsTo(std::this_thread::get_id());
+    scene->BelongsTo(std::this_thread::get_id());
   }
   scene_ = std::move(scene);
   scene_ptr_.store(scene_.get(), std::memory_order_release);

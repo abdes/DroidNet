@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <optional>
 #include <thread>
 #include <tuple>
 
@@ -52,11 +53,10 @@
 #include <Oxygen/OxCo/TaskCancelledException.h>
 #include <Oxygen/OxCo/ThreadPool.h>
 #include <Oxygen/Platform/Platform.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/Fog.h>
 #include <Oxygen/Scene/Environment/LocalFogVolume.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
 #include <Oxygen/Scene/SceneTraversal.h>
 #include <Oxygen/SceneInstantiation/SceneInstantiation.h>
 #include <Oxygen/Scene/Types/Traversal.h>
@@ -737,6 +737,12 @@ namespace oxygen::interop::module {
       .Instances = observer_ptr{instances_.get()},
       .Renderer = renderer ? observer_ptr{ &renderer->get() } : nullptr
     };
+    // All that they change, a person has asked for. The same holds for what
+    // waited for a file until now.
+    std::optional<scene::AuthoringScope> authoring;
+    if (scene_) {
+      authoring.emplace(scene_->BeginAuthoring());
+    }
     command_queue_.DrainIf(
       [](const std::unique_ptr<EditorCommand>& cmd) {
         return cmd &&
@@ -765,6 +771,7 @@ namespace oxygen::interop::module {
     if (co_await ApplyInstancesAsync()) {
       scene_changed_ = true;
     }
+    authoring.reset();
 
     if (active_roots_completion_ && (!asset_requests_ || !asset_requests_->IsRefreshPending())) {
       auto complete = std::move(active_roots_completion_);
@@ -839,7 +846,7 @@ namespace oxygen::interop::module {
                 ortho_half_height, view->GetCameraMovementSpeed(), dt_seconds);
               return;
             }
-            auto& camera
+            const auto& camera
               = piloted.GetCameraAs<scene::OrthographicCamera>()->get();
             auto projection = OrthographicCameraProjection::From(camera);
             float size = projection.orthographic_size;
@@ -849,7 +856,9 @@ namespace oxygen::interop::module {
             if (size != projection.orthographic_size) {
               projection.orthographic_size = size;
               if (projection.IsValid()) {
-                projection.ApplyTo(camera);
+                auto settings = camera.GetSettings();
+                projection.ApplyTo(settings);
+                piloted.GetCamera<scene::OrthographicCamera>().Set(settings);
               }
             }
           };
@@ -1526,7 +1535,7 @@ namespace oxygen::interop::module {
     scene_generation_->fetch_add(1U);
     scene_ = std::make_shared<oxygen::scene::Scene>(std::string(name));
     // This runs on the engine thread, and only that one changes the nodes.
-    scene_->GetNodeComponents().BelongsTo(std::this_thread::get_id());
+    scene_->BelongsTo(std::this_thread::get_id());
 
     asset_requests_ = std::make_unique<SceneAssetRequests>(
       *asset_loader_, *path_resolver_);
@@ -1535,12 +1544,8 @@ namespace oxygen::interop::module {
       asset_requests_->SuspendLoads();
     }
 
-    auto environment = std::make_unique<oxygen::scene::SceneEnvironment>();
-    (void)environment
-      ->AddSystem<oxygen::scene::environment::SkyAtmosphere>();
-    (void)environment
-      ->AddSystem<oxygen::scene::environment::PostProcessVolume>();
-    scene_->SetEnvironment(std::move(environment));
+    scene_->GetSkyAtmosphere().Attach();
+    scene_->GetPostProcessVolume().Attach();
     if (view_manager_) {
       view_manager_->RetargetAllViews(*scene_);
     }
@@ -1929,6 +1934,7 @@ namespace oxygen::interop::module {
       if (asset_loader_) {
         co_await asset_loader_->WaitForPendingLoadsAsync();
         if (scene_ && asset_requests_) {
+          const auto authoring = scene_->BeginAuthoring();
           asset_requests_->Drain(*scene_);
         }
       }

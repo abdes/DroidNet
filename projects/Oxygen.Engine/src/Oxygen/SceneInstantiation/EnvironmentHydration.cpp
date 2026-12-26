@@ -4,36 +4,41 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <memory>
 #include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Content/IAssetLoader.h>
 #include <Oxygen/Content/ResourceKey.h>
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/Types/AssetKey.h>
-#include <Oxygen/Core/Types/Atmosphere.h>
 #include <Oxygen/Core/Types/PostProcess.h>
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/PakFormat_world.h>
 #include <Oxygen/Data/SceneAsset.h>
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Environment/Background.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Environment/Fog.h>
 #include <Oxygen/Scene/Environment/PostProcessVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/Environment/SkyAtmosphere.h>
 #include <Oxygen/Scene/Environment/SkyLight.h>
 #include <Oxygen/Scene/Environment/SkySphere.h>
 #include <Oxygen/Scene/Environment/VolumetricClouds.h>
 #include <Oxygen/Scene/ExposureSettings.h>
+#include <Oxygen/Scene/Scene.h>
 #include <Oxygen/SceneInstantiation/EnvironmentHydration.h>
 
 namespace oxygen::instantiation {
 
 namespace {
+  namespace env = scene::environment;
+  namespace world = data::pak::world;
+
   //! The record, when it is present and enabled.
   template <typename Record>
   auto Enabled(const std::optional<Record>& record) -> const Record*
@@ -41,228 +46,174 @@ namespace {
     return record.has_value() && record->enabled != 0U ? &*record : nullptr;
   }
 
-  auto HydrateSkyAtmosphere(scene::environment::SkyAtmosphere& target,
-    const data::pak::world::SkyAtmosphereEnvironmentRecord& source) -> void
+  auto ToVec3(const float (&rgb)[3]) -> Vec3 // NOLINT(*-avoid-c-arrays)
   {
-    target.SetTransformMode(scene::environment::SkyAtmosphereTransformMode::
-        kPlanetTopAtAbsoluteWorldOrigin);
-    target.SetPlanetRadiusMeters(source.planet_radius_m);
-    target.SetAtmosphereHeightMeters(source.atmosphere_height_m);
-    target.SetGroundAlbedoRgb(Vec3 { source.ground_albedo_rgb[0],
-      source.ground_albedo_rgb[1], source.ground_albedo_rgb[2] });
-    target.SetRayleighScatteringRgb(Vec3 { source.rayleigh_scattering_rgb[0],
-      source.rayleigh_scattering_rgb[1], source.rayleigh_scattering_rgb[2] });
-    target.SetRayleighScaleHeightMeters(source.rayleigh_scale_height_m);
-    target.SetMieScatteringRgb(Vec3 { source.mie_scattering_rgb[0],
-      source.mie_scattering_rgb[1], source.mie_scattering_rgb[2] });
-    target.SetMieAbsorptionRgb(Vec3 { source.mie_absorption_rgb[0],
-      source.mie_absorption_rgb[1], source.mie_absorption_rgb[2] });
-    target.SetMieScaleHeightMeters(source.mie_scale_height_m);
-    target.SetMieAnisotropy(source.mie_g);
-    target.SetOzoneAbsorptionRgb(Vec3 { source.absorption_rgb[0],
-      source.absorption_rgb[1], source.absorption_rgb[2] });
-
-    // Pak format currently exposes a single absorption height parameter.
-    // The physical lighting spec uses a fixed two-layer linear ozone profile,
-    // so we ignore this field and apply the default Earth-like profile.
-    target.SetOzoneDensityProfile(engine::atmos::kDefaultOzoneDensityProfile);
-    target.SetMultiScatteringFactor(source.multi_scattering_factor);
-    target.SetSkyLuminanceFactorRgb({
-      source.sky_luminance_factor_rgb[0],
-      source.sky_luminance_factor_rgb[1],
-      source.sky_luminance_factor_rgb[2],
-    });
-    target.SetSkyAndAerialPerspectiveLuminanceFactorRgb({
-      source.sky_and_aerial_perspective_luminance_factor_rgb[0],
-      source.sky_and_aerial_perspective_luminance_factor_rgb[1],
-      source.sky_and_aerial_perspective_luminance_factor_rgb[2],
-    });
-    target.SetSunDiskEnabled(source.sun_disk_enabled != 0U);
-    target.SetAerialPerspectiveDistanceScale(
-      source.aerial_perspective_distance_scale);
-    target.SetAerialPerspectiveStartDepthMeters(
-      source.aerial_perspective_start_depth_m);
-    target.SetAerialScatteringStrength(source.aerial_scattering_strength);
-    target.SetHeightFogContribution(source.height_fog_contribution);
-    target.SetTraceSampleCountScale(source.trace_sample_count_scale);
-    target.SetTransmittanceMinLightElevationDeg(
-      source.transmittance_min_light_elevation_deg);
-    target.SetHoldout(source.holdout != 0U);
-    target.SetRenderInMainPass(source.render_in_main_pass != 0U);
+    return { rgb[0], rgb[1], rgb[2] };
   }
 
-  auto HydrateSkySphere(scene::environment::SkySphere& target,
-    const data::pak::world::SkySphereEnvironmentRecord& source,
-    const content::ResourceKey cubemap) -> void
+  auto SettingsOf(const world::BackgroundEnvironmentRecord& source)
+    -> env::BackgroundSettings
   {
-    // The scene asset admits only the sources the catalog defines.
-    switch (source.source) {
-    case data::pak::world::SkySphereSource::kSolidColor:
-      target.SetSource(scene::environment::SkySphereSource::kSolidColor);
-      break;
-    case data::pak::world::SkySphereSource::kCubemap:
-      target.SetSource(scene::environment::SkySphereSource::kCubemap);
-      target.SetCubemapResource(cubemap);
-      if (cubemap.get() == 0U) {
-        LOG_F(WARNING, "SkySphere uses a cubemap source but binds no cubemap");
-      }
-      break;
+    return { .color_rgb = ToVec3(source.color_rgb) };
+  }
+
+  auto SettingsOf(const world::SkyAtmosphereEnvironmentRecord& source)
+    -> env::SkyAtmosphereSettings
+  {
+    // The format has one height for the absorption, and the lighting has a
+    // fixed profile with two layers. So the height is ignored, and the profile
+    // stays the default one.
+    return {
+      .planet_radius_m = source.planet_radius_m,
+      .atmosphere_height_m = source.atmosphere_height_m,
+      .ground_albedo_rgb = ToVec3(source.ground_albedo_rgb),
+      .rayleigh_scattering_rgb = ToVec3(source.rayleigh_scattering_rgb),
+      .rayleigh_scale_height_m = source.rayleigh_scale_height_m,
+      .mie_scattering_rgb = ToVec3(source.mie_scattering_rgb),
+      .mie_absorption_rgb = ToVec3(source.mie_absorption_rgb),
+      .mie_scale_height_m = source.mie_scale_height_m,
+      .mie_anisotropy = source.mie_g,
+      .ozone_absorption_rgb = ToVec3(source.absorption_rgb),
+      .multi_scattering_factor = source.multi_scattering_factor,
+      .sky_luminance_factor_rgb = ToVec3(source.sky_luminance_factor_rgb),
+      .sky_and_aerial_perspective_luminance_factor_rgb
+      = ToVec3(source.sky_and_aerial_perspective_luminance_factor_rgb),
+      .sun_disk_enabled = source.sun_disk_enabled != 0U,
+      .aerial_perspective_distance_scale
+      = source.aerial_perspective_distance_scale,
+      .aerial_perspective_start_depth_m
+      = source.aerial_perspective_start_depth_m,
+      .aerial_scattering_strength = source.aerial_scattering_strength,
+      .height_fog_contribution = source.height_fog_contribution,
+      .trace_sample_count_scale = source.trace_sample_count_scale,
+      .transmittance_min_light_elevation_deg
+      = source.transmittance_min_light_elevation_deg,
+      .holdout = source.holdout != 0U,
+      .render_in_main_pass = source.render_in_main_pass != 0U,
+    };
+  }
+
+  auto SettingsOf(const world::SkySphereEnvironmentRecord& source,
+    const content::ResourceKey cubemap) -> env::SkySphereSettings
+  {
+    const bool has_cubemap = source.source == world::SkySphereSource::kCubemap;
+    if (has_cubemap && cubemap.get() == 0U) {
+      LOG_F(WARNING, "SkySphere uses a cubemap source but binds no cubemap");
     }
-
-    target.SetSolidColorRgb(Vec3 { source.solid_color_rgb[0],
-      source.solid_color_rgb[1], source.solid_color_rgb[2] });
-    target.SetIlluminanceLux(source.illuminance_lux);
-    target.SetIntensity(source.intensity);
-    target.SetRotationRadians(source.rotation_radians);
-    target.SetTintRgb(
-      Vec3 { source.tint_rgb[0], source.tint_rgb[1], source.tint_rgb[2] });
+    return {
+      .source = static_cast<env::SkySphereSource>(source.source),
+      .cubemap_resource = has_cubemap ? cubemap : content::ResourceKey {},
+      .illuminance_lux = source.illuminance_lux,
+      .solid_color_rgb = ToVec3(source.solid_color_rgb),
+      .intensity = source.intensity,
+      .rotation_radians = source.rotation_radians,
+      .tint_rgb = ToVec3(source.tint_rgb),
+    };
   }
 
-  auto HydrateFog(scene::environment::Fog& target,
-    const data::pak::world::FogEnvironmentRecord& source,
-    const content::ResourceKey cubemap) -> void
+  auto SettingsOf(const world::FogEnvironmentRecord& source,
+    const content::ResourceKey cubemap) -> env::FogSettings
   {
-    target.SetModel(static_cast<scene::environment::FogModel>(source.model));
-    target.SetEnableHeightFog(source.enable_height_fog != 0U);
-    target.SetEnableVolumetricFog(source.enable_volumetric_fog != 0U);
-    target.SetExtinctionSigmaTPerMeter(source.extinction_sigma_t_per_m);
-    target.SetHeightFalloffPerMeter(source.height_falloff_per_m);
-    target.SetHeightOffsetMeters(source.height_offset_m);
-    target.SetStartDistanceMeters(source.start_distance_m);
-    target.SetSecondFogDensity(source.second_fog_density);
-    target.SetSecondFogHeightFalloff(source.second_fog_height_falloff);
-    target.SetSecondFogHeightOffset(source.second_fog_height_offset);
-    target.SetMaxOpacity(source.max_opacity);
-    target.SetSingleScatteringAlbedoRgb(
-      Vec3 { source.single_scattering_albedo_rgb[0],
-        source.single_scattering_albedo_rgb[1],
-        source.single_scattering_albedo_rgb[2] });
-    target.SetAnisotropy(source.anisotropy_g);
-    target.SetFogInscatteringLuminance({
-      source.fog_inscattering_luminance[0],
-      source.fog_inscattering_luminance[1],
-      source.fog_inscattering_luminance[2],
-    });
-    target.SetSkyAtmosphereAmbientContributionColorScale({
-      source.sky_atmosphere_ambient_contribution_color_scale[0],
-      source.sky_atmosphere_ambient_contribution_color_scale[1],
-      source.sky_atmosphere_ambient_contribution_color_scale[2],
-    });
-    target.SetInscatteringColorCubemapResource(cubemap);
-    target.SetInscatteringColorCubemapAngle(
-      source.inscattering_color_cubemap_angle);
-    target.SetInscatteringTextureTint({
-      source.inscattering_texture_tint[0],
-      source.inscattering_texture_tint[1],
-      source.inscattering_texture_tint[2],
-    });
-    target.SetFullyDirectionalInscatteringColorDistance(
-      source.fully_directional_inscattering_color_distance);
-    target.SetNonDirectionalInscatteringColorDistance(
-      source.non_directional_inscattering_color_distance);
-    target.SetDirectionalInscatteringLuminance({
-      source.directional_inscattering_luminance[0],
-      source.directional_inscattering_luminance[1],
-      source.directional_inscattering_luminance[2],
-    });
-    target.SetDirectionalInscatteringExponent(
-      source.directional_inscattering_exponent);
-    target.SetDirectionalInscatteringStartDistance(
-      source.directional_inscattering_start_distance);
-    target.SetEndDistanceMeters(source.end_distance_m);
-    target.SetFogCutoffDistanceMeters(source.fog_cutoff_distance_m);
-    target.SetVolumetricFogScatteringDistribution(
-      source.volumetric_fog_scattering_distribution);
-    target.SetVolumetricFogAlbedo({
-      source.volumetric_fog_albedo[0],
-      source.volumetric_fog_albedo[1],
-      source.volumetric_fog_albedo[2],
-    });
-    target.SetVolumetricFogEmissive({
-      source.volumetric_fog_emissive[0],
-      source.volumetric_fog_emissive[1],
-      source.volumetric_fog_emissive[2],
-    });
-    target.SetVolumetricFogExtinctionScale(
-      source.volumetric_fog_extinction_scale);
-    target.SetVolumetricFogDistance(source.volumetric_fog_distance);
-    target.SetVolumetricFogStartDistance(source.volumetric_fog_start_distance);
-    target.SetVolumetricFogNearFadeInDistance(
-      source.volumetric_fog_near_fade_in_distance);
-    target.SetVolumetricFogStaticLightingScatteringIntensity(
-      source.volumetric_fog_static_lighting_scattering_intensity);
-    target.SetOverrideLightColorsWithFogInscatteringColors(
-      source.override_light_colors_with_fog_inscattering_colors != 0U);
-    target.SetHoldout(source.holdout != 0U);
-    target.SetRenderInMainPass(source.render_in_main_pass != 0U);
-    target.SetVisibleInReflectionCaptures(
-      source.visible_in_reflection_captures != 0U);
-    target.SetVisibleInRealTimeSkyCaptures(
-      source.visible_in_real_time_sky_captures != 0U);
+    return {
+      .enable_height_fog = source.enable_height_fog != 0U,
+      .enable_volumetric_fog = source.enable_volumetric_fog != 0U,
+      .extinction_sigma_t_per_m = source.extinction_sigma_t_per_m,
+      .height_falloff_per_m = source.height_falloff_per_m,
+      .height_offset_m = source.height_offset_m,
+      .start_distance_m = source.start_distance_m,
+      .second_fog_density = source.second_fog_density,
+      .second_fog_height_falloff = source.second_fog_height_falloff,
+      .second_fog_height_offset = source.second_fog_height_offset,
+      .max_opacity = source.max_opacity,
+      .single_scattering_albedo_rgb
+      = ToVec3(source.single_scattering_albedo_rgb),
+      .fog_inscattering_luminance = ToVec3(source.fog_inscattering_luminance),
+      .sky_atmosphere_ambient_contribution_color_scale
+      = ToVec3(source.sky_atmosphere_ambient_contribution_color_scale),
+      .inscattering_color_cubemap_resource = cubemap,
+      .inscattering_color_cubemap_angle
+      = source.inscattering_color_cubemap_angle,
+      .inscattering_texture_tint = ToVec3(source.inscattering_texture_tint),
+      .fully_directional_inscattering_color_distance
+      = source.fully_directional_inscattering_color_distance,
+      .non_directional_inscattering_color_distance
+      = source.non_directional_inscattering_color_distance,
+      .directional_inscattering_luminance
+      = ToVec3(source.directional_inscattering_luminance),
+      .directional_inscattering_exponent
+      = source.directional_inscattering_exponent,
+      .directional_inscattering_start_distance
+      = source.directional_inscattering_start_distance,
+      .end_distance_m = source.end_distance_m,
+      .fog_cutoff_distance_m = source.fog_cutoff_distance_m,
+      .anisotropy_g = source.anisotropy_g,
+      .volumetric_fog_scattering_distribution
+      = source.volumetric_fog_scattering_distribution,
+      .volumetric_fog_albedo = ToVec3(source.volumetric_fog_albedo),
+      .volumetric_fog_emissive = ToVec3(source.volumetric_fog_emissive),
+      .volumetric_fog_extinction_scale = source.volumetric_fog_extinction_scale,
+      .volumetric_fog_distance = source.volumetric_fog_distance,
+      .volumetric_fog_start_distance = source.volumetric_fog_start_distance,
+      .volumetric_fog_near_fade_in_distance
+      = source.volumetric_fog_near_fade_in_distance,
+      .volumetric_fog_static_lighting_scattering_intensity
+      = source.volumetric_fog_static_lighting_scattering_intensity,
+      .override_light_colors_with_fog_inscattering_colors
+      = source.override_light_colors_with_fog_inscattering_colors != 0U,
+      .holdout = source.holdout != 0U,
+      .render_in_main_pass = source.render_in_main_pass != 0U,
+      .visible_in_reflection_captures
+      = source.visible_in_reflection_captures != 0U,
+      .visible_in_real_time_sky_captures
+      = source.visible_in_real_time_sky_captures != 0U,
+    };
   }
 
-  auto HydrateSkyLight(scene::environment::SkyLight& target,
-    const data::pak::world::SkyLightEnvironmentRecord& source,
-    const content::ResourceKey cubemap) -> void
+  auto SettingsOf(const world::SkyLightEnvironmentRecord& source,
+    const content::ResourceKey cubemap) -> env::SkyLightSettings
   {
-    // The scene asset admits only the sources the catalog defines.
-    switch (source.source) {
-    case data::pak::world::SkyLightSource::kCapturedScene:
-      target.SetSource(scene::environment::SkyLightSource::kCapturedScene);
-      break;
-    case data::pak::world::SkyLightSource::kSpecifiedCubemap:
-      target.SetSource(scene::environment::SkyLightSource::kSpecifiedCubemap);
-      break;
-    }
-    target.SetCubemapResource(cubemap);
-    if (target.GetSource()
-        == scene::environment::SkyLightSource::kSpecifiedCubemap
+    if (source.source == world::SkyLightSource::kSpecifiedCubemap
       && cubemap.get() == 0U) {
       LOG_F(WARNING, "SkyLight uses a specified cubemap but binds no cubemap");
     }
-    target.SetIlluminanceLux(source.illuminance_lux);
-    target.SetIntensityMul(source.intensity);
-    target.SetTintRgb(
-      Vec3 { source.tint_rgb[0], source.tint_rgb[1], source.tint_rgb[2] });
-    target.SetDiffuseIntensity(source.diffuse_intensity);
-    target.SetSpecularIntensity(source.specular_intensity);
-    target.SetSourceCubemapAngleRadians(source.source_cubemap_angle_radians);
-    target.SetLowerHemisphereColor({
-      source.lower_hemisphere_color[0],
-      source.lower_hemisphere_color[1],
-      source.lower_hemisphere_color[2],
-    });
-    target.SetLowerHemisphereIsSolidColor(
-      source.lower_hemisphere_is_solid_color != 0U);
-    target.SetLowerHemisphereBlendAlpha(source.lower_hemisphere_blend_alpha);
-    target.SetVolumetricScatteringIntensity(
-      source.volumetric_scattering_intensity);
-    target.SetAffectReflections(source.affect_reflections != 0U);
+    return {
+      .source = static_cast<env::SkyLightSource>(source.source),
+      .cubemap_resource = cubemap,
+      .illuminance_lux = source.illuminance_lux,
+      .intensity_mul = source.intensity,
+      .tint_rgb = ToVec3(source.tint_rgb),
+      .diffuse_intensity = source.diffuse_intensity,
+      .specular_intensity = source.specular_intensity,
+      .source_cubemap_angle_radians = source.source_cubemap_angle_radians,
+      .lower_hemisphere_color = ToVec3(source.lower_hemisphere_color),
+      .lower_hemisphere_is_solid_color
+      = source.lower_hemisphere_is_solid_color != 0U,
+      .lower_hemisphere_blend_alpha = source.lower_hemisphere_blend_alpha,
+      .volumetric_scattering_intensity = source.volumetric_scattering_intensity,
+      .affect_reflections = source.affect_reflections != 0U,
+    };
   }
 
-  auto HydrateVolumetricClouds(scene::environment::VolumetricClouds& target,
-    const data::pak::world::VolumetricCloudsEnvironmentRecord& source) -> void
+  auto SettingsOf(const world::VolumetricCloudsEnvironmentRecord& source)
+    -> env::VolumetricCloudsSettings
   {
-    target.SetBaseAltitudeMeters(source.base_altitude_m);
-    target.SetLayerThicknessMeters(source.layer_thickness_m);
-    target.SetCoverage(source.coverage);
-    target.SetExtinctionSigmaTPerMeter(source.extinction_sigma_t_per_m);
-    target.SetSingleScatteringAlbedoRgb(
-      Vec3 { source.single_scattering_albedo_rgb[0],
-        source.single_scattering_albedo_rgb[1],
-        source.single_scattering_albedo_rgb[2] });
-    target.SetPhaseAnisotropy(source.phase_g);
-    target.SetWindDirectionWs(Vec3 {
-      source.wind_dir_ws[0], source.wind_dir_ws[1], source.wind_dir_ws[2] });
-    target.SetWindSpeedMps(source.wind_speed_mps);
-    target.SetShadowStrength(source.shadow_strength);
+    return {
+      .base_altitude_m = source.base_altitude_m,
+      .layer_thickness_m = source.layer_thickness_m,
+      .coverage = source.coverage,
+      .extinction_sigma_t_per_m = source.extinction_sigma_t_per_m,
+      .single_scattering_albedo_rgb
+      = ToVec3(source.single_scattering_albedo_rgb),
+      .phase_g = source.phase_g,
+      .wind_dir_ws = ToVec3(source.wind_dir_ws),
+      .wind_speed_mps = source.wind_speed_mps,
+      .shadow_strength = source.shadow_strength,
+    };
   }
 
-  void HydratePostProcessVolume(scene::environment::PostProcessVolume& target,
-    const data::pak::world::PostProcessVolumeEnvironmentRecord& source,
-    const std::span<const data::pak::world::ExposureCompensationKeyRecord>
-      curve,
-    const content::ResourceKey metering_mask)
+  auto SettingsOf(const world::PostProcessVolumeEnvironmentRecord& source,
+    const std::span<const world::ExposureCompensationKeyRecord> curve,
+    const content::ResourceKey metering_mask) -> env::PostProcessVolumeSettings
   {
     auto exposure = scene::ExposureSettings {
       .enabled = source.exposure_enabled != 0U,
@@ -292,21 +243,23 @@ namespace {
         .compensation_ev = key.compensation_ev,
       });
     }
-    target.SetExposureSettings(exposure);
-    target.SetToneMapper(source.tone_mapper);
-    target.SetDisplayGamma(source.display_gamma);
-    target.SetBloomIntensity(source.bloom_intensity);
-    target.SetBloomThreshold(source.bloom_threshold);
-    target.SetSaturation(source.saturation);
-    target.SetContrast(source.contrast);
-    target.SetVignetteIntensity(source.vignette_intensity);
+    return {
+      .tone_mapper = source.tone_mapper,
+      .exposure = std::move(exposure),
+      .bloom_intensity = source.bloom_intensity,
+      .bloom_threshold = source.bloom_threshold,
+      .saturation = source.saturation,
+      .contrast = source.contrast,
+      .vignette_intensity = source.vignette_intensity,
+      .display_gamma = source.display_gamma,
+    };
   }
 
 } // namespace
 
-auto HydrateEnvironment(scene::SceneEnvironment& target,
+auto HydrateEnvironment(scene::Scene& target,
   const data::SceneAsset& source_asset, const EnvironmentTextureKeys& textures)
-  -> void
+  -> std::vector<scene::EditError>
 {
   const auto require_binding
     = [](const bool authored, const content::ResourceKey key,
@@ -335,69 +288,54 @@ auto HydrateEnvironment(scene::SceneEnvironment& target,
       && sky_sphere_binding->cubemap != data::kNoResourceReference,
     textures.sky_sphere_cubemap,
     "Scene sky sphere cubemap requires a resolved source resource key");
-  const auto background_record = source_asset.TryGetBackgroundEnvironment();
-  if (const auto* record = Enabled(background_record); record != nullptr) {
-    auto& background = target.AddSystem<scene::environment::Background>();
-    background.SetColorRgb(
-      { record->color_rgb[0], record->color_rgb[1], record->color_rgb[2] });
-  }
+  auto refusals = std::vector<scene::EditError> {};
+  // Gives the scene the system of an enabled record, and otherwise none.
+  const auto apply
+    = [&](auto system, const auto* record, const auto&... bindings) -> void {
+    if (record == nullptr) {
+      system.Detach();
+      return;
+    }
+    auto refusal = scene::EditError {};
+    if (!system.Replace(SettingsOf(*record, bindings...), &refusal)) {
+      refusals.push_back(std::move(refusal));
+    }
+  };
 
-  const auto sky_atmo_optional = source_asset.TryGetSkyAtmosphereEnvironment();
-  const auto* sky_atmo_record = Enabled(sky_atmo_optional);
+  const auto background = source_asset.TryGetBackgroundEnvironment();
+  const auto atmosphere = source_asset.TryGetSkyAtmosphereEnvironment();
+  const auto clouds = source_asset.TryGetVolumetricCloudsEnvironment();
+  const auto* const atmosphere_record = Enabled(atmosphere);
   const auto* sky_sphere_record = Enabled(sky_sphere_binding);
-
-  if (sky_atmo_record != nullptr && sky_sphere_record != nullptr) {
+  if (atmosphere_record != nullptr && sky_sphere_record != nullptr) {
     LOG_F(WARNING,
       "Both SkyAtmosphere and SkySphere are enabled in the scene. They are "
       "mutually exclusive; SkyAtmosphere will be used.");
+    sky_sphere_record = nullptr;
   }
 
-  if (sky_atmo_record != nullptr) {
-    auto& atmo = target.AddSystem<scene::environment::SkyAtmosphere>();
-    HydrateSkyAtmosphere(atmo, *sky_atmo_record);
-    LOG_F(1, "Applied SkyAtmosphere environment");
-  } else if (sky_sphere_record != nullptr) {
-    auto& sky_sphere = target.AddSystem<scene::environment::SkySphere>();
-    HydrateSkySphere(
-      sky_sphere, *sky_sphere_record, textures.sky_sphere_cubemap);
-    LOG_F(1, "Applied SkySphere environment");
-  }
-
-  if (const auto* fog_record = Enabled(fog_binding); fog_record != nullptr) {
-    auto& fog = target.AddSystem<scene::environment::Fog>();
-    HydrateFog(fog, *fog_record, textures.fog_cubemap);
-    LOG_F(1, "Applied Fog environment");
-  }
-
-  if (const auto* sky_light_record = Enabled(sky_light_binding);
-    sky_light_record != nullptr) {
-    auto& sky_light = target.AddSystem<scene::environment::SkyLight>();
-    HydrateSkyLight(sky_light, *sky_light_record, textures.sky_light_cubemap);
-    LOG_F(1, "Applied SkyLight environment");
-  }
-
-  const auto clouds_optional = source_asset.TryGetVolumetricCloudsEnvironment();
-  if (const auto* clouds_record = Enabled(clouds_optional);
-    clouds_record != nullptr) {
-    auto& clouds = target.AddSystem<scene::environment::VolumetricClouds>();
-    HydrateVolumetricClouds(clouds, *clouds_record);
-    LOG_F(1, "Applied VolumetricClouds environment");
-  }
-
-  if (const auto* pp_record = Enabled(post_record); pp_record != nullptr) {
-    auto& pp = target.AddSystem<scene::environment::PostProcessVolume>();
-    HydratePostProcessVolume(pp, *pp_record,
-      source_asset.GetPostProcessCompensationCurve(), textures.metering_mask);
+  apply(target.GetBackground(), Enabled(background));
+  apply(target.GetSkyAtmosphere(), atmosphere_record);
+  apply(target.GetSkySphere(), sky_sphere_record, textures.sky_sphere_cubemap);
+  apply(target.GetFog(), Enabled(fog_binding), textures.fog_cubemap);
+  apply(target.GetSkyLight(), Enabled(sky_light_binding),
+    textures.sky_light_cubemap);
+  apply(target.GetVolumetricClouds(), Enabled(clouds));
+  const auto* const post = Enabled(post_record);
+  apply(target.GetPostProcessVolume(), post,
+    source_asset.GetPostProcessCompensationCurve(), textures.metering_mask);
+  if (post != nullptr) {
     LOG_F(INFO,
       "Scene exposure applied: asset={} mode={} mask={} curve_keys={}",
       data::to_string(source_asset.GetAssetKey()),
-      engine::to_string(pp_record->exposure_mode),
-      pp_record->auto_exposure_metering_mask.get(), pp_record->curve_key_count);
+      engine::to_string(post->exposure_mode),
+      post->auto_exposure_metering_mask.get(), post->curve_key_count);
   }
+  return refusals;
 }
 
-auto BuildEnvironment(const data::SceneAsset& asset,
-  content::IAssetLoader& loader) -> std::unique_ptr<scene::SceneEnvironment>
+auto HydrateEnvironment(scene::Scene& target, const data::SceneAsset& asset,
+  content::IAssetLoader& loader) -> std::vector<scene::EditError>
 {
   const auto resolve
     = [&loader, &asset](const data::ResourceReferenceIndex reference,
@@ -430,9 +368,7 @@ auto BuildEnvironment(const data::SceneAsset& asset,
     textures.sky_sphere_cubemap
       = resolve(sky_sphere->cubemap, "sky sphere cubemap");
   }
-  auto environment = std::make_unique<scene::SceneEnvironment>();
-  HydrateEnvironment(*environment, asset, textures);
-  return environment;
+  return HydrateEnvironment(target, asset, textures);
 }
 
 } // namespace oxygen::instantiation

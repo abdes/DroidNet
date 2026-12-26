@@ -22,8 +22,10 @@
 #include <Jolt/Physics/Body/BodyInterface.h>
 #include <Jolt/Physics/Body/MotionQuality.h>
 #include <Jolt/Physics/Body/MotionType.h>
+#include <Jolt/Physics/Collision/BroadPhase/BroadPhaseLayer.h>
 #include <Jolt/Physics/Collision/ObjectLayer.h>
 #include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
+#include <Jolt/Physics/Collision/TransformedShape.h>
 #include <Jolt/Physics/Constraints/Constraint.h>
 #include <Jolt/Physics/Constraints/TwoBodyConstraint.h>
 #include <Jolt/Physics/EActivation.h>
@@ -349,6 +351,39 @@ auto oxygen::physics::jolt::JoltBodies::SetBodyPose(const WorldId world_id,
   body_interface->SetPositionAndRotation(ToJoltBodyId(body_id),
     ToJoltRVec3(position), ToJoltQuat(rotation),
     JPH::EActivation::DontActivate);
+  return PhysicsResult<void>::Ok();
+}
+
+auto oxygen::physics::jolt::JoltBodies::TeleportBody(const WorldId world_id,
+  const BodyId body_id, const Vec3& position, const Quat& rotation)
+  -> PhysicsResult<void>
+{
+  auto* world = world_.get();
+  if (world == nullptr) {
+    return Err(PhysicsError::kNotInitialized);
+  }
+  const auto simulation_lock = world->LockSimulationApi();
+  auto body_interface = world->TryGetBodyInterface(world_id);
+  if (body_interface == nullptr) {
+    return Err(PhysicsError::kWorldNotFound);
+  }
+  if (!world->HasBody(world_id, body_id)) {
+    return Err(PhysicsError::kBodyNotFound);
+  }
+
+  // What touches a body can be a bit away from it.
+  constexpr auto kTouches = 0.05F;
+  const auto jolt_body_id = ToJoltBodyId(body_id);
+  auto left
+    = body_interface->GetTransformedShape(jolt_body_id).GetWorldSpaceBounds();
+  left.ExpandBy(JPH::Vec3::sReplicate(kTouches));
+
+  body_interface->SetPositionAndRotation(jolt_body_id, ToJoltRVec3(position),
+    ToJoltQuat(rotation), JPH::EActivation::Activate);
+  body_interface->SetLinearAndAngularVelocity(
+    jolt_body_id, JPH::Vec3::sZero(), JPH::Vec3::sZero());
+  body_interface->ActivateBodiesInAABox(
+    left, JPH::BroadPhaseLayerFilter {}, JPH::ObjectLayerFilter {});
   return PhysicsResult<void>::Ok();
 }
 

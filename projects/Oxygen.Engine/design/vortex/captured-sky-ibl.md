@@ -73,16 +73,17 @@ command and dirty-domain path. It is coalesced with the scene snapshot and is
 not serialized. Gameplay changes use the runtime scheduler once a usable product
 exists. Neither intent adds an Inspector control.
 
-`Scene::NotifyEnvironmentAuthoringChange()` advances a transient scene revision
-after native/editor edits are applied. Environment carries the revision in its
-stable snapshot, separately from radiance hashes. S4 compares it with the
+Whoever opens a scene for a person, such as the editor or a panel of the
+examples, holds the object that `Scene::BeginAuthoring()` gives while it changes
+the scene. When something was changed meanwhile, the next update of the scene
+gives another `Scene::GetAuthoredRevision()`. Environment carries the revision
+in its stable snapshot, separately from radiance hashes. S4 compares it with the
 revision last observed by that renderer's scene cache, including when the source
 key is unchanged, so an old edit cannot mark a later runtime change as
 authoring. Current processing remains immediate. An unchanged source key still
-reuses its products. Editor transform, hierarchy and visibility commands carry
-intent because they can move, replace, remove or hide an atmosphere light
-through its ancestors; radiance keys determine whether lighting work is needed.
-Runtime scene setters do not mark authoring.
+reuses its products. All changes of a person carry intent, whatever they
+concern; radiance keys determine whether lighting work is needed. What scripts
+and physics change does not.
 
 Fog's separate `visible_in_real_time_sky_captures` setting remains meaningful:
 it controls height-fog participation in the captured source. Keep its native,

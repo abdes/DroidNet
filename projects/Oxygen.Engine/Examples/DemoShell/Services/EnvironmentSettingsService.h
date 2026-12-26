@@ -601,8 +601,8 @@ private:
   auto FindSunLightCandidate() const -> std::optional<scene::SceneNode>;
   auto CaptureSunShadowSettingsFromLight(const scene::DirectionalLight& light)
     -> void;
-  auto ApplySunShadowSettingsToLight(scene::DirectionalLight& light) const
-    -> void;
+  auto ApplySunShadowSettingsToLight(
+    scene::DirectionalLightSettings& light) const -> void;
   [[nodiscard]] auto CaptureAtmosphereCanonicalState() const
     -> AtmosphereCanonicalState;
   [[nodiscard]] auto CaptureSceneAtmosphereCanonicalState() const
@@ -627,7 +627,6 @@ private:
   bool preview_setting_initialized_ { false };
   bool preview_sun_enabled_ { false };
   bool preview_reconcile_pending_ { false };
-  bool preview_authoring_pending_ { false };
   bool restore_scene_pending_ { false };
   bool transient_profile_ { false };
   std::optional<bool> last_logged_preview_sun_active_;

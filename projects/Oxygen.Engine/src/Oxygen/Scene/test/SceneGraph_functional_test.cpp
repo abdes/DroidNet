@@ -20,6 +20,7 @@
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Scene/test/SceneTest.h>
 #include <Oxygen/Testing/GTest.h>
 
 using oxygen::scene::NodeHandle;
@@ -29,6 +30,7 @@ using oxygen::scene::SceneFlags;
 using oxygen::scene::SceneNode;
 using oxygen::scene::SceneNodeFlags;
 using oxygen::scene::detail::TransformComponent;
+using oxygen::scene::testing::Present;
 
 //------------------------------------------------------------------------------
 // Anonymous namespace for test isolation
@@ -188,16 +190,13 @@ NOLINT_TEST_F(SceneGraphFunctionalTest, NodeLifecycle_CreateModifyDestroy)
     ::oxygen::Vec3 { 1.5F, 1.5F, 1.5F });
 
   // Act: Modify the game object
-  const auto impl_opt = player.GetImpl();
-  ASSERT_HAS_VALUE(impl_opt);
-  auto& impl = impl_opt->get();
-  impl.SetName("MainPlayer");
+  ASSERT_TRUE(player.SetName("MainPlayer"));
 
   auto transform = player.GetTransform();
   transform.SetLocalPosition(::oxygen::Vec3 { 20.0F, 10.0F, 5.0F });
 
   // Assert: Modifications should be preserved
-  EXPECT_EQ(impl.GetName(), "MainPlayer");
+  EXPECT_EQ(player.GetName(), "MainPlayer");
   ExpectTransformValues(player, ::oxygen::Vec3 { 20.0F, 10.0F, 5.0F },
     ::oxygen::Vec3 { 1.5F, 1.5F, 1.5F });
 
@@ -376,8 +375,8 @@ NOLINT_TEST_F(SceneGraphFunctionalTest, HierarchyDestruction_EntireSceneGraph)
   ASSERT_HAS_VALUE(grandchild1_opt);
   ASSERT_HAS_VALUE(grandchild2_opt);
 
-  auto grandchild1 = grandchild1_opt.value();
-  auto grandchild2 = grandchild2_opt.value();
+  const auto& grandchild1 = grandchild1_opt.value();
+  const auto& grandchild2 = grandchild2_opt.value();
 
   EXPECT_EQ(scene_->GetNodeCount(), 6); // root + 3 children + 2 grandchildren
 
@@ -416,8 +415,8 @@ NOLINT_TEST_F(
   ASSERT_HAS_VALUE(grandchild1A1_opt);
   ASSERT_HAS_VALUE(grandchild1A2_opt);
 
-  auto grandchild1A1 = grandchild1A1_opt.value();
-  auto grandchild1A2 = grandchild1A2_opt.value();
+  const auto& grandchild1A1 = grandchild1A1_opt.value();
+  const auto& grandchild1A2 = grandchild1A2_opt.value();
 
   // Arrange: Verify initial scene state
   EXPECT_EQ(scene_->GetNodeCount(),
@@ -501,24 +500,11 @@ NOLINT_TEST_F(SceneGraphFunctionalTest, TransformHierarchy_WorldSpaceTransforms)
   child_transform.SetLocalScale(::oxygen::Vec3 { 0.5F, 0.5F, 0.5F });
 
   // Act: Update transforms to compute world space values
-  const auto parent_impl_opt = parent.GetImpl();
-  const auto child_impl_opt = child.GetImpl();
-  ASSERT_HAS_VALUE(parent_impl_opt);
-  ASSERT_HAS_VALUE(child_impl_opt);
-
-  auto& parent_impl = parent_impl_opt->get();
-  auto& child_impl = child_impl_opt->get();
-
-  // Update parent transform first (root)
-  parent_impl.GetComponent<TransformComponent>().UpdateWorldTransformAsRoot();
-
-  // Update child transform with parent matrix
-  const auto& parent_transform_component
-    = parent_impl.GetComponent<TransformComponent>();
-  auto& child_transform_component
-    = child_impl.GetComponent<TransformComponent>();
-  child_transform_component.UpdateWorldTransform(
-    parent_transform_component.GetWorldMatrix());
+  scene_->Update();
+  const auto child_impl = child.GetImpl();
+  ASSERT_HAS_VALUE(child_impl);
+  const auto& child_transform_component
+    = child_impl->get().GetComponent<TransformComponent>();
 
   // Assert: Verify world space computations
   const auto child_world_pos = child_transform_component.GetWorldPosition();
@@ -543,21 +529,16 @@ NOLINT_TEST_F(SceneGraphFunctionalTest, TransformOperations_LocalAndWorldSpace)
   transform.SetLocalPosition(::oxygen::Vec3 { 10.0F, 0.0F, 0.0F });
 
   // Apply local translation (should be in object's local space)
-  const auto impl_opt = object.GetImpl();
-  ASSERT_HAS_VALUE(impl_opt);
-  auto& transform_component
-    = impl_opt->get().GetComponent<TransformComponent>();
-
   // Set rotation first
   const auto rotation = glm::quat(
     glm::radians(glm::vec3(0.0F, 90.0F, 0.0F))); // 90 degrees around Y
-  transform_component.SetLocalRotation(rotation);
+  ASSERT_TRUE(transform.SetLocalRotation(rotation));
 
   // Translate in local space (should be rotated)
-  transform_component.Translate({ 5.0F, 0.0F, 0.0F }, true); // Local space
+  ASSERT_TRUE(transform.Translate({ 5.0F, 0.0F, 0.0F }, true)); // Local space
 
   // Assert: Verify the result accounts for rotation
-  const auto final_position = transform_component.GetLocalPosition();
+  const auto final_position = Present(transform.GetLocalPosition());
   // Original position (10,0,0) + rotated offset (90° Y rotation of (5,0,0) =
   // (0,0,-5)) = (10,0,-5)
   EXPECT_NEAR(final_position.x, 10.0F, 1e-5F);

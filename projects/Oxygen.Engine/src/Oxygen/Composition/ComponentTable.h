@@ -61,7 +61,7 @@ public:
     const auto typed = As<T>(*component);
     CHECK_F(static_cast<bool>(typed), "a table of {} cannot take in a {}",
       T::ClassTypeNamePretty(), component->GetTypeNamePretty());
-    return Make([&] -> T { return std::move(*typed); });
+    return Make([&]() -> T { return std::move(*typed); });
   }
 
   auto Share(const ComponentPlace place) -> void override

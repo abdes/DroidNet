@@ -14,6 +14,7 @@
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Composition/ComponentStore.h>
 #include <Oxygen/Composition/Composition.h>
+#include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/SceneFlags.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
@@ -168,9 +169,10 @@ public:
   ~SceneNodeImpl() override = default;
 
   OXGN_SCN_API SceneNodeImpl(const SceneNodeImpl& other);
-  OXGN_SCN_API auto operator=(const SceneNodeImpl& other) -> SceneNodeImpl&;
   OXGN_SCN_API SceneNodeImpl(SceneNodeImpl&& other) noexcept;
-  OXGN_SCN_API auto operator=(SceneNodeImpl&& other) noexcept -> SceneNodeImpl&;
+  // To assign would change a node without the scene knowing.
+  auto operator=(const SceneNodeImpl&) -> SceneNodeImpl& = delete;
+  auto operator=(SceneNodeImpl&&) -> SceneNodeImpl& = delete;
 
   OXGN_SCN_NDAPI auto GetName() const noexcept -> std::string_view;
   OXGN_SCN_API auto SetName(std::string_view name) noexcept -> void;
@@ -195,8 +197,9 @@ public:
   //! Checks whether the node's transform requires recalculation.
   OXGN_SCN_NDAPI auto IsTransformDirty() const noexcept -> bool;
 
-  //! Updates the node's world transformation matrices.
-  OXGN_SCN_API auto UpdateTransforms(const Scene& scene) -> void;
+  //! Updates the node's world transformation matrices. True when its place in
+  //! the world came out differently.
+  OXGN_SCN_API auto UpdateTransforms(const Scene& scene) -> bool;
 
   //=== Cloning Support ===---------------------------------------------------//
 
@@ -205,10 +208,52 @@ public:
   //=== Dynamic Components Support ===----------------------------------------//
 
   // SceneNodeImpl supports adding, removing and replacing certain components
-  // after construction.
-  using Composition::AddComponent;
-  using Composition::RemoveComponent;
-  using Composition::ReplaceComponent;
+  // after construction. A component whose changes the scene has to know of asks
+  // for a key, so that only an interface of `SceneNode` can do it.
+
+  template <IsComponent T, typename... Args>
+    requires IsTyped<T> && (!detail::IsNoted<T>)
+  auto AddComponent(Args&&... args) -> T&
+  {
+    return Composition::AddComponent<T>(std::forward<Args>(args)...);
+  }
+
+  template <IsComponent T, typename... Args>
+    requires IsTyped<T> && detail::IsNoted<T>
+  auto AddComponent(detail::WriteKey /*key*/, Args&&... args) -> T&
+  {
+    return Composition::AddComponent<T>(std::forward<Args>(args)...);
+  }
+
+  template <IsComponent T>
+    requires IsTyped<T> && (!detail::IsNoted<T>)
+  auto RemoveComponent() -> void
+  {
+    Composition::RemoveComponent<T>();
+  }
+
+  template <IsComponent T>
+    requires IsTyped<T> && detail::IsNoted<T>
+  auto RemoveComponent(detail::WriteKey /*key*/) -> void
+  {
+    Composition::RemoveComponent<T>();
+  }
+
+  template <IsComponent Old, IsComponent New = Old, typename... Args>
+    requires IsTyped<Old> && IsTyped<New> && (!detail::IsNoted<Old>)
+    && (!detail::IsNoted<New>)
+  auto ReplaceComponent(Args&&... args) -> New&
+  {
+    return Composition::ReplaceComponent<Old, New>(std::forward<Args>(args)...);
+  }
+
+  template <IsComponent Old, IsComponent New = Old, typename... Args>
+    requires IsTyped<Old> && IsTyped<New> && detail::IsNoted<Old>
+    && detail::IsNoted<New>
+  auto ReplaceComponent(detail::WriteKey /*key*/, Args&&... args) -> New&
+  {
+    return Composition::ReplaceComponent<Old, New>(std::forward<Args>(args)...);
+  }
 
 protected:
   //! A node always has its name, flags, place and links, and one camera at
@@ -216,10 +261,8 @@ protected:
   OXGN_SCN_NDAPI auto Allows(const ComponentChange& change) const
     -> bool override;
 
-  // The scene has to know of each change, so these three are for it, and for
-  // the node that tells it. Everybody else goes through `SceneNode`.
-
-  OXGN_SCN_NDAPI auto MutableFlags() noexcept -> Flags&;
+  // The scene has to know of each change, so these are for it. Everybody else
+  // goes through `SceneNode`.
 
   //! Marks the node's transform as requiring recalculation.
   OXGN_SCN_API auto MarkTransformDirty() noexcept -> void;

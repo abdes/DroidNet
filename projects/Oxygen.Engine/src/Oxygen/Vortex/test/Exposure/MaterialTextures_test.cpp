@@ -46,8 +46,7 @@
 #include <Oxygen/Graphics/Common/Framebuffer.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Testing/GTest.h>
@@ -111,9 +110,8 @@ NOLINT_TEST_F(
     owned_test_engine_.get(),
   }));
   auto scene = std::make_shared<scene::Scene>("Material producer domain");
-  scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  auto& post = scene->GetEnvironment()
-                 ->AddSystem<scene::environment::PostProcessVolume>();
+  auto post = scene->GetPostProcessVolume();
+  EXPECT_TRUE(post.Attach());
   auto settings = scene::ExposureSettings {};
   settings.mode = engine::ExposureMode::kManual;
   settings.manual_ev = 0;
@@ -123,14 +121,14 @@ NOLINT_TEST_F(
   post.SetDisplayGamma(1);
   post.SetBloomIntensity(0);
   auto camera = scene->CreateNode("Camera");
-  auto lens = std::make_unique<scene::PerspectiveCamera>();
   auto view = View {};
   view.viewport = {
     .width = 1,
     .height = 1,
   };
-  lens->SetViewport(view.viewport);
-  ASSERT_TRUE(camera.AttachCamera(std::move(lens)));
+  ASSERT_TRUE(camera.GetCamera<scene::PerspectiveCamera>().Attach({
+    .viewport = view.viewport,
+  }));
   camera.GetTransform().SetLocalRotation(transforms::LookRotation(
     { .forward = space::move::Down, .up = space::move::Back }));
   auto mesh_node = scene->CreateNode("Radiance triangle");
@@ -496,9 +494,11 @@ NOLINT_TEST_F(
                 &frame,
               });
               auto facade = renderer_->ForOffscreenScene();
-              facade.SetFrameSession({ .frame_slot = slot,
-                .frame_sequence = frame::SequenceNumber { sequence, },
-                .delta_time_seconds = 0, });
+              facade.SetFrameSession({
+                .frame_slot = slot,
+                .frame_sequence = frame::SequenceNumber { sequence },
+                .delta_time_seconds = 0,
+              });
               facade.SetSceneSource({ .scene = observer_ptr {
                                         scene.get(),
                                       }, });
@@ -800,7 +800,9 @@ NOLINT_TEST_F(ExposureGpuTest,
     ASSERT_TRUE(recorder->AdoptKnownResourceState(*full));
     ASSERT_TRUE(readback
         ->EnqueueCopy(*recorder, *full,
-          { .src_slice = { .width = 1U, .height = 1U, .depth = 1U, }, })
+          {
+            .src_slice = { .width = 1U, .height = 1U, .depth = 1U },
+          })
         .has_value());
   }
   const auto mapped = readback->MapNow();

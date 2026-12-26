@@ -55,6 +55,7 @@ m_gtest_program(
     "SceneNode_geometry_test.cpp"
     "SceneNode_graph_test.cpp"
     "SceneNode_light_test.cpp"
+    "SceneNode_local_fog_test.cpp"
     "SceneNode_test.cpp"
     "SceneNode_test.h"
     "SceneNode_Transform_test.cpp"
@@ -127,8 +128,10 @@ m_gtest_program(
     "Scene_table_growth_test.cpp"
     "Scene_environment_test.cpp"
     "Scene_graph_test.cpp"
+    "Scene_listeners_test.cpp"
     "Scene_nodes_test.cpp"
     "Scene_reparent_test.cpp"
+    "Scene_revisions_test.cpp"
     "Scene_traversal_basic_test.cpp"
     "Scene_update_test.cpp"
 )

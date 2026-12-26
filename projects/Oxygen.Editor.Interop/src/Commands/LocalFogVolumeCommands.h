@@ -50,15 +50,14 @@ namespace oxygen::interop::module {
     };
   };
 
-  //! Builds a local fog volume from authored values.
+  //! The settings of a local fog volume, from authored values.
   /*!
-   The volume's setters clamp, so each value is checked against its field
-   (`IsInRange`) before it is set.
+   Each value is checked against its field (`IsInRange`).
 
    \throws std::invalid_argument when a value is outside its field's range.
   */
   [[nodiscard]] inline auto MakeLocalFogVolume(const LocalFogVolumeValues& values)
-    -> scene::environment::LocalFogVolume
+    -> scene::environment::LocalFogVolumeSettings
   {
     const auto check
       = [](const LocalFogVolumeField field, const FieldValue value) {
@@ -80,16 +79,16 @@ namespace oxygen::interop::module {
     check(LocalFogVolumeField::kFogEmissiveB, values.fog_emissive.z);
     check(LocalFogVolumeField::kSortPriority, values.sort_priority);
 
-    scene::environment::LocalFogVolume volume;
-    volume.SetEnabled(values.enabled);
-    volume.SetRadialFogExtinction(values.radial_fog_extinction);
-    volume.SetHeightFogExtinction(values.height_fog_extinction);
-    volume.SetHeightFogFalloff(values.height_fog_falloff);
-    volume.SetHeightFogOffset(values.height_fog_offset);
-    volume.SetFogPhaseG(values.fog_phase_g);
-    volume.SetFogAlbedo(values.fog_albedo);
-    volume.SetFogEmissive(values.fog_emissive);
-    volume.SetSortPriority(values.sort_priority);
+    scene::environment::LocalFogVolumeSettings volume;
+    volume.enabled = values.enabled;
+    volume.radial_fog_extinction = values.radial_fog_extinction;
+    volume.height_fog_extinction = values.height_fog_extinction;
+    volume.height_fog_falloff = values.height_fog_falloff;
+    volume.height_fog_offset = values.height_fog_offset;
+    volume.fog_phase_g = values.fog_phase_g;
+    volume.fog_albedo = values.fog_albedo;
+    volume.fog_emissive = values.fog_emissive;
+    volume.sort_priority = values.sort_priority;
     return volume;
   }
 
@@ -97,7 +96,7 @@ namespace oxygen::interop::module {
   class AttachLocalFogVolumeCommand final : public EditorCommand {
   public:
     AttachLocalFogVolumeCommand(
-      scene::NodeHandle node, scene::environment::LocalFogVolume volume)
+      scene::NodeHandle node, scene::environment::LocalFogVolumeSettings volume)
       : EditorCommand(core::PhaseId::kSceneMutation)
       , node_(node)
       , volume_(volume)
@@ -113,22 +112,13 @@ namespace oxygen::interop::module {
       if (!node || !node->IsAlive()) {
         return;
       }
-      auto impl = node->GetImpl();
-      if (!impl) {
-        return;
-      }
-      using scene::environment::LocalFogVolume;
-      if (impl->get().HasComponent<LocalFogVolume>()) {
-        impl->get().ReplaceComponent<LocalFogVolume>(volume_);
-      } else {
-        impl->get().AddComponent<LocalFogVolume>(volume_);
-      }
+      node->GetLocalFog().Replace(volume_);
       context.Scene->Update();
     }
 
   private:
     scene::NodeHandle node_;
-    scene::environment::LocalFogVolume volume_;
+    scene::environment::LocalFogVolumeSettings volume_;
   };
 
   //! Removes the local fog volume from one node, if it has one.
@@ -149,10 +139,7 @@ namespace oxygen::interop::module {
       if (!node || !node->IsAlive()) {
         return;
       }
-      auto impl = node->GetImpl();
-      using scene::environment::LocalFogVolume;
-      if (impl && impl->get().HasComponent<LocalFogVolume>()) {
-        impl->get().RemoveComponent<LocalFogVolume>();
+      if (node->GetLocalFog().Detach()) {
         context.Scene->Update();
       }
     }

@@ -13,12 +13,11 @@
 #include <string_view>
 #include <utility>
 
-#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Core/Lighting/LightPhotometry.h>
 #include <Oxygen/Data/Schema/Generated.SceneComponents.h>
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
-#include <Oxygen/Scene/Light/LightValidation.h>
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
 
@@ -54,9 +53,9 @@ namespace {
     == std::to_underlying(schema::DirectionalCsmSplitMode::kManualDistances));
 
   auto Reject(std::string_view field, std::string_view message)
-    -> std::optional<LightValidationError>
+    -> std::optional<EditError>
   {
-    return LightValidationError {
+    return EditError {
       .field = std::string(field),
       .message = std::string(message),
     };
@@ -68,7 +67,7 @@ namespace {
   }
 
   auto ValidateCommon(const CommonLightProperties& common)
-    -> std::optional<LightValidationError>
+    -> std::optional<EditError>
   {
     if (!Nonnegative(common.color_rgb.x) || !Nonnegative(common.color_rgb.y)
       || !Nonnegative(common.color_rgb.z)) {
@@ -106,7 +105,7 @@ namespace {
   }
 
   auto ValidateLocal(float range, float source_radius)
-    -> std::optional<LightValidationError>
+    -> std::optional<EditError>
   {
     if (!Nonnegative(range)) {
       return Reject("range", "Range must be finite and nonnegative");
@@ -126,28 +125,28 @@ namespace {
     return {};
   }
 
-  auto ValidateDirectional(const DirectionalLight& light)
-    -> std::optional<LightValidationError>
+  auto ValidateDirectional(const DirectionalLightSettings& light)
+    -> std::optional<EditError>
   {
-    if (const auto error = ValidateCommon(light.Common())) {
+    if (const auto error = ValidateCommon(light.common)) {
       return error;
     }
     const auto rgb = lighting::ResolveDirectionalIlluminanceRgb(
-      light.GetIntensityLux(), Modifiers(light.Common()));
+      light.intensity_lux, Modifiers(light.common));
     if (!rgb) {
       return Reject("intensity_lux",
         "Resolved RGB illuminance must be finite, nonnegative and "
         "representable");
     }
-    const auto diameter = light.GetAngularSizeRadians();
+    const auto diameter = light.angular_size_radians;
     if (!Nonnegative(diameter) || diameter > std::numbers::pi_v<float>) {
       return Reject(
         "angular_size_radians", "Angular diameter must be in [0, pi]");
     }
-    if (light.GetAtmosphereLightSlot() > AtmosphereLightSlot::kSecondary) {
+    if (light.atmosphere_light_slot > AtmosphereLightSlot::kSecondary) {
       return Reject("atmosphere_light_slot", "Unknown atmosphere light slot");
     }
-    const auto scale = light.GetAtmosphereDiskLuminanceScale();
+    const auto scale = light.atmosphere_disk_luminance_scale;
     const auto sine = std::sin(static_cast<double>(diameter) * 0.5);
     const auto projected_solid_angle = std::numbers::pi * sine * sine;
     for (int channel = 0; channel < 3; ++channel) {
@@ -167,7 +166,7 @@ namespace {
           "Resolved disk radiance is not representable");
       }
     }
-    const auto& csm = light.CascadedShadows();
+    const auto& csm = light.cascaded_shadows;
     if (csm.cascade_count == 0U || csm.cascade_count > kMaxShadowCascades) {
       return Reject("cascade_count", "Cascade count must be in [1, 4]");
     }
@@ -209,49 +208,50 @@ namespace {
   }
 } // namespace
 
-auto ValidateLight(const Component& light)
-  -> std::optional<LightValidationError>
+auto ValidateSettings(const DirectionalLightSettings& light)
+  -> std::optional<EditError>
 {
-  if (const auto directional = As<DirectionalLight>(light)) {
-    return ValidateDirectional(*directional);
+  return ValidateDirectional(light);
+}
+
+auto ValidateSettings(const PointLightSettings& light)
+  -> std::optional<EditError>
+{
+  if (auto error = ValidateCommon(light.common)) {
+    return error;
   }
-  if (const auto point = As<PointLight>(light)) {
-    if (const auto error = ValidateCommon(point->Common())) {
-      return error;
-    }
-    if (const auto error
-      = ValidateLocal(point->GetRange(), point->GetSourceRadius())) {
-      return error;
-    }
-    if (!lighting::ResolvePointIntensityRgb(
-          point->GetLuminousFluxLm(), Modifiers(point->Common()))) {
-      return Reject("luminous_flux_lm",
-        "Resolved RGB candela must be finite, nonnegative and representable");
-    }
-    return {};
+  if (auto error = ValidateLocal(light.range, light.source_radius)) {
+    return error;
   }
-  if (const auto spot = As<SpotLight>(light)) {
-    if (const auto error = ValidateCommon(spot->Common())) {
-      return error;
-    }
-    if (const auto error
-      = ValidateLocal(spot->GetRange(), spot->GetSourceRadius())) {
-      return error;
-    }
-    const auto cone = lighting::ResolveSpotConeProfile(
-      spot->GetInnerConeAngleRadians(), spot->GetOuterConeAngleRadians());
-    if (!cone) {
-      return Reject("cone_angles",
-        "Cone pair must be ordered, within a hemisphere and representable");
-    }
-    if (!lighting::ResolveSpotIntensityRgb(
-          spot->GetLuminousFluxLm(), *cone, Modifiers(spot->Common()))) {
-      return Reject("luminous_flux_lm",
-        "Resolved RGB candela must be finite, nonnegative and representable");
-    }
-    return {};
+  if (!lighting::ResolvePointIntensityRgb(
+        light.luminous_flux_lm, Modifiers(light.common))) {
+    return Reject("luminous_flux_lm",
+      "Resolved RGB candela must be finite, nonnegative and representable");
   }
-  return Reject("type", "Unsupported light component type");
+  return {};
+}
+
+auto ValidateSettings(const SpotLightSettings& light)
+  -> std::optional<EditError>
+{
+  if (auto error = ValidateCommon(light.common)) {
+    return error;
+  }
+  if (auto error = ValidateLocal(light.range, light.source_radius)) {
+    return error;
+  }
+  const auto cone = lighting::ResolveSpotConeProfile(
+    light.inner_cone_angle_radians, light.outer_cone_angle_radians);
+  if (!cone) {
+    return Reject("cone_angles",
+      "Cone pair must be ordered, within a hemisphere and representable");
+  }
+  if (!lighting::ResolveSpotIntensityRgb(
+        light.luminous_flux_lm, *cone, Modifiers(light.common))) {
+    return Reject("luminous_flux_lm",
+      "Resolved RGB candela must be finite, nonnegative and representable");
+  }
+  return {};
 }
 
 } // namespace oxygen::scene

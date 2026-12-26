@@ -51,10 +51,7 @@
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Graphics/Common/Types/ResourceViewType.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/LocalFogVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/SkyLight.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
@@ -89,6 +86,12 @@ namespace {
   constexpr auto kCenterPixel = 4U;
   constexpr auto kPixelTolerance = 2.0e-5F;
 
+  //! Where a resolved exposure frame and its status buffer are.
+  struct ExposureSlots {
+    ShaderVisibleIndex frame { kInvalidShaderVisibleIndex };
+    ShaderVisibleIndex status_uav { kInvalidShaderVisibleIndex };
+  };
+
   class AtmosphereCompositionGpuTest : public ExposureGpuTest {
   protected:
     auto SetUp() -> void override
@@ -105,15 +108,8 @@ namespace {
         kPhase1DefaultRuntimeCapabilityFamilies
           | RendererCapabilityFamily::kEnvironmentLighting);
       scene_ = std::make_shared<scene::Scene>("Atmosphere composition");
-      scene_->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-      scene_->GetEnvironment()
-        ->AddSystem<scene::environment::SkyAtmosphere>()
-        .SetEnabled(true);
-      auto& authored_fog
-        = scene_->GetEnvironment()->AddSystem<scene::environment::Fog>();
-      authored_fog.SetEnabled(true);
-      authored_fog.SetEnableHeightFog(true);
-      authored_fog.SetEnableVolumetricFog(false);
+      EXPECT_TRUE(scene_->GetSkyAtmosphere().Attach());
+      EXPECT_TRUE(scene_->GetFog().Attach({}));
       ctx_.scene = observer_ptr { scene_.get() };
       ctx_.current_view.with_atmosphere = true;
       ctx_.current_view.with_height_fog = true;
@@ -188,12 +184,15 @@ namespace {
         EnsureTracked(*recorder, volume, ResourceStates::kCommon);
         recorder->RequireResourceState(*volume, ResourceStates::kCopyDest);
         recorder->FlushBarriers();
-        recorder->CopyBufferToTexture(*upload, {
-          .buffer_row_pitch = kRowPitch,
-          .buffer_slice_pitch = kRowPitch,
-          .dst_slice = { .width = 1U, .height = 1U,
-            .depth = static_cast<std::uint32_t>(slices.size()), },
-        }, *volume);
+        recorder->CopyBufferToTexture(*upload,
+          {
+            .buffer_row_pitch = kRowPitch,
+            .buffer_slice_pitch = kRowPitch,
+            .dst_slice = { .width = 1U,
+              .height = 1U,
+              .depth = static_cast<std::uint32_t>(slices.size()), },
+          },
+          *volume);
         recorder->RequireResourceStateFinal(
           *volume, ResourceStates::kShaderResource);
       }
@@ -201,13 +200,10 @@ namespace {
     }
 
     //! Binds a fixed pre-exposure, or a resolved exposure frame and its
-    //! status buffer when `frame_exposure_slot` is valid.
+    //! status buffer when `exposure` has them.
     auto BindEnvironment(const EnvironmentStaticData& environment,
       const EnvironmentViewData& environment_view, ViewConstants::GpuData view,
-      float pre_exposure = 1.0F,
-      ShaderVisibleIndex frame_exposure_slot = kInvalidShaderVisibleIndex,
-      ShaderVisibleIndex exposure_status_uav = kInvalidShaderVisibleIndex)
-      -> void
+      float pre_exposure = 1.0F, const ExposureSlots& exposure = {}) -> void
     {
       auto scene_textures = SceneTextureBindings {};
       scene_textures.scene_depth_srv = depth_slot_;
@@ -221,13 +217,13 @@ namespace {
         = PublishFixtureData(scene_textures);
       view_bindings.environment_frame_slot
         = PublishFixtureData(environment_bindings);
-      view_bindings.frame_exposure_slot = frame_exposure_slot.IsValid()
-        ? frame_exposure_slot
+      view_bindings.frame_exposure_slot = exposure.frame.IsValid()
+        ? exposure.frame
         : PublishFixtureData(FrameExposureData {
             .pre_exposure = pre_exposure,
             .one_over_pre_exposure = 1.0F / pre_exposure,
           });
-      view_bindings.exposure_status_uav = exposure_status_uav;
+      view_bindings.exposure_status_uav = exposure.status_uav;
       view.bindless_view_frame_bindings_slot = BindlessViewFrameBindingsSlot {
         PublishFixtureData(view_bindings),
       };
@@ -649,16 +645,17 @@ NOLINT_TEST_F(
     mesh_node.GetTransform().SetLocalScale(glm::vec3 { kSurfaceDistance }));
   auto lens = camera.GetCameraAs<scene::PerspectiveCamera>();
   ASSERT_TRUE(lens);
-  lens->get().SetFarPlane(10000.0F);
-  auto& atmosphere
-    = scene->GetEnvironment()->AddSystem<scene::environment::SkyAtmosphere>();
-  atmosphere.SetEnabled(true);
-  atmosphere.SetRayleighScatteringRgb(glm::vec3 { 0.0F });
-  atmosphere.SetMieScatteringRgb(glm::vec3 { 0.0F });
-  atmosphere.SetOzoneAbsorptionRgb(glm::vec3 { 0.0F });
-  atmosphere.SetMieAbsorptionRgb(glm::vec3 { 0.0005F });
-  atmosphere.SetMieScaleHeightMeters(1.0e6F);
-  atmosphere.SetAerialPerspectiveStartDepthMeters(0.0F);
+  camera.GetCamera<scene::PerspectiveCamera>().SetClipPlanes(
+    lens->get().GetNearPlane(), 10000.0F);
+  auto atmosphere = scene->GetSkyAtmosphere();
+  EXPECT_TRUE(atmosphere.Attach({
+    .rayleigh_scattering_rgb = glm::vec3 { 0.0F },
+    .mie_scattering_rgb = glm::vec3 { 0.0F },
+    .mie_absorption_rgb = glm::vec3 { 0.0005F },
+    .mie_scale_height_m = 1.0e6F,
+    .ozone_absorption_rgb = glm::vec3 { 0.0F },
+    .aerial_perspective_start_depth_m = 0.0F,
+  }));
   auto prepare = std::move(probe->prepare);
   probe->prepare
     = [prepare = std::move(prepare)](RenderContext& context) -> void {
@@ -715,10 +712,10 @@ NOLINT_TEST_F(
   atmosphere.SetRayleighScatteringRgb(glm::vec3 { 0.000005F });
   atmosphere.SetMieAbsorptionRgb(glm::vec3 { 0.0F });
   auto sun = scene->CreateNode("Aerial holdout sun");
-  auto light = std::make_unique<scene::DirectionalLight>();
-  light->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
-  light->SetIntensityLux(1000.0F);
-  ASSERT_TRUE(sun.AttachLight(std::move(light)));
+  ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Attach({
+    .intensity_lux = 1000.0F,
+    .atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary,
+  }));
   for (const bool forward : { false, true }) {
     for (const auto domain : {
            data::MaterialDomain::kOpaque,
@@ -747,27 +744,25 @@ NOLINT_TEST_F(
 NOLINT_TEST_F(
   ExposureLightingGpuTest, CapturedIblIgnoresAtmosphereAndFogHoldout)
 {
-  auto& sky
-    = scene->GetEnvironment()->AddSystem<scene::environment::SkyLight>();
-  sky.SetEnabled(true);
-  sky.SetSource(scene::environment::SkyLightSource::kCapturedScene);
-  sky.SetSpecularIntensity(0.0F);
-  auto& atmosphere
-    = scene->GetEnvironment()->AddSystem<scene::environment::SkyAtmosphere>();
-  atmosphere.SetEnabled(true);
-  auto& fog = scene->GetEnvironment()->AddSystem<scene::environment::Fog>();
-  fog.SetEnabled(true);
-  fog.SetEnableHeightFog(true);
-  fog.SetEnableVolumetricFog(false);
-  fog.SetFogDensity(0.001F);
-  fog.SetMaxOpacity(0.5F);
-  fog.SetFogInscatteringLuminance({ 0.2F, 0.4F, 0.6F });
-  fog.SetVisibleInRealTimeSkyCaptures(true);
+  auto sky = scene->GetSkyLight();
+  EXPECT_TRUE(sky.Attach({
+    .source = scene::environment::SkyLightSource::kCapturedScene,
+    .specular_intensity = 0.0F,
+  }));
+  auto atmosphere = scene->GetSkyAtmosphere();
+  EXPECT_TRUE(atmosphere.Attach());
+  auto fog = scene->GetFog();
+  EXPECT_TRUE(fog.Attach({
+    .extinction_sigma_t_per_m = 0.001F,
+    .max_opacity = 0.5F,
+    .fog_inscattering_luminance = { 0.2F, 0.4F, 0.6F },
+    .visible_in_real_time_sky_captures = true,
+  }));
   auto sun = scene->CreateNode("Holdout capture sun");
-  auto light = std::make_unique<scene::DirectionalLight>();
-  light->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
-  light->SetIntensityLux(1000.0F);
-  ASSERT_TRUE(sun.AttachLight(std::move(light)));
+  ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Attach({
+    .intensity_lux = 1000.0F,
+    .atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary,
+  }));
   // Isolate lighting received from the capture from visible-view compositing.
   auto prepare = std::move(probe->prepare);
   probe->prepare
@@ -954,7 +949,7 @@ NOLINT_TEST_F(
   renderer_->RegisterConsoleBindings(observer_ptr { &console });
   // The renderer reads its cvars through the console until unregistered.
   const auto unregister_console = ScopeGuard(
-    [this]() noexcept -> void { renderer_->RegisterConsoleBindings({}); });
+    [this] noexcept -> void { renderer_->RegisterConsoleBindings({}); });
   const auto set_start = [&](const char* meters) -> void {
     EXPECT_EQ(
       console
@@ -967,16 +962,15 @@ NOLINT_TEST_F(
   // A sphere from 20 m to 40 m along the view axis, straddling the volume's
   // 25 m distance.
   auto node = scene_->CreateNode("Local fog behind the volume");
-  auto impl = node.GetImpl();
-  ASSERT_TRUE(impl.has_value());
-  auto& fog = impl->get().AddComponent<scene::environment::LocalFogVolume>();
-  fog.SetEnabled(true);
-  fog.SetFogAlbedo({ 0.0F, 0.0F, 0.0F });
-  fog.SetFogEmissive({ 1.0F, 0.5F, 0.25F });
-  fog.SetRadialFogExtinction(1.0F);
-  fog.SetHeightFogExtinction(1.0F);
-  fog.SetHeightFogFalloff(100.0F);
-  fog.SetHeightFogOffset(0.0F);
+  auto fog = node.GetLocalFog();
+  EXPECT_TRUE(fog.Attach({
+    .radial_fog_extinction = 1.0F,
+    .height_fog_extinction = 1.0F,
+    .height_fog_falloff = 100.0F,
+    .height_fog_offset = 0.0F,
+    .fog_albedo = { 0.0F, 0.0F, 0.0F },
+    .fog_emissive = { 1.0F, 0.5F, 0.25F },
+  }));
   ASSERT_TRUE(node.GetTransform().SetLocalPosition({ 0.0F, 30.0F, 0.0F }));
   ASSERT_TRUE(node.GetTransform().SetLocalScale(glm::vec3 { 2.0F }));
   scene_->Update();
@@ -1105,8 +1099,11 @@ NOLINT_TEST_F(
       environment.volumetric_fog.integrated_light_scattering_srv
         = volume.srv.get();
     }
-    BindEnvironment(environment, environment_view, view, 1.0F, frame->srv_index,
-      frame->current_state->status_uav_index);
+    BindEnvironment(environment, environment_view, view, 1.0F,
+      {
+        .frame = frame->srv_index,
+        .status_uav = frame->current_state->status_uav_index,
+      });
     Clear(Pixel {}, 1.0F);
     const auto pixels = DrawSky();
     const auto status = Read<ExposureStatusStorage>(

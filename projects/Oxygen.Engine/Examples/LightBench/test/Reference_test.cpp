@@ -28,7 +28,6 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
-#include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Core/Types/PostProcess.h>
@@ -38,13 +37,9 @@
 #include <Oxygen/Graphics/Common/ReadbackManager.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Graphics/Direct3D12/CommandList.h>
-#include <Oxygen/OxCo/Co.h>
-#include <Oxygen/OxCo/Run.h>
-#include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
 #include <Oxygen/Scene/Environment/PostProcessVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/Light/DirectionalLightResolver.h>
-#include <Oxygen/SceneSync/SceneObserverSyncModule.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/CompositionView.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsService.h>
@@ -368,15 +363,7 @@ NOLINT_TEST_F(
 NOLINT_TEST_F(
   LightBenchReferenceTest, DirectionalEnableTogglePublishesAndChangesRendering)
 {
-  scenesync::SceneObserverSyncModule sync(
-    engine::kSceneObserverSyncModulePriority);
-  co::testing::TestEventLoop loop;
-  const auto synchronize = [&] -> void {
-    co::Run(loop, [&] -> co::Co<> {
-      co_await sync.OnSceneMutation(observer_ptr { &frame });
-    });
-  };
-  synchronize();
+  scene->Update();
   ASSERT_EQ(
     scene->GetDirectionalLightResolver().ResolveDirectionalLights().size(), 1U);
   const auto centre = ((kHeight / 2U) * kWidth) + (kWidth / 2U);
@@ -388,9 +375,7 @@ NOLINT_TEST_F(
     for (const bool enabled : { false, true }) {
       bench.GetDirectionalLightState().enabled = enabled;
       bench.Update();
-      synchronize();
-      // Check before RenderSurface: its fixture-owned SyncObservers must not
-      // hide a broken/missing synchronization step in this app integration.
+      scene->Update();
       EXPECT_EQ(
         scene->GetDirectionalLightResolver().ResolveDirectionalLights().size(),
         enabled ? 1U : 0U);

@@ -6,6 +6,8 @@
 
 #include <iostream>
 #include <memory>
+#include <string>
+#include <vector>
 
 #include "./SimpleEventLoop.h"
 
@@ -28,7 +30,7 @@ namespace {
 
 class SceneTraversalAsyncTest : public testing::Test {
 protected:
-  std::unique_ptr<SimpleEventLoop> el_ {};
+  std::unique_ptr<SimpleEventLoop> el_;
 
   void SetUp() override { el_ = std::make_unique<SimpleEventLoop>(); }
 
@@ -37,7 +39,7 @@ protected:
 
 NOLINT_TEST_F(SceneTraversalAsyncTest, BasicTraversal)
 {
-  ::Run(*el_, []() -> Co<> {
+  ::Run(*el_, [] -> Co<> {
     auto scene = std::make_shared<Scene>("TestScene");
     AsyncSceneTraversal traversal(scene);
 
@@ -57,6 +59,28 @@ NOLINT_TEST_F(SceneTraversalAsyncTest, BasicTraversal)
 
     EXPECT_TRUE(result.completed);
     co_return;
+  });
+}
+
+//! From one node, it visits that node and those below it, and no other.
+NOLINT_TEST_F(SceneTraversalAsyncTest, HierarchyOfOneNodeIsVisited)
+{
+  ::Run(*el_, [] -> Co<> {
+    const auto scene = std::make_shared<Scene>("harbour");
+    auto ship = scene->CreateNode("ship");
+    const auto mast = scene->CreateChildNode(ship, "mast");
+    const auto crane = scene->CreateNode("crane");
+    const AsyncSceneTraversal traversal(scene);
+
+    std::vector<std::string> visited;
+    const auto result = co_await traversal.TraverseHierarchyAsync(
+      ship, [&](const auto& node, bool /*dry_run*/) -> Co<VisitResult> {
+        visited.emplace_back(node.node_impl->GetName());
+        co_return VisitResult::kContinue;
+      });
+
+    EXPECT_TRUE(result.completed);
+    EXPECT_THAT(visited, testing::ElementsAre("ship", "mast"));
   });
 }
 

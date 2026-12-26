@@ -2,24 +2,31 @@
 
 This folder contains the _scene-global_ environment model for Oxygen.
 
-- `SceneEnvironment` is a standalone `oxygen::Composition` that hosts a
-  variable set of environment systems.
+- `SceneEnvironment` has the systems of one scene, at most one of each type.
 - Each environment system is an authored-data `Component` (parameters only).
 - The renderer owns all derived GPU resources (LUTs, froxel volumes, cubemap
   convolutions, temporal history buffers, etc.).
 
-This matches the design spec: environment is not a node, not a `Scene`
-component, and is accessed through non-owning pointers when attached to a
-scene later.
+A scene has an environment when it has at least one system. Everybody can read
+it, and only the interfaces of `Scene` change it, so the scene knows of each
+change:
+
+```cpp
+auto fog = scene.GetFog();
+fog.Attach({ .enable_volumetric_fog = true });
+fog.SetExtinctionSigmaTPerMeter(0.02F);
+```
 
 ## Files
 
-- `SceneEnvironment.h`
-  - Container for systems. Minimal API:
-    - `AddSystem<T>()`, `RemoveSystem<T>()`, `ReplaceSystem<>()`
-    - `HasSystem<T>()`, `TryGetSystem<T>() -> observer_ptr<T>`
-- `EnvironmentSystem.h`
-  - Base class for all environment systems (`enabled` toggle).
+- `SceneEnvironment.h`: `HasSystem<T>()` and
+  `TryGetSystem<T>() -> observer_ptr<const T>`, to read it.
+- `EnvironmentInterfaces.h`: one interface for each system. It gives the system
+  to the scene, exchanges it, sets one value or all, and takes it away.
+- `EnvironmentSystem.h`: the base class of the systems.
+- One header for each system, with its settings.
+- `EnvironmentValidation.cpp`: which values each system refuses. They are the
+  ranges of the scene descriptor schema.
 
 ## Systems and Rendering Implications
 
@@ -33,8 +40,8 @@ renderer implementation.
 
 **Intent:** Author the primary sun for sky, atmosphere, fog, clouds, and IBL.
 
-**Typical technique:** Resolve one effective sun per view using the authored
-sun component or a tagged directional light.
+**Typical technique:** Resolve one effective sun per view using the authored sun
+component or a tagged directional light.
 
 - **Pass implications**
   - Provides sun direction, color, and intensity to sky/atmosphere and fog.
@@ -83,7 +90,8 @@ buffer with temporal reprojection; composite into sky.
 - **Pass implications**
   - **Cloud evaluation pass** (compute or PS): raymarch into a cloud color +
     transmittance buffer (often half/quarter-res).
-  - **Cloud composite pass**: composite into sky/background (and/or scene color).
+  - **Cloud composite pass**: composite into sky/background (and/or scene
+    color).
   - Optional **cloud shadow**: produce a projected shadow mask for sun lighting.
 - **Shader implications**
   - Compute (preferred) for raymarch + reprojection.
@@ -103,9 +111,8 @@ or full volumetric fog.
 - **Volumetric fog** (froxel/grid): evaluate scattering/extinction in a 3D grid
   and integrate along view.
 
-Authoring note: `Fog` now carries both height-fog and volumetric-fog controls
-as coexisting authored state. The legacy `FogModel` remains only as a
-compatibility selector; it is not the full runtime meaning of the component.
+Authoring note: `Fog` has the controls of both, and both can be on together.
+`FogModel` is not stored: it follows from the two switches.
 
 - **Pass implications**
   - Analytic: integrated directly into forward shading.
@@ -135,7 +142,8 @@ prefilter mip chain; use a shared BRDF integration LUT.
 
 **Source modes**:
 
-- `kCapturedScene`: capture atmosphere and participating analytic height fog into a cubemap for IBL.
+- `kCapturedScene`: capture atmosphere and participating analytic height fog
+  into a cubemap for IBL.
 - `kSpecifiedCubemap`: use the authored cubemap asset.
 
 Extended authoring also covers:
@@ -212,8 +220,10 @@ camera exposure/tonemap pipeline.
 
 ## API and Ownership Notes
 
-- Systems are composed by adding/removing components on `SceneEnvironment`.
-- `TryGetSystem<T>()` returns a non-owning `observer_ptr<T>`.
+- Systems come and go through the interfaces of `Scene`.
+- `TryGetSystem<T>()` returns a non-owning `observer_ptr<const T>`.
+- `Scene::GetEnvironmentRevision<T>()` is another number after each update in
+  which the system was changed, came or went.
 - No system stores GPU handles or renderer-owned resources.
 
 ## Extensibility

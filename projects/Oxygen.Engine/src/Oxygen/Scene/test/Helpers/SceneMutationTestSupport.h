@@ -33,15 +33,9 @@ public:
     light_changed.push_back(node_handle);
   }
 
-  auto OnCameraChanged(const NodeHandle& node_handle) noexcept -> void override
-  {
-    camera_changed.push_back(node_handle);
-  }
-
-  std::vector<NodeHandle> transform_changed {};
-  std::vector<NodeHandle> node_destroyed {};
-  std::vector<NodeHandle> light_changed {};
-  std::vector<NodeHandle> camera_changed {};
+  std::vector<NodeHandle> transform_changed;
+  std::vector<NodeHandle> node_destroyed;
+  std::vector<NodeHandle> light_changed;
 };
 
 class NoopScriptSlotProcessor final
@@ -50,12 +44,6 @@ public:
   auto Process(const oxygen::scene::internal::ScriptSlotMutation& /*mutation*/,
     const ResolveScriptSlotFn& /*resolve_slot*/,
     const NotifyObserversFn& /*notify_observers*/) -> void override
-  {
-  }
-
-  auto QueueTrackedSlotDeactivations(
-    oxygen::scene::internal::IMutationCollector& /*mutation_collector*/) const
-    -> void override
   {
   }
 };

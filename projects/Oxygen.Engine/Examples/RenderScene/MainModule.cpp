@@ -48,8 +48,7 @@
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/Platform/Window.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyLight.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Vortex/CompositionView.h>
 
@@ -660,8 +659,8 @@ auto MainModule::StageFallbackScene() -> void
   Stage().Stage(std::make_shared<scene::Scene>("RenderScene"));
   auto staged_scene = Stage().GetStagedScene();
   auto camera_node = staged_scene->CreateNode("MainCamera");
-  auto camera = std::make_unique<scene::PerspectiveCamera>();
-  const bool attached = camera_node.AttachCamera(std::move(camera));
+  const bool attached
+    = camera_node.GetCamera<scene::PerspectiveCamera>().Attach();
   CHECK_F(attached, "Failed to attach PerspectiveCamera to MainCamera");
   auto tf = camera_node.GetTransform();
   tf.SetLocalPosition(kFallbackCameraPosition);
@@ -681,11 +680,7 @@ auto MainModule::ApplySkyLightLifecycleProofToggle(
 
   const auto toggle_sky_light
     = [&](const bool enabled, const char* action) -> void {
-    auto env = scene.GetEnvironment();
-    auto sky_light = env != nullptr
-      ? env->TryGetSystem<scene::environment::SkyLight>()
-      : observer_ptr<scene::environment::SkyLight> {};
-    if (sky_light == nullptr) {
+    if (!scene.GetSkyLight().SetEnabled(enabled)) {
       LOG_F(WARNING,
         "RenderScene: Static SkyLight lifecycle proof could not {} SkyLight "
         "at frame {} because the active scene has no SkyLight",
@@ -693,7 +688,6 @@ auto MainModule::ApplySkyLightLifecycleProofToggle(
       return;
     }
 
-    sky_light->SetEnabled(enabled);
     scene.Update();
     LOG_F(INFO,
       "RenderScene: Static SkyLight lifecycle proof {} SkyLight at frame {}",

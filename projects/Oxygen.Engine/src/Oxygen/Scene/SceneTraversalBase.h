@@ -10,18 +10,18 @@
 #include <vector>
 
 #include <Oxygen/Base/Logging.h>
+#include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
 #include <Oxygen/Scene/Types/Traversal.h>
 
 namespace oxygen::scene::detail {
 
-template <typename SceneT> class SceneTraversalBase {
+class SceneTraversalBase {
 public:
-  using SceneType = SceneT;
-  using Node = add_const_if_t<SceneNode, std::is_const_v<SceneT>>;
-  using NodeImpl = add_const_if_t<SceneNodeImpl, std::is_const_v<SceneT>>;
-  using VisitedNode = VisitedNodeT<std::is_const_v<SceneT>>;
+  using Node = const SceneNode;
+  using VisitedNode = ConstVisitedNode;
 
   virtual ~SceneTraversalBase() = default;
 
@@ -36,7 +36,7 @@ protected:
    - Traversal code may revisit node handles and refresh `SceneNodeImpl*` from
      the scene, as node implementations can become invalidated by mutations.
   */
-  explicit SceneTraversalBase(const std::shared_ptr<SceneT>& scene)
+  explicit SceneTraversalBase(const std::shared_ptr<const Scene>& scene)
   {
     CHECK_F(scene != nullptr, "scene cannot be null");
     scene_weak_ = scene;
@@ -81,13 +81,7 @@ protected:
     return *this;
   }
 
-  auto GetScene() const -> SceneT&
-  {
-    CHECK_F(!scene_weak_.expired());
-    return *scene_weak_.lock();
-  }
-
-  auto GetScene() -> SceneT&
+  auto GetScene() const -> const Scene&
   {
     CHECK_F(!scene_weak_.expired());
     return *scene_weak_.lock();
@@ -109,17 +103,13 @@ protected:
   };
 
   [[nodiscard]] auto GetNodeImpl(const NodeHandle& handle) const
+    -> observer_ptr<const SceneNodeImpl>
   {
     DCHECK_F(!scene_weak_.expired());
     DCHECK_F(handle.IsValid());
 
-    // Define an alias for the return type to improve readability
-    using ReturnType = add_const_if_t<SceneNodeImpl, std::is_const_v<SceneT>>*;
     const auto scene = scene_weak_.lock();
-    if (!scene) {
-      return ReturnType { nullptr };
-    }
-    return static_cast<ReturnType>(scene->TryGetNodeImpl(handle));
+    return scene ? scene->TryGetNodeImpl(handle) : nullptr;
   }
 
   auto GetOptimalStackCapacity() const -> std::size_t
@@ -138,7 +128,8 @@ protected:
     return 256; // Cap at reasonable size for deep scenes
   }
 
-  void CollectChildrenToBuffer(NodeImpl* node, std::size_t parent_depth) const
+  void CollectChildrenToBuffer(const observer_ptr<const SceneNodeImpl> node,
+    std::size_t parent_depth) const
   {
     children_buffer_.clear(); // Fast - just resets size for pointer vector
 
@@ -155,7 +146,7 @@ protected:
 
     // Collect all children in a single pass.
     while (child_handle.IsValid()) {
-      auto* child_node = this->GetNodeImpl(child_handle);
+      const auto child_node = GetNodeImpl(child_handle);
 
       // Sanity checks
       DCHECK_NOTNULL_F(child_node,
@@ -231,7 +222,7 @@ protected:
   {
     // Refresh the node impl from handle ALWAYS even if it is not null.
     // Mutations during child visits will invalidate the pointers
-    entry.visited_node.node_impl = this->GetNodeImpl(entry.visited_node.handle);
+    entry.visited_node.node_impl = GetNodeImpl(entry.visited_node.handle);
     return entry.visited_node.node_impl != nullptr;
   }
 
@@ -254,7 +245,7 @@ protected:
   }
 
 private:
-  std::weak_ptr<SceneT> scene_weak_;
+  std::weak_ptr<const Scene> scene_weak_;
   mutable std::vector<VisitedNode> children_buffer_;
 };
 

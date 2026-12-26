@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <memory>
 #include <utility>
 
 #include "./SceneNode_test.h"
@@ -377,17 +378,17 @@ NOLINT_TEST_F(SceneNodeLifetimeTest, SceneExpiration_NodesFailGracefully)
 }
 
 /*! Test that nodes in an empty scene fail gracefully.
-    Scenario: Clear scene and verify node becomes invalid. */
+    Scenario: End the scene and verify node becomes invalid. */
 NOLINT_TEST_F(SceneNodeLifetimeTest, EmptyScene_NodesFailGracefully)
 {
   // Arrange: Create node in valid scene
   auto node = scene_->CreateNode("TestNode");
   EXPECT_TRUE(node.IsValid());
 
-  // Act: Clear the scene
-  scene_->Clear();
+  // Act: Go on to another scene, which ends this one
+  scene_ = std::make_shared<oxygen::scene::Scene>("empty");
 
-  // Act: Try to access node after scene clear
+  // Act: Try to access the node
   const auto impl = node.GetImpl();
 
   // Assert: Node should now be invalid when accessed

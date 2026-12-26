@@ -6,38 +6,58 @@
 
 #pragma once
 
+#include <concepts>
+
+#include <Oxygen/Base/Macros.h>
 #include <Oxygen/Composition/Component.h>
+#include <Oxygen/Scene/Detail/SettingsOwner.h>
+#include <Oxygen/Scene/Detail/WriteKey.h>
 
 namespace oxygen::scene::environment {
 
-//! Base component for scene-global environment systems.
+//! Base of the systems that make up the environment of a scene, such as its
+//! fog.
 /*!
- Environment systems live on a `SceneEnvironment` composition (not on nodes).
- They are authored data containers: they hold parameters, but do not own GPU
- resources.
+ A system has only the values that somebody chose. What the renderer makes of
+ them belongs to the renderer. A system is read here, and changed through the
+ interface that `Scene` has for it.
 
- @note This component intentionally only provides an `enabled` toggle. Each
-       derived system defines its own minimal parameter set.
+ @tparam System The class itself.
 */
-class EnvironmentSystem : public Component {
-public:
-  //! Constructs an enabled environment system.
-  EnvironmentSystem() = default;
+template <typename System, typename SettingsT>
+class EnvironmentSystem
+  : public Component,
+    public detail::SettingsOwner<SettingsT, detail::SystemChange<System>> {
+  using Owner = detail::SettingsOwner<SettingsT, detail::SystemChange<System>>;
 
-  //! Virtual destructor.
+public:
   ~EnvironmentSystem() override = default;
 
-  OXYGEN_DEFAULT_COPYABLE(EnvironmentSystem)
-  OXYGEN_DEFAULT_MOVABLE(EnvironmentSystem)
+  OXYGEN_MAKE_NON_COPYABLE(EnvironmentSystem)
+  OXYGEN_MAKE_NON_MOVABLE(EnvironmentSystem)
 
-  //! Enables or disables this system.
-  auto SetEnabled(const bool enabled) noexcept -> void { enabled_ = enabled; }
-
-  //! Returns whether this system is enabled.
-  [[nodiscard]] auto IsEnabled() const noexcept -> bool { return enabled_; }
+  [[nodiscard]] auto IsEnabled() const noexcept -> bool
+  {
+    return this->GetSettings().enabled;
+  }
 
 private:
-  bool enabled_ = true;
+  friend System;
+
+  EnvironmentSystem() = default;
+  explicit EnvironmentSystem(const SettingsT& settings)
+    : Owner(settings)
+  {
+  }
 };
 
 } // namespace oxygen::scene::environment
+
+namespace oxygen::scene {
+
+//! What can be a part of the environment of a scene.
+template <typename T>
+concept EnvironmentSystemType = std::derived_from<T, Component>
+  && std::derived_from<typename T::Change, detail::EnvironmentChange>;
+
+} // namespace oxygen::scene

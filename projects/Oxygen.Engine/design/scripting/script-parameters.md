@@ -162,6 +162,12 @@ and refuses, so this happens only when the script was changed after the scene.
 | `asset`                          | Its key as a text, which `oxygen.assets` and `oxygen.input.on_action` take |
 | `node`                           | The node, or `nil` if none was chosen                                      |
 
+A script reads the value that the slot has at that moment, so a value that is
+changed while the script runs is there the next time. When the slot is gone,
+`on_destroy` still reads the last one. Nobody can write into `self.params`. To
+go over all values, a script writes `for name, value in self.params do`; `pairs`
+does not find them.
+
 A node that is destroyed later stays in `self.params`, and `is_alive()` says
 `false`. So a script can tell "nobody has chosen a load" from "the load is
 gone".

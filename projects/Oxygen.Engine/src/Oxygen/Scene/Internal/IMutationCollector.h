@@ -8,13 +8,19 @@
 
 #include <vector>
 
+#include <Oxygen/Base/Macros.h>
 #include <Oxygen/Scene/Internal/MutationTypes.h>
 
 namespace oxygen::scene::internal {
 
 class IMutationCollector {
 public:
+  IMutationCollector() = default;
   virtual ~IMutationCollector() = default;
+
+  OXYGEN_MAKE_NON_COPYABLE(IMutationCollector)
+  OXYGEN_MAKE_NON_MOVABLE(IMutationCollector)
+
   virtual auto SetEnabled(bool enabled) -> void = 0;
   [[nodiscard]] virtual auto IsEnabled() const noexcept -> bool = 0;
   [[nodiscard]] virtual auto NextSequence() const noexcept -> uint64_t = 0;
@@ -28,9 +34,9 @@ public:
     const NodeHandle& node_handle, RuntimeScriptSlotId slot_id) -> void = 0;
 
   virtual auto CollectLightChanged(const NodeHandle& node_handle) -> void = 0;
-  virtual auto CollectCameraChanged(const NodeHandle& node_handle) -> void = 0;
   virtual auto CollectTransformChanged(const NodeHandle& node_handle) -> void
     = 0;
+  virtual auto CollectTeleported(const NodeHandle& node_handle) -> void = 0;
   virtual auto CollectParentChanged(const NodeHandle& node_handle) -> void = 0;
   virtual auto CollectNodeDestroyed(const NodeHandle& node_handle) -> void = 0;
 

@@ -113,12 +113,9 @@ namespace {
       UnculledLightingGpuTest::SetUp();
       view.viewport.width = static_cast<float>(kWidth);
       view.viewport.height = static_cast<float>(kHeight);
-      auto lens = camera.GetCameraAs<scene::PerspectiveCamera>();
-      if (!lens.has_value()) {
-        FAIL() << "Expected a perspective camera";
-      }
-      lens->get().SetViewport(view.viewport);
-      lens->get().SetAspectRatio(static_cast<float>(kWidth) / kHeight);
+      auto lens = camera.GetCamera<scene::PerspectiveCamera>();
+      ASSERT_TRUE(lens.SetViewport(view.viewport));
+      ASSERT_TRUE(lens.SetAspectRatio(static_cast<float>(kWidth) / kHeight));
       auto output = CreateRegisteredTexture({
         .width = kWidth,
         .height = kHeight,
@@ -139,16 +136,18 @@ namespace {
     for (unsigned channel = 0; channel < 3U; ++channel) {
       auto sun
         = scene->CreateNode("Directional channel " + std::to_string(channel));
-      auto light = std::make_unique<scene::DirectionalLight>();
-      light->Common().casts_shadows = false;
       constexpr auto kChannelColors = std::array {
         glm::vec3 { 1.0F, 0.0F, 0.0F },
         glm::vec3 { 0.0F, 1.0F, 0.0F },
         glm::vec3 { 0.0F, 0.0F, 1.0F },
       };
-      light->Common().color_rgb = kChannelColors.at(channel);
-      light->SetIntensityLux(1.0F);
-      ASSERT_TRUE(sun.AttachLight(std::move(light)));
+      ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Attach({
+        .common = {
+          .color_rgb = kChannelColors.at(channel),
+          .casts_shadows = false,
+        },
+        .intensity_lux = 1.0F,
+      }));
       sun.GetTransform().SetLocalRotation(
         glm::quat { 0.70710678F, 0.70710678F, 0, 0 });
     }
@@ -194,15 +193,20 @@ namespace {
               : transforms::LookRotation(
                   { .forward = space::move::Down, .up = space::move::Back }));
           if (variant == 3U) {
-            auto lens = std::make_unique<scene::PerspectiveCamera>();
-            lens->SetViewport(view.viewport);
-            lens->SetAspectRatio(static_cast<float>(kWidth) / kHeight);
-            ASSERT_TRUE(camera.ReplaceCamera(std::move(lens)));
+            ASSERT_TRUE(camera.GetCamera<scene::PerspectiveCamera>().Replace({
+              .aspect_ratio = static_cast<float>(kWidth) / kHeight,
+              .viewport = view.viewport,
+            }));
           } else {
-            auto lens = std::make_unique<scene::OrthographicCamera>();
-            lens->SetExtents(-0.5F, 0.5F, -0.4F, 0.4F, 0.1F, 10.0F);
-            lens->SetViewport(view.viewport);
-            ASSERT_TRUE(camera.ReplaceCamera(std::move(lens)));
+            ASSERT_TRUE(camera.GetCamera<scene::OrthographicCamera>().Replace({
+              .left = -0.5F,
+              .right = 0.5F,
+              .bottom = -0.4F,
+              .top = 0.4F,
+              .near_plane = 0.1F,
+              .far_plane = 10.0F,
+              .viewport = view.viewport,
+            }));
           }
           ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0.0F, 3U));
           ASSERT_NE(probe->color, nullptr);
@@ -254,14 +258,18 @@ namespace {
     }
     auto& point = *point_node;
     auto& spot = *spot_node;
-    auto point_light = std::make_unique<scene::PointLight>();
-    point_light->SetRange(50);
-    point_light->Common().casts_shadows = false;
-    auto spot_light = std::make_unique<scene::SpotLight>();
-    spot_light->SetRange(50);
-    spot_light->Common().casts_shadows = false;
-    ASSERT_TRUE(point.AttachLight(std::move(point_light)));
-    ASSERT_TRUE(spot.AttachLight(std::move(spot_light)));
+    ASSERT_TRUE(point.GetLight<scene::PointLight>().Attach({
+      .common = {
+        .casts_shadows = false,
+      },
+      .range = 50,
+    }));
+    ASSERT_TRUE(spot.GetLight<scene::SpotLight>().Attach({
+      .common = {
+        .casts_shadows = false,
+      },
+      .range = 50,
+    }));
     for (auto* node : { &point, &spot }) {
       ASSERT_TRUE(node->GetTransform().SetLocalPosition({ 1, 2, 3 }));
       ASSERT_TRUE(node->GetTransform().SetLocalRotation(
@@ -316,11 +324,13 @@ namespace {
     auto nodes = std::vector<scene::SceneNode> {};
     for (unsigned index = 0; index < 4U; ++index) {
       auto node = scene->CreateNode("Mixed source " + std::to_string(index));
-      auto light = std::make_unique<scene::PointLight>();
-      light->SetRange(3.0F);
-      light->SetLuminousFluxLm(10.0F);
-      light->Common().casts_shadows = false;
-      ASSERT_TRUE(node.AttachLight(std::move(light)));
+      ASSERT_TRUE(node.GetLight<scene::PointLight>().Attach({
+        .common = {
+          .casts_shadows = false,
+        },
+        .range = 3.0F,
+        .luminous_flux_lm = 10.0F,
+      }));
       ASSERT_TRUE(node.GetTransform().SetLocalPosition(
         { 0.25F * static_cast<float>(index), 0.0F,
           index == 2U ? -1.05F : -0.25F }));
@@ -342,10 +352,9 @@ namespace {
     for (const bool reverse : { false, true }) {
       const auto radii = std::array { 0.0F, 0.5F, 1.0e-6F, 0.0F };
       for (unsigned index = 0; index < 4U; ++index) {
-        ASSERT_TRUE(nodes.at(index).EditLight<scene::PointLight>(
-          [&](auto& light) -> auto {
-            light.SetSourceRadius(radii.at(reverse ? 3U - index : index));
-          }));
+        ASSERT_TRUE(
+          nodes.at(index).GetLight<scene::PointLight>().SetSourceRadius(
+            radii.at(reverse ? 3U - index : index)));
       }
       forward = false;
       ASSERT_NO_FATAL_FAILURE(RenderSurface(false, 0.0F, 3U));
@@ -393,29 +402,29 @@ namespace {
             SCOPED_TRACE(static_cast<int>(domain));
             SCOPED_TRACE(finite);
             if (scenario == 2U) {
-              auto light = std::make_unique<scene::SpotLight>();
-              light->SetRange(3.0F);
-              light->SetInnerConeAngleRadians(0.2F);
-              light->SetOuterConeAngleRadians(0.3F);
-              light->SetSourceRadius(finite ? 0.6F : 0.0F);
-              light->SetLuminousFluxLm(10.0F);
-              light->Common().casts_shadows = false;
+              auto light = scene::SpotLightSettings {};
+              light.range = 3.0F;
+              light.inner_cone_angle_radians = 0.2F;
+              light.outer_cone_angle_radians = 0.3F;
+              light.source_radius = finite ? 0.6F : 0.0F;
+              light.luminous_flux_lm = 10.0F;
+              light.common.casts_shadows = false;
               if (node.GetLightAs<scene::SpotLight>().has_value()) {
-                ASSERT_TRUE(node.ReplaceLight(std::move(light)));
+                ASSERT_TRUE(node.GetLight<scene::SpotLight>().Replace(light));
               } else {
                 node.DetachLight();
-                ASSERT_TRUE(node.AttachLight(std::move(light)));
+                ASSERT_TRUE(node.GetLight<scene::SpotLight>().Attach(light));
               }
             } else {
-              auto light = std::make_unique<scene::PointLight>();
-              light->SetRange(scenario == 0U ? 0.8F : 2.0F);
-              light->SetSourceRadius(finite ? 0.5F : 0.0F);
-              light->SetLuminousFluxLm(10.0F);
-              light->Common().casts_shadows = false;
+              auto light = scene::PointLightSettings {};
+              light.range = scenario == 0U ? 0.8F : 2.0F;
+              light.source_radius = finite ? 0.5F : 0.0F;
+              light.luminous_flux_lm = 10.0F;
+              light.common.casts_shadows = false;
               if (node.GetLightAs<scene::PointLight>().has_value()) {
-                ASSERT_TRUE(node.ReplaceLight(std::move(light)));
+                ASSERT_TRUE(node.GetLight<scene::PointLight>().Replace(light));
               } else {
-                ASSERT_TRUE(node.AttachLight(std::move(light)));
+                ASSERT_TRUE(node.GetLight<scene::PointLight>().Attach(light));
               }
             }
             ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0.0F, 3U));
@@ -491,22 +500,25 @@ namespace {
             SCOPED_TRACE(shadowed);
             node.DetachLight();
             if (spot) {
-              auto light = std::make_unique<scene::SpotLight>();
-              light->SetInnerConeAngleRadians(0.25F);
-              light->SetOuterConeAngleRadians(
-                source_kind == 1U ? std::numbers::pi_v<float> / 2.0F : 1.2F);
-              light->SetRange(3.0F);
-              light->SetSourceRadius(0.1F);
-              light->SetLuminousFluxLm(10.0F);
-              light->Common().casts_shadows = shadowed;
-              ASSERT_TRUE(node.AttachLight(std::move(light)));
+              ASSERT_TRUE(node.GetLight<scene::SpotLight>().Attach({
+                .common = {
+                  .casts_shadows = shadowed,
+                },
+                .range = 3.0F,
+                .inner_cone_angle_radians = 0.25F,
+                .outer_cone_angle_radians = source_kind == 1U ? std::numbers::pi_v<float> / 2.0F : 1.2F,
+                .source_radius = 0.1F,
+                .luminous_flux_lm = 10.0F,
+              }));
             } else {
-              auto light = std::make_unique<scene::PointLight>();
-              light->SetRange(3.0F);
-              light->SetSourceRadius(0.1F);
-              light->SetLuminousFluxLm(10.0F);
-              light->Common().casts_shadows = shadowed;
-              ASSERT_TRUE(node.AttachLight(std::move(light)));
+              ASSERT_TRUE(node.GetLight<scene::PointLight>().Attach({
+                .common = {
+                  .casts_shadows = shadowed,
+                },
+                .range = 3.0F,
+                .source_radius = 0.1F,
+                .luminous_flux_lm = 10.0F,
+              }));
             }
             ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0.0F, 3U));
             const auto pixels = ReadFloatTexture(*probe->color);
@@ -546,12 +558,9 @@ namespace {
       FiniteEmitterShadowImageTest::SetUp();
       view.viewport.width = static_cast<float>(kSize);
       view.viewport.height = static_cast<float>(kSize);
-      auto lens = camera.GetCameraAs<scene::PerspectiveCamera>();
-      if (!lens.has_value()) {
-        FAIL() << "Expected a perspective camera";
-      }
-      lens->get().SetViewport(view.viewport);
-      lens->get().SetAspectRatio(1.0F);
+      auto lens = camera.GetCamera<scene::PerspectiveCamera>();
+      ASSERT_TRUE(lens.SetViewport(view.viewport));
+      ASSERT_TRUE(lens.SetAspectRatio(1.0F));
       auto output = CreateRegisteredTexture({
         .width = kSize,
         .height = kSize,
@@ -565,10 +574,10 @@ namespace {
       ASSERT_NE(framebuffer, nullptr);
       SetSurface(data::MaterialDomain::kOpaque);
       sun = scene->CreateNode("Grazing sun");
-      auto directional = std::make_unique<scene::DirectionalLight>();
-      directional->SetIntensityLux(10.0F);
-      directional->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
-      ASSERT_TRUE(sun.AttachLight(std::move(directional)));
+      ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Attach({
+        .intensity_lux = 10.0F,
+        .atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary,
+      }));
     }
 
     //! Light arrives `elevation_deg` above the receiver plane.
@@ -590,9 +599,8 @@ namespace {
     {
       std::vector<exposure::Pixel> lit;
       for (const bool shadowed : { false, true }) {
-        ASSERT_TRUE(sun.EditLight<scene::DirectionalLight>(
-          [shadowed](
-            auto& light) -> auto { light.Common().casts_shadows = shadowed; }));
+        ASSERT_TRUE(
+          sun.GetLight<scene::DirectionalLight>().SetCastsShadows(shadowed));
         ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0.0F, 3U));
         auto pixels = ReadFloatTexture(*probe->color);
         ASSERT_EQ(pixels.size(), std::size_t { kSize } * kSize);
@@ -692,8 +700,8 @@ namespace {
     auto SetUp() -> void override
     {
       GrazingDirectionalShadowTest::SetUp();
-      ASSERT_TRUE(sun.EditLight<scene::DirectionalLight>(
-        [](auto& light) -> auto { light.Common().casts_shadows = true; }));
+      ASSERT_TRUE(
+        sun.GetLight<scene::DirectionalLight>().SetCastsShadows(true));
     }
 
     auto ReadReceiverFit() -> std::optional<ReceiverFit>
@@ -1073,11 +1081,11 @@ namespace {
 
           std::vector<exposure::Pixel> without_contact;
           for (const bool contact : { false, true }) {
-            ASSERT_TRUE(sun.EditLight<scene::DirectionalLight>(
-              [contact](auto& light) -> auto {
-                light.Common().casts_shadows = true;
-                light.Common().shadow.contact_shadows = contact;
-              }));
+            auto light
+              = sun.GetLightAs<scene::DirectionalLight>()->get().GetSettings();
+            light.common.casts_shadows = true;
+            light.common.shadow.contact_shadows = contact;
+            ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Set(light));
             ASSERT_NO_FATAL_FAILURE(RenderSurface(false, 0.0F, 3U));
             auto pixels = ReadFloatTexture(*probe->color);
             ASSERT_EQ(pixels.size(), std::size_t { kSize } * kSize);
@@ -1115,11 +1123,8 @@ namespace {
   NOLINT_TEST_F(
     GrazingDirectionalShadowTest, ContactShadowsSpareOffAxisReceivers)
   {
-    auto lens = camera.GetCameraAs<scene::PerspectiveCamera>();
-    if (!lens.has_value()) {
-      FAIL() << "Expected a perspective camera";
-    }
-    lens->get().SetFieldOfView(glm::radians(130.0F));
+    ASSERT_TRUE(camera.GetCamera<scene::PerspectiveCamera>().SetFieldOfView(
+      glm::radians(130.0F)));
     unsigned cases = 0;
     for (const float off_axis_deg : { 35.0F, 55.0F }) {
       for (const float distance : { 2.0F, 10.0F }) {
@@ -1147,11 +1152,11 @@ namespace {
 
           std::vector<exposure::Pixel> without_contact;
           for (const bool contact : { false, true }) {
-            ASSERT_TRUE(sun.EditLight<scene::DirectionalLight>(
-              [contact](auto& light) -> auto {
-                light.Common().casts_shadows = true;
-                light.Common().shadow.contact_shadows = contact;
-              }));
+            auto light
+              = sun.GetLightAs<scene::DirectionalLight>()->get().GetSettings();
+            light.common.casts_shadows = true;
+            light.common.shadow.contact_shadows = contact;
+            ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Set(light));
             ASSERT_NO_FATAL_FAILURE(RenderSurface(false, 0.0F, 3U));
             auto pixels = ReadFloatTexture(*probe->color);
             ASSERT_EQ(pixels.size(), std::size_t { kSize } * kSize);
@@ -1191,17 +1196,17 @@ namespace {
     // displaces the shadow about 11 cm beside the blocker's own image.
     mesh_node.GetTransform().SetLocalScale(glm::vec3 { 1.0F });
     AddBlocker(1.0F, 0.25F, 0.01F);
-    ASSERT_TRUE(sun.EditLight<scene::DirectionalLight>([](auto& light) -> auto {
-      light.CascadedShadows().max_shadow_distance = 0.3F;
-    }));
+    ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().SetCascadedShadows(
+      { .max_shadow_distance = 0.3F }));
     SetSunDirection(5.0F, 0.0F);
     std::vector<exposure::Pixel> without_contact;
     for (const bool contact : { false, true }) {
-      ASSERT_TRUE(
-        sun.EditLight<scene::DirectionalLight>([contact](auto& light) -> auto {
-          light.Common().casts_shadows = true;
-          light.Common().shadow.contact_shadows = contact;
-        }));
+      const auto current = sun.GetLightAs<scene::DirectionalLight>();
+      ASSERT_HAS_VALUE(current);
+      auto light = current->get().GetSettings();
+      light.common.casts_shadows = true;
+      light.common.shadow.contact_shadows = contact;
+      ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Set(light));
       ASSERT_NO_FATAL_FAILURE(RenderSurface(false, 0.0F, 3U));
       auto pixels = ReadFloatTexture(*probe->color);
       if (!contact) {
@@ -1249,13 +1254,13 @@ namespace {
         glm::vec3 { 0.1F, 1.0F, 0.4F },
       }.at(index % 3U);
       const auto initialize = [&](auto& light) -> void {
-        light.Common().affects_world = false;
-        light.Common().casts_shadows = false;
-        light.Common().color_rgb = tint;
-        light.Common().exposure_compensation_ev
+        light.common.affects_world = false;
+        light.common.casts_shadows = false;
+        light.common.color_rgb = tint;
+        light.common.exposure_compensation_ev
           = static_cast<float>(index % 3U) - 1.0F;
-        light.SetRange(3.0F + (static_cast<float>(index % 3U) * 0.25F));
-        light.SetLuminousFluxLm(1.0F + (static_cast<float>(index) * 0.1F));
+        light.range = 3.0F + (static_cast<float>(index % 3U) * 0.25F);
+        light.luminous_flux_lm = 1.0F + (static_cast<float>(index) * 0.1F);
       };
       // Resolve directly from the authored recipe, without renderer gathering,
       // publication, cluster ranges or selection-index buffers.
@@ -1287,15 +1292,15 @@ namespace {
           = 1.0F / (inner_cosine - record.outer_cone_cosine);
       }
       if (index % 2U == 0U) {
-        auto light = std::make_unique<scene::PointLight>();
-        initialize(*light);
-        ASSERT_TRUE(node.AttachLight(std::move(light)));
+        auto light = scene::PointLightSettings {};
+        initialize(light);
+        ASSERT_TRUE(node.GetLight<scene::PointLight>().Attach(light));
       } else {
-        auto light = std::make_unique<scene::SpotLight>();
-        initialize(*light);
-        light->SetInnerConeAngleRadians(0.2F);
-        light->SetOuterConeAngleRadians(1.2F);
-        ASSERT_TRUE(node.AttachLight(std::move(light)));
+        auto light = scene::SpotLightSettings {};
+        initialize(light);
+        light.inner_cone_angle_radians = 0.2F;
+        light.outer_cone_angle_radians = 1.2F;
+        ASSERT_TRUE(node.GetLight<scene::SpotLight>().Attach(light));
         node.GetTransform().SetLocalRotation(glm::quat {
           0.70710678F,
           0.70710678F,
@@ -1316,21 +1321,11 @@ namespace {
         if (active.at(index) == wanted.at(index)) {
           continue;
         }
-        // Replace the component so selection membership observes the edit.
-        if (index % 2U == 0U) {
-          const auto current = nodes.at(index).GetLightAs<scene::PointLight>();
-          ASSERT_TRUE(current.has_value());
-          auto replacement
-            = std::make_unique<scene::PointLight>(current->get());
-          replacement->Common().affects_world = wanted.at(index);
-          ASSERT_TRUE(nodes.at(index).ReplaceLight(std::move(replacement)));
-        } else {
-          const auto current = nodes.at(index).GetLightAs<scene::SpotLight>();
-          ASSERT_TRUE(current.has_value());
-          auto replacement = std::make_unique<scene::SpotLight>(current->get());
-          replacement->Common().affects_world = wanted.at(index);
-          ASSERT_TRUE(nodes.at(index).ReplaceLight(std::move(replacement)));
-        }
+        ASSERT_TRUE(index % 2U == 0U
+            ? nodes.at(index).GetLight<scene::PointLight>().SetAffectsWorld(
+                wanted.at(index))
+            : nodes.at(index).GetLight<scene::SpotLight>().SetAffectsWorld(
+                wanted.at(index)));
         active.at(index) = wanted.at(index);
       }
     };
@@ -1528,19 +1523,23 @@ namespace {
             const auto b = nodes.at(second).GetLightAs<scene::PointLight>();
             ASSERT_TRUE(a.has_value());
             ASSERT_TRUE(b.has_value());
-            auto copy_a = std::make_unique<scene::PointLight>(a->get());
-            auto copy_b = std::make_unique<scene::PointLight>(b->get());
-            ASSERT_TRUE(nodes.at(first).ReplaceLight(std::move(copy_b)));
-            ASSERT_TRUE(nodes.at(second).ReplaceLight(std::move(copy_a)));
+            const auto settings_a = a->get().GetSettings();
+            const auto settings_b = b->get().GetSettings();
+            ASSERT_TRUE(
+              nodes.at(first).GetLight<scene::PointLight>().Set(settings_b));
+            ASSERT_TRUE(
+              nodes.at(second).GetLight<scene::PointLight>().Set(settings_a));
           } else {
             const auto a = nodes.at(first).GetLightAs<scene::SpotLight>();
             const auto b = nodes.at(second).GetLightAs<scene::SpotLight>();
             ASSERT_TRUE(a.has_value());
             ASSERT_TRUE(b.has_value());
-            auto copy_a = std::make_unique<scene::SpotLight>(a->get());
-            auto copy_b = std::make_unique<scene::SpotLight>(b->get());
-            ASSERT_TRUE(nodes.at(first).ReplaceLight(std::move(copy_b)));
-            ASSERT_TRUE(nodes.at(second).ReplaceLight(std::move(copy_a)));
+            const auto settings_a = a->get().GetSettings();
+            const auto settings_b = b->get().GetSettings();
+            ASSERT_TRUE(
+              nodes.at(first).GetLight<scene::SpotLight>().Set(settings_b));
+            ASSERT_TRUE(
+              nodes.at(second).GetLight<scene::SpotLight>().Set(settings_a));
           }
           nodes.at(first).GetTransform().SetLocalPosition(
             position(FixtureLightIndex { reversed ? first : second }));

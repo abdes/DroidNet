@@ -67,6 +67,7 @@ ten seconds.
 | Circling red cube  | A script can make a body in the first frame of a scene                                      |
 | Parcel, two posts  | A node that is moved and gets another parent in the same frame keeps its place in the world |
 | Turning green cube | Two scripts on one node: the second goes on when the first is removed                       |
+| Teleported lift    | It is on the other side of a crate at once, at rest, and does not push the crate            |
 
 Everything at the stations is solid, except for the yellow parcel. It jumps from
 one post to the other, and a body would push away what is in between.

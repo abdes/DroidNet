@@ -738,6 +738,48 @@
       "transform": {
         "translation": [0.0, 9.0, 0.0]
       }
+    },
+    {
+      "id": "9805dd54-d953-575d-bbcc-a32ef324b333",
+      "name": "TeleportedLift",
+      "parent": 0,
+      "flags": {
+        "visible": "shown",
+        "casts_shadows": "on",
+        "receives_shadows": "on"
+      },
+      "transform": {
+        "translation": [10.0, 14.0, 0.3],
+        "scale": [3.0, 3.0, 0.3]
+      }
+    },
+    {
+      "id": "0b809ef9-8a1b-5068-abea-47e27b726170",
+      "name": "Bystander",
+      "parent": 0,
+      "flags": {
+        "visible": "shown",
+        "casts_shadows": "on",
+        "receives_shadows": "on"
+      },
+      "transform": {
+        "translation": [14.0, 14.0, 0.4],
+        "scale": [0.8, 0.8, 0.8]
+      }
+    },
+    {
+      "id": "2506d2b0-e8a9-545f-b155-651f74922521",
+      "name": "TeleportLamp",
+      "parent": 0,
+      "flags": {
+        "visible": "shown",
+        "casts_shadows": "on",
+        "receives_shadows": "on"
+      },
+      "transform": {
+        "translation": [14.0, 11.8, 0.2],
+        "scale": [0.4, 0.4, 0.4]
+      }
     }
   ],
   "renderables": [
@@ -899,6 +941,18 @@
     },
     {
       "node": 50,
+      "geometry_ref": "stack_cube.ogeo"
+    },
+    {
+      "node": 55,
+      "geometry_ref": "chassis_box.ogeo"
+    },
+    {
+      "node": 56,
+      "geometry_ref": "../../Geometry/cube.ogeo"
+    },
+    {
+      "node": 57,
       "geometry_ref": "stack_cube.ogeo"
     }
   ],

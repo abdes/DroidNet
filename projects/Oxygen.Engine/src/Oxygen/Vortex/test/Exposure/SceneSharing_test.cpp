@@ -5,16 +5,11 @@
 //===----------------------------------------------------------------------===//
 
 #include <memory>
-#include <utility>
 
-#include <Oxygen/Base/Logging.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Core/Types/PostProcess.h>
 #include <Oxygen/Core/Types/View.h>
-#include <Oxygen/Data/GeometryAsset.h>
-#include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Data/MaterialDomain.h>
-#include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Graphics/Common/Framebuffer.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
@@ -65,10 +60,15 @@ NOLINT_TEST_F(ExposureLightingGpuTest,
     .width = 2,
     .height = 1,
   };
-  auto lens = std::make_unique<scene::OrthographicCamera>();
-  lens->SetExtents(-1, 1, -.5F, .5F, .1F, 10);
-  lens->SetViewport(view.viewport);
-  ASSERT_TRUE(camera.ReplaceCamera(std::move(lens)));
+  ASSERT_TRUE(camera.GetCamera<scene::OrthographicCamera>().Replace({
+    .left = -1,
+    .right = 1,
+    .bottom = -.5F,
+    .top = .5F,
+    .near_plane = .1F,
+    .far_plane = 10,
+    .viewport = view.viewport,
+  }));
   auto output = CreateRegisteredTexture({
     .width = 2,
     .height = 1,

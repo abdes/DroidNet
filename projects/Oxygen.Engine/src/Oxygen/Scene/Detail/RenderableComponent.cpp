@@ -25,6 +25,7 @@
 #include <glm/gtc/matrix_access.hpp>
 
 #include <Oxygen/Base/Logging.h>
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Data/GeometryAsset.h>
@@ -35,6 +36,7 @@
 #include <Oxygen/Data/SurfaceInventory.h>
 #include <Oxygen/Scene/Detail/RenderableComponent.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
+#include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
 #include <Oxygen/Scene/Types/Strong.h>
 
@@ -60,16 +62,26 @@ auto RenderableComponent::HasLodPolicyOverride() const noexcept -> bool
   return lod_policy_override_.has_value();
 }
 
-void RenderableComponent::SetLodPolicyOverride(LodPolicy policy)
+auto RenderableComponent::SetLodPolicyOverride(
+  WriteKey /*key*/, LodPolicy policy) -> WriteResult<LookChange>
 {
+  if (lod_policy_override_ == policy) {
+    return WriteResult<LookChange>::Same();
+  }
   lod_policy_override_ = std::move(policy);
   ResolveLodPolicy();
+  return WriteResult<LookChange>::Changed();
 }
 
-void RenderableComponent::ClearLodPolicyOverride()
+auto RenderableComponent::ClearLodPolicyOverride(WriteKey /*key*/)
+  -> WriteResult<LookChange>
 {
+  if (!lod_policy_override_.has_value()) {
+    return WriteResult<LookChange>::Same();
+  }
   lod_policy_override_.reset();
   ResolveLodPolicy();
+  return WriteResult<LookChange>::Changed();
 }
 
 void RenderableComponent::ResolveLodPolicy()
@@ -115,11 +127,12 @@ auto RenderableComponent::EffectiveLodCount() const noexcept -> std::size_t
 
 //=== Local bounds cache and world bounds recompute ===--------------------//
 
-void RenderableComponent::SetGeometry(
-  std::shared_ptr<const data::GeometryAsset> geometry)
+auto RenderableComponent::SetGeometry(
+  WriteKey /*key*/, std::shared_ptr<const data::GeometryAsset> geometry)
+  -> WriteResult<LookChange>
 {
   if (geometry_asset_.get() == geometry.get()) {
-    return; // no-op
+    return WriteResult<LookChange>::Same();
   }
 
   const auto previous_geometry = std::move(geometry_asset_);
@@ -128,6 +141,7 @@ void RenderableComponent::SetGeometry(
   RebuildLocalBoundsCache();
   RebuildSubmeshStateCache(previous_geometry.get());
   ResolveLodPolicy();
+  return WriteResult<LookChange>::Changed();
 }
 
 void RenderableComponent::RebuildLocalBoundsCache()
@@ -376,8 +390,9 @@ auto RenderableComponent::GetWorldSubMeshBoundingBox(
 
 //=== Submesh visibility and material overrides ==========================//
 
-auto RenderableComponent::FindSubmeshState(const data::LodIndex lod,
-  const data::SubmeshIndex submesh) const noexcept -> const SubmeshState*
+auto RenderableComponent::FindSubmeshState(
+  const data::LodIndex lod, const data::SubmeshIndex submesh) const noexcept
+  -> observer_ptr<const SubmeshState>
 {
   if (lod.get() >= submesh_state_.size()) {
     return nullptr;
@@ -386,84 +401,88 @@ auto RenderableComponent::FindSubmeshState(const data::LodIndex lod,
   if (submesh.get() >= lod_states.size()) {
     return nullptr;
   }
-  return &lod_states.at(submesh.get());
+  return observer_ptr { &lod_states.at(submesh.get()) };
 }
 
 auto RenderableComponent::IsSubmeshVisible(const data::LodIndex lod,
   const data::SubmeshIndex submesh) const noexcept -> bool
 {
-  const auto* state = FindSubmeshState(lod, submesh);
+  const auto state = FindSubmeshState(lod, submesh);
   return state != nullptr && state->visible;
 }
 
 auto RenderableComponent::SubmeshCastsShadows(const data::LodIndex lod,
   const data::SubmeshIndex submesh) const noexcept -> bool
 {
-  const auto* state = FindSubmeshState(lod, submesh);
+  const auto state = FindSubmeshState(lod, submesh);
   return state != nullptr && state->casts_shadows;
 }
 
-template <typename Edit>
-auto RenderableComponent::EditSurface(
-  const oxygen::data::SurfaceId surface, Edit edit) noexcept -> bool
+template <typename Value>
+auto RenderableComponent::Override(const oxygen::data::SurfaceId surface,
+  Value SurfaceOverrides::* const which, Value value) noexcept
+  -> WriteResult<LookChange>
 {
+  constexpr auto kField = "surface";
   if (!geometry_asset_) {
-    return false;
+    return WriteResult<LookChange>::Refused(
+      { .field = kField, .message = "The shape has no geometry" });
   }
   const auto& surfaces = geometry_asset_->Surfaces().surfaces;
   const auto declaration
     = std::ranges::find(surfaces, surface, &data::Surface::surface_id);
   if (declaration == surfaces.end()) {
-    return false;
+    return WriteResult<LookChange>::Refused({
+      .field = kField,
+      .message = "The geometry has no such surface",
+    });
   }
   const auto index
     = static_cast<std::size_t>(std::distance(surfaces.begin(), declaration));
-  edit(surface_overrides_.at(index));
+  auto& current = surface_overrides_.at(index).*which;
+  if (current == value) {
+    return WriteResult<LookChange>::Same();
+  }
+  current = std::move(value);
   ResolveSurface(index);
-  return true;
+  return WriteResult<LookChange>::Changed();
 }
 
-auto RenderableComponent::SetMaterialOverride(const data::SurfaceId surface,
-  std::shared_ptr<const data::MaterialAsset> material) noexcept -> bool
+auto RenderableComponent::SetMaterialOverride(WriteKey /*key*/,
+  const data::SurfaceId surface,
+  std::shared_ptr<const data::MaterialAsset> material) noexcept
+  -> WriteResult<LookChange>
 {
-  return EditSurface(surface, [&material](SurfaceOverrides& overrides) {
-    overrides.material = std::move(material);
-  });
-}
-
-auto RenderableComponent::ClearMaterialOverride(
-  const data::SurfaceId surface) noexcept -> bool
-{
-  return SetMaterialOverride(surface, nullptr);
+  return Override(surface, &SurfaceOverrides::material, std::move(material));
 }
 
 auto RenderableComponent::SetVisibilityOverride(
-  const data::SurfaceId surface, const bool visible) noexcept -> bool
+  WriteKey /*key*/, const data::SurfaceId surface, const bool visible) noexcept
+  -> WriteResult<LookChange>
 {
-  return EditSurface(surface,
-    [visible](SurfaceOverrides& overrides) { overrides.visible = visible; });
+  return Override(
+    surface, &SurfaceOverrides::visible, std::optional { visible });
 }
 
-auto RenderableComponent::ClearVisibilityOverride(
-  const data::SurfaceId surface) noexcept -> bool
+auto RenderableComponent::ClearVisibilityOverride(WriteKey /*key*/,
+  const data::SurfaceId surface) noexcept -> WriteResult<LookChange>
 {
-  return EditSurface(
-    surface, [](SurfaceOverrides& overrides) { overrides.visible.reset(); });
+  return Override(surface, &SurfaceOverrides::visible, std::optional<bool> {});
 }
 
-auto RenderableComponent::SetCastsShadowsOverride(
-  const data::SurfaceId surface, const bool casts_shadows) noexcept -> bool
+auto RenderableComponent::SetCastsShadowsOverride(WriteKey /*key*/,
+  const data::SurfaceId surface, const bool casts_shadows) noexcept
+  -> WriteResult<LookChange>
 {
-  return EditSurface(surface, [casts_shadows](SurfaceOverrides& overrides) {
-    overrides.casts_shadows = casts_shadows;
-  });
+  return Override(
+    surface, &SurfaceOverrides::casts_shadows, std::optional { casts_shadows });
 }
 
-auto RenderableComponent::ClearCastsShadowsOverride(
-  const data::SurfaceId surface) noexcept -> bool
+auto RenderableComponent::ClearCastsShadowsOverride(WriteKey /*key*/,
+  const data::SurfaceId surface) noexcept -> WriteResult<LookChange>
 {
-  return EditSurface(surface,
-    [](SurfaceOverrides& overrides) { overrides.casts_shadows.reset(); });
+  return Override(
+    surface, &SurfaceOverrides::casts_shadows, std::optional<bool> {});
 }
 
 auto RenderableComponent::ResolveSubmeshMaterial(

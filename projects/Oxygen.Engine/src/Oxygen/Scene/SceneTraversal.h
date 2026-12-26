@@ -27,18 +27,12 @@ namespace oxygen::scene {
 
 //=== Concept for Visitors ===------------------------------------------------//
 
-//! Concept for a visitor that can be used in scene traversal. Automatically
-//! deduces the constness of the VisitedNode based on the Scene type.
-template <typename Visitor, typename SceneT>
-concept SceneVisitorT = requires(Visitor v,
-  const VisitedNodeT<std::is_const_v<SceneT>>& visited_node, // const-correct
-  bool dry_run) {
-  { v(visited_node, dry_run) } -> std::convertible_to<VisitResult>;
-};
+//! Concept for a visitor that can be used in scene traversal.
 template <typename Visitor>
-concept MutatingSceneVisitor = SceneVisitorT<Visitor, Scene>;
-template <typename Visitor>
-concept NonMutatingSceneVisitor = SceneVisitorT<Visitor, const Scene>;
+concept SceneVisitor
+  = requires(Visitor v, const ConstVisitedNode& visited_node, bool dry_run) {
+      { v(visited_node, dry_run) } -> std::convertible_to<VisitResult>;
+    };
 
 //=== High-Performance Scene Graph Traversal ===------------------------------//
 
@@ -49,8 +43,7 @@ concept NonMutatingSceneVisitor = SceneVisitorT<Visitor, const Scene>;
 
  ### Key features
 
- - Supports mutating and non-mutating visitors and filters, with auto-deduction
-   of the VisitedNode constness based on the Scene type
+ - Visitors and filters read the nodes; a node is edited through `SceneNode`
  - Non-recursive to avoid stack overflow on deep hierarchies
  - Direct implementation access bypassing SceneNode wrapper creation
  - Efficient with pre-allocated containers and minimal allocation
@@ -69,15 +62,14 @@ concept NonMutatingSceneVisitor = SceneVisitorT<Visitor, const Scene>;
  parent/child relationships) during traversal is undefined behavior and
  may result in crashes or inconsistent results.
 */
-template <typename SceneT>
-class SceneTraversal : public detail::SceneTraversalBase<SceneT> {
-  using Base = detail::SceneTraversalBase<SceneT>;
+class SceneTraversal : public detail::SceneTraversalBase {
+  using Base = detail::SceneTraversalBase;
 
 public:
-  using Node = typename Base::Node;
-  using VisitedNode = typename Base::VisitedNode;
+  using Base::Node;
+  using Base::VisitedNode;
 
-  explicit SceneTraversal(const std::shared_ptr<SceneT>& scene)
+  explicit SceneTraversal(const std::shared_ptr<const Scene>& scene)
     : Base(scene)
   {
   }
@@ -92,30 +84,26 @@ public:
   //! Traverse the entire scene graph from root nodes, using by default, a
   //! depth-first, pre-order traversal.
   template <typename VisitorFunc, typename FilterFunc = AcceptAllFilter>
-    requires SceneVisitorT<VisitorFunc, SceneT>
-    && SceneFilterT<FilterFunc, SceneT>
-  [[nodiscard]] TraversalResult Traverse(VisitorFunc&& visitor,
+    requires SceneVisitor<VisitorFunc> && SceneFilter<FilterFunc>
+  [[nodiscard]] auto Traverse(VisitorFunc&& visitor,
     TraversalOrder order = TraversalOrder::kPreOrder,
-    FilterFunc&& filter = AcceptAllFilter {}) const;
+    FilterFunc&& filter = AcceptAllFilter {}) const -> TraversalResult;
 
   //! Traverse from a single hierarchy starting at \p starting_node, using by
   //! default, a depth-first, pre-order traversal.
   template <typename VisitorFunc, typename FilterFunc = AcceptAllFilter>
-    requires SceneVisitorT<VisitorFunc, SceneT>
-    && SceneFilterT<FilterFunc, SceneT>
-  [[nodiscard]] TraversalResult TraverseHierarchy(const Node& starting_node,
+    requires SceneVisitor<VisitorFunc> && SceneFilter<FilterFunc>
+  [[nodiscard]] auto TraverseHierarchy(const Node& starting_node,
     VisitorFunc&& visitor, TraversalOrder order = TraversalOrder::kPreOrder,
-    FilterFunc&& filter = AcceptAllFilter {}) const;
+    FilterFunc&& filter = AcceptAllFilter {}) const -> TraversalResult;
 
   //! Traverse multiple hierarchies, starting at the nodes provided in \p
   //! starting_nodes, using by default, a depth-first, pre-order traversal.
   template <typename VisitorFunc, typename FilterFunc = AcceptAllFilter>
-    requires SceneVisitorT<VisitorFunc, SceneT>
-    && SceneFilterT<FilterFunc, SceneT>
-  [[nodiscard]] TraversalResult TraverseHierarchies(
-    std::span<const Node> starting_nodes, VisitorFunc&& visitor,
-    TraversalOrder order = TraversalOrder::kPreOrder,
-    FilterFunc&& filter = AcceptAllFilter {}) const;
+    requires SceneVisitor<VisitorFunc> && SceneFilter<FilterFunc>
+  [[nodiscard]] auto TraverseHierarchies(std::span<const Node> starting_nodes,
+    VisitorFunc&& visitor, TraversalOrder order = TraversalOrder::kPreOrder,
+    FilterFunc&& filter = AcceptAllFilter {}) const -> TraversalResult;
 
 private:
   using Base::ApplyNodeFilter;
@@ -127,37 +115,31 @@ private:
   using Base::QueueChildrenForTraversal;
   using Base::UpdateNodeImpl;
 
-  using TraversalEntry = typename Base::TraversalEntry;
+  using Base::TraversalEntry;
 
   //=== Private Helper Methods ===--------------------------------------------//
 
   template <TraversalOrder Order, typename VisitorFunc, typename Container>
-  VisitResult PerformNodeVisit(VisitorFunc& visitor, Container& container,
-    TraversalResult& result, bool dry_run = false) const;
+  auto PerformNodeVisit(VisitorFunc& visitor, Container& container,
+    TraversalResult& result, bool dry_run = false) const -> VisitResult;
 
   //! Unified traversal implementation
   template <TraversalOrder Order, typename VisitorFunc, typename FilterFunc>
-  TraversalResult TraverseImpl(std::span<VisitedNode> roots,
-    VisitorFunc&& visitor, FilterFunc&& filter) const;
+  auto TraverseImpl(std::span<VisitedNode> roots, VisitorFunc&& visitor,
+    FilterFunc&& filter) const -> TraversalResult;
 
   template <typename VisitorFunc, typename FilterFunc>
-  TraversalResult TraverseDispatch(std::span<VisitedNode> root_impl_nodes,
-    VisitorFunc&& visitor, TraversalOrder order, FilterFunc&& filter) const;
+  auto TraverseDispatch(std::span<VisitedNode> root_impl_nodes,
+    VisitorFunc&& visitor, TraversalOrder order, FilterFunc&& filter) const
+    -> TraversalResult;
 };
-
-//=== Template Deduction Guides ===-------------------------------------------//
-
-SceneTraversal(std::shared_ptr<Scene>) -> SceneTraversal<Scene>;
-SceneTraversal(std::shared_ptr<const Scene>) -> SceneTraversal<const Scene>;
 
 //=== Template Implementations ===--------------------------------------------//
 
-template <typename SceneT>
 template <typename VisitorFunc, typename FilterFunc>
-  requires SceneVisitorT<VisitorFunc, SceneT>
-  && SceneFilterT<FilterFunc, SceneT>
-TraversalResult SceneTraversal<SceneT>::Traverse(
-  VisitorFunc&& visitor, TraversalOrder order, FilterFunc&& filter) const
+  requires SceneVisitor<VisitorFunc> && SceneFilter<FilterFunc>
+auto SceneTraversal::Traverse(VisitorFunc&& visitor, TraversalOrder order,
+  FilterFunc&& filter) const -> TraversalResult
 {
   if (IsSceneExpired()) [[unlikely]] {
     DLOG_F(ERROR, "SceneTraversal called on an expired scene");
@@ -186,13 +168,11 @@ TraversalResult SceneTraversal<SceneT>::Traverse(
     order, std::forward<FilterFunc>(filter));
 }
 
-template <typename SceneT>
 template <typename VisitorFunc, typename FilterFunc>
-  requires SceneVisitorT<VisitorFunc, SceneT>
-  && SceneFilterT<FilterFunc, SceneT>
-TraversalResult SceneTraversal<SceneT>::TraverseHierarchy(
-  const Node& starting_node, VisitorFunc&& visitor, TraversalOrder order,
-  FilterFunc&& filter) const
+  requires SceneVisitor<VisitorFunc> && SceneFilter<FilterFunc>
+auto SceneTraversal::TraverseHierarchy(const Node& starting_node,
+  VisitorFunc&& visitor, TraversalOrder order, FilterFunc&& filter) const
+  -> TraversalResult
 {
   if (IsSceneExpired()) [[unlikely]] {
     DLOG_F(ERROR, "SceneTraversal called on an expired scene");
@@ -205,9 +185,8 @@ TraversalResult SceneTraversal<SceneT>::TraverseHierarchy(
   }
   CHECK_F(GetScene().Contains(starting_node),
     "Starting node for traversal must be part of this scene");
-  using VisitorNode = VisitedNodeT<std::is_const_v<SceneT>>;
   std::array root_impl_nodes {
-    VisitorNode {
+    ConstVisitedNode {
       .handle = starting_node.GetHandle(),
       .node_impl = this->GetNodeImpl(starting_node.GetHandle()),
       .depth = 0,
@@ -218,13 +197,11 @@ TraversalResult SceneTraversal<SceneT>::TraverseHierarchy(
     order, std::forward<FilterFunc>(filter));
 }
 
-template <typename SceneT>
 template <typename VisitorFunc, typename FilterFunc>
-  requires SceneVisitorT<VisitorFunc, SceneT>
-  && SceneFilterT<FilterFunc, SceneT>
-TraversalResult SceneTraversal<SceneT>::TraverseHierarchies(
-  std::span<const Node> starting_nodes, VisitorFunc&& visitor,
-  TraversalOrder order, FilterFunc&& filter) const
+  requires SceneVisitor<VisitorFunc> && SceneFilter<FilterFunc>
+auto SceneTraversal::TraverseHierarchies(std::span<const Node> starting_nodes,
+  VisitorFunc&& visitor, TraversalOrder order, FilterFunc&& filter) const
+  -> TraversalResult
 {
   if (IsSceneExpired()) [[unlikely]] {
     DLOG_F(ERROR, "SceneTraversal called on an expired scene");
@@ -252,10 +229,10 @@ TraversalResult SceneTraversal<SceneT>::TraverseHierarchies(
     order, std::forward<FilterFunc>(filter));
 }
 
-template <typename SceneT>
 template <TraversalOrder Order, typename VisitorFunc, typename Container>
-VisitResult SceneTraversal<SceneT>::PerformNodeVisit(VisitorFunc& visitor,
+auto SceneTraversal::PerformNodeVisit(VisitorFunc& visitor,
   Container& container, TraversalResult& result, bool dry_run) const
+  -> VisitResult
 {
   using Traits = ContainerTraits<Order>;
 
@@ -298,11 +275,9 @@ VisitResult SceneTraversal<SceneT>::PerformNodeVisit(VisitorFunc& visitor,
 }
 
 // NOLINTBEGIN(*-missing-std-forward) - used inside loop
-template <typename SceneT>
 template <TraversalOrder Order, typename VisitorFunc, typename FilterFunc>
-TraversalResult SceneTraversal<SceneT>::TraverseImpl(
-  std::span<VisitedNode> roots, VisitorFunc&& visitor,
-  FilterFunc&& filter) const
+auto SceneTraversal::TraverseImpl(std::span<VisitedNode> roots,
+  VisitorFunc&& visitor, FilterFunc&& filter) const -> TraversalResult
 // NOLINTEND(*-missing-std-forward)
 {
   if (roots.empty()) [[unlikely]] {
@@ -339,7 +314,7 @@ TraversalResult SceneTraversal<SceneT>::TraverseImpl(
     // Keep the direct pointer to the node implementation and the current depth.
     // Visitors may mutate the scene graph while we traverse it, and make the
     // entry_ref invalid.
-    auto* node = entry_ref.visited_node.node_impl;
+    const auto node = entry_ref.visited_node.node_impl;
     auto current_depth = entry_ref.visited_node.depth;
 
     const auto filter_result = ApplyNodeFilter(local_filter, entry_ref, result);
@@ -412,11 +387,10 @@ TraversalResult SceneTraversal<SceneT>::TraverseImpl(
   return result;
 }
 
-template <typename SceneT>
 template <typename VisitorFunc, typename FilterFunc>
-auto SceneTraversal<SceneT>::TraverseDispatch(
-  std::span<VisitedNode> root_impl_nodes, VisitorFunc&& visitor,
-  const TraversalOrder order, FilterFunc&& filter) const -> TraversalResult
+auto SceneTraversal::TraverseDispatch(std::span<VisitedNode> root_impl_nodes,
+  VisitorFunc&& visitor, const TraversalOrder order, FilterFunc&& filter) const
+  -> TraversalResult
 {
   if (root_impl_nodes.empty()) [[unlikely]] {
     return TraversalResult {};

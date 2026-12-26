@@ -932,9 +932,8 @@ NOLINT_TEST_F(
   auto scene = std::make_shared<scene::Scene>("CameraSelection");
   auto first = scene->CreateNode("First");
   auto second = scene->CreateNode("Second");
-  ASSERT_TRUE(first.AttachCamera(std::make_unique<scene::PerspectiveCamera>()));
-  ASSERT_TRUE(
-    second.AttachCamera(std::make_unique<scene::PerspectiveCamera>()));
+  ASSERT_TRUE(first.GetCamera<scene::PerspectiveCamera>().Attach());
+  ASSERT_TRUE(second.GetCamera<scene::PerspectiveCamera>().Attach());
   auto texture_desc = TextureDesc {};
   texture_desc.width = texture_desc.height = 4U;
   texture_desc.format = Format::kRGBA32Float;

@@ -31,6 +31,7 @@
 #include <Oxygen/Core/Transforms/NodeFrame.h>
 #include <Oxygen/Core/Types/PostProcess.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/PostProcessVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/ExposureSettings.h>
@@ -420,18 +421,15 @@ auto ApplySettings(const LightBenchSettings& s, LightScene& scene,
     "Could not apply camera position");
   CHECK_F(transform.SetLocalRotation(s.camera_rotation),
     "Could not apply camera orientation");
-  const auto lens = camera.GetCameraAs<scene::OrthographicCamera>();
-  CHECK_F(lens.has_value(), "LightBench requires its orthographic camera");
-  lens->get().SetExposure(s.camera_exposure);
-  lens->get().SetExtents(s.camera_extents.at(0), s.camera_extents.at(1),
+  auto lens = camera.GetCamera<scene::OrthographicCamera>();
+  CHECK_F(lens.SetExposure(s.camera_exposure));
+  CHECK_F(lens.SetExtents(s.camera_extents.at(0), s.camera_extents.at(1),
     s.camera_extents.at(2), s.camera_extents.at(3), s.camera_extents.at(4),
-    s.camera_extents.at(5));
-  const auto post = scene.GetScene()
-                      ->GetEnvironment()
-                      ->TryGetSystem<scene::environment::PostProcessVolume>();
-  post->SetExposureSettings(s.exposure);
-  post->SetToneMapper(s.tone_mapper);
-  post->SetDisplayGamma(s.gamma);
+    s.camera_extents.at(5)));
+  auto post = scene.GetScene()->GetPostProcessVolume();
+  CHECK_F(post.SetExposureSettings(s.exposure));
+  CHECK_F(post.SetToneMapper(s.tone_mapper));
+  CHECK_F(post.SetDisplayGamma(s.gamma));
   scene.Update();
 }
 

@@ -9,9 +9,11 @@
 #include <deque>
 #include <iterator>
 #include <list>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "SceneQueryTestBase.h"
@@ -37,13 +39,13 @@ class SceneQueryImmediateTest : public SceneQueryTestBase {
 
   void CreateGameSceneHierarchy()
   {
-    const auto json = GetGameSceneJson();
-    scene_ = GetFactory().CreateFromJson(json, "GameScene");
+    scene_ = GetFactory().CreateFromJson(
+      std::string { GetGameSceneJson() }, "GameScene");
     ASSERT_NE(scene_, nullptr);
     CreateQuery();
   }
 
-  std::string GetGameSceneJson()
+  static auto GetGameSceneJson() -> std::string_view
   {
     return R"({
       "metadata": {
@@ -112,7 +114,7 @@ NOLINT_TEST_F(
   EXPECT_TRUE(query_result);
   EXPECT_EQ(query_result.nodes_matched, 1U);
   EXPECT_GT(query_result.nodes_examined, 1U);
-  ASSERT_TRUE(node_result.has_value());
+  ASSERT_HAS_VALUE(node_result);
   EXPECT_EQ(node_result->GetName(), "Tree1");
 }
 
@@ -149,7 +151,7 @@ NOLINT_TEST_F(SceneQueryImmediateTest, FindFirst_WithRootNode_FindsImmediately)
   EXPECT_TRUE(query_result);
   EXPECT_EQ(query_result.nodes_matched, 1U);
   EXPECT_EQ(query_result.nodes_examined, 1U);
-  ASSERT_TRUE(node_result.has_value());
+  ASSERT_HAS_VALUE(node_result);
   EXPECT_EQ(node_result->GetName(), "GameWorld");
 }
 
@@ -168,8 +170,8 @@ NOLINT_TEST_F(
     = query_->FindFirst(player2_node_result, NodeNameEquals("Player2"));
   EXPECT_TRUE(player1_query_result);
   EXPECT_TRUE(player2_query_result);
-  ASSERT_TRUE(player1_node_result.has_value());
-  ASSERT_TRUE(player2_node_result.has_value());
+  ASSERT_HAS_VALUE(player1_node_result);
+  ASSERT_HAS_VALUE(player2_node_result);
 
   // Act: Find weapon scoped to Player1
   std::optional<SceneNode> player1_weapon_result;
@@ -187,8 +189,8 @@ NOLINT_TEST_F(
   // Assert: Should find different weapon nodes for different players
   EXPECT_TRUE(player1_weapon_query_result);
   EXPECT_TRUE(player2_weapon_query_result);
-  ASSERT_TRUE(player1_weapon_result.has_value());
-  ASSERT_TRUE(player2_weapon_result.has_value());
+  ASSERT_HAS_VALUE(player1_weapon_result);
+  ASSERT_HAS_VALUE(player2_weapon_result);
 
   // Verify they are different nodes (different handles)
   EXPECT_NE(
@@ -217,7 +219,7 @@ NOLINT_TEST_F(
 
   // Assert: Should indicate failure and set error message
   EXPECT_FALSE(query_result);
-  ASSERT_TRUE(query_result.error_message.has_value());
+  ASSERT_HAS_VALUE(query_result.error_message);
   EXPECT_NE(
     query_result.error_message->find("Predicate error"), std::string::npos);
   EXPECT_FALSE(node_result.has_value());
@@ -248,8 +250,7 @@ NOLINT_TEST_F(
 
   // Extract node names for comparison
   std::vector<std::string> node_names;
-  std::transform(nodes_result.begin(), nodes_result.end(),
-    std::back_inserter(node_names),
+  std::ranges::transform(nodes_result, std::back_inserter(node_names),
     [](const SceneNode& node) { return node.GetName(); });
 
   // Use Google Test collection matchers
@@ -347,7 +348,7 @@ NOLINT_TEST_F(
   auto player1_query_result
     = query_->FindFirst(player1_node_result, NodeNameEquals("Player1"));
   EXPECT_TRUE(player1_query_result);
-  ASSERT_TRUE(player1_node_result.has_value());
+  ASSERT_HAS_VALUE(player1_node_result);
 
   // Act: Collect all nodes in Player1 scope
   std::vector<SceneNode> nodes_result;
@@ -361,8 +362,7 @@ NOLINT_TEST_F(
 
   // Extract node names for easy comparison
   std::vector<std::string> node_names;
-  std::transform(nodes_result.begin(), nodes_result.end(),
-    std::back_inserter(node_names),
+  std::ranges::transform(nodes_result, std::back_inserter(node_names),
     [](const SceneNode& node) { return node.GetName(); });
 
   // Use Google Test collection matchers - exact match
@@ -389,8 +389,8 @@ NOLINT_TEST_F(
     = query_->FindFirst(player2_node_result, NodeNameEquals("Player2"));
   EXPECT_TRUE(player1_query_result);
   EXPECT_TRUE(player2_query_result);
-  ASSERT_TRUE(player1_node_result.has_value());
-  ASSERT_TRUE(player2_node_result.has_value());
+  ASSERT_HAS_VALUE(player1_node_result);
+  ASSERT_HAS_VALUE(player2_node_result);
 
   // Act: Add multiple nodes to traversal scope
   std::vector<SceneNode> scope_nodes
@@ -407,8 +407,7 @@ NOLINT_TEST_F(
 
   // Extract node names for comparison
   std::vector<std::string> node_names;
-  std::transform(nodes_result.begin(), nodes_result.end(),
-    std::back_inserter(node_names),
+  std::ranges::transform(nodes_result, std::back_inserter(node_names),
     [](const SceneNode& node) { return node.GetName(); });
 
   // Should contain nodes from both players
@@ -437,7 +436,7 @@ NOLINT_TEST_F(
 
   // Assert: Should indicate failure and set error message
   EXPECT_FALSE(query_result);
-  ASSERT_TRUE(query_result.error_message.has_value());
+  ASSERT_HAS_VALUE(query_result.error_message);
   EXPECT_NE(
     query_result.error_message->find("Predicate error"), std::string::npos);
   EXPECT_TRUE(nodes_result.empty());
@@ -459,7 +458,7 @@ NOLINT_TEST_F(
   // Assert: Should count all visible nodes correctly
   EXPECT_TRUE(query_result);
   EXPECT_GT(query_result.nodes_examined, 0U);
-  ASSERT_TRUE(count_result.has_value());
+  ASSERT_HAS_VALUE(count_result);
   EXPECT_GT(count_result.value(), 2U);
   EXPECT_GT(query_result.nodes_examined, query_result.nodes_matched);
 }
@@ -478,7 +477,7 @@ NOLINT_TEST_F(SceneQueryImmediateTest, Count_WithNoMatches_ReturnsZero)
   // Assert: Should return zero count
   EXPECT_TRUE(query_result);
   EXPECT_GT(query_result.nodes_examined, 0U);
-  ASSERT_TRUE(count_result.has_value());
+  ASSERT_HAS_VALUE(count_result);
   EXPECT_EQ(count_result.value(), 0U);
   EXPECT_EQ(query_result.nodes_matched, 0U);
 }
@@ -498,7 +497,7 @@ NOLINT_TEST_F(
 
   // Assert: Should count all nodes efficiently
   EXPECT_TRUE(query_result);
-  ASSERT_TRUE(count_result.has_value());
+  ASSERT_HAS_VALUE(count_result);
   EXPECT_EQ(count_result.value(), 55U);
   EXPECT_EQ(query_result.nodes_matched, query_result.nodes_examined);
   EXPECT_EQ(query_result.nodes_matched, 55U); // At least 5 roots + 50 children
@@ -520,7 +519,7 @@ NOLINT_TEST_F(
   auto player1_query_result
     = query_->FindFirst(player1_node_result, NodeNameEquals("Player1"));
   EXPECT_TRUE(player1_query_result);
-  ASSERT_TRUE(player1_node_result.has_value());
+  ASSERT_HAS_VALUE(player1_node_result);
 
   // Act: Count all nodes within Player1 scope
   query_->AddToTraversalScope(*player1_node_result);
@@ -531,8 +530,8 @@ NOLINT_TEST_F(
   // Assert: Scoped count should be less than total count
   EXPECT_TRUE(total_query_result);
   EXPECT_TRUE(scoped_query_result);
-  ASSERT_TRUE(total_count_result.has_value());
-  ASSERT_TRUE(scoped_count_result.has_value());
+  ASSERT_HAS_VALUE(total_count_result);
+  ASSERT_HAS_VALUE(scoped_count_result);
   EXPECT_EQ(scoped_count_result.value(), 4U); // Player1 + 3 items
   EXPECT_LT(scoped_count_result.value(), total_count_result.value());
 }
@@ -555,7 +554,7 @@ NOLINT_TEST_F(
 
   // Assert: Should indicate failure and set error message
   EXPECT_FALSE(query_result);
-  ASSERT_TRUE(query_result.error_message.has_value());
+  ASSERT_HAS_VALUE(query_result.error_message);
   EXPECT_NE(
     query_result.error_message->find("Predicate error"), std::string::npos);
   EXPECT_FALSE(count_result.has_value());
@@ -576,7 +575,7 @@ NOLINT_TEST_F(SceneQueryImmediateTest, Any_WithMatchingPredicate_ReturnsTrue)
   // Assert: Should return true
   EXPECT_TRUE(query_result);
   EXPECT_GT(query_result.nodes_examined, 0U);
-  ASSERT_TRUE(any_result.has_value());
+  ASSERT_HAS_VALUE(any_result);
   EXPECT_TRUE(any_result.value());
 }
 
@@ -593,7 +592,7 @@ NOLINT_TEST_F(SceneQueryImmediateTest, Any_WithNoMatches_ReturnsFalse)
   // Assert: Should return false
   EXPECT_TRUE(query_result);
   EXPECT_GT(query_result.nodes_examined, 0U);
-  ASSERT_TRUE(any_result.has_value());
+  ASSERT_HAS_VALUE(any_result);
   EXPECT_FALSE(any_result.value());
 }
 
@@ -612,7 +611,7 @@ NOLINT_TEST_F(
   // Assert: Should return true immediately
   EXPECT_TRUE(query_result);
   EXPECT_GT(query_result.nodes_examined, 0U);
-  ASSERT_TRUE(any_result.has_value());
+  ASSERT_HAS_VALUE(any_result);
   EXPECT_TRUE(any_result.value());
 }
 
@@ -627,9 +626,10 @@ NOLINT_TEST_F(
   std::optional<SceneNode> npcs_node;
   query_->FindFirst(player1_node, NodeNameEquals("Player1"));
   query_->FindFirst(npcs_node, NodeNameEquals("NPCs"));
-  ASSERT_TRUE(player1_node.has_value());
-  ASSERT_TRUE(npcs_node.has_value()); // Act: Check for weapons within Player1
-                                      // scope (should find)
+  ASSERT_HAS_VALUE(player1_node);
+  ASSERT_HAS_VALUE(npcs_node);
+
+  // Act: Check for weapons within Player1 scope (should find)
   query_->AddToTraversalScope(*player1_node);
   std::optional<bool> player1_any_result;
   auto player1_query_result
@@ -644,11 +644,11 @@ NOLINT_TEST_F(
 
   // Assert: Different scopes should give different results
   EXPECT_TRUE(player1_query_result);
-  ASSERT_TRUE(player1_any_result.has_value());
+  ASSERT_HAS_VALUE(player1_any_result);
   EXPECT_TRUE(player1_any_result.value()); // Player1 has weapons
 
   EXPECT_TRUE(npcs_query_result);
-  ASSERT_TRUE(npcs_any_result.has_value());
+  ASSERT_HAS_VALUE(npcs_any_result);
   EXPECT_FALSE(npcs_any_result.value()); // NPCs have no weapons
 }
 
@@ -669,7 +669,7 @@ NOLINT_TEST_F(SceneQueryImmediateTest, Any_WithPredicateThrows_ExceptionHandled)
 
   // Assert: Should indicate failure and set error message
   EXPECT_FALSE(query_result);
-  ASSERT_TRUE(query_result.error_message.has_value());
+  ASSERT_HAS_VALUE(query_result.error_message);
   EXPECT_NE(
     query_result.error_message->find("Predicate error"), std::string::npos);
   EXPECT_FALSE(any_result.has_value());
@@ -682,7 +682,7 @@ NOLINT_TEST_F(SceneQueryImmediateTest, Any_WithPredicateThrows_ExceptionHandled)
 NOLINT_TEST_F(SceneQueryImmediateTest, Query_WithEmptyScene_HandlesGracefully)
 {
   // Arrange: Create empty scene
-  scene_->Clear();
+  scene_ = std::make_shared<oxygen::scene::Scene>("empty");
   ASSERT_TRUE(scene_->IsEmpty());
   CreateQuery();
 
@@ -706,11 +706,11 @@ NOLINT_TEST_F(SceneQueryImmediateTest, Query_WithEmptyScene_HandlesGracefully)
   EXPECT_FALSE(find_node_result.has_value());
 
   EXPECT_TRUE(any_query_result);
-  ASSERT_TRUE(any_result.has_value());
+  ASSERT_HAS_VALUE(any_result);
   EXPECT_FALSE(any_result.value());
 
   EXPECT_TRUE(count_query_result);
-  ASSERT_TRUE(count_result.has_value());
+  ASSERT_HAS_VALUE(count_result);
   EXPECT_EQ(count_result.value(), 0U);
 
   EXPECT_TRUE(collect_query_result);
@@ -735,11 +735,11 @@ NOLINT_TEST_F(SceneQueryImmediateTest, Query_WithSingleNodeScene_WorksCorrectly)
 
   // Assert: Should find the single node
   EXPECT_TRUE(find_query_result);
-  ASSERT_TRUE(find_node_result.has_value());
+  ASSERT_HAS_VALUE(find_node_result);
   EXPECT_EQ(find_node_result->GetName(), "Root");
 
   EXPECT_TRUE(count_query_result);
-  ASSERT_TRUE(count_result.has_value());
+  ASSERT_HAS_VALUE(count_result);
   EXPECT_EQ(count_result.value(), 1U);
 }
 
@@ -780,23 +780,22 @@ NOLINT_TEST_F(SceneQueryImmediateTest, Query_WithEmptyScope_TraversesFullScene)
   // Assert: Empty scope should behave exactly like full scene traversal
   EXPECT_TRUE(full_query_result);
   EXPECT_TRUE(empty_scope_query_result);
-  ASSERT_TRUE(full_count_result.has_value());
-  ASSERT_TRUE(empty_scope_count_result.has_value());
+  ASSERT_HAS_VALUE(full_count_result);
+  ASSERT_HAS_VALUE(empty_scope_count_result);
   EXPECT_EQ(empty_scope_count_result.value(), full_count_result.value());
 
   EXPECT_TRUE(collect_query_result);
   EXPECT_TRUE(find_query_result);
   EXPECT_TRUE(any_query_result);
 
-  ASSERT_TRUE(find_node_result.has_value());
+  ASSERT_HAS_VALUE(find_node_result);
   EXPECT_EQ(find_node_result->GetName(), "Player1");
-  ASSERT_TRUE(any_result.has_value());
+  ASSERT_HAS_VALUE(any_result);
   EXPECT_TRUE(any_result.value());
 
   // Should contain nodes from all parts of the hierarchy
   std::vector<std::string> node_names;
-  std::transform(collected_nodes_result.begin(), collected_nodes_result.end(),
-    std::back_inserter(node_names),
+  std::ranges::transform(collected_nodes_result, std::back_inserter(node_names),
     [](const SceneNode& node) { return node.GetName(); });
 
   // Use Google Test container matchers properly

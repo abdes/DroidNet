@@ -68,7 +68,7 @@
 #include <Oxygen/Physics/Vehicle/VehicleDesc.h>
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/PhysicsModule/ScenePhysics.h>
-#include <Oxygen/Scene/Camera/Orthographic.h>
+#include <Oxygen/Scene/Camera/Orthographic.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
@@ -2379,23 +2379,14 @@ void SceneLoaderService::EnsureCameraAndViewport(scene::Scene& scene)
   }
 
   if (!active_camera_.HasCamera()) {
-    auto camera = std::make_unique<scene::PerspectiveCamera>();
-    active_camera_.AttachCamera(std::move(camera));
+    active_camera_.GetCamera<scene::PerspectiveCamera>().Attach();
   }
   // The demo views through its fallback camera like an authored one.
   (void)scene.SetActiveCamera(active_camera_);
 
-  if (auto cam_ref = active_camera_.GetCameraAs<scene::PerspectiveCamera>();
-    cam_ref) {
-    auto& cam = cam_ref->get();
-    cam.SetViewport(viewport);
-    return;
-  }
-
-  if (auto ortho_ref = active_camera_.GetCameraAs<scene::OrthographicCamera>();
-    ortho_ref) {
-    ortho_ref->get().SetViewport(viewport);
-  }
+  active_camera_.VisitCamera([&](auto camera, const auto& /*now*/) -> bool {
+    return camera.SetViewport(viewport);
+  });
 }
 
 void SceneLoaderService::LogSceneHierarchy(const scene::Scene& scene)

@@ -257,8 +257,6 @@ The code departs from this design in these places:
   next one stops for good, the last one starts anew and loses what it knew, and
   its old instance is never told
   ([#237](https://github.com/abdes/DroidNet/issues/237)).
-- **A value that is changed does not reach the instance (I7).** It keeps what it
-  got when it was made ([#238](https://github.com/abdes/DroidNet/issues/238)).
 - **An error in a listener is no diagnostic.** It stands in the log, and those
   who [receive diagnostics](script-diagnostics.md#who-gets-it) hear nothing
   ([#239](https://github.com/abdes/DroidNet/issues/239)).

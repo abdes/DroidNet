@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cmath>
@@ -11,11 +12,13 @@
 #include <cstdint>
 #include <iterator>
 #include <limits>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <utility>
+#include <variant>
 
 #include <lua.h>
 #include <lualib.h>
@@ -25,6 +28,8 @@
 #include <Oxygen/Content/ResourceKey.h>
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/Types/PostProcess.h>
+#include <Oxygen/Scene/EditError.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/Fog.h>
 #include <Oxygen/Scene/Environment/PostProcessVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
@@ -42,6 +47,9 @@
 namespace oxygen::scripting::bindings {
 
 namespace {
+  namespace env = scene::environment;
+  using env::PostProcessVolumeSettings;
+
   auto HasMetatable(
     lua_State* state, const int index, const char* metatable_name) -> bool
   {
@@ -58,952 +66,599 @@ namespace {
   }
 
   constexpr const char* kEnvironmentMetatable = "oxygen.scene.environment";
-  constexpr const char* kFogSystemMetatable = "oxygen.scene.environment.fog";
-  constexpr const char* kSkyAtmosphereMetatable
-    = "oxygen.scene.environment.sky_atmosphere";
-  constexpr const char* kSkyLightMetatable
-    = "oxygen.scene.environment.sky_light";
-  constexpr const char* kSkySphereMetatable
-    = "oxygen.scene.environment.sky_sphere";
-  constexpr const char* kCloudsMetatable = "oxygen.scene.environment.clouds";
-  constexpr const char* kPostProcessMetatable
-    = "oxygen.scene.environment.post_process";
 
-  struct EnvironmentUserdata {
+  //! What scripts get for the environment, and for each of its systems. The
+  //! metatable says which one it is.
+  struct SceneUserdata {
     observer_ptr<scene::Scene> scene_ref;
   };
 
-  struct FogSystemUserdata {
-    observer_ptr<scene::Scene> scene_ref;
-  };
-  struct SkyAtmosphereUserdata {
-    observer_ptr<scene::Scene> scene_ref;
-  };
-  struct SkyLightUserdata {
-    observer_ptr<scene::Scene> scene_ref;
-  };
-  struct SkySphereUserdata {
-    observer_ptr<scene::Scene> scene_ref;
-  };
-  struct CloudsUserdata {
-    observer_ptr<scene::Scene> scene_ref;
-  };
-  struct PostProcessUserdata {
-    observer_ptr<scene::Scene> scene_ref;
-  };
-
-  auto CheckEnvironment(lua_State* state, const int index)
-    -> EnvironmentUserdata*
+  auto PushSceneUserdata(lua_State* state,
+    const observer_ptr<scene::Scene> scene_ref, const char* metatable_name)
+    -> int
   {
-    static EnvironmentUserdata invalid { .scene_ref = nullptr };
-    if (!HasMetatable(state, index, kEnvironmentMetatable)) {
-      return &invalid;
-    }
-    auto* ud = static_cast<EnvironmentUserdata*>(lua_touserdata(state, index));
-    return ud != nullptr ? ud : &invalid;
-  }
-
-  auto CheckFogSystem(lua_State* state, const int index) -> FogSystemUserdata*
-  {
-    static FogSystemUserdata invalid { .scene_ref = nullptr };
-    if (!HasMetatable(state, index, kFogSystemMetatable)) {
-      return &invalid;
-    }
-    auto* ud = static_cast<FogSystemUserdata*>(lua_touserdata(state, index));
-    return ud != nullptr ? ud : &invalid;
-  }
-
-  auto ResolveEnvironment(const observer_ptr<scene::Scene> scene_ref)
-    -> observer_ptr<scene::SceneEnvironment>
-  {
-    if (scene_ref == nullptr) {
-      return nullptr;
-    }
-    return scene_ref->GetEnvironment();
-  }
-
-  auto ResolveFog(const observer_ptr<scene::Scene> scene_ref)
-    -> observer_ptr<scene::environment::Fog>
-  {
-    const auto env = ResolveEnvironment(scene_ref);
-    if (env == nullptr) {
-      return nullptr;
-    }
-    return env->TryGetSystem<scene::environment::Fog>();
-  }
-
-  auto TryGetNumberField(lua_State* state, const int table_index,
-    const char* key, float& out) -> bool
-  {
-    lua_getfield(state, table_index, key);
-    const bool ok = lua_isnumber(state, -1) != 0;
-    if (ok) {
-      out = static_cast<float>(lua_tonumber(state, -1));
-    }
-    lua_pop(state, 1);
-    return ok;
-  }
-
-  auto TryGetBoolField(
-    lua_State* state, const int table_index, const char* key, bool& out) -> bool
-  {
-    lua_getfield(state, table_index, key);
-    const bool ok = lua_isboolean(state, -1) != 0;
-    if (ok) {
-      out = lua_toboolean(state, -1) != 0;
-    }
-    lua_pop(state, 1);
-    return ok;
-  }
-
-  auto TryGetIntegerField(lua_State* state, const int table_index,
-    const char* key, std::uint64_t& out) -> bool
-  {
-    lua_getfield(state, table_index, key);
-    const bool ok = lua_isnumber(state, -1) != 0;
-    if (ok) {
-      out = static_cast<std::uint64_t>(lua_tointeger(state, -1));
-    }
-    lua_pop(state, 1);
-    return ok;
-  }
-
-  template <typename SystemT, typename UserdataT,
-    UserdataT* (*Check)(lua_State*, int)>
-  auto ResolveSystem(lua_State* state) -> observer_ptr<SystemT>
-  {
-    auto* ud = Check(state, 1);
-    const auto env = ResolveEnvironment(ud->scene_ref);
-    if (env == nullptr) {
-      return nullptr;
-    }
-    return env->template TryGetSystem<SystemT>();
-  }
-
-  auto CheckSkyAtmosphere(lua_State* state, const int index)
-    -> SkyAtmosphereUserdata*
-  {
-    static SkyAtmosphereUserdata invalid { .scene_ref = nullptr };
-    if (!HasMetatable(state, index, kSkyAtmosphereMetatable)) {
-      return &invalid;
-    }
-    auto* ud
-      = static_cast<SkyAtmosphereUserdata*>(lua_touserdata(state, index));
-    return ud != nullptr ? ud : &invalid;
-  }
-  auto CheckSkyLight(lua_State* state, const int index) -> SkyLightUserdata*
-  {
-    static SkyLightUserdata invalid { .scene_ref = nullptr };
-    if (!HasMetatable(state, index, kSkyLightMetatable)) {
-      return &invalid;
-    }
-    auto* ud = static_cast<SkyLightUserdata*>(lua_touserdata(state, index));
-    return ud != nullptr ? ud : &invalid;
-  }
-  auto CheckSkySphere(lua_State* state, const int index) -> SkySphereUserdata*
-  {
-    static SkySphereUserdata invalid { .scene_ref = nullptr };
-    if (!HasMetatable(state, index, kSkySphereMetatable)) {
-      return &invalid;
-    }
-    auto* ud = static_cast<SkySphereUserdata*>(lua_touserdata(state, index));
-    return ud != nullptr ? ud : &invalid;
-  }
-  auto CheckClouds(lua_State* state, const int index) -> CloudsUserdata*
-  {
-    static CloudsUserdata invalid { .scene_ref = nullptr };
-    if (!HasMetatable(state, index, kCloudsMetatable)) {
-      return &invalid;
-    }
-    auto* ud = static_cast<CloudsUserdata*>(lua_touserdata(state, index));
-    return ud != nullptr ? ud : &invalid;
-  }
-  auto CheckPostProcess(lua_State* state, const int index)
-    -> PostProcessUserdata*
-  {
-    static PostProcessUserdata invalid { .scene_ref = nullptr };
-    if (!HasMetatable(state, index, kPostProcessMetatable)) {
-      return &invalid;
-    }
-    auto* ud = static_cast<PostProcessUserdata*>(lua_touserdata(state, index));
-    return ud != nullptr ? ud : &invalid;
-  }
-
-  template <typename UserdataT>
-  auto PushSystemUserdata(lua_State* state,
-    observer_ptr<scene::Scene> scene_ref, const char* metatable_name) -> int
-  {
-    void* data = lua_newuserdata(state, sizeof(UserdataT));
-    new (data) UserdataT { .scene_ref = scene_ref };
+    void* data = lua_newuserdata(state, sizeof(SceneUserdata));
+    new (data) SceneUserdata { .scene_ref = scene_ref };
     luaL_getmetatable(state, metatable_name);
     lua_setmetatable(state, -2);
     return 1;
   }
 
+  //! The scene of the first argument, or null when that is another thing.
+  auto SceneOf(lua_State* state, const char* metatable_name)
+    -> observer_ptr<scene::Scene>
+  {
+    if (!HasMetatable(state, 1, metatable_name)) {
+      return nullptr;
+    }
+    return static_cast<const SceneUserdata*>(lua_touserdata(state, 1))
+      ->scene_ref;
+  }
+
+  auto ReturnNil(lua_State* state) -> int
+  {
+    lua_pushnil(state);
+    return 1;
+  }
+
+  auto ReturnBoolean(lua_State* state, const bool value) -> int
+  {
+    lua_pushboolean(state, value ? 1 : 0);
+    return 1;
+  }
+
+  //=== Systems ===-----------------------------------------------------------//
+
+  //! What scripts call a system, and how the scene changes it.
+  template <typename System> struct Scripted;
+  template <> struct Scripted<env::Fog> {
+    static constexpr const char* kName = "fog";
+    static constexpr const char* kMetatable = "oxygen.scene.environment.fog";
+    static auto Edit(scene::Scene& scene) { return scene.GetFog(); }
+  };
+  template <> struct Scripted<env::SkyAtmosphere> {
+    static constexpr const char* kName = "sky_atmosphere";
+    static constexpr const char* kMetatable
+      = "oxygen.scene.environment.sky_atmosphere";
+    static auto Edit(scene::Scene& scene) { return scene.GetSkyAtmosphere(); }
+  };
+  template <> struct Scripted<env::SkyLight> {
+    static constexpr const char* kName = "sky_light";
+    static constexpr const char* kMetatable
+      = "oxygen.scene.environment.sky_light";
+    static auto Edit(scene::Scene& scene) { return scene.GetSkyLight(); }
+  };
+  template <> struct Scripted<env::SkySphere> {
+    static constexpr const char* kName = "sky_sphere";
+    static constexpr const char* kMetatable
+      = "oxygen.scene.environment.sky_sphere";
+    static auto Edit(scene::Scene& scene) { return scene.GetSkySphere(); }
+  };
+  template <> struct Scripted<env::VolumetricClouds> {
+    static constexpr const char* kName = "clouds";
+    static constexpr const char* kMetatable = "oxygen.scene.environment.clouds";
+    static auto Edit(scene::Scene& scene)
+    {
+      return scene.GetVolumetricClouds();
+    }
+  };
+  template <> struct Scripted<env::PostProcessVolume> {
+    static constexpr const char* kName = "post_process";
+    static constexpr const char* kMetatable
+      = "oxygen.scene.environment.post_process";
+    static auto Edit(scene::Scene& scene)
+    {
+      return scene.GetPostProcessVolume();
+    }
+  };
+
+  //! Asks \p visit for each system that scripts know, until one says true.
+  template <typename Visit> auto AnySystem(const Visit& visit) -> bool
+  {
+    return visit.template operator()<env::Fog>()
+      || visit.template operator()<env::SkyAtmosphere>()
+      || visit.template operator()<env::SkyLight>()
+      || visit.template operator()<env::SkySphere>()
+      || visit.template operator()<env::VolumetricClouds>()
+      || visit.template operator()<env::PostProcessVolume>();
+  }
+
+  template <typename System>
+  auto FindSystem(const observer_ptr<scene::Scene> scene_ref)
+    -> observer_ptr<const System>
+  {
+    const auto environment
+      = scene_ref != nullptr ? scene_ref->GetEnvironment() : nullptr;
+    return environment != nullptr ? environment->TryGetSystem<System>()
+                                  : nullptr;
+  }
+
+  //! The second argument, when it is a string.
+  auto SystemNameArgument(lua_State* state) -> std::string_view
+  {
+    size_t length = 0;
+    const char* const name = lua_tolstring(state, 2, &length);
+    return name != nullptr ? std::string_view { name, length }
+                           : std::string_view {};
+  }
+
   auto EnvironmentSystems(lua_State* state) -> int
   {
-    auto* env_ud = CheckEnvironment(state, 1);
-    const auto env = ResolveEnvironment(env_ud->scene_ref);
+    const auto scene_ref = SceneOf(state, kEnvironmentMetatable);
     lua_newtable(state);
-    if (env == nullptr) {
-      return 1;
-    }
-
-    int idx = 1;
-    if (env->HasSystem<scene::environment::Fog>()) {
-      lua_pushliteral(state, "fog");
-      lua_rawseti(state, -2, idx++);
-    }
-    if (env->HasSystem<scene::environment::SkyAtmosphere>()) {
-      lua_pushliteral(state, "sky_atmosphere");
-      lua_rawseti(state, -2, idx++);
-    }
-    if (env->HasSystem<scene::environment::SkyLight>()) {
-      lua_pushliteral(state, "sky_light");
-      lua_rawseti(state, -2, idx++);
-    }
-    if (env->HasSystem<scene::environment::SkySphere>()) {
-      lua_pushliteral(state, "sky_sphere");
-      lua_rawseti(state, -2, idx++);
-    }
-    if (env->HasSystem<scene::environment::VolumetricClouds>()) {
-      lua_pushliteral(state, "clouds");
-      lua_rawseti(state, -2, idx++);
-    }
-    if (env->HasSystem<scene::environment::PostProcessVolume>()) {
-      lua_pushliteral(state, "post_process");
-      lua_rawseti(state, -2, idx++);
-    }
+    int index = 1;
+    AnySystem([&]<typename System> -> bool {
+      if (FindSystem<System>(scene_ref) != nullptr) {
+        lua_pushstring(state, Scripted<System>::kName);
+        lua_rawseti(state, -2, index++);
+      }
+      return false; // on to the next
+    });
     return 1;
   }
 
   auto EnvironmentHasSystem(lua_State* state) -> int
   {
-    auto* env_ud = CheckEnvironment(state, 1);
-    size_t len = 0;
-    const char* name_ptr = lua_tolstring(state, 2, &len);
-    if (name_ptr == nullptr) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    const std::string_view name(name_ptr, len);
-    const auto env = ResolveEnvironment(env_ud->scene_ref);
-    if (env == nullptr) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-
-    if (name == "fog") {
-      lua_pushboolean(state, env->HasSystem<scene::environment::Fog>() ? 1 : 0);
-      return 1;
-    }
-    if (name == "sky_atmosphere") {
-      lua_pushboolean(
-        state, env->HasSystem<scene::environment::SkyAtmosphere>() ? 1 : 0);
-      return 1;
-    }
-    if (name == "sky_light") {
-      lua_pushboolean(
-        state, env->HasSystem<scene::environment::SkyLight>() ? 1 : 0);
-      return 1;
-    }
-    if (name == "sky_sphere") {
-      lua_pushboolean(
-        state, env->HasSystem<scene::environment::SkySphere>() ? 1 : 0);
-      return 1;
-    }
-    if (name == "clouds") {
-      lua_pushboolean(
-        state, env->HasSystem<scene::environment::VolumetricClouds>() ? 1 : 0);
-      return 1;
-    }
-    if (name == "post_process") {
-      lua_pushboolean(
-        state, env->HasSystem<scene::environment::PostProcessVolume>() ? 1 : 0);
-      return 1;
-    }
-    lua_pushboolean(state, 0);
-    return 1;
+    const auto scene_ref = SceneOf(state, kEnvironmentMetatable);
+    const auto name = SystemNameArgument(state);
+    return ReturnBoolean(state, AnySystem([&]<typename System> -> bool {
+      return name == Scripted<System>::kName
+        && FindSystem<System>(scene_ref) != nullptr;
+    }));
   }
 
   auto EnvironmentRemoveSystem(lua_State* state) -> int
   {
-    auto* env_ud = CheckEnvironment(state, 1);
-    size_t len = 0;
-    const char* name_ptr = lua_tolstring(state, 2, &len);
-    if (name_ptr == nullptr) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    const std::string_view name(name_ptr, len);
-    const auto env = ResolveEnvironment(env_ud->scene_ref);
-    if (env == nullptr) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-
-    if (name == "fog") {
-      const bool had = env->HasSystem<scene::environment::Fog>();
-      if (had) {
-        env->RemoveSystem<scene::environment::Fog>();
-      }
-      lua_pushboolean(state, had ? 1 : 0);
-      return 1;
-    }
-    if (name == "sky_atmosphere") {
-      const bool had = env->HasSystem<scene::environment::SkyAtmosphere>();
-      if (had) {
-        env->RemoveSystem<scene::environment::SkyAtmosphere>();
-      }
-      lua_pushboolean(state, had ? 1 : 0);
-      return 1;
-    }
-    if (name == "sky_light") {
-      const bool had = env->HasSystem<scene::environment::SkyLight>();
-      if (had) {
-        env->RemoveSystem<scene::environment::SkyLight>();
-      }
-      lua_pushboolean(state, had ? 1 : 0);
-      return 1;
-    }
-    if (name == "sky_sphere") {
-      const bool had = env->HasSystem<scene::environment::SkySphere>();
-      if (had) {
-        env->RemoveSystem<scene::environment::SkySphere>();
-      }
-      lua_pushboolean(state, had ? 1 : 0);
-      return 1;
-    }
-    if (name == "clouds") {
-      const bool had = env->HasSystem<scene::environment::VolumetricClouds>();
-      if (had) {
-        env->RemoveSystem<scene::environment::VolumetricClouds>();
-      }
-      lua_pushboolean(state, had ? 1 : 0);
-      return 1;
-    }
-    if (name == "post_process") {
-      const bool had = env->HasSystem<scene::environment::PostProcessVolume>();
-      if (had) {
-        env->RemoveSystem<scene::environment::PostProcessVolume>();
-      }
-      lua_pushboolean(state, had ? 1 : 0);
-      return 1;
-    }
-    lua_pushboolean(state, 0);
-    return 1;
+    const auto scene_ref = SceneOf(state, kEnvironmentMetatable);
+    const auto name = SystemNameArgument(state);
+    return ReturnBoolean(
+      state, scene_ref != nullptr && AnySystem([&]<typename System> -> bool {
+        return name == Scripted<System>::kName
+          && Scripted<System>::Edit(*scene_ref).Detach();
+      }));
   }
 
-  auto EnvironmentEnsureFog(lua_State* state) -> int
+  template <typename System> auto GetSystem(lua_State* state) -> int
   {
-    auto* env_ud = CheckEnvironment(state, 1);
-    auto env = ResolveEnvironment(env_ud->scene_ref);
-    if (env == nullptr) {
-      lua_pushnil(state);
-      return 1;
+    const auto scene_ref = SceneOf(state, kEnvironmentMetatable);
+    if (FindSystem<System>(scene_ref) == nullptr) {
+      return ReturnNil(state);
     }
-    if (!env->HasSystem<scene::environment::Fog>()) {
-      (void)env->AddSystem<scene::environment::Fog>();
-    }
-    return PushSystemUserdata<FogSystemUserdata>(
-      state, env_ud->scene_ref, kFogSystemMetatable);
+    return PushSceneUserdata(state, scene_ref, Scripted<System>::kMetatable);
   }
 
-  auto EnvironmentGetFog(lua_State* state) -> int
+  template <typename System> auto EnsureSystem(lua_State* state) -> int
   {
-    auto* env_ud = CheckEnvironment(state, 1);
-    const auto fog = ResolveFog(env_ud->scene_ref);
-    if (fog == nullptr) {
-      lua_pushnil(state);
-      return 1;
+    const auto scene_ref = SceneOf(state, kEnvironmentMetatable);
+    if (scene_ref != nullptr && FindSystem<System>(scene_ref) == nullptr) {
+      Scripted<System>::Edit(*scene_ref).Attach();
     }
-    return PushSystemUserdata<FogSystemUserdata>(
-      state, env_ud->scene_ref, kFogSystemMetatable);
+    return GetSystem<System>(state);
   }
 
-  template <typename T, typename UserdataT>
-  auto EnsureSystem(lua_State* state, const char* metatable) -> int
-  {
-    auto* env_ud = CheckEnvironment(state, 1);
-    auto env = ResolveEnvironment(env_ud->scene_ref);
-    if (env == nullptr) {
-      lua_pushnil(state);
-      return 1;
-    }
-    if (!env->HasSystem<T>()) {
-      (void)env->AddSystem<T>();
-    }
-    return PushSystemUserdata<UserdataT>(state, env_ud->scene_ref, metatable);
-  }
-
-  template <typename T, typename UserdataT>
-  auto GetSystem(lua_State* state, const char* metatable) -> int
-  {
-    auto* env_ud = CheckEnvironment(state, 1);
-    const auto env = ResolveEnvironment(env_ud->scene_ref);
-    if ((env == nullptr) || !env->HasSystem<T>()) {
-      lua_pushnil(state);
-      return 1;
-    }
-    return PushSystemUserdata<UserdataT>(state, env_ud->scene_ref, metatable);
-  }
-
-  auto EnvironmentEnsureSkyAtmosphere(lua_State* state) -> int
-  {
-    return EnsureSystem<scene::environment::SkyAtmosphere,
-      SkyAtmosphereUserdata>(state, kSkyAtmosphereMetatable);
-  }
-  auto EnvironmentGetSkyAtmosphere(lua_State* state) -> int
-  {
-    return GetSystem<scene::environment::SkyAtmosphere, SkyAtmosphereUserdata>(
-      state, kSkyAtmosphereMetatable);
-  }
-  auto EnvironmentEnsureSkyLight(lua_State* state) -> int
-  {
-    return EnsureSystem<scene::environment::SkyLight, SkyLightUserdata>(
-      state, kSkyLightMetatable);
-  }
-  auto EnvironmentGetSkyLight(lua_State* state) -> int
-  {
-    return GetSystem<scene::environment::SkyLight, SkyLightUserdata>(
-      state, kSkyLightMetatable);
-  }
-  auto EnvironmentEnsureSkySphere(lua_State* state) -> int
-  {
-    return EnsureSystem<scene::environment::SkySphere, SkySphereUserdata>(
-      state, kSkySphereMetatable);
-  }
-  auto EnvironmentGetSkySphere(lua_State* state) -> int
-  {
-    return GetSystem<scene::environment::SkySphere, SkySphereUserdata>(
-      state, kSkySphereMetatable);
-  }
-  auto EnvironmentEnsureClouds(lua_State* state) -> int
-  {
-    return EnsureSystem<scene::environment::VolumetricClouds, CloudsUserdata>(
-      state, kCloudsMetatable);
-  }
-  auto EnvironmentGetClouds(lua_State* state) -> int
-  {
-    return GetSystem<scene::environment::VolumetricClouds, CloudsUserdata>(
-      state, kCloudsMetatable);
-  }
-  auto EnvironmentEnsurePostProcess(lua_State* state) -> int
-  {
-    return EnsureSystem<scene::environment::PostProcessVolume,
-      PostProcessUserdata>(state, kPostProcessMetatable);
-  }
-  auto EnvironmentGetPostProcess(lua_State* state) -> int
-  {
-    return GetSystem<scene::environment::PostProcessVolume,
-      PostProcessUserdata>(state, kPostProcessMetatable);
-  }
+  //=== Fog ===---------------------------------------------------------------//
 
   auto FogGetModel(lua_State* state) -> int
   {
-    auto* fog_ud = CheckFogSystem(state, 1);
-    const auto fog = ResolveFog(fog_ud->scene_ref);
+    const auto fog
+      = FindSystem<env::Fog>(SceneOf(state, Scripted<env::Fog>::kMetatable));
     if (fog == nullptr) {
-      lua_pushnil(state);
-      return 1;
+      return ReturnNil(state);
     }
-    switch (fog->GetModel()) {
-    case scene::environment::FogModel::kExponentialHeight:
-      lua_pushliteral(state, "exponential_height");
-      break;
-    case scene::environment::FogModel::kVolumetric:
-      lua_pushliteral(state, "volumetric");
-      break;
-    default:
-      lua_pushnil(state);
-      break;
-    }
+    lua_pushstring(state,
+      fog->GetModel() == env::FogModel::kVolumetric ? "volumetric"
+                                                    : "exponential_height");
     return 1;
   }
 
   auto FogSetModel(lua_State* state) -> int
   {
-    auto* fog_ud = CheckFogSystem(state, 1);
-    size_t len = 0;
-    const char* v_ptr = lua_tolstring(state, 2, &len);
-    if (v_ptr == nullptr) {
-      lua_pushboolean(state, 0);
-      return 1;
+    const auto scene_ref = SceneOf(state, Scripted<env::Fog>::kMetatable);
+    const auto model = SystemNameArgument(state);
+    const bool volumetric = model == "volumetric";
+    if (scene_ref == nullptr
+      || (!volumetric && model != "exponential_height")) {
+      return ReturnBoolean(state, false);
     }
-    const std::string_view v(v_ptr, len);
-    const auto fog = ResolveFog(fog_ud->scene_ref);
-    if (fog == nullptr) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    if (v == "exponential_height") {
-      fog->SetModel(scene::environment::FogModel::kExponentialHeight);
-      lua_pushboolean(state, 1);
-      return 1;
-    }
-    if (v == "volumetric") {
-      fog->SetModel(scene::environment::FogModel::kVolumetric);
-      lua_pushboolean(state, 1);
-      return 1;
-    }
-    lua_pushboolean(state, 0);
-    return 1;
+    return ReturnBoolean(state,
+      scene_ref->GetFog().SetModel(volumetric
+          ? env::FogModel::kVolumetric
+          : env::FogModel::kExponentialHeight));
   }
 
   template <auto Getter> auto FogGetFloat(lua_State* state) -> int
   {
-    auto* fog_ud = CheckFogSystem(state, 1);
-    const auto fog = ResolveFog(fog_ud->scene_ref);
+    const auto fog
+      = FindSystem<env::Fog>(SceneOf(state, Scripted<env::Fog>::kMetatable));
     if (fog == nullptr) {
-      lua_pushnil(state);
-      return 1;
+      return ReturnNil(state);
     }
-    lua_pushnumber(state, (fog.get()->*Getter)());
+    lua_pushnumber(state, ((*fog).*Getter)());
     return 1;
   }
 
   template <auto Setter> auto FogSetFloat(lua_State* state) -> int
   {
-    auto* fog_ud = CheckFogSystem(state, 1);
-    const auto fog = ResolveFog(fog_ud->scene_ref);
-    if (fog == nullptr) {
-      lua_pushboolean(state, 0);
-      return 1;
+    const auto scene_ref = SceneOf(state, Scripted<env::Fog>::kMetatable);
+    if (scene_ref == nullptr || lua_isnumber(state, 2) == 0) {
+      return ReturnBoolean(state, false);
     }
-    if (lua_isnumber(state, 2) == 0) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    const auto v = static_cast<float>(lua_tonumber(state, 2));
-    (fog.get()->*Setter)(v);
-    lua_pushboolean(state, 1);
-    return 1;
+    auto fog = scene_ref->GetFog();
+    return ReturnBoolean(state,
+      (fog.*Setter)(static_cast<float>(lua_tonumber(state, 2)), nullptr));
   }
 
   auto FogGetSingleScatteringAlbedoRgb(lua_State* state) -> int
   {
-    auto* fog_ud = CheckFogSystem(state, 1);
-    const auto fog = ResolveFog(fog_ud->scene_ref);
+    const auto fog
+      = FindSystem<env::Fog>(SceneOf(state, Scripted<env::Fog>::kMetatable));
     if (fog == nullptr) {
-      lua_pushnil(state);
-      return 1;
+      return ReturnNil(state);
     }
     return PushVec3(state, fog->GetSingleScatteringAlbedoRgb());
   }
 
   auto FogSetSingleScatteringAlbedoRgb(lua_State* state) -> int
   {
-    auto* fog_ud = CheckFogSystem(state, 1);
-    const auto fog = ResolveFog(fog_ud->scene_ref);
-    if (fog == nullptr) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    Vec3 value {};
-    if (!TryCheckVec3(state, 2, value)) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    fog->SetSingleScatteringAlbedoRgb(value);
-    lua_pushboolean(state, 1);
-    return 1;
+    const auto scene_ref = SceneOf(state, Scripted<env::Fog>::kMetatable);
+    Vec3 albedo {};
+    return ReturnBoolean(state,
+      scene_ref != nullptr && TryCheckVec3(state, 2, albedo)
+        && scene_ref->GetFog().SetSingleScatteringAlbedoRgb(albedo));
   }
 
-  auto SkyAtmosphereGet(lua_State* state) -> int
+  //=== Systems that are read and set as a table ===--------------------------//
+
+  //! A setting that has the same type in a script.
+  template <typename Settings> struct SettingField {
+    const char* name;
+    std::variant<float Settings::*, bool Settings::*, Vec3 Settings::*> member;
+  };
+
+  auto PushValue(lua_State* state, const float value) -> void
   {
-    const auto system = ResolveSystem<scene::environment::SkyAtmosphere,
-      SkyAtmosphereUserdata, CheckSkyAtmosphere>(state);
-    if (system == nullptr) {
-      lua_pushnil(state);
-      return 1;
+    lua_pushnumber(state, value);
+  }
+  auto PushValue(lua_State* state, const bool value) -> void
+  {
+    lua_pushboolean(state, value ? 1 : 0);
+  }
+  auto PushValue(lua_State* state, const Vec3& value) -> void
+  {
+    PushVec3(state, value);
+  }
+
+  // Each takes over what is on top of the stack, when it has the right type.
+  auto ReadValue(lua_State* state, float& value) -> void
+  {
+    if (lua_isnumber(state, -1) != 0) {
+      value = static_cast<float>(lua_tonumber(state, -1));
     }
-    lua_createtable(state, 0, 16);
-    lua_pushinteger(
-      state, static_cast<lua_Integer>(system->GetTransformMode()));
+  }
+  auto ReadValue(lua_State* state, bool& value) -> void
+  {
+    if (lua_isboolean(state, -1)) {
+      value = lua_toboolean(state, -1) != 0;
+    }
+  }
+  auto ReadValue(lua_State* state, Vec3& value) -> void
+  {
+    static_cast<void>(TryCheckVec3(state, -1, value));
+  }
+
+  template <typename Settings>
+  auto PushFields(lua_State* state, const Settings& settings,
+    const std::span<const SettingField<Settings>> fields) -> void
+  {
+    for (const auto& field : fields) {
+      std::visit(
+        [&](const auto member) -> void { PushValue(state, settings.*member); },
+        field.member);
+      lua_setfield(state, -2, field.name);
+    }
+  }
+
+  template <typename Settings>
+  auto ReadFields(lua_State* state, Settings& settings,
+    const std::span<const SettingField<Settings>> fields) -> void
+  {
+    for (const auto& field : fields) {
+      lua_getfield(state, 2, field.name);
+      std::visit(
+        [&](const auto member) -> void { ReadValue(state, settings.*member); },
+        field.member);
+      lua_pop(state, 1);
+    }
+  }
+
+  constexpr auto kFieldsOfSkyAtmosphere
+    = std::to_array<SettingField<env::SkyAtmosphereSettings>>({
+      {
+        .name = "planet_radius_meters",
+        .member = &env::SkyAtmosphereSettings::planet_radius_m,
+      },
+      {
+        .name = "atmosphere_height_meters",
+        .member = &env::SkyAtmosphereSettings::atmosphere_height_m,
+      },
+      {
+        .name = "planet_anchor_world_position",
+        .member = &env::SkyAtmosphereSettings::planet_anchor_position_ws,
+      },
+      {
+        .name = "ground_albedo_rgb",
+        .member = &env::SkyAtmosphereSettings::ground_albedo_rgb,
+      },
+      {
+        .name = "rayleigh_scattering_rgb",
+        .member = &env::SkyAtmosphereSettings::rayleigh_scattering_rgb,
+      },
+      {
+        .name = "rayleigh_scale_height_meters",
+        .member = &env::SkyAtmosphereSettings::rayleigh_scale_height_m,
+      },
+      {
+        .name = "mie_scattering_rgb",
+        .member = &env::SkyAtmosphereSettings::mie_scattering_rgb,
+      },
+      {
+        .name = "mie_scale_height_meters",
+        .member = &env::SkyAtmosphereSettings::mie_scale_height_m,
+      },
+      {
+        .name = "mie_absorption_rgb",
+        .member = &env::SkyAtmosphereSettings::mie_absorption_rgb,
+      },
+      {
+        .name = "mie_anisotropy",
+        .member = &env::SkyAtmosphereSettings::mie_anisotropy,
+      },
+      {
+        .name = "ozone_absorption_rgb",
+        .member = &env::SkyAtmosphereSettings::ozone_absorption_rgb,
+      },
+      {
+        .name = "multi_scattering_factor",
+        .member = &env::SkyAtmosphereSettings::multi_scattering_factor,
+      },
+      {
+        .name = "sun_disk_enabled",
+        .member = &env::SkyAtmosphereSettings::sun_disk_enabled,
+      },
+      {
+        .name = "aerial_perspective_distance_scale",
+        .member
+        = &env::SkyAtmosphereSettings::aerial_perspective_distance_scale,
+      },
+      {
+        .name = "aerial_scattering_strength",
+        .member = &env::SkyAtmosphereSettings::aerial_scattering_strength,
+      },
+    });
+  constexpr auto kFieldsOfSkyLight
+    = std::to_array<SettingField<env::SkyLightSettings>>({
+      {
+        .name = "intensity_mul",
+        .member = &env::SkyLightSettings::intensity_mul,
+      },
+      { .name = "tint_rgb", .member = &env::SkyLightSettings::tint_rgb },
+      {
+        .name = "diffuse_intensity",
+        .member = &env::SkyLightSettings::diffuse_intensity,
+      },
+      {
+        .name = "specular_intensity",
+        .member = &env::SkyLightSettings::specular_intensity,
+      },
+      {
+        .name = "illuminance_lux",
+        .member = &env::SkyLightSettings::illuminance_lux,
+      },
+    });
+  constexpr auto kFieldsOfSkySphere
+    = std::to_array<SettingField<env::SkySphereSettings>>({
+      {
+        .name = "solid_color_rgb",
+        .member = &env::SkySphereSettings::solid_color_rgb,
+      },
+      { .name = "intensity", .member = &env::SkySphereSettings::intensity },
+      {
+        .name = "rotation_radians",
+        .member = &env::SkySphereSettings::rotation_radians,
+      },
+      {
+        .name = "illuminance_lux",
+        .member = &env::SkySphereSettings::illuminance_lux,
+      },
+      { .name = "tint_rgb", .member = &env::SkySphereSettings::tint_rgb },
+    });
+  constexpr auto kFieldsOfVolumetricClouds
+    = std::to_array<SettingField<env::VolumetricCloudsSettings>>({
+      {
+        .name = "base_altitude_meters",
+        .member = &env::VolumetricCloudsSettings::base_altitude_m,
+      },
+      {
+        .name = "layer_thickness_meters",
+        .member = &env::VolumetricCloudsSettings::layer_thickness_m,
+      },
+      {
+        .name = "coverage",
+        .member = &env::VolumetricCloudsSettings::coverage,
+      },
+      {
+        .name = "extinction_sigma_t_per_meter",
+        .member = &env::VolumetricCloudsSettings::extinction_sigma_t_per_m,
+      },
+      {
+        .name = "single_scattering_albedo_rgb",
+        .member = &env::VolumetricCloudsSettings::single_scattering_albedo_rgb,
+      },
+      {
+        .name = "phase_anisotropy",
+        .member = &env::VolumetricCloudsSettings::phase_g,
+      },
+      {
+        .name = "wind_direction_ws",
+        .member = &env::VolumetricCloudsSettings::wind_dir_ws,
+      },
+      {
+        .name = "wind_speed_mps",
+        .member = &env::VolumetricCloudsSettings::wind_speed_mps,
+      },
+      {
+        .name = "shadow_strength",
+        .member = &env::VolumetricCloudsSettings::shadow_strength,
+      },
+    });
+
+  auto ReadIntegerField(lua_State* state, const char* name)
+    -> std::optional<std::uint64_t>
+  {
+    lua_getfield(state, 2, name);
+    auto value = std::optional<std::uint64_t> {};
+    if (lua_isnumber(state, -1) != 0) {
+      value = static_cast<std::uint64_t>(lua_tointeger(state, -1));
+    }
+    lua_pop(state, 1);
+    return value;
+  }
+
+  auto PushSettings(
+    lua_State* state, const env::SkyAtmosphereSettings& settings) -> void
+  {
+    PushFields<env::SkyAtmosphereSettings>(
+      state, settings, kFieldsOfSkyAtmosphere);
+    lua_pushinteger(state, static_cast<lua_Integer>(settings.transform_mode));
     lua_setfield(state, -2, "transform_mode");
-    lua_pushnumber(state, system->GetPlanetRadiusMeters());
-    lua_setfield(state, -2, "planet_radius_meters");
-    lua_pushnumber(state, system->GetAtmosphereHeightMeters());
-    lua_setfield(state, -2, "atmosphere_height_meters");
-    PushVec3(state, system->GetPlanetAnchorWorldPosition());
-    lua_setfield(state, -2, "planet_anchor_world_position");
-    PushVec3(state, system->GetGroundAlbedoRgb());
-    lua_setfield(state, -2, "ground_albedo_rgb");
-    PushVec3(state, system->GetRayleighScatteringRgb());
-    lua_setfield(state, -2, "rayleigh_scattering_rgb");
-    lua_pushnumber(state, system->GetRayleighScaleHeightMeters());
-    lua_setfield(state, -2, "rayleigh_scale_height_meters");
-    PushVec3(state, system->GetMieScatteringRgb());
-    lua_setfield(state, -2, "mie_scattering_rgb");
-    lua_pushnumber(state, system->GetMieScaleHeightMeters());
-    lua_setfield(state, -2, "mie_scale_height_meters");
-    PushVec3(state, system->GetMieAbsorptionRgb());
-    lua_setfield(state, -2, "mie_absorption_rgb");
-    lua_pushnumber(state, system->GetMieAnisotropy());
-    lua_setfield(state, -2, "mie_anisotropy");
-    PushVec3(state, system->GetAbsorptionRgb());
-    lua_setfield(state, -2, "ozone_absorption_rgb");
-    lua_pushnumber(state, system->GetMultiScatteringFactor());
-    lua_setfield(state, -2, "multi_scattering_factor");
-    lua_pushboolean(state, system->GetSunDiskEnabled() ? 1 : 0);
-    lua_setfield(state, -2, "sun_disk_enabled");
-    lua_pushnumber(state, system->GetAerialPerspectiveDistanceScale());
-    lua_setfield(state, -2, "aerial_perspective_distance_scale");
-    lua_pushnumber(state, system->GetAerialScatteringStrength());
-    lua_setfield(state, -2, "aerial_scattering_strength");
-    return 1;
+  }
+  auto ReadSettings(lua_State* state, env::SkyAtmosphereSettings& settings)
+    -> void
+  {
+    ReadFields<env::SkyAtmosphereSettings>(
+      state, settings, kFieldsOfSkyAtmosphere);
+    if (const auto mode = ReadIntegerField(state, "transform_mode")) {
+      constexpr std::uint64_t kNoMode
+        = std::numeric_limits<std::uint8_t>::max();
+      settings.transform_mode = static_cast<env::SkyAtmosphereTransformMode>(
+        std::min(*mode, kNoMode));
+    }
   }
 
-  auto SkyAtmosphereSet(lua_State* state) -> int
+  //! What the sky light and the sky sphere have in common: a source with a
+  //! name, and a cubemap.
+  template <typename Settings, typename Source>
+  auto PushSource(lua_State* state, const Settings& settings,
+    const std::array<std::pair<std::string_view, Source>, 2>& names) -> void
   {
-    const auto system = ResolveSystem<scene::environment::SkyAtmosphere,
-      SkyAtmosphereUserdata, CheckSkyAtmosphere>(state);
-    if (system == nullptr) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    if (lua_type(state, 2) != LUA_TTABLE) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    float fv = 0.0F;
-    bool bv = false;
-    Vec3 vv {};
-    uint64_t iv = 0;
-    if (TryGetIntegerField(state, 2, "transform_mode", iv)) {
-      system->SetTransformMode(
-        static_cast<scene::environment::SkyAtmosphereTransformMode>(iv));
-    }
-    if (TryGetNumberField(state, 2, "planet_radius_meters", fv)) {
-      system->SetPlanetRadiusMeters(fv);
-    }
-    if (TryGetNumberField(state, 2, "atmosphere_height_meters", fv)) {
-      system->SetAtmosphereHeightMeters(fv);
-    }
-    lua_getfield(state, 2, "planet_anchor_world_position");
-    if (lua_isvector(state, -1) != 0) {
-      if (TryCheckVec3(state, -1, vv)) {
-        system->SetPlanetAnchorWorldPosition(vv);
-      }
-    }
-    lua_pop(state, 1);
-    lua_getfield(state, 2, "ground_albedo_rgb");
-    if (lua_isvector(state, -1) != 0) {
-      if (TryCheckVec3(state, -1, vv)) {
-        system->SetGroundAlbedoRgb(vv);
-      }
-    }
-    lua_pop(state, 1);
-    lua_getfield(state, 2, "rayleigh_scattering_rgb");
-    if (lua_isvector(state, -1) != 0) {
-      if (TryCheckVec3(state, -1, vv)) {
-        system->SetRayleighScatteringRgb(vv);
-      }
-    }
-    lua_pop(state, 1);
-    if (TryGetNumberField(state, 2, "rayleigh_scale_height_meters", fv)) {
-      system->SetRayleighScaleHeightMeters(fv);
-    }
-    lua_getfield(state, 2, "mie_scattering_rgb");
-    if (lua_isvector(state, -1) != 0) {
-      if (TryCheckVec3(state, -1, vv)) {
-        system->SetMieScatteringRgb(vv);
-      }
-    }
-    lua_pop(state, 1);
-    if (TryGetNumberField(state, 2, "mie_scale_height_meters", fv)) {
-      system->SetMieScaleHeightMeters(fv);
-    }
-    lua_getfield(state, 2, "mie_absorption_rgb");
-    if (lua_isvector(state, -1) != 0) {
-      if (TryCheckVec3(state, -1, vv)) {
-        system->SetMieAbsorptionRgb(vv);
-      }
-    }
-    lua_pop(state, 1);
-    if (TryGetNumberField(state, 2, "mie_anisotropy", fv)) {
-      system->SetMieAnisotropy(fv);
-    }
-    lua_getfield(state, 2, "ozone_absorption_rgb");
-    if (lua_isvector(state, -1) != 0) {
-      if (TryCheckVec3(state, -1, vv)) {
-        system->SetOzoneAbsorptionRgb(vv);
-      }
-    }
-    lua_pop(state, 1);
-    if (TryGetNumberField(state, 2, "multi_scattering_factor", fv)) {
-      system->SetMultiScatteringFactor(fv);
-    }
-    if (TryGetBoolField(state, 2, "sun_disk_enabled", bv)) {
-      system->SetSunDiskEnabled(bv);
-    }
-    if (TryGetNumberField(state, 2, "aerial_perspective_distance_scale", fv)) {
-      system->SetAerialPerspectiveDistanceScale(fv);
-    }
-    if (TryGetNumberField(state, 2, "aerial_scattering_strength", fv)) {
-      system->SetAerialScatteringStrength(fv);
-    }
-    lua_pushboolean(state, 1);
-    return 1;
-  }
-
-  auto SkyLightGet(lua_State* state) -> int
-  {
-    const auto system = ResolveSystem<scene::environment::SkyLight,
-      SkyLightUserdata, CheckSkyLight>(state);
-    if (system == nullptr) {
-      lua_pushnil(state);
-      return 1;
-    }
-    lua_createtable(state, 0, 7);
-    const char* source_name = system->GetSource()
-        == scene::environment::SkyLightSource::kCapturedScene
-      ? "captured_scene"
-      : "specified_cubemap";
-    lua_pushstring(state, source_name);
+    const auto& name = settings.source == names.front().second
+      ? names.front().first
+      : names.back().first;
+    lua_pushlstring(state, name.data(), name.size());
     lua_setfield(state, -2, "source");
     lua_pushinteger(
-      state, static_cast<lua_Integer>(system->GetCubemapResource().get()));
+      state, static_cast<lua_Integer>(settings.cubemap_resource.get()));
     lua_setfield(state, -2, "cubemap_resource_key");
-    lua_pushnumber(state, system->GetIntensityMul());
-    lua_setfield(state, -2, "intensity_mul");
-    PushVec3(state, system->GetTintRgb());
-    lua_setfield(state, -2, "tint_rgb");
-    lua_pushnumber(state, system->GetDiffuseIntensity());
-    lua_setfield(state, -2, "diffuse_intensity");
-    lua_pushnumber(state, system->GetSpecularIntensity());
-    lua_setfield(state, -2, "specular_intensity");
-    lua_pushnumber(state, system->GetIlluminanceLux());
-    lua_setfield(state, -2, "illuminance_lux");
-    return 1;
   }
-
-  auto SkyLightSet(lua_State* state) -> int
+  template <typename Settings, typename Source>
+  auto ReadSource(lua_State* state, Settings& settings,
+    const std::array<std::pair<std::string_view, Source>, 2>& names) -> void
   {
-    const auto system = ResolveSystem<scene::environment::SkyLight,
-      SkyLightUserdata, CheckSkyLight>(state);
-    if (system == nullptr) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    if (lua_type(state, 2) != LUA_TTABLE) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
     lua_getfield(state, 2, "source");
-    if (lua_isstring(state, -1) != 0) {
-      size_t len = 0;
-      const char* src = lua_tolstring(state, -1, &len);
-      const std::string_view v(src, len);
-      if (v == "captured_scene") {
-        system->SetSource(scene::environment::SkyLightSource::kCapturedScene);
-      } else if (v == "specified_cubemap") {
-        system->SetSource(
-          scene::environment::SkyLightSource::kSpecifiedCubemap);
+    size_t length = 0;
+    if (const char* const text = lua_tolstring(state, -1, &length)) {
+      for (const auto& [name, source] : names) {
+        if (name == std::string_view { text, length }) {
+          settings.source = source;
+        }
       }
     }
     lua_pop(state, 1);
-    std::uint64_t key = 0;
-    if (TryGetIntegerField(state, 2, "cubemap_resource_key", key)) {
-      system->SetCubemapResource(content::ResourceKey(key));
+    if (const auto key = ReadIntegerField(state, "cubemap_resource_key")) {
+      settings.cubemap_resource = content::ResourceKey { *key };
     }
-    float fv = 0.0F;
-    if (TryGetNumberField(state, 2, "intensity_mul", fv)) {
-      system->SetIntensityMul(fv);
+  }
+
+  constexpr auto kSkyLightSources
+    = std::array<std::pair<std::string_view, env::SkyLightSource>, 2> {
+        {
+          { "captured_scene", env::SkyLightSource::kCapturedScene },
+          { "specified_cubemap", env::SkyLightSource::kSpecifiedCubemap },
+        },
+      };
+  constexpr auto kSkySphereSources
+    = std::array<std::pair<std::string_view, env::SkySphereSource>, 2> {
+        {
+          { "cubemap", env::SkySphereSource::kCubemap },
+          { "solid_color", env::SkySphereSource::kSolidColor },
+        },
+      };
+
+  auto PushSettings(lua_State* state, const env::SkyLightSettings& settings)
+    -> void
+  {
+    PushFields<env::SkyLightSettings>(state, settings, kFieldsOfSkyLight);
+    PushSource(state, settings, kSkyLightSources);
+  }
+  auto ReadSettings(lua_State* state, env::SkyLightSettings& settings) -> void
+  {
+    ReadFields<env::SkyLightSettings>(state, settings, kFieldsOfSkyLight);
+    ReadSource(state, settings, kSkyLightSources);
+  }
+
+  auto PushSettings(lua_State* state, const env::SkySphereSettings& settings)
+    -> void
+  {
+    PushFields<env::SkySphereSettings>(state, settings, kFieldsOfSkySphere);
+    PushSource(state, settings, kSkySphereSources);
+  }
+  auto ReadSettings(lua_State* state, env::SkySphereSettings& settings) -> void
+  {
+    ReadFields<env::SkySphereSettings>(state, settings, kFieldsOfSkySphere);
+    ReadSource(state, settings, kSkySphereSources);
+  }
+
+  auto PushSettings(
+    lua_State* state, const env::VolumetricCloudsSettings& settings) -> void
+  {
+    PushFields<env::VolumetricCloudsSettings>(
+      state, settings, kFieldsOfVolumetricClouds);
+  }
+  auto ReadSettings(lua_State* state, env::VolumetricCloudsSettings& settings)
+    -> void
+  {
+    ReadFields<env::VolumetricCloudsSettings>(
+      state, settings, kFieldsOfVolumetricClouds);
+  }
+
+  template <typename System> auto SystemGet(lua_State* state) -> int
+  {
+    const auto system
+      = FindSystem<System>(SceneOf(state, Scripted<System>::kMetatable));
+    if (system == nullptr) {
+      return ReturnNil(state);
     }
-    lua_getfield(state, 2, "tint_rgb");
-    if (lua_isvector(state, -1) != 0) {
-      Vec3 tint {};
-      if (TryCheckVec3(state, -1, tint)) {
-        system->SetTintRgb(tint);
-      }
-    }
-    lua_pop(state, 1);
-    if (TryGetNumberField(state, 2, "diffuse_intensity", fv)) {
-      system->SetDiffuseIntensity(fv);
-    }
-    if (TryGetNumberField(state, 2, "specular_intensity", fv)) {
-      system->SetSpecularIntensity(fv);
-    }
-    if (TryGetNumberField(state, 2, "illuminance_lux", fv)) {
-      system->SetIlluminanceLux(fv);
-    }
-    lua_pushboolean(state, 1);
+    lua_newtable(state);
+    PushSettings(state, system->GetSettings());
     return 1;
   }
 
-  auto SkySphereGet(lua_State* state) -> int
+  //! Sets the fields that the table has. When one of them is refused, none is
+  //! set.
+  template <typename System> auto SystemSet(lua_State* state) -> int
   {
-    const auto system = ResolveSystem<scene::environment::SkySphere,
-      SkySphereUserdata, CheckSkySphere>(state);
-    if (system == nullptr) {
-      lua_pushnil(state);
-      return 1;
+    const auto scene_ref = SceneOf(state, Scripted<System>::kMetatable);
+    const auto system = FindSystem<System>(scene_ref);
+    if (system == nullptr || lua_type(state, 2) != LUA_TTABLE) {
+      return ReturnBoolean(state, false);
     }
-    lua_createtable(state, 0, 8);
-    const char* source_name
-      = system->GetSource() == scene::environment::SkySphereSource::kCubemap
-      ? "cubemap"
-      : "solid_color";
-    lua_pushstring(state, source_name);
-    lua_setfield(state, -2, "source");
-    lua_pushinteger(
-      state, static_cast<lua_Integer>(system->GetCubemapResource().get()));
-    lua_setfield(state, -2, "cubemap_resource_key");
-    PushVec3(state, system->GetSolidColorRgb());
-    lua_setfield(state, -2, "solid_color_rgb");
-    lua_pushnumber(state, system->GetIntensity());
-    lua_setfield(state, -2, "intensity");
-    lua_pushnumber(state, system->GetRotationRadians());
-    lua_setfield(state, -2, "rotation_radians");
-    lua_pushnumber(state, system->GetIlluminanceLux());
-    lua_setfield(state, -2, "illuminance_lux");
-    PushVec3(state, system->GetTintRgb());
-    lua_setfield(state, -2, "tint_rgb");
-    return 1;
+    auto settings = system->GetSettings();
+    ReadSettings(state, settings);
+    return ReturnBoolean(
+      state, Scripted<System>::Edit(*scene_ref).Set(settings));
   }
 
-  auto SkySphereSet(lua_State* state) -> int
-  {
-    const auto system = ResolveSystem<scene::environment::SkySphere,
-      SkySphereUserdata, CheckSkySphere>(state);
-    if (system == nullptr) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    if (lua_type(state, 2) != LUA_TTABLE) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    lua_getfield(state, 2, "source");
-    if (lua_isstring(state, -1) != 0) {
-      size_t len = 0;
-      const char* src = lua_tolstring(state, -1, &len);
-      const std::string_view v(src, len);
-      if (v == "cubemap") {
-        system->SetSource(scene::environment::SkySphereSource::kCubemap);
-      } else if (v == "solid_color") {
-        system->SetSource(scene::environment::SkySphereSource::kSolidColor);
-      }
-    }
-    lua_pop(state, 1);
-    std::uint64_t key = 0;
-    if (TryGetIntegerField(state, 2, "cubemap_resource_key", key)) {
-      system->SetCubemapResource(content::ResourceKey(key));
-    }
-    lua_getfield(state, 2, "solid_color_rgb");
-    if (lua_isvector(state, -1) != 0) {
-      Vec3 color {};
-      if (TryCheckVec3(state, -1, color)) {
-        system->SetSolidColorRgb(color);
-      }
-    }
-    lua_pop(state, 1);
-    float fv = 0.0F;
-    if (TryGetNumberField(state, 2, "intensity", fv)) {
-      system->SetIntensity(fv);
-    }
-    if (TryGetNumberField(state, 2, "rotation_radians", fv)) {
-      system->SetRotationRadians(fv);
-    }
-    if (TryGetNumberField(state, 2, "illuminance_lux", fv)) {
-      system->SetIlluminanceLux(fv);
-    }
-    lua_getfield(state, 2, "tint_rgb");
-    if (lua_isvector(state, -1) != 0) {
-      Vec3 tint {};
-      if (TryCheckVec3(state, -1, tint)) {
-        system->SetTintRgb(tint);
-      }
-    }
-    lua_pop(state, 1);
-    lua_pushboolean(state, 1);
-    return 1;
-  }
-
-  auto CloudsGet(lua_State* state) -> int
-  {
-    const auto system = ResolveSystem<scene::environment::VolumetricClouds,
-      CloudsUserdata, CheckClouds>(state);
-    if (system == nullptr) {
-      lua_pushnil(state);
-      return 1;
-    }
-    lua_createtable(state, 0, 9);
-    lua_pushnumber(state, system->GetBaseAltitudeMeters());
-    lua_setfield(state, -2, "base_altitude_meters");
-    lua_pushnumber(state, system->GetLayerThicknessMeters());
-    lua_setfield(state, -2, "layer_thickness_meters");
-    lua_pushnumber(state, system->GetCoverage());
-    lua_setfield(state, -2, "coverage");
-    lua_pushnumber(state, system->GetExtinctionSigmaTPerMeter());
-    lua_setfield(state, -2, "extinction_sigma_t_per_meter");
-    PushVec3(state, system->GetSingleScatteringAlbedoRgb());
-    lua_setfield(state, -2, "single_scattering_albedo_rgb");
-    lua_pushnumber(state, system->GetPhaseAnisotropy());
-    lua_setfield(state, -2, "phase_anisotropy");
-    PushVec3(state, system->GetWindDirectionWs());
-    lua_setfield(state, -2, "wind_direction_ws");
-    lua_pushnumber(state, system->GetWindSpeedMps());
-    lua_setfield(state, -2, "wind_speed_mps");
-    lua_pushnumber(state, system->GetShadowStrength());
-    lua_setfield(state, -2, "shadow_strength");
-    return 1;
-  }
-
-  auto CloudsSet(lua_State* state) -> int
-  {
-    const auto system = ResolveSystem<scene::environment::VolumetricClouds,
-      CloudsUserdata, CheckClouds>(state);
-    if (system == nullptr) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    if (lua_type(state, 2) != LUA_TTABLE) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    float fv = 0.0F;
-    if (TryGetNumberField(state, 2, "base_altitude_meters", fv)) {
-      system->SetBaseAltitudeMeters(fv);
-    }
-    if (TryGetNumberField(state, 2, "layer_thickness_meters", fv)) {
-      system->SetLayerThicknessMeters(fv);
-    }
-    if (TryGetNumberField(state, 2, "coverage", fv)) {
-      system->SetCoverage(fv);
-    }
-    if (TryGetNumberField(state, 2, "extinction_sigma_t_per_meter", fv)) {
-      system->SetExtinctionSigmaTPerMeter(fv);
-    }
-    lua_getfield(state, 2, "single_scattering_albedo_rgb");
-    if (lua_isvector(state, -1) != 0) {
-      Vec3 albedo {};
-      if (TryCheckVec3(state, -1, albedo)) {
-        system->SetSingleScatteringAlbedoRgb(albedo);
-      }
-    }
-    lua_pop(state, 1);
-    if (TryGetNumberField(state, 2, "phase_anisotropy", fv)) {
-      system->SetPhaseAnisotropy(fv);
-    }
-    lua_getfield(state, 2, "wind_direction_ws");
-    if (lua_isvector(state, -1) != 0) {
-      Vec3 wind {};
-      if (TryCheckVec3(state, -1, wind)) {
-        system->SetWindDirectionWs(wind);
-      }
-    }
-    lua_pop(state, 1);
-    if (TryGetNumberField(state, 2, "wind_speed_mps", fv)) {
-      system->SetWindSpeedMps(fv);
-    }
-    if (TryGetNumberField(state, 2, "shadow_strength", fv)) {
-      system->SetShadowStrength(fv);
-    }
-    lua_pushboolean(state, 1);
-    return 1;
-  }
+  //=== Post process ===------------------------------------------------------//
 
   struct ExposureFloatField {
     const char* name;
@@ -1073,12 +728,61 @@ namespace {
     },
   };
 
+  constexpr auto kPostProcessFloatFields
+    = std::to_array<std::pair<const char*, float PostProcessVolumeSettings::*>>(
+      {
+        { "bloom_intensity", &PostProcessVolumeSettings::bloom_intensity },
+        { "bloom_threshold", &PostProcessVolumeSettings::bloom_threshold },
+        { "saturation", &PostProcessVolumeSettings::saturation },
+        { "contrast", &PostProcessVolumeSettings::contrast },
+        {
+          "vignette_intensity",
+          &PostProcessVolumeSettings::vignette_intensity,
+        },
+        { "display_gamma", &PostProcessVolumeSettings::display_gamma },
+      });
+
+  constexpr auto kToneMappers = std::array {
+    std::pair { std::string_view { "none" }, engine::ToneMapper::kNone },
+    std::pair {
+      std::string_view { "aces_fitted" }, engine::ToneMapper::kAcesFitted },
+    std::pair { std::string_view { "filmic" }, engine::ToneMapper::kFilmic },
+    std::pair {
+      std::string_view { "reinhard" }, engine::ToneMapper::kReinhard },
+  };
+  constexpr auto kExposureModes = std::array {
+    std::pair { std::string_view { "manual" }, engine::ExposureMode::kManual },
+    std::pair { std::string_view { "manual_camera" },
+      engine::ExposureMode::kManualCamera },
+    std::pair { std::string_view { "auto" }, engine::ExposureMode::kAuto },
+  };
+  constexpr auto kMeteringModes = std::array {
+    std::pair {
+      std::string_view { "average" }, engine::MeteringMode::kAverage },
+    std::pair { std::string_view { "center_weighted" },
+      engine::MeteringMode::kCenterWeighted },
+    std::pair { std::string_view { "spot" }, engine::MeteringMode::kSpot },
+  };
+
   auto RejectPostProcess(lua_State* state, const std::string_view reason) -> int
   {
     LOG_F(WARNING, "Script post-process edit rejected: {}", reason);
     lua_pushboolean(state, 0);
     lua_pushlstring(state, reason.data(), reason.size());
     return 2;
+  }
+
+  //! Sets a field to the name of an enumerator.
+  template <typename Enum, size_t Size>
+  auto SetEnumField(lua_State* state, const char* field, const Enum value,
+    const std::array<std::pair<std::string_view, Enum>, Size>& choices) -> void
+  {
+    for (const auto& [name, candidate] : choices) {
+      if (candidate == value) {
+        lua_pushlstring(state, name.data(), name.size());
+        lua_setfield(state, -2, field);
+      }
+    }
   }
 
   auto ReadOptionalPostProcessFloat(
@@ -1206,59 +910,36 @@ namespace {
 
   auto PostProcessGet(lua_State* state) -> int
   {
-    const auto system = ResolveSystem<scene::environment::PostProcessVolume,
-      PostProcessUserdata, CheckPostProcess>(state);
+    const auto system = FindSystem<env::PostProcessVolume>(
+      SceneOf(state, Scripted<env::PostProcessVolume>::kMetatable));
     if (system == nullptr) {
-      lua_pushnil(state);
-      return 1;
+      return ReturnNil(state);
     }
+    const auto& settings = system->GetSettings();
+    const auto& exposure = settings.exposure;
     lua_newtable(state);
-    switch (system->GetToneMapper()) {
-    case engine::ToneMapper::kNone:
-      lua_pushliteral(state, "none");
-      break;
-    case engine::ToneMapper::kAcesFitted:
-      lua_pushliteral(state, "aces_fitted");
-      break;
-    case engine::ToneMapper::kFilmic:
-      lua_pushliteral(state, "filmic");
-      break;
-    case engine::ToneMapper::kReinhard:
-      lua_pushliteral(state, "reinhard");
-      break;
-    default:
-      lua_pushliteral(state, "none");
-      break;
-    }
-    lua_setfield(state, -2, "tone_mapper");
-    switch (system->GetExposureMode()) {
-    case engine::ExposureMode::kManual:
-      lua_pushliteral(state, "manual");
-      break;
-    case engine::ExposureMode::kManualCamera:
-      lua_pushliteral(state, "manual_camera");
-      break;
-    case engine::ExposureMode::kAuto:
-    default:
-      lua_pushliteral(state, "auto");
-      break;
-    }
-    lua_setfield(state, -2, "exposure_mode");
-    lua_pushboolean(state, system->GetExposureEnabled() ? 1 : 0);
+    SetEnumField(state, "tone_mapper", settings.tone_mapper, kToneMappers);
+    SetEnumField(state, "exposure_mode", exposure.mode, kExposureModes);
+    SetEnumField(state, "auto_exposure_metering_mode", exposure.metering_mode,
+      kMeteringModes);
+    lua_pushboolean(state, exposure.enabled ? 1 : 0);
     lua_setfield(state, -2, "exposure_enabled");
-    const auto& settings = system->GetExposureSettings();
     for (const auto& field : kExposureFloatFields) {
-      lua_pushnumber(state, settings.*field.member);
+      lua_pushnumber(state, exposure.*field.member);
       lua_setfield(state, -2, field.name);
     }
+    for (const auto& [name, member] : kPostProcessFloatFields) {
+      lua_pushnumber(state, settings.*member);
+      lua_setfield(state, -2, name);
+    }
     // Luau numbers cannot represent all uint64 resource identities exactly.
-    const auto mask = std::to_string(settings.metering_mask.get());
+    const auto mask = std::to_string(exposure.metering_mask.get());
     lua_pushlstring(state, mask.data(), mask.size());
     lua_setfield(state, -2, "auto_exposure_metering_mask");
     lua_createtable(
-      state, static_cast<int>(settings.compensation_curve.size()), 0);
+      state, static_cast<int>(exposure.compensation_curve.size()), 0);
     int key_index = 1;
-    for (const auto& key : settings.compensation_curve) {
+    for (const auto& key : exposure.compensation_curve) {
       lua_createtable(state, 0, 2);
       lua_pushnumber(state, key.metered_ev);
       lua_setfield(state, -2, "metered_ev");
@@ -1267,76 +948,26 @@ namespace {
       lua_rawseti(state, -2, key_index++);
     }
     lua_setfield(state, -2, "auto_exposure_compensation_curve");
-    switch (system->GetAutoExposureMeteringMode()) {
-    case engine::MeteringMode::kAverage:
-      lua_pushliteral(state, "average");
-      break;
-    case engine::MeteringMode::kCenterWeighted:
-      lua_pushliteral(state, "center_weighted");
-      break;
-    case engine::MeteringMode::kSpot:
-      lua_pushliteral(state, "spot");
-      break;
-    default:
-      lua_pushliteral(state, "average");
-      break;
-    }
-    lua_setfield(state, -2, "auto_exposure_metering_mode");
-    lua_pushnumber(state, system->GetBloomIntensity());
-    lua_setfield(state, -2, "bloom_intensity");
-    lua_pushnumber(state, system->GetBloomThreshold());
-    lua_setfield(state, -2, "bloom_threshold");
-    lua_pushnumber(state, system->GetSaturation());
-    lua_setfield(state, -2, "saturation");
-    lua_pushnumber(state, system->GetContrast());
-    lua_setfield(state, -2, "contrast");
-    lua_pushnumber(state, system->GetVignetteIntensity());
-    lua_setfield(state, -2, "vignette_intensity");
-    lua_pushnumber(state, system->GetDisplayGamma());
-    lua_setfield(state, -2, "display_gamma");
     return 1;
   }
 
   auto PostProcessSet(lua_State* state) -> int
   {
-    const auto system = ResolveSystem<scene::environment::PostProcessVolume,
-      PostProcessUserdata, CheckPostProcess>(state);
+    const auto scene_ref
+      = SceneOf(state, Scripted<env::PostProcessVolume>::kMetatable);
+    const auto system = FindSystem<env::PostProcessVolume>(scene_ref);
     if (system == nullptr || lua_type(state, 2) != LUA_TTABLE) {
       return RejectPostProcess(state,
         "an active post-process system and a settings table are required");
     }
-    auto settings = system->GetExposureSettings();
-    auto tone = system->GetToneMapper();
-    if (!ReadOptionalPostProcessEnum(state, "tone_mapper", tone,
-          std::array {
-            std::pair {
-              std::string_view { "none" }, engine::ToneMapper::kNone },
-            std::pair { std::string_view { "aces_fitted" },
-              engine::ToneMapper::kAcesFitted },
-            std::pair {
-              std::string_view { "filmic" }, engine::ToneMapper::kFilmic },
-            std::pair {
-              std::string_view { "reinhard" }, engine::ToneMapper::kReinhard },
-          })
-      || !ReadOptionalPostProcessEnum(state, "exposure_mode", settings.mode,
-        std::array {
-          std::pair {
-            std::string_view { "manual" }, engine::ExposureMode::kManual },
-          std::pair { std::string_view { "manual_camera" },
-            engine::ExposureMode::kManualCamera },
-          std::pair {
-            std::string_view { "auto" }, engine::ExposureMode::kAuto },
-        })
+    auto settings = system->GetSettings();
+    auto& exposure = settings.exposure;
+    if (!ReadOptionalPostProcessEnum(
+          state, "tone_mapper", settings.tone_mapper, kToneMappers)
+      || !ReadOptionalPostProcessEnum(
+        state, "exposure_mode", exposure.mode, kExposureModes)
       || !ReadOptionalPostProcessEnum(state, "auto_exposure_metering_mode",
-        settings.metering_mode,
-        std::array {
-          std::pair {
-            std::string_view { "average" }, engine::MeteringMode::kAverage },
-          std::pair { std::string_view { "center_weighted" },
-            engine::MeteringMode::kCenterWeighted },
-          std::pair {
-            std::string_view { "spot" }, engine::MeteringMode::kSpot },
-        })) {
+        exposure.metering_mode, kMeteringModes)) {
       return RejectPostProcess(
         state, "unknown tone mapper, exposure mode or metering mode");
     }
@@ -1346,53 +977,30 @@ namespace {
       return RejectPostProcess(state, "exposure_enabled must be a boolean");
     }
     if (!lua_isnil(state, -1)) {
-      settings.enabled = lua_toboolean(state, -1) != 0;
+      exposure.enabled = lua_toboolean(state, -1) != 0;
     }
     lua_pop(state, 1);
     for (const auto& field : kExposureFloatFields) {
       if (!ReadOptionalPostProcessFloat(
-            state, 2, field.name, settings.*field.member)) {
+            state, 2, field.name, exposure.*field.member)) {
         return RejectPostProcess(state, field.name);
       }
     }
-    if (!ReadExposureCurve(state, settings)
-      || !ReadExposureMask(state, settings.metering_mask)) {
+    for (const auto& [name, member] : kPostProcessFloatFields) {
+      if (!ReadOptionalPostProcessFloat(state, 2, name, settings.*member)) {
+        return RejectPostProcess(state, name);
+      }
+    }
+    if (!ReadExposureCurve(state, exposure)
+      || !ReadExposureMask(state, exposure.metering_mask)) {
       return RejectPostProcess(
         state, "invalid compensation curve or metering mask resource key");
     }
-    const auto resolved = scene::ResolveExposureSettings(settings);
-    if (!resolved
-      && resolved.error() != scene::ExposureSettingsError::kMissingCameraEv) {
-      return RejectPostProcess(state, scene::to_string(resolved.error()));
+    auto error = scene::EditError {};
+    if (!scene_ref->GetPostProcessVolume().Set(settings, &error)) {
+      return RejectPostProcess(state, error.field + ": " + error.message);
     }
-    auto bloom = system->GetBloomIntensity();
-    auto threshold = system->GetBloomThreshold();
-    auto saturation = system->GetSaturation();
-    auto contrast = system->GetContrast();
-    auto vignette = system->GetVignetteIntensity();
-    auto gamma = system->GetDisplayGamma();
-    if (!ReadOptionalPostProcessFloat(state, 2, "bloom_intensity", bloom)
-      || !ReadOptionalPostProcessFloat(state, 2, "bloom_threshold", threshold)
-      || !ReadOptionalPostProcessFloat(state, 2, "saturation", saturation)
-      || !ReadOptionalPostProcessFloat(state, 2, "contrast", contrast)
-      || !ReadOptionalPostProcessFloat(state, 2, "vignette_intensity", vignette)
-      || !ReadOptionalPostProcessFloat(state, 2, "display_gamma", gamma)
-      || bloom < 0.0F || threshold < 0.0F || saturation < 0.0F
-      || contrast < 0.0F || vignette < 0.0F || vignette > 1.0F
-      || gamma < engine::kMinDisplayGamma) {
-      return RejectPostProcess(
-        state, "post-process values are outside their valid ranges");
-    }
-    system->SetExposureSettings(settings);
-    system->SetToneMapper(tone);
-    system->SetBloomIntensity(bloom);
-    system->SetBloomThreshold(threshold);
-    system->SetSaturation(saturation);
-    system->SetContrast(contrast);
-    system->SetVignetteIntensity(vignette);
-    system->SetDisplayGamma(gamma);
-    lua_pushboolean(state, 1);
-    return 1;
+    return ReturnBoolean(state, true);
   }
 
   constexpr auto kEnvironmentMethods = std::to_array<BindingFunction>({
@@ -1413,62 +1021,62 @@ namespace {
     },
     {
       .name = "ensure_fog",
-      .function = EnvironmentEnsureFog,
+      .function = EnsureSystem<env::Fog>,
       .signature = "() -> FogSystem?",
     },
     {
       .name = "fog",
-      .function = EnvironmentGetFog,
+      .function = GetSystem<env::Fog>,
       .signature = "() -> FogSystem?",
     },
     {
       .name = "ensure_sky_atmosphere",
-      .function = EnvironmentEnsureSkyAtmosphere,
+      .function = EnsureSystem<env::SkyAtmosphere>,
       .signature = "() -> SkyAtmosphereSystem?",
     },
     {
       .name = "sky_atmosphere",
-      .function = EnvironmentGetSkyAtmosphere,
+      .function = GetSystem<env::SkyAtmosphere>,
       .signature = "() -> SkyAtmosphereSystem?",
     },
     {
       .name = "ensure_sky_light",
-      .function = EnvironmentEnsureSkyLight,
+      .function = EnsureSystem<env::SkyLight>,
       .signature = "() -> SkyLightSystem?",
     },
     {
       .name = "sky_light",
-      .function = EnvironmentGetSkyLight,
+      .function = GetSystem<env::SkyLight>,
       .signature = "() -> SkyLightSystem?",
     },
     {
       .name = "ensure_sky_sphere",
-      .function = EnvironmentEnsureSkySphere,
+      .function = EnsureSystem<env::SkySphere>,
       .signature = "() -> SkySphereSystem?",
     },
     {
       .name = "sky_sphere",
-      .function = EnvironmentGetSkySphere,
+      .function = GetSystem<env::SkySphere>,
       .signature = "() -> SkySphereSystem?",
     },
     {
       .name = "ensure_clouds",
-      .function = EnvironmentEnsureClouds,
+      .function = EnsureSystem<env::VolumetricClouds>,
       .signature = "() -> CloudsSystem?",
     },
     {
       .name = "clouds",
-      .function = EnvironmentGetClouds,
+      .function = GetSystem<env::VolumetricClouds>,
       .signature = "() -> CloudsSystem?",
     },
     {
       .name = "ensure_post_process",
-      .function = EnvironmentEnsurePostProcess,
+      .function = EnsureSystem<env::PostProcessVolume>,
       .signature = "() -> PostProcessSystem?",
     },
     {
       .name = "post_process",
-      .function = EnvironmentGetPostProcess,
+      .function = GetSystem<env::PostProcessVolume>,
       .signature = "() -> PostProcessSystem?",
     },
   });
@@ -1486,56 +1094,53 @@ namespace {
     },
     {
       .name = "get_extinction_sigma_t_per_meter",
-      .function
-      = FogGetFloat<&scene::environment::Fog::GetExtinctionSigmaTPerMeter>,
+      .function = FogGetFloat<&env::Fog::GetExtinctionSigmaTPerMeter>,
       .signature = "() -> number?",
     },
     {
       .name = "set_extinction_sigma_t_per_meter",
       .function
-      = FogSetFloat<&scene::environment::Fog::SetExtinctionSigmaTPerMeter>,
+      = FogSetFloat<&scene::FogInterface::SetExtinctionSigmaTPerMeter>,
       .signature = "(value: number) -> boolean",
     },
     {
       .name = "get_height_falloff_per_meter",
-      .function
-      = FogGetFloat<&scene::environment::Fog::GetHeightFalloffPerMeter>,
+      .function = FogGetFloat<&env::Fog::GetHeightFalloffPerMeter>,
       .signature = "() -> number?",
     },
     {
       .name = "set_height_falloff_per_meter",
-      .function
-      = FogSetFloat<&scene::environment::Fog::SetHeightFalloffPerMeter>,
+      .function = FogSetFloat<&scene::FogInterface::SetHeightFalloffPerMeter>,
       .signature = "(value: number) -> boolean",
     },
     {
       .name = "get_height_offset_meters",
-      .function = FogGetFloat<&scene::environment::Fog::GetHeightOffsetMeters>,
+      .function = FogGetFloat<&env::Fog::GetHeightOffsetMeters>,
       .signature = "() -> number?",
     },
     {
       .name = "set_height_offset_meters",
-      .function = FogSetFloat<&scene::environment::Fog::SetHeightOffsetMeters>,
+      .function = FogSetFloat<&scene::FogInterface::SetHeightOffsetMeters>,
       .signature = "(value: number) -> boolean",
     },
     {
       .name = "get_start_distance_meters",
-      .function = FogGetFloat<&scene::environment::Fog::GetStartDistanceMeters>,
+      .function = FogGetFloat<&env::Fog::GetStartDistanceMeters>,
       .signature = "() -> number?",
     },
     {
       .name = "set_start_distance_meters",
-      .function = FogSetFloat<&scene::environment::Fog::SetStartDistanceMeters>,
+      .function = FogSetFloat<&scene::FogInterface::SetStartDistanceMeters>,
       .signature = "(value: number) -> boolean",
     },
     {
       .name = "get_max_opacity",
-      .function = FogGetFloat<&scene::environment::Fog::GetMaxOpacity>,
+      .function = FogGetFloat<&env::Fog::GetMaxOpacity>,
       .signature = "() -> number?",
     },
     {
       .name = "set_max_opacity",
-      .function = FogSetFloat<&scene::environment::Fog::SetMaxOpacity>,
+      .function = FogSetFloat<&scene::FogInterface::SetMaxOpacity>,
       .signature = "(value: number) -> boolean",
     },
     {
@@ -1550,12 +1155,12 @@ namespace {
     },
     {
       .name = "get_anisotropy",
-      .function = FogGetFloat<&scene::environment::Fog::GetAnisotropy>,
+      .function = FogGetFloat<&env::Fog::GetAnisotropy>,
       .signature = "() -> number?",
     },
     {
       .name = "set_anisotropy",
-      .function = FogSetFloat<&scene::environment::Fog::SetAnisotropy>,
+      .function = FogSetFloat<&scene::FogInterface::SetAnisotropy>,
       .signature = "(value: number) -> boolean",
     },
   });
@@ -1563,12 +1168,12 @@ namespace {
   constexpr auto kSkyAtmosphereMethods = std::to_array<BindingFunction>({
     {
       .name = "get",
-      .function = SkyAtmosphereGet,
+      .function = SystemGet<env::SkyAtmosphere>,
       .signature = "() -> SkyAtmosphereSettings?",
     },
     {
       .name = "set",
-      .function = SkyAtmosphereSet,
+      .function = SystemSet<env::SkyAtmosphere>,
       .signature = "(settings: SkyAtmosphereSettingsInput) -> boolean",
     },
   });
@@ -1576,12 +1181,12 @@ namespace {
   constexpr auto kSkyLightMethods = std::to_array<BindingFunction>({
     {
       .name = "get",
-      .function = SkyLightGet,
+      .function = SystemGet<env::SkyLight>,
       .signature = "() -> SkyLightSettings?",
     },
     {
       .name = "set",
-      .function = SkyLightSet,
+      .function = SystemSet<env::SkyLight>,
       .signature = "(settings: SkyLightSettingsInput) -> boolean",
     },
   });
@@ -1589,12 +1194,12 @@ namespace {
   constexpr auto kSkySphereMethods = std::to_array<BindingFunction>({
     {
       .name = "get",
-      .function = SkySphereGet,
+      .function = SystemGet<env::SkySphere>,
       .signature = "() -> SkySphereSettings?",
     },
     {
       .name = "set",
-      .function = SkySphereSet,
+      .function = SystemSet<env::SkySphere>,
       .signature = "(settings: SkySphereSettingsInput) -> boolean",
     },
   });
@@ -1602,12 +1207,12 @@ namespace {
   constexpr auto kCloudsMethods = std::to_array<BindingFunction>({
     {
       .name = "get",
-      .function = CloudsGet,
+      .function = SystemGet<env::VolumetricClouds>,
       .signature = "() -> CloudsSettings?",
     },
     {
       .name = "set",
-      .function = CloudsSet,
+      .function = SystemSet<env::VolumetricClouds>,
       .signature = "(settings: CloudsSettingsInput) -> boolean",
     },
   });
@@ -1633,32 +1238,32 @@ namespace {
     },
     {
       .name = "FogSystem",
-      .metatable = kFogSystemMetatable,
+      .metatable = Scripted<env::Fog>::kMetatable,
       .methods = kFogMethods,
     },
     {
       .name = "SkyAtmosphereSystem",
-      .metatable = kSkyAtmosphereMetatable,
+      .metatable = Scripted<env::SkyAtmosphere>::kMetatable,
       .methods = kSkyAtmosphereMethods,
     },
     {
       .name = "SkyLightSystem",
-      .metatable = kSkyLightMetatable,
+      .metatable = Scripted<env::SkyLight>::kMetatable,
       .methods = kSkyLightMethods,
     },
     {
       .name = "SkySphereSystem",
-      .metatable = kSkySphereMetatable,
+      .metatable = Scripted<env::SkySphere>::kMetatable,
       .methods = kSkySphereMethods,
     },
     {
       .name = "CloudsSystem",
-      .metatable = kCloudsMetatable,
+      .metatable = Scripted<env::VolumetricClouds>::kMetatable,
       .methods = kCloudsMethods,
     },
     {
       .name = "PostProcessSystem",
-      .metatable = kPostProcessMetatable,
+      .metatable = Scripted<env::PostProcessVolume>::kMetatable,
       .methods = kPostProcessMethods,
     },
   });
@@ -1849,12 +1454,14 @@ auto RegisterSceneEnvironmentMetatables(lua_State* state) -> void
     lua_pop(state, 1);
   };
   register_methods(kEnvironmentMetatable, kEnvironmentMethods);
-  register_methods(kFogSystemMetatable, kFogMethods);
-  register_methods(kSkyAtmosphereMetatable, kSkyAtmosphereMethods);
-  register_methods(kSkyLightMetatable, kSkyLightMethods);
-  register_methods(kSkySphereMetatable, kSkySphereMethods);
-  register_methods(kCloudsMetatable, kCloudsMethods);
-  register_methods(kPostProcessMetatable, kPostProcessMethods);
+  register_methods(Scripted<env::Fog>::kMetatable, kFogMethods);
+  register_methods(
+    Scripted<env::SkyAtmosphere>::kMetatable, kSkyAtmosphereMethods);
+  register_methods(Scripted<env::SkyLight>::kMetatable, kSkyLightMethods);
+  register_methods(Scripted<env::SkySphere>::kMetatable, kSkySphereMethods);
+  register_methods(Scripted<env::VolumetricClouds>::kMetatable, kCloudsMethods);
+  register_methods(
+    Scripted<env::PostProcessVolume>::kMetatable, kPostProcessMethods);
 }
 
 auto DescribeSceneEnvironmentBindings()
@@ -1866,11 +1473,7 @@ auto DescribeSceneEnvironmentBindings()
 auto PushSceneEnvironment(
   lua_State* state, observer_ptr<scene::Scene> scene_ref) -> int
 {
-  void* data = lua_newuserdata(state, sizeof(EnvironmentUserdata));
-  new (data) EnvironmentUserdata { .scene_ref = scene_ref };
-  luaL_getmetatable(state, kEnvironmentMetatable);
-  lua_setmetatable(state, -2);
-  return 1;
+  return PushSceneUserdata(state, scene_ref, kEnvironmentMetatable);
 }
 
 } // namespace oxygen::scripting::bindings

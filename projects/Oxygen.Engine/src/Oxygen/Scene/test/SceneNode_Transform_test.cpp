@@ -4,15 +4,25 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <functional>
 #include <memory>
+#include <type_traits>
+#include <vector>
 
 #include <glm/geometric.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/matrix.hpp>
 
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Constants.h>
+#include <Oxygen/Scene/Detail/GraphData.h>
+#include <Oxygen/Scene/Detail/TransformComponent.h>
+#include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Scene/SceneNodeImpl.h>
+#include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Scene/test/SceneTest.h>
 #include <Oxygen/Testing/GTest.h>
 
 using oxygen::scene::Scene;
@@ -174,13 +184,11 @@ NOLINT_TEST_F(
 {
   auto node = scene_->CreateNode("LookAtNode");
   auto transform = node.GetTransform();
-  const auto impl = node.GetImpl();
-  ASSERT_HAS_VALUE(impl);
 
   ASSERT_TRUE(transform.SetLocalPosition(::oxygen::Vec3 { 0.0F, 0.0F, 0.0F }));
-  impl->get().UpdateTransforms(*scene_);
+  scene_->Update();
   ASSERT_TRUE(transform.LookAt(::oxygen::Vec3 { 0.0F, -10.0F, 0.0F }));
-  impl->get().UpdateTransforms(*scene_);
+  scene_->Update();
 
   const auto world_rotation = transform.GetWorldRotation();
   ASSERT_HAS_VALUE(world_rotation);
@@ -197,15 +205,13 @@ NOLINT_TEST_F(SceneNodeTransformTest, LookAt_FacesTargetWithUpAsProperRotation)
 {
   auto node = scene_->CreateNode("LookAtNode");
   auto transform = node.GetTransform();
-  const auto impl = node.GetImpl();
-  ASSERT_HAS_VALUE(impl);
 
   const ::oxygen::Vec3 position { 1.0F, -2.0F, 3.0F };
   const ::oxygen::Vec3 target { 6.0F, 4.0F, 0.0F };
   ASSERT_TRUE(transform.SetLocalPosition(position));
-  impl->get().UpdateTransforms(*scene_);
+  scene_->Update();
   ASSERT_TRUE(transform.LookAt(target));
-  impl->get().UpdateTransforms(*scene_);
+  scene_->Update();
 
   const auto rotation = transform.GetLocalRotation();
   ASSERT_HAS_VALUE(rotation);
@@ -218,6 +224,88 @@ NOLINT_TEST_F(SceneNodeTransformTest, LookAt_FacesTargetWithUpAsProperRotation)
   EXPECT_NEAR(glm::dot(up, forward), 0.0F, 1.0e-5F);
   EXPECT_GT(up.z, 0.0F);
   EXPECT_NEAR(glm::determinant(glm::mat3_cast(*rotation)), 1.0F, 1.0e-5F);
+}
+
+// Whoever has the component can read it, and has no way to change it: a key
+// cannot be made, copied or moved here.
+template <typename T>
+concept CanBeMoved = requires(T& component, const ::oxygen::Vec3& position) {
+  component.SetLocalPosition(position);
+} || requires(T& component, const ::oxygen::Vec3& position) {
+  component.SetLocalPosition({}, position);
+};
+using oxygen::scene::detail::TransformComponent;
+using oxygen::scene::detail::WriteKey;
+using oxygen::scene::testing::Present;
+static_assert(!CanBeMoved<TransformComponent>);
+static_assert(CanBeMoved<SceneNode::Transform>);
+static_assert(!std::is_default_constructible_v<WriteKey>);
+static_assert(!std::is_copy_constructible_v<WriteKey>);
+static_assert(!std::is_move_constructible_v<WriteKey>);
+
+class PlaceObserver final : public oxygen::scene::ISceneObserver {
+public:
+  auto OnTransformChanged(
+    const oxygen::scene::NodeHandle& /*node_handle*/) noexcept -> void override
+  {
+    ++calls;
+  }
+  auto OnTeleported(const oxygen::scene::NodeHandle& /*node_handle*/) noexcept
+    -> void override
+  {
+    ++calls;
+  }
+
+  int calls { 0 };
+};
+
+//! Each way to change a place is noted for the next update, and told to those
+//! who watch the scene, also when it is the same place again.
+NOLINT_TEST_F(SceneNodeTransformTest, EachChangeOfThePlaceIsNoted)
+{
+  using Transform = SceneNode::Transform;
+  constexpr auto kOne = ::oxygen::Vec3 { 1.0F, 1.0F, 1.0F };
+  constexpr auto kNoTurn = ::oxygen::Quat { 1.0F, 0.0F, 0.0F, 0.0F };
+  const auto edits = std::vector<std::function<bool(Transform&)>> {
+    [&](Transform& it) -> bool { return it.SetLocalPosition(kOne); },
+    [&](Transform& it) -> bool { return it.SetLocalPosition(kOne); },
+    [&](Transform& it) -> bool { return it.SetLocalRotation(kNoTurn); },
+    [&](Transform& it) -> bool { return it.SetLocalScale(kOne); },
+    [&](Transform& it) -> bool {
+      return it.SetLocalTransform(kOne, kNoTurn, kOne);
+    },
+    [&](Transform& it) -> bool { return it.Translate(kOne); },
+    [&](Transform& it) -> bool { return it.Rotate(kNoTurn); },
+    [&](Transform& it) -> bool { return it.Scale(kOne); },
+    [](Transform& it) -> bool { return it.LookAt({ 9.0F, 0.0F, 0.0F }); },
+    [&](Transform& it) -> bool { return it.Teleport(kOne, kNoTurn); },
+    [&](Transform& it) -> bool { return it.Teleport(kOne, kNoTurn); },
+  };
+  auto node = scene_->CreateNode("node");
+  const auto waits = [&] -> bool {
+    return Present(node.GetImpl())
+      .get()
+      .GetComponent<oxygen::scene::detail::GraphData>()
+      .WaitsForUpdate();
+  };
+  auto observer = PlaceObserver {};
+  ASSERT_TRUE(scene_->RegisterObserver(
+    oxygen::observer_ptr<oxygen::scene::ISceneObserver> { &observer },
+    oxygen::scene::SceneMutationMask::kTransformChanged
+      | oxygen::scene::SceneMutationMask::kTeleported));
+
+  auto transform = node.GetTransform();
+  auto expected_calls = 0;
+  for (const auto& edit : edits) {
+    scene_->Update();
+    ASSERT_FALSE(waits());
+    EXPECT_TRUE(edit(transform));
+    EXPECT_TRUE(waits());
+    scene_->SyncObservers();
+    EXPECT_EQ(observer.calls, ++expected_calls);
+  }
+  EXPECT_TRUE(scene_->UnregisterObserver(
+    oxygen::observer_ptr<oxygen::scene::ISceneObserver> { &observer }));
 }
 
 } // namespace

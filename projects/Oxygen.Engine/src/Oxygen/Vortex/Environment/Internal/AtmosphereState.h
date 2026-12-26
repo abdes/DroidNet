@@ -8,17 +8,17 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 
 #include <glm/vec3.hpp>
 
 #include <Oxygen/Content/ResourceKey.h>
+#include <Oxygen/Scene/Scene.h>
+#include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Scene/Types/Revisions.h>
 #include <Oxygen/Vortex/Environment/Internal/AtmosphereLightState.h>
 #include <Oxygen/Vortex/Environment/Types/EnvironmentViewProducts.h>
 #include <Oxygen/Vortex/api_export.h>
-
-namespace oxygen::scene {
-class Scene;
-}
 
 namespace oxygen::vortex::environment::internal {
 
@@ -47,7 +47,7 @@ struct StableAtmosphereState {
   std::uint64_t atmosphere_revision { 0U };
   std::uint64_t light_revision { 0U };
   std::uint64_t stable_revision { 0U };
-  std::uint64_t authoring_revision { 0U };
+  scene::AuthoredRevision authored_revision;
 };
 
 //! Capture input identity, excluding surface gains and view-only visibility.
@@ -66,6 +66,19 @@ public:
   }
 
 private:
+  //! What the state was made from.
+  struct Source {
+    scene::Scene::LifetimeId scene;
+    scene::EnvironmentRevision atmosphere;
+    scene::EnvironmentRevision fog;
+    scene::EnvironmentRevision sky_light;
+    scene::EnvironmentRevision sky_sphere;
+    std::uint64_t lights { 0U };
+
+    auto operator==(const Source&) const -> bool = default;
+  };
+
+  std::optional<Source> source_;
   StableAtmosphereState state_ {};
   std::uint64_t stable_hash_ { 0U };
 };

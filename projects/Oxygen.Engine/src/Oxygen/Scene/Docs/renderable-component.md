@@ -424,7 +424,7 @@ Scene – Component and Hooks
 - [x] Implement submesh visibility bitset and material overrides storage +
       resolution.
 - [x] Wire transform hook for Renderable: call
-      `Renderable::OnWorldTransformUpdated(world)` from
+      `RenderableComponent::OnWorldTransformUpdated(world)` from
       `SceneNodeImpl::UpdateTransforms`.
 - [x] Add Scene helpers to get Renderable (typed facade consistent with Camera):
       `SceneNode::GetRenderable()`.

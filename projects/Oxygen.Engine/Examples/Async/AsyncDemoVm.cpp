@@ -88,9 +88,8 @@ auto AsyncDemoVm::GetSpotlightIntensity() -> float
 auto AsyncDemoVm::SetSpotlightIntensity(float intensity) -> void
 {
   if (IsSpotlightAvailable()
-    && !spotlight_node_->EditLight<scene::SpotLight>(
-      [intensity](
-        auto& light) -> auto { light.SetLuminousFluxLm(intensity); })) {
+    && !spotlight_node_->GetLight<scene::SpotLight>().SetLuminousFluxLm(
+      intensity)) {
     return;
   }
   settings_->SetSpotlightIntensity(intensity);
@@ -110,8 +109,7 @@ auto AsyncDemoVm::GetSpotlightRange() -> float
 auto AsyncDemoVm::SetSpotlightRange(float range) -> void
 {
   if (IsSpotlightAvailable()
-    && !spotlight_node_->EditLight<scene::SpotLight>(
-      [range](auto& light) -> auto { light.SetRange(range); })) {
+    && !spotlight_node_->GetLight<scene::SpotLight>().SetRange(range)) {
     return;
   }
   settings_->SetSpotlightRange(range);
@@ -132,10 +130,8 @@ auto AsyncDemoVm::SetSpotlightInnerCone(float angle_rad) -> void
 {
   const auto outer = std::max(GetSpotlightOuterCone(), angle_rad);
   if (IsSpotlightAvailable()
-    && !spotlight_node_->EditLight<scene::SpotLight>(
-      [angle_rad, outer](auto& light) -> auto {
-        light.SetConeAnglesRadians(angle_rad, outer);
-      })) {
+    && !spotlight_node_->GetLight<scene::SpotLight>().SetConeAnglesRadians(
+      angle_rad, outer)) {
     return;
   }
   settings_->SetSpotlightInnerCone(angle_rad);
@@ -157,10 +153,8 @@ auto AsyncDemoVm::SetSpotlightOuterCone(float angle_rad) -> void
 {
   const auto inner = std::min(GetSpotlightInnerCone(), angle_rad);
   if (IsSpotlightAvailable()
-    && !spotlight_node_->EditLight<scene::SpotLight>(
-      [inner, angle_rad](auto& light) -> auto {
-        light.SetConeAnglesRadians(inner, angle_rad);
-      })) {
+    && !spotlight_node_->GetLight<scene::SpotLight>().SetConeAnglesRadians(
+      inner, angle_rad)) {
     return;
   }
   settings_->SetSpotlightInnerCone(inner);
@@ -181,9 +175,8 @@ auto AsyncDemoVm::GetSpotlightEnabled() -> bool
 auto AsyncDemoVm::SetSpotlightEnabled(bool enabled) -> void
 {
   if (IsSpotlightAvailable()
-    && !spotlight_node_->EditLight<scene::SpotLight>(
-      [enabled](
-        auto& light) -> auto { light.Common().affects_world = enabled; })) {
+    && !spotlight_node_->GetLight<scene::SpotLight>().SetAffectsWorld(
+      enabled)) {
     return;
   }
   settings_->SetSpotlightEnabled(enabled);
@@ -203,10 +196,8 @@ auto AsyncDemoVm::GetSpotlightCastsShadows() -> bool
 auto AsyncDemoVm::SetSpotlightCastsShadows(bool casts_shadows) -> void
 {
   if (IsSpotlightAvailable()
-    && !spotlight_node_->EditLight<scene::SpotLight>(
-      [casts_shadows](auto& light) -> auto {
-        light.Common().casts_shadows = casts_shadows;
-      })) {
+    && !spotlight_node_->GetLight<scene::SpotLight>().SetCastsShadows(
+      casts_shadows)) {
     return;
   }
   settings_->SetSpotlightCastsShadows(casts_shadows);

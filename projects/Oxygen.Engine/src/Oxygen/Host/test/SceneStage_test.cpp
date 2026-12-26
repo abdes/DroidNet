@@ -83,7 +83,7 @@ NOLINT_TEST_F(SceneStageTest, DeathActiveSceneIsChangedOnAnotherThread)
   const auto add_light_elsewhere = [&] -> void {
     std::thread([&] -> void {
       auto node = scene->CreateNode("light");
-      node.AttachLight(std::make_unique<PointLight>());
+      node.GetLight<PointLight>().Attach();
     }).join();
   };
   stage_.Stage(scene);

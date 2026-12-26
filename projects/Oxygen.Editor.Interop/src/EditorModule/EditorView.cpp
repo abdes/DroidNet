@@ -98,7 +98,7 @@ struct SceneFrameBounds {
   const std::weak_ptr<const scene::Scene> scene_weak { scene.weak_from_this() };
 
   (void)scene.Traverse().Traverse(
-    [&](const scene::MutableVisitedNode& visited,
+    [&](const scene::ConstVisitedNode& visited,
       [[maybe_unused]] const bool dry_run) -> scene::VisitResult {
       DCHECK_F(!dry_run, "pre-order scene framing traversal should not dry-run");
       scene::SceneNode node { scene_weak, visited.handle };
@@ -144,7 +144,7 @@ struct SceneFrameBounds {
   return std::max(8.0F, fit_distance * kFrameMargin);
 }
 
-auto ApplyPerspectiveProjectionSettings(scene::PerspectiveCamera& camera,
+auto ApplyPerspectiveProjectionSettings(scene::PerspectiveCameraSettings& camera,
   const float aspect,
   const ViewPort& viewport,
   const float scene_radius,
@@ -153,13 +153,13 @@ auto ApplyPerspectiveProjectionSettings(scene::PerspectiveCamera& camera,
   const float near_plane,
   const float far_plane,
   const bool use_explicit_far_plane) noexcept -> void {
-  camera.SetFieldOfView(field_of_view_y);
-  camera.SetAspectRatio(std::max(0.001F, aspect));
-  camera.SetNearPlane(near_plane);
-  camera.SetFarPlane(use_explicit_far_plane
-      ? far_plane
-      : std::max(far_plane, camera_distance + scene_radius * 4.0F));
-  camera.SetViewport(viewport);
+  camera.fov_y = field_of_view_y;
+  camera.aspect_ratio = std::max(0.001F, aspect);
+  camera.near_plane = near_plane;
+  camera.far_plane = use_explicit_far_plane
+    ? far_plane
+    : std::max(far_plane, camera_distance + scene_radius * 4.0F);
+  camera.viewport = viewport;
 }
 
 [[nodiscard]] auto ResolvePresetForward(CameraViewPreset preset) noexcept
@@ -450,7 +450,7 @@ void EditorView::ResizeIfNeeded(Graphics& gfx) {
 void EditorView::CreateCamera(scene::Scene &camera_scene) {
   camera_node_ = camera_scene.CreateNode(config_.name + "_Camera");
 
-  auto camera = std::make_unique<scene::PerspectiveCamera>();
+  auto camera = scene::PerspectiveCameraSettings {};
   const float aspect =
     (width_ > 0.0F && height_ > 0.0F) ? (width_ / height_) : 1.0F;
   const ViewPort vp{
@@ -462,10 +462,10 @@ void EditorView::CreateCamera(scene::Scene &camera_scene) {
       .max_depth = 1.0f,
   };
   const float default_distance = ResolveDefaultCameraDistance(kDefaultSceneRadius);
-  ApplyPerspectiveProjectionSettings(*camera, aspect, vp, kDefaultSceneRadius,
+  ApplyPerspectiveProjectionSettings(camera, aspect, vp, kDefaultSceneRadius,
     default_distance, camera_field_of_view_y_radians_, camera_near_plane_,
     camera_far_plane_, camera_view_settings_overridden_);
-  camera_node_.AttachCamera(std::move(camera));
+  camera_node_.GetCamera<scene::PerspectiveCamera>().Attach(camera);
 
   focus_point_ = kDefaultFocusPoint;
   const glm::vec3 view_direction = NormalizeSafe(
@@ -531,7 +531,7 @@ void EditorView::UpdateCameraForFrame() {
   };
 
   if (auto cam_ref = camera_node_.GetCameraAs<scene::PerspectiveCamera>(); cam_ref) {
-    auto& cam = cam_ref->get();
+    auto cam = cam_ref->get().GetSettings();
     float scene_radius = kDefaultSceneRadius;
     float camera_distance = ResolveDefaultCameraDistance(scene_radius);
 
@@ -576,11 +576,12 @@ void EditorView::UpdateCameraForFrame() {
     ApplyPerspectiveProjectionSettings(cam, aspect, vp, scene_radius,
       camera_distance, camera_field_of_view_y_radians_, camera_near_plane_,
       camera_far_plane_, camera_view_settings_overridden_);
+    camera_node_.GetCamera<scene::PerspectiveCamera>().Set(cam);
     return;
   }
 
   if (auto cam_ref = camera_node_.GetCameraAs<scene::OrthographicCamera>(); cam_ref) {
-    auto& cam = cam_ref->get();
+    auto cam = camera_node_.GetCamera<scene::OrthographicCamera>();
     cam.SetViewport(vp);
 
     // Keep ortho extents stable in screen-space by deriving width from aspect.
@@ -638,7 +639,7 @@ void EditorView::SetCameraViewPreset(CameraViewPreset preset) {
   if (preset == CameraViewPreset::kPerspective) {
     // Ensure the camera component is perspective.
     if (!camera_node_.GetCameraAs<scene::PerspectiveCamera>()) {
-      camera_node_.ReplaceCamera(std::make_unique<scene::PerspectiveCamera>());
+      camera_node_.GetCamera<scene::PerspectiveCamera>().Replace({});
     }
     // Do not override the existing transform for perspective.
     return;
@@ -660,7 +661,7 @@ void EditorView::SetCameraViewPreset(CameraViewPreset preset) {
 
   // Orthographic presets: ensure the camera component is orthographic.
   if (!camera_node_.GetCameraAs<scene::OrthographicCamera>()) {
-    camera_node_.ReplaceCamera(std::make_unique<scene::OrthographicCamera>());
+    camera_node_.GetCamera<scene::OrthographicCamera>().Replace({});
   }
 
   // Align transform to the preset.
@@ -719,18 +720,17 @@ void EditorView::SetCameraViewSettings(
 
   if (auto perspective = camera_node_.GetCameraAs<scene::PerspectiveCamera>();
       perspective) {
-    auto& camera = perspective->get();
+    auto camera = camera_node_.GetCamera<scene::PerspectiveCamera>();
     camera.SetFieldOfView(sanitized_fov_y);
-    camera.SetNearPlane(sanitized_near);
-    camera.SetFarPlane(sanitized_far);
+    camera.SetClipPlanes(sanitized_near, sanitized_far);
     return;
   }
 
   if (auto orthographic = camera_node_.GetCameraAs<scene::OrthographicCamera>();
       orthographic) {
     auto extents = orthographic->get().GetExtents();
-    orthographic->get().SetExtents(extents[0], extents[1], extents[2],
-      extents[3], sanitized_near, sanitized_far);
+    camera_node_.GetCamera<scene::OrthographicCamera>().SetExtents(
+      extents[0], extents[1], extents[2], extents[3], sanitized_near, sanitized_far);
   }
 }
 

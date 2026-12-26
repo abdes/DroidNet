@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <memory>
 #include <new>
 #include <numbers>
@@ -27,6 +28,7 @@
 #include <Oxygen/Core/Types/TextureType.h>
 #include <Oxygen/Graphics/Common/Texture.h>
 #include <Oxygen/Scene/Scene.h>
+#include <Oxygen/Scene/Types/Revisions.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsService.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsTypes.h>
 #include <Oxygen/Vortex/Environment/Internal/AtmosphereState.h>
@@ -122,7 +124,7 @@ struct IblProcessor::Cache {
     std::shared_ptr<const IblGpuProducts> published;
     StaticSkyLightProductKey key;
     StaticSkyLightProductKey desired_key;
-    frame::SequenceNumber published_frame {};
+    frame::SequenceNumber published_frame;
     std::uint32_t candidate_revision {};
     std::uint32_t source {};
     bool enabled { false };
@@ -130,9 +132,9 @@ struct IblProcessor::Cache {
     double cpu_update_ms {};
     std::shared_ptr<IblGpuJob> candidate;
     StaticSkyLightProductKey candidate_key;
-    frame::SequenceNumber candidate_frame {};
-    std::uint64_t authoring_revision {};
-    frame::SequenceNumber last_frame {};
+    frame::SequenceNumber candidate_frame;
+    scene::AuthoredRevision authored_revision;
+    frame::SequenceNumber last_frame;
     RefreshState frame_result;
     bool has_frame { false };
     bool retry_immediate { false };
@@ -174,8 +176,9 @@ auto IblProcessor::OnFrameStart(const frame::SequenceNumber sequence) -> bool
   RetireExpiredScenes();
   // Embedded/offscreen views may start the same scene renderer more than once
   // in a frame. Poll and request metadata only on its first frame entry.
-  if (cache_->diagnostics_frame == sequence)
+  if (cache_->diagnostics_frame == sequence) {
     return std::exchange(cache_->publication_invalidated, false);
+  }
   cache_->diagnostics_frame = sequence;
   auto& diagnostics = renderer_.GetDiagnosticsService();
   const bool collect = HasAnyFeature(
@@ -185,8 +188,9 @@ auto IblProcessor::OnFrameStart(const frame::SequenceNumber sequence) -> bool
       // Drain already requested observations even when collection is disabled.
       if (scene.validation) {
         for (const auto& observed : scene.validation->Poll()) {
-          if (!observed || observed->status == SkyLightGpuValidation::kValid)
+          if (!observed || observed->status == SkyLightGpuValidation::kValid) {
             continue;
+          }
           const bool invalid
             = observed->status == SkyLightGpuValidation::kInvalid;
           diagnostics.ReportIssue({
@@ -205,8 +209,9 @@ auto IblProcessor::OnFrameStart(const frame::SequenceNumber sequence) -> bool
         }
       }
       if (!collect || !scene.published || !scene.processor
-        || !scene.processor->IsOpen())
+        || !scene.processor->IsOpen()) {
         continue;
+      }
       try {
         if (!scene.validation) {
           scene.validation_allocation_failed = true;
@@ -215,12 +220,12 @@ auto IblProcessor::OnFrameStart(const frame::SequenceNumber sequence) -> bool
           scene.validation_allocation_failed = false;
         }
         scene.validation->Request(*scene.published, diagnostics);
-      } catch (const std::bad_alloc&) {
+      } catch (const std::bad_alloc&) { // NOLINT(bugprone-empty-catch)
         // Diagnostic allocation does not alter the accepted lighting products.
       }
       if (!scene.validation
         || scene.validation->Inspect(*scene.published, collect).gpu_validation
-          == SkyLightGpuValidation::kUnavailable)
+          == SkyLightGpuValidation::kUnavailable) {
         diagnostics.ReportIssue({
           .severity = DiagnosticsSeverity::kWarning,
           .code = "ibl.readback-unavailable",
@@ -229,7 +234,8 @@ auto IblProcessor::OnFrameStart(const frame::SequenceNumber sequence) -> bool
           .pass_name = "Vortex.Diagnostics.IBL.Metadata",
           .product_name = "SkyLight",
         });
-    } catch (const std::bad_alloc&) {
+      }
+    } catch (const std::bad_alloc&) { // NOLINT(bugprone-empty-catch)
       // Reporting an unavailable diagnostic must not reject a healthy frame.
     }
   }
@@ -255,7 +261,11 @@ auto IblProcessor::RefreshPersistentProbes(
   const EnvironmentProbeState& current, const bool changed) -> RefreshState
 {
   const auto result = IblProbePass {}.Refresh(current, changed);
-  return { result.requested, result.refreshed, result.probe_state };
+  return {
+    .requested = result.requested,
+    .refreshed = result.refreshed,
+    .probe_state = result.probe_state,
+  };
 }
 
 auto IblProcessor::GetPublishedProducts() const
@@ -264,8 +274,9 @@ auto IblProcessor::GetPublishedProducts() const
   const auto found = cache_->scenes.find(cache_->active_scene_lifetime);
   if (found == cache_->scenes.end()
     || (found->first != 0U && found->second.scene.expired())
-    || (found->second.processor && !found->second.processor->IsOpen()))
+    || (found->second.processor && !found->second.processor->IsOpen())) {
     return {};
+  }
   return cache_->published;
 }
 
@@ -279,8 +290,9 @@ auto IblProcessor::InspectState(const std::uint64_t scene_lifetime) const
 {
   const auto found = cache_->scenes.find(scene_lifetime);
   if (found == cache_->scenes.end()
-    || (scene_lifetime != 0U && found->second.scene.expired()))
+    || (scene_lifetime != 0U && found->second.scene.expired())) {
     return {};
+  }
   const auto& cached = found->second;
   const auto& state = cached.frame_result.probe_state;
   const bool open = cached.processor && cached.processor->IsOpen();
@@ -321,14 +333,16 @@ auto IblProcessor::InspectState(const std::uint64_t scene_lifetime) const
     const bool collect
       = HasAnyFeature(renderer_.GetDiagnosticsService().GetEnabledFeatures(),
         DiagnosticsFeature::kFrameLedger);
-    const auto validation = cached.validation
-      ? cached.validation->Inspect(*cached.published, collect)
-      : SkyLightRuntimeState {
-          .gpu_validation = cached.validation_allocation_failed
-            ? SkyLightGpuValidation::kUnavailable
-            : collect ? SkyLightGpuValidation::kPending
-                      : SkyLightGpuValidation::kNotRequested,
-        };
+    auto validation = SkyLightRuntimeState {};
+    if (cached.validation) {
+      validation = cached.validation->Inspect(*cached.published, collect);
+    } else if (cached.validation_allocation_failed) {
+      validation.gpu_validation = SkyLightGpuValidation::kUnavailable;
+    } else {
+      validation.gpu_validation = collect
+        ? SkyLightGpuValidation::kPending
+        : SkyLightGpuValidation::kNotRequested;
+    }
     result.gpu_validation = validation.gpu_validation;
     result.validated_revision = validation.validated_revision;
     result.last_failed_gpu_revision = validation.last_failed_gpu_revision;
@@ -356,8 +370,9 @@ auto IblProcessor::AcquireCapture(
   -> Result<IblCaptureLease, IblCaptureError>
 {
   RetireExpiredScenes();
-  if (!products)
+  if (!products) {
     return Err(IblCaptureError::kUnavailable);
+  }
   return products->AcquireCapture();
 }
 
@@ -376,8 +391,9 @@ try {
   RetireExpiredScenes();
   cache.active_scene_lifetime = lifetime;
   auto& scene_cache = cache.scenes[lifetime];
-  if (scene)
+  if (scene) {
     scene_cache.scene = scene->weak_from_this();
+  }
   const auto& light = stable.view_products.sky_light;
   auto next = EnvironmentProbeState {};
   next.probes.probe_revision = current.probes.probe_revision;
@@ -406,7 +422,8 @@ try {
     next.static_sky_light.status = StaticSkyLightProductStatus::kUnavailable;
     next.static_sky_light.unavailable_reason = reason;
     next.flags = kEnvironmentProbeStateFlagUnavailable;
-    scene_cache.frame_result = { true, false, next };
+    scene_cache.frame_result
+      = { .requested = true, .refreshed = false, .probe_state = next };
     return scene_cache.frame_result;
   };
   if (scene_cache.processor && !scene_cache.processor->IsOpen()) {
@@ -428,12 +445,17 @@ try {
     return unavailable(StaticSkyLightUnavailableReason::kProcessingFailed);
   }
   if (scene_cache.has_frame && scene_cache.last_frame == ctx.frame_sequence) {
-    if (scene_cache.frame_result.probe_state.valid)
+    if (scene_cache.frame_result.probe_state.valid) {
       cache.published = scene_cache.published;
-    return { false, false, scene_cache.frame_result.probe_state };
+    }
+    return {
+      .requested = false,
+      .refreshed = false,
+      .probe_state = scene_cache.frame_result.probe_state,
+    };
   }
   const auto cpu_begin = std::chrono::steady_clock::now();
-  const ScopeGuard cpu_time([&]() noexcept -> void {
+  const ScopeGuard cpu_time([&] noexcept -> void {
     scene_cache.cpu_update_ms = std::chrono::duration<double, std::milli>(
       std::chrono::steady_clock::now() - cpu_begin)
                                   .count();
@@ -444,8 +466,8 @@ try {
   const bool resumed = scene_cache.has_frame
     && ctx.frame_sequence.get() != scene_cache.last_frame.get() + 1U;
   const bool authoring
-    = stable.authoring_revision != scene_cache.authoring_revision;
-  scene_cache.authoring_revision = stable.authoring_revision;
+    = stable.authored_revision != scene_cache.authored_revision;
+  scene_cache.authored_revision = stable.authored_revision;
   scene_cache.last_frame = ctx.frame_sequence;
   scene_cache.has_frame = true;
   const bool retry_immediate = scene_cache.retry_immediate;
@@ -459,10 +481,12 @@ try {
   const bool captured_sky_sphere = !specified
     && !stable.view_products.atmosphere.enabled && sky_sphere.enabled
     && (sky_sphere.solid_color || sky_sphere.cubemap_resource.get() != 0U);
-  const auto cube_resource = specified ? light.cubemap_resource
-    : captured_sky_sphere && !sky_sphere.solid_color
-    ? sky_sphere.cubemap_resource
-    : content::ResourceKey {};
+  auto cube_resource = content::ResourceKey {};
+  if (specified) {
+    cube_resource = light.cubemap_resource;
+  } else if (captured_sky_sphere && !sky_sphere.solid_color) {
+    cube_resource = sky_sphere.cubemap_resource;
+  }
   const bool cube_source
     = light.enabled && (specified || cube_resource.get() != 0U);
   const auto capture_hash = light.enabled ? HashSkyCaptureInputs(stable) : 0U;
@@ -488,11 +512,13 @@ try {
     .lower_hemisphere_color = light.lower_hemisphere_color,
     .lower_hemisphere_blend_alpha = light.lower_hemisphere_blend_alpha,
   };
-  if (!light.enabled)
+  if (!light.enabled) {
     key = { .output_face_size = 128U, .source_format_class = 0xFFFFFFFFU };
+  }
   scene_cache.desired_key = key;
-  if (cube_source)
+  if (cube_source) {
     scene_cache.desired_key.source_revision = 0U;
+  }
   struct ResidentOwner {
     std::shared_ptr<resources::TextureBinder> binder;
     std::shared_ptr<const resources::TextureBinder::ReadyTexture> texture;
@@ -500,11 +526,13 @@ try {
   std::shared_ptr<const resources::TextureBinder::ReadyTexture> resident;
   std::optional<float> cube_measured_lux;
   if (cube_source) {
-    if (cube_resource.get() == 0U)
+    if (cube_resource.get() == 0U) {
       return unavailable(StaticSkyLightUnavailableReason::kMissingCubemap);
-    if (!binder)
+    }
+    if (!binder) {
       return unavailable(
         StaticSkyLightUnavailableReason::kResourceResolveFailed);
+    }
     const auto descriptor = binder->GetOrAllocate(cube_resource);
     if (binder->IsResourceReady(cube_resource)) {
       scene_cache.desired_key.source_revision
@@ -513,9 +541,10 @@ try {
         && scene_cache.key.source_cubemap == key.source_cubemap
         && scene_cache.key.source_format_class == key.source_format_class
         && scene_cache.key.source_revision
-          == scene_cache.desired_key.source_revision)
+          == scene_cache.desired_key.source_revision) {
         scene_cache.desired_key.output_face_size
           = scene_cache.key.output_face_size;
+      }
     }
     // An unchanged resident descriptor also proves unchanged layout. Runtime
     // edits may retain its prior products if allocating the source lease fails.
@@ -524,17 +553,20 @@ try {
       && scene_cache.key.source_format_class == key.source_format_class
       && binder->IsResourceReady(cube_resource)
       && cube_revision(binder->GetContentRevision(descriptor))
-        == scene_cache.key.source_revision)
+        == scene_cache.key.source_revision) {
       scene_cache.retry_immediate = false;
+    }
     resident = binder->AcquireReadyTexture(cube_resource);
-    if (!resident)
+    if (!resident) {
       return unavailable(binder->HasResourceFailed(cube_resource)
           ? StaticSkyLightUnavailableReason::kResourceResolveFailed
           : StaticSkyLightUnavailableReason::kGpuProductsPending);
+    }
     const auto& source_desc = resident->texture->GetDescriptor();
     if (source_desc.texture_type != TextureType::kTextureCube
-      || source_desc.array_size != 6U)
+      || source_desc.array_size != 6U) {
       return unavailable(StaticSkyLightUnavailableReason::kNotTextureCube);
+    }
     switch (source_desc.format) {
     case Format::kRGBA16Float:
     case Format::kRGBA32Float:
@@ -587,9 +619,10 @@ try {
   const bool changed = !scene_cache.published || scene_cache.key != key;
   scene_cache.desired_key = key;
   // The lease keeps the binder's descriptor and texture alive for the job.
-  const auto resident_view = [&]() -> IblCubeView {
-    if (!resident)
+  const auto resident_view = [&] -> IblCubeView {
+    if (!resident) {
       return {};
+    }
     return {
       .texture = resident->texture,
       .srv = resident->srv,
@@ -610,8 +643,9 @@ try {
   scene_cache.empty_capture = empty_capture;
   const bool immediate = !scene_cache.published || authoring || resumed
     || structural || !light.enabled || empty_capture || retry_immediate;
-  if (immediate)
+  if (immediate) {
     scene_cache.candidate.reset();
+  }
   scene_cache.retry_immediate = immediate && changed;
   const bool requested = changed || scene_cache.candidate != nullptr;
   if (requested) {
@@ -635,9 +669,11 @@ try {
     scene_cache.logged_reason = StaticSkyLightUnavailableReason::kNone;
     refreshed = true;
   };
-  const auto processing_failed = [&]() -> RefreshState {
-    if (immediate || !scene_cache.processor || !scene_cache.processor->IsOpen())
+  const auto processing_failed = [&] -> RefreshState {
+    if (immediate || !scene_cache.processor
+      || !scene_cache.processor->IsOpen()) {
       return unavailable(StaticSkyLightUnavailableReason::kProcessingFailed);
+    }
     scene_cache.candidate.reset();
     cache.published = scene_cache.published;
     next = MakePublishedState(*cache.published, scene_cache.key, light.enabled);
@@ -646,13 +682,15 @@ try {
       = StaticSkyLightProductStatus::kRegeneratingCurrentKey;
     next.static_sky_light.unavailable_reason
       = StaticSkyLightUnavailableReason::kProcessingFailed;
-    scene_cache.frame_result = { true, false, next };
+    scene_cache.frame_result
+      = { .requested = true, .refreshed = false, .probe_state = next };
     return scene_cache.frame_result;
   };
   if (changed && !scene_cache.candidate) {
     auto graphics = renderer_.GetGraphics();
-    if (!graphics)
+    if (!graphics) {
       return processing_failed();
+    }
     if (!scene_cache.processor) {
       auto processor = std::make_unique<IblGpuProcessor>(renderer_);
       auto captured = std::make_unique<CapturedSkySource>(renderer_);
@@ -660,11 +698,13 @@ try {
       scene_cache.captured = std::move(captured);
     }
     scene_cache.processor->SetTimingContext(cache.budget, ctx.frame_sequence);
-    if (!cache.brdf)
+    if (!cache.brdf) {
       cache.brdf = std::make_unique<IblBrdfResources>(renderer_);
+    }
     const auto brdf = cache.brdf->Prepare();
-    if (!brdf)
+    if (!brdf) {
       return processing_failed();
+    }
     const auto settings = IblProcessSettings {
       .face_size = key.output_face_size,
       .source_rotation_radians = key.source_rotation_radians,
@@ -678,16 +718,25 @@ try {
     const auto revision
       = cache.revision == UINT32_MAX ? 1U : cache.revision + 1U;
     if (immediate) {
-      const auto result = !light.enabled
-        ? scene_cache.processor->ProcessSky({}, *brdf, settings, revision)
-        : specified
-        ? scene_cache.processor->ProcessCubeView(resident->texture,
-            resident->srv, resident_view().owner, *brdf, settings, revision)
-        : scene_cache.captured->Process(ctx, stable, fog,
-            *scene_cache.processor, *brdf, settings, revision, resident_view(),
-            calibration);
-      if (!result)
+      const auto process
+        = [&] -> std::expected<std::shared_ptr<const IblGpuProducts>,
+                IblProcessError> {
+        if (!light.enabled) {
+          return scene_cache.processor->ProcessSky(
+            {}, *brdf, settings, revision);
+        }
+        if (specified) {
+          return scene_cache.processor->ProcessCubeView(resident->texture,
+            resident->srv, resident_view().owner, *brdf, settings, revision);
+        }
+        return scene_cache.captured->Process(ctx, stable, fog,
+          *scene_cache.processor, *brdf, settings, revision, resident_view(),
+          calibration);
+      };
+      const auto result = process();
+      if (!result) {
         return processing_failed();
+      }
       publish(*result, key);
       cache.revision = revision;
     } else {
@@ -703,8 +752,9 @@ try {
         scene_cache.candidate_revision = revision;
         snapshot_started = true;
         cache.revision = revision;
-      } else
+      } else {
         return processing_failed();
+      }
     }
   }
   if (scene_cache.candidate) {
@@ -715,8 +765,9 @@ try {
       = ctx.frame_sequence.get() - scene_cache.candidate_frame.get();
     const auto frames_left = age < 4U ? 4U - age : 1U;
     double remaining_ms = 0.0;
-    for (const auto& step : pending)
+    for (const auto& step : pending) {
       remaining_ms += cache.budget->Predict(step);
+    }
     // Balance remaining work against the completion deadline. A delayed timing
     // sample must not turn a short candidate into a long series of tiny
     // batches.
@@ -741,7 +792,8 @@ try {
     next.static_sky_light.status
       = StaticSkyLightProductStatus::kRegeneratingCurrentKey;
   }
-  scene_cache.frame_result = { requested, refreshed, next };
+  scene_cache.frame_result
+    = { .requested = requested, .refreshed = refreshed, .probe_state = next };
   return scene_cache.frame_result;
 } catch (const std::bad_alloc&) {
   const auto found = cache_->scenes.find(cache_->active_scene_lifetime);
@@ -758,7 +810,8 @@ try {
         = StaticSkyLightProductStatus::kRegeneratingCurrentKey;
       retained.static_sky_light.unavailable_reason
         = StaticSkyLightUnavailableReason::kProcessingFailed;
-      scene_cache.frame_result = { true, false, retained };
+      scene_cache.frame_result
+        = { .requested = true, .refreshed = false, .probe_state = retained };
       return scene_cache.frame_result;
     }
   }
@@ -772,8 +825,9 @@ try {
   unavailable.flags = kEnvironmentProbeStateFlagUnavailable;
   if (found != cache_->scenes.end()) {
     found->second.retry_immediate = true;
-    found->second.frame_result = { true, false, unavailable };
+    found->second.frame_result
+      = { .requested = true, .refreshed = false, .probe_state = unavailable };
   }
-  return { true, false, unavailable };
+  return { .requested = true, .refreshed = false, .probe_state = unavailable };
 }
 } // namespace oxygen::vortex::environment::internal

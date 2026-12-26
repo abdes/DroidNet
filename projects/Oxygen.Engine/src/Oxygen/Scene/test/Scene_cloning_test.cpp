@@ -7,9 +7,7 @@
 #include <algorithm>
 #include <memory>
 #include <optional>
-#include <stdexcept>
 #include <string>
-#include <utility>
 
 #include "./SceneTest.h"
 #include <glm/ext/vector_float3.hpp>
@@ -41,7 +39,6 @@ using oxygen::scene::PointLight;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneNode;
 using oxygen::scene::SceneNodeFlags;
-using oxygen::scene::ScriptingComponent;
 using oxygen::scene::SpotLight;
 using oxygen::scene::detail::TransformComponent;
 using oxygen::scene::environment::LocalFogVolume;
@@ -73,11 +70,8 @@ protected:
   static auto SetTransformValues(SceneNode& node, const TransformValues& values)
     -> void
   {
-    const auto impl_opt = node.GetImpl();
-    ASSERT_HAS_VALUE(impl_opt);
-    auto& transform = impl_opt->get().GetComponent<TransformComponent>();
-    transform.SetLocalPosition(values.position);
-    transform.SetLocalScale(values.scale);
+    ASSERT_TRUE(node.GetTransform().SetLocalPosition(values.position));
+    ASSERT_TRUE(node.GetTransform().SetLocalScale(values.scale));
   }
 
   static auto ExpectTransformValues(
@@ -157,10 +151,7 @@ NOLINT_TEST_F(SceneSingleNodeCloningTest,
     "initial-transform");
 
   // Change original, assert clone unchanged
-  const auto original_impl_opt = original.GetImpl();
-  ASSERT_HAS_VALUE(original_impl_opt);
-  auto& original_impl = original_impl_opt->get();
-  original_impl.SetName("ModifiedOriginal");
+  ASSERT_TRUE(original.SetName("ModifiedOriginal"));
   SetTransformValues(original,
     { .position = { 10.0F, 20.0F, 30.0F }, .scale = { 2.0F, 2.0F, 2.0F } });
 
@@ -171,10 +162,7 @@ NOLINT_TEST_F(SceneSingleNodeCloningTest,
     "clone-transform");
 
   // Change clone, assert original unchanged
-  const auto cloned_impl_opt = cloned->GetImpl();
-  ASSERT_HAS_VALUE(cloned_impl_opt);
-  auto& cloned_impl = cloned_impl_opt->get();
-  cloned_impl.SetName("ModifiedClone");
+  ASSERT_TRUE(cloned->SetName("ModifiedClone"));
   SetTransformValues(*cloned,
     { .position = { 100.0F, 200.0F, 300.0F }, .scale = { 3.0F, 3.0F, 3.0F } });
 
@@ -403,35 +391,24 @@ NOLINT_TEST_F(SceneHierarchyCloningTest,
 //------------------------------------------------------------------------------
 class SceneCloningScriptBindingTest : public SceneCloningTestBase {
 protected:
-  static auto AddScripting(SceneNode& node) -> void
+  static auto Bind(SceneNode& node, const SceneNode& bound,
+    const std::string_view name = "target") -> void
   {
-    const auto impl = node.GetImpl();
-    ASSERT_HAS_VALUE(impl);
-    impl->get().AddComponent<ScriptingComponent>();
-  }
-
-  static auto ScriptingOf(SceneNode& node) -> ScriptingComponent&
-  {
-    const auto impl = node.GetImpl();
-    if (!impl.has_value()) {
-      throw std::runtime_error("the node is not in its scene");
+    auto scripting = node.GetScripting();
+    if (!node.HasScripting()) {
+      ASSERT_TRUE(node.AttachScripting());
+      ASSERT_TRUE(
+        scripting.AddSlot(std::make_shared<const oxygen::data::ScriptAsset>(
+          oxygen::data::AssetKey {},
+          oxygen::data::pak::scripting::ScriptAssetDesc {})));
     }
-    return impl->get().GetComponent<ScriptingComponent>();
-  }
-
-  static auto Bind(SceneNode& node, const NodeHandle target) -> void
-  {
-    auto& scripting = ScriptingOf(node);
-    scripting.AddSlot(std::make_shared<const oxygen::data::ScriptAsset>(
-      oxygen::data::AssetKey {},
-      oxygen::data::pak::scripting::ScriptAssetDesc {}));
     ASSERT_TRUE(
-      scripting.BindNodeParameter(scripting.Slots().front(), "target", target));
+      scripting.BindNodeParameter(scripting.Slots().front(), name, bound));
   }
 
   static auto Bound(SceneNode& node) -> std::optional<NodeHandle>
   {
-    return ScriptingOf(node).Slots().front().TryGetBoundNode("target");
+    return node.GetScripting().Slots().front().TryGetBoundNode("target");
   }
 };
 
@@ -442,8 +419,7 @@ NOLINT_TEST_F(SceneCloningScriptBindingTest,
   auto turret = source_scene_->CreateNode("Turret");
   const auto barrel = source_scene_->CreateChildNode(turret, "Barrel");
   ASSERT_HAS_VALUE(barrel);
-  GCHECK_F(AddScripting(turret));
-  Bind(turret, barrel->GetHandle());
+  Bind(turret, *barrel);
 
   // Act
   auto cloned = source_scene_->CreateHierarchyFrom(turret, "Turret2");
@@ -461,8 +437,7 @@ NOLINT_TEST_F(SceneCloningScriptBindingTest,
   // Arrange
   auto other = source_scene_->CreateNode("Other");
   auto turret = source_scene_->CreateNode("Turret");
-  GCHECK_F(AddScripting(turret));
-  Bind(turret, other.GetHandle());
+  Bind(turret, other);
 
   // Act
   auto cloned = source_scene_->CreateHierarchyFrom(turret, "Turret2");
@@ -479,11 +454,8 @@ NOLINT_TEST_F(SceneCloningScriptBindingTest,
   auto turret = source_scene_->CreateNode("Turret");
   const auto barrel = source_scene_->CreateChildNode(turret, "Barrel");
   ASSERT_HAS_VALUE(barrel);
-  GCHECK_F(AddScripting(turret));
-  Bind(turret, barrel->GetHandle());
-  auto& scripting = ScriptingOf(turret);
-  ASSERT_TRUE(scripting.BindNodeParameter(
-    scripting.Slots().front(), "outside", other.GetHandle()));
+  Bind(turret, *barrel);
+  Bind(turret, other, "outside");
 
   // Act
   auto cloned = target_scene_->CreateHierarchyFrom(turret, "Turret2");
@@ -492,7 +464,7 @@ NOLINT_TEST_F(SceneCloningScriptBindingTest,
   auto cloned_barrel = cloned.GetFirstChild();
   ASSERT_HAS_VALUE(cloned_barrel);
   EXPECT_EQ(Bound(cloned), cloned_barrel->GetHandle());
-  const auto& slot = ScriptingOf(cloned).Slots().front();
+  const auto& slot = cloned.GetScripting().Slots().front();
   EXPECT_FALSE(slot.TryGetBoundNode("outside").has_value());
 }
 
@@ -502,8 +474,7 @@ NOLINT_TEST_F(SceneCloningScriptBindingTest,
   // Arrange
   auto other = source_scene_->CreateNode("Other");
   auto turret = source_scene_->CreateNode("Turret");
-  GCHECK_F(AddScripting(turret));
-  Bind(turret, other.GetHandle());
+  Bind(turret, other);
 
   // Act
   auto cloned = target_scene_->CreateNodeFrom(turret, "Turret2");
@@ -518,17 +489,35 @@ NOLINT_TEST_F(SceneCloningScriptBindingTest,
 //------------------------------------------------------------------------------
 class SceneCloningComponentTest : public SceneCloningTestBase { };
 
+//! What is hidden later does not hide its clone, and the other way round.
+NOLINT_TEST_F(SceneCloningComponentTest, CloneHasFlagsOfItsOwn)
+{
+  auto crate = source_scene_->CreateNode("crate");
+  auto clone = source_scene_->CreateNodeFrom(crate, "crate clone");
+  ASSERT_HAS_VALUE(clone);
+
+  ASSERT_TRUE(crate.GetFlags().SetLocalValue(SceneNodeFlags::kVisible, false));
+  source_scene_->Update();
+
+  const auto flags = crate.GetFlags().Get();
+  const auto clone_flags = clone->GetFlags().Get();
+  ASSERT_HAS_VALUE(flags);
+  ASSERT_HAS_VALUE(clone_flags);
+  EXPECT_FALSE(flags->GetEffectiveValue(SceneNodeFlags::kVisible));
+  EXPECT_TRUE(clone_flags->GetEffectiveValue(SceneNodeFlags::kVisible));
+}
+
 //! Each kind of light is cloned with its values, and is independent.
 NOLINT_TEST_F(SceneCloningComponentTest, LightsAreCloned)
 {
-  auto point = std::make_unique<PointLight>();
-  point->SetRange(7.0F);
-  auto spot = std::make_unique<SpotLight>();
-  spot->SetRange(8.0F);
   auto point_node = source_scene_->CreateNode("point");
   auto spot_node = source_scene_->CreateNode("spot");
-  ASSERT_TRUE(point_node.AttachLight(std::move(point)));
-  ASSERT_TRUE(spot_node.AttachLight(std::move(spot)));
+  ASSERT_TRUE(point_node.GetLight<PointLight>().Attach({
+    .range = 7.0F,
+  }));
+  ASSERT_TRUE(spot_node.GetLight<SpotLight>().Attach({
+    .range = 8.0F,
+  }));
 
   auto point_clone = target_scene_->CreateNodeFrom(point_node, "point clone");
   auto spot_clone = target_scene_->CreateNodeFrom(spot_node, "spot clone");
@@ -550,14 +539,12 @@ NOLINT_TEST_F(SceneCloningComponentTest, LightsAreCloned)
 //! Both kinds of camera are cloned with their values.
 NOLINT_TEST_F(SceneCloningComponentTest, CamerasAreCloned)
 {
-  auto perspective = std::make_unique<PerspectiveCamera>();
-  perspective->SetFarPlane(321.0F);
-  auto orthographic = std::make_unique<OrthographicCamera>();
-  orthographic->SetExtents(-1.0F, 1.0F, -2.0F, 2.0F, 0.5F, 77.0F);
   auto perspective_node = source_scene_->CreateNode("perspective");
   auto orthographic_node = source_scene_->CreateNode("orthographic");
-  ASSERT_TRUE(perspective_node.AttachCamera(std::move(perspective)));
-  ASSERT_TRUE(orthographic_node.AttachCamera(std::move(orthographic)));
+  ASSERT_TRUE(perspective_node.GetCamera<PerspectiveCamera>().Attach(
+    { .far_plane = 321.0F }));
+  ASSERT_TRUE(orthographic_node.GetCamera<OrthographicCamera>().Attach(
+    { .near_plane = 0.5F, .far_plane = 77.0F }));
 
   auto first = target_scene_->CreateNodeFrom(perspective_node, "first");
   auto second = target_scene_->CreateNodeFrom(orthographic_node, "second");
@@ -577,10 +564,8 @@ NOLINT_TEST_F(SceneCloningComponentTest, HierarchyWithLampAndFogIsCloned)
   auto post = source_scene_->CreateNode("post");
   auto lamp = source_scene_->CreateChildNode(post, "lamp");
   ASSERT_HAS_VALUE(lamp);
-  ASSERT_TRUE(lamp->AttachLight(std::make_unique<PointLight>()));
-  const auto post_impl = post.GetImpl();
-  ASSERT_HAS_VALUE(post_impl);
-  post_impl->get().AddComponent<LocalFogVolume>().SetSortPriority(5);
+  ASSERT_TRUE(lamp->GetLight<PointLight>().Attach());
+  ASSERT_TRUE(post.GetLocalFog().Attach({ .sort_priority = 5 }));
 
   auto clone = target_scene_->CreateHierarchyFrom(post, "post clone");
   const auto clone_impl = clone.GetImpl();
@@ -596,10 +581,10 @@ NOLINT_TEST_F(SceneCloningComponentTest, HierarchyWithLampAndFogIsCloned)
 //! One light owns an atmosphere slot: a clone keeps it only where it is free.
 NOLINT_TEST_F(SceneCloningComponentTest, ClonedSunKeepsOnlyAFreeAtmosphereSlot)
 {
-  auto sun = std::make_unique<DirectionalLight>();
-  sun->SetAtmosphereLightSlot(AtmosphereLightSlot::kPrimary);
   auto node = source_scene_->CreateNode("sun");
-  ASSERT_TRUE(node.AttachLight(std::move(sun)));
+  ASSERT_TRUE(node.GetLight<DirectionalLight>().Attach({
+    .atmosphere_light_slot = AtmosphereLightSlot::kPrimary,
+  }));
 
   auto same_scene = source_scene_->CreateNodeFrom(node, "second sun");
   auto other_scene = target_scene_->CreateNodeFrom(node, "sun");
@@ -616,7 +601,6 @@ NOLINT_TEST_F(SceneCloningComponentTest, ClonedSunKeepsOnlyAFreeAtmosphereSlot)
   EXPECT_EQ(second->get().GetAtmosphereLightSlot(), AtmosphereLightSlot::kNone);
   EXPECT_EQ(
     other->get().GetAtmosphereLightSlot(), AtmosphereLightSlot::kPrimary);
-  EXPECT_TRUE(source_scene_->GetDirectionalLightResolver().IsValid());
 }
 
 //------------------------------------------------------------------------------

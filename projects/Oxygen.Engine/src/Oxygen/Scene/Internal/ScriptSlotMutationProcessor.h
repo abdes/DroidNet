@@ -10,6 +10,8 @@
 #include <functional>
 #include <memory>
 
+#include <Oxygen/Base/Macros.h>
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Scene/Internal/MutationTypes.h>
 #include <Oxygen/Scene/Scene.h>
 
@@ -19,20 +21,22 @@ class IMutationCollector;
 
 class IScriptSlotMutationProcessor {
 public:
+  IScriptSlotMutationProcessor() = default;
   virtual ~IScriptSlotMutationProcessor() = default;
 
-  using ResolveScriptSlotFn = std::function<const ScriptingComponent::Slot*(
-    const NodeHandle& node_handle, RuntimeScriptSlotId slot_id)>;
+  OXYGEN_MAKE_NON_COPYABLE(IScriptSlotMutationProcessor)
+  OXYGEN_MAKE_NON_MOVABLE(IScriptSlotMutationProcessor)
+
+  using ResolveScriptSlotFn
+    = std::function<observer_ptr<const ScriptingComponent::Slot>(
+      const NodeHandle& node_handle, RuntimeScriptSlotId slot_id)>;
   using NotifyObserversFn = std::function<void(SceneMutationMask mutation_type,
     const NodeHandle& node_handle, RuntimeScriptSlotId slot_id,
-    const ScriptingComponent::Slot* slot)>;
+    observer_ptr<const ScriptingComponent::Slot> slot)>;
 
   virtual auto Process(const ScriptSlotMutation& mutation,
     const ResolveScriptSlotFn& resolve_slot,
     const NotifyObserversFn& notify_observers) -> void = 0;
-
-  virtual auto QueueTrackedSlotDeactivations(
-    IMutationCollector& mutation_collector) const -> void = 0;
 };
 
 [[nodiscard]] auto CreateScriptSlotMutationProcessor()

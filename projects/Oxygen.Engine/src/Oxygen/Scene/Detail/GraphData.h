@@ -61,15 +61,19 @@ public:
     prev_sibling_ = sibling;
   }
 
-  //! Whether the scene has noted that this node changed, for its next update.
+  //! What the scene has noted of this node, for its next update.
+  struct NotedChanges {
+    //! The scene has it on its list.
+    bool waits { false };
+    bool look { false };
+    bool teleport { false };
+    bool light { false };
+  };
   [[nodiscard]] auto WaitsForUpdate() const noexcept -> bool
   {
-    return waits_for_update_;
+    return noted_.waits;
   }
-  auto SetWaitsForUpdate(const bool waits) noexcept -> void
-  {
-    waits_for_update_ = waits;
-  }
+  [[nodiscard]] auto Noted() noexcept -> NotedChanges& { return noted_; }
 
   [[nodiscard]] auto IsCloneable() const noexcept -> bool override
   {
@@ -88,7 +92,7 @@ private:
   NodeHandle first_child_;
   NodeHandle next_sibling_;
   NodeHandle prev_sibling_;
-  bool waits_for_update_ { false };
+  NotedChanges noted_;
 };
 
 } // namespace oxygen::scene::detail

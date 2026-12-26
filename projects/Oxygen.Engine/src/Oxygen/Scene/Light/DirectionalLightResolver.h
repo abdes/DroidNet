@@ -10,26 +10,20 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
-#include <span>
-#include <stdexcept>
 #include <vector>
 
 #include <glm/vec3.hpp>
 
 #include <Oxygen/Base/Macros.h>
-#include <Oxygen/Base/ObserverPtr.h>
-#include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Scene/Types/Revisions.h>
 #include <Oxygen/Scene/api_export.h>
 
 namespace oxygen::scene {
-class SceneNodeImpl;
 class DirectionalLight;
-
-class DirectionalLightContractError final : public std::runtime_error {
-public:
-  using std::runtime_error::runtime_error;
-};
+class Scene;
+class SceneNodeImpl;
+enum class AtmosphereLightSlot : std::uint8_t;
 
 class ResolvedDirectionalLightView final {
 public:
@@ -64,66 +58,62 @@ public:
   }
 
 private:
-  scene::NodeHandle node_handle_ {};
+  scene::NodeHandle node_handle_;
   std::reference_wrapper<const SceneNodeImpl> node_;
   std::reference_wrapper<const DirectionalLight> light_;
   glm::vec3 emitted_ray_direction_ws_ { 0.0F, -1.0F, 0.0F };
 };
 
-struct ResolvedAtmosphereDirectionalLights final {
-  std::array<std::optional<ResolvedDirectionalLightView>, 2> slots {};
-  std::array<bool, 2> explicit_slot_claims { false, false };
-  std::uint32_t conflict_count { 0U };
-  std::uint32_t first_conflict_slot { 0xFFFFFFFFU };
-};
+//! Knows which directional lights of a scene shine, which of them are the sun
+//! and the moon, and in which direction.
+/*!
+ It is right after the update of the scene. Before it, one gets the lights of
+ the last picture. Whoever asks makes it compare the revision of the directional
+ lights, and it looks at them again only when that is another one.
 
-class DirectionalLightResolver final : public ISceneObserver {
+ What it gives out is only for the moment. A light that was destroyed since the
+ update is not found.
+*/
+class DirectionalLightResolver final {
 public:
-  OXGN_SCN_API DirectionalLightResolver() = default;
-  OXGN_SCN_API ~DirectionalLightResolver() override;
+  //! The lights of the sky: the primary one, and the secondary one.
+  using AtmosphereLights
+    = std::array<std::optional<ResolvedDirectionalLightView>, 2>;
+
+  explicit DirectionalLightResolver(const Scene& scene) noexcept
+    : scene_(scene)
+  {
+  }
+  ~DirectionalLightResolver() = default;
 
   OXYGEN_MAKE_NON_COPYABLE(DirectionalLightResolver)
   OXYGEN_MAKE_NON_MOVABLE(DirectionalLightResolver)
-
-  OXGN_SCN_API auto Bind(observer_ptr<Scene> scene) -> void;
-  OXGN_SCN_API auto Unbind() noexcept -> void;
-
-  OXGN_SCN_NDAPI auto IsValid() const -> bool;
-  OXGN_SCN_API auto Validate() const -> void;
 
   OXGN_SCN_NDAPI auto ResolvePrimarySun() const
     -> std::optional<ResolvedDirectionalLightView>;
   OXGN_SCN_NDAPI auto ResolveSecondarySun() const
     -> std::optional<ResolvedDirectionalLightView>;
-  OXGN_SCN_NDAPI auto ResolveMoon() const
-    -> std::optional<ResolvedDirectionalLightView>;
-  OXGN_SCN_NDAPI auto ResolveAtmosphereLights() const
-    -> const ResolvedAtmosphereDirectionalLights&;
+  OXGN_SCN_NDAPI auto ResolveAtmosphereLights() const -> AtmosphereLights;
   OXGN_SCN_NDAPI auto ResolveDirectionalLights() const
-    -> std::span<const ResolvedDirectionalLightView>;
-
-  OXGN_SCN_API auto OnLightChanged(const NodeHandle& node_handle) noexcept
-    -> void override;
-  OXGN_SCN_API auto OnTransformChanged(const NodeHandle& node_handle) noexcept
-    -> void override;
-  OXGN_SCN_API auto OnParentChanged(const NodeHandle& node_handle) noexcept
-    -> void override;
-  OXGN_SCN_API auto OnNodeDestroyed(const NodeHandle& node_handle) noexcept
-    -> void override;
+    -> std::vector<ResolvedDirectionalLightView>;
 
 private:
-  auto RebuildIfDirty() const -> void;
-  auto MarkDirty() noexcept -> void;
-  auto ResolveCanonicalAtmosphereLights() const
-    -> ResolvedAtmosphereDirectionalLights;
-  auto ValidationErrorMessage() const -> std::optional<std::string>;
+  struct KnownLight {
+    NodeHandle node;
+    AtmosphereLightSlot slot;
+    glm::vec3 emitted_ray_direction_ws;
+  };
 
-  observer_ptr<Scene> scene_ { nullptr };
-  mutable bool dirty_ { true };
-  mutable bool valid_ { true };
-  mutable std::optional<std::string> validation_error_ {};
-  mutable std::vector<ResolvedDirectionalLightView> directional_lights_ {};
-  mutable ResolvedAtmosphereDirectionalLights atmosphere_lights_ {};
+  [[nodiscard]] auto KnownLights() const -> const std::vector<KnownLight>&;
+  [[nodiscard]] auto Find(const KnownLight& known) const
+    -> std::optional<ResolvedDirectionalLightView>;
+  [[nodiscard]] auto FindInSlot(AtmosphereLightSlot slot) const
+    -> std::optional<ResolvedDirectionalLightView>;
+
+  std::reference_wrapper<const Scene> scene_;
+  mutable std::vector<KnownLight> known_lights_;
+  //! That of the known lights.
+  mutable LightRevision seen_;
 };
 
 } // namespace oxygen::scene

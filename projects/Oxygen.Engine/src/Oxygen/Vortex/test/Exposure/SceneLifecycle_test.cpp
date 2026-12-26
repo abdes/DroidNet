@@ -7,7 +7,6 @@
 #include <cmath>
 #include <limits>
 #include <memory>
-#include <utility>
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Constants.h>
@@ -23,6 +22,7 @@
 #include <Oxygen/Scene/Camera/CameraExposure.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/PostProcessVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/ExposureSettings.h>
@@ -278,16 +278,21 @@ NOLINT_TEST_F(ExposureLightingGpuTest,
         .iso = 100,
       };
       if (orthographic) {
-        auto lens = std::make_unique<scene::OrthographicCamera>();
-        lens->SetViewport(view.viewport);
-        lens->SetExtents(-1, 1, -1, 1, .1F, 10);
-        lens->SetExposure(physical);
-        ASSERT_TRUE(camera.ReplaceCamera(std::move(lens)));
+        ASSERT_TRUE(camera.GetCamera<scene::OrthographicCamera>().Replace({
+          .left = -1,
+          .right = 1,
+          .bottom = -1,
+          .top = 1,
+          .near_plane = .1F,
+          .far_plane = 10,
+          .exposure = physical,
+          .viewport = view.viewport,
+        }));
       } else {
-        auto lens = std::make_unique<scene::PerspectiveCamera>();
-        lens->SetViewport(view.viewport);
-        lens->SetExposure(physical);
-        ASSERT_TRUE(camera.ReplaceCamera(std::move(lens)));
+        ASSERT_TRUE(camera.GetCamera<scene::PerspectiveCamera>().Replace({
+          .exposure = physical,
+          .viewport = view.viewport,
+        }));
       }
       settings = scene::ExposureSettings {};
       settings.key = 12.5F;
@@ -389,11 +394,9 @@ NOLINT_TEST_F(ExposureLightingGpuTest,
       }));
       physical.iso = 400;
       if (orthographic) {
-        camera.GetCameraAs<scene::OrthographicCamera>()->get().SetExposure(
-          physical);
+        camera.GetCamera<scene::OrthographicCamera>().SetExposure(physical);
       } else {
-        camera.GetCameraAs<scene::PerspectiveCamera>()->get().SetExposure(
-          physical);
+        camera.GetCamera<scene::PerspectiveCamera>().SetExposure(physical);
       }
       ASSERT_NO_FATAL_FAILURE(render({
         .radiance = 1,
@@ -701,17 +704,16 @@ NOLINT_TEST_F(
   const auto geometry = mesh_node.GetRenderable().GetGeometry();
   const auto replace_world = [&](float emission) -> void {
     scene = std::make_shared<scene::Scene>("Replacement world");
-    scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-    auto& post = scene->GetEnvironment()
-                   ->AddSystem<scene::environment::PostProcessVolume>();
-    post.SetExposureSettings(settings);
-    post.SetToneMapper(engine::ToneMapper::kNone);
-    post.SetDisplayGamma(1);
-    post.SetBloomIntensity(0);
+    EXPECT_TRUE(scene->GetPostProcessVolume().Attach({
+      .tone_mapper = engine::ToneMapper::kNone,
+      .exposure = settings,
+      .bloom_intensity = 0,
+      .display_gamma = 1,
+    }));
     camera = scene->CreateNode("Camera");
-    auto lens = std::make_unique<scene::PerspectiveCamera>();
-    lens->SetViewport(view.viewport);
-    ASSERT_TRUE(camera.AttachCamera(std::move(lens)));
+    ASSERT_TRUE(camera.GetCamera<scene::PerspectiveCamera>().Attach({
+      .viewport = view.viewport,
+    }));
     camera.GetTransform().SetLocalRotation(transforms::LookRotation(
       { .forward = space::move::Down, .up = space::move::Back }));
     mesh_node = scene->CreateNode("Replacement radiance");

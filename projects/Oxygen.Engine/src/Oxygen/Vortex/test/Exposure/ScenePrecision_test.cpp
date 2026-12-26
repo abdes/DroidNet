@@ -29,10 +29,7 @@
 #include <Oxygen/Data/MaterialDomain.h>
 #include <Oxygen/Graphics/Common/Framebuffer.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/PostProcess/Passes/ExposurePass.h>
@@ -64,9 +61,7 @@ NOLINT_TEST_F(ExposureLightingGpuTest,
     surface_view_id,
   };
   SetSurface(data::MaterialDomain::kOpaque, .25F);
-  scene->GetEnvironment()
-    ->TryGetSystem<scene::environment::PostProcessVolume>()
-    ->SetExposureSettings(settings);
+  scene->GetPostProcessVolume().SetExposureSettings(settings);
   scene->Update();
   scene->SyncObservers();
 
@@ -91,9 +86,11 @@ NOLINT_TEST_F(ExposureLightingGpuTest,
       &frame,
     });
     auto facade = renderer_->ForOffscreenScene();
-    facade.SetFrameSession({ .frame_slot = slot,
-      .frame_sequence = frame::SequenceNumber { sequence, },
-      .delta_time_seconds = 0.0F, });
+    facade.SetFrameSession({
+      .frame_slot = slot,
+      .frame_sequence = frame::SequenceNumber { sequence },
+      .delta_time_seconds = 0.0F,
+    });
     facade.SetSceneSource({ .scene = observer_ptr {
                               scene.get(),
                             }, });
@@ -346,9 +343,8 @@ NOLINT_TEST_F(ExposureLightingGpuTest,
   verify_manual_p = false;
   settings.mode = engine::ExposureMode::kAuto;
   SetSurface(data::MaterialDomain::kOpaque, .25F);
-  auto& sky
-    = scene->GetEnvironment()->AddSystem<scene::environment::SkyAtmosphere>();
-  sky.SetEnabled(true);
+  auto sky = scene->GetSkyAtmosphere();
+  EXPECT_TRUE(sky.Attach());
   // Exact vacuum transfer isolates layout compatibility from conservative
   // interpolation budgets of a nonuniform atmosphere.
   sky.SetRayleighScatteringRgb({
@@ -371,11 +367,11 @@ NOLINT_TEST_F(ExposureLightingGpuTest,
     0,
     0,
   });
-  auto& fog = scene->GetEnvironment()->AddSystem<scene::environment::Fog>();
-  fog.SetEnabled(true);
-  fog.SetEnableHeightFog(true);
-  fog.SetEnableVolumetricFog(true);
-  fog.SetExtinctionSigmaTPerMeter(0);
+  auto fog = scene->GetFog();
+  EXPECT_TRUE(fog.Attach({
+    .enable_volumetric_fog = true,
+    .extinction_sigma_t_per_m = 0,
+  }));
   ASSERT_EQ(
     fixture_console.Execute("vtx.volumetric_fog.temporal_reprojection false")
       .status,

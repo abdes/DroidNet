@@ -28,9 +28,7 @@
 #include <Oxygen/OxCo/Run.h>
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Benchmarks/ExposureBenchmarkFixture.h>
 #include <Oxygen/Vortex/CompositionView.h>
@@ -55,40 +53,19 @@ NOLINT_TEST_F(ExposureProfilingOverheadTest, DISABLED_ReleaseCollectionOnOff)
     .width = static_cast<float>(width),
     .height = static_cast<float>(height),
   };
-  const auto camera_lens = camera.GetCameraAs<scene::PerspectiveCamera>();
-  if (!camera_lens.has_value()) {
-    FAIL() << "Expected a perspective camera";
-  }
-  camera_lens->get().SetViewport(view.viewport);
+  ASSERT_TRUE(
+    camera.GetCamera<scene::PerspectiveCamera>().SetViewport(view.viewport));
   SetSurface(data::MaterialDomain::kOpaque, .25F);
-  auto& sky
-    = scene->GetEnvironment()->AddSystem<scene::environment::SkyAtmosphere>();
-  sky.SetEnabled(true);
-  sky.SetRayleighScatteringRgb({
-    0,
-    0,
-    0,
+  scene->GetSkyAtmosphere().Attach({
+    .rayleigh_scattering_rgb = { 0, 0, 0 },
+    .mie_scattering_rgb = { 0, 0, 0 },
+    .mie_absorption_rgb = { 0, 0, 0 },
+    .ozone_absorption_rgb = { 0, 0, 0 },
   });
-  sky.SetMieScatteringRgb({
-    0,
-    0,
-    0,
+  scene->GetFog().Attach({
+    .enable_volumetric_fog = true,
+    .extinction_sigma_t_per_m = 0,
   });
-  sky.SetMieAbsorptionRgb({
-    0,
-    0,
-    0,
-  });
-  sky.SetOzoneAbsorptionRgb({
-    0,
-    0,
-    0,
-  });
-  auto& fog = scene->GetEnvironment()->AddSystem<scene::environment::Fog>();
-  fog.SetEnabled(true);
-  fog.SetEnableHeightFog(true);
-  fog.SetEnableVolumetricFog(true);
-  fog.SetExtinctionSigmaTPerMeter(0);
   ASSERT_EQ(
     fixture_console.Execute("vtx.volumetric_fog.temporal_reprojection false")
       .status,
@@ -187,7 +164,7 @@ NOLINT_TEST_F(ExposureProfilingOverheadTest, DISABLED_ReleaseCollectionOnOff)
       CHECK_F(
         renderer_->PublishRuntimeCompositionView(frame,
           { .composition_view = input,
-            .render_target = observer_ptr { targets.at(index).get(), },
+            .render_target = observer_ptr { targets.at(index).get() },
             .composite_source = observer_ptr { targets.at(index).get(), }, })
         != kInvalidViewId);
     }

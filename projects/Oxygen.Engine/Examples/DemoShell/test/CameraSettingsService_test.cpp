@@ -62,8 +62,7 @@ namespace {
     {
       auto scene = std::make_shared<scene::Scene>(names.scene);
       auto node = scene->CreateNode(names.camera);
-      EXPECT_TRUE(
-        node.AttachCamera(std::make_unique<scene::PerspectiveCamera>()));
+      EXPECT_TRUE(node.GetCamera<scene::PerspectiveCamera>().Attach());
       return { .scene = std::move(scene), .camera = node };
     }
 

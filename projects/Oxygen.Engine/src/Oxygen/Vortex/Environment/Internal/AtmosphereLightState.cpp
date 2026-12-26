@@ -4,12 +4,16 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <array>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <tuple>
+#include <utility>
 
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/Environment/SkyAtmosphere.h>
+#include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/DirectionalLightResolver.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Vortex/Environment/Internal/AtmosphereLightState.h>
@@ -33,14 +37,13 @@ namespace {
   }
 
   auto AssignLightToSlot(const scene::ResolvedDirectionalLightView& resolved,
-    const std::uint32_t slot_index, const bool explicit_slot_claim,
+    const std::uint32_t slot_index,
     const scene::environment::SkyAtmosphere* atmosphere,
     ResolvedAtmosphereLightState& state) -> void
   {
     state.atmosphere_lights[slot_index]
       = BuildAtmosphereLightModel(resolved, slot_index, atmosphere);
     state.source_nodes[slot_index] = resolved.NodeHandle();
-    state.explicit_slot_claims[slot_index] = explicit_slot_claim;
   }
 
   auto HashResolvedState(const ResolvedAtmosphereLightState& state)
@@ -48,8 +51,6 @@ namespace {
   {
     auto seed = std::uint64_t { 0U };
     seed = HashCombineU64(seed, state.active_light_count);
-    seed = HashCombineU64(seed, state.conflict_count);
-    seed = HashCombineU64(seed, state.first_conflict_slot);
 
     for (std::size_t index = 0; index < state.atmosphere_lights.size();
       ++index) {
@@ -81,8 +82,6 @@ namespace {
       seed = HashCombineU64(seed, state.source_nodes[index].Generation());
       seed = HashCombineU64(seed,
         static_cast<std::uint64_t>(state.source_nodes[index].GetSceneId()));
-      seed = HashCombineU64(
-        seed, static_cast<std::uint64_t>(state.explicit_slot_claims[index]));
     }
 
     return seed;
@@ -91,27 +90,32 @@ namespace {
 
 auto AtmosphereLightState::Update(const scene::Scene& scene_ref) -> bool
 {
-  const auto& resolver = scene_ref.GetDirectionalLightResolver();
-  resolver.Validate();
+  const auto source = Source {
+    .scene = scene_ref.GetLifetimeId(),
+    .lights = scene_ref.GetLightRevision<scene::DirectionalLight>(),
+    .atmosphere
+    = scene_ref.GetEnvironmentRevision<scene::environment::SkyAtmosphere>(),
+  };
+  if (source_ == source) {
+    return false;
+  }
+  source_ = source;
+
   auto next = ResolvedAtmosphereLightState {};
   const auto environment = scene_ref.GetEnvironment();
   const auto* const atmosphere = environment != nullptr
     ? environment->TryGetSystem<scene::environment::SkyAtmosphere>().get()
     : nullptr;
-  const auto& resolved_atmosphere_lights = resolver.ResolveAtmosphereLights();
-
-  for (std::uint32_t slot_index = 0U;
-    slot_index < environment::kAtmosphereLightSlotCount; ++slot_index) {
-    if (!resolved_atmosphere_lights.slots[slot_index].has_value()) {
-      continue;
+  const auto lights
+    = scene_ref.GetDirectionalLightResolver().ResolveAtmosphereLights();
+  static_assert(std::tuple_size_v<decltype(lights)>
+    == environment::kAtmosphereLightSlotCount);
+  for (std::uint32_t slot_index = 0U; slot_index < lights.size();
+    ++slot_index) {
+    if (const auto& light = lights.at(slot_index)) {
+      AssignLightToSlot(*light, slot_index, atmosphere, next);
     }
-    AssignLightToSlot(*resolved_atmosphere_lights.slots[slot_index], slot_index,
-      resolved_atmosphere_lights.explicit_slot_claims[slot_index], atmosphere,
-      next);
   }
-
-  next.conflict_count = resolved_atmosphere_lights.conflict_count;
-  next.first_conflict_slot = resolved_atmosphere_lights.first_conflict_slot;
   next.active_light_count = 0U;
   for (const auto& light : next.atmosphere_lights) {
     next.active_light_count += light.enabled ? 1U : 0U;
@@ -123,12 +127,13 @@ auto AtmosphereLightState::Update(const scene::Scene& scene_ref) -> bool
   }
 
   next.revision = state_.revision + 1U;
-  state_ = next;
+  state_ = std::move(next);
   return true;
 }
 
 auto AtmosphereLightState::Reset() -> void
 {
+  source_.reset();
   state_ = ResolvedAtmosphereLightState {};
 }
 

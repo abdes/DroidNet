@@ -122,9 +122,10 @@ the loader, dependencies and memory.
 
 The scene while it runs: nodes, transforms, components and their life.
 
-| Milestone |     | State | What it brings                                                          | Where to read about it |
-| --------- | --- | ----- | ----------------------------------------------------------------------- | ---------------------- |
-| [SN-01] ¹ | ⬜  | Later | Positions in double precision, in the scene, in physics and in the file | [Plan][SN-01]          |
+| Milestone |     | State | What it brings                                                                                                            | Where to read about it |
+| --------- | --- | ----- | ------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| [SN-01] ¹ | ⬜  | Later | Positions in double precision, in the scene, in physics and in the file                                                   | [Plan][SN-01]          |
+| [SN-02]   | ✅  | Done  | Whatever changes in a scene is noted, and C++ refuses any other way. Who keeps something made from it compares one number | [Plan][SN-02]          |
 
 1. It waits for visibility (VX-VIS-01), for a renderer that is precise far from
    the origin (VX-VIEW-03), and for the new format of materials and geometry
@@ -446,7 +447,6 @@ Lua scripts: their API, their life and their errors.
 | ------ | --- | ---- | --------------------------------------------------------------------------------- |
 | [#236] | 🐞  | Bug  | An external script starts with the parameters of its last cook                    |
 | [#237] | 🐞  | Bug  | Removing a script from a node stops another one                                   |
-| [#238] | 🐞  | Bug  | A changed parameter does not reach a running script                               |
 | [#239] | 🐞  | Bug  | An error in an event listener is not a diagnostic                                 |
 | [#240] | 🐞  | Bug  | A script that a script adds to a node never runs                                  |
 | [#241] | 🐞  | Bug  | A script cannot load a second file                                                |
@@ -1424,6 +1424,7 @@ original text is in Git:
 [CP-01]: plan/CP-01-content-formats.md
 [CL-01]: plan/CL-01-parallel-loading.md
 [SN-01]: plan/SN-01-double-precision-world.md
+[SN-02]: plan/SN-02-scene-changes.md
 [#131]: https://github.com/abdes/DroidNet/issues/131
 [#66]: https://github.com/abdes/DroidNet/issues/66
 [#57]: https://github.com/abdes/DroidNet/issues/57
@@ -1521,7 +1522,6 @@ original text is in Git:
 [#235]: https://github.com/abdes/DroidNet/issues/235
 [#236]: https://github.com/abdes/DroidNet/issues/236
 [#237]: https://github.com/abdes/DroidNet/issues/237
-[#238]: https://github.com/abdes/DroidNet/issues/238
 [#239]: https://github.com/abdes/DroidNet/issues/239
 [#240]: https://github.com/abdes/DroidNet/issues/240
 [#241]: https://github.com/abdes/DroidNet/issues/241

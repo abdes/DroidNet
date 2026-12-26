@@ -238,6 +238,7 @@
     <ClInclude Include="Commands\LocalLightPropertyApplier.h" />
     <ClInclude Include="Commands\NodePropertyApplier.h" />
     <ClInclude Include="Commands\OrthographicCameraPropertyApplier.h" />
+    <ClInclude Include="Commands\EditRefusal.h" />
     <ClInclude Include="Commands\IComponentPropertyApplier.h" />
     <ClInclude Include="Commands\PropertyApplierRegistry.h" />
     <ClInclude Include="Commands\TransformPropertyApplier.h" />

@@ -7,6 +7,7 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -17,10 +18,38 @@
 #include <Oxygen/Core/Types/CameraAspectMode.h>
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Scene/Camera/CameraExposure.h>
+#include <Oxygen/Scene/Detail/CameraSettingsOwner.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/api_export.h>
 
 namespace oxygen::scene {
+
+//! What an author says about an orthographic camera: the box that it sees, in
+//! view space, and how.
+struct OrthographicCameraSettings {
+  float left = -1.0F;
+  float right = 1.0F;
+  float bottom = -1.0F;
+  float top = 1.0F;
+  float near_plane = 0.1F;
+  float far_plane = 1000.0F;
+
+  //! Fixed keeps left and right. Auto keeps the height and the middle, and
+  //! derives the width from the shape of the target.
+  CameraAspectMode aspect_mode = CameraAspectMode::kAuto;
+
+  CameraExposure exposure {};
+
+  //! The part of the target that it fills; empty for the whole.
+  std::optional<ViewPort> viewport;
+
+  auto operator==(const OrthographicCameraSettings&) const -> bool = default;
+};
+
+//! Why these settings are not valid together; empty when they are.
+OXGN_SCN_NDAPI auto ValidateSettings(const OrthographicCameraSettings& settings)
+  -> std::optional<EditError>;
 
 //! Orthographic camera component for 3D scene nodes
 /*!
@@ -51,20 +80,26 @@ namespace oxygen::scene {
  always 1.0 after projection.
  @see TransformComponent
 */
-class OrthographicCamera : public Component {
+class OrthographicCamera final
+  : public Component,
+    public detail::CameraSettingsOwner<OrthographicCameraSettings> {
   OXYGEN_COMPONENT(OrthographicCamera)
   OXYGEN_COMPONENT_REQUIRES(detail::TransformComponent)
 
 public:
-  //! Creates a default OrthographicCamera using the engine canonical
-  //! projection.
   OrthographicCamera() = default;
+  explicit OrthographicCamera(const OrthographicCameraSettings& settings)
+    : CameraSettingsOwner(settings)
+  {
+  }
 
-  //! Virtual destructor
   ~OrthographicCamera() override = default;
 
-  OXYGEN_DEFAULT_COPYABLE(OrthographicCamera)
-  OXYGEN_DEFAULT_MOVABLE(OrthographicCamera)
+  OrthographicCamera(const OrthographicCamera&) = default;
+  OrthographicCamera(OrthographicCamera&&) = default;
+  // To assign would go around the interface of the node.
+  auto operator=(const OrthographicCamera&) -> OrthographicCamera& = delete;
+  auto operator=(OrthographicCamera&&) -> OrthographicCamera& = delete;
 
   [[nodiscard]] auto IsCloneable() const noexcept -> bool override
   {
@@ -72,99 +107,40 @@ public:
   }
   [[nodiscard]] auto Clone() const -> std::unique_ptr<Component> override
   {
-    return std::make_unique<OrthographicCamera>(*this);
-  }
-
-  //! Sets the orthographic extents (left, right, bottom, top, near, far).
-  /*!
-   Sets the orthographic projection extents. These define the cuboid frustum.
-   @param left       Left plane in view space.
-   @param right      Right plane in view space.
-   @param bottom     Bottom plane in view space.
-   @param top        Top plane in view space.
-   @param near_plane Near plane distance.
-   @param far_plane  Far plane distance.
-   @see GetExtents
-  */
-  // The usual order of the six planes of a projection.
-  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
-  auto SetExtents(const float left, const float right, const float bottom,
-    const float top, const float near_plane, const float far_plane) -> void
-  {
-    left_ = left;
-    right_ = right;
-    bottom_ = bottom;
-    top_ = top;
-    near_ = near_plane;
-    far_ = far_plane;
+    return std::make_unique<OrthographicCamera>(GetSettings());
   }
 
   //! Gets the orthographic extents as (left, right, bottom, top, near, far).
-  /*!
-   @return The extents as a std::array of 6 floats.
-   @see SetExtents
-  */
-  OXGN_SCN_NDAPI auto GetExtents() const -> std::array<float, 6>
+  [[nodiscard]] auto GetExtents() const noexcept -> std::array<float, 6>
   {
-    return { left_, right_, bottom_, top_, near_, far_ };
-  }
-
-  //! Sets how the horizontal extents follow the render target.
-  /*!
-   Fixed keeps the authored left/right extents. Auto keeps the authored vertical
-   extents and horizontal centre, and derives the width from each target's
-   aspect ratio.
-   @param mode The framing policy.
-  */
-  auto SetAspectMode(const CameraAspectMode mode) noexcept -> void
-  {
-    aspect_mode_ = mode;
+    const auto& box = GetSettings();
+    return {
+      box.left,
+      box.right,
+      box.bottom,
+      box.top,
+      box.near_plane,
+      box.far_plane,
+    };
   }
 
   //! Gets the framing policy.
-  OXGN_SCN_NDAPI auto GetAspectMode() const noexcept -> CameraAspectMode
+  [[nodiscard]] auto GetAspectMode() const noexcept -> CameraAspectMode
   {
-    return aspect_mode_;
+    return GetSettings().aspect_mode;
   }
 
-  //! Sets the camera exposure parameters.
-  /*!
-   @param exposure Exposure settings to apply.
-   @return None
-  */
-  auto SetExposure(const CameraExposure& exposure) noexcept -> void
+  //! Gets the exposure settings.
+  [[nodiscard]] auto Exposure() const noexcept -> const CameraExposure&
   {
-    exposure_ = exposure;
+    return GetSettings().exposure;
   }
 
-  //! Gets the camera exposure parameters.
-  /*!
-   @return Mutable reference to exposure settings.
-  */
-  OXGN_SCN_NDAPI auto Exposure() noexcept -> CameraExposure&
+  //! The viewport if one is set, and nothing for the full target.
+  [[nodiscard]] auto GetViewport() const noexcept
+    -> const std::optional<ViewPort>&
   {
-    return exposure_;
-  }
-
-  //! Gets the camera exposure parameters.
-  /*!
-   @return Read-only reference to exposure settings.
-  */
-  OXGN_SCN_NDAPI auto Exposure() const noexcept -> const CameraExposure&
-  {
-    return exposure_;
-  }
-
-  //! Sets the viewport rectangle for this camera.
-  auto SetViewport(const ViewPort& viewport) -> void { viewport_ = viewport; }
-
-  //! Resets the viewport to unset (full target).
-  auto ResetViewport() -> void { viewport_.reset(); }
-
-  //! Returns the current viewport rectangle if set, or std::nullopt if unset.
-  OXGN_SCN_NDAPI auto GetViewport() const -> std::optional<ViewPort>
-  {
-    return viewport_;
+    return GetSettings().viewport;
   }
 
   //! Maps a screen-space point (in pixels) to a world-space position at the
@@ -200,18 +176,6 @@ private:
   [[nodiscard]] auto ResolveExtents(const ViewPort& target) const
     -> std::array<float, 4>;
 
-  static constexpr float kDefaultNearPlane = 0.1F;
-  static constexpr float kDefaultFarPlane = 1000.0F;
-
-  float left_ = -1.0F;
-  float right_ = 1.0F;
-  float bottom_ = -1.0F;
-  float top_ = 1.0F;
-  float near_ = kDefaultNearPlane;
-  float far_ = kDefaultFarPlane;
-  CameraAspectMode aspect_mode_ = CameraAspectMode::kAuto;
-  CameraExposure exposure_ {};
-  std::optional<ViewPort> viewport_;
   detail::TransformComponent* transform_ { nullptr };
 };
 

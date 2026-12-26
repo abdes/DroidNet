@@ -947,7 +947,7 @@ private:
     }
     const auto [position, inserted] = map_.try_emplace(key);
     bool admitted = false;
-    const auto rollback = Finally([&] noexcept -> auto {
+    const auto rollback = Finally([&]() noexcept -> auto {
       if (inserted && !admitted) {
         map_.erase(position);
       }
@@ -955,7 +955,7 @@ private:
     if (!inserted) {
       retired.push_back(SnapshotRetired(position->first, position->second));
       bool replaced = false;
-      const auto discard_failed = Finally([&] noexcept -> auto {
+      const auto discard_failed = Finally([&]() noexcept -> auto {
         if (!replaced) {
           retired.pop_back();
         }
@@ -975,7 +975,7 @@ private:
         }
         {
           const auto restore_budget
-            = Finally([&] noexcept -> auto { eviction_.SetBudget(budget); });
+            = Finally([&]() noexcept -> auto { eviction_.SetBudget(budget); });
           eviction_.SetBudget(budget - static_cast<CostType>(cost));
           static_cast<void>(EnforceBudget(retired));
         }

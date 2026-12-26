@@ -56,10 +56,7 @@
 #include <Oxygen/Graphics/Common/Types/QueueRole.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Graphics/Common/Types/ResourceViewType.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
-#include <Oxygen/Scene/Environment/SkyLight.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
 #include <Oxygen/Scene/Light/PointLight.h>
@@ -359,27 +356,20 @@ protected:
 
   void InstallAtmosphereEnvironment(const bool enable_volumetric_fog)
   {
-    auto environment = std::make_unique<oxygen::scene::SceneEnvironment>();
-    auto& atmosphere
-      = environment->AddSystem<oxygen::scene::environment::SkyAtmosphere>();
-    atmosphere.SetEnabled(true);
-    atmosphere.SetPlanetRadiusMeters(7000000.0F);
-    atmosphere.SetAtmosphereHeightMeters(120000.0F);
+    EXPECT_TRUE(scene_->GetSkyAtmosphere().Attach({
+      .planet_radius_m = 7000000.0F,
+      .atmosphere_height_m = 120000.0F,
+    }));
 
-    auto& fog = environment->AddSystem<oxygen::scene::environment::Fog>();
-    fog.SetEnabled(true);
-    fog.SetEnableHeightFog(true);
-    fog.SetEnableVolumetricFog(enable_volumetric_fog);
-    fog.SetExtinctionSigmaTPerMeter(0.05F);
-    fog.SetVolumetricFogDistance(96000.0F);
-    fog.SetVolumetricFogStartDistance(50.0F);
+    EXPECT_TRUE(scene_->GetFog().Attach({
+      .enable_volumetric_fog = enable_volumetric_fog,
+      .extinction_sigma_t_per_m = 0.05F,
+      .volumetric_fog_distance = 96000.0F,
+      .volumetric_fog_start_distance = 50.0F,
+    }));
 
-    auto& sky_light
-      = environment->AddSystem<oxygen::scene::environment::SkyLight>();
-    sky_light.SetEnabled(true);
-    sky_light.SetIntensityMul(1.25F);
+    EXPECT_TRUE(scene_->GetSkyLight().Attach({ .intensity_mul = 1.25F }));
 
-    scene_->SetEnvironment(std::move(environment));
     scene_->Update();
   }
 
@@ -471,17 +461,15 @@ protected:
     = oxygen::scene::AtmosphereLightSlot::kPrimary) -> oxygen::scene::SceneNode
   {
     auto node = scene_->CreateNode(std::string(name));
-    auto light = std::make_unique<DirectionalLight>();
-    light->Common().affects_world = true;
-    light->Common().casts_shadows = true;
-    light->Common().color_rgb = {
-      1.0F,
-      0.95F,
-      0.8F,
-    };
-    light->SetIntensityLux(1500.0F);
-    light->SetAtmosphereLightSlot(slot);
-    EXPECT_TRUE(node.AttachLight(std::move(light)));
+    EXPECT_TRUE(node.GetLight<DirectionalLight>().Attach({
+      .common = {
+        .affects_world = true,
+        .color_rgb = { 1.0F, 0.95F, 0.8F },
+        .casts_shadows = true,
+      },
+      .intensity_lux = 1500.0F,
+      .atmosphere_light_slot = slot,
+    }));
     PrepareSceneForDrawing();
     return node;
   }
@@ -489,15 +477,13 @@ protected:
   auto AddPointLight(std::string_view name) -> oxygen::scene::SceneNode
   {
     auto node = scene_->CreateNode(std::string(name));
-    auto light = std::make_unique<PointLight>();
-    light->Common().color_rgb = {
-      0.4F,
-      0.7F,
-      1.0F,
-    };
-    light->SetRange(6.0F);
-    light->SetLuminousFluxLm(1200.0F);
-    EXPECT_TRUE(node.AttachLight(std::move(light)));
+    EXPECT_TRUE(node.GetLight<PointLight>().Attach({
+      .common = {
+        .color_rgb = { 0.4F, 0.7F, 1.0F },
+      },
+      .range = 6.0F,
+      .luminous_flux_lm = 1200.0F,
+    }));
     PrepareSceneForDrawing();
     return node;
   }
@@ -505,17 +491,15 @@ protected:
   auto AddSpotLight(std::string_view name) -> oxygen::scene::SceneNode
   {
     auto node = scene_->CreateNode(std::string(name));
-    auto light = std::make_unique<SpotLight>();
-    light->Common().color_rgb = {
-      1.0F,
-      0.6F,
-      0.3F,
-    };
-    light->SetRange(8.0F);
-    light->SetLuminousFluxLm(900.0F);
-    light->SetInnerConeAngleRadians(0.35F);
-    light->SetOuterConeAngleRadians(0.65F);
-    EXPECT_TRUE(node.AttachLight(std::move(light)));
+    EXPECT_TRUE(node.GetLight<SpotLight>().Attach({
+      .common = {
+        .color_rgb = { 1.0F, 0.6F, 0.3F },
+      },
+      .range = 8.0F,
+      .inner_cone_angle_radians = 0.35F,
+      .outer_cone_angle_radians = 0.65F,
+      .luminous_flux_lm = 900.0F,
+    }));
     PrepareSceneForDrawing();
     return node;
   }
@@ -2059,9 +2043,8 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   auto node = AddDirectionalLight("StandaloneSource");
   auto source = node.GetLightAs<DirectionalLight>();
   ASSERT_TRUE(source.has_value());
-  ASSERT_TRUE(node.EditLight<DirectionalLight>([](auto& light) -> void {
-    light.SetAtmosphereLightSlot(oxygen::scene::AtmosphereLightSlot::kNone);
-  }));
+  ASSERT_TRUE(node.GetLight<DirectionalLight>().SetAtmosphereLightSlot(
+    oxygen::scene::AtmosphereLightSlot::kNone));
   PrepareSceneForDrawing();
   std::ignore = RenderForView(first_view_id_, first_resolved_view_);
   const auto& selection
@@ -2081,10 +2064,8 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   auto node = AddDirectionalLight("StandaloneSource");
   auto source = node.GetLightAs<DirectionalLight>();
   ASSERT_TRUE(source.has_value());
-  ASSERT_TRUE(node.EditLight<DirectionalLight>([](auto& light) -> void {
-    light.SetAtmosphereLightSlot(
-      oxygen::scene::AtmosphereLightSlot::kSecondary);
-  }));
+  ASSERT_TRUE(node.GetLight<DirectionalLight>().SetAtmosphereLightSlot(
+    oxygen::scene::AtmosphereLightSlot::kSecondary));
   PrepareSceneForDrawing();
   std::ignore = RenderForView(first_view_id_, first_resolved_view_);
   const auto& selection
@@ -2105,17 +2086,17 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   if (!sun_light.has_value()) {
     FAIL() << "Expected sun_light to have a value";
   }
-  ASSERT_TRUE(sun.EditLight<DirectionalLight>([](auto& light) -> void {
-    auto& csm = light.CascadedShadows();
-    csm.cascade_count = 3U;
-    csm.split_mode = oxygen::scene::DirectionalCsmSplitMode::kManualDistances;
-    csm.max_shadow_distance = 96.0F;
-    csm.cascade_distances = { 12.0F, 36.0F, 96.0F, 160.0F };
-    csm.transition_fraction = 0.2F;
-    csm.distance_fadeout_fraction = 0.25F;
-    light.Common().shadow.bias = 0.001F;
-    light.Common().shadow.normal_bias = 0.04F;
-  }));
+  auto light = sun.GetLightAs<DirectionalLight>()->get().GetSettings();
+  auto& csm = light.cascaded_shadows;
+  csm.cascade_count = 3U;
+  csm.split_mode = oxygen::scene::DirectionalCsmSplitMode::kManualDistances;
+  csm.max_shadow_distance = 96.0F;
+  csm.cascade_distances = { 12.0F, 36.0F, 96.0F, 160.0F };
+  csm.transition_fraction = 0.2F;
+  csm.distance_fadeout_fraction = 0.25F;
+  light.common.shadow.bias = 0.001F;
+  light.common.shadow.normal_bias = 0.04F;
+  ASSERT_TRUE(sun.GetLight<DirectionalLight>().Set(light));
   sun.GetTransform().SetLocalRotation(
     glm::angleAxis(-oxygen::math::HalfPi, oxygen::space::move::Right));
   PrepareSceneForDrawing();
@@ -2162,8 +2143,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   if (!fill_light.has_value()) {
     FAIL() << "Expected fill_light to have a value";
   }
-  ASSERT_TRUE(fill.EditLight<DirectionalLight>(
-    [](auto& light) -> void { light.Common().affects_world = true; }));
+  ASSERT_TRUE(fill.GetLight<DirectionalLight>().SetAffectsWorld(true));
   fill.GetTransform().SetLocalRotation(
     glm::angleAxis(+oxygen::math::HalfPi, oxygen::space::move::Right));
 
@@ -2172,8 +2152,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   if (!sun_light.has_value()) {
     FAIL() << "Expected sun_light to have a value";
   }
-  ASSERT_TRUE(sun.EditLight<DirectionalLight>(
-    [](auto& light) -> void { light.Common().affects_world = true; }));
+  ASSERT_TRUE(sun.GetLight<DirectionalLight>().SetAffectsWorld(true));
   sun.GetTransform().SetLocalRotation(
     glm::angleAxis(-oxygen::math::HalfPi, oxygen::space::move::Right));
 
@@ -2498,11 +2477,11 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   if (!spot_light.has_value()) {
     FAIL() << "Expected spot_light to have a value";
   }
-  ASSERT_TRUE(spot.EditLight<SpotLight>([](auto& light) -> void {
-    light.Common().casts_shadows = true;
-    light.Common().shadow.bias = 0.5F;
-    light.Common().shadow.normal_bias = 0.03F;
-  }));
+  auto light = spot.GetLightAs<SpotLight>()->get().GetSettings();
+  light.common.casts_shadows = true;
+  light.common.shadow.bias = 0.5F;
+  light.common.shadow.normal_bias = 0.03F;
+  ASSERT_TRUE(spot.GetLight<SpotLight>().Set(light));
 
   std::ignore = RenderForView(first_view_id_, first_resolved_view_);
 
@@ -2529,11 +2508,11 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   if (!point_light.has_value()) {
     FAIL() << "Expected point_light to have a value";
   }
-  ASSERT_TRUE(point.EditLight<PointLight>([](auto& light) -> void {
-    light.Common().casts_shadows = true;
-    light.Common().shadow.bias = 0.5F;
-    light.Common().shadow.normal_bias = 0.03F;
-  }));
+  auto light = point.GetLightAs<PointLight>()->get().GetSettings();
+  light.common.casts_shadows = true;
+  light.common.shadow.bias = 0.5F;
+  light.common.shadow.normal_bias = 0.03F;
+  ASSERT_TRUE(point.GetLight<PointLight>().Set(light));
 
   std::ignore = RenderForView(first_view_id_, first_resolved_view_);
 
@@ -2648,8 +2627,11 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   spot.GetTransform().SetLocalPosition({ 2.0F, 2.0F, 0.0F });
   PrepareSceneForDrawing();
   for (const auto inner : { 0.35F, 0.65F }) {
-    ASSERT_TRUE(spot.EditLight<SpotLight>(
-      [inner](auto& light) -> void { light.SetInnerConeAngleRadians(inner); }));
+    const auto current = spot.GetLightAs<SpotLight>();
+    ASSERT_HAS_VALUE(current);
+    auto light = current->get().GetSettings();
+    light.inner_cone_angle_radians = inner;
+    ASSERT_TRUE(spot.GetLight<SpotLight>().Set(light));
     std::ignore = RenderForView(first_view_id_, view);
     const auto& state = scene_renderer_->GetLastDeferredLightingState();
     EXPECT_EQ(state.spot_light_count, 1U);

@@ -154,6 +154,7 @@ follows from it and from all parents.
 | `set_local_position`, `…_rotation`, `…_scale`, `…_transform` | `get_local_position`, `…_rotation`, `…_scale` |
 | `translate`, `rotate`, `scale_by`                            | `get_world_position`, `…_rotation`, `…_scale` |
 | `look_at` a point in the world                               |                                               |
+| `teleport` to a position, and a rotation if you like         |                                               |
 
 **A place in the world is the one of the last update.** The scene computes all
 of them together, once in each frame, when the engine loop
@@ -175,6 +176,13 @@ the last picture.
 Who needs the places of this frame listens to `frame.end` in the phase
 [`frame_end`](script-events.md#names). It comes after the update, and is for
 reading only.
+
+**`teleport` puts a node somewhere without a way there.** A lift that is written
+to another place
+[moves there](../physics/scene-and-simulation.md#the-game-moves-the-lift) and
+pushes what is in between. One that is teleported is there at once, at rest, and
+pushes nobody. The place is relative to the parent, like the other local ones.
+It is for nodes that the game moves, and not for what the simulation moves.
 
 `translate` and `rotate` go along the axes of the node itself, unless the script
 says otherwise.
@@ -276,11 +284,11 @@ is in [light](../vortex/lighting-properties.md).
 
 ### Environment
 
-A scene has none, or one. A script gets it with `get_environment`, or makes it
-with `ensure_environment`. The same pair exists for each of its systems: `fog()`
-answers `nil` when there is no fog, and `ensure_fog()` makes one with the usual
-values. A script that only wants to look uses the first, and leaves no fog
-behind.
+A scene has one when it has at least one system, such as fog. Until then
+`get_environment` answers `nil`, and `ensure_environment` gives it out to add
+the first system. The same pair exists for each of its systems: `fog()` answers
+`nil` when there is no fog, and `ensure_fog()` makes one with the usual values.
+A script that only wants to look uses the first, and leaves no fog behind.
 
 | System           | What it is                                     | Design                                          |
 | ---------------- | ---------------------------------------------- | ----------------------------------------------- |
@@ -362,9 +370,7 @@ The code departs from this design in these places:
   ([#263](https://github.com/abdes/DroidNet/issues/263)).
 - **A script that is added never runs**
   ([#240](https://github.com/abdes/DroidNet/issues/240)). It is given as a path
-  of a file, and not as an asset. A value that is set is not checked, and does
-  not reach a script that runs
-  ([#238](https://github.com/abdes/DroidNet/issues/238)).
+  of a file, and not as an asset. A value that is set is not checked.
 - **Clouds are offered and not drawn.** `ensure_clouds` works, and nothing is
   seen. Drawing them is [put off](../../ROADMAP.md).
 

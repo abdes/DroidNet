@@ -44,6 +44,8 @@ public:
     -> PhysicsResult<void> override;
   auto SetBodyPose(WorldId world_id, BodyId body_id, const Vec3& position,
     const Quat& rotation) -> PhysicsResult<void> override;
+  auto TeleportBody(WorldId world_id, BodyId body_id, const Vec3& position,
+    const Quat& rotation) -> PhysicsResult<void> override;
   auto GetBodyPoses(WorldId world_id, std::span<const BodyId> body_ids,
     std::span<Vec3> out_positions, std::span<Quat> out_rotations) const
     -> PhysicsResult<size_t> override;
@@ -84,14 +86,14 @@ private:
   // Expensive backend shape rebuilds are performed outside this lock.
   struct ShapeInstanceState final {
     ShapeId shape_id { kInvalidShapeId };
-    JPH::RefConst<JPH::Shape> shape {};
+    JPH::RefConst<JPH::Shape> shape;
     Vec3 local_position { 0.0F, 0.0F, 0.0F };
     Quat local_rotation { 1.0F, 0.0F, 0.0F, 0.0F };
   };
 
   struct BodyState final {
-    JPH::RefConst<JPH::Shape> base_shape {};
-    std::unordered_map<ShapeInstanceId, ShapeInstanceState> shape_instances {};
+    JPH::RefConst<JPH::Shape> base_shape;
+    std::unordered_map<ShapeInstanceId, ShapeInstanceState> shape_instances;
   };
 
   struct BodyKey final {
@@ -112,12 +114,12 @@ private:
   auto RebuildBodyShape(WorldId world_id, BodyId body_id,
     const BodyState& state) -> PhysicsResult<void>;
 
-  observer_ptr<JoltWorld> world_ {};
-  observer_ptr<JoltShapes> shapes_ {};
-  std::mutex body_state_mutex_ {};
+  observer_ptr<JoltWorld> world_;
+  observer_ptr<JoltShapes> shapes_;
+  std::mutex body_state_mutex_;
   uint32_t next_shape_instance_id_ { 1U };
-  std::unordered_map<BodyKey, BodyState, BodyKeyHasher> body_states_ {};
-  std::unordered_set<BodyKey, BodyKeyHasher> pending_rebuilds_ {};
+  std::unordered_map<BodyKey, BodyState, BodyKeyHasher> body_states_;
+  std::unordered_set<BodyKey, BodyKeyHasher> pending_rebuilds_;
 };
 
 } // namespace oxygen::physics::jolt

@@ -12,8 +12,10 @@
 #include <stdexcept>
 #include <string>
 
+#include <Commands/EditRefusal.h>
 #include <Commands/IComponentPropertyApplier.h>
 #include <Commands/PropertyKeys.h>
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Environment/LocalFogVolume.h>
 #include <Oxygen/Scene/SceneNode.h>
 
@@ -36,77 +38,72 @@ namespace oxygen::interop::module {
       if (!impl || !impl->get().HasComponent<LocalFogVolume>()) {
         throw std::invalid_argument("Node has no local fog volume");
       }
-      auto& volume = impl->get().GetComponent<LocalFogVolume>();
-      auto candidate = volume;
+      auto candidate = impl->get().GetComponent<LocalFogVolume>().GetSettings();
       for (const auto& entry : entries) {
         if (!ApplyEntry(candidate, entry)) {
           throw std::invalid_argument(std::to_string(entry.field)
             + ": Invalid local fog volume property encoding");
         }
       }
-      volume = candidate;
+      scene::EditError error;
+      if (!node.GetLocalFog().Set(candidate, &error)) {
+        ThrowRefused(error);
+      }
     }
 
   private:
-    static auto ApplyEntry(scene::environment::LocalFogVolume& volume,
+    static auto ApplyEntry(scene::environment::LocalFogVolumeSettings& volume,
       const PropertyEntry& entry) -> bool
     {
-      // The volume's setters clamp, so the range is checked before any write.
       if (!IsInRange(entry)) {
         return false;
       }
       switch (static_cast<LocalFogVolumeField>(entry.field)) {
       case LocalFogVolumeField::kEnabled:
-        volume.SetEnabled(entry.Bool());
+        volume.enabled = entry.Bool();
         return true;
       case LocalFogVolumeField::kSortPriority:
-        volume.SetSortPriority(entry.Int32());
+        volume.sort_priority = entry.Int32();
         return true;
       default:
         break;
       }
       const float value = entry.Float();
-      auto albedo = volume.GetFogAlbedo();
-      auto emissive = volume.GetFogEmissive();
+      auto& albedo = volume.fog_albedo;
+      auto& emissive = volume.fog_emissive;
       switch (static_cast<LocalFogVolumeField>(entry.field)) {
       case LocalFogVolumeField::kRadialFogExtinction:
-        volume.SetRadialFogExtinction(value);
+        volume.radial_fog_extinction = value;
         return true;
       case LocalFogVolumeField::kHeightFogExtinction:
-        volume.SetHeightFogExtinction(value);
+        volume.height_fog_extinction = value;
         return true;
       case LocalFogVolumeField::kHeightFogFalloff:
-        volume.SetHeightFogFalloff(value);
+        volume.height_fog_falloff = value;
         return true;
       case LocalFogVolumeField::kHeightFogOffset:
-        volume.SetHeightFogOffset(value);
+        volume.height_fog_offset = value;
         return true;
       case LocalFogVolumeField::kFogPhaseG:
-        volume.SetFogPhaseG(value);
+        volume.fog_phase_g = value;
         return true;
       case LocalFogVolumeField::kFogAlbedoR:
         albedo.x = value;
-        volume.SetFogAlbedo(albedo);
         return true;
       case LocalFogVolumeField::kFogAlbedoG:
         albedo.y = value;
-        volume.SetFogAlbedo(albedo);
         return true;
       case LocalFogVolumeField::kFogAlbedoB:
         albedo.z = value;
-        volume.SetFogAlbedo(albedo);
         return true;
       case LocalFogVolumeField::kFogEmissiveR:
         emissive.x = value;
-        volume.SetFogEmissive(emissive);
         return true;
       case LocalFogVolumeField::kFogEmissiveG:
         emissive.y = value;
-        volume.SetFogEmissive(emissive);
         return true;
       case LocalFogVolumeField::kFogEmissiveB:
         emissive.z = value;
-        volume.SetFogEmissive(emissive);
         return true;
       default:
         return false;

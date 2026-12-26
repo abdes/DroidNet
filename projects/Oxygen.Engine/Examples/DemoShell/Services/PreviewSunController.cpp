@@ -14,7 +14,6 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
-#include <Oxygen/Scene/Light/DirectionalLightResolver.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/Flags.h>
@@ -59,10 +58,10 @@ namespace {
     if (!light.Common().affects_world
       || light.GetAtmosphereLightSlot()
         != scene::AtmosphereLightSlot::kPrimary) {
-      CHECK_F(node.EditLight<scene::DirectionalLight>([](auto& candidate) {
-        candidate.Common().affects_world = true;
-        candidate.SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
-      }),
+      auto candidate = light.GetSettings();
+      candidate.common.affects_world = true;
+      candidate.atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary;
+      CHECK_F(node.GetLight<scene::DirectionalLight>().Set(candidate),
         "Failed to assign preview atmosphere light");
       scene.SyncObservers();
     }
@@ -187,10 +186,12 @@ auto PreviewSunController::YieldToAuthoredSun(scene::Scene& scene) -> void
     return;
   }
   if (injected_) {
-    static_cast<void>(sun_.EditLight<scene::DirectionalLight>([](auto& light) {
-      light.Common().affects_world = false;
-      light.SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kNone);
-    }));
+    if (const auto light = sun_.GetLightAs<scene::DirectionalLight>()) {
+      auto dark = light->get().GetSettings();
+      dark.common.affects_world = false;
+      dark.atmosphere_light_slot = scene::AtmosphereLightSlot::kNone;
+      static_cast<void>(sun_.GetLight<scene::DirectionalLight>().Set(dark));
+    }
     yielded_ = true;
   } else {
     // A borrowed node needs only scalar restoration; ReleaseSun does not
@@ -222,11 +223,11 @@ auto PreviewSunController::ReleaseSun(scene::Scene& scene, bool synchronize)
     } else if (const auto light = sun_.GetLightAs<scene::DirectionalLight>();
       light.has_value() && authored_state_.has_value()) {
       const auto authored = *authored_state_;
+      auto directional = light->get().GetSettings();
+      directional.common.affects_world = authored.affects_world;
+      directional.atmosphere_light_slot = authored.atmosphere_slot;
       static_cast<void>(
-        sun_.EditLight<scene::DirectionalLight>([authored](auto& directional) {
-          directional.Common().affects_world = authored.affects_world;
-          directional.SetAtmosphereLightSlot(authored.atmosphere_slot);
-        }));
+        sun_.GetLight<scene::DirectionalLight>().Set(directional));
       if (synchronize) {
         scene.SyncObservers();
       }

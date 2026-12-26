@@ -55,11 +55,8 @@
 #include <Oxygen/Graphics/Common/Types/QueueRole.h>
 #include <Oxygen/Graphics/Common/Types/ResourceViewType.h>
 #include <Oxygen/Graphics/Common/test/CommandRecordingTestSupport.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/LocalFogVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/SkyAtmosphere.h>
-#include <Oxygen/Scene/Environment/SkyLight.h>
 #include <Oxygen/Scene/Environment/SkySphere.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Scene.h>
@@ -456,57 +453,31 @@ protected:
 auto MakeSceneWithLocalFog() -> std::shared_ptr<oxygen::scene::Scene>
 {
   auto scene = std::make_shared<oxygen::scene::Scene>("LocalFogScene");
-  auto environment = std::make_unique<oxygen::scene::SceneEnvironment>();
 
-  auto& atmosphere
-    = environment->AddSystem<oxygen::scene::environment::SkyAtmosphere>();
-  atmosphere.SetEnabled(true);
-  atmosphere.SetPlanetRadiusMeters(7000000.0F);
-  atmosphere.SetAtmosphereHeightMeters(120000.0F);
-  atmosphere.SetSkyLuminanceFactorRgb({
-    1.1F,
-    1.2F,
-    1.3F,
-  });
+  EXPECT_TRUE(scene->GetSkyAtmosphere().Attach({
+    .planet_radius_m = 7000000.0F,
+    .atmosphere_height_m = 120000.0F,
+    .sky_luminance_factor_rgb = { 1.1F, 1.2F, 1.3F },
+  }));
 
-  auto& fog_system = environment->AddSystem<oxygen::scene::environment::Fog>();
-  fog_system.SetEnabled(true);
-  fog_system.SetEnableHeightFog(true);
-  fog_system.SetEnableVolumetricFog(false);
-  fog_system.SetExtinctionSigmaTPerMeter(0.05F);
+  EXPECT_TRUE(scene->GetFog().Attach({
+    .extinction_sigma_t_per_m = 0.05F,
+  }));
 
-  auto& sky_light
-    = environment->AddSystem<oxygen::scene::environment::SkyLight>();
-  sky_light.SetEnabled(true);
-  sky_light.SetIntensityMul(1.25F);
-
-  scene->SetEnvironment(std::move(environment));
+  EXPECT_TRUE(scene->GetSkyLight().Attach({ .intensity_mul = 1.25F }));
 
   auto node = scene->CreateNode("LocalFog");
-  const auto impl = node.GetImpl();
-  EXPECT_TRUE(impl.has_value());
-  if (impl.has_value()) {
-    impl->get().AddComponent<oxygen::scene::environment::LocalFogVolume>();
-    auto& fog
-      = impl->get().GetComponent<oxygen::scene::environment::LocalFogVolume>();
-    fog.SetEnabled(true);
-    fog.SetRadialFogExtinction(0.45F);
-    fog.SetHeightFogExtinction(0.25F);
-    fog.SetHeightFogFalloff(0.2F);
-    fog.SetHeightFogOffset(0.0F);
-    fog.SetFogPhaseG(0.4F);
-    fog.SetFogAlbedo({
-      0.7F,
-      0.8F,
-      0.9F,
-    });
-    fog.SetFogEmissive({
-      0.1F,
-      0.2F,
-      0.3F,
-    });
-    fog.SetSortPriority(2);
-  }
+  EXPECT_TRUE(node.GetLocalFog().Attach({
+    .radial_fog_extinction = 0.45F,
+    .height_fog_extinction = 0.25F,
+    .height_fog_falloff = 0.2F,
+    .height_fog_offset = 0.0F,
+    .fog_phase_g = 0.4F,
+    .fog_albedo = { 0.7F, 0.8F, 0.9F },
+    .fog_emissive = { 0.1F, 0.2F, 0.3F },
+    .sort_priority = 2,
+  }));
+
   node.GetTransform().SetLocalPosition({
     0.0F,
     0.0F,
@@ -525,23 +496,14 @@ auto MakeSceneWithLocalFogVolumeCount(const std::uint32_t volume_count)
   -> std::shared_ptr<oxygen::scene::Scene>
 {
   auto scene = std::make_shared<oxygen::scene::Scene>("LocalFogCapScene");
-  auto environment = std::make_unique<oxygen::scene::SceneEnvironment>();
-  scene->SetEnvironment(std::move(environment));
 
   for (std::uint32_t index = 0; index < volume_count; ++index) {
     auto node = scene->CreateNode("LocalFogCap" + std::to_string(index));
-    const auto impl = node.GetImpl();
-    EXPECT_TRUE(impl.has_value());
-    if (!impl.has_value()) {
-      continue;
-    }
-    impl->get().AddComponent<oxygen::scene::environment::LocalFogVolume>();
-    auto& fog
-      = impl->get().GetComponent<oxygen::scene::environment::LocalFogVolume>();
-    fog.SetEnabled(true);
-    fog.SetRadialFogExtinction(0.25F + (static_cast<float>(index) * 0.01F));
-    fog.SetHeightFogExtinction(0.1F);
-    fog.SetSortPriority(static_cast<int>(index) - 1);
+    EXPECT_TRUE(node.GetLocalFog().Attach({
+      .radial_fog_extinction = 0.25F + (static_cast<float>(index) * 0.01F),
+      .height_fog_extinction = 0.1F,
+      .sort_priority = static_cast<int>(index) - 1,
+    }));
     node.GetTransform().SetLocalPosition({
       static_cast<float>(index) * 4.0F,
       0.0F,
@@ -561,31 +523,19 @@ auto MakeSceneWithAtmosphereEnvironment()
   -> std::shared_ptr<oxygen::scene::Scene>
 {
   auto scene = std::make_shared<oxygen::scene::Scene>("AtmosphereScene");
-  auto environment = std::make_unique<oxygen::scene::SceneEnvironment>();
 
-  auto& atmosphere
-    = environment->AddSystem<oxygen::scene::environment::SkyAtmosphere>();
-  atmosphere.SetEnabled(true);
-  atmosphere.SetPlanetRadiusMeters(7000000.0F);
-  atmosphere.SetAtmosphereHeightMeters(120000.0F);
-  atmosphere.SetSkyLuminanceFactorRgb({
-    1.1F,
-    1.2F,
-    1.3F,
-  });
+  EXPECT_TRUE(scene->GetSkyAtmosphere().Attach({
+    .planet_radius_m = 7000000.0F,
+    .atmosphere_height_m = 120000.0F,
+    .sky_luminance_factor_rgb = { 1.1F, 1.2F, 1.3F },
+  }));
 
-  auto& fog = environment->AddSystem<oxygen::scene::environment::Fog>();
-  fog.SetEnabled(true);
-  fog.SetEnableHeightFog(true);
-  fog.SetEnableVolumetricFog(false);
-  fog.SetExtinctionSigmaTPerMeter(0.05F);
+  EXPECT_TRUE(scene->GetFog().Attach({
+    .extinction_sigma_t_per_m = 0.05F,
+  }));
 
-  auto& sky_light
-    = environment->AddSystem<oxygen::scene::environment::SkyLight>();
-  sky_light.SetEnabled(true);
-  sky_light.SetIntensityMul(1.25F);
+  EXPECT_TRUE(scene->GetSkyLight().Attach({ .intensity_mul = 1.25F }));
 
-  scene->SetEnvironment(std::move(environment));
   scene->Update();
   return scene;
 }
@@ -593,27 +543,15 @@ auto MakeSceneWithAtmosphereEnvironment()
 auto MakeSceneWithSolidSkySphere() -> std::shared_ptr<oxygen::scene::Scene>
 {
   auto scene = std::make_shared<oxygen::scene::Scene>("SkySphereScene");
-  auto environment = std::make_unique<oxygen::scene::SceneEnvironment>();
 
-  auto& sky_sphere
-    = environment->AddSystem<oxygen::scene::environment::SkySphere>();
-  sky_sphere.SetEnabled(true);
-  sky_sphere.SetSource(
-    oxygen::scene::environment::SkySphereSource::kSolidColor);
-  sky_sphere.SetSolidColorRgb({
-    0.2F,
-    0.4F,
-    0.6F,
-  });
-  sky_sphere.SetTintRgb({
-    1.0F,
-    0.5F,
-    0.25F,
-  });
-  sky_sphere.SetIntensity(512.0F);
-  sky_sphere.SetRotationRadians(0.75F);
+  EXPECT_TRUE(scene->GetSkySphere().Attach({
+    .source = oxygen::scene::environment::SkySphereSource::kSolidColor,
+    .solid_color_rgb = { 0.2F, 0.4F, 0.6F },
+    .intensity = 512.0F,
+    .rotation_radians = 0.75F,
+    .tint_rgb = { 1.0F, 0.5F, 0.25F },
+  }));
 
-  scene->SetEnvironment(std::move(environment));
   scene->Update();
   return scene;
 }
@@ -648,17 +586,20 @@ auto AddAtmosphereDirectionalLight(oxygen::scene::Scene& scene,
     : scene.CreateNode(std::string(name));
   EXPECT_TRUE(node.IsAlive());
   node.GetTransform().SetLocalRotation(options.local_rotation);
-  auto light = std::make_unique<oxygen::scene::DirectionalLight>();
-  light->Common().affects_world = true;
-  light->SetAngularSizeRadians(options.angular_size);
-  light->SetAtmosphereLightSlot(options.slot);
-  light->SetUsePerPixelAtmosphereTransmittance(
-    options.use_per_pixel_transmittance);
-  light->SetAtmosphereDiskLuminanceScale(options.disk_scale);
-  light->Common().color_rgb = options.color_rgb;
-  light->SetIntensityLux(options.illuminance_lux);
-  light->CascadedShadows().cascade_count = options.cascade_count;
-  EXPECT_TRUE(node.AttachLight(std::move(light)));
+  EXPECT_TRUE(node.GetLight<oxygen::scene::DirectionalLight>().Attach({
+    .common = {
+      .affects_world = true,
+      .color_rgb = options.color_rgb,
+    },
+    .angular_size_radians = options.angular_size,
+    .intensity_lux = options.illuminance_lux,
+    .atmosphere_light_slot = options.slot,
+    .use_per_pixel_atmosphere_transmittance = options.use_per_pixel_transmittance,
+    .atmosphere_disk_luminance_scale = options.disk_scale,
+    .cascaded_shadows = {
+      .cascade_count = options.cascade_count,
+    },
+  }));
 
   return node;
 }
@@ -1021,11 +962,8 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
       1U,
     });
   auto scene = MakeSceneWithSolidSkySphere();
-  auto* env = scene->GetEnvironment().get();
-  ASSERT_NE(env, nullptr);
-  auto& atmosphere
-    = env->AddSystem<oxygen::scene::environment::SkyAtmosphere>();
-  atmosphere.SetEnabled(true);
+  auto atmosphere = scene->GetSkyAtmosphere();
+  EXPECT_TRUE(atmosphere.Attach());
   scene->Update();
 
   auto resolved_view = MakeResolvedView(64.0F, 64.0F);
@@ -1164,14 +1102,10 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
       1U,
     });
   auto scene = MakeSceneWithAtmosphereEnvironment();
-  auto* environment = scene->GetEnvironment().get();
-  ASSERT_NE(environment, nullptr);
-  auto atmosphere
-    = environment->TryGetSystem<oxygen::scene::environment::SkyAtmosphere>();
-  ASSERT_NE(atmosphere, nullptr);
-  atmosphere->SetTransformMode(oxygen::scene::environment::
+  auto atmosphere = scene->GetSkyAtmosphere();
+  atmosphere.SetTransformMode(oxygen::scene::environment::
       SkyAtmosphereTransformMode::kPlanetCenterAtComponentTransform);
-  atmosphere->SetPlanetAnchorWorldPosition({
+  atmosphere.SetPlanetAnchorWorldPosition({
     1000.0F,
     2000.0F,
     3000.0F,
@@ -1274,11 +1208,19 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
     7000300.0F,
   };
   const auto view_matrix_x = glm::lookAtRH(camera_position,
-    camera_position + glm::vec3 { 1.0F, 0.0F, 0.0F, },
-    glm::vec3 { 0.0F, 0.0F, 1.0F, });
+    camera_position + glm::vec3 { 1.0F, 0.0F, 0.0F },
+    glm::vec3 {
+      0.0F,
+      0.0F,
+      1.0F,
+    });
   const auto view_matrix_up = glm::lookAtRH(camera_position,
-    camera_position + glm::vec3 { 0.0F, 0.0F, 1.0F, },
-    glm::vec3 { 0.0F, 1.0F, 0.0F, });
+    camera_position + glm::vec3 { 0.0F, 0.0F, 1.0F },
+    glm::vec3 {
+      0.0F,
+      1.0F,
+      0.0F,
+    });
 
   auto view_x = MakeResolvedView(
     64.0F, 64.0F, 0.0F, 0.0F, camera_position, view_matrix_x);
@@ -1418,10 +1360,7 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
     light_state.source_nodes.at(0).Index(), primary.GetHandle().Index());
   EXPECT_EQ(
     light_state.source_nodes.at(1).Index(), secondary.GetHandle().Index());
-  EXPECT_TRUE(light_state.explicit_slot_claims.at(0));
-  EXPECT_TRUE(light_state.explicit_slot_claims.at(1));
   EXPECT_EQ(light_state.active_light_count, 2U);
-  EXPECT_EQ(light_state.conflict_count, 0U);
   EXPECT_TRUE(light_state.atmosphere_lights.at(0).use_per_pixel_transmittance);
   EXPECT_FALSE(light_state.atmosphere_lights.at(1).use_per_pixel_transmittance);
   EXPECT_NE(light_state.atmosphere_lights.at(0).direct_light_authority_flags
@@ -1610,8 +1549,6 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
   EXPECT_EQ(light_state.source_nodes.at(0).Index(), sun.GetHandle().Index());
   EXPECT_EQ(
     light_state.source_nodes.at(1).Index(), secondary.GetHandle().Index());
-  EXPECT_TRUE(light_state.explicit_slot_claims.at(0));
-  EXPECT_TRUE(light_state.explicit_slot_claims.at(1));
 }
 
 NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
@@ -1647,10 +1584,8 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
       .illuminance_lux = 20000.0F,
     });
   EXPECT_FALSE(
-    second.EditLight<oxygen::scene::DirectionalLight>([](auto& light) -> auto {
-      light.SetAtmosphereLightSlot(
-        oxygen::scene::AtmosphereLightSlot::kPrimary);
-    }));
+    second.GetLight<oxygen::scene::DirectionalLight>().SetAtmosphereLightSlot(
+      oxygen::scene::AtmosphereLightSlot::kPrimary));
   ASSERT_TRUE(scene->ReparentNode(second, first, true));
   scene->Update();
 
@@ -1677,7 +1612,7 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
   const auto& light_state = service.InspectAtmosphereLightState();
   auto traversal_order = std::vector<oxygen::scene::NodeHandle> {};
   const auto visitor
-    = [&traversal_order](const oxygen::scene::MutableVisitedNode& visited,
+    = [&traversal_order](const oxygen::scene::ConstVisitedNode& visited,
         const bool dry_run) -> oxygen::scene::VisitResult {
     std::ignore = dry_run;
     const auto& node = *visited.node_impl;
@@ -1701,10 +1636,6 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
   EXPECT_EQ(
     light_state.source_nodes.at(0).Index(), traversal_order.front().Index());
   EXPECT_NE(first.GetHandle().Index(), second.GetHandle().Index());
-  EXPECT_EQ(light_state.conflict_count, 0U);
-  EXPECT_EQ(light_state.first_conflict_slot,
-    oxygen::vortex::environment::kInvalidAtmosphereLightSlot);
-  EXPECT_TRUE(light_state.explicit_slot_claims.at(0));
 }
 
 NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
@@ -1764,8 +1695,6 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
   EXPECT_TRUE(light_state.atmosphere_lights.at(0).enabled);
   EXPECT_FALSE(light_state.atmosphere_lights.at(1).enabled);
   EXPECT_EQ(light_state.source_nodes.at(0).Index(), sun.GetHandle().Index());
-  EXPECT_TRUE(light_state.explicit_slot_claims.at(0));
-  EXPECT_FALSE(light_state.explicit_slot_claims.at(1));
   EXPECT_EQ(light_state.active_light_count, 1U);
 }
 
@@ -1822,15 +1751,18 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
   const auto capture_key
     = oxygen::vortex::environment::internal::HashSkyCaptureInputs(
       service.InspectAtmosphereState());
-  scene->NotifyEnvironmentAuthoringChange();
-  scene->NotifyEnvironmentAuthoringChange();
+  {
+    const auto authoring = scene->BeginAuthoring();
+    std::ignore = scene->CreateNode("Crate");
+  }
+  scene->Update();
   std::ignore
     = oxygen::graphics::testing::SubmitCommands(*graphics_, "Authoring intent",
       [&](oxygen::graphics::CommandRecorder& recorder)
         -> oxygen::ShaderVisibleIndex {
         return service.PublishEnvironmentBindings(ctx, recorder);
       });
-  EXPECT_EQ(service.InspectAtmosphereState().authoring_revision, 2U);
+  EXPECT_EQ(service.InspectAtmosphereState().authored_revision.get(), 1U);
   EXPECT_EQ(
     service.InspectAtmosphereState().stable_revision, base_stable_revision);
   EXPECT_EQ(oxygen::vortex::environment::internal::HashSkyCaptureInputs(
@@ -1839,12 +1771,7 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
 
   auto local_fog = scene->CreateNode("UnrelatedLocalFog");
   ASSERT_TRUE(local_fog.IsAlive());
-  const auto local_fog_impl = local_fog.GetImpl();
-  if (!local_fog_impl.has_value()) {
-    FAIL() << "Expected local_fog_impl to have a value";
-  }
-  local_fog_impl->get()
-    .AddComponent<oxygen::scene::environment::LocalFogVolume>();
+  EXPECT_TRUE(local_fog.GetLocalFog().Attach());
   scene->Update();
 
   std::ignore = oxygen::graphics::testing::SubmitCommands(*graphics_,
@@ -1858,11 +1785,9 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
   EXPECT_EQ(
     service.InspectAtmosphereState().stable_revision, base_stable_revision);
 
-  ASSERT_TRUE(
-    primary.EditLight<oxygen::scene::DirectionalLight>([](auto& light) -> auto {
-      light.SetUsePerPixelAtmosphereTransmittance(true);
-    }));
-  scene->SyncObservers();
+  ASSERT_TRUE(primary.GetLight<oxygen::scene::DirectionalLight>()
+      .SetUsePerPixelAtmosphereTransmittance(true));
+  scene->Update();
 
   std::ignore = oxygen::graphics::testing::SubmitCommands(*graphics_,
     "Vortex test", [&](oxygen::graphics::CommandRecorder& recorder) -> auto {
@@ -1877,11 +1802,9 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
     base_atmosphere_revision);
   EXPECT_GT(stable_changed_revision, base_stable_revision);
 
-  auto atmosphere
-    = scene->GetEnvironment()
-        ->TryGetSystem<oxygen::scene::environment::SkyAtmosphere>();
-  ASSERT_NE(atmosphere.get(), nullptr);
-  atmosphere->SetTraceSampleCountScale(2.0F);
+  auto atmosphere = scene->GetSkyAtmosphere();
+  atmosphere.SetTraceSampleCountScale(2.0F);
+  scene->Update();
 
   std::ignore = oxygen::graphics::testing::SubmitCommands(*graphics_,
     "Vortex test", [&](oxygen::graphics::CommandRecorder& recorder) -> auto {
@@ -1976,18 +1899,16 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
 
   // Reassigning the atmosphere role.
   ASSERT_TRUE(
-    primary.EditLight<oxygen::scene::DirectionalLight>([](auto& light) -> void {
-      light.SetAtmosphereLightSlot(AtmosphereLightSlot::kSecondary);
-    }));
+    primary.GetLight<oxygen::scene::DirectionalLight>().SetAtmosphereLightSlot(
+      AtmosphereLightSlot::kSecondary));
   apply_edit();
   EXPECT_FALSE(slot_enabled(0U));
   EXPECT_TRUE(slot_enabled(1U));
   EXPECT_NE(capture_key(), lit_key);
 
   ASSERT_TRUE(
-    primary.EditLight<oxygen::scene::DirectionalLight>([](auto& light) -> void {
-      light.SetAtmosphereLightSlot(AtmosphereLightSlot::kNone);
-    }));
+    primary.GetLight<oxygen::scene::DirectionalLight>().SetAtmosphereLightSlot(
+      AtmosphereLightSlot::kNone));
   apply_edit();
   EXPECT_FALSE(slot_enabled(0U));
   EXPECT_FALSE(slot_enabled(1U));
@@ -2234,20 +2155,16 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
       1U,
     });
   auto scene = MakeSceneWithAtmosphereEnvironment();
-  auto* environment = scene->GetEnvironment().get();
-  ASSERT_NE(environment, nullptr);
-  auto atmosphere
-    = environment->TryGetSystem<oxygen::scene::environment::SkyAtmosphere>();
-  ASSERT_NE(atmosphere, nullptr);
-  atmosphere->SetAerialPerspectiveDistanceScale(1000.0F);
-  atmosphere->SetAerialScatteringStrength(0.5F);
-  atmosphere->SetAerialPerspectiveStartDepthMeters(250.0F);
-  atmosphere->SetSkyAndAerialPerspectiveLuminanceFactorRgb({
+  auto atmosphere = scene->GetSkyAtmosphere();
+  atmosphere.SetAerialPerspectiveDistanceScale(1000.0F);
+  atmosphere.SetAerialScatteringStrength(0.5F);
+  atmosphere.SetAerialPerspectiveStartDepthMeters(250.0F);
+  atmosphere.SetSkyAndAerialPerspectiveLuminanceFactorRgb({
     0.8F,
     0.9F,
     1.0F,
   });
-  atmosphere->SetHeightFogContribution(0.35F);
+  atmosphere.SetHeightFogContribution(0.35F);
   std::ignore = AddAtmosphereDirectionalLight(*scene, "Primary",
     {
       .slot = oxygen::scene::AtmosphereLightSlot::kPrimary,
@@ -2376,12 +2293,8 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
       1U,
     });
   auto scene = MakeSceneWithAtmosphereEnvironment();
-  auto* environment = scene->GetEnvironment().get();
-  ASSERT_NE(environment, nullptr);
-  auto atmosphere
-    = environment->TryGetSystem<oxygen::scene::environment::SkyAtmosphere>();
-  ASSERT_NE(atmosphere, nullptr);
-  atmosphere->SetTraceSampleCountScale(4.0F);
+  auto atmosphere = scene->GetSkyAtmosphere();
+  atmosphere.SetTraceSampleCountScale(4.0F);
   scene->Update();
 
   auto resolved_view = MakeResolvedView(96.0F, 54.0F);
@@ -2445,12 +2358,8 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
       1U,
     });
   auto scene = MakeSceneWithAtmosphereEnvironment();
-  auto* environment = scene->GetEnvironment().get();
-  ASSERT_NE(environment, nullptr);
-  auto atmosphere
-    = environment->TryGetSystem<oxygen::scene::environment::SkyAtmosphere>();
-  ASSERT_NE(atmosphere, nullptr);
-  atmosphere->SetRenderInMainPass(false);
+  auto atmosphere = scene->GetSkyAtmosphere();
+  atmosphere.SetRenderInMainPass(false);
   scene->Update();
 
   auto resolved_view = MakeResolvedView(96.0F, 54.0F);
@@ -2574,11 +2483,8 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
   EXPECT_EQ(second_generation.distant_sky_light_lut_srv,
     first_generation.distant_sky_light_lut_srv);
 
-  auto atmosphere
-    = scene->GetEnvironment()
-        ->TryGetSystem<oxygen::scene::environment::SkyAtmosphere>();
-  ASSERT_NE(atmosphere.get(), nullptr);
-  atmosphere->SetMultiScatteringFactor(0.75F);
+  auto atmosphere = scene->GetSkyAtmosphere();
+  atmosphere.SetMultiScatteringFactor(0.75F);
   scene->Update();
 
   graphics_->dispatch_log_.dispatches.clear();
@@ -2803,39 +2709,37 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
       0U,
     });
   auto scene = MakeSceneWithAtmosphereEnvironment();
-  auto fog
-    = scene->GetEnvironment()->TryGetSystem<oxygen::scene::environment::Fog>();
-  ASSERT_NE(fog.get(), nullptr);
-  fog->SetExtinctionSigmaTPerMeter(0.04F);
-  fog->SetHeightFalloffPerMeter(0.35F);
-  fog->SetHeightOffsetMeters(12.0F);
-  fog->SetSecondFogDensity(0.015F);
-  fog->SetSecondFogHeightFalloff(0.14F);
-  fog->SetSecondFogHeightOffset(-8.0F);
-  fog->SetFogInscatteringLuminance({
+  auto fog = scene->GetFog();
+  fog.SetExtinctionSigmaTPerMeter(0.04F);
+  fog.SetHeightFalloffPerMeter(0.35F);
+  fog.SetHeightOffsetMeters(12.0F);
+  fog.SetSecondFogDensity(0.015F);
+  fog.SetSecondFogHeightFalloff(0.14F);
+  fog.SetSecondFogHeightOffset(-8.0F);
+  fog.SetFogInscatteringLuminance({
     0.2F,
     0.3F,
     0.4F,
   });
-  fog->SetSkyAtmosphereAmbientContributionColorScale({
+  fog.SetSkyAtmosphereAmbientContributionColorScale({
     0.5F,
     0.6F,
     0.7F,
   });
-  fog->SetDirectionalInscatteringLuminance({
+  fog.SetDirectionalInscatteringLuminance({
     3.0F,
     4.0F,
     5.0F,
   });
-  fog->SetDirectionalInscatteringExponent(8.0F);
-  fog->SetDirectionalInscatteringStartDistance(77.0F);
-  fog->SetStartDistanceMeters(23.0F);
-  fog->SetEndDistanceMeters(450.0F);
-  fog->SetFogCutoffDistanceMeters(900.0F);
-  fog->SetMaxOpacity(0.65F);
-  fog->SetHoldout(true);
-  fog->SetVisibleInReflectionCaptures(false);
-  fog->SetVisibleInRealTimeSkyCaptures(false);
+  fog.SetDirectionalInscatteringExponent(8.0F);
+  fog.SetDirectionalInscatteringStartDistance(77.0F);
+  fog.SetStartDistanceMeters(23.0F);
+  fog.SetEndDistanceMeters(450.0F);
+  fog.SetFogCutoffDistanceMeters(900.0F);
+  fog.SetMaxOpacity(0.65F);
+  fog.SetHoldout(true);
+  fog.SetVisibleInReflectionCaptures(false);
+  fog.SetVisibleInRealTimeSkyCaptures(false);
   scene->Update();
 
   auto resolved_view = MakeResolvedView(64.0F, 64.0F);
@@ -2919,10 +2823,8 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
       0U,
     });
   auto scene = MakeSceneWithAtmosphereEnvironment();
-  auto fog
-    = scene->GetEnvironment()->TryGetSystem<oxygen::scene::environment::Fog>();
-  ASSERT_NE(fog.get(), nullptr);
-  fog->SetEnableHeightFog(false);
+  auto fog = scene->GetFog();
+  fog.SetEnableHeightFog(false);
   scene->Update();
 
   auto resolved_view = MakeResolvedView(64.0F, 64.0F);
@@ -2967,20 +2869,18 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
       0U,
     });
   auto scene = MakeSceneWithAtmosphereEnvironment();
-  auto fog
-    = scene->GetEnvironment()->TryGetSystem<oxygen::scene::environment::Fog>();
-  ASSERT_NE(fog.get(), nullptr);
-  fog->SetInscatteringColorCubemapResource(oxygen::content::ResourceKey {
+  auto fog = scene->GetFog();
+  fog.SetInscatteringColorCubemapResource(oxygen::content::ResourceKey {
     123U,
   });
-  fog->SetInscatteringColorCubemapAngle(90.0F);
-  fog->SetInscatteringTextureTint({
+  fog.SetInscatteringColorCubemapAngle(90.0F);
+  fog.SetInscatteringTextureTint({
     0.25F,
     0.5F,
     0.75F,
   });
-  fog->SetNonDirectionalInscatteringColorDistance(1000.0F);
-  fog->SetFullyDirectionalInscatteringColorDistance(5000.0F);
+  fog.SetNonDirectionalInscatteringColorDistance(1000.0F);
+  fog.SetFullyDirectionalInscatteringColorDistance(5000.0F);
   scene->Update();
 
   auto resolved_view = MakeResolvedView(64.0F, 64.0F);
@@ -3182,10 +3082,8 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
       2U,
     });
   auto scene = MakeSceneWithAtmosphereEnvironment();
-  auto sky_light = scene->GetEnvironment()
-                     ->TryGetSystem<oxygen::scene::environment::SkyLight>();
-  ASSERT_NE(sky_light.get(), nullptr);
-  sky_light->SetEnabled(false);
+  auto sky_light = scene->GetSkyLight();
+  sky_light.SetEnabled(false);
   scene->Update();
   auto resolved_view = MakeResolvedView(64.0F, 64.0F);
   auto composition_view = oxygen::vortex::CompositionView {};
@@ -3246,10 +3144,8 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
       2U,
     });
   auto scene = MakeSceneWithAtmosphereEnvironment();
-  auto fog
-    = scene->GetEnvironment()->TryGetSystem<oxygen::scene::environment::Fog>();
-  ASSERT_NE(fog.get(), nullptr);
-  fog->SetEnableVolumetricFog(true);
+  auto fog = scene->GetFog();
+  fog.SetEnableVolumetricFog(true);
   scene->Update();
   auto resolved_view = MakeResolvedView(64.0F, 64.0F);
   auto composition_view = oxygen::vortex::CompositionView {};
@@ -3328,24 +3224,22 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
       .color_rgb = { 1.0F, 0.95F, 0.9F },
       .illuminance_lux = 100000.0F,
     });
-  auto fog
-    = scene->GetEnvironment()->TryGetSystem<oxygen::scene::environment::Fog>();
-  ASSERT_NE(fog.get(), nullptr);
-  fog->SetEnableVolumetricFog(true);
-  fog->SetVolumetricFogDistance(96000.0F);
-  fog->SetVolumetricFogStartDistance(50.0F);
-  fog->SetVolumetricFogNearFadeInDistance(100.0F);
-  fog->SetVolumetricFogAlbedo({
+  auto fog = scene->GetFog();
+  fog.SetEnableVolumetricFog(true);
+  fog.SetVolumetricFogDistance(96000.0F);
+  fog.SetVolumetricFogStartDistance(50.0F);
+  fog.SetVolumetricFogNearFadeInDistance(100.0F);
+  fog.SetVolumetricFogAlbedo({
     0.6F,
     0.7F,
     0.8F,
   });
-  fog->SetVolumetricFogEmissive({
+  fog.SetVolumetricFogEmissive({
     0.01F,
     0.02F,
     0.03F,
   });
-  fog->SetVolumetricFogExtinctionScale(1.5F);
+  fog.SetVolumetricFogExtinctionScale(1.5F);
   scene->Update();
   auto resolved_view = MakeResolvedView(64.0F, 64.0F);
   auto composition_view = oxygen::vortex::CompositionView {};
@@ -3491,13 +3385,11 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
       .color_rgb = { 1.0F, 0.95F, 0.9F },
       .illuminance_lux = 100000.0F,
     });
-  auto fog
-    = scene->GetEnvironment()->TryGetSystem<oxygen::scene::environment::Fog>();
-  ASSERT_NE(fog.get(), nullptr);
-  fog->SetEnableVolumetricFog(true);
-  fog->SetVolumetricFogDistance(96000.0F);
-  fog->SetVolumetricFogStartDistance(50.0F);
-  fog->SetVolumetricFogNearFadeInDistance(100.0F);
+  auto fog = scene->GetFog();
+  fog.SetEnableVolumetricFog(true);
+  fog.SetVolumetricFogDistance(96000.0F);
+  fog.SetVolumetricFogStartDistance(50.0F);
+  fog.SetVolumetricFogNearFadeInDistance(100.0F);
   scene->Update();
   auto resolved_view = MakeResolvedView(64.0F, 64.0F);
   auto composition_view = oxygen::vortex::CompositionView {};
@@ -3619,12 +3511,10 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
       .color_rgb = { 1.0F, 0.95F, 0.9F },
       .illuminance_lux = 100000.0F,
     });
-  auto fog
-    = scene->GetEnvironment()->TryGetSystem<oxygen::scene::environment::Fog>();
-  ASSERT_NE(fog.get(), nullptr);
-  fog->SetEnableVolumetricFog(true);
-  fog->SetVolumetricFogDistance(96000.0F);
-  fog->SetVolumetricFogStartDistance(50.0F);
+  auto fog = scene->GetFog();
+  fog.SetEnableVolumetricFog(true);
+  fog.SetVolumetricFogDistance(96000.0F);
+  fog.SetVolumetricFogStartDistance(50.0F);
   scene->Update();
 
   auto resolved_view = MakeResolvedView(64.0F, 64.0F);
@@ -3752,36 +3642,20 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
       .color_rgb = { 1.0F, 0.95F, 0.9F },
       .illuminance_lux = 100000.0F,
     });
-  auto fog
-    = scene->GetEnvironment()->TryGetSystem<oxygen::scene::environment::Fog>();
-  ASSERT_NE(fog.get(), nullptr);
-  fog->SetEnableVolumetricFog(true);
-  fog->SetVolumetricFogDistance(96000.0F);
-  fog->SetVolumetricFogStartDistance(10.0F);
-  fog->SetVolumetricFogNearFadeInDistance(50.0F);
+  auto fog = scene->GetFog();
+  fog.SetEnableVolumetricFog(true);
+  fog.SetVolumetricFogDistance(96000.0F);
+  fog.SetVolumetricFogStartDistance(10.0F);
+  fog.SetVolumetricFogNearFadeInDistance(50.0F);
 
   auto local_fog_node = scene->CreateNode("VolumetricLocalFog");
-  const auto impl = local_fog_node.GetImpl();
-  if (!impl.has_value()) {
-    FAIL() << "Expected impl to have a value";
-  }
-  impl->get().AddComponent<oxygen::scene::environment::LocalFogVolume>();
-  auto& local_fog
-    = impl->get().GetComponent<oxygen::scene::environment::LocalFogVolume>();
-  local_fog.SetEnabled(true);
-  local_fog.SetRadialFogExtinction(0.45F);
-  local_fog.SetHeightFogExtinction(0.25F);
-  local_fog.SetHeightFogFalloff(0.2F);
-  local_fog.SetFogAlbedo({
-    0.7F,
-    0.8F,
-    0.9F,
-  });
-  local_fog.SetFogEmissive({
-    0.1F,
-    0.2F,
-    0.3F,
-  });
+  EXPECT_TRUE(local_fog_node.GetLocalFog().Attach({
+    .radial_fog_extinction = 0.45F,
+    .height_fog_extinction = 0.25F,
+    .height_fog_falloff = 0.2F,
+    .fog_albedo = { 0.7F, 0.8F, 0.9F },
+    .fog_emissive = { 0.1F, 0.2F, 0.3F },
+  }));
   local_fog_node.GetTransform().SetLocalPosition({
     0.0F,
     0.0F,
@@ -4253,10 +4127,8 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
       .color_rgb = { 1.0F, 0.95F, 0.9F },
       .illuminance_lux = 100000.0F,
     });
-  auto fog
-    = scene->GetEnvironment()->TryGetSystem<oxygen::scene::environment::Fog>();
-  ASSERT_NE(fog.get(), nullptr);
-  fog->SetEnableVolumetricFog(true);
+  auto fog = scene->GetFog();
+  fog.SetEnableVolumetricFog(true);
   scene->Update();
   auto resolved = MakeResolvedView(64.0F, 64.0F);
   auto view = oxygen::vortex::CompositionView {};
@@ -4473,15 +4345,12 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
 {
   namespace internal = oxygen::vortex::environment::internal;
   auto scene = std::make_shared<oxygen::scene::Scene>("Recycled IBL light");
-  scene->SetEnvironment(std::make_unique<oxygen::scene::SceneEnvironment>());
-  scene->GetEnvironment()
-    ->AddSystem<oxygen::scene::environment::SkyAtmosphere>()
-    .SetEnabled(true);
+  EXPECT_TRUE(scene->GetSkyAtmosphere().Attach());
   const auto make_sun = [&] -> oxygen::scene::SceneNode {
     auto node = scene->CreateNode("Sun");
-    auto light = std::make_unique<oxygen::scene::DirectionalLight>();
-    light->SetAtmosphereLightSlot(oxygen::scene::AtmosphereLightSlot::kPrimary);
-    EXPECT_TRUE(node.AttachLight(std::move(light)));
+    EXPECT_TRUE(node.GetLight<oxygen::scene::DirectionalLight>().Attach({
+      .atmosphere_light_slot = oxygen::scene::AtmosphereLightSlot::kPrimary,
+    }));
     return node;
   };
   auto sun = make_sun();
@@ -4548,10 +4417,8 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
       .color_rgb = { 1.0F, .95F, .9F },
       .illuminance_lux = 100000.0F,
     });
-  auto fog
-    = scene->GetEnvironment()->TryGetSystem<oxygen::scene::environment::Fog>();
-  ASSERT_NE(fog.get(), nullptr);
-  fog->SetEnableVolumetricFog(true);
+  auto fog = scene->GetFog();
+  fog.SetEnableVolumetricFog(true);
   scene->Update();
   auto resolved = MakeResolvedView(64.0F, 64.0F);
   auto view = oxygen::vortex::CompositionView {};
@@ -4647,11 +4514,9 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
       .color_rgb = { 1.0F, 1.0F, 1.0F },
       .illuminance_lux = 2000.0F,
     });
-  auto atmosphere
-    = scene->GetEnvironment()
-        ->TryGetSystem<oxygen::scene::environment::SkyAtmosphere>();
-  atmosphere->SetSunDiskEnabled(false);
-  atmosphere->SetEnabled(false);
+  auto atmosphere = scene->GetSkyAtmosphere();
+  atmosphere.SetSunDiskEnabled(false);
+  atmosphere.SetEnabled(false);
   scene->Update();
   auto resolved = MakeResolvedView(64.0F, 64.0F);
   auto composition = oxygen::vortex::CompositionView {};

@@ -47,10 +47,7 @@
 #include <Oxygen/OxCo/Run.h>
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/LocalFogVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/DirectionalLightResolver.h>
 #include <Oxygen/Scene/Light/PointLight.h>
@@ -276,33 +273,16 @@ protected:
 
   static auto AddEnvironmentWithLocalFog(Scene& scene) -> void
   {
-    scene.SetEnvironment(std::make_unique<oxygen::scene::SceneEnvironment>());
-    auto* environment = scene.GetEnvironment().get();
-    ASSERT_NE(environment, nullptr);
-    auto& atmosphere
-      = environment->AddSystem<oxygen::scene::environment::SkyAtmosphere>();
-    atmosphere.SetEnabled(true);
-    auto& fog = environment->AddSystem<oxygen::scene::environment::Fog>();
-    fog.SetEnabled(true);
-    fog.SetEnableHeightFog(true);
+    EXPECT_TRUE(scene.GetSkyAtmosphere().Attach());
+    EXPECT_TRUE(scene.GetFog().Attach());
 
     auto node = scene.CreateNode("SceneRendererPublicationTest.LocalFog");
     ASSERT_TRUE(node.IsAlive());
-    const auto impl = node.GetImpl();
-    if (!impl.has_value()) {
-      FAIL() << "Expected impl to have a value";
-    }
-    impl->get().AddComponent<oxygen::scene::environment::LocalFogVolume>();
-    auto& local_fog
-      = impl->get().GetComponent<oxygen::scene::environment::LocalFogVolume>();
-    local_fog.SetEnabled(true);
-    local_fog.SetRadialFogExtinction(0.45F);
-    local_fog.SetHeightFogExtinction(0.25F);
-    local_fog.SetFogAlbedo({
-      0.7F,
-      0.8F,
-      0.9F,
-    });
+    EXPECT_TRUE(node.GetLocalFog().Attach({
+      .radial_fog_extinction = 0.45F,
+      .height_fog_extinction = 0.25F,
+      .fog_albedo = { 0.7F, 0.8F, 0.9F },
+    }));
     node.GetTransform().SetLocalScale({
       2.0F,
       2.0F,
@@ -565,11 +545,10 @@ NOLINT_TEST_F(
   auto lamp = scene->CreateChildNode(group, "Lamp");
   ASSERT_HAS_VALUE(sun);
   ASSERT_HAS_VALUE(lamp);
-  auto sun_light = std::make_unique<oxygen::scene::DirectionalLight>();
-  sun_light->SetAtmosphereLightSlot(
-    oxygen::scene::AtmosphereLightSlot::kPrimary);
-  ASSERT_TRUE(sun->AttachLight(std::move(sun_light)));
-  ASSERT_TRUE(lamp->AttachLight(std::make_unique<oxygen::scene::PointLight>()));
+  ASSERT_TRUE(sun->GetLight<oxygen::scene::DirectionalLight>().Attach({
+    .atmosphere_light_slot = oxygen::scene::AtmosphereLightSlot::kPrimary,
+  }));
+  ASSERT_TRUE(lamp->GetLight<oxygen::scene::PointLight>().Attach());
   auto framebuffer
     = MakeFramebuffer("SceneRendererPublicationTest.HiddenGroup");
 
@@ -1424,8 +1403,7 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     });
   auto scene = std::make_shared<oxygen::scene::Scene>("ScissorPublication");
   auto camera = scene->CreateNode("Camera");
-  ASSERT_TRUE(
-    camera.AttachCamera(std::make_unique<oxygen::scene::PerspectiveCamera>()));
+  ASSERT_TRUE(camera.GetCamera<oxygen::scene::PerspectiveCamera>().Attach());
   frame.SetScene(oxygen::observer_ptr {
     scene.get(),
   });
@@ -1501,7 +1479,7 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     },
     "AuxConsumer");
   consumer.consumed_aux_outputs.push_back(CompositionView::AuxInputDesc {
-    .id = CompositionView::AuxOutputId { 7001U, },
+    .id = CompositionView::AuxOutputId { 7001U },
     .kind = CompositionView::AuxOutputKind::kColorTexture,
     .required = true,
   });
@@ -1512,7 +1490,7 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     "AuxProducer");
   producer.view_kind = CompositionView::ViewKind::kAuxiliary;
   producer.produced_aux_outputs.push_back(CompositionView::AuxOutputDesc {
-    .id = CompositionView::AuxOutputId { 7001U, },
+    .id = CompositionView::AuxOutputId { 7001U },
     .kind = CompositionView::AuxOutputKind::kColorTexture,
     .debug_name = "AuxProducer.Color",
   });
@@ -1521,15 +1499,15 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     = renderer_->PublishRuntimeCompositionView(frame_context,
       Renderer::RuntimeViewPublishInput {
         .composition_view = consumer,
-        .render_target = oxygen::observer_ptr { consumer_fb.get(), },
-        .composite_source = oxygen::observer_ptr { consumer_fb.get(), },
+        .render_target = oxygen::observer_ptr { consumer_fb.get() },
+        .composite_source = oxygen::observer_ptr { consumer_fb.get() },
       });
   const auto published_producer_id
     = renderer_->PublishRuntimeCompositionView(frame_context,
       Renderer::RuntimeViewPublishInput {
         .composition_view = producer,
-        .render_target = oxygen::observer_ptr { producer_fb.get(), },
-        .composite_source = oxygen::observer_ptr { producer_fb.get(), },
+        .render_target = oxygen::observer_ptr { producer_fb.get() },
+        .composite_source = oxygen::observer_ptr { producer_fb.get() },
       });
 
   auto render_context = RenderContext {};
@@ -2046,14 +2024,8 @@ NOLINT_TEST_F(
   frame_context.SetScene(oxygen::observer_ptr<Scene> {
     scene.get(),
   });
-  scene->SetEnvironment(std::make_unique<oxygen::scene::SceneEnvironment>());
-  auto* environment = scene->GetEnvironment().get();
-  ASSERT_NE(environment, nullptr);
-  auto& atmosphere
-    = environment->AddSystem<oxygen::scene::environment::SkyAtmosphere>();
-  atmosphere.SetEnabled(true);
-  auto& fog = environment->AddSystem<oxygen::scene::environment::Fog>();
-  fog.SetEnabled(true);
+  EXPECT_TRUE(scene->GetSkyAtmosphere().Attach());
+  EXPECT_TRUE(scene->GetFog().Attach());
   scene->Update();
 
   auto framebuffer

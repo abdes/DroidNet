@@ -4,19 +4,15 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <array>
+#include <algorithm>
 #include <functional>
 #include <optional>
-#include <span>
-#include <string>
 #include <vector>
 
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/geometric.hpp>
 
-#include <Oxygen/Base/Logging.h>
-#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
@@ -24,6 +20,7 @@
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
 #include <Oxygen/Scene/Types/Flags.h>
+#include <Oxygen/Scene/Types/NodeHandle.h>
 
 namespace oxygen::scene {
 
@@ -57,25 +54,6 @@ namespace {
     return glm::normalize(direction);
   }
 
-  auto CollectDirectionalLights(const Scene& scene)
-    -> std::vector<ResolvedDirectionalLightView>
-  {
-    auto resolved = std::vector<ResolvedDirectionalLightView> {};
-    scene.ForEachNodeWith<DirectionalLight>(
-      [&](const NodeHandle& handle, const SceneNodeImpl& node,
-        const DirectionalLight& light) -> void {
-        // TODO(post-v0.1, EV01-LIGHT-SKY-ONLY): Authored sky-only contribution
-        // needs explicit destination semantics; affects_world remains the
-        // master gate. Scope:
-        // ROADMAP.md#ev01-light-sky-only
-        if (node.IsVisible() && light.Common().affects_world) {
-          resolved.emplace_back(
-            handle, node, light, ComputeEmittedRayDirectionWs(scene, node));
-        }
-      });
-    return resolved;
-  }
-
 } // namespace
 
 ResolvedDirectionalLightView::ResolvedDirectionalLightView(
@@ -89,190 +67,81 @@ ResolvedDirectionalLightView::ResolvedDirectionalLightView(
 {
 }
 
-DirectionalLightResolver::~DirectionalLightResolver() { Unbind(); }
-
-auto DirectionalLightResolver::Bind(const observer_ptr<Scene> scene) -> void
-{
-  if (scene_ == scene) {
-    return;
-  }
-
-  Unbind();
-  scene_ = scene;
-  if (scene_ != nullptr) {
-    static_cast<void>(
-      scene_->RegisterObserver(observer_ptr<ISceneObserver> { this },
-        SceneMutationMask::kLightChanged | SceneMutationMask::kTransformChanged
-          | SceneMutationMask::kParentChanged
-          | SceneMutationMask::kNodeDestroyed));
-  }
-  MarkDirty();
-}
-
-auto DirectionalLightResolver::Unbind() noexcept -> void
-{
-  if (scene_ != nullptr) {
-    static_cast<void>(
-      scene_->UnregisterObserver(observer_ptr<ISceneObserver> { this }));
-  }
-  scene_ = nullptr;
-  MarkDirty();
-}
-
-auto DirectionalLightResolver::IsValid() const -> bool
-{
-  if (dirty_) {
-    RebuildIfDirty();
-  }
-  return valid_;
-}
-
-auto DirectionalLightResolver::Validate() const -> void
-{
-  if (dirty_) {
-    RebuildIfDirty();
-  }
-  if (!valid_) {
-    throw DirectionalLightContractError(
-      validation_error_.value_or("invalid directional light contract"));
-  }
-}
-
 auto DirectionalLightResolver::ResolvePrimarySun() const
   -> std::optional<ResolvedDirectionalLightView>
 {
-  Validate();
-  return atmosphere_lights_.slots[0];
+  return FindInSlot(AtmosphereLightSlot::kPrimary);
 }
 
 auto DirectionalLightResolver::ResolveSecondarySun() const
   -> std::optional<ResolvedDirectionalLightView>
 {
-  Validate();
-  return atmosphere_lights_.slots[1];
-}
-
-auto DirectionalLightResolver::ResolveMoon() const
-  -> std::optional<ResolvedDirectionalLightView>
-{
-  return ResolveSecondarySun();
+  return FindInSlot(AtmosphereLightSlot::kSecondary);
 }
 
 auto DirectionalLightResolver::ResolveAtmosphereLights() const
-  -> const ResolvedAtmosphereDirectionalLights&
+  -> AtmosphereLights
 {
-  Validate();
-  return atmosphere_lights_;
+  return { ResolvePrimarySun(), ResolveSecondarySun() };
 }
 
 auto DirectionalLightResolver::ResolveDirectionalLights() const
-  -> std::span<const ResolvedDirectionalLightView>
+  -> std::vector<ResolvedDirectionalLightView>
 {
-  Validate();
-  return { directional_lights_ };
-}
-
-auto DirectionalLightResolver::OnLightChanged(
-  const NodeHandle& /*node_handle*/) noexcept -> void
-{
-  MarkDirty();
-}
-
-auto DirectionalLightResolver::OnTransformChanged(
-  const NodeHandle& /*node_handle*/) noexcept -> void
-{
-  MarkDirty();
-}
-
-auto DirectionalLightResolver::OnParentChanged(
-  const NodeHandle& /*node_handle*/) noexcept -> void
-{
-  MarkDirty();
-}
-
-auto DirectionalLightResolver::OnNodeDestroyed(
-  const NodeHandle& /*node_handle*/) noexcept -> void
-{
-  MarkDirty();
-}
-
-auto DirectionalLightResolver::RebuildIfDirty() const -> void
-{
-  if (!dirty_) {
-    return;
-  }
-
-  directional_lights_.clear();
-  atmosphere_lights_ = ResolvedAtmosphereDirectionalLights {};
-  validation_error_.reset();
-  valid_ = true;
-
-  if (scene_ == nullptr) {
-    dirty_ = false;
-    return;
-  }
-
-  directional_lights_ = CollectDirectionalLights(*scene_);
-  validation_error_ = ValidationErrorMessage();
-  valid_ = !validation_error_.has_value();
-  if (!valid_) {
-    LOG_F(ERROR, "{}", *validation_error_);
-    dirty_ = false;
-    return;
-  }
-
-  atmosphere_lights_ = ResolveCanonicalAtmosphereLights();
-  dirty_ = false;
-}
-
-auto DirectionalLightResolver::MarkDirty() noexcept -> void { dirty_ = true; }
-
-auto DirectionalLightResolver::ResolveCanonicalAtmosphereLights() const
-  -> ResolvedAtmosphereDirectionalLights
-{
-  auto result = ResolvedAtmosphereDirectionalLights {};
-
-  for (const auto& entry : directional_lights_) {
-    const auto slot = entry.Light().GetAtmosphereLightSlot();
-    if (slot == AtmosphereLightSlot::kNone) {
-      continue;
+  auto lights = std::vector<ResolvedDirectionalLightView> {};
+  for (const auto& known : KnownLights()) {
+    if (auto light = Find(known)) {
+      lights.push_back(*light);
     }
-    const auto index = slot == AtmosphereLightSlot::kPrimary ? 0U : 1U;
-    result.slots[index] = entry;
-    result.explicit_slot_claims[index] = true;
   }
-
-  return result;
+  return lights;
 }
 
-auto DirectionalLightResolver::ValidationErrorMessage() const
-  -> std::optional<std::string>
+auto DirectionalLightResolver::KnownLights() const
+  -> const std::vector<KnownLight>&
 {
-  // Ownership includes stored inactive/hidden lights, independently of
-  // rendering.
-  std::array<std::string, 2> owners;
-  std::optional<std::string> error;
-  scene_->ForEachNodeWith<DirectionalLight>(
-    [&](const NodeHandle& /*handle*/, const SceneNodeImpl& node,
+  const auto& scene = scene_.get();
+  const auto revision = scene.GetLightRevision<DirectionalLight>();
+  if (seen_ == revision) {
+    return known_lights_;
+  }
+  known_lights_.clear();
+  scene.ForEachNodeWith<DirectionalLight>(
+    [&](const NodeHandle& handle, const SceneNodeImpl& node,
       const DirectionalLight& light) -> void {
-      const auto slot = light.GetAtmosphereLightSlot();
-      if (error || slot == AtmosphereLightSlot::kNone) {
-        return;
+      // TODO(post-v0.1, EV01-LIGHT-SKY-ONLY): Authored sky-only contribution
+      // needs explicit destination semantics; affects_world remains the
+      // master gate. Scope:
+      // ROADMAP.md#ev01-light-sky-only
+      if (node.IsVisible() && light.Common().affects_world) {
+        known_lights_.push_back(KnownLight {
+          .node = handle,
+          .slot = light.GetAtmosphereLightSlot(),
+          .emitted_ray_direction_ws = ComputeEmittedRayDirectionWs(scene, node),
+        });
       }
-      if (slot > AtmosphereLightSlot::kSecondary) {
-        error = "Unknown atmosphere light slot";
-        return;
-      }
-      const auto index = slot == AtmosphereLightSlot::kPrimary ? 0U : 1U;
-      const auto name = std::string(node.GetName());
-      if (!owners[index].empty()) {
-        error = "Atmosphere slot conflict between '" + owners[index] + "' and '"
-          + name + "'";
-        return;
-      }
-      owners[index] = name.empty() ? "<unnamed>" : name;
     });
-  return error;
+  seen_ = revision;
+  return known_lights_;
+}
+
+auto DirectionalLightResolver::Find(const KnownLight& known) const
+  -> std::optional<ResolvedDirectionalLightView>
+{
+  const auto node = scene_.get().TryGetNodeImpl(known.node);
+  if (node == nullptr || !node->HasComponent<DirectionalLight>()) {
+    return std::nullopt;
+  }
+  return ResolvedDirectionalLightView { known.node, *node,
+    node->GetComponent<DirectionalLight>(), known.emitted_ray_direction_ws };
+}
+
+auto DirectionalLightResolver::FindInSlot(const AtmosphereLightSlot slot) const
+  -> std::optional<ResolvedDirectionalLightView>
+{
+  const auto& lights = KnownLights();
+  const auto known = std::ranges::find(lights, slot, &KnownLight::slot);
+  return known != lights.end() ? Find(*known) : std::nullopt;
 }
 
 } // namespace oxygen::scene

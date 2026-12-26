@@ -4,170 +4,16 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <exception>
 #include <optional>
-#include <string>
-#include <utility>
 
-#include <fmt/format.h>
-
-#include <Oxygen/Base/Logging.h>
-#include <Oxygen/Base/NoStd.h>
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/Transforms/NodeFrame.h>
+#include <Oxygen/Scene/Detail/SceneNode_safecall_impl.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/SceneNode.h>
-#include <Oxygen/Scene/SceneNodeImpl.h>
 
 using oxygen::scene::SceneNode;
-
-// =============================================================================
-// SceneNode::Transform Validator Implementations
-// =============================================================================
-
-auto SceneNode::Transform::LogSafeCallError(
-  [[maybe_unused]] const char* reason) const noexcept -> void
-{
-  try {
-    DLOG_F(ERROR, "Operation on SceneNode::Transform {} failed: {}",
-      nostd::to_string(node_->GetHandle()), reason);
-  } catch (...) {
-    // If logging fails, we can do nothing about it
-    (void)0;
-  }
-}
-
-//! Base validator for Transform operations, following Scene's pattern
-class SceneNode::Transform::BaseTransformValidator {
-public:
-  explicit BaseTransformValidator(const Transform& transform) noexcept
-    : transform_(&transform)
-  {
-    DCHECK_NOTNULL_F(
-      transform.node_, "expecting Transform to have a non-null SceneNode");
-  }
-
-protected:
-  [[nodiscard]] auto GetTransform() const noexcept -> const Transform&
-  {
-    return *transform_;
-  }
-
-  [[nodiscard]] auto GetNode() const noexcept -> const SceneNode&
-  {
-    return *transform_->node_;
-  }
-
-  [[nodiscard]] auto GetResult() noexcept -> std::optional<std::string>
-  {
-    return std::move(result_);
-  }
-
-  auto CheckNodeIsValid() -> bool
-  {
-    // In debug mode, we can also explicitly check if the node is valid.
-    // This is not strictly needed, as nodes_ table will check if the handle
-    // is within bounds (i.e. valid), but it can help troubleshoot exactly
-    // the reason why validation failed.
-    if (!GetNode().IsValid()) [[unlikely]] {
-      result_ = fmt::format("node({}) is invalid", nostd::to_string(GetNode()));
-      return false;
-    }
-    result_.reset();
-    return true;
-  }
-
-  //! Validate that transform is not dirty (required for certain operations)
-  auto CheckTransformIsClean(const SafeCallState& state) -> bool
-  {
-    DCHECK_NOTNULL_F(state.node_impl,
-      "expected state to be populated with a valid transform component");
-
-    if (state.node_impl->IsTransformDirty()) {
-      result_ = fmt::format(
-        "node({}) has unexpected dirty transform", nostd::to_string(GetNode()));
-      return false;
-    }
-    result_.reset();
-    return true;
-  }
-
-  auto PopulateStateWithNodeImpl(SafeCallState& state) -> bool
-  {
-    // Then check if the node is still in the scene node table, and retrieve
-    // its implementation object.
-    try {
-      const auto impl_ref = transform_->node_->GetImpl();
-      if (!impl_ref.has_value()) [[unlikely]] {
-        result_ = fmt::format(
-          "node({}) is no longer in scene", nostd::to_string(GetNode()));
-        return false;
-      }
-      state.node_impl = &impl_ref->get();
-      state.transform_component
-        = &state.node_impl->GetComponent<detail::TransformComponent>();
-      result_.reset();
-      return true;
-    } catch (const std::exception&) {
-      result_ = fmt::format(
-        "node({}) is no longer in scene", nostd::to_string(GetNode()));
-      return false;
-    }
-  }
-
-private:
-  std::optional<std::string> result_;
-  const Transform* transform_;
-};
-
-//! Basic validator - standard validation for most Transform operations
-class SceneNode::Transform::BasicTransformValidator
-  : public BaseTransformValidator {
-public:
-  explicit BasicTransformValidator(const Transform& transform) noexcept
-    : BaseTransformValidator(transform)
-  {
-  }
-
-  auto operator()(SafeCallState& state) -> std::optional<std::string>
-  {
-    // NOLINTNEXTLINE(*-pro-type-const-cast)
-    state.node = const_cast<SceneNode*>(&GetNode());
-    if (CheckNodeIsValid() && PopulateStateWithNodeImpl(state)) [[likely]] {
-      return std::nullopt; // Success
-    }
-    return GetResult();
-  }
-};
-
-//! Clean validator - requires transform to not be dirty
-class SceneNode::Transform::CleanTransformValidator
-  : public BaseTransformValidator {
-public:
-  explicit CleanTransformValidator(const Transform& transform) noexcept
-    : BaseTransformValidator(transform)
-  {
-  }
-
-  auto operator()(SafeCallState& state) -> std::optional<std::string>
-  {
-    if (CheckNodeIsValid() && PopulateStateWithNodeImpl(state)
-      && CheckTransformIsClean(state)) [[likely]] {
-      return std::nullopt; // Success
-    }
-    return GetResult();
-  }
-};
-
-auto SceneNode::Transform::BasicValidator() const -> BasicTransformValidator
-{
-  return BasicTransformValidator(*this);
-}
-
-auto SceneNode::Transform::CleanValidator() const -> CleanTransformValidator
-{
-  return CleanTransformValidator(*this);
-}
+using oxygen::scene::detail::TransformComponent;
 
 // =============================================================================
 // SceneNode::Transform Implementations
@@ -182,15 +28,8 @@ auto SceneNode::Transform::CleanValidator() const -> CleanTransformValidator
 auto SceneNode::Transform::SetLocalTransform(const Vec3& position,
   const Quat& rotation, const Vec3& scale) noexcept -> bool
 {
-  return SafeCall(BasicValidator(), [&](const SafeCallState& state) -> bool {
-    DCHECK_EQ_F(state.node, node_, "mismatched state - different nodes");
-    DCHECK_NOTNULL_F(state.node_impl);
-    DCHECK_NOTNULL_F(state.transform_component);
-
-    state.transform_component->SetLocalTransform(position, rotation, scale);
-    state.node->NoteMoved(*state.node_impl);
-    return true;
-  });
+  return Write(owner_->MustHave<TransformComponent>(),
+    &TransformComponent::SetLocalTransform, position, rotation, scale);
 }
 
 /*!
@@ -200,15 +39,8 @@ auto SceneNode::Transform::SetLocalTransform(const Vec3& position,
 auto SceneNode::Transform::SetLocalPosition(const Vec3& position) noexcept
   -> bool
 {
-  return SafeCall(BasicValidator(), [&](const SafeCallState& state) -> bool {
-    DCHECK_EQ_F(state.node, node_, "mismatched state - different nodes");
-    DCHECK_NOTNULL_F(state.node_impl);
-    DCHECK_NOTNULL_F(state.transform_component);
-
-    state.transform_component->SetLocalPosition(position);
-    state.node->NoteMoved(*state.node_impl);
-    return true;
-  });
+  return Write(owner_->MustHave<TransformComponent>(),
+    &TransformComponent::SetLocalPosition, position);
 }
 
 /*!
@@ -218,15 +50,8 @@ auto SceneNode::Transform::SetLocalPosition(const Vec3& position) noexcept
 auto SceneNode::Transform::SetLocalRotation(const Quat& rotation) noexcept
   -> bool
 {
-  return SafeCall(BasicValidator(), [&](const SafeCallState& state) -> bool {
-    DCHECK_EQ_F(state.node, node_, "mismatched state - different nodes");
-    DCHECK_NOTNULL_F(state.node_impl);
-    DCHECK_NOTNULL_F(state.transform_component);
-
-    state.transform_component->SetLocalRotation(rotation);
-    state.node->NoteMoved(*state.node_impl);
-    return true;
-  });
+  return Write(owner_->MustHave<TransformComponent>(),
+    &TransformComponent::SetLocalRotation, rotation);
 }
 
 /*!
@@ -235,15 +60,24 @@ auto SceneNode::Transform::SetLocalRotation(const Quat& rotation) noexcept
 */
 auto SceneNode::Transform::SetLocalScale(const Vec3& scale) noexcept -> bool
 {
-  return SafeCall(BasicValidator(), [&](const SafeCallState& state) -> bool {
-    DCHECK_EQ_F(state.node, node_, "mismatched state - different nodes");
-    DCHECK_NOTNULL_F(state.node_impl);
-    DCHECK_NOTNULL_F(state.transform_component);
+  return Write(owner_->MustHave<TransformComponent>(),
+    &TransformComponent::SetLocalScale, scale);
+}
 
-    state.transform_component->SetLocalScale(scale);
-    state.node->NoteMoved(*state.node_impl);
-    return true;
-  });
+/*!
+ The node is there at once, without having moved there: physics takes no way for
+ it, and a picture shows no streak. The same holds for all below it that follow
+ it. For a node that the game moves, or that has no body.
+
+ @param position Relative to the parent, as with SetLocalPosition().
+ @param rotation Relative to the parent. The scale stays as it is.
+ @return True if the operation succeeded, false if the node is no longer valid.
+*/
+auto SceneNode::Transform::Teleport(
+  const Vec3& position, const Quat& rotation) noexcept -> bool
+{
+  return Write(owner_->MustHave<TransformComponent>(),
+    &TransformComponent::Teleport, position, rotation);
 }
 
 /*!
@@ -253,14 +87,8 @@ auto SceneNode::Transform::SetLocalScale(const Vec3& scale) noexcept -> bool
 auto SceneNode::Transform::GetLocalPosition() const noexcept
   -> std::optional<Vec3>
 {
-  return SafeCall(BasicValidator(),
-    [&](const SafeCallState& state) noexcept -> std::optional<Vec3> {
-      DCHECK_EQ_F(state.node, node_, "mismatched state - different nodes");
-      DCHECK_NOTNULL_F(state.node_impl);
-      DCHECK_NOTNULL_F(state.transform_component);
-
-      return state.transform_component->GetLocalPosition();
-    });
+  return owner_->Read<TransformComponent>().transform(
+    [](const auto& place) -> Vec3 { return place.get().GetLocalPosition(); });
 }
 
 /*!
@@ -270,14 +98,8 @@ auto SceneNode::Transform::GetLocalPosition() const noexcept
 auto SceneNode::Transform::GetLocalRotation() const noexcept
   -> std::optional<Quat>
 {
-  return SafeCall(BasicValidator(),
-    [&](const SafeCallState& state) noexcept -> std::optional<Quat> {
-      DCHECK_EQ_F(state.node, node_, "mismatched state - different nodes");
-      DCHECK_NOTNULL_F(state.node_impl);
-      DCHECK_NOTNULL_F(state.transform_component);
-
-      return state.transform_component->GetLocalRotation();
-    });
+  return owner_->Read<TransformComponent>().transform(
+    [](const auto& place) -> Quat { return place.get().GetLocalRotation(); });
 }
 
 /*!
@@ -286,14 +108,8 @@ auto SceneNode::Transform::GetLocalRotation() const noexcept
 */
 auto SceneNode::Transform::GetLocalScale() const noexcept -> std::optional<Vec3>
 {
-  return SafeCall(BasicValidator(),
-    [&](const SafeCallState& state) noexcept -> std::optional<Vec3> {
-      DCHECK_EQ_F(state.node, node_, "mismatched state - different nodes");
-      DCHECK_NOTNULL_F(state.node_impl);
-      DCHECK_NOTNULL_F(state.transform_component);
-
-      return state.transform_component->GetLocalScale();
-    });
+  return owner_->Read<TransformComponent>().transform(
+    [](const auto& place) -> Vec3 { return place.get().GetLocalScale(); });
 }
 
 /*!
@@ -305,16 +121,8 @@ auto SceneNode::Transform::GetLocalScale() const noexcept -> std::optional<Vec3>
 auto SceneNode::Transform::Translate(
   const Vec3& offset, const bool local) noexcept -> bool
 {
-  return SafeCall(
-    BasicValidator(), [&](const SafeCallState& state) noexcept -> bool {
-      DCHECK_EQ_F(state.node, node_, "mismatched state - different nodes");
-      DCHECK_NOTNULL_F(state.node_impl);
-      DCHECK_NOTNULL_F(state.transform_component);
-
-      state.transform_component->Translate(offset, local);
-      state.node->NoteMoved(*state.node_impl);
-      return true;
-    });
+  return Write(owner_->MustHave<TransformComponent>(),
+    &TransformComponent::Translate, offset, local);
 }
 
 /*!
@@ -326,16 +134,8 @@ auto SceneNode::Transform::Translate(
 auto SceneNode::Transform::Rotate(
   const Quat& rotation, const bool local) noexcept -> bool
 {
-  return SafeCall(
-    BasicValidator(), [&](const SafeCallState& state) noexcept -> bool {
-      DCHECK_EQ_F(state.node, node_, "mismatched state - different nodes");
-      DCHECK_NOTNULL_F(state.node_impl);
-      DCHECK_NOTNULL_F(state.transform_component);
-
-      state.transform_component->Rotate(rotation, local);
-      state.node->NoteMoved(*state.node_impl);
-      return true;
-    });
+  return Write(owner_->MustHave<TransformComponent>(),
+    &TransformComponent::Rotate, rotation, local);
 }
 
 /*!
@@ -344,16 +144,8 @@ auto SceneNode::Transform::Rotate(
 */
 auto SceneNode::Transform::Scale(const Vec3& scale_factor) noexcept -> bool
 {
-  return SafeCall(
-    BasicValidator(), [&](const SafeCallState& state) noexcept -> bool {
-      DCHECK_EQ_F(state.node, node_, "mismatched state - different nodes");
-      DCHECK_NOTNULL_F(state.node_impl);
-      DCHECK_NOTNULL_F(state.transform_component);
-
-      state.transform_component->Scale(scale_factor);
-      state.node->NoteMoved(*state.node_impl);
-      return true;
-    });
+  return Write(owner_->MustHave<TransformComponent>(),
+    &TransformComponent::Scale, scale_factor);
 }
 
 /*!
@@ -367,14 +159,8 @@ auto SceneNode::Transform::Scale(const Vec3& scale_factor) noexcept -> bool
 auto SceneNode::Transform::GetWorldMatrix() const noexcept
   -> std::optional<Mat4>
 {
-  return SafeCall(BasicValidator(),
-    [&](const SafeCallState& state) noexcept -> std::optional<Mat4> {
-      DCHECK_EQ_F(state.node, node_, "mismatched state - different nodes");
-      DCHECK_NOTNULL_F(state.node_impl);
-      DCHECK_NOTNULL_F(state.transform_component);
-
-      return state.transform_component->GetWorldMatrix();
-    });
+  return owner_->Read<TransformComponent>().transform(
+    [](const auto& place) -> Mat4 { return place.get().GetWorldMatrix(); });
 }
 
 /*!
@@ -384,14 +170,8 @@ auto SceneNode::Transform::GetWorldMatrix() const noexcept
 auto SceneNode::Transform::GetWorldPosition() const noexcept
   -> std::optional<Vec3>
 {
-  return SafeCall(BasicValidator(),
-    [&](const SafeCallState& state) noexcept -> std::optional<Vec3> {
-      DCHECK_EQ_F(state.node, node_, "mismatched state - different nodes");
-      DCHECK_NOTNULL_F(state.node_impl);
-      DCHECK_NOTNULL_F(state.transform_component);
-
-      return state.transform_component->GetWorldPosition();
-    });
+  return owner_->Read<TransformComponent>().transform(
+    [](const auto& place) -> Vec3 { return place.get().GetWorldPosition(); });
 }
 
 /*!
@@ -401,14 +181,8 @@ auto SceneNode::Transform::GetWorldPosition() const noexcept
 auto SceneNode::Transform::GetWorldRotation() const noexcept
   -> std::optional<Quat>
 {
-  return SafeCall(BasicValidator(),
-    [&](const SafeCallState& state) noexcept -> std::optional<Quat> {
-      DCHECK_EQ_F(state.node, node_, "mismatched state - different nodes");
-      DCHECK_NOTNULL_F(state.node_impl);
-      DCHECK_NOTNULL_F(state.transform_component);
-
-      return state.transform_component->GetWorldRotation();
-    });
+  return owner_->Read<TransformComponent>().transform(
+    [](const auto& place) -> Quat { return place.get().GetWorldRotation(); });
 }
 
 /*!
@@ -417,14 +191,8 @@ auto SceneNode::Transform::GetWorldRotation() const noexcept
 */
 auto SceneNode::Transform::GetWorldScale() const noexcept -> std::optional<Vec3>
 {
-  return SafeCall(BasicValidator(),
-    [&](const SafeCallState& state) noexcept -> std::optional<Vec3> {
-      DCHECK_EQ_F(state.node, node_, "mismatched state - different nodes");
-      DCHECK_NOTNULL_F(state.node_impl);
-      DCHECK_NOTNULL_F(state.transform_component);
-
-      return state.transform_component->GetWorldScale();
-    });
+  return owner_->Read<TransformComponent>().transform(
+    [](const auto& place) -> Vec3 { return place.get().GetWorldScale(); });
 }
 
 /*!
@@ -443,18 +211,11 @@ auto SceneNode::Transform::GetWorldScale() const noexcept -> std::optional<Vec3>
 auto SceneNode::Transform::LookAt(
   const Vec3& target_position, const Vec3& up_direction) noexcept -> bool
 {
-  return SafeCall(BasicValidator(), [&](const SafeCallState& state) -> bool {
-    // Get current world position from cached data
-    const auto world_pos = GetWorldPosition();
-    if (!world_pos) {
-      return false;
-    }
-
-    const auto look_rotation = transforms::LookRotation(
-      { .forward = target_position - *world_pos, .up = up_direction });
-
-    state.transform_component->SetLocalRotation(look_rotation);
-    state.node->NoteMoved(*state.node_impl);
-    return true;
-  });
+  // Get current world position from cached data
+  const auto world_pos = GetWorldPosition();
+  if (!world_pos) {
+    return false;
+  }
+  return SetLocalRotation(transforms::LookRotation(
+    { .forward = target_position - *world_pos, .up = up_direction }));
 }

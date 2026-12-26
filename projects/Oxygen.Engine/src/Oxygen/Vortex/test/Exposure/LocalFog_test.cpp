@@ -12,7 +12,6 @@
 #include <cstdint>
 #include <memory>
 #include <numbers>
-#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -40,12 +39,10 @@
 #include <Oxygen/Graphics/Common/PipelineState.h>
 #include <Oxygen/Graphics/Common/Shaders.h>
 #include <Oxygen/Graphics/Common/Texture.h>
-#include <Oxygen/Graphics/Common/Types/Color.h>
 #include <Oxygen/Graphics/Common/Types/DescriptorVisibility.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Graphics/Common/Types/ResourceViewType.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/LocalFogVolume.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Testing/GTest.h>
@@ -67,8 +64,6 @@
 
 namespace oxygen::vortex::testing::exposure {
 
-using graphics::Color;
-
 using graphics::Buffer;
 using graphics::BufferUsage;
 using graphics::ComputePipelineDesc;
@@ -86,14 +81,11 @@ NOLINT_TEST_F(ExposureGpuTest, LocalFogInjectionMatchesMixedMediumIntegral)
   namespace root = oxygen::bindless::generated::d3d12;
   auto fog_scene = std::make_shared<scene::Scene>("Injected medium range");
   auto node = fog_scene->CreateNode("Local medium");
-  auto impl = node.GetImpl();
-  if (!impl.has_value()) {
-    FAIL() << "Expected impl to contain a value";
-  }
-  auto& local = impl->get().AddComponent<scene::environment::LocalFogVolume>();
-  local.SetEnabled(true);
-  local.SetHeightFogFalloff(1);
-  local.SetHeightFogOffset(0);
+  auto local = node.GetLocalFog();
+  EXPECT_TRUE(local.Attach({
+    .height_fog_falloff = 1,
+    .height_fog_offset = 0,
+  }));
   const float sample_depth = std::numbers::sqrt2_v<float>;
   node.GetTransform().SetLocalPosition({
     0,
@@ -529,18 +521,11 @@ NOLINT_TEST_F(ExposureGpuTest, AuthoredLocalFogPreservesRadiometryThroughUpload)
   auto fog_scene
     = std::make_shared<scene::Scene>("Local fog radiometric domain");
   auto node = fog_scene->CreateNode("Authored local fog");
-  auto impl = node.GetImpl();
-  if (!impl.has_value()) {
-    FAIL() << "Expected impl to contain a value";
-  }
-  auto& fog = impl->get().AddComponent<scene::environment::LocalFogVolume>();
-  fog.SetEnabled(true);
-  fog.SetFogAlbedo({
-    0,
-    0,
-    0,
-  });
-  fog.SetHeightFogOffset(0);
+  auto fog = node.GetLocalFog();
+  EXPECT_TRUE(fog.Attach({
+    .height_fog_offset = 0,
+    .fog_albedo = { 0, 0, 0 },
+  }));
   node.GetTransform().SetLocalScale({
     .2F,
     .2F,
@@ -556,8 +541,10 @@ NOLINT_TEST_F(ExposureGpuTest, AuthoredLocalFogPreservesRadiometryThroughUpload)
     .right = 1,
     .bottom = 1,
   };
-  auto lens = scene::PerspectiveCamera {};
-  lens.SetViewport(resolved_params.view_config.viewport);
+  const auto lens
+    = scene::PerspectiveCamera { scene::PerspectiveCameraSettings {
+      .viewport = resolved_params.view_config.viewport,
+    } };
   resolved_params.proj_matrix = lens.ProjectionMatrix();
   auto resolved = ResolvedView {
     resolved_params,

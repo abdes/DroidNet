@@ -10,7 +10,7 @@
 #include <Oxygen/Base/NoStd.h>
 #include <Oxygen/Base/ResourceTable.h>
 #include <Oxygen/Core/SafeCall.h>
-#include <Oxygen/Scene/Detail/Scene_safecall_impl.h>
+#include <Oxygen/Scene/Detail/Scene_safecall_impl.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 
@@ -30,6 +30,27 @@ void Scene::LogSafeCallError([[maybe_unused]] const char* reason) noexcept
   }
 }
 static_assert(oxygen::HasLogSafeCallError<Scene>);
+
+auto Scene::SafeCallReport::LogSafeCallError(
+  const char* const reason) const noexcept -> void
+{
+  static_assert(oxygen::HasLogSafeCallError<SafeCallReport>);
+  try {
+    DLOG_F(ERROR, "Edit of the environment of '{}' failed: {}",
+      owner->GetName(), reason);
+    if (error != nullptr) {
+      *error = { .field = "environment", .message = reason };
+    }
+  } catch (...) {
+    // If reporting fails, we can do nothing about it
+    (void)0;
+  }
+}
+
+auto Scene::MustExist() const -> EnvironmentIsThere
+{
+  return EnvironmentIsThere { *environment_ };
+}
 
 auto Scene::NodeIsValidAndMine(SceneNode& node) const
   -> NodeIsValidAndInSceneValidator

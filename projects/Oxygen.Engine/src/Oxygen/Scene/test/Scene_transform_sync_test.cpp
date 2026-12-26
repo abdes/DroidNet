@@ -9,7 +9,6 @@
 #include <vector>
 
 #include <Oxygen/Base/ObserverPtr.h>
-#include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Internal/IMutationCollector.h>
 #include <Oxygen/Scene/Internal/MutationCollector.h>
 #include <Oxygen/Scene/Internal/MutationDispatcher.h>
@@ -25,7 +24,6 @@ namespace {
 using oxygen::observer_ptr;
 using oxygen::scene::DirectionalLight;
 using oxygen::scene::NodeHandle;
-using oxygen::scene::PerspectiveCamera;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneMutationMask;
 using oxygen::scene::internal::TransformMutation;
@@ -77,16 +75,13 @@ NOLINT_TEST_F(SceneTransformSyncTest, MaskIsolationWithMixedMutations)
   RegisterTransformObserver();
 
   auto light_node = NewNode("light-node");
-  auto camera_node = NewNode("camera-node");
-  ASSERT_TRUE(light_node.AttachLight(std::make_unique<DirectionalLight>()));
-  ASSERT_TRUE(camera_node.AttachCamera(std::make_unique<PerspectiveCamera>()));
+  ASSERT_TRUE(light_node.GetLight<DirectionalLight>().Attach());
   ASSERT_TRUE(node_.GetTransform().SetLocalPosition({ 3.0F, 2.0F, 1.0F }));
 
   scene_->SyncObservers();
   ASSERT_EQ(observer_.transform_changed.size(), 1U);
   EXPECT_EQ(observer_.transform_changed.front(), node_.GetHandle());
   EXPECT_TRUE(observer_.light_changed.empty());
-  EXPECT_TRUE(observer_.camera_changed.empty());
   EXPECT_TRUE(observer_.node_destroyed.empty());
 }
 
@@ -188,7 +183,6 @@ NOLINT_TEST_F(
       .resolve_script_slot = {},
       .notify_script_observers = {},
       .notify_light_mutation = {},
-      .notify_camera_mutation = {},
       .notify_transform_mutation =
         [&transform_notifications](
           const TransformMutation& mutation, const uint64_t /*sequence*/) {

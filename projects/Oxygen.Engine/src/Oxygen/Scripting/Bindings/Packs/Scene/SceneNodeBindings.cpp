@@ -440,6 +440,27 @@ namespace {
     return 1;
   }
 
+  auto SceneNodeTeleport(lua_State* state) -> int
+  {
+    auto* node = TryCheckSceneNode(state, 1);
+    Vec3 position {};
+    if (node == nullptr || !TryCheckVec3(state, 2, position)) {
+      lua_pushboolean(state, 0);
+      return 1;
+    }
+    auto rotation = node->GetTransform().GetLocalRotation();
+    if (!lua_isnoneornil(state, 3)) {
+      const auto* rot = TryCheckQuat(state, 3);
+      rotation = rot != nullptr
+        ? std::optional { Quat(rot->w, rot->x, rot->y, rot->z) }
+        : std::nullopt;
+    }
+    const bool teleported = rotation.has_value()
+      && node->GetTransform().Teleport(position, *rotation);
+    lua_pushboolean(state, teleported ? 1 : 0);
+    return 1;
+  }
+
   auto SceneNodeTranslate(lua_State* state) -> int
   {
     auto* node = TryCheckSceneNode(state, 1);
@@ -796,6 +817,11 @@ namespace {
       .function = SceneNodeSetLocalTransform,
       .signature
       = "(position: vector, rotation: Quat, scale: vector) -> boolean",
+    },
+    {
+      .name = "teleport",
+      .function = SceneNodeTeleport,
+      .signature = "(position: vector, rotation: Quat?) -> boolean",
     },
     {
       .name = "translate",

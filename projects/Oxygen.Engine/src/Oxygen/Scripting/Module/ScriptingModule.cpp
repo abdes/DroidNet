@@ -60,6 +60,7 @@
 #include <Oxygen/Scripting/Bindings/Packs/Scene/SceneNodeBindings.h>
 #include <Oxygen/Scripting/Compilers/LuauScriptCompiler.h>
 #include <Oxygen/Scripting/Input/InputScriptEventBridge.h>
+#include <Oxygen/Scripting/Module/InstanceParams.h>
 #include <Oxygen/Scripting/Module/RuntimeDiagnostics.h>
 #include <Oxygen/Scripting/Module/ScriptSourceReload.h>
 #include <Oxygen/Scripting/Module/ScriptingModule.h>
@@ -1066,7 +1067,8 @@ auto ScriptingModule::EnsureSceneObservation(
 
   if (scene != nullptr) {
     const bool subscribed
-      = scene->RegisterObserver(observer_ptr<scene::ISceneObserver> { this });
+      = scene->RegisterObserver(observer_ptr<scene::ISceneObserver> { this },
+        scene::SceneMutationMask::kAllScriptSlotMutations);
     LOG_F(INFO, "scene mutation observer {}",
       subscribed ? "subscribed" : "already subscribed");
 
@@ -1351,7 +1353,7 @@ auto ScriptingModule::CreateInstance(const SlotRuntimeKey& key,
       if (component.IncarnationId() != incarnation) {
         return false;
       }
-      const auto* const current = component.TryGetSlot(key.slot_id);
+      const auto current = component.TryGetSlot(key.slot_id);
       return current != nullptr && !current->IsDisabled()
         && current->Executable() == expected_executable
         && ExecutableFingerprint(*current->Executable()) == fingerprint;
@@ -1416,7 +1418,7 @@ auto ScriptingModule::CreateInstance(const SlotRuntimeKey& key,
   lua_newtable(lua_state_); // self
   bindings::PushSceneNode(lua_state_, node);
   lua_setfield(lua_state_, kLuaStackSecondTop, "node");
-  PushInstanceParams(slot);
+  detail::PushInstanceParams(lua_state_, slot, observed_scene_);
   lua_setfield(lua_state_, kLuaStackSecondTop, "params");
   lua_newtable(lua_state_); // metatable: methods resolve on the script
   lua_getref(lua_state_, state.script_ref);
@@ -1425,33 +1427,6 @@ auto ScriptingModule::CreateInstance(const SlotRuntimeKey& key,
   state.self_ref = lua_ref(lua_state_, kLuaStackTop);
   lua_pop(lua_state_, 1); // self
   return std::nullopt;
-}
-
-auto ScriptingModule::PushInstanceParams(
-  const scene::ScriptingComponent::Slot& slot) -> void
-{
-  lua_newtable(lua_state_);
-  const auto scene = observed_scene_.lock();
-  for (const auto& entry : slot.Parameters()) {
-    lua_pushlstring(lua_state_, entry.key.data(), entry.key.size());
-    // A node parameter is the scene node it was bound to; unbound, or bound
-    // to a node that no longer exists, it is nil.
-    if (std::holds_alternative<data::ScriptNodeParam>(entry.value.get())) {
-      const auto bound = slot.TryGetBoundNode(entry.key);
-      const auto target = bound.has_value() && scene != nullptr
-        ? scene->GetNode(*bound)
-        : std::nullopt;
-      if (target.has_value()) {
-        (void)bindings::PushSceneNode(lua_state_, *target);
-      } else {
-        lua_pushnil(lua_state_);
-      }
-    } else {
-      (void)bindings::PushScriptParam(lua_state_, entry.value.get());
-    }
-    lua_rawset(lua_state_, -3);
-  }
-  lua_setreadonly(lua_state_, kLuaStackTop, 1);
 }
 
 auto ScriptingModule::CallInstanceHook(SlotRuntimeState& state,

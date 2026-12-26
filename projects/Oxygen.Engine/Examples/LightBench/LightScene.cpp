@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <cstring>
 #include <memory>
 #include <string>
 #include <utility>
@@ -36,9 +35,7 @@
 #include <Oxygen/Data/ShaderReference.h>
 #include <Oxygen/Data/Unorm16.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/ExposureSettings.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
@@ -105,24 +102,22 @@ auto LightScene::ResetReference() -> void
 auto LightScene::CreateScene() -> std::unique_ptr<scene::Scene>
 {
   auto result = std::make_unique<scene::Scene>(name_);
-  auto environment = std::make_unique<scene::SceneEnvironment>();
-  auto& post = environment->AddSystem<scene::environment::PostProcessVolume>();
-  auto exposure = scene::ExposureSettings {};
-  exposure.mode = engine::ExposureMode::kManual;
-  exposure.manual_ev = reference::kExposureEv;
-  exposure.key = reference::kExposureKey;
-  post.SetExposureSettings(exposure);
-  post.SetToneMapper(engine::ToneMapper::kNone);
-  post.SetDisplayGamma(reference::kDisplayGamma);
-  post.SetBloomIntensity(0.0F);
-  result->SetEnvironment(std::move(environment));
+  CHECK_F(result->GetPostProcessVolume().Attach({
+    .tone_mapper = engine::ToneMapper::kNone,
+    .exposure = {
+      .mode = engine::ExposureMode::kManual,
+      .manual_ev = reference::kExposureEv,
+      .key = reference::kExposureKey,
+    },
+    .display_gamma = reference::kDisplayGamma,
+  }));
   return result;
 }
 
 auto LightScene::CreateReferenceCamera(scene::Scene& scene) -> scene::SceneNode
 {
   auto camera = scene.CreateNode("MainCamera");
-  CHECK_F(camera.AttachCamera(std::make_unique<scene::OrthographicCamera>()),
+  CHECK_F(camera.GetCamera<scene::OrthographicCamera>().Attach(),
     "Could not attach reference camera");
   auto transform = camera.GetTransform();
   CHECK_F(transform.SetLocalPosition(Vec3 { 0.0F, 6.0F, 1.0F }),
@@ -144,7 +139,7 @@ auto LightScene::FitReferenceCamera(
   const float height = std::max(
     reference::kMinimumViewHeight, reference::kMinimumViewWidth / aspect);
   const float width = height * aspect;
-  lens->get().SetExtents(
+  camera.GetCamera<scene::OrthographicCamera>().SetExtents(
     -width / 2.0F, width / 2.0F, -height / 2.0F, height / 2.0F, 0.1F, 100.0F);
 }
 
@@ -185,36 +180,31 @@ auto LightScene::Update() -> void
   ApplySceneTransforms();
   if (!directional_light_node_.IsAlive()) {
     directional_light_node_ = scene_->CreateNode("ReferenceKey");
-    auto light = std::make_unique<scene::DirectionalLight>();
-    light->Common().casts_shadows = false;
-    CHECK_F(directional_light_node_.AttachLight(std::move(light)),
-      "Could not attach reference directional light");
   }
   directional_light_node_.GetTransform().SetLocalRotation(
     RotationFromForwardToDir(
       NormalizeOrFallback(directional_light_state_.direction_ws)));
-  directional_light_node_.EditLight<scene::DirectionalLight>(
-    [this](auto& light) -> auto {
-      light.Common().affects_world = directional_light_state_.enabled;
-      light.Common().casts_shadows = directional_light_state_.casts_shadows;
-      light.Common().color_rgb = directional_light_state_.color_rgb;
-      light.SetIntensityLux(directional_light_state_.illuminance_lux);
-    });
+  directional_light_node_.GetLight<scene::DirectionalLight>().Replace({
+    .common = {
+      .affects_world = directional_light_state_.enabled,
+      .color_rgb = directional_light_state_.color_rgb,
+      .casts_shadows = directional_light_state_.casts_shadows,
+    },
+    .intensity_lux = directional_light_state_.illuminance_lux,
+  });
 
   if (point_light_state_.enabled) {
     EnsurePointLightNode();
     ApplyPointLightState();
   } else if (point_light_node_.IsAlive()) {
-    point_light_node_.EditLight<scene::PointLight>(
-      [](auto& light) -> auto { light.Common().affects_world = false; });
+    point_light_node_.GetLight<scene::PointLight>().SetAffectsWorld(false);
   }
 
   if (spot_light_state_.enabled) {
     EnsureSpotLightNode();
     ApplySpotLightState();
   } else if (spot_light_node_.IsAlive()) {
-    spot_light_node_.EditLight<scene::SpotLight>(
-      [](auto& light) -> auto { light.Common().affects_world = false; });
+    spot_light_node_.GetLight<scene::SpotLight>().SetAffectsWorld(false);
   }
 }
 
@@ -406,13 +396,16 @@ auto LightScene::EnsurePointLightNode() -> void
 
   if (!point_light_node_.IsAlive()) {
     point_light_node_ = scene_->CreateNode("PointLightA");
-    auto point_light = std::make_unique<scene::PointLight>();
-    point_light->Common().affects_world = true;
-    point_light->Common().color_rgb = point_light_state_.color_rgb;
-    point_light->SetLuminousFluxLm(point_light_state_.intensity);
-    point_light->SetRange(point_light_state_.range);
-    point_light->SetSourceRadius(point_light_state_.source_radius);
-    const bool attached = point_light_node_.AttachLight(std::move(point_light));
+    const bool attached
+      = point_light_node_.GetLight<scene::PointLight>().Attach({
+      .common = {
+        .affects_world = true,
+        .color_rgb = point_light_state_.color_rgb,
+      },
+      .range = point_light_state_.range,
+      .source_radius = point_light_state_.source_radius,
+      .luminous_flux_lm = point_light_state_.intensity,
+    });
     CHECK_F(attached, "Failed to attach PointLight to PointLightA");
   }
 }
@@ -425,13 +418,16 @@ auto LightScene::EnsureSpotLightNode() -> void
 
   if (!spot_light_node_.IsAlive()) {
     spot_light_node_ = scene_->CreateNode("SpotLightA");
-    auto spot_light = std::make_unique<scene::SpotLight>();
-    spot_light->Common().affects_world = true;
-    spot_light->Common().color_rgb = spot_light_state_.color_rgb;
-    spot_light->SetLuminousFluxLm(spot_light_state_.intensity);
-    spot_light->SetRange(spot_light_state_.range);
-    spot_light->SetSourceRadius(spot_light_state_.source_radius);
-    const bool attached = spot_light_node_.AttachLight(std::move(spot_light));
+    const bool attached
+      = spot_light_node_.GetLight<scene::SpotLight>().Attach({
+      .common = {
+        .affects_world = true,
+        .color_rgb = spot_light_state_.color_rgb,
+      },
+      .range = spot_light_state_.range,
+      .source_radius = spot_light_state_.source_radius,
+      .luminous_flux_lm = spot_light_state_.intensity,
+    });
     CHECK_F(attached, "Failed to attach SpotLight to SpotLightA");
   }
 }
@@ -445,13 +441,15 @@ auto LightScene::ApplyPointLightState() -> void
   point_light_node_.GetTransform().SetLocalPosition(
     point_light_state_.position);
 
-  point_light_node_.EditLight<scene::PointLight>([this](auto& light) -> auto {
-    light.Common().affects_world = point_light_state_.enabled;
-    light.Common().casts_shadows = point_light_state_.casts_shadows;
-    light.Common().color_rgb = point_light_state_.color_rgb;
-    light.SetLuminousFluxLm(point_light_state_.intensity);
-    light.SetRange(point_light_state_.range);
-    light.SetSourceRadius(point_light_state_.source_radius);
+  point_light_node_.GetLight<scene::PointLight>().Replace({
+    .common = {
+      .affects_world = point_light_state_.enabled,
+      .color_rgb = point_light_state_.color_rgb,
+      .casts_shadows = point_light_state_.casts_shadows,
+    },
+    .range = point_light_state_.range,
+    .source_radius = point_light_state_.source_radius,
+    .luminous_flux_lm = point_light_state_.intensity,
   });
 }
 
@@ -466,19 +464,19 @@ auto LightScene::ApplySpotLightState() -> void
   const Quat rot = RotationFromForwardToDir(direction);
   spot_light_node_.GetTransform().SetLocalRotation(rot);
 
-  spot_light_node_.EditLight<scene::SpotLight>([this](auto& light) -> auto {
-    light.Common().affects_world = spot_light_state_.enabled;
-    light.Common().casts_shadows = spot_light_state_.casts_shadows;
-    light.Common().color_rgb = spot_light_state_.color_rgb;
-    light.SetLuminousFluxLm(spot_light_state_.intensity);
-    light.SetRange(spot_light_state_.range);
-    light.SetSourceRadius(spot_light_state_.source_radius);
-    const float inner_angle_rad
-      = glm::radians(spot_light_state_.inner_angle_deg);
-    const float outer_angle_rad
-      = glm::radians(spot_light_state_.outer_angle_deg);
-    light.SetInnerConeAngleRadians(inner_angle_rad);
-    light.SetOuterConeAngleRadians(outer_angle_rad);
+  const float inner_angle_rad = glm::radians(spot_light_state_.inner_angle_deg);
+  const float outer_angle_rad = glm::radians(spot_light_state_.outer_angle_deg);
+  spot_light_node_.GetLight<scene::SpotLight>().Replace({
+    .common = {
+      .affects_world = spot_light_state_.enabled,
+      .color_rgb = spot_light_state_.color_rgb,
+      .casts_shadows = spot_light_state_.casts_shadows,
+    },
+    .range = spot_light_state_.range,
+    .inner_cone_angle_radians = inner_angle_rad,
+    .outer_cone_angle_radians = outer_angle_rad,
+    .source_radius = spot_light_state_.source_radius,
+    .luminous_flux_lm = spot_light_state_.intensity,
   });
 }
 

@@ -121,6 +121,7 @@ protected:
   }
 
   [[nodiscard]] auto MakeColorTexture(std::string_view debug_name,
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - as in the desc
     const std::uint32_t width = 64U, const std::uint32_t height = 64U) const
     -> std::shared_ptr<Texture>
   {
@@ -452,13 +453,14 @@ NOLINT_TEST_F(RendererCompositionQueueTest,
 
   auto scene = std::make_shared<Scene>("Queue.FramedScene");
   auto camera_node = scene->CreateNode("camera");
-  ASSERT_TRUE(camera_node.AttachCamera(std::make_unique<PerspectiveCamera>()));
+  auto lens = camera_node.GetCamera<PerspectiveCamera>();
+  ASSERT_TRUE(lens.Attach());
   auto camera = camera_node.GetCameraAs<PerspectiveCamera>();
   if (!camera.has_value()) {
     FAIL() << "Expected camera to contain a value";
   }
-  camera->get().SetAspectRatio(4.0F / 3.0F);
-  camera->get().SetAspectMode(oxygen::CameraAspectMode::kFixed);
+  lens.SetAspectRatio(4.0F / 3.0F);
+  lens.SetAspectMode(oxygen::CameraAspectMode::kFixed);
 
   constexpr auto kTarget = oxygen::ViewPort {
     .top_left_x = 0.0F,

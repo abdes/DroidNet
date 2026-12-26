@@ -9,11 +9,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <memory>
 #include <sstream>
 #include <string>
-#include <system_error>
-#include <utility>
 
 #include <nlohmann/json.hpp>
 
@@ -47,12 +44,14 @@ namespace {
     auto SetUp() -> void override
     {
       ExposureLightingGpuTest::SetUp();
-      auto light = std::make_unique<scene::PointLight>();
-      light->Common().casts_shadows = false;
-      light->SetLuminousFluxLm(1.0F);
-      light->SetRange(4.0F);
       auto node = scene->CreateNode("Instrument qualification point");
-      ASSERT_TRUE(node.AttachLight(std::move(light)));
+      ASSERT_TRUE(node.GetLight<scene::PointLight>().Attach({
+        .common = {
+          .casts_shadows = false,
+        },
+        .range = 4.0F,
+        .luminous_flux_lm = 1.0F,
+      }));
       SetSurface(data::MaterialDomain::kOpaque);
     }
 

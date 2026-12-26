@@ -12,7 +12,6 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
-#include <memory>
 #include <optional>
 #include <ostream>
 #include <ratio>
@@ -186,34 +185,33 @@ namespace {
         0.0F,
       });
       const auto initialize = [&](auto& light) -> void {
-        light.Common().casts_shadows = false;
-        light.Common().color_rgb = kLightTints.at(index % kLightTints.size());
-        light.Common().exposure_compensation_ev
+        light.common.casts_shadows = false;
+        light.common.color_rgb = kLightTints.at(index % kLightTints.size());
+        light.common.exposure_compensation_ev
           = static_cast<float>(index % kLightTints.size()) - 1.0F;
-        light.SetRange(kMinimumRangeM
-          + (static_cast<float>(index % kLightTints.size()) * kRangeStep));
-        light.SetLuminousFluxLm(1.0F + (static_cast<float>(index) * kFluxStep));
+        light.range = kMinimumRangeM
+          + (static_cast<float>(index % kLightTints.size()) * kRangeStep);
+        light.luminous_flux_lm = 1.0F + (static_cast<float>(index) * kFluxStep);
       };
       if (index % 2U == 0U) {
-        auto light = std::make_unique<scene::PointLight>();
-        initialize(*light);
-        ASSERT_TRUE(node.AttachLight(std::move(light)));
+        auto light = scene::PointLightSettings {};
+        initialize(light);
+        ASSERT_TRUE(node.GetLight<scene::PointLight>().Attach(light));
       } else {
-        auto light = std::make_unique<scene::SpotLight>();
-        initialize(*light);
-        light->SetInnerConeAngleRadians(kInnerHalfAngle);
-        light->SetOuterConeAngleRadians(kOuterHalfAngle);
-        ASSERT_TRUE(node.AttachLight(std::move(light)));
+        auto light = scene::SpotLightSettings {};
+        initialize(light);
+        light.inner_cone_angle_radians = kInnerHalfAngle;
+        light.outer_cone_angle_radians = kOuterHalfAngle;
+        ASSERT_TRUE(node.GetLight<scene::SpotLight>().Attach(light));
         node.GetTransform().SetLocalRotation(
           { kHalfTurnQuaternion, kHalfTurnQuaternion, 0.0F, 0.0F });
       }
     }
     view.viewport.width = static_cast<float>(kWidth);
     view.viewport.height = static_cast<float>(kHeight);
-    auto lens = camera.GetCameraAs<scene::PerspectiveCamera>();
-    ASSERT_TRUE(lens.has_value());
-    lens->get().SetViewport(view.viewport);
-    lens->get().SetAspectRatio(static_cast<float>(kWidth) / kHeight);
+    auto lens = camera.GetCamera<scene::PerspectiveCamera>();
+    ASSERT_TRUE(lens.SetViewport(view.viewport));
+    ASSERT_TRUE(lens.SetAspectRatio(static_cast<float>(kWidth) / kHeight));
     auto output = CreateRegisteredTexture({
       .width = kWidth,
       .height = kHeight,

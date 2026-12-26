@@ -53,7 +53,7 @@ namespace composition {
     requires IsComponent<T>
   [[nodiscard]] auto ComponentTypeOf() -> const ComponentType&
   {
-    static const auto type = [] -> ComponentType {
+    static const auto type = []() -> ComponentType {
       ComponentType result {
         .id = T::ClassTypeId(),
         .needs = {},

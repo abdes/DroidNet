@@ -95,18 +95,6 @@ namespace {
       });
     }
 
-    auto CollectCameraChanged(const NodeHandle& node_handle) -> void override
-    {
-      if (!enabled_) {
-        return;
-      }
-      mutations_.push_back(MutationRecord {
-        .sequence = next_sequence_++,
-        .payload = CameraMutation { .type = CameraMutationType::kChanged,
-          .node_handle = node_handle, },
-      });
-    }
-
     auto CollectTransformChanged(const NodeHandle& node_handle) -> void override
     {
       if (!enabled_) {
@@ -115,6 +103,18 @@ namespace {
       mutations_.push_back(MutationRecord {
         .sequence = next_sequence_++,
         .payload = TransformMutation { .type = TransformMutationType::kChanged,
+          .node_handle = node_handle, },
+      });
+    }
+
+    auto CollectTeleported(const NodeHandle& node_handle) -> void override
+    {
+      if (!enabled_) {
+        return;
+      }
+      mutations_.push_back(MutationRecord {
+        .sequence = next_sequence_++,
+        .payload = TransformMutation { .type = TransformMutationType::kTeleported,
           .node_handle = node_handle, },
       });
     }

@@ -9,6 +9,7 @@
 #include <bitset>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -17,7 +18,6 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include <Oxygen/Base/Logging.h>
@@ -26,7 +26,8 @@
 #include <Oxygen/Base/ResourceHandle.h>
 #include <Oxygen/Base/ResourceTable.h>
 #include <Oxygen/Composition/ObjectMetadata.h>
-#include <Oxygen/Scene/Detail/Scene_safecall_impl.h>
+#include <Oxygen/Scene/Detail/Scene_safecall_impl.h> // IWYU pragma: keep
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/Internal/IMutationCollector.h>
 #include <Oxygen/Scene/Internal/MutationCollector.h>
@@ -41,6 +42,7 @@
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
 
+using oxygen::scene::AuthoringScope;
 using oxygen::scene::NodeHandle;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneNode;
@@ -136,12 +138,14 @@ Scene::Scene(const std::string& name)
   : scene_id_(TakeSceneId())
   , nodes_(std::make_shared<NodeTable>(
       SceneNode::GetResourceType(), scene_id_, node_components_.Readers()))
+  , environment_(std::make_unique<SceneEnvironment>())
   , mutation_collector_(internal::CreateMutationCollector())
   , script_slot_processor_(internal::CreateScriptSlotMutationProcessor())
   , mutation_dispatcher_(internal::CreateMutationDispatcher(
       observer_ptr<internal::IScriptSlotMutationProcessor>(
         script_slot_processor_.get())))
-  , directional_light_resolver_(std::make_unique<DirectionalLightResolver>())
+  , directional_light_resolver_(
+      std::make_unique<DirectionalLightResolver>(*this))
 {
   LOG_SCOPE_F(INFO, "Scene creation");
   LOG_F(2, "name: '{}'", name);
@@ -151,7 +155,6 @@ Scene::Scene(const std::string& name)
   lifetime_id_ = AllocateSceneLifetimeId();
 
   SetName(name);
-  directional_light_resolver_->Bind(observer_ptr<Scene> { this });
   UpdateMutationCollectionState(false);
   LOG_F(INFO, "mutation collection default state: enabled={}",
     mutation_collector_ != nullptr && mutation_collector_->IsEnabled());
@@ -160,9 +163,6 @@ Scene::Scene(const std::string& name)
 Scene::~Scene()
 {
   LOG_SCOPE_F(INFO, "Scene destruction");
-  if (directional_light_resolver_ != nullptr) {
-    directional_light_resolver_->Unbind();
-  }
   nodes_->Clear();
   // Release the scene ID for reuse
   SceneIdManager::Instance().ReleaseId(scene_id_);
@@ -171,12 +171,6 @@ Scene::~Scene()
 auto Scene::GetName() const noexcept -> std::string_view
 {
   return GetComponent<ObjectMetadata>().GetName();
-}
-
-auto Scene::GetDirectionalLightResolver() noexcept -> DirectionalLightResolver&
-{
-  DCHECK_NOTNULL_F(directional_light_resolver_.get());
-  return *directional_light_resolver_;
 }
 
 auto Scene::GetDirectionalLightResolver() const noexcept
@@ -248,24 +242,77 @@ auto Scene::IsOwnerOf(const SceneNode& node) const -> bool
   return !node.scene_weak_.expired() && node.scene_weak_.lock().get() == this;
 }
 
-void Scene::Clear() noexcept
+//------------------------------------------------------------------------------
+// Environment
+//------------------------------------------------------------------------------
+
+auto Scene::HasEnvironment() const noexcept -> bool
 {
-  if (mutation_collector_ && script_slot_processor_) {
-    script_slot_processor_->QueueTrackedSlotDeactivations(*mutation_collector_);
+  return environment_->HasComponents();
+}
+
+auto Scene::GetEnvironment() const noexcept
+  -> observer_ptr<const SceneEnvironment>
+{
+  if (!HasEnvironment()) {
+    return nullptr;
   }
-  nodes_->Clear();
-  root_nodes_.clear();
-  changed_nodes_.clear();
-  environment_.reset();
+  return observer_ptr<const SceneEnvironment> { environment_.get() };
 }
 
-auto Scene::SetEnvironment(
-  std::unique_ptr<SceneEnvironment> environment) noexcept -> void
+auto Scene::GetBackground() & noexcept -> BackgroundInterface
 {
-  environment_ = std::move(environment);
+  return BackgroundInterface(*this);
 }
 
-auto Scene::ClearEnvironment() noexcept -> void { environment_.reset(); }
+auto Scene::GetFog() & noexcept -> FogInterface { return FogInterface(*this); }
+
+auto Scene::GetPostProcessVolume() & noexcept -> PostProcessVolumeInterface
+{
+  return PostProcessVolumeInterface(*this);
+}
+
+auto Scene::GetSkyAtmosphere() & noexcept -> SkyAtmosphereInterface
+{
+  return SkyAtmosphereInterface(*this);
+}
+
+auto Scene::GetSkyLight() & noexcept -> SkyLightInterface
+{
+  return SkyLightInterface(*this);
+}
+
+auto Scene::GetSkySphere() & noexcept -> SkySphereInterface
+{
+  return SkySphereInterface(*this);
+}
+
+auto Scene::GetVolumetricClouds() & noexcept -> VolumetricCloudsInterface
+{
+  return VolumetricCloudsInterface(*this);
+}
+
+//------------------------------------------------------------------------------
+// Who did it
+//------------------------------------------------------------------------------
+
+AuthoringScope::AuthoringScope(const std::shared_ptr<Scene>& scene) noexcept
+  : scene_(scene)
+{
+  ++scene->open_authoring_scopes_;
+}
+
+AuthoringScope::~AuthoringScope()
+{
+  if (const auto scene = scene_.lock()) {
+    --scene->open_authoring_scopes_;
+  }
+}
+
+auto Scene::BeginAuthoring() -> AuthoringScope
+{
+  return AuthoringScope { shared_from_this() };
+}
 
 auto Scene::SetActiveCamera(SceneNode& node) noexcept -> bool
 {
@@ -417,67 +464,49 @@ auto Scene::GetPrevSiblingUnsafe(SceneNode& node,
     node_impl->AsGraphNode().GetPrevSibling(), node);
 }
 
-auto Scene::LookupNodeImpl(NodeTable& nodes, const SceneNode& node) noexcept
-  -> SceneNodeImpl*
+auto Scene::FindToEdit(const SceneNode& node) const noexcept
+  -> observer_ptr<SceneNodeImpl>
 {
   CHECK_F(node.IsValid(), "expecting a valid node handle");
-  auto* const impl = nodes.FindExclusive(node.GetHandle());
+  auto* const impl = nodes_->FindExclusive(node.GetHandle());
   if (impl == nullptr) {
     DLOG_F(4, "Node {} is no longer there -> invalidate",
       oxygen::to_string_compact(node.GetHandle()));
     node.Invalidate();
   }
-  return impl;
+  return observer_ptr { impl };
 }
 
-auto Scene::NodeImplAt(NodeTable& nodes, const ResourceHandle& handle) noexcept
-  -> SceneNodeImpl&
+auto Scene::NodeToEdit(const ResourceHandle& handle) noexcept -> SceneNodeImpl&
 {
   CHECK_F(handle.IsValid(), "expecting a valid node handle");
-  auto* const impl = nodes.FindExclusive(handle);
+  auto* const impl = nodes_->FindExclusive(handle);
   CHECK_NOTNULL_F(impl, "expecting the node to exist");
   return *impl;
-}
-
-auto Scene::GetNodeImpl(const SceneNode& node) noexcept -> OptionalRefToImpl
-{
-  if (auto* impl = LookupNodeImpl(*nodes_, node)) {
-    return { *impl };
-  }
-  return std::nullopt;
 }
 
 auto Scene::GetNodeImpl(const SceneNode& node) const noexcept
   -> OptionalConstRefToImpl
 {
-  if (const auto* impl = LookupNodeImpl(*nodes_, node)) {
-    return { *impl };
+  if (const auto impl = FindToEdit(node); impl != nullptr) {
+    return std::cref(*impl);
   }
   return std::nullopt;
-}
-
-auto Scene::GetNodeImplRef(const ResourceHandle& handle) noexcept
-  -> SceneNodeImpl&
-{
-  return NodeImplAt(*nodes_, handle);
 }
 
 auto Scene::GetNodeImplRef(const ResourceHandle& handle) const noexcept
   -> const SceneNodeImpl&
 {
-  return NodeImplAt(*nodes_, handle);
-}
-
-auto Scene::TryGetNodeImpl(const ResourceHandle& handle) noexcept
-  -> SceneNodeImpl*
-{
-  return nodes_->FindExclusive(handle);
+  CHECK_F(handle.IsValid(), "expecting a valid node handle");
+  const auto impl = TryGetNodeImpl(handle);
+  CHECK_NOTNULL_F(impl, "expecting the node to exist");
+  return *impl;
 }
 
 auto Scene::TryGetNodeImpl(const ResourceHandle& handle) const noexcept
-  -> const SceneNodeImpl*
+  -> observer_ptr<const SceneNodeImpl>
 {
-  return nodes_->FindExclusive(handle);
+  return observer_ptr<const SceneNodeImpl> { nodes_->FindExclusive(handle) };
 }
 
 // Scenes are always owned by a shared_ptr, so shared_from_this() cannot throw.
@@ -507,8 +536,6 @@ auto Scene::Contains(const SceneNode& node) const noexcept -> bool
 }
 
 auto Scene::GetNodeCount() const noexcept -> size_t { return nodes_->Size(); }
-
-auto Scene::GetNodes() const noexcept -> const NodeTable& { return *nodes_; }
 
 auto Scene::IsEmpty() const noexcept -> bool { return nodes_->IsEmpty(); }
 
@@ -569,8 +596,6 @@ void Scene::AddRootNode(const NodeHandle& node)
   DCHECK_F(std::ranges::find(root_nodes_, node) == root_nodes_.end(),
     "duplicate root node detected");
   root_nodes_.push_back(node);
-  // Without a parent, what it inherits is something else.
-  NoteChange(node, GetNodeImplRef(node));
 }
 
 void Scene::RemoveRootNode(const NodeHandle& node)
@@ -619,9 +644,8 @@ auto Scene::GetRootHandles() const -> std::span<const NodeHandle>
  The child node may have children though. In such case, its children will remain
  attached, and as result, the entire subtree will be preserved.
 
- @note Transform management is the responsibility of the caller. This method
- does NOT mark transforms as dirty - the caller should handle transform
- preservation or dirty marking as appropriate for their use case.
+ @note This method notes no change. The caller knows whether the node is new or
+ has another parent, and notes that.
 */
 void Scene::LinkChild(const NodeHandle& parent_handle,
   SceneNodeImpl* parent_impl, const NodeHandle& child_handle,
@@ -656,15 +680,13 @@ void Scene::LinkChild(const NodeHandle& parent_handle,
     // Set the new child's next sibling to the current first child
     child_impl->AsGraphNode().SetNextSibling(first_child_handle);
     // Set the current first child's previous sibling to the new child
-    auto& first_child_impl = GetNodeImplRef(first_child_handle);
+    auto& first_child_impl = NodeToEdit(first_child_handle);
     first_child_impl.AsGraphNode().SetPrevSibling(child_handle);
   }
   // Set the new child's parent to the parent node
   child_impl->AsGraphNode().SetParent(parent_handle);
   // Set the parent's first child to the new child
   parent_impl->AsGraphNode().SetFirstChild(child_handle);
-  // What it inherits comes from another node now.
-  NoteChange(child_handle, *child_impl);
 }
 
 /*!
@@ -673,9 +695,8 @@ void Scene::LinkChild(const NodeHandle& parent_handle,
  be used after un-linking. If it is simply being detached, it needs to be added
  to the roots set using AddRootNode().
 
- @note Transform management is the responsibility of the caller. This method
- does NOT mark transforms as dirty - the caller should handle transform
- preservation or dirty marking as appropriate for their use case.
+ @note This method notes no change. The caller knows whether the node is new or
+ has another parent, and notes that.
 */
 void Scene::UnlinkNode(
   const NodeHandle& node_handle, SceneNodeImpl* node_impl) noexcept
@@ -697,7 +718,7 @@ void Scene::UnlinkNode(
   // Update the parent's first_child pointer if this node_handle is the first
   // child
   if (parent_handle.IsValid()) {
-    auto& parent_impl = GetNodeImplRef(parent_handle);
+    auto& parent_impl = NodeToEdit(parent_handle);
     DLOG_F(3, "parent `{}`: {}", parent_impl.GetName(),
       to_string_compact(parent_handle));
     if (parent_impl.AsGraphNode().GetFirstChild() == node_handle) {
@@ -709,7 +730,7 @@ void Scene::UnlinkNode(
 
   // Update previous sibling's next_sibling pointer if it exists
   if (prev_sibling_handle.IsValid()) {
-    auto& prev_sibling_impl = GetNodeImplRef(prev_sibling_handle);
+    auto& prev_sibling_impl = NodeToEdit(prev_sibling_handle);
     DLOG_F(3, "prev sibling `{}`: {}", prev_sibling_impl.GetName(),
       to_string_compact(prev_sibling_handle));
     prev_sibling_impl.AsGraphNode().SetNextSibling(next_sibling_handle);
@@ -717,7 +738,7 @@ void Scene::UnlinkNode(
 
   // Update next sibling's prev_sibling pointer if it exists
   if (next_sibling_handle.IsValid()) {
-    auto& next_sibling_impl = GetNodeImplRef(next_sibling_handle);
+    auto& next_sibling_impl = NodeToEdit(next_sibling_handle);
     DLOG_F(3, "next sibling `{}`: {}", next_sibling_impl.GetName(),
       to_string_compact(next_sibling_handle));
     next_sibling_impl.AsGraphNode().SetPrevSibling(prev_sibling_handle);
@@ -730,33 +751,9 @@ void Scene::UnlinkNode(
   LOG_F(3, "node unlinked from hierarchy");
 }
 
-/*!
- Each node below is marked, also one that ignores its parent: until the next
- update, none of their places in the world can be used.
-*/
-void Scene::MarkSubtreeTransformDirty(const NodeHandle& root_handle)
+auto Scene::Traverse() const -> SceneTraversal
 {
-  std::vector<NodeHandle> waiting { root_handle };
-  while (!waiting.empty()) {
-    const auto handle = waiting.back();
-    waiting.pop_back();
-    auto& node = GetNodeImplRef(handle);
-    NoteMoved(handle, node);
-    for (auto child = node.AsGraphNode().GetFirstChild(); child.IsValid();
-      child = GetNodeImplRef(child).AsGraphNode().GetNextSibling()) {
-      waiting.push_back(child);
-    }
-  }
-}
-
-auto Scene::Traverse() const -> NonMutatingTraversal
-{
-  return NonMutatingTraversal(shared_from_this());
-}
-
-auto Scene::Traverse() -> MutatingTraversal
-{
-  return MutatingTraversal(shared_from_this());
+  return SceneTraversal(shared_from_this());
 }
 
 /*!
@@ -809,20 +806,24 @@ auto Scene::RegisterObserver(
 auto Scene::UnregisterObserver(
   const observer_ptr<ISceneObserver> observer) noexcept -> bool
 {
-  const auto previous_size = observers_.size();
-  std::erase_if(
-    observers_, [observer](const ObserverSubscription& subscription) -> bool {
-      return subscription.observer == observer;
-    });
-  const auto changed = observers_.size() != previous_size;
-  if (changed && observers_.empty() && mutation_collector_
-    && !hydration_mutation_collection_enabled_) {
+  const auto listening
+    = std::ranges::find(observers_, observer, &ObserverSubscription::observer);
+  if (observer == nullptr || listening == observers_.end()) {
+    return false;
+  }
+  if (is_handing_out_events_) {
+    // Somebody goes over them just now.
+    listening->observer = nullptr;
+    return true;
+  }
+  observers_.erase(listening);
+  if (observers_.empty() && !hydration_mutation_collection_enabled_) {
     // Contract: new observers receive only future mutations unless hydration
     // collection was explicitly enabled.
     mutation_collector_->ClearMutations();
   }
   UpdateMutationCollectionState();
-  return changed;
+  return true;
 }
 
 auto Scene::AsMutationCollector() const noexcept
@@ -833,7 +834,7 @@ auto Scene::AsMutationCollector() const noexcept
 
 auto Scene::ResolveScriptSlot(const NodeHandle& node_handle,
   const RuntimeScriptSlotId slot_id) const noexcept
-  -> const ScriptingComponent::Slot*
+  -> observer_ptr<const ScriptingComponent::Slot>
 {
   if (!node_handle.IsValid() || !nodes_->Contains(node_handle)) {
     return nullptr;
@@ -847,9 +848,13 @@ auto Scene::ResolveScriptSlot(const NodeHandle& node_handle,
 
 auto Scene::NotifyObservers(const SceneMutationMask mutation_type,
   const NodeHandle& node_handle, const RuntimeScriptSlotId slot_id,
-  const ScriptingComponent::Slot* slot, const uint64_t sequence) const -> void
+  observer_ptr<const ScriptingComponent::Slot> slot,
+  const uint64_t sequence) const -> void
 {
-  for (const auto& subscription : observers_) {
+  // Who is called may let others listen, and stop to listen itself.
+  // NOLINTNEXTLINE(modernize-loop-convert)
+  for (std::size_t i = 0; i < observers_.size(); ++i) {
+    const auto subscription = observers_[i];
     if (subscription.observer == nullptr
       || sequence < subscription.first_sequence) {
       continue;
@@ -875,11 +880,11 @@ auto Scene::NotifyObservers(const SceneMutationMask mutation_type,
     case SceneMutationMask::kLightChanged:
       subscription.observer->OnLightChanged(node_handle);
       break;
-    case SceneMutationMask::kCameraChanged:
-      subscription.observer->OnCameraChanged(node_handle);
-      break;
     case SceneMutationMask::kTransformChanged:
       subscription.observer->OnTransformChanged(node_handle);
+      break;
+    case SceneMutationMask::kTeleported:
+      subscription.observer->OnTeleported(node_handle);
       break;
     case SceneMutationMask::kParentChanged:
       subscription.observer->OnParentChanged(node_handle);
@@ -895,24 +900,37 @@ auto Scene::NotifyObservers(const SceneMutationMask mutation_type,
   }
 }
 
+/*!
+ Each listener hears once of each node and kind of event, however often it
+ happened since the last time. Of slots and nodes that are gone it hears
+ everything, in the order in which it happened, and before the rest. Then come
+ new parents, places with teleports, and lights, each in the order in which they
+ were changed first.
+
+ What a listener changes is handed out the next time, also when it calls this
+ itself. It may start or stop to listen while it is called.
+*/
 auto Scene::SyncObservers() -> void
 {
-  if (observers_.empty() || !mutation_collector_ || !mutation_dispatcher_
-    || !script_slot_processor_) {
+  if (is_handing_out_events_) {
     return;
   }
-
+  if (!hydration_mutation_collection_enabled_) {
+    // Who begins to listen from here on hears what comes.
+    hydration_first_sequence_.reset();
+  }
+  is_handing_out_events_ = true;
   mutation_dispatcher_->Dispatch(*mutation_collector_,
     internal::IMutationDispatcher::DispatchContext {
       .resolve_script_slot
       = [this](const NodeHandle& node_handle, const RuntimeScriptSlotId slot_id)
-        -> const ScriptingComponent::Slot* {
+        -> observer_ptr<const ScriptingComponent::Slot> {
         return ResolveScriptSlot(node_handle, slot_id);
       },
       .notify_script_observers
       = [this](const SceneMutationMask mutation_type,
           const NodeHandle& node_handle, const RuntimeScriptSlotId slot_id,
-          const ScriptingComponent::Slot* slot,
+          observer_ptr<const ScriptingComponent::Slot> slot,
           const uint64_t sequence) -> void {
         NotifyObservers(mutation_type, node_handle, slot_id, slot, sequence);
       },
@@ -921,15 +939,13 @@ auto Scene::SyncObservers() -> void
         NotifyObservers(SceneMutationMask::kLightChanged, mutation.node_handle,
           RuntimeScriptSlotId {}, nullptr, sequence);
       },
-      .notify_camera_mutation = [this](const internal::CameraMutation& mutation,
-                                  const uint64_t sequence) -> void {
-        NotifyObservers(SceneMutationMask::kCameraChanged, mutation.node_handle,
-          RuntimeScriptSlotId {}, nullptr, sequence);
-      },
       .notify_transform_mutation
       = [this](const internal::TransformMutation& mutation,
           const uint64_t sequence) -> void {
-        NotifyObservers(SceneMutationMask::kTransformChanged,
+        NotifyObservers(
+          mutation.type == internal::TransformMutationType::kTeleported
+            ? SceneMutationMask::kTeleported
+            : SceneMutationMask::kTransformChanged,
           mutation.node_handle, RuntimeScriptSlotId {}, nullptr, sequence);
       },
       .notify_parent_mutation = [this](const internal::ParentMutation& mutation,
@@ -944,9 +960,12 @@ auto Scene::SyncObservers() -> void
           RuntimeScriptSlotId {}, nullptr, sequence);
       },
     });
-  if (!hydration_mutation_collection_enabled_) {
-    hydration_first_sequence_.reset();
-  }
+  is_handing_out_events_ = false;
+  std::erase_if(
+    observers_, [](const ObserverSubscription& subscription) -> bool {
+      return subscription.observer == nullptr;
+    });
+  UpdateMutationCollectionState();
 }
 
 auto Scene::GetMutationDispatchCounters() const noexcept
@@ -963,8 +982,6 @@ auto Scene::GetMutationDispatchCounters() const noexcept
     .script_records_dispatched = counters.script_records_dispatched,
     .light_records_coalesced_in = counters.light_records_coalesced_in,
     .light_records_dispatched = counters.light_records_dispatched,
-    .camera_records_coalesced_in = counters.camera_records_coalesced_in,
-    .camera_records_dispatched = counters.camera_records_dispatched,
     .transform_records_coalesced_in = counters.transform_records_coalesced_in,
     .transform_records_dispatched = counters.transform_records_dispatched,
     .parent_records_coalesced_in = counters.parent_records_coalesced_in,

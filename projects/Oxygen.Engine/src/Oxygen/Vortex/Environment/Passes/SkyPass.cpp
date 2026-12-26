@@ -172,7 +172,8 @@ namespace {
       && fog->IsEnabled() && fog->GetEnableHeightFog()
       && fog->GetRenderInMainPass() && ctx.current_view.with_height_fog
       && fog->GetMaxOpacity() > 0.0F
-      && (fog->GetFogDensity() > 0.0F || fog->GetSecondFogDensity() > 0.0F)
+      && (fog->GetExtinctionSigmaTPerMeter() > 0.0F
+        || fog->GetSecondFogDensity() > 0.0F)
       && (!ctx.current_view.is_reflection_capture
         || fog->GetVisibleInReflectionCaptures())) {
       return true;

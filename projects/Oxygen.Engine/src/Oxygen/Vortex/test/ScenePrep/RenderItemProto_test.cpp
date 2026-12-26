@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include <Oxygen/Composition/Composition.h>
 #include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Scene/Detail/RenderableComponent.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
@@ -31,7 +32,8 @@ public:
     : SceneNodeImpl(name)
   {
     // Add a RenderableComponent (safe with nullptr geometry for tests).
-    AddComponent<scn_detail::RenderableComponent>(std::move(geometry));
+    Composition::AddComponent<scn_detail::RenderableComponent>(
+      std::move(geometry));
   }
 };
 

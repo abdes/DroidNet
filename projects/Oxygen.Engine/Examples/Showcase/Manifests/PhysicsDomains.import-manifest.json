@@ -514,6 +514,27 @@
               }
             },
             {
+              "key": "teleported_lift",
+              "type": "node",
+              "value": {
+                "node": 55
+              }
+            },
+            {
+              "key": "bystander",
+              "type": "node",
+              "value": {
+                "node": 56
+              }
+            },
+            {
+              "key": "teleport_lamp",
+              "type": "node",
+              "value": {
+                "node": 57
+              }
+            },
+            {
               "key": "passed",
               "type": "asset",
               "value": "chassis_green.omat"
