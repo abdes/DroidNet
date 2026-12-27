@@ -2,8 +2,8 @@
 
 - **Purpose:** Deliver [the GPU scene](../design/proposals/gpu-scene/README.md)
   and the [index pool](../src/Oxygen/Nexus/Docs/index-pool.md) of Nexus.
-- **Status:** Active on the branch `feature/gpu-scene`. S13 is built and
-  measured. Its pictures are still to be judged.
+- **Status:** Active on the branch `feature/gpu-scene`. S1 to S13 are done, and
+  S14 is next.
 - **Reviewed:** Not yet
 
 At the end, a frame costs what changed in it, and not what is in the scene: on
@@ -52,7 +52,7 @@ S14 comes last, since it needs both and the job of S3.
 | S10               | All passes of a view draw from the GPU scene                   | S9      | 1 session | Done        | [Tests and pictures](#s10-the-passes-of-a-view)                      |
 | S11               | So do shadows, and the old way is gone                         | S3,S10  | 1 session | Done        | [Tests, times and pictures](#s11-shadows-and-the-end-of-the-old-way) |
 | S12               | Lights are made once, and only those that changed are sent     | S2,S7   | 1 session | Done        | [Tests](#s12-lights)                                                 |
-| S13               | Nobody searches for outdated shadows                           | S11,S12 | 1 session | In progress | -                                                                    |
+| S13               | Nobody searches for outdated shadows                           | S11,S12 | 1 session | Done        | [Tests, times and pictures](#s13-which-shadows-are-outdated)         |
 | S14               | What stands still is not drawn into shadow maps again          | S13     | 1 session | Not started | -                                                                    |
 | Full verification | Once, for the whole feature                                    | S14     | -         | Not started | -                                                                    |
 
@@ -523,17 +523,19 @@ made from.
 - P9, P27 and HC-P7 pass, and P10 and P12 for shadows.
 - When nothing changes, no shadow reference and no record is sent, and no light
   is looked up by its node. A unit test counts what is sent.
-- The maintainer has seen the city, also with all 8 pipelines mixed, New Sponza
-  and the editor with two views.
+- The maintainer has seen the city, also with all 8 pipelines mixed, New Sponza,
+  and several views of one scene.
 - The harbour of the design is measured as a whole, against its
   [limits](../design/proposals/gpu-scene/README.md#limits).
 
-**Proof.** The maintainer still has to look at the pictures. In Release: 926
-tests of the 51 CPU programs, with 19 of the new
-`Oxygen.Vortex.SceneLocalShadows.Tests`. When nothing near a light changes, its
-map is not drawn, and else once for all views (P9). The grid finds the lights
-that a test of each pair finds (P27). A change that was missed, and a map that
-could not be drawn, have it drawn later (HC-P7).
+**Proof.** The maintainer has seen the city with all 8 pipelines mixed and New
+Sponza, and both are right. Several views of one scene are shown by the scenario
+`local-shadows` of [MultiView](../Examples/MultiView/README.md), and not by the
+editor, which draws with the same renderer. In Release: 926 tests of the 51 CPU
+programs, with 19 of the new `Oxygen.Vortex.SceneLocalShadows.Tests`. When
+nothing near a light changes, its map is not drawn, and else once for all views
+(P9). The grid finds the lights that a test of each pair finds (P27). A change
+that was missed, and a map that could not be drawn, have it drawn later (HC-P7).
 `MapsStayWhileTheirSceneIsNotDrawn` shows P10. After random edits, each map
 shows the things as they are, with 16 seeds (P12).
 `OnlyWhatChangedOfOneLightIsSent` counts what is sent.

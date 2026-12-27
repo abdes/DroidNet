@@ -512,16 +512,16 @@ starts from.
 ### VX-SCENE-01
 
 **The GPU scene.** Shapes, draws and lights stay on the GPU, all views share
-them, and only what changed is written. The first twelve of its fourteen slices
-are done: the index pool of Nexus, lighting from clusters, the shadow maps of
-lights in one job, one owner for all textures, materials and meshes, the pass
-that writes only the rows that changed, the places of shapes, the choice of
+them, and only what changed is written. The first thirteen of its fourteen
+slices are done: the index pool of Nexus, lighting from clusters, the shadow
+maps of lights in one job, one owner for all textures, materials and meshes, the
+pass that writes only the rows that changed, the places of shapes, the choice of
 their LODs, draws that are made once for all views, the passes of a view and its
-shadows, which draw from them, and lights that are made once. The thirteenth,
-which finds the outdated shadows, is built. A scene with 4,000 shapes and 1,000
-lights now takes 0.03 ms on the CPU when nothing moves, and 1 ms when everything
-does. Its pictures are still to be judged. The [plan][VX-SCENE-01] has all
-slices, with their order and state.
+shadows, which draw from them, lights that are made once, and the search for
+outdated shadows. A scene with 4,000 shapes and 1,000 lights now takes 0.03 ms
+on the CPU when nothing moves, and 1 ms when everything does. The last slice
+does not draw again what stands still in a shadow map. The [plan][VX-SCENE-01]
+has all slices, with their order and state.
 
 VX-PERF-01 can start at any time after them, and [VX-VIEW-03], [VX-MATERIAL-01]
 and [VX-LIGHT-01] after this milestone: they change the same shaders and rows.
